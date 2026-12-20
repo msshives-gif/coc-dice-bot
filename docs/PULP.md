@@ -824,7 +824,9 @@ Reverting the injury in History reopens that failure with its original dice. The
 and any Push, after-roll talent or Luck choices still available under the usual rules.
 
 On a public campaign check **Apply** lets a Keeper charge the named hero once, using the normal HP change,
-wound rules and history. Strength and Dexterity injuries bypass armour. If the damage bonus is unknown, the
+wound rules and history. An eligible hero can use **Tough Guy** on that hit (p. 24). Reducing or absorbing
+the damage leaves the failure settled. History can undo any remaining injury.
+Strength and Dexterity injuries bypass armour. If the damage bonus is unknown, the
 Keeper finishes the sum by hand. Outside a campaign the player enters any injury. The table tracks durations.
 
 For Insane constitution, preview a hit with `/pulp wound damage:8 apply:False` and press **Roll CON** before
@@ -844,8 +846,8 @@ was used on; roll outcomes follow Luck. Migration 143 records Keeper rulings and
 - **Carrying on.** Every following roll of the hero that the part names (any Firearms skill; Dodge), made through
   `/check`, a set of shots or volleys, a side of an opposed roll, a Keeper's request or a concealed check, gets the
   talent's bonus die from the bot, within the bot's limit of five dice, recorded as an automatic talent die; its post
-  says "on since roll #n", and a set's post lists the shots or volleys that took it. `talents:False` leaves a roll
-  out (one shot, `shots:` and `bullets:` alike), and so does a combined roll (fix FX16T, ours: one roll against two
+  says "on since roll #n", and a set's post lists the shots or volleys that took it. Except while a ruling is
+  pending, `talents:False` leaves a roll out. A combined roll always stays out (ours: one roll against two
   subjects is no Dodge or shot of the run; it takes no die and ends nothing); either post says the run goes on and the
   roll took no part in it. On automatic fire the run's die, like any bonus die, takes away one of a later volley's
   penalty dice before the penalty dice past two raise the difficulty (Keeper Rulebook p. 116; fix FX16T); every die is
@@ -869,16 +871,20 @@ was used on; roll outcomes follow Luck. Migration 143 records Keeper rulings and
   including either side of an opposed Dodge. On `shots:` or `bullets:` the declaration applies to the first shot or
   volley. Meeting both numbers counts as a hit or successful Dodge. Meeting neither means a miss with stray damage
   or a failed Dodge. For one number the campaign Keeper chooses **Hit** or **Miss** (Dodge succeeds or fails) once
-  on the post. Until then the result and its damage wait. Subsequent checks get no run die and leave the run alone.
-  Later shots in the same set also get no die while waiting. Their results still count if the Keeper gives a hit.
+  on the post. Until then the result and its damage wait. The bot records later shots, volleys and Dodges
+  without the run die, even on separate posts. On a favourable ruling the first subsequent miss, empty gun
+  or failed Dodge ends the corresponding run. The ruling names the roll. Use `/rolls roll:<id>` for stray damage.
   On an opposed Dodge compare the successful Dodge against the attack as usual, with at least a Regular success.
-  Long rulings continue in the next message. The last part carries the comparison buttons.
+  Long rulings continue in the next message. The last part carries the comparison buttons, with the hero
+  and roll number on each run control.
   This combination requires a campaign so a Keeper can decide. Combat rolls cannot be pushed (Keeper Rulebook p. 85).
   Luck can reach both numbers before or after the decision, subject to the usual damage and timing limits.
+  The skill and Mythos values stay fixed at declaration. Sheet changes cannot overturn a ruling.
 - **Fight boundaries** (ours). The hero's player or a Keeper can press **End of fight** on an active run's post.
   This ends both runs for that hero in that campaign and announces it publicly. An old button cannot end a new
   fight. `/keeper day` ends every run in its campaign. A run applies across that campaign's channels only. Personal
-  runs are separate and the player can end them. Three hours without a roll in the run ends it as a fallback.
+  runs include rolls in a campaign channel where the hero does not participate. Only the player can end
+  those runs. Joining later gives no campaign bonus from them. Three hours without a roll in the run ends it as a fallback.
   Luck can undo a miss until damage is rolled, but cannot reopen a fight or day. A jam ends nothing.
 - **Standard 7e.** Talents are not in force: declaring either is refused as any talent is, and no run carries on.
 - **The other insane talents in a fight** (checked by running): Insane brutality's two damage rolls follow any melee
@@ -1844,11 +1850,12 @@ Other limits:
   the same reason a list pick is taken as the sheet's own gun only by that name (batch 16, lane C1: a gun renamed on
   the sheet and picked from the list fires as a borrowed gun with no count);
 - combat, batch 15 lane A (ammunition, docs/ROLLS.md section 13): a gun already on a sheet has no magazine size until
-  the player gives it (Reload asks once, or the weapon form's fifth part); a count that is not a plain number (`20/30`)
-  is not kept, nor a list gun's until it joins the sheet. The bot assumes a one-shot gun is loaded for each attack.
+  the player gives it (Reload asks once, or the weapon form's fifth part). The bot counts single-use entries
+  such as shuriken and Claymore mines. It leaves other nonnumeric counts (`20/30`) alone and starts counting
+  a list gun when it joins the sheet. The bot assumes a one-shot gun is loaded for each attack.
   A Keeper's concealed `/keeper check` takes no round (it asks no weapon). Reload offers **Full** and, for guns
   loaded round by round, **+1** and **+2**. The Keeper tracks rounds and applies the load-and-fire penalty
-  when appropriate (Keeper Rulebook pp. 114, 405). **+1** puts a reminder on that gun's next shot.
+  when appropriate (Keeper Rulebook pp. 113, 405). **+1** puts a reminder on that gun's next shot.
   The refusal's and the shotgun question's buttons are held in memory only (after a restart they no longer answer,
   and nothing was rolled);
 - Tough Guy, batch 15 lane T (the bot's own readings): only the hero's newest payment in the campaign is drawn on (an
@@ -2306,8 +2313,10 @@ Other limits:
   HP has held steady. Only a missing onset or unreadable HP history, including play outside a campaign,
   calls for the stated fallback to HP at the bout roll. Its **Apply** button is held in memory (once, gone after
   a restart). Insane skill augmentation: the bot does not keep which skill the
-  Keeper agreed to, so the use can be declared on any skill roll; Cthulhu Mythos is read from the sheet as it is; the
-  comparison follows the roll as it stands, Luck included; a push is the same use (no second Sanity point); outside a
+  Keeper agreed to, so the use can be declared on any skill roll. The comparison uses the original skill and
+  Mythos values with the current dice, Luck included. Migration 151 uses the first subsequent logged Mythos
+  edit to recover an older campaign roll's value where possible, otherwise the value at upgrade.
+  A push is the same use (no second Sanity point). Outside a
   campaign the bot holds no insanity marks, so it writes no Sanity and the post says what a sane hero loses; the further
   loss of a failed pushed augmented roll is entered by the Keeper. A Keeper's press on a party prompt rolls for one
   waiting player per press, in memory as the prompt is.

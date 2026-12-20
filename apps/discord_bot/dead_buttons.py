@@ -132,7 +132,7 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
     present checks: damage_choices here, the roller, the campaign gate and roll_damage at the press, then the damage
     post's Apply). Offered only while no damage was rolled from it, and only in the roll's own channel, where the damage
     is posted (elsewhere a line says where); nothing else of the roll's post is attached again."""
-    from apps.discord_bot.combat_views import OpposedDamageView, damage_choices, damage_gate, may_roll_damage
+    from apps.discord_bot.combat_views import opposed_damage, damage_choices, damage_gate, may_roll_damage
     from apps.discord_bot.roll_views import LuckButtonView
     from cocbot import combat as C
     from cocbot.characters.service import CharacterError
@@ -154,10 +154,15 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
             damage_gate(conn, roll)
         except CharacterError as e:
             return None, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}"
-    if roll.channel_id is None or str(roll.channel_id) != str(channel_id):
-        return None, render("b16b_rolls_damage_elsewhere", lang, id=roll.id)
-    if opposed:
-        return OpposedDamageView(db_path, roll, lang, damage), None
+        if roll.channel_id is None or str(roll.channel_id) != str(channel_id):
+            return None, render("b16b_rolls_damage_elsewhere", lang, id=roll.id)
+        if opposed:
+            from cocbot.rolls.opposed import answered
+            out = answered(RollService(conn), roll.opposed_of)
+            if out is None or out.winner is None or out.winner.id != roll.id:
+                return None, None
+            line, view = opposed_damage(conn, db_path, out, lang)
+            return view, line
     return LuckButtonView(db_path, roll, display_name, lang, luck=False, damage=damage), None
 
 

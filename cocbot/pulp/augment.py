@@ -52,18 +52,24 @@ class Reading:
         return "full" if n == 2 else "partial" if n == 1 else "none"
 
 
-def _mythos(conn, investigator_id: Optional[int]) -> int:
-    from cocbot.db import repo_investigators
-    inv = repo_investigators.get(conn, int(investigator_id)) if investigator_id is not None else None
-    return int((inv.skills.get("cthulhu_mythos") if inv is not None else 0) or 0)
+def snapshot(conn, roll_id: int) -> None:
+    """Inside the declaration transaction, before any consequence of this roll."""
+    conn.execute("INSERT INTO augmented_rolls(roll_id, mythos) "
+                 "SELECT r.roll_id, COALESCE(s.value, 0) FROM rolls r LEFT JOIN investigator_skills s "
+                 "ON s.investigator_id=r.investigator_id AND s.skill_key='cthulhu_mythos' "
+                 "AND s.specialization='' WHERE r.roll_id=?", (roll_id,))
 
 
 def reading(conn, roll) -> Optional[Reading]:
-    """The augmented roll's number as it stands against a fifth of the skill (an Extreme success, rounded down) and the
-    hero's Cthulhu Mythos now (the bot's reading: the sheet as it is). None: no augmented use declared."""
-    if not declared(conn, roll):
+    """Judge the current dice against the two values at declaration."""
+    if roll is None or getattr(roll, "subject_kind", None) != "skill":
         return None
-    number, fifth, mythos = int(roll.effective), int(roll.target) // 5, _mythos(conn, roll.investigator_id)
+    from cocbot.pulp.roll_talents import chain
+    root = chain(conn, roll.id)[0]
+    row = conn.execute("SELECT mythos FROM augmented_rolls WHERE roll_id=?", (root,)).fetchone()
+    if row is None:
+        return None
+    number, fifth, mythos = int(roll.effective), int(roll.target) // 5, int(row[0])
     return Reading(number, fifth, mythos, number <= fifth, mythos > 0 and number <= mythos)
 
 

@@ -53,7 +53,7 @@ def injury_button(parent, roll, damage):
         except CharacterError as e:
             await _reply(interaction, _err(e, parent.lang))
             return
-        await post_result(parent.db_path, interaction, res, parent.lang)
+        await post_result(parent.db_path, interaction, res, parent.lang, first_hit=True)
         await _redraw_roll(parent, interaction.message)
     button.callback = press
     return button

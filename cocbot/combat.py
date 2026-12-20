@@ -41,7 +41,7 @@ IMPALE_WORDS = ("knife", "dagger", "sword", "sabre", "saber", "rapier", "spear",
 # "Automatic" in a weapon's attacks text (docs/ROLLS.md "Automatic fire"): the word burst, or auto / automatic / full
 # auto as a word of its own, never as part of semi-automatic, semi-auto or autoloading; 连发, 点射, 全自动, or 自动 not
 # as part of 半自动 or 自动装填
-_AUTO_EN = re.compile(r"\bbursts?\b|(?<![\w-])(?<!semi )(?:full[\s-]*)?auto(?:matic)?\b(?![-\s]?load)", re.IGNORECASE)
+_AUTO_EN = re.compile(r"\bbursts?\b|(?<![\w-])(?<!semi )(?:full(?:y)?[\s-]*)?auto(?:matic)?\b(?![-\s]?load)", re.IGNORECASE)
 _AUTO_ZH = re.compile(r"连发|連發|点射|點射|全自[动動]|(?<!半)自[动動](?!装填|裝填)")
 _DASHES = re.compile(r"[\u00ad\u2010-\u2015\u2212\u2043\ufe58\ufe63\uff0d\u2e3a\u2e3b]")
 
@@ -526,7 +526,7 @@ _BURST_EN = re.compile(r"\bbursts?\b", re.IGNORECASE)
 _BURST_N = re.compile(r"\bbursts?\b(?:[\s-]*(?:fire|mode|of))*[\s-]*[(\[]?\s*(\d+)"
                       r"|(\d+)\s*[)\]]?[\s-]*(?:(?:rounds?|rds?|bullets?|shots?)[\s-]*)?(?:\)\s*)?bursts?\b", re.IGNORECASE)
 _BURST_N_ZH = re.compile(r"(?:点射|點射)[(\[]?(\d+)|(\d+)[)\]]?(?:发|發|轮|輪)?[)\]]?(?:的)?(?:点射|點射)")
-_FULL_EN = re.compile(r"(?<![\w-])(?<!semi )(?:full[\s-]*)?auto(?:matic)?\b(?![-\s]?load)", re.IGNORECASE)
+_FULL_EN = re.compile(r"(?<![\w-])(?<!semi )(?:full(?:y)?[\s-]*)?auto(?:matic)?\b(?![-\s]?load)", re.IGNORECASE)
 _FULL_ZH = re.compile(r"连发|連發|全自[动動]|(?<!半)自[动動](?!装填|裝填)")
 _BURST_ZH = re.compile(r"点射|點射")
 
@@ -649,6 +649,17 @@ def _single_attacks(attacks: Optional[str]) -> str:
     return t.replace("或", " or ")
 
 
+def _automatic_only(text: str) -> bool:
+    """Match the whole entry so a mixed or semi-automatic mode still allows singles."""
+    text = text.strip(" .。")
+    en = re.sub(r"^only[ -]+|[ -]+\(?only\)?$", "", text)
+    en = re.sub(r"[ -]+(?:fire|firing|mode)$", "", en)
+    zh = re.sub(r"[\s-]+", "", text)
+    zh = re.sub(r"^(?:[仅僅只](?:限|能|可|有|支持)?|限)(?:使用|用|支持)?", "", zh)
+    zh = re.sub(r"(?:射[击擊]|[扫掃]射|(?<=[动動])[连連][发發])?(?:模式)?(?:限定)?$", "", zh)
+    return bool(_FULL_EN.fullmatch(en) or _FULL_ZH.fullmatch(zh))
+
+
 def max_shots(attacks: Optional[str], skill_key: Optional[str] = None) -> Tuple[int, bool]:
     """Sweep D; fx13c (Keeper Rulebook pp. 113-114, 405; Pulp Cthulhu p. 261; docs/ROLLS.md "Several shots in a round"):
     (the most shots a weapon fires in a round, whether each takes a penalty die when more than one is fired) from its
@@ -660,7 +671,7 @@ def max_shots(attacks: Optional[str], skill_key: Optional[str] = None) -> Tuple[
     elephant gun, are all of that skill); on any other weapon it is read as "1 (2)", each shot with a penalty die
     (ours: Keeper Rulebook p. 113's rule for several single shots)."""
     t = _single_attacks(attacks)
-    if _FULL_EN.fullmatch(t.removesuffix(" only").removesuffix(" fire")) or _FULL_ZH.fullmatch(t.removeprefix("仅")):
+    if _automatic_only(t):
         return 0, False
     m = re.search(r"\(\s*(\d+)\s*\)", t)
     if m:

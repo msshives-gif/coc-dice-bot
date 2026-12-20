@@ -302,9 +302,10 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
     await send_post(interaction, text, joined, ephemeral=not public)
 
 
-async def post_result(db_path: str, interaction: discord.Interaction, res, lang: str, said: Optional[str] = None) -> None:
-    """Batch 15, lane T: a typed hit taken again with Tough Guy, posted publicly with its wound buttons."""
-    await _post(db_path, interaction, res, lang, public=True, said=said, tough=False)
+async def post_result(db_path: str, interaction: discord.Interaction, res, lang: str, said: Optional[str] = None,
+                      *, first_hit: bool = False) -> None:
+    """Only the first application of a hit offers Tough Guy. Reductions keep the original controls."""
+    await _post(db_path, interaction, res, lang, public=True, said=said, tough=first_hit)
 
 
 async def investigator_choices(db_path: str, interaction: discord.Interaction,

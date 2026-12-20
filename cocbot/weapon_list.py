@@ -50,6 +50,10 @@ _PERIOD = {"chainsaw", "g12_pump", "g12_semi"}
 
 
 def offered(entry: dict, modern: bool, ruleset: Optional[str]) -> bool:
+    if entry["id"].endswith("_slug"):
+        entry = get(entry["id"].removesuffix("_slug"))
+        if entry is None:
+            return False
     if entry["id"] in _PERIOD:
         return not modern
     return modern or entry["era"] != "modern"
@@ -119,11 +123,12 @@ def sheet_fields(entry: dict, ruleset: Optional[str], lang: str) -> Dict[str, ob
     for zh, else English), the skill key, every field, the impale setting, and the damage-bonus share when the formula
     writes none (a formula that writes DB or half DB decides by itself)."""
     v = values(entry, ruleset)
-    from cocbot.characters.sheet_rest import CAPACITY_MAX
-    capacity = int(v["ammo"]) if str(v["ammo"] or "").isdigit() else None
+    from cocbot.characters.sheet_rest import CAPACITY_MAX, one_use
+    ammo = "1" if v.get("single_use") or one_use(v["ammo"]) else v["ammo"]
+    capacity = int(ammo) if str(ammo or "").isdigit() else None
     writes_db = "DB" in v["damage"].upper()
     return {"name": v["zh"] if lang == "zh" else v["en"], "skill": v["skill"], "damage": v["damage"],
-            "attacks": v["attacks"], "weapon_range": v["range"], "ammo": v["ammo"] or None,
+            "attacks": v["attacks"], "weapon_range": v["range"], "ammo": ammo or None,
             "ammo_capacity": capacity if capacity and capacity <= CAPACITY_MAX else None,
             "malfunction": v["malfunction"], "impales": v["impales"],
             "db_share": None if writes_db else v["db"]}

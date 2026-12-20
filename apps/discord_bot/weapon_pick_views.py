@@ -457,7 +457,7 @@ class AddView(discord.ui.View):
                     if left is not None and fired > int(size):
                         text += "\n" + render("fx16a_added_more", self.lang, size=size, fired=fired)
                     elif left is not None:
-                        key = "fx17b_added_uses" if family in (C.MELEE, C.THROWN) else "b16c1_added_fired"
+                        key = "fx17b_added_uses" if family not in (C.FIREARM, C.BOW) else "b16c1_added_fired"
                         text += "\n" + render(key, self.lang, n=left, size=size, fired=fired)
                 if left == 0 and family == C.FIREARM and self.roll_id is not None:
                     from cocbot.pulp import runs

@@ -207,8 +207,9 @@ def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
     malf = C.roll_malfunction(conn, roll)
     saw = chainsaw_line(conn, roll, lang)
     if malf is not None:                                 # sweep C: a malfunction, said once on the roll
-        out.append(render("sw_c_malf_roll", lang, natural=f"{roll.natural:02d}", weapon=malf[0], number=malf[1]))
         pick = _pick(conn, roll)
+        key = "fx17z_dud" if pick and pick.skill in (C.THROW_SKILL, "demolitions") else "sw_c_malf_roll"
+        out.append(render(key, lang, natural=f"{roll.natural:02d}", weapon=malf[0], number=malf[1]))
         clear = jam_line(C.family(conn, pick.skill or roll.subject_key) if pick is not None else None,
                          pick.name if pick is not None else "", lang)
         if clear:                                        # batch 16, C2-8: what clearing it takes
@@ -1047,7 +1048,7 @@ def _shot_line(v: dict, lang: str) -> str:
     roll = render("cb_volley_roll", lang, id=v["roll_id"], shown=shown, natural=f"{v['natural']:02d}{_luck_tail(v, lang)}",
                   level=render(f"lvl_{v.get('combat_level', v['level'])}", lang) if not v.get("waiting") else "")
     if v.get("malfunction"):
-        what = render("sw_d_shot_malf", lang)
+        what = render("fx17z_throw_dud" if v.get("thrown") else "sw_d_shot_malf", lang)
     elif v.get("waiting"):
         what = render("fx17b2_pending", lang)
     elif not v.get("hits"):
@@ -1096,7 +1097,7 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
     lines += set_text(det, lang)                         # batch 16, lane T: Insane accuracy's die and its end
     lines += _ignored_lines(d, lang)
     if det.get("stopped"):
-        lines.append(render("sw_d_shots_stopped", lang, left=det["stopped"]))
+        lines.append(render("fx17z_not_thrown" if det.get("throw") else "sw_d_shots_stopped", lang, left=det["stopped"]))
     lines += _jam_lines(d, lang)                         # batch 16, C2-8
     hits = d.hits
     n_hit = det.get("hit_count", len(hits))
@@ -1133,7 +1134,8 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
     elif ammo == "list":                                 # batch 15, lane A
         lines.append(render("b15a_list_no_count", lang, weapon=d.weapon_name))
     elif ammo is not None:
-        lines.append(render("cb_ammo_left", lang, before=ammo[0], after=ammo[1]))
+        key = "fx17b_uses_left" if det.get("throw") else "cb_ammo_left"
+        lines.append(render(key, lang, before=ammo[0], after=ammo[1]))
     lines.append(render("b15l_shots_foot", lang))       # batch 15, lane L: Luck on each shot, from the button
     lines += _applied_hit_lines(det, lang)
     if d.applied_to is not None:
@@ -1278,7 +1280,12 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
             if C.jammed(fam, roll.natural, roll.natural_level, weapon.malfunction):     # batch 16, C2-4: any weapon
                 row["malfunction"] = True
                 rows.append(row)
-                stopped = n - i + 1                     # the jammed shot does not fire, nor the rest
+                if fam == C.THROWN:
+                    row["thrown"] = True
+                    fired += 1
+                    stopped = n - i
+                else:
+                    stopped = n - i + 1                 # the jammed shot does not fire, nor the rest
                 break
             fired += 1
             if roll.natural_level == SuccessLevel.FUMBLE:
@@ -1582,7 +1589,10 @@ class DamageView(discord.ui.View):
 
     def _damage(self) -> Optional[C.Damage]:
         with get_conn(self.db_path) as conn:
-            return C.damage_by_id(conn, self.damage_id)
+            d = C.damage_by_id(conn, self.damage_id)
+            if d and d.detail.get("run") and not d.detail["run"].get("left"):
+                _with_run(conn, d.detail)  # another post's Keeper ruling may have settled this set
+            return d
 
     async def _keeper_only(self, interaction) -> Optional[C.Damage]:
         d = self._damage()

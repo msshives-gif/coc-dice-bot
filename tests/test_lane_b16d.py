@@ -48,6 +48,20 @@ class LaneDTests(rs.RsBase):
         self.assertEqual(self.rolls(), [("machine_gun", 22, "FAIL", "regular", 0)])
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE skill_key='machine_gun'"), [("247",)])
 
+    def test_chinese_full_auto_only_requires_a_bullet_count(self):
+        from cocbot.characters.sheet_rest import SheetRestService
+        SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name="Pistol", skill="Handgun",
+                                                 attacks="全自动射击", damage="1D8")
+        self.assertIn("bullets:", self.check(ALICE, TABLE, "Handgun", weapon="Pistol"))
+
+    def test_a_fumbled_shuriken_is_spent(self):
+        from cocbot import weapon_list
+        from cocbot.characters.sheet_rest import SheetRestService
+        fields = weapon_list.sheet_fields(weapon_list.get("shuriken"), "pulp", "en")
+        SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, **fields)
+        self.check(ALICE, TABLE, "Throw", 0, 0, weapon="Shuriken")
+        self.assertIn("No uses remain", self.check(ALICE, TABLE, "Throw", weapon="list:shuriken"))
+
     def test_machine_pistol_burst_uses_submachine_gun_and_singles_use_handgun(self):
         from cocbot.characters.sheet_rest import SheetRestService
         SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name="Pistol", skill="Handgun",

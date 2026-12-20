@@ -392,6 +392,9 @@ class RollTalentService:
             "actor_user_id, request_id) VALUES (?,?,?,?,?,?,?,?,?)",
             (int(roll_id), talent_key, part_id, how, effect, int(luck), replaces_id, str(actor),
              None if request_id is None else str(request_id)))
+        from cocbot.pulp import augment
+        if how == "declared" and talent_key == augment.TALENT and part_id == augment.PART:
+            augment.snapshot(self.conn, roll_id)
 
     def _prior(self, request_id: Optional[object], user_id: object, how: str) -> Optional[RollTalent]:
         if request_id is None:
@@ -729,6 +732,9 @@ class RollTalentService:
         from cocbot.pulp.insane_failures import applied
         if applied(self.conn, roll):
             return Msg("fx17d2_gone")
+        if self.conn.execute("SELECT 1 FROM talent_run_choices WHERE roll_id=?",
+                             (chain(self.conn, roll.id)[0],)).fetchone():
+            return Msg("fx17b2_decided")
         from cocbot.pulp.judged import later_change     # fix run FX12A, A-1: a judged roll, something later stands
         later = later_change(self.conn, roll)
         if later is not None:
@@ -803,6 +809,11 @@ class RollTalentService:
         from cocbot.pulp.amnesia import in_force            # lane Am: a suspended hero's pulp talents offer nothing
         held = in_force(self.conn, roll.investigator_id, self._talents(roll.investigator_id))
         used = {(t.talent_key, t.part_id) for t in rows_}
+        # A shot recorded during a pending ruling received no talent die.
+        # Its run line explains why. Do not invite a second declaration.
+        from cocbot.pulp.runs import PART
+        used.update((key, PART) for key, in self.conn.execute(
+            "SELECT talent_key FROM talent_runs JOIN talent_run_rolls USING(run_id) WHERE roll_id=?", (ch[0],)))
         from cocbot.pulp.runs import left_out       # fix FX16T, ZT-3: a run it was left out of says so in its own line
         left = {r.talent_key for r, _ in left_out(self.conn, roll)}
         manual = tuple(h for h in R.check_parts(held, roll.subject_kind, roll.subject_key)[1]

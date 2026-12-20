@@ -5,7 +5,7 @@ import discord
 
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from cocbot.i18n import Msg, label, render
 from cocbot.pulp import runs
 from cocbot.pulp.one_tx import one_tx
 from cocbot.rolls.service import RollService
@@ -28,7 +28,10 @@ def controls(conn, roll, db_path, lang, opposed=None):
             view.timeout = runs.QUIET_SECONDS
 
         def button(key, style, hit=None):
-            b = discord.ui.Button(label=label(key, lang, 80), style=style)
+            action = label(key, lang, 80)
+            title = (label("fx17z_control", lang, 80, action=action, id=roll.id, hero=roll.investigator_name)
+                     if opposed is not None else action)
+            b = discord.ui.Button(label=title, style=style)
 
             async def callback(interaction):
                 from apps.discord_bot.roll_views import _err, _lang, roll_embed, roll_view
@@ -42,6 +45,7 @@ def controls(conn, roll, db_path, lang, opposed=None):
                             hero = runs.end_fight(tx, actor, run.run_id)
                         else:
                             now = runs.choose(tx, actor, roll.id, hit)
+                            status = runs.ruling_status(tx, now, lang)
                             comparison = None
                             if now.opposed_of is not None:
                                 from cocbot.rolls.opposed import answered
@@ -53,7 +57,7 @@ def controls(conn, roll, db_path, lang, opposed=None):
                     await interaction.response.send_message(render("fx17b2_over", lang, hero=hero),
                                                             allowed_mentions=discord.AllowedMentions.none())
                     return
-                line = render("fx17b2_ruled", lang, id=now.id, choice=label(key, lang, 80))
+                line = render("fx17b2_ruled", lang, id=now.id, choice=Msg(key)) + "\n" + status
                 if comparison is not None:
                     from apps.discord_bot.opposed_views import post_outcome
                     await post_outcome(opposed, interaction, comparison, interaction.response.send_message, line)

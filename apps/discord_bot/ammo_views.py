@@ -111,7 +111,7 @@ class ReloadView(discord.ui.View):
                 raise InvalidState(Msg("fx17b3_changed"))
             w = svc.reload_weapon(actor, self.investigator_id, live.id, capacity, expect_rev=rev, add=count or None)
             if mode == "refill":
-                uses = self.uses or C.family(tx, w.skill_key) in (C.MELEE, C.THROWN)
+                uses = self.uses or C.family(tx, w.skill_key) not in (C.FIREARM, C.BOW)
                 return render("fx17b_refill" if uses else "b15a_reloaded", self.lang, weapon=w.name, n=w.ammo), None
             if count:
                 return render("fx17b3_added", self.lang, weapon=w.name, added=int(w.ammo) - before,

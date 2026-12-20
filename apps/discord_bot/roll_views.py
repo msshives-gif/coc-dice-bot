@@ -1265,9 +1265,13 @@ def recent_embed(db_path: str, user_id: int, lang: str) -> discord.Embed:
                 names[r.campaign_id] = campaign_name(conn, r) or "?"
         from cocbot.combat import combat_verdict
         notes = {r.id: combat_verdict(conn, r) for r in rolls}          # fx12b: a malfunction or a critical missed
+        from cocbot.pulp.runs import history_grade
+        grades = {r.id: history_grade(conn, r, lang) for r in rolls}
     rolls = [dataclasses.replace(r, campaign_id=None, rules_version=None) if r.id in outside else r for r in rolls]
-    lines = [recent_line(r, lang, names, notes.get(r.id)) for r in rolls] or [render("rolls_empty", lang)]
-    return discord.Embed(title=render("rolls_title", lang)[:256], description="\n".join(lines)[:4000],
+    lines = [recent_line(r, lang, names, notes.get(r.id)) + grades[r.id] for r in rolls] or [render("rolls_empty", lang)]
+    while len("\n".join(lines)) > 4000 and len(lines) > 1:
+        lines.pop()
+    return discord.Embed(title=render("rolls_title", lang)[:256], description="\n".join(lines),
                          color=discord.Color.blurple())
 
 
@@ -1282,8 +1286,10 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str) -> discord
             name, roll = None, dataclasses.replace(roll, rules_version=None)
         from cocbot.combat import combat_verdict
         note = combat_verdict(conn, roll)                         # fx12b
+        from cocbot.pulp.runs import history_grade
+        grade = history_grade(conn, roll, lang)
     e = discord.Embed(title=render("rolls_detail_title", lang, id=roll.id, subject=roll.subject_label)[:256],
-                      description=recent_line(roll, lang, {roll.campaign_id: name} if name else None, note),
+                      description=recent_line(roll, lang, {roll.campaign_id: name} if name else None, note) + grade,
                       color=discord.Color.blurple())
     from cocbot.pulp.roll_talents import chain_rows
     from cocbot.ui.pulp_text import roll_talent_field

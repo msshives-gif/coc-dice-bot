@@ -5,7 +5,7 @@ A single attack (a /check of a weapon skill, either side of an opposed roll) mad
 transaction; the round is recorded with the pick (combat_picks.ammo_before / ammo_after, migration 131), so a talent's
 replacement roll, a Luck spend and the damage press take nothing more. Several shots and automatic fire take what they
 fire in their own transaction (apps/discord_bot/combat_views.py). A count of 0 refuses the attack before anything is
-rolled (EmptyGun; the Discord layer offers Reload); a malfunction takes none. A one-shot gun is treated as loaded
+rolled (EmptyGun; the Discord layer offers Reload); a firearm malfunction takes none. A one-shot gun is treated as loaded
 for each attack, but firing empties it. Bows with capacity one keep no count. Other weapons can carry counted uses;
 a count that is not a plain number is left alone; a weapon from the list that is not on the sheet has no count to keep.
 """
@@ -76,7 +76,8 @@ def reload_mode(conn, weapon) -> str:
         # Let the player decide for an unfamiliar model. A belt holster
         # or a detachable stock alone says nothing about the feed.
         name = weapon.name.casefold()
-        fed = re.search(r"\b(?:magazine|clip|detachable[-\s]+mag|(?:mag|belt)[-\s]+fed)\b|[弹彈][匣夹夾链鏈带帶]", name)
+        fed = re.search(r"\b(?:magazine|clip|detachable[-\s]+mag|(?:mag|belt)[-\s]+fed)\b|"
+                        r"[弹彈][匣夹夾链鏈带帶鼓]|[链鏈带帶盒匣夹夾]式供[弹彈]|[弹彈]盒供[弹彈]", name)
         loose = weapon.skill_key in ("handgun", "rifle_shotgun") and not fed
     return "loose" if loose else "full"
 
@@ -112,7 +113,7 @@ def counted(conn: sqlite3.Connection, investigator_id: Optional[int], pick, skil
 def _empty(conn, investigator_id, live, pick) -> EmptyGun:
     from cocbot import combat as C
     return EmptyGun(int(investigator_id), live.id, live.name, live.ammo_capacity, getattr(pick, "listed", False),
-                    uses=C.family(conn, live.skill_key) in (C.MELEE, C.THROWN))
+                    uses=C.family(conn, live.skill_key) not in (C.FIREARM, C.BOW))
 
 
 def refuse_empty(conn: sqlite3.Connection, investigator_id: Optional[int], pick, skill_key: Optional[str] = None) -> None:
@@ -122,20 +123,26 @@ def refuse_empty(conn: sqlite3.Connection, investigator_id: Optional[int], pick,
         raise _empty(conn, investigator_id, got[0], pick)
 
 
+def _unfired(pick, natural) -> bool:
+    """A jam leaves the round in the gun. A thrown item or placed charge is spent even if it fails."""
+    from cocbot import combat as C
+    return (pick is not None and natural is not None and pick.skill not in (C.THROW_SKILL, "demolitions")
+            and C.malfunctioned(natural, pick.malfunction))
+
+
 def take_round(conn: sqlite3.Connection, roll_id: int, investigator_id: Optional[int], pick,
                skill_key: Optional[str] = None, natural: Optional[int] = None) -> Optional[Tuple[int, int]]:
     """Inside the roll's transaction, after the pick is stored: one round off the picked sheet gun (before, after);
     EmptyGun at 0 (the caller's transaction is rolled back: nothing rolled); None when no count is kept, or when the
     roll (``natural``) is the weapon's malfunction: the gun did not fire (as a jammed shot of several, Keeper Rulebook
     p. 118)."""
-    from cocbot import combat as C
     got = counted(conn, investigator_id, pick, skill_key)
     if got is None:
         return None
     live, count = got
     if count <= 0:
         raise _empty(conn, investigator_id, live, pick)
-    if natural is not None and C.malfunctioned(int(natural), pick.malfunction):
+    if _unfired(pick, natural):
         return None
     loaded_one = spend_ammo(conn, live, count, 1)
     conn.execute("UPDATE combat_picks SET ammo_before=?, ammo_after=?, loaded_one=? WHERE roll_id=?",
@@ -148,7 +155,6 @@ def replaced_round(conn: sqlite3.Connection, old, natural: int) -> Optional[Tupl
     insert_replacement): when the chain's first roll was the gun's malfunction (no round taken) and the replacement
     ``natural`` is not, the shot was fired after all, so its round comes off now, once (recorded on the first roll's
     pick, as take_round records it). None otherwise; EmptyGun at 0 refuses the replacement."""
-    from cocbot import combat as C
     from cocbot.combat_pick import of_roll
     from cocbot.pulp.roll_talents import chain
     root = chain(conn, int(old.id))[0]
@@ -158,8 +164,7 @@ def replaced_round(conn: sqlite3.Connection, old, natural: int) -> Optional[Tupl
     pick = of_roll(conn, root)
     first = conn.execute("SELECT natural, investigator_id, subject_key FROM rolls WHERE roll_id=?",
                          (int(root),)).fetchone()
-    if pick is None or first is None or not C.malfunctioned(int(first[0]), pick.malfunction) \
-            or C.malfunctioned(int(natural), pick.malfunction):
+    if first is None or not _unfired(pick, first[0]) or _unfired(pick, natural):
         return None
     # fix run FX16 A, FA-2: a gun from the list added to the sheet since the roll: its round comes off that sheet gun
     return take_round(conn, int(root), first[1], sheet_pick(conn, first[1], pick) or pick, first[2], int(natural))
@@ -236,7 +241,6 @@ def rounds_fired(conn: sqlite3.Connection, roll_id: int) -> int:
     """Batch 16, lane C1: the rounds the attack of this roll's chain fired: a set of shots' or a volley's own count
     (their "fired"), else 1 for a lone shot, 0 when every roll of its chain was the weapon's malfunction."""
     import json
-    from cocbot import combat as C
     from cocbot.combat_pick import of_roll
     from cocbot.pulp.roll_talents import chain
     ids = chain(conn, newest(conn, int(roll_id)))        # fix run FX16 A, FA-2: the roll as it finally stands
@@ -250,21 +254,20 @@ def rounds_fired(conn: sqlite3.Connection, roll_id: int) -> int:
     pick = of_roll(conn, root)
     for rid in ids:
         n = conn.execute("SELECT natural FROM rolls WHERE roll_id=?", (int(rid),)).fetchone()
-        if n is not None and (pick is None or not C.malfunctioned(int(n[0]), pick.malfunction)):
+        if n is not None and not _unfired(pick, n[0]):
             return 1
     return 0
 
 
 def _taker(conn: sqlite3.Connection, roll_id: int) -> int:
     """The roll of the chain whose shot took the round: the first that is not the gun's malfunction (W-3)."""
-    from cocbot import combat as C
     from cocbot.combat_pick import of_roll
     from cocbot.pulp.roll_talents import chain
     ids = chain(conn, int(roll_id))
     pick = of_roll(conn, ids[0])
     for rid in ids:
         n = conn.execute("SELECT natural FROM rolls WHERE roll_id=?", (int(rid),)).fetchone()
-        if pick is None or n is None or not C.malfunctioned(int(n[0]), pick.malfunction):
+        if n is None or not _unfired(pick, n[0]):
             return int(rid)
     return int(ids[0])
 
@@ -282,7 +285,7 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
                      (int(root),)).fetchone()
     if r is None:
         return []
-    uses = C.family(conn, roll.subject_key) in (C.MELEE, C.THROWN)
+    uses = C.family(conn, roll.subject_key) not in (C.FIREARM, C.BOW)
     if r[2] is not None:                    # fix run FX15W, W-3: on the roll that fired (a malfunction's replacement)
         key = "fx17b_uses_left" if uses else "cb_ammo_left"
         if _taker(conn, roll.id) != int(roll.id):

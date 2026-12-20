@@ -57,20 +57,24 @@ class Fx13sTests(rs.RsBase):
         from cocbot.campaigns.service import CampaignService
         from cocbot.pulp.service import PulpService
         PulpService(self.reader).add_talent(ALICE, self.ada_id, "insane_strength", "insane", "insanity")
-        play.feed(5, 9, 9, 2, 3)  # STR 95, then 2 + 3 damage
+        play.PulpDiscordTests.give(self, "tough_guy")
+        play.feed(5, 9, 9, 3, 4)  # STR 95, then 7 damage, reduced to 2
         i = play.it(ALICE, TABLE)
         self.arun(self.bot.tree.get_command("check").callback(i, "STR", declare="insane_strength"))
         view = i.response.calls[0][2]["view"]
         luck = self.press(view.luck_button, ALICE).response.calls[0][2]["view"]
-        self.press(next(b for b in view.children if b.label.startswith("Apply")))
+        hit = self.press(next(b for b in view.children if b.label.startswith("Apply")))
+        tough = next(b for b in hit.response.calls[0][2]["view"].children if "Tough Guy" in b.label)
+        confirm = self.press(tough, ALICE).response.calls[0][2]["view"]
+        self.press(confirm.confirm_button, ALICE)
         refused = self.press(luck.option_buttons[0], ALICE)
         self.assertIn("already applied", play.text_of(refused.response.calls[0]))
-        self.assertEqual((self.values()[0], self.values()[3]), (19, 50))
+        self.assertEqual((self.values()[0], self.values()[3]), (22, 40))
         event = self.q("SELECT event_id FROM campaign_events WHERE field='hp'")[-1][0]
         CampaignService(self.reader).revert(KEEPER, self.cid, event)
         fresh = self.press(view.luck_button, ALICE).response.calls[0][2]["view"]
         self.press(fresh.option_buttons[0], ALICE)
-        self.assertEqual((self.values()[0], self.values()[3]), (24, 15))
+        self.assertEqual((self.values()[0], self.values()[3]), (24, 5))
 
     def failed_recall(self):
         from cocbot.pulp.service import PulpService

@@ -67,6 +67,16 @@ class WeaponQuestionTests(rs.RsBase):
         self.press(pick.select, ALICE, gun.value, 1, 1)
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='M3'"), [("4",)])
 
+    def test_modern_list_does_not_offer_the_period_pump_with_slugs(self):
+        from cocbot.campaigns.service import CampaignService
+        CampaignService(self.reader).set_rules(KEEPER, self.cid, modern_game=True)
+        pick = self.ask("Rifle/Shotgun")
+        self.press(pick.select, value="list")
+        self.assertNotIn("g12_pump_slug", [o.value for o in pick.list_select.options])
+        from tests.test_lane_cb import CombatTests
+        CombatTests.check(self, "Rifle/Shotgun", 2, 2, weapon="list:g12_pump_slug")
+        self.assertFalse(self.q("SELECT roll_id FROM rolls"))
+
     def test_a_hand_typed_gun_can_take_two_loose_rounds(self):
         from tests.test_lane_cb import CombatTests
         self.reader.execute("UPDATE investigator_weapons SET name='Webley Mk VI'")

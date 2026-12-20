@@ -229,11 +229,17 @@ def _malfunction(value: object) -> Optional[int]:
 CAPACITY_MAX = 999
 
 
+def one_use(value: object) -> bool:
+    return str(value).strip().casefold() in ("one use", "one-use", "single use", "single-use", "1 use", "一次", "一次性")
+
+
 def clean_capacity(value: object) -> Optional[int]:
     """Batch 15, lane A: a magazine's size, 1-999 rounds; blank is None."""
     s = str(value if value is not None else "").strip()
     if not s:
         return None
+    if one_use(s):
+        return 1
     n = int(s) if s.isdigit() else 0
     if not 1 <= n <= CAPACITY_MAX:
         raise ValidationError(Msg("b15a_capacity_bad", text=s[:20], max=CAPACITY_MAX))
@@ -422,6 +428,10 @@ class SheetRestService:
         if sd is None or not skill_offered(self.conn, inv.ruleset, sd.key):
             raise ValidationError(Msg("b1_weapon_skill", text=typed or "—"))
         malf = _malfunction(malfunction)
+        if one_use(ammo):
+            ammo = "1"
+            if ammo_capacity is KEEP or not ammo_capacity:
+                ammo_capacity = 1
         return {"name": clean_name, "skill_key": sd.key,
                 "damage": _short(damage, "b1_w_damage_what", WEAPON_TEXT_MAX),
                 "attacks": _short(attacks, "b1_w_attacks_what", WEAPON_TEXT_MAX),

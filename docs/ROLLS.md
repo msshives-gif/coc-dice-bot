@@ -175,6 +175,8 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
 ## 6. Privacy and history
 
 * `/rolls` (ephemeral) lists the caller's own recent rolls; `/rolls roll:<id>` shows one with dice and state changes. Nobody can read another user's rolls through it.
+  Both show the ordinary skill result alongside the augmented grade and any Keeper ruling. Damage follows
+  the effective result, including changes bought with Luck against the original skill and Mythos values.
 * Private rolls: the result, the Luck prompt and the updated result are all ephemeral to the roller. In this fork a roll is private only when made with `hidden:True`, and a campaign participant cannot hide a `/check` in the campaign's channels (refused: the Keeper sees a participant's rolls there; docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels"). The campaign rule that made rolls private is no longer read. A participant's private roll stored before that change keeps its `roll` campaign event, which references the roll ID, and Keepers see it in the campaign history. A roll made since then never writes one; the one way a new line is still written is a talent applied, by a button still on screen, to a roll stored private before the change: the replacement is a new private roll with its own history line, logged for the Keeper like the first roll (docs/PULP.md, "Talents in play").
 * Public rolls: the Luck confirmation is private; only the updated public result is visible to others.
 
@@ -430,10 +432,11 @@ What decides what:
   (`/pulp shrug_fumble`) stops the jam's trouble and leaves the shot a miss; since batch 15, lane L, a Pulp hero's post of
   that roll carries it as **Ignore the fumble** (section 13, "The Pulp 10 Luck on a fumble or a jam").
 - **Ammunition** (batch 15, lane A; `cocbot/combat_ammo.py`). A gun or bow with a numeric ammunition count, or
-  a melee or thrown weapon with a capacity and a numeric count, spends one round or use per attack. This includes
+  another weapon with a capacity and a numeric count, spends one round or use per attack. This includes
   either side of an opposed roll where the skill allows one. The count changes at the roll, hit or miss, in the
-  roll's own transaction, and the roll's post says so ("Ammo 6 → 5 on the sheet"). A roll that is its weapon's
-  malfunction did not fire and takes none (ours, as a jammed shot of several). A talent's replacement roll, a Luck
+  roll's own transaction, and the roll's post says so ("Ammo 6 → 5 on the sheet"). A firearm or bow
+  malfunction spends no ammunition. A thrown item or placed charge is spent even on a
+  fumble or malfunction (our reading of Keeper Rulebook pp. 405–406). A talent's replacement roll, a Luck
   spend and **Roll damage** take nothing more: one attack, one round. Fix run FX15W: a talent's replacement of a
   malfunction by a roll that is not one (Beady Eye taking away a penalty die) means the shot was fired, so its round
   comes off with the replacement, once, and that post says so. Fix run FX15Y: the replacement first reads the picked
@@ -445,18 +448,19 @@ What decides what:
   **Full** fills the gun between fights or changes its magazine, clip or belt. For loose rounds, **+1** or **+2**
   adds up to that many to the current numeric count. The reply shows what went in and how many rounds the gun holds.
   Charges and single-use items keep their refill button.
-  The Keeper tracks time (Keeper Rulebook pp. 114, 405). Allow a round for up to two loose rounds or a clip
+  The Keeper tracks time (Keeper Rulebook pp. 113, 405). Allow a round for up to two loose rounds or a clip
   change, and two for a machine gun belt. After **+1**, the next shot fired with that sheet weapon reminds the
   table of the penalty die if both actions fell in one round. Enter it yourself when it applies. A jam leaves the
   reminder pending. Another reload or a manual change of ammo or capacity replaces it.
   Our reading of the list uses its names in either language and aliases. Revolvers, shotguns, the two generic
   bolt-action rifles, the lever-action carbine, the Marlin and the elephant gun take loose rounds. We treat
   the C96, SKS, Lee-Enfield and Garand as clip or magazine changes. An unfamiliar Handgun or Rifle/Shotgun
-  offers all three choices unless its name identifies magazine, clip or belt feeding. Submachine guns and
+  offers all three choices unless its name identifies magazine, clip or belt feeding, including Chinese
+  descriptions such as 弹匣供弹, 弹鼓供弹 and 链式供弹. Submachine guns and
   machine guns offer **Full** only.
   A one-shot gun is treated as loaded for each attack,
   even at 0. Firing it empties it and ends Insane accuracy. A bow or crossbow with capacity 1 keeps no count.
-  A count that is not a plain number is left alone; a gun picked from the list that is not on the sheet has no
+  A single-use marker counts as one. Other nonnumeric counts are left alone. A gun picked from the list that is not on the sheet has no
   count, and the roll's post says so in a line. The magazine's size is filled when a weapon is taken from the weapons
   list (the first capacity shown if several are listed), given as the weapon form's fifth part, or asked by
   Reload; a weapon added with a size and no count starts full (ours). A gun already on a sheet has no size until the
@@ -514,6 +518,7 @@ What decides what:
   English and Chinese, half or full width: "burst (3)", "3-round burst", "3 burst", "点射3", "3发点射"; the weapons
   list's own attacks texts name no burst). The burst size never grants separate shots with `shots:`.
   A weapon listing only full auto requires `bullets:` even for the first attack (Keeper Rulebook pp. 114, 404).
+  This includes entries such as `fully automatic fire`, `全自动射击` and `僅限全自動射擊`.
   The smallest full-automatic
   volley is 3 bullets, so a last volley that would be short takes bullets from the volleys before it, each keeping 3
   (ours: the book lets a volley be up to the tens digit); bullets that fit neither (more than a burst-only weapon's
@@ -586,7 +591,7 @@ What decides what:
   started with Dodge and answered with a winning Fighting skill or NPC value, under Pulp rules (fix run FX16 A: in standard 7e
   getting away takes no roll, Keeper Rulebook p. 108, so the line is not shown), the comparison adds one line: if it was an attempt
   to get away, it failed, the hero is still in the fight and no damage is rolled for it. The damage button stays
-  available for an ordinary Dodge only. Its post repeats that condition, including after Luck. Any other opposed
+  available for an ordinary Dodge only. Its post repeats that condition after Luck and in `/rolls roll:<id>`. Any other opposed
   roll is judged as before (section 9). The side that hits gets the same **Roll damage** button an ordinary success
   has (the weapon that side picked before rolling, batch 15; just below the comparison when it carries a Tick), for
   its player only; a defender who hits while fighting back gets no Extreme damage (p. 103), and the post says so. A
@@ -642,8 +647,8 @@ What decides what:
   cards. The sheet counts down the Minigun's 4,000 rounds. **Full** uses that list capacity when the size field
   is blank (the field holds up to 999). Mace spray (Keeper Rulebook pp. 401, 406, Fighting (Brawl)) starts with 25 uses. Each attack spends one,
   and at zero the bot offers **Reload**. The table handles stun and eye protection. The list also counts the
-  single use of a Molotov cocktail, dynamite or a grenade. A weapon its table gives as one use (the shuriken)
-  says so on its card. Where both books list a
+  single use of a Molotov cocktail, dynamite, a grenade, a shuriken or a Claymore mine. At zero, **Reload**
+  restores one use (Keeper Rulebook pp. 401, 405, Pulp Cthulhu p. 257). Where both books list a
   weapon the values are Pulp Cthulhu's, and a standard 7e investigator gets the Keeper Rulebook's where they differ;
   fx13c: the chooser's lines show the viewer's book's values too, and the card names the page whose values it shows
   and the other book's page (the double-barrelled 12-gauge is 1 under Pulp, Pulp Cthulhu p. 259, and 1 or 2 under
@@ -796,11 +801,12 @@ What decides what:
   Throw, a bow, a plain skill), with no weapon, with `bullets:` (the page speaks of single and several shots; ours),
   with `also:`, or when the roll already has the most penalty dice. The Keeper decides which guns may be paired (the
   page leaves shotguns to the Keeper); the bot allows any.
-- **Shotgun slugs in the list** (batch 16, lane D; Keeper Rulebook p. 406, Pulp Cthulhu p. 262): beside each shotgun,
+- **Shotgun slugs in the list** (batch 16, lane D; Keeper Rulebook p. 406, Pulp Cthulhu p. 262): for the period shotguns,
   the same gun loaded with slugs: 1D10 plus 7, 6, 5 or 4 (for the 10-, 12-, 16- and 20-gauge in that order), base range 50
   yards, impales yes, no price (no table gives one). Their names hold "slug", so they are asked the one-target question
   on two shots, and as one damage figure they follow the ordinary range rule. The sawed-off's slug load takes the same
-  50 yards (ours: the line gives one range for every gauge).
+  50 yards (ours: the line gives one range for every gauge). Each slug entry follows its parent shotgun's
+  ruleset and era in the list, search and typed picks. A slug gun already on a sheet stays usable.
 - **Firearms circumstances** (batch 16, lane D; Keeper Rulebook pp. 112-114, 119, 126-128; Pulp Cthulhu p. 65):
   `/pulp reference topic:Firearms circumstances`, for both rulesets, lists the dice or difficulty each circumstance
   gives (aiming, point-blank, cover and concealment, prone, a moving or small target, loading and firing in one round,

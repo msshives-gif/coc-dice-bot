@@ -32,7 +32,7 @@ class LaneB16TTests(rs.RsBase):
     def dice(self):
         return [r[0] for r in self.reader.execute("SELECT bonus_penalty FROM rolls ORDER BY roll_id")]
 
-    def test_partial_augmented_shot_needs_one_keeper_ruling_before_damage(self):
+    def partial_shot(self):
         play.PulpDiscordTests.give(self, "insane_skill_augmentation", "insane", "insanity")
         self.keeper_cmd("change", play.it(rs.KEEPER, TABLE), "Ada", "Cthulhu Mythos", "40")
         self.keeper_cmd("change", play.it(rs.KEEPER, TABLE), "Ada", "Handgun", "15")
@@ -40,15 +40,53 @@ class LaneB16TTests(rs.RsBase):
         shot = self.check("Handgun", 3, 3, 3, weapon=".38 revolver", declare="insane_skill_augmentation:roll:")
         view = shot.response.calls[0][2]["view"]
         self.assertFalse(view.damage_buttons)
-        buttons = {b.label: b for b in view.children}
+        return {b.label: b for b in view.children}
+
+    def test_partial_augmented_shot_needs_one_keeper_ruling_before_damage(self):
+        buttons = self.partial_shot()
         self.arun(buttons["Miss"].callback(play.it(ALICE, TABLE)))
         judge = play.it(rs.KEEPER, TABLE)
         self.arun(buttons["Hit"].callback(judge))
         damage = judge.response.calls[0][2]["view"].damage_buttons[0]
         self.assertIn("Roll damage", damage.label)
+        self.keeper_cmd("change", play.it(rs.KEEPER, TABLE), "Ada", "Cthulhu Mythos", "5")
         self.arun(buttons["Miss"].callback(play.it(rs.KEEPER, TABLE)))
+        history = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(history, 2))
+        result = history.response.calls[0][2]
+        self.assertIn("Failure", result["embed"].description)
+        self.assertIn("Keeper ruled Hit", result["embed"].description)
+        self.assertIn("Roll damage", result["view"].damage_buttons[0].label)
         self.check("Handgun", 1, 1, 1, weapon=".38 revolver")
         self.assertEqual(self.dice(), [1, 1, 1])
+
+    def test_pending_shot_does_not_hide_the_next_miss(self):
+        buttons = self.partial_shot()
+        self.check("Handgun", 9, 8, weapon=".38 revolver")
+        judge = play.it(rs.KEEPER, TABLE)
+        self.arun(buttons["Hit"].callback(judge))
+        self.assertIn("miss on roll #3", judge.response.calls[0][2]["content"])
+        self.check("Handgun", 1, 1, 1, weapon=".38 revolver")
+        self.assertEqual(self.dice(), [1, 1, 0, 0])
+
+    def test_an_outsiders_run_is_personal_even_after_joining(self):
+        from cocbot.campaigns.service import CampaignService
+        svc = CampaignService(self.reader)
+        other = svc.create(rs.KEEPER, "Other", channel_id=rs.LOUNGE, guild_id=rs.GUILD).id
+        svc.set_rules(rs.KEEPER, other, ruleset="pulp")
+        check = self.bot.tree.get_command("check").callback
+        first = play.it(ALICE, rs.LOUNGE)
+        play.feed(1, 1, 1)
+        self.arun(check(first, "Dodge", declare="insanely_hard_to_hit"))
+        svc.leave(ALICE, self.cid)
+        svc.invite(rs.KEEPER, other, ALICE)
+        svc.join(ALICE, other, self.ada_id)
+        play.feed(1, 1, 1)
+        self.arun(check(play.it(ALICE, rs.LOUNGE), "Dodge"))
+        self.assertEqual(self.dice(), [1, 0])
+        press = play.it(ALICE, rs.LOUNGE)
+        self.arun(first.response.calls[0][2]["view"].run_buttons[-1].callback(press))
+        self.assertIn("Fight over", play.text_of(press.response.calls[0]))
 
     def test_dodge_run_stays_in_its_campaign_and_fight(self):
         old = self.check("Dodge", 1, 1, 1, declare="insanely_hard_to_hit")
@@ -86,7 +124,9 @@ class LaneB16TTests(rs.RsBase):
         start = self.check("Dodge", 3, 3, 3, opposed=True, declare="insane_skill_augmentation:roll:")
         post, _ = LanePoTests.against(self, start.response.calls[0][2]["view"], ERIN, "Brawl", 10, TABLE)
         judge = play.it(rs.KEEPER, TABLE)
-        self.arun(next(b for b in post["view"].children if "Dodge fails" in b.label).callback(judge))
+        fail = next(b for b in post["view"].children if "Dodge fails" in b.label)
+        self.assertIn("Ada", fail.label)
+        self.arun(fail.callback(judge))
         parts = [judge.response.calls[0][2]["content"], *(kw["content"] for _, kw in judge.followup.calls)]
         self.assertTrue(all(len(part) <= 2000 for part in parts))
         self.assertIn("ordinary Dodge leads to Extreme damage", "\n".join(parts))
@@ -99,6 +139,9 @@ class LaneB16TTests(rs.RsBase):
         damage = next(kw for _, kw in self.submitted.followup.calls if getattr(kw.get("view"), "damage_buttons", None))
         self.assertIn("only for an ordinary Dodge", damage["content"])
         self.assertIn("no damage", damage["content"])
+        recovered = play.it(ERIN, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(recovered, 2))
+        self.assertIn("only for an ordinary Dodge", recovered.response.calls[0][2]["content"])
 
     def test_accuracy_ends_on_empty_even_after_add_or_with_a_single_round(self):
         from cocbot.characters.sheet_rest import SheetRestService

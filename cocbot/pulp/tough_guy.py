@@ -372,6 +372,10 @@ def _redo(tx, actor_id, campaign_id: int, investigator_id: int, hits: Sequence[H
            lines=[(h.n, h.event, h.off) for h in written])
     if damage_id is not None:
         _store_hits(tx, damage_id, investigator_id, written, lines_since(tx, campaign_id, investigator_id, since))
+    elif hit_of is not None:
+        # Reducing a talent injury replaces its HP line. Only a History revert
+        # of the replacement reopens it. A fully absorbed hit stays settled.
+        tx.execute("UPDATE insane_injuries SET hp_event_id=? WHERE hp_event_id=?", (last, hits[0].event))
     return out, taken
 
 
