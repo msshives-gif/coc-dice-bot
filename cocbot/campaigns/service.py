@@ -266,6 +266,8 @@ class CampaignService:
         participant of an active campaign there; returns 1, else refuses (nothing written). No revision moves
         (docs/PULP.md). Fix FX16N, N-2: every Sanity write here then reads Mythos Hardened's condition (the mark is
         set by actor_id; cocbot.campaigns.hardened.after_change)."""
+        if field == "hp":
+            raise ValueError("Use campaigns.hits for HP")
         n = self.conn.execute(
             f"UPDATE investigators SET {COLUMNS[field]}=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
             f"WHERE investigator_id=? AND EXISTS (SELECT 1 FROM campaign_investigators ci JOIN campaigns c "
@@ -762,57 +764,26 @@ class CampaignService:
         ``expected`` holds the values the Keeper saw when previewing; if any has
         changed since (another Keeper, a revert), nothing is saved. ``losses`` (the Console's relative input): the
         drop typed for a field, which is the hit for HP (all of it, where it stopped at 0); a hit on a Pulp hero
-        already at 0 is judged in either ruleset (Pulp: cocbot.pulp.states.hit_at_zero; standard 7e:
-        cocbot.pulp.states_std.hit_at_zero; self.last_zero_hit holds its size).
+        already at 0 is judged by campaigns.hits in either ruleset.
         """
         reason = self._clean_reason(reason)
-        if expected:
-            inv = self.entry(actor_id, campaign_id, investigator_id).investigator
-            for field, seen in expected.items():
-                current = resource_value(inv, field)
-                if current != seen:
-                    raise InvalidState(Msg("changed_while_confirming", field=field.upper(), current=current,
-                                           expected=seen))
-        changes = self.preview_adjust(actor_id, campaign_id, investigator_id, values)
-        if any(c.field == "hp" and c.old is not None and c.new > c.old for c in changes):
-            from cocbot.pulp.states import con_zero_refusal     # fix run FXCLP, P-1: CON 0 is death
-            why = con_zero_refusal(self, campaign_id, investigator_id)
-            if why is not None:
-                raise InvalidState(why)
-        if any(c.field == "san" and c.old is not None and c.new > c.old for c in changes):
-            from cocbot.campaigns.sanity_day import gain_refusal     # batch 14 S-1: no gain while Permanently insane
-            why = gain_refusal(self.conn, campaign_id, investigator_id,
-                               self.entry(actor_id, campaign_id, investigator_id).investigator.name)
-            if why is not None:
-                raise InvalidState(why)
-        zero = self.zero_hit(actor_id, campaign_id, investigator_id, values, losses)
-        if (any(c.consequential for c in changes) or zero) and not confirmed:
-            raise InvalidState(Msg("confirm_needed"))
-        self.last_states, self.last_zero_hit = (), None
-        self.last_adjust_hardened = False
-        if not changes and not zero:
-            return []
-        from cocbot.pulp.states import after_hp, hit_at_zero     # lane S1
-        with self._tx():
-            for c in changes:
-                ev = self._log(campaign_id, actor_id, "resource", investigator_id, c.field, c.old, c.new, reason)
-                self._set_value(campaign_id, investigator_id, c.field, c.new, actor_id, source=ev)
-                if c.field == "hp":
-                    self.last_states = after_hp(self, campaign_id, investigator_id, c.old, c.new, c.maximum,
-                                                actor_id, ev, (losses or {}).get("hp"))
-                elif c.field == "san":          # fix FX16N, N-2: the post says the mark the write set
-                    from cocbot.campaigns import hardened
-                    self.last_adjust_hardened = hardened.check(self, campaign_id, investigator_id, actor_id)
-            if zero:
-                self.last_zero_hit = zero
-                inv = self.entry(actor_id, campaign_id, investigator_id).investigator
-                if self.channel_rules(campaign_id)[1].ruleset == PULP:
-                    self.last_states, _ = hit_at_zero(self, campaign_id, investigator_id, resource_max(inv, "hp"),
-                                                      zero, actor_id, reason)
-                else:                                   # lane S3: a standard 7e campaign judges it too
-                    from cocbot.pulp.states_std import hit_at_zero as std_hit_at_zero
-                    self.last_states, _ = std_hit_at_zero(self, campaign_id, investigator_id, resource_max(inv, "hp"),
-                                                          zero, actor_id, reason)
+        from cocbot.campaigns.quick_adjust import keeper_adjust
+        from cocbot.pulp.one_tx import one_tx
+        with one_tx(self.conn) as tx:
+            if expected:
+                from cocbot.campaigns.quick_adjust import refuse_if_changed
+                refuse_if_changed(self, actor_id, campaign_id, investigator_id, expected)
+            changes = self.preview_adjust(actor_id, campaign_id, investigator_id, values)
+            zero = self.zero_hit(actor_id, campaign_id, investigator_id, values, losses)
+            if (any(c.consequential for c in changes) or zero) and not confirmed:
+                raise InvalidState(Msg("confirm_needed"))
+            raw = {k: str(v) for k, v in values.items()}
+            if (losses or {}).get("hp") and "hp" in raw:
+                raw["hp"] = f"-{losses['hp']}"
+            result = keeper_adjust(tx, actor_id, campaign_id, investigator_id,
+                                   raw, reason, expected=expected)
+            self.last_states, self.last_zero_hit = result.states, result.zero_hit
+            self.last_adjust_hardened = result.hardened_set
         return changes
 
     def zero_hit(self, actor_id: object, campaign_id: int, investigator_id: int, values: Dict[str, int],
@@ -959,8 +930,8 @@ class CampaignService:
             tx.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id IN (?,?)",
                        (back, ruling, death))
             if hp:
-                svc._set_value(cid, iid, "hp", 1, actor)
-                back = svc._log(cid, actor, "revert", iid, "hp", 0, 1, reason, reverts=hp)
+                from cocbot.campaigns.hits import change
+                back = change(svc, cid, iid, actor, "revert", 0, 1, reason=reason, reverts=hp).event
                 tx.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, hp))
             self.last_states = after_revert(svc, cid, iid, hp or ruling, 0, int(bool(hp)), actor)
             if (STABILISED if hp else DYING) not in held(tx, cid, iid):
@@ -1009,6 +980,8 @@ class CampaignService:
             return self.revert(actor_id, campaign_id, cause, reason)
         san_change = None
         with self._tx():
+            if ev.field == "hp" and not self.conn.in_transaction:
+                self.conn.execute("BEGIN IMMEDIATE")
             expected = ev.new_value
             linked = refund = None
             if (ev.field == "san" and ev.kind == "resource") or ev.belief_source is not None:
@@ -1061,9 +1034,14 @@ class CampaignService:
                     # Undoing a Luck refund restores the original loss as the cause of hardening.
                     from cocbot.campaigns.sanity_day import _loss_of_give_back
                     source = _loss_of_give_back(self.conn, ev.ref_id)
-                self._set_value(campaign_id, ev.investigator_id, ev.field, old, actor_id, source=source)
-                new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, ev.field, current, old,
-                                   reason, reverts=ev.id)
+                if ev.field == "hp":
+                    from cocbot.campaigns.hits import change
+                    new_id = change(self, campaign_id, ev.investigator_id, actor_id, "revert",
+                                    current, old, reason=reason, reverts=ev.id).event
+                else:
+                    self._set_value(campaign_id, ev.investigator_id, ev.field, old, actor_id, source=source)
+                    new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, ev.field, current, old,
+                                       reason, reverts=ev.id)
                 if ev.field == "san" and ev.kind != "resource" and old is not None:
                     # fix run FX13K, K-2: Sanity 0 holds Permanently insane (p. 156), once (a resource line's revert
                     # is settled by sanity_day.settle_in_tx below). Fix run FX13X, X-2: set only when not held (no
@@ -1078,7 +1056,7 @@ class CampaignService:
                         and current is not None \
                         and int(current) != int(ev.old_value):     # the change as made, whatever the maximum allows now
                     san_change = int(current) > int(ev.old_value)  # lane S2: settled once it is marked reverted (below)
-            elif ev.kind == "hp_hit":                   # a hit on a hero at 0: the states it set go
+            elif ev.kind == "hp_hit":
                 from cocbot.pulp.states import after_revert
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "hit", ev.new_value, None,
                                    reason, reverts=ev.id)
@@ -1439,9 +1417,6 @@ class CampaignService:
             if why is not None:
                 raise InvalidState(why)
         sets, args = ["luck=?"], [int(luck_after)]
-        if hp_after is not None and hp_after != hp_before:
-            sets.append("hp_current=?")
-            args.append(int(hp_after))
         cur = self.conn.execute(
             f"UPDATE investigators SET {', '.join(sets)}, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
             f"WHERE investigator_id=? AND luck=? AND EXISTS (SELECT 1 FROM campaign_investigators "
@@ -1454,8 +1429,9 @@ class CampaignService:
                       ref_id=pulp_event_id)
         ev = None
         if hp_after is not None and hp_after != hp_before:
-            ev = self._log(campaign_id, actor_id, "pulp_hp", investigator_id, "hp", hp_before, hp_after, None,
-                           ref_id=pulp_event_id)
+            from cocbot.campaigns.hits import change
+            ev = change(self, campaign_id, investigator_id, actor_id, "pulp", hp_before, hp_after,
+                        ref=pulp_event_id).event
         if kind == "avoid_death":                       # lane S1: Avoiding Certain Death ends Dead too
             from cocbot.pulp.states import after_avoid_death
             self.last_states = after_avoid_death(self, campaign_id, investigator_id, hp_before,

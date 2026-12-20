@@ -4,7 +4,7 @@ Rules (docs/PULP.md 2.16, "States the bot holds"; Pulp Cthulhu pp. 66-67): a hit
 unconscious (cocbot.pulp.rules.wound_outcome) is stored on the participant as a condition with a state_key
 (migration 117), so it is never confused with a Keeper's free-text condition:
 
-* dead: one hit of at least the maximum (on a hero at 0 too: hit_at_zero); removed by the Keeper, by reverting the
+* dead: one hit of at least the maximum (including a hit at zero); removed by the Keeper, by reverting the
   hit, or by Avoiding Certain Death (after_avoid_death);
 * dying (with unconscious_zero): one hit of at least half the maximum that reaches 0, or lands on a hero at 0;
 * unconscious_zero: 0 hit points from a smaller hit;
@@ -19,8 +19,6 @@ Every writer here runs inside its caller's transaction.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
-from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -173,28 +171,17 @@ def _apply_plan(svc, campaign_id: int, investigator_id: int, h: Dict[str, Held],
 
 
 def after_hp(svc, campaign_id: int, investigator_id: int, old: Optional[int], new: Optional[int],
-             maximum: Optional[int], actor_id: object, source: Optional[int] = None,
-             loss: Optional[int] = None) -> Tuple[StateChange, ...]:
-    """The states one written HP change sets or removes (in a Pulp campaign only). A loss is one hit of "loss"
-    (default old - new, as /pulp wound reads it); a gain that leaves hit points above 0 removes Dying and the
-    Unconscious from reaching 0. "source": the campaign event of the change. A hit on a hero already at 0 writes
-    no hit points: hit_at_zero judges it. Inside not_a_hit (sweep W, W6) a loss sets nothing."""
-    if is_not_a_hit() and old is not None and new is not None and new < old:
+             maximum: Optional[int], actor_id: object, source: Optional[int] = None) -> Tuple[StateChange, ...]:
+    """Marks removed by a gain. Damage uses the outcome on the receipt."""
+    if old is None or new is None or new <= old:
         return ()
-    if not _pulp(svc, campaign_id):                     # lane S3: a standard 7e campaign's own states
+    if not _pulp(svc, campaign_id):
         from cocbot.pulp import states_std
-        return states_std.after_hp(svc, campaign_id, investigator_id, old, new, maximum, actor_id, source, loss)
-    if old is None or new is None or new == old or not _pulp(svc, campaign_id):
-        return ()
+        return states_std.after_hp(svc, campaign_id, investigator_id, old, new, maximum, actor_id, source)
     h = held(svc.conn, campaign_id, investigator_id)
     who = _who(svc.conn, campaign_id, investigator_id)
     out: List[StateChange] = []
-    if new < old:
-        if maximum is None or maximum < 1:
-            return ()
-        w = R.wound_outcome(maximum, old, max(0, loss if loss is not None else old - new))
-        out += _apply_plan(svc, campaign_id, investigator_id, h, _hit_plan(h, w.outcome), actor_id, source, who)
-    elif new > 0:
+    if new > 0:
         for key in CLEARED_BY_GAIN:
             if key in h:
                 out.append(_remove(svc, campaign_id, investigator_id, h[key], actor_id, who, by=source))
@@ -205,66 +192,13 @@ def after_hp(svc, campaign_id: int, investigator_id: int, old: Optional[int], ne
 
 HIT_AT_ZERO = "hp_hit"         # the history line of a hit on a hero at 0 (old_value "0", new_value: the hit)
 
-_NOT_A_HIT = ContextVar("sw_w_not_a_hit", default=False)
-
-
-@contextmanager
-def not_a_hit():
-    """Sweep W, W6 (Pulp Cthulhu p. 76): a loss of hit points written inside this block is not a hit (the Battered
-    bout's halving): no wound outcome is judged, no CON roll asked and no mark set (after_hp, and the result's wound
-    line, cocbot.ui.quick_adjust_text.wound)."""
-    token = _NOT_A_HIT.set(True)
-    try:
-        yield
-    finally:
-        _NOT_A_HIT.reset(token)
-
-
-def is_not_a_hit() -> bool:
-    return _NOT_A_HIT.get()
-
-
-# fix FX16C, FC-2: ref_id of a hit point line a Pulp table result wrote (its Apply; the Battered bout's halving among
-# them): not a hit a typed CON check is read for (con_owed). No real event id is negative.
 TABLE_REF = -1
-_TABLE = ContextVar("fx16c_table_result", default=False)
 
 
-@contextmanager
-def table_result():
-    """Fix FX16C, FC-2: hit point lines written inside this block are a table result's (TABLE_REF)."""
-    token = _TABLE.set(True)
-    try:
-        yield
-    finally:
-        _TABLE.reset(token)
-
-
-def is_table_result() -> bool:
-    return _TABLE.get() or _NOT_A_HIT.get()
-
-
-def hit_at_zero(svc, campaign_id: int, investigator_id: int, maximum: Optional[int], loss: int, actor_id: object,
-                reason: Optional[str] = None, ref_id: Optional[int] = None
-                ) -> Tuple[Tuple[StateChange, ...], Optional[int]]:
-    """A hit of "loss" on a hero already at 0 hit points (nothing to write on hit points), in a Pulp campaign: one of
-    at least the maximum marks Dead in place of Dying; one of at least half the maximum marks Dying (with the
-    Unconscious from 0); a smaller one changes nothing. A change is logged first as a history line of its own
-    (HIT_AT_ZERO), which the states are keyed to, so reverting it takes them away; a hit that changes nothing is
-    logged too (fix run FX12A). Returns (the changes, that line's event; None when nothing changed)."""
-    if not _pulp(svc, campaign_id) or maximum is None or maximum < 1 or loss < 1:
-        return (), None
-    h = held(svc.conn, campaign_id, investigator_id)
-    plan = _hit_plan(h, R.wound_outcome(maximum, 0, int(loss)).outcome)
-    if not plan[0] and not plan[1]:
-        # fix run FX12A, A-1: a hit that changes nothing (a hero already Dead, or a small one) still leaves its line, so
-        # a judged roll's Luck or push sees that something later stands
-        svc._log(campaign_id, actor_id, HIT_AT_ZERO, investigator_id, "hp", "0", str(int(loss)), reason, ref_id=ref_id)
-        return (), None
-    ev = svc._log(campaign_id, actor_id, HIT_AT_ZERO, investigator_id, "hp", "0", str(int(loss)), reason,
-                  ref_id=ref_id)
-    who = _who(svc.conn, campaign_id, investigator_id)
-    return tuple(_apply_plan(svc, campaign_id, investigator_id, h, plan, actor_id, ev, who)), ev
+def wound_marks(svc, cid, iid, actor, event, wound):
+    """Apply the marks of one Pulp hit, including a hit at zero."""
+    h = held(svc.conn, cid, iid)
+    return tuple(_apply_plan(svc, cid, iid, h, _hit_plan(h, wound.outcome), actor, event, _who(svc.conn, cid, iid)))
 
 
 def after_avoid_death(svc, campaign_id: int, investigator_id: int, hp_before: Optional[int],
@@ -632,11 +566,9 @@ def judge_dying_roll(conn, roll, force: bool = False) -> Optional[str]:
 def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
     """Batch 16 S-2 (Pulp Cthulhu p. 66): the hit (its campaign event) whose CON roll to stay conscious is still owed:
     a hit point loss in the campaign, not reverted, of at least half the maximum that left the hero above 0, with no
-    such CON roll judged for the hero since. Fix FX16C, FC-2 (ours: the book says nothing of later checks): that hit is
-    in the hero's newest adjustment (a linked MP shortfall is part of it), it is a hit (not a
-    table result's line, TABLE_REF: the Battered halving among them), and it was written on the campaign's current game
-    day. None: none owed (whether the hero can make it now, the caller reads: above 0, and not marked Unconscious,
-    Dying or Dead)."""
+    such CON roll judged since. Only the latest adjustment on this game day qualifies.
+    A linked MP shortfall and its preceding hit belong to the same adjustment."""
+    from cocbot.campaigns.hits import injury_events
     from cocbot.campaigns.service import CampaignService, resource_max
     from cocbot.pulp import judged as J
     from cocbot.pulp import rules as R
@@ -654,8 +586,9 @@ def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
     rows = conn.execute("SELECT event_id, kind, old_value, new_value, reverted_by_event_id, ref_id, magic_after "
                         "FROM campaign_events WHERE field='hp' AND campaign_id=? AND investigator_id=? "
                         "ORDER BY event_id DESC LIMIT 2", (campaign_id, investigator_id)).fetchall()
+    injuries = {event for event, _ in injury_events(conn, campaign_id, investigator_id)}
     for ev, kind, old, new, reverted, ref, prior in rows:
-        if (kind != "resource" or reverted is not None or ref == TABLE_REF or ev <= last
+        if (kind != "resource" or reverted is not None or ev not in injuries or ev <= last
                 or ev <= current_day(conn, campaign_id)[0]):
             return None
         try:
@@ -809,7 +742,7 @@ __all__ = ["CLEARED_BY_GAIN", "DEAD", "DYING", "Held", "KEYS", "LABELS", "StateC
            "UNCONSCIOUS_ZERO", "after_hp", "after_revert", "change_lines", "con_failed", "dying_added",
            "con_zero_dead", "con_zero_refusal",
            "DYING_ROLL", "HIT_AT_ZERO", "after_avoid_death", "condition_name", "condition_text", "dying_roll_outcome",
-           "hit_at_zero", "judge_dying_roll", "con_owed", "con_roll_due", "judge_con_roll", "reconcile", "ruleset_changed", "dead_added", "STALE", "drop_unfit",
+           "wound_marks", "judge_dying_roll", "con_owed", "con_roll_due", "judge_con_roll", "reconcile", "ruleset_changed", "dead_added", "STALE", "drop_unfit",
            "later_lines", "mark_back_refusal", "removed_by", "unfit", "unfit_line",
            "dying_failed", "dying_removed", "held", "held_keys", "hp_tag", "keys_of", "mark_sheet", "names_text",
            "state_name"]

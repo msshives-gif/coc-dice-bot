@@ -1144,7 +1144,7 @@ def _ignored(conn: sqlite3.Connection, d: Optional[Damage]) -> Optional[Damage]:
     if d and d.detail.get("blast_yards"):
         receipts = {v[0]: k for k, v in d.detail.get("tough", {}).items() if v[0] is not None}
         if receipts:
-            rows = conn.execute("SELECT event_id, old_value FROM campaign_events WHERE kind='hp_hit' "
+            rows = conn.execute("SELECT event_id, old_value FROM campaign_events WHERE kind='hp_hit' AND field='hp' "
                                 "AND old_value IN ('ignore','kill') "
                                 f"AND event_id IN ({','.join('?' for _ in receipts)})", tuple(receipts))
             d.zero_shares = {receipts[event]: answer for event, answer in rows}

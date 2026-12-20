@@ -404,7 +404,7 @@ class UncTests(unittest.TestCase):
         self.arun(modal.on_submit(submit))
         self.assertIn("Saved", submit.response.calls[0][2]["content"])
         ((args, kw),) = submit.followup.calls
-        self.assertEqual(args[0], f"📝 <@{play.KEEPER}> changed **Ada** (Masks): HP: 20 → 22 / 24 — _First \\*aid\\*_")
+        self.assertEqual(args[0], "📝 **Ada** (Masks):\n• HP 20 → 22 of 24 (+2)\n_First \\*aid\\*_")
         self.assertFalse(kw.get("ephemeral"))
 
 

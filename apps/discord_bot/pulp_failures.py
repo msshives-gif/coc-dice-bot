@@ -14,19 +14,18 @@ from cocbot.pulp.roll_talents import RollTalentService
 from cocbot.ui.pulp_text import data_lang, talent_display
 
 
-def can_resist(conn, inv, cid):
-    from cocbot.campaigns.standing import pulp_changed
-    return inv.is_pulp and F.CON in inv.talents and not pulp_changed(conn, cid)
+from cocbot.campaigns.hits import can_resist, plan as hit_plan
 
 
 class HitChoice(discord.ui.View):
     """One claim shared by both buttons. The source writer rechecks its own target and
     calls reduce once for each hit after armour. Post only after the entire press commits."""
 
-    def __init__(self, db_path, lang, inv, cid, offer_id, write, post, *, private=False):
+    def __init__(self, db_path, lang, inv, cid, offer_id, write, post, *, private=False, owner_only=False):
         super().__init__(timeout=900)
         self.db_path, self.lang, self.cid = db_path, lang, cid
         self.iid, self.owner, self.name = inv.id, inv.owner_user_id, inv.name
+        self.hp, self.owner_only = inv.hp, owner_only
         self.offer_id, self.write, self.post = str(offer_id), write, post
         self.private = private or cid is None
         self.resist.label = label("fx17d2_con", lang, 80)
@@ -49,14 +48,19 @@ class HitChoice(discord.ui.View):
         notes = []
         try:
             with get_conn(self.db_path) as db, one_tx(db) as tx:
+                if self.owner_only and str(interaction.user.id) != str(self.owner):
+                    raise InvalidState(Msg("nb_not_yours"))
                 plan = F.hit_plan(tx, interaction.user.id, self.owner, self.iid, self.cid,
                                   interaction.guild_id, interaction.channel_id, private=self.private)
                 inv = plan.target.investigator
+                from cocbot.campaigns.quick_adjust import check_resources
                 if not can_resist(tx, inv, self.cid):
                     raise InvalidState(Msg("pulp_changed"))
                 if not tx.execute("INSERT OR IGNORE INTO hit_choices(offer_id,request_id) VALUES (?,?)",
                                   (self.offer_id, str(interaction.id))).rowcount:
                     raise InvalidState(Msg("nb_used"))
+
+                check_resources(inv, {"hp": self.hp})
 
                 def reduce(amount):
                     if not resist or not amount:
@@ -80,14 +84,14 @@ class HitChoice(discord.ui.View):
             return
         self.stop()
         await self.post(interaction, result, "\n".join(notes))
-        if getattr(interaction, "message", None):
+        if not self.owner_only and getattr(interaction, "message", None):
             try:
                 await interaction.message.edit(view=None)
             except discord.HTTPException:
                 pass  # The database claim still prevents a second press.
 
 
-async def personal_post(db_path, interaction, iid, name, result, lang, note=""):
+async def personal_post(db_path, interaction, iid, name, result, lang, note="", source="wound"):
     from apps.discord_bot.pulp_cog import send_parts
     from apps.discord_bot.pulp_next import WoundNextView, ctx_for
     from cocbot.ui.pulp_text import wound_text
@@ -96,31 +100,51 @@ async def personal_post(db_path, interaction, iid, name, result, lang, note=""):
     if wound.outcome == "con_roll" and hp != wound.hp_before:
         view = WoundNextView(ctx_for(db_path, interaction, lang), str(interaction.id), (iid, name))
     text = wound_text(name, wound, None, lang, applied=hp != wound.hp_before)
+    from cocbot.campaigns.hits import SOURCES
+    if SOURCES[source].armour == "note":
+        from cocbot.ui.quick_adjust_text import armour_note
+        with get_conn(db_path) as conn:
+            armour = armour_note(conn, iid, name, lang)
+        if armour:
+            text += "\n" + armour
     await send_parts(interaction, "\n".join(filter(None, (note, text))), view=view)
 
 
-def wound_choice(db_path, lang, hero, damage, interaction, *, reserve=None, lead=None):
+def write_wound(tx, hero, damage, guild, channel, *, reserve=None, off=0, reduce=None):
     from cocbot.campaigns.quick_adjust import player_adjust
     from cocbot.pulp.service import PulpService
+    cid = hero.ctx.campaign.id if hero.ctx else None
+    source = "receipt" if reserve else "wound"
+    inv = hero.inv
+    expected = {"hp": inv.hp}
+    if reserve:
+        reserve(tx)
+    r = hit_plan(tx, cid, inv, source, damage, tough=off, reduce=reduce)
+    if cid is None:
+        result = PulpService(tx).wound_personal(inv.owner_user_id, r.damage, guild, channel,
+                                               planned=r, expected=expected)
+        return result if r.damage else None
+    res = player_adjust(tx, inv.owner_user_id, channel, {"hp": f"-{r.damage}"}, source=source,
+                        planned=r, expected=expected)
+    if res.campaign.id != cid or res.investigator.id != inv.id:
+        raise InvalidState(Msg("pulp_changed"))
+    return res if r.damage else None
+
+
+def wound_choice(db_path, lang, hero, damage, interaction, *, reserve=None, lead=None, off=0):
     from apps.discord_bot.adjust_commands import post_result
     cid = hero.ctx.campaign.id if hero.ctx else None
 
     def write(tx, inv, reduce):
-        if reserve:
-            reserve(tx)
-        amount = reduce(damage)
-        if not amount:
-            return None
-        if cid is None:
-            return PulpService(tx).wound_personal(inv.owner_user_id, amount, guild, channel)
-        return player_adjust(tx, inv.owner_user_id, channel, {"hp": f"-{amount}"})
+        return write_wound(tx, hero, damage, guild, channel, reserve=reserve, off=off, reduce=reduce)
 
     async def post(it, result, note):
         note = "\n".join(filter(None, (lead, note)))
         if result is None:
             await it.response.send_message(note + "\n" + render("fx18p_zero", lang), ephemeral=cid is None)
         elif cid is None:
-            await personal_post(db_path, it, hero.inv.id, hero.inv.name, result, lang, note)
+            await personal_post(db_path, it, hero.inv.id, hero.inv.name, result, lang, note,
+                                "receipt" if reserve else "wound")
         else:
             await post_result(db_path, it, result, lang, said=note or None, first_hit=reserve is None)
 
@@ -189,7 +213,7 @@ def injury_button(parent, roll, damage):
                         raise InvalidState(Msg("fx17d2_gone"))
                     cid = live.campaign_id
                     inv = CampaignService(tx).entry(actor, cid, live.investigator_id).investigator
-                    if can_resist(tx, inv, cid):
+                    if hit_plan(tx, cid, inv, "injury", damage).question == "resist":
                         def write(db, target, reduce):
                             return F.apply(db, live.id, actor, interaction.id, expected=damage, reduce=reduce)
 

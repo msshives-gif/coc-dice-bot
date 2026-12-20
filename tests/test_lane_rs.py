@@ -414,7 +414,7 @@ class LineTests(RsBase):
     def wound_words(self, hp, damage):
         """What /pulp wound says about this hit, its outcome line (the source of the words, D2)."""
         self.put(hp=hp)
-        call = self.pulp_cmd("wound", play.it(ALICE, TABLE), damage)
+        call = self.pulp_cmd("wound", play.it(ALICE, TABLE), damage, False)
         return play.text_of(call).split("\n")[1]
 
     def test_the_wound_line(self):
@@ -425,7 +425,11 @@ class LineTests(RsBase):
         for hp, typed, start in cases:
             words = self.wound_words(hp, int(typed[1:]))
             self.put(hp=hp)
+            before = self.last_event()
             lines = play.text_of(self.adjust(hp=typed)).split("\n")
+            from cocbot.campaigns.service import CampaignService
+            event, = self.q("SELECT event_id FROM campaign_events WHERE event_id>? AND field='hp'", before)
+            CampaignService(self.reader).revert(KEEPER, self.cid, event[0])
             with self.subTest(hp=hp, typed=typed):
                 self.assertTrue(words.startswith(start), words)
                 self.assertEqual(lines[2], words)               # lane S1: the states' lines may follow

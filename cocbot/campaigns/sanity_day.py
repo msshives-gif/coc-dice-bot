@@ -731,8 +731,8 @@ def int_record(conn: sqlite3.Connection, roll) -> Optional[Tuple[int, int, int, 
     (itself, or the roll it pushes); None: not such a roll. success is True also once Luck or a push made it one."""
     if roll is None or getattr(roll, "campaign_id", None) is None:
         return None
-    from cocbot.pulp.judged import first_of
-    rid = first_of(roll)
+    from cocbot.pulp.roll_talents import chain
+    rid = chain(conn, roll.id)[0]
     r = conn.execute("SELECT event_id, campaign_id, investigator_id, ref_id, new_value FROM campaign_events WHERE kind=? "
                      "AND new_value LIKE ? ORDER BY event_id LIMIT 1", (INT_ROLL, f"#{int(rid)} %")).fetchone()
     if r is None:

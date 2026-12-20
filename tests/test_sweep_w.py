@@ -38,9 +38,7 @@ class SweepWTests(rs.RsBase):
         return roll_view
 
     def test_a_push_or_luck_that_saves_the_dying_roll_undoes_the_death_only_while_nothing_later_stands(self):
-        """Fix run FX12A, A-1; batch 15 J-1: a push that rolls 20 undoes the death as Luck does, spending no Luck; Luck
-        undoes it too; once a later hit stands (here one on the hero already Dead, which still leaves its line) Luck
-        and Push are refused and nothing is spent."""
+        """A refused hit on a dead hero cannot close Luck or Push. A later HP change can."""
         from tests.test_discord_layer import set_input
         roll_view = self.failed_dying_roll()
         modal = self.press(roll_view.push_button).response.calls[0][1][0]
@@ -57,15 +55,19 @@ class SweepWTests(rs.RsBase):
         self.assertEqual(self.marks(), ["dying", "unconscious_zero"])
         self.assertIn("the dying roll is now a success", spend.followup.calls[0][0][0])
         self.assertEqual(self.values()[3], 45)
-        roll_view = self.failed_dying_roll()                    # again, from a fresh death: then hit for 30
-        self.kadjust("Ada", hp="-30")
+        roll_view = self.failed_dying_roll()
+        before = self.last_event()
+        self.assertIn("already Dead", play.text_of(self.kadjust("Ada", hp="-30")))
+        self.assertEqual(self.last_event(), before)
+        self.assertTrue(self.press(roll_view.luck_button).response.calls[0][2]["view"].option_buttons)
+        self.kadjust("Ada", hp="+1")
         opened = self.press(roll_view.luck_button)
         self.assertIn("can no longer change this roll", play.text_of(opened.response.calls[0]))
         self.assertIn("can no longer change this roll", play.text_of(self.press(roll_view.push_button).response.calls[0]))
-        self.assertEqual((self.marks(), self.values()[3]), (["dead", "unconscious_zero"], 50))
+        self.assertEqual((self.marks(), self.values()[3]), (["dead"], 50))
 
     def test_only_a_standing_change_to_hp_or_a_wound_mark_blocks_the_luck(self):
-        """Fix run FX12C, R1: a typed condition, or a Sanity change made and reverted, leaves the Luck open; a hit
+        """Fix run FX12C, R1: a typed condition, or a Sanity change made and reverted, leaves the Luck open; a gain
         reverted still closes it (the revert changed the hit points)."""
         from cocbot.campaigns.service import CampaignService
 
@@ -90,11 +92,13 @@ class SweepWTests(rs.RsBase):
             self.assertIn("the dying roll is now a success", luck(roll_view), later)
             self.put(luck=50)
         roll_view = self.failed_dying_roll()
-        self.kadjust("Ada", hp="-3")
+        before = self.last_event()
+        self.kadjust("Ada", hp="+1")
         with self.conn() as c:
-            CampaignService(c).revert(KEEPER, self.cid, self.last_event())
+            event, = self.q("SELECT event_id FROM campaign_events WHERE event_id>? AND field='hp'", before)
+            CampaignService(c).revert(KEEPER, self.cid, event[0])
         self.assertIn("can no longer change this roll", luck(roll_view))
-        self.assertEqual((self.marks(), self.values()[3]), (["dead", "unconscious_zero"], 50))
+        self.assertEqual((self.marks(), self.values()[3]), (["dead"], 50))
 
     def test_staying_conscious_answers_the_failed_roll_and_lifts_the_mark(self):
         self.put(hp=20, luck=50)

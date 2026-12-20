@@ -202,30 +202,28 @@ def apply(conn, roll_id, actor, request_id, *, expected=None, guild=None, channe
     if conn.execute("SELECT 1 FROM insane_injuries WHERE request_id=?", (str(request_id),)).fetchone():
         raise InvalidState(Msg("pulp_request_reused"))
     reason = str(Msg("fx17d2_reason", id=roll.id))
+    planned = None
     if reduce:
         # The Keeper chose an injury on STR or DEX. A CON preview is already resolved.
         from cocbot.campaigns.service import CampaignService
         CampaignService(conn).require_keeper(actor, roll.campaign_id)
-        damage = reduce(damage)
-        if not damage:
-            settle(conn, roll, request_id)
-            return None
+        from cocbot.campaigns.hits import plan
+        inv = CampaignService(conn).entry(actor, roll.campaign_id, roll.investigator_id).investigator
+        planned = plan(conn, roll.campaign_id, inv, "injury", damage, reduce=reduce)
+        damage = planned.damage
     if roll.subject_key == "CON" and roll.campaign_id is None:
         from cocbot.pulp.service import PulpService
         hit_plan(conn, actor, roll.user_id, roll.investigator_id, None, guild, channel)
-        res = PulpService(conn).wound_personal(actor, damage, guild, channel)
+        res = PulpService(conn).wound_personal(actor, damage, guild, channel, source="resolved")
         settle(conn, roll, request_id)
         return res
     if resisted_hit(conn, roll) and str(actor) == str(roll.user_id):
         from cocbot.campaigns.quick_adjust import player_adjust
         hit_plan(conn, actor, actor, roll.investigator_id, roll.campaign_id, guild, channel)
-        res = player_adjust(conn, actor, channel, {"hp": f"-{damage}"}, reason)
+        res = player_adjust(conn, actor, channel, {"hp": f"-{damage}"}, reason, source="resolved")
     else:
-        res = keeper_adjust(conn, actor, roll.campaign_id, roll.investigator_id, {"hp": f"-{damage}"}, reason=reason)
+        res = keeper_adjust(conn, actor, roll.campaign_id, roll.investigator_id, {"hp": f"-{damage}"},
+                            reason=reason, source="resolved" if roll.subject_key == "CON" else "injury", planned=planned)
     event = res.hp_event_id
-    if event is None and res.zero_hit:
-        # A hit at zero with no new mark still logged an hp_hit under this write lock.
-        event = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
-                             "AND kind='hp_hit'", (roll.campaign_id, roll.investigator_id)).fetchone()[0]
     settle(conn, roll, request_id, event)
-    return res
+    return res if damage else None

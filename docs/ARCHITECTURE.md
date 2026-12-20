@@ -87,3 +87,12 @@ a push, a replacement or a Keeper ruling, load the current attempt through `Roll
 `outcome(roll)` for both presentation and follow-ups. History evaluates each attempt separately.
 Use the Regular verdict for a waiting CON or INT check and the individual subject's dice for ticks.
 A settled psychic payment keeps its recorded result.
+
+### Taking a hit
+
+Only `cocbot/campaigns/hits.py` decides which protections, questions, wound rules and
+treatment dates apply. Its `SOURCES` table also identifies changes that are not hits.
+Use `plan` for a question, then `apply` under the writer's transaction with the values
+shown. The receipt links the reductions, marks and pending rolls to the History event,
+even for a hit on someone at zero. Keep live HP writes here, including reversals and
+maximum changes. Use `cocbot/ui/quick_adjust_text.py` for the hit lines.

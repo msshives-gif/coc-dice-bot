@@ -15,7 +15,7 @@ import sqlite3
 from dataclasses import dataclass, replace
 from typing import Optional
 
-from cocbot.campaigns.service import NON_INJURY_REF, CampaignService
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import STATUS_READY
 from cocbot.characters.service import InvalidState, touch
 from cocbot.db import repo_investigators as repo
@@ -63,11 +63,11 @@ def keeper_set_low_hp(conn: sqlite3.Connection, actor_id: object, campaign_id: i
         hp_after, clamped = 1, kept                             # never below 1 by this command
     with svc._tx():
         touch(conn, inv.id, None)
-        repo.update(conn, inv.id, {"low_pulp_hp": 1 if on else 0, "hp_current": hp_after})
         ev = svc._log(campaign_id, actor_id, KIND, investigator_id=inv.id, field="hp_max", old=before_max,
                       new=after_max, reason=f"HP {hp_before} → {hp_after}")
-        if hp_after != hp_before:                               # fx13p: an ordinary logged hit-point change
-            svc._log(campaign_id, actor_id, "resource", inv.id, "hp", hp_before, hp_after, ref_id=NON_INJURY_REF)
+        from cocbot.campaigns.hits import apply
+        apply(svc, campaign_id, inv, actor_id, "maximum", 0, target=hp_after, expected={"hp": hp_before})
+        repo.update(conn, inv.id, {"low_pulp_hp": int(on)})
         from cocbot.pulp.states import reconcile
         reconcile(svc, campaign_id, inv.id, hp_after, actor_id)
     return LowHpResult(camp.name, inv.name, bool(on), before_max, after_max, hp_before, hp_after, int(ev), clamped)

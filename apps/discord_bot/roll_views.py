@@ -269,6 +269,26 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
     return view
 
 
+def settle_change(tx, interaction, db, roll, how, lang, reduce):
+    """Everything that follows a changed roll, before its transaction commits."""
+    from apps.discord_bot.wound_views import actor_lang
+    from cocbot.campaigns import wounds
+    from cocbot.campaigns.sanity_day import int_resettle
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.combat_luck import after_spend
+    from cocbot.pulp import judged, psychic
+    user = interaction.user.id
+    undone = judged.undo(CampaignService(tx), roll, user, how)
+    intelligence = int_resettle(tx, roll, user, lang)
+    recovery = wounds.luck_resettle(tx, roll, user, actor_lang(db, interaction))
+    code = {judged.PUSH: "b15j_ps_reason_push", judged.LUCK: "b14l_ps_reason",
+            judged.TALENT: "con1b_talent_cost"}[how]
+    payment = psychic.luck_resettle(tx, user, interaction.guild_id, getattr(interaction, "channel_id", None),
+                                    roll, reason=render(code, lang, id=roll.id), reduce=reduce)
+    combat = after_spend(tx, roll, user) if how != judged.PUSH else {}
+    return undone, intelligence, recovery, payment, combat
+
+
 class LuckButtonView(discord.ui.View):
     """Attached to a check result whose roll can take Luck, or have a talent applied to it (lane T2)."""
 
@@ -433,44 +453,56 @@ class LuckButtonView(discord.ui.View):
         await press_loss(interaction, self.db_path, self.roll_id, refresh)
 
     def _apply(self, choice):
-        """A talent part applied after the roll (lane T2, U4): the service writes a new roll; the message shows
+        """A talent part applied after the roll: the service writes a new roll; the message shows
         it, with a rebuilt view. Only the roller may press (the service answers "not found" to anyone else)."""
         async def cb(interaction: discord.Interaction) -> None:
             from cocbot.pulp.roll_talents import RollStored, RollTalentService
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+            from apps.discord_bot.pulp_psychic import with_cost
+            from cocbot.pulp import judged
+
+            def write(tx, reduce):
+                out = RollTalentService(tx).apply(interaction.user.id, self.roll_id, choice.talent_key,
+                                                  choice.part_id, choice.effect, request_id=interaction.id)
+                return out, settle_change(tx, interaction, self.db_path, out.roll, judged.TALENT, lang, reduce)
+
+            async def post(interaction, written, note):
+                out, (undone, int_now, rec, psy, _) = written
+                new = out.roll
+                embed = roll_embed(self.db_path, new, self.display_name, self.lang, self.extra_lines)
+                view = roll_view(self.db_path, new, self.display_name, self.lang)
+                # Preserve the description of a push through a replacement.
+                message = getattr(interaction, "message", None)
+                content = (getattr(message, "content", None) or None) if new.attempt == "pushed" else None
+                if out.tick_withdrawn:
+                    from apps.discord_bot.improvement_views import withdrawn_line
+                    content = "\n".join(x for x in (content, withdrawn_line(self.db_path, out.tick_withdrawn, self.lang))
+                                        if x)
+                if note:
+                    content = "\n".join(filter(None, (content, note)))
+                await interaction.response.edit_message(content=content, embed=embed, view=view)
+                from apps.discord_bot.pulp_next import hold, post_undone
+                hold(view, message)
+                self.stop()
+                await post_undone(interaction, self.db_path, undone, lang, private=bool(new.private))
+                from apps.discord_bot.pulp_psychic import post_psychic_luck
+                from apps.discord_bot.wound_views import post_recovery_luck
+                from apps.discord_bot.sanity_day_views import post_int_after
+                await post_recovery_luck(interaction, rec, lang)
+                await post_psychic_luck(interaction, self.db_path, psy, new, lang, talent=True)
+                await post_int_after(interaction, self.db_path, int_now, new, lang)
+
             try:
-                with get_conn(self.db_path) as conn:
-                    out = RollTalentService(conn).apply(interaction.user.id, self.roll_id, choice.talent_key,
-                                                        choice.part_id, choice.effect, request_id=interaction.id)
+                await with_cost(self.db_path, interaction, lang, self.roll_id, write, post, retry=True)
             except NotFound:
                 await _reply(interaction, f"⚠️ {render('rt_apply_not_yours', lang)}")
                 return
             except CharacterError as e:
                 await _reply(interaction, _err(e, lang))
                 return
-            except RollStored:                  # lane Kv2, Z2: the replacement is stored; reading it back failed
-                log.exception("After-roll talent: the roll is stored, but reading it back failed")
-                await _reply(interaction, f"⚠️ {render('kv_roll_stored', lang)}")
-                return
-            new = out.roll
-            from cocbot.pulp import judged as J         # sweep W, W1: a talent's success undoes the judged failure
-            with get_conn(self.db_path) as conn:
-                undone = J.undo_now(conn, new, interaction.user.id, J.TALENT)
-            embed = roll_embed(self.db_path, new, self.display_name, self.lang, self.extra_lines)
-            view = roll_view(self.db_path, new, self.display_name, self.lang)
-            # lane T4, W8: every edit of the roll message sets its content too (no text left from an earlier step);
-            # a pushed roll's message keeps the player's line saying how it was pushed
-            message = getattr(interaction, "message", None)
-            content = (getattr(message, "content", None) or None) if new.attempt == "pushed" else None
-            if out.tick_withdrawn:               # lane B3: the replaced roll's tick is taken back
-                from apps.discord_bot.improvement_views import withdrawn_line
-                content = "\n".join(x for x in (content, withdrawn_line(self.db_path, out.tick_withdrawn, self.lang))
-                                    if x)
-            await interaction.response.edit_message(content=content, embed=embed, view=view)
-            from apps.discord_bot.pulp_next import hold, post_undone
-            hold(view, message)
-            self.stop()
-            await post_undone(interaction, self.db_path, undone, lang, private=bool(new.private))
+            except RollStored:
+                log.exception("Could not read back the replacement. Transaction rolled back.")
+                await _reply(interaction, render("pulp_changed", lang))
         return cb
 
     async def _open(self, interaction: discord.Interaction) -> None:
@@ -525,63 +557,59 @@ class PushModal(discord.ui.Modal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         from cocbot.rolls.push import push
         from cocbot.pulp import judged as J
-        from cocbot.pulp.one_tx import one_tx
-        from cocbot.pulp.psychic import luck_resettle as psychic_resettle
-        from cocbot.campaigns import wounds as WD
-        from cocbot.campaigns.service import CampaignService
-        from apps.discord_bot.wound_views import actor_lang
+        from apps.discord_bot.pulp_psychic import with_cost
         p, lang = self.parent, self.lang
-        user, channel = interaction.user.id, getattr(interaction, "channel_id", None)
+
+        def write(tx, reduce):
+            out = push(RollService(tx), interaction.user.id, p.roll_id, str(self.line.value))
+            return out, settle_change(tx, interaction, p.db_path, out.roll, J.PUSH, p.lang, reduce)
+
+        async def post(interaction, written, note):
+            out, (undone, int_now, rec, psy, _) = written
+            new, first = out.roll, out.first
+            who = f"{new.investigator_name} · {interaction.user.display_name}" if new.investigator_name \
+                else interaction.user.display_name
+            # the player's line once, after the heading in every language shown
+            content = f'{render("push_post", p.lang, who=who, id=first.id)} {" ".join(str(self.line.value).split())}'
+            if note:
+                content += "\n" + note
+            kwargs = {"content": content[:2000], "embed": roll_embed(p.db_path, new, p.display_name, p.lang, p.extra_lines),
+                      "allowed_mentions": discord.AllowedMentions.none()}
+            view = roll_view(p.db_path, new, p.display_name, p.lang)
+            if view is not None:
+                kwargs["view"] = view
+            if new.private:
+                kwargs["ephemeral"] = True
+            from apps.discord_bot.pulp_next import hold
+            hold(view, await interaction.response.send_message(**kwargs))
+            if self.roll_message is not None and not first.private:
+                p.stop()
+                try:                                    # the first roll's message: no Push, no Luck; says where it went
+                    first_view = roll_view(p.db_path, first, p.display_name, p.lang)
+                    await self.roll_message.edit(content=None,
+                                                 embed=roll_embed(p.db_path, first, p.display_name, p.lang, p.extra_lines),
+                                                 view=first_view)
+                    hold(first_view, self.roll_message)
+                except discord.HTTPException:           # pragma: no cover - message gone
+                    log.warning("Could not update roll %s after it was pushed", first.id)
+            from apps.discord_bot.pulp_next import post_undone
+            from apps.discord_bot.pulp_psychic import post_psychic_luck
+            from apps.discord_bot.wound_views import post_recovery_luck
+            await post_undone(interaction, p.db_path, undone, p.lang, private=bool(new.private))
+            await post_recovery_luck(interaction, rec, p.lang, pushed=True)          # batch 15 J-1
+            await post_psychic_luck(interaction, p.db_path, psy, new, p.lang, pushed=True)
+            from apps.discord_bot.sanity_day_views import post_int_after     # batch 16 S-10
+            await post_int_after(interaction, p.db_path, int_now, new, p.lang)
+
+
         try:
-            # batch 15 J-1: the pushed roll and what its success settles (a judged failure taken back, a week's
-            # recovery healed, a psychic cost paid from hit points) in one transaction, as a Luck spend (LuckConfirmView)
-            with get_conn(p.db_path) as conn, one_tx(conn) as tx:
-                out = push(RollService(tx), user, p.roll_id, str(self.line.value))
-                new = out.roll
-                undone = J.undo(CampaignService(tx), new, user, J.PUSH)
-                from cocbot.campaigns.sanity_day import int_resettle    # batch 16 S-10: the loss's INT roll
-                int_now = int_resettle(tx, new, user, p.lang)
-                rec = WD.luck_resettle(tx, new, user, actor_lang(p.db_path, interaction))
-                psy = psychic_resettle(tx, user, interaction.guild_id, channel, new,
-                                       reason=render("b15j_ps_reason_push", p.lang, id=new.id))
+            await with_cost(p.db_path, interaction, lang, p.roll_id, write, post, retry=True)
         except NotFound:
             await _reply(interaction, f"⚠️ {render('push_not_yours', lang)}")
             return
         except CharacterError as e:
             await _reply(interaction, _err(e, lang))
             return
-        new, first = out.roll, out.first
-        who = f"{new.investigator_name} · {interaction.user.display_name}" if new.investigator_name \
-            else interaction.user.display_name
-        # the player's line once, after the heading in every language shown
-        content = f'{render("push_post", p.lang, who=who, id=first.id)} {" ".join(str(self.line.value).split())}'
-        kwargs = {"content": content[:2000], "embed": roll_embed(p.db_path, new, p.display_name, p.lang, p.extra_lines),
-                  "allowed_mentions": discord.AllowedMentions.none()}
-        view = roll_view(p.db_path, new, p.display_name, p.lang)
-        if view is not None:
-            kwargs["view"] = view
-        if new.private:
-            kwargs["ephemeral"] = True
-        from apps.discord_bot.pulp_next import hold
-        hold(view, await interaction.response.send_message(**kwargs))
-        if self.roll_message is not None and not first.private:
-            p.stop()
-            try:                                    # the first roll's message: no Push, no Luck; says where it went
-                first_view = roll_view(p.db_path, first, p.display_name, p.lang)
-                await self.roll_message.edit(content=None,
-                                             embed=roll_embed(p.db_path, first, p.display_name, p.lang, p.extra_lines),
-                                             view=first_view)
-                hold(first_view, self.roll_message)
-            except discord.HTTPException:           # pragma: no cover - message gone
-                log.warning("Could not update roll %s after it was pushed", first.id)
-        from apps.discord_bot.pulp_next import post_undone
-        from apps.discord_bot.pulp_psychic import post_psychic_luck
-        from apps.discord_bot.wound_views import post_recovery_luck
-        await post_undone(interaction, p.db_path, undone, p.lang, private=bool(new.private))
-        await post_recovery_luck(interaction, rec, p.lang, pushed=True)          # batch 15 J-1
-        await post_psychic_luck(interaction, p.db_path, psy, new, p.lang, pushed=True)
-        from apps.discord_bot.sanity_day_views import post_int_after     # batch 16 S-10
-        await post_int_after(interaction, p.db_path, int_now, new, p.lang)
 
 
 def settled_already(db_path: str, roll_id: int, user_id: object, lang: str) -> Optional[str]:
@@ -658,29 +686,63 @@ class LuckConfirmView(discord.ui.View):
 
     def _spend(self, difficulty: str):
         async def cb(interaction: discord.Interaction) -> None:
-            # fix run FX14L, FL-1: the spend and everything its new result settles (a judged failure taken back, a
-            # week's recovery healed, a psychic cost paid from hit points) are written in one transaction before any
-            # Discord call; a failed edit afterwards loses only the message
             from cocbot.pulp import judged as J
-            from cocbot.pulp.one_tx import one_tx
-            from cocbot.pulp.psychic import luck_resettle as psychic_resettle
-            from cocbot.campaigns import wounds as WD
-            from cocbot.campaigns.service import CampaignService
-            from apps.discord_bot.wound_views import actor_lang
-            user, channel = interaction.user.id, getattr(interaction, "channel_id", None)
+            from apps.discord_bot.pulp_psychic import with_cost
+            user = interaction.user.id
+
+            def write(tx, reduce):
+                result = RollService(tx).spend_luck(user, self.roll.id, difficulty, request_id=interaction.id,
+                                                    expected_version=self.version)
+                return result, settle_change(tx, interaction, self.db_path, result.roll, J.LUCK, self.lang, reduce)
+
+            async def post(interaction, written, note):
+                result, (undone, int_now, rec, psy, follow) = written
+                r = result.roll
+                from cocbot.rolls.combined import shown_numbers
+                done = render("luck_spent_done", self.lang, cost=r.luck_spent, natural=shown_numbers(r, True),
+                              effective=shown_numbers(r), level=render(f"lvl_{outcome(r).rolled.name}", self.lang),
+                              before=result.luck_before, after=result.luck_after)
+                if result.tick_withdrawn:            # lane B3: the Luck cost this roll the tick it had set
+                    from apps.discord_bot.improvement_views import withdrawn_line
+                    done += "\n" + withdrawn_line(self.db_path, result.tick_withdrawn, self.lang)
+                if note:
+                    done += "\n" + note
+                embed = roll_embed(self.db_path, r, self.display_name, self.lang, self.extra_lines)
+                # the roll redrawn with the next-step buttons its new result earns (Heal, Pay the cost, ...)
+                view = roll_view(self.db_path, r, self.display_name, self.lang)
+                from apps.discord_bot.pulp_next import post_undone
+                from apps.discord_bot.pulp_psychic import post_psychic_luck
+                from apps.discord_bot.wound_views import post_recovery_luck
+                private = self.public_message is None and self.after is None
+                try:
+                    if private:
+                        await interaction.response.edit_message(content=done, embed=embed, view=view)
+                    else:
+                        await interaction.response.edit_message(content=done, embed=None, view=None)
+                except discord.HTTPException:       # FL-1: what was settled stands; pressing again shows it
+                    log.warning("Could not confirm the Luck spent on roll %s", r.id)
+                await post_undone(interaction, self.db_path, undone, self.lang, private=private)
+                await post_recovery_luck(interaction, rec, self.lang)          # B14 L-2: a week's recovery roll
+                await post_psychic_luck(interaction, self.db_path, psy, r, self.lang)   # B14 L-3: a psychic cost's CON
+                from apps.discord_bot.sanity_day_views import post_int_after     # batch 16 S-10
+                await post_int_after(interaction, self.db_path, int_now, r, self.lang)
+                if self.after is not None:
+                    await self.after(interaction, r, follow)
+                    return
+                if private:
+                    return
+                try:
+                    await self.public_message.edit(content=None, embed=embed, view=view)
+                    from apps.discord_bot.pulp_next import hold
+                    hold(view, self.public_message)
+                except discord.HTTPException:   # message deleted or not editable: lane Nb, N6 says so in the channel
+                    log.warning("Could not update public roll message for roll %s", r.id)
+                    from apps.discord_bot.pulp_next import tell_luck_unseen
+                    who = f"{r.investigator_name} · {self.display_name}" if r.investigator_name else self.display_name
+                    await tell_luck_unseen(interaction, r, who, self.lang)
+
             try:
-                with get_conn(self.db_path) as conn, one_tx(conn) as tx:
-                    result = RollService(tx).spend_luck(user, self.roll.id, difficulty, request_id=interaction.id,
-                                                        expected_version=self.version)
-                    r = result.roll
-                    undone = J.undo(CampaignService(tx), r, user, J.LUCK)
-                    from cocbot.campaigns.sanity_day import int_resettle    # batch 16 S-10: the loss's INT roll
-                    int_now = int_resettle(tx, r, user, self.lang)
-                    rec = WD.luck_resettle(tx, r, user, actor_lang(self.db_path, interaction))
-                    psy = psychic_resettle(tx, user, interaction.guild_id, channel, r,
-                                           reason=render("b14l_ps_reason", self.lang, id=r.id))
-                    from cocbot.combat_luck import after_spend      # batch 15, lane L: an opposed side, a set's roll
-                    follow = after_spend(tx, r, user)
+                await with_cost(self.db_path, interaction, self.lang, self.roll.id, write, post, retry=True)
             except CharacterError as e:
                 if self.after is None:                  # fix run FX15Y, Y-4: with the buttons the result earns
                     await settled_reply(interaction, self.db_path, self.roll.id, self.lang, self.display_name,
@@ -688,46 +750,6 @@ class LuckConfirmView(discord.ui.View):
                     return
                 await _reply(interaction, settled_already(self.db_path, self.roll.id, user, self.lang) or _err(e, self.lang))
                 return
-            from cocbot.rolls.combined import shown_numbers
-            done = render("luck_spent_done", self.lang, cost=r.luck_spent, natural=shown_numbers(r, True),
-                          effective=shown_numbers(r), level=render(f"lvl_{outcome(r).rolled.name}", self.lang),
-                          before=result.luck_before, after=result.luck_after)
-            if result.tick_withdrawn:            # lane B3: the Luck cost this roll the tick it had set
-                from apps.discord_bot.improvement_views import withdrawn_line
-                done += "\n" + withdrawn_line(self.db_path, result.tick_withdrawn, self.lang)
-            embed = roll_embed(self.db_path, r, self.display_name, self.lang, self.extra_lines)
-            # the roll redrawn with the next-step buttons its new result earns (Heal, Pay the cost, ...)
-            view = roll_view(self.db_path, r, self.display_name, self.lang)
-            from apps.discord_bot.pulp_next import post_undone
-            from apps.discord_bot.pulp_psychic import post_psychic_luck
-            from apps.discord_bot.wound_views import post_recovery_luck
-            private = self.public_message is None and self.after is None
-            try:
-                if private:
-                    await interaction.response.edit_message(content=done, embed=embed, view=view)
-                else:
-                    await interaction.response.edit_message(content=done, embed=None, view=None)
-            except discord.HTTPException:       # FL-1: what was settled stands; pressing again shows it
-                log.warning("Could not confirm the Luck spent on roll %s", r.id)
-            await post_undone(interaction, self.db_path, undone, self.lang, private=private)
-            await post_recovery_luck(interaction, rec, self.lang)          # B14 L-2: a week's recovery roll
-            await post_psychic_luck(interaction, self.db_path, psy, r, self.lang)   # B14 L-3: a psychic cost's CON
-            from apps.discord_bot.sanity_day_views import post_int_after     # batch 16 S-10
-            await post_int_after(interaction, self.db_path, int_now, r, self.lang)
-            if self.after is not None:
-                await self.after(interaction, r, follow)
-                return
-            if private:
-                return
-            try:
-                await self.public_message.edit(content=None, embed=embed, view=view)
-                from apps.discord_bot.pulp_next import hold
-                hold(view, self.public_message)
-            except discord.HTTPException:   # message deleted or not editable: lane Nb, N6 says so in the channel
-                log.warning("Could not update public roll message for roll %s", r.id)
-                from apps.discord_bot.pulp_next import tell_luck_unseen
-                who = f"{r.investigator_name} · {self.display_name}" if r.investigator_name else self.display_name
-                await tell_luck_unseen(interaction, r, who, self.lang)
         return cb
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
@@ -896,7 +918,7 @@ def verify_request(conn, plan, pin, picker):
 def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel_id: Optional[object],
               args: CheckArgs, lang: str, request_id: Optional[object], *, declare: Optional[str] = None,
               keeper_picked: bool = False, pin: Optional[Tuple[int, int]] = None, picker: Optional[object] = None,
-              judge_dying: bool = True, tx=None, standard_actor=None):
+              judge_dying: bool = True, tx=None, standard_actor=None, judge_hit=None):
     """The one path of a /check (the command, and the request's "Roll with it" and "Roll without the talent"): the
     plan made now (the hero and the campaign's rules as they are), then RollTalentService.check. ``declare`` replaces
     the stored option (the request's buttons). Returns (plan, CheckOutcome); refusals raise as the command's do.
@@ -911,7 +933,7 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
     # A button that judges the roll in the same transaction supplies its one_tx connection.
     with (get_conn(db_path) if tx is None else nullcontext(tx)) as conn, ExitStack() as stack:
         plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
-        if judge_dying and tx is None and plan.target.key in ("CON", "INT") and plan.context is not None:
+        if tx is None and (judge_hit or (judge_dying and plan.target.key in ("CON", "INT") and plan.context is not None)):
             from cocbot.pulp.one_tx import one_tx
             conn = stack.enter_context(one_tx(conn))
             plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
@@ -956,7 +978,10 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
         if args.range and getattr(out, "roll", None) is not None:
             from cocbot import combat
             combat.record_range(conn, out.roll.id, args.range)
-        if judge_dying and getattr(out, "roll", None) is not None:   # lane S1: a dying hero's CON check is the dying roll
+        if judge_hit and getattr(out, "roll", None) is not None:
+            from cocbot.campaigns.service import CampaignService
+            judge_hit(CampaignService(conn), out.roll)
+        elif judge_dying and getattr(out, "roll", None) is not None:
             from cocbot.pulp.states import judge_con_roll, judge_dying_roll
             if judge_dying_roll(conn, out.roll) is None:    # batch 16 S-2: or the CON roll to stay conscious
                 if out.roll.subject_key == "CON" and out.roll.rules.ruleset != "pulp":

@@ -501,7 +501,7 @@ class AdjustModal(KeeperModal):
             raw = {f: ti.value for f, ti in self.inputs.items()}
             values = parse_adjust(raw, self.seen)
             losses = self._relative(raw, values)
-            expected = {f: self.seen[f] for f in values}   # lane Rs1, R5: what the form showed when it opened
+            expected = {f: self.seen[f] for f in values}   # what the form showed when it opened
             with campaigns(self.ctx) as svc:
                 refuse_if_changed(svc, actor, self.campaign_id, self.investigator_id, expected)
                 changes = svc.preview_adjust(actor, self.campaign_id, self.investigator_id, values)
@@ -515,7 +515,7 @@ class AdjustModal(KeeperModal):
                 if not changes and not zero:
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "adjust_nothing"))
                     return
-                from cocbot.campaigns.sanity_bouts import open_bout     # batch 14 S-2: a loss during a bout asks
+                from cocbot.campaigns.sanity_bouts import open_bout     # a loss during a bout asks
                 bout = open_bout(svc.conn, self.campaign_id, self.investigator_id) if any(
                     c.field == "san" and c.old is not None and c.new < c.old for c in changes) else None
                 if "hp" in values:
@@ -525,12 +525,13 @@ class AdjustModal(KeeperModal):
                                         keeper=True, expected=expected, bout=bout):
                         return
                 if bout is not None:
-                    await self._ask_bout(interaction, bout, changes, zero, values, reason, expected, losses)
+                    await self._ask_bout(interaction, bout, changes, zero, reason, expected)
                     return
                 if not any(c.consequential for c in changes) and not zero:
-                    done = svc.adjust(actor, self.campaign_id, self.investigator_id, values, reason, expected=expected,
-                                      losses=losses)
-                    post, view = self._post(svc, actor, done, reason, f"kp:{getattr(interaction, 'id', '')}")
+                    from cocbot.pulp.one_tx import one_tx
+                    with one_tx(svc.conn) as tx:
+                        done, news = self._write(tx, raw, reason, expected)
+                    post, view = self._post(done, news, getattr(interaction, "id", ""))
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "kp_applied"))
                     await announce(interaction, self.ctx.db_path, self.campaign_id, post, self.ctx.lang, view)
                     return
@@ -542,19 +543,16 @@ class AdjustModal(KeeperModal):
             from cocbot.pulp.one_tx import one_tx
             with get_conn(self.ctx.db_path) as db:
                 with one_tx(db) as tx:
-                    svc = CampaignService(tx)
-                    done = svc.adjust(self.ctx.owner_id, self.campaign_id, self.investigator_id, values, reason,
-                                      confirmed=True, expected=expected, losses=losses)
-                    news = self._assess(svc, self.ctx.owner_id, done)
-                post, view = self._post(svc, self.ctx.owner_id, done, reason, f"kp:{getattr(interaction, 'id', '')}", news)
+                    done, news = self._write(tx, raw, reason, expected)
+                post, view = self._post(done, news, getattr(interaction, "id", ""))
             return t(self.ctx, "kp_applied"), (self.campaign_id, post, view)
         lines = [t(self.ctx, "kp_confirm_changes", name=self.name), *change_lines(changes, self.ctx.lang)]
         if zero:
             lines.append("• " + self._zero_line(zero, self.ctx.lang))
         if reason:
             lines.append(f"_{reason}_")
-        if "hp" in losses or any(c.field == "hp" and c.new < c.old for c in changes):     # lane CB: armour said
-            from apps.discord_bot.combat_views import armour_note
+        if "hp" in losses or any(c.field == "hp" and c.new < c.old for c in changes):
+            from cocbot.ui.quick_adjust_text import armour_note
             with get_conn(self.ctx.db_path) as conn:
                 note = armour_note(conn, self.investigator_id, self.name, self.ctx.lang)
             if note:
@@ -562,30 +560,21 @@ class AdjustModal(KeeperModal):
         await ask_confirmation(interaction, self.ctx, "\n".join(lines), action, detail)
 
 
-    async def _ask_bout(self, interaction: discord.Interaction, bout, changes, zero, values, reason, expected,
-                        losses) -> None:
-        """Batch 14 S-2: the Sanity loss form's bout question, private, before anything is written; "The bout is over"
-        enters the form's whole change as typed (the answer stands for the confirmation), "Still in the bout: no loss"
-        enters none."""
+    async def _ask_bout(self, interaction: discord.Interaction, bout, changes, zero, reason, expected) -> None:
+        """Ask about the bout before writing any part of the form."""
         from apps.discord_bot.sanity_loss_views import TypedLoss, ask_typed_bout
         actor = interaction.user.id
         typed = "; ".join([line[2:] for line in change_lines(changes, self.ctx.lang)]
                           + ([self._zero_line(zero, self.ctx.lang)] if zero else []))
 
         def write(conn, with_san: bool):
-            # fix run FX14L, FL-4: "Still in the bout" enters the other fields typed, without the Sanity loss
-            keep = (lambda d: dict(d)) if with_san else (lambda d: {f: v for f, v in d.items() if f != "san"})
-            now, seen, lost = keep(values), keep(expected), keep(losses)
-            if not now:
+            fields = {f: v for f, v in expected.items() if with_san or f != "san"}
+            if not fields:
                 return None
-            svc = CampaignService(conn)
-            done = svc.adjust(actor, self.campaign_id, self.investigator_id, now, reason, confirmed=True,
-                              expected=seen, losses=lost)
-            return svc, done, self._assess(svc, actor, done)
+            return self._write(conn, {f: self.inputs[f].value for f in fields}, reason, fields)
 
-        def ready(written):         # the post's text, read once the change is committed
-            svc, done, news = written
-            return self._post(svc, actor, done, reason, f"kp:{getattr(interaction, 'id', '')}", news)
+        def ready(written):
+            return self._post(*written, getattr(interaction, "id", ""))
 
         async def post(it: discord.Interaction, out, said: str) -> None:
             text, view = (said, None) if out is None else (f"{said}\n{out[0]}", out[1])
@@ -610,9 +599,10 @@ class AdjustModal(KeeperModal):
             if not typed or typed[0] not in "+-" or f not in values:
                 continue
             if typed[0] == "-":
-                losses[f] = int(typed[1:])
+                from cocbot.campaigns.hits import loss
+                losses[f] = loss(self.seen[f], values[f])
             top = self.maxima.get(f)
-            if f == "mp":                       # batch 16 N-2: a Keeper's change may go above the maximum
+            if f == "mp":                       # A Keeper can raise MP above the maximum.
                 from cocbot.campaigns.service import MP_CEILING
                 top = MP_CEILING
             values[f] = max(0, values[f] if top is None else min(top, values[f]))
@@ -622,56 +612,17 @@ class AdjustModal(KeeperModal):
         return render("un_at_zero", lang, field=resource_name("hp", lang), value=0, max=self.maxima.get("hp"),
                       asked=f"-{zero}")
 
-    def _assess(self, svc, actor, changes):
-        from cocbot.campaigns.sanity_day import assess, latest_san_event
-        if any(c.field == "san" and c.old is not None and c.new < c.old for c in changes):
-            event = latest_san_event(svc.conn, self.campaign_id, self.investigator_id)
-            return assess(svc.conn, actor, self.campaign_id, self.investigator_id, event, self.ctx.lang)
-        return None
+    def _write(self, tx, raw, reason, expected):
+        from apps.discord_bot.adjust_commands import _assess
+        from cocbot.campaigns.quick_adjust import keeper_adjust
+        actor = self.ctx.owner_id
+        result = keeper_adjust(tx, actor, self.campaign_id, self.investigator_id, raw, reason, expected=expected)
+        return _assess(tx, actor, result, self.ctx.lang)
 
-    def _post(self, svc: CampaignService, actor: object, changes, reason: Optional[str], key: str = "", news=None):
-        """lane Un-c, C3: the panel's change as one public line, as `/keeper adjust` posts it, with the states it set or
-        removed (lane S1) and what a Sanity loss brings (lane S2); the view: the dying hero's buttons, the Sanity
-        loss's, or both joined (pulp_next.join_views). ``key``: the dying buttons' request key."""
-        from cocbot.ui.quick_adjust_text import escape_markdown
-        camp = svc._campaign(self.campaign_id)
-        zero = svc.last_zero_hit
-        text = {c: "; ".join([line[2:] for line in change_lines(changes, c)]
-                             + ([self._zero_line(zero, c)] if zero else [])) for c in ("en", "zh")}
-        why = f" — _{escape_markdown(svc._clean_reason(reason))}_" if svc._clean_reason(reason) else ""
-        post = t(self.ctx, "un_post_adjust", keeper=mention(actor), name=self.name, campaign=camp.name, changes=text,
-                 reason=why) + _state_text(svc.last_states, self.ctx.lang)
-        if zero and not svc.last_states:        # a hit on a hero at 0 that changes no state says so
-            post += "\n" + t(self.ctx, "s1_zero_nothing", name=self.name, loss=zero)
-        for c in changes:                       # batch 16 N-2: magic points above the maximum (Keeper Rulebook p. 176)
-            if c.field == "mp" and c.maximum is not None and c.new > c.maximum and (c.old is None or c.new > c.old):
-                post += "\n" + t(self.ctx, "b16n_mp_above", new=c.new, max=c.maximum)
-        if getattr(svc, "last_adjust_hardened", False):     # fix FX16N, N-2 (Keeper Rulebook p. 169)
-            post += "\n" + t(self.ctx, "b16n_hardened_set", name=self.name)
-        elif any(c.field == "san" and c.old is not None and c.new < c.old for c in changes):
-            from cocbot.campaigns import hardened
-            if hardened.applies(svc.conn, self.campaign_id, self.investigator_id):     # typed: written as typed
-                post += "\n" + t(self.ctx, "b16n_hardened_typed", name=self.name)
-        if zero or any(c.field == "hp" and c.new < c.old for c in changes):      # lane CB: the sheet's armour, said
-            from apps.discord_bot.combat_views import armour_note
-            note = armour_note(svc.conn, self.investigator_id, self.name, self.ctx.lang)
-            if note:
-                post += "\n" + note
-        from apps.discord_bot.pulp_next import con_view, dying_view, join_views          # lane S1, H2
-        dying = dying_view(self.ctx.db_path, svc.last_states, self.ctx.lang, key)
-        con = None
-        if any(c.field == "hp" for c in changes):          # a big hit above 0: the player's Roll CON
-            hit = svc.conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND "
-                                   "investigator_id=? AND kind='resource' AND field='hp'",
-                                   (self.campaign_id, self.investigator_id)).fetchone()[0]
-            con = con_view(self.ctx.db_path, self.campaign_id, self.investigator_id, hit, self.ctx.lang, key)
-        # lane S2: a Sanity loss's post carries the day's total, any insanity, and Roll INT (sanity_day_views)
-        from apps.discord_bot.sanity_day_views import follow
-        if news is None:
-            return post, join_views(dying, con)
-        lines, view, _ = follow(self.ctx.db_path, actor, self.campaign_id, self.investigator_id,
-                                news.event_id, self.ctx.lang, assessed=news)
-        return "\n".join([post, *lines]), join_views(dying, con, view)
+    def _post(self, result, news, key):
+        from apps.discord_bot.adjust_commands import post_content
+        return post_content(self.ctx.db_path, result, self.ctx.lang, True, self.ctx.owner_id,
+                            str(key), assessed=news)
 
 
 def keeper_change_text(conn, res, keeper: object, lang: str) -> str:
@@ -951,7 +902,7 @@ def _revert_what(ev, lang: str) -> str:
     if ev.field in RESOURCES:
         return render("ev_resource", lang, field=resource_name(ev.field, lang), old=ev.old_value, new=ev.new_value) + extra
     if ev.field == "hit":                       # a hit on a hero at 0
-        return render("ev_hp_hit", lang, new=ev.old_value) + extra
+        return render("con1b_absorbed" if ev.old_value == "0" else "ev_hp_hit", lang, new=ev.old_value) + extra
     if ev.cond_keys is not None or ev.field == "condition":
         from cocbot.pulp.states import condition_text
         state, bot = ev.cond_keys or (None, None)

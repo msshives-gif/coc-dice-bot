@@ -1099,7 +1099,8 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
     from apps.discord_bot.roll_views import CheckArgs, run_check
     try:
         _, out = run_check(db_path, interaction.user.id, interaction.guild_id, getattr(interaction, "channel_id", None),
-                           CheckArgs(subject), lang, None, judge_dying=dying_roll)
+                           CheckArgs(subject), lang, None, judge_dying=dying_roll,
+                           judge_hit=judge if subject == "CON" else None)
     except CheckTargetError as e:
         await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return None
@@ -1107,7 +1108,7 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
         await reply_error(interaction, e, ctx_for(db_path, interaction, lang))
         return None
     roll = out.roll
-    if judge is not None:
+    if judge is not None and subject != "CON":
         judge(roll)
     return await post_stored_check(interaction, db_path, roll, lang, bare_line)
 
@@ -1389,7 +1390,8 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
     try:
         _, out = run_check(db_path, r[0], interaction.guild_id, getattr(interaction, "channel_id", None),
                            args or CheckArgs("CON"), lang, None, pin=(int(campaign_id), int(investigator_id)),
-                           judge_dying=dying_roll, standard_actor=interaction.user.id if args and args.prompted else None)
+                           judge_dying=dying_roll, standard_actor=interaction.user.id if args and args.prompted else None,
+                           judge_hit=judge if args is None else None)
     except RequestGone:                 # pressed outside the campaign's channels: the player's roll is made only there
         await _say(interaction, f"⚠️ {render('b14l_rec_channel', lang)}")
         return None
@@ -1402,8 +1404,8 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
             await reply_error(interaction, e, ctx_for(db_path, interaction, lang))
         return None
     roll = out.roll
-    if judge is not None:
-        if args and args.prompted:
+    if judge is not None and args is not None:
+        if args.prompted:
             judge(roll, out.wound)
         else:
             judge(roll)
@@ -1583,7 +1585,7 @@ class SoakView(OwnedView):
     async def submit(self, interaction: discord.Interaction, damage_text: str, off_text: str) -> None:
         from apps.discord_bot.pulp_cog import apply_wound
         from cocbot.pulp.service import PulpService
-        from cocbot.ui.pulp_text import needs_pulp_text, wound_text
+        from cocbot.ui.pulp_text import needs_pulp_text
         lang = self.ctx.lang
         damage, off = damage_text.strip(), off_text.strip()
         if not (damage.isdigit() and int(damage) <= 999 and off.isdigit() and int(off) <= self.allowance):
@@ -1593,11 +1595,10 @@ class SoakView(OwnedView):
             await _say(interaction, f"⚠️ {render('nb_used', lang)}")
             return
         damage, off = int(damage), int(off)
-        why = _soak_suspended(self.ctx.db_path, interaction)     # lane Am: talents suspended since the spend
+        why = _soak_suspended(self.ctx.db_path, interaction)
         if why is not None and off:
             await _say(interaction, f"⚠️ {localize(why, lang)}")
             return
-        taken = max(0, damage - off)
         ctx = ctx_for(self.ctx.db_path, interaction, lang)
         try:
             with get_conn(self.ctx.db_path) as conn:
@@ -1607,44 +1608,38 @@ class SoakView(OwnedView):
             if hero.rules.ruleset != PULP:
                 await _say(interaction, needs_pulp_text(hero.inv, camp, lang))
                 return
-            hp, hp_max = PulpService.hit_points(hero.inv)
+            PulpService.hit_points(hero.inv)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        absorbed = damage - taken          # fix run FX15T, T-7: only what this hit really lost is used of the payment
-        from cocbot.pulp.insane_failures import CON
-        if taken and CON in hero.inv.talents:
-            from apps.discord_bot.pulp_failures import wound_choice
-
-            def reserve(tx):
-                from cocbot.characters.service import InvalidState
-                from cocbot.pulp import tough_guy as TG
-                if self.event_id is not None and absorbed:
-                    p = TG.payment(tx, hero.ctx.campaign.id if hero.ctx else None, hero.inv.id)
-                    if p is None or p.event != int(self.event_id) or p.left < absorbed:
-                        raise InvalidState(Msg("b15t_receipt_used"))
-                    TG.record(tx, TG.USE, p, hero.inv.id, self.ctx.owner_id, absorbed)
-
-            note = render("tg_note", lang, name=hero.inv.name, damage=damage, off=absorbed, taken=taken)
-            view = wound_choice(ctx.db_path, lang, hero, taken, interaction, reserve=reserve, lead=note)
-            self.used = True
-            await interaction.response.send_message(view.prompt(taken), view=view, ephemeral=hero.ctx is None)
+        from cocbot.campaigns.hits import plan
+        cid = hero.ctx.campaign.id if hero.ctx else None
+        try:
+            with get_conn(ctx.db_path) as conn:
+                preview = plan(conn, cid, hero.inv, "receipt", damage, tough=off)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
             return
-        reserved = self._take(hero, absorbed) if self.event_id is not None and absorbed else None
-        if reserved is False:           # batch 15, lane T: the post's buttons drew on the payment meanwhile
-            await _say(interaction, f"⚠️ {render('b15t_receipt_used', lang)}")
-            return
-        note = render("tg_note", lang, name=hero.inv.name, damage=damage, off=damage - taken, taken=taken)
+        absorbed = damage - preview.damage
+
+        def reserve(tx):
+            from cocbot.characters.service import InvalidState
+            from cocbot.pulp import tough_guy as TG
+            if self.event_id is not None and absorbed:
+                p = TG.payment(tx, cid, hero.inv.id)
+                if p is None or p.event != int(self.event_id) or p.left < absorbed:
+                    raise InvalidState(Msg("b15t_receipt_used"))
+                TG.record(tx, TG.USE, p, hero.inv.id, self.ctx.owner_id, absorbed)
+
+        note = render("tg_note", lang, name=hero.inv.name, damage=damage, off=absorbed, taken=preview.damage)
         self.used = True
-        if taken == 0:                  # as /pulp wound with no damage: nothing written
-            text = wound_text(hero.inv.name, R.wound_outcome(hp_max, hp, 0), camp, lang, hero.inv.talents)
-            await interaction.response.send_message(f"{note}\n{text}"[:2000], ephemeral=hero.ctx is None)
-        elif not await apply_wound(self.ctx.db_path, interaction, ctx, hero, taken, note=note):
+        if preview.question == "resist":
+            from apps.discord_bot.pulp_failures import wound_choice
+            view = wound_choice(ctx.db_path, lang, hero, damage, interaction, reserve=reserve, lead=note, off=off)
+            await interaction.response.send_message(view.prompt(preview.damage), view=view, ephemeral=hero.ctx is None)
+            return
+        if not await apply_wound(ctx.db_path, interaction, ctx, hero, damage, note=note, reserve=reserve, off=off):
             self.used = False
-            if reserved:                # nothing written: nor are the points taken
-                with get_conn(self.ctx.db_path) as conn:
-                    conn.execute("DELETE FROM tough_guy_uses WHERE use_id=?", (reserved,))
-                    conn.commit()
             return
         self.soak_button.disabled = True
         self.stop()
@@ -1653,25 +1648,6 @@ class SoakView(OwnedView):
                 await self.message.edit(view=self)
             except discord.HTTPException:
                 log.warning("Could not disable Enter the damage")
-
-
-    def _take(self, hero, off: int):
-        """Batch 15, lane T: the receipt's points written as a use of its payment before the wound (the use row's id),
-        or False when that much is no longer left of it."""
-        from cocbot.pulp import tough_guy as TG
-        with get_conn(self.ctx.db_path) as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            try:
-                p = TG.payment(conn, hero.ctx.campaign.id if hero.ctx is not None else None, hero.inv.id)
-                if p is None or p.event != int(self.event_id) or p.left < off:
-                    conn.rollback()
-                    return False
-                use = TG.record(conn, TG.USE, p, hero.inv.id, self.ctx.owner_id, off)
-            except Exception:
-                conn.rollback()
-                raise
-            conn.commit()
-        return use
 
 
 class WoundNextView(_OnceView):
@@ -1717,14 +1693,14 @@ class WoundNextView(_OnceView):
             return False
         box: dict = {}
 
-        def judge(roll) -> None:                        # sweep W, W1: judged before it is drawn, recorded for Luck
+        def judge(svc, roll) -> None:
             if self.hit is None:
                 return
             from cocbot.pulp import judged
             from cocbot.pulp.states import con_failed
             cid, iid, ev = self.hit
-            box["changes"] = write_states(self.ctx.db_path, lambda svc: judged.judge(
-                svc, roll, judged.CON, cid, iid, lambda: con_failed(svc, cid, iid, interaction.user.id, ev)))
+            box["changes"] = judged.judge(
+                svc, roll, judged.CON, cid, iid, lambda: con_failed(svc, cid, iid, interaction.user.id, ev))
         roll = await con_roll_for(self, interaction, self.hit[0] if self.hit else None,
                                   self.hit[1] if self.hit else None, judge)
         if roll is None:
@@ -2020,34 +1996,21 @@ def con_view(db_path: str, campaign_id: Optional[int], investigator_id: Optional
     """Lane S1: a written hit of at least half the maximum that leaves a Pulp hero above 0 (any writer: /adjust,
     /keeper adjust, the Console, a table's Apply) carries that player's Roll CON and Stay conscious (Luck), as
     /pulp wound's post does. None: the hit calls for no CON roll."""
-    from cocbot.campaigns.service import CampaignService, resource_max
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.pulp.states import con_roll_due
     if campaign_id is None or investigator_id is None or hit is None:
         return None
     with get_conn(db_path) as conn:
         svc = CampaignService(conn)
-        r = conn.execute("SELECT kind, field, old_value, new_value FROM campaign_events WHERE event_id=?",
-                         (int(hit),)).fetchone()
         p = svc._participant(campaign_id, investigator_id)
-        std = p is not None and svc.channel_rules(campaign_id)[1].ruleset != PULP
-    if std:                     # sweep W, W5: a 7e Major Wound's CON roll still owed from an earlier hit
-        from apps.discord_bot.wound_views import pending_view
-        return pending_view(db_path, campaign_id, investigator_id, hit, lang)
-    with get_conn(db_path) as conn:
-        svc = CampaignService(conn)
-        p = svc._participant(campaign_id, investigator_id)
-        if r is None or r[0] != "resource" or r[1] != "hp" or p is None or \
-                svc.channel_rules(campaign_id)[1].ruleset != PULP:
+        if p is None:
+            return None
+        if svc.channel_rules(campaign_id)[1].ruleset != PULP:
+            from apps.discord_bot.wound_views import pending_view
+            return pending_view(db_path, campaign_id, investigator_id, hit, lang)
+        if con_roll_due(conn, campaign_id, investigator_id) != hit:
             return None
         inv = svc._view(p)
-        top = resource_max(inv, "hp")
-    try:
-        old, new = int(r[2]), int(r[3])
-    except (TypeError, ValueError):
-        return None
-    if top is None or top < 1 or new >= old or new < 1:
-        return None
-    if R.wound_outcome(top, old, old - new).outcome != "con_roll":
-        return None
     ctx = Ctx(db_path=db_path, owner_id=int(p.user_id), guild_id=None, lang=lang)
     return WoundNextView(ctx, key, (inv.id, inv.name), (campaign_id, investigator_id, int(hit)))
 

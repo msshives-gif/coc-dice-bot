@@ -597,7 +597,7 @@ class InvestigatorService:
                 if column in changes:
                     log_sheet_change(self.conn, inv.id, inv.status, actor_id, SHEET_CHAR, k,
                                      inv.characteristics.get(k), changes[column])
-            done = self._write(inv, changes, sync=True)
+            done = self._write(inv, changes, sync=True, actor=actor_id)
         return self._follow(actor_id, inv, done)
 
     def _follow(self, actor_id: object, before: Investigator, done: Investigator) -> Investigator:
@@ -1037,8 +1037,8 @@ class InvestigatorService:
             "mp": ("MP", "mp_current", d.mp_max),
             "san": ("SAN", "san_current", d.san_max),
         }
-        blank = {"hp_current": d.hp_max, "mp_current": d.mp_max,
-                 "san_current": None if d.san_start is None
+        blank = {"hp": d.hp_max, "mp": d.mp_max,
+                 "san": None if d.san_start is None
                  else max(0, min(d.san_start - inv.experience_san, d.san_max))}    # lane X: a package's Sanity
         changes: Dict[str, object] = {}
         for key, raw in values.items():
@@ -1061,7 +1061,7 @@ class InvestigatorService:
                 # MP, starting Sanity), so a later change of CON, SIZ or POW in creation moves it too
                 changes[column] = None
                 continue
-            changes[column] = blank[column] if n is None else n
+            changes[column] = blank[key] if n is None else n
         return self._write(inv, changes)
 
     def finalize(self, actor_id: object, investigator_id: int, confirm_unspent: bool = False,
@@ -1283,12 +1283,14 @@ class InvestigatorService:
         return existed
 
     # --- internals -----------------------------------------------------------------
-    def _write(self, inv: Investigator, changes: Mapping[str, object], sync: bool = False) -> Investigator:
+    def _write(self, inv: Investigator, changes: Mapping[str, object], sync: bool = False, *, actor=None) -> Investigator:
         """The rest of a writer's transaction (``writing`` has compared and raised the revision): the
         investigator's columns and, with ``sync``, the allocation-based skill values (Dodge, Language (Own))
         of a draft with an occupation, which follow the characteristics; then the commit."""
         try:
-            repo.update(self.conn, inv.id, changes)
+            from cocbot.campaigns.hits import sheet_update
+            self.hp_receipt = sheet_update(self.conn, inv, changes, actor or inv.owner_user_id,
+                                           getattr(self, "hp_reason", None))
             if sync and inv.occupation_id and inv.status == STATUS_DRAFT:
                 from cocbot.occupations.service import sync_allocated_skills
                 sync_allocated_skills(self.conn, repo.get(self.conn, inv.id))

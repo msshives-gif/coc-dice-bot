@@ -1,10 +1,10 @@
-"""Lane Rs1: the one writer behind `/adjust` (a player's own investigator) and `/keeper adjust` (the Keepers).
+"""The shared resource writer behind `/adjust` (a player's own investigator) and `/keeper adjust` (the Keepers).
 
 Both commands change a participating investigator's own HP, MP, Sanity or Luck with the grammar the Keeper Console's Adjust
 form takes (`7` sets, `+2` / `-3` change, blank keeps; `cocbot.ui.keeper_text.parse_adjust`). Everything happens in
 one transaction that takes the write lock before it reads (as the Pulp actions do): who may act is decided, the stored
 values are read (capped as every reader caps them), each field's new value is worked out from the value read there,
-checked, written, and logged as one ``resource`` campaign event per changed field, exactly as the Keeper's adjust logs
+checked, logged and written as one ``resource`` campaign event per changed field, exactly as the Keeper's adjust logs
 it, so the Keeper's History and Revert work on it unchanged. A refusal writes nothing.
 
 A relative change that would pass 0 or the maximum stops there; the result keeps how much was asked and how much was
@@ -29,7 +29,7 @@ from cocbot.campaigns.service import (
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg
-from cocbot.rulesets import PULP
+from cocbot.campaigns.hits import Receipt
 from cocbot.ui.keeper_text import parse_adjust
 
 
@@ -52,10 +52,8 @@ class QuickChange:
 
     @property
     def loss(self) -> int:
-        """lane Un-c: the drop the input stood for: the amount asked for a relative change (all of it, even where it
-        stopped at 0), old minus new for a typed total; 0 for a gain or no change."""
-        drop = -self.asked if self.asked is not None else self.old - self.new
-        return max(0, drop)
+        from cocbot.campaigns.hits import loss
+        return loss(self.old, self.new, self.asked)
 
 
 @dataclass(frozen=True)
@@ -79,6 +77,7 @@ class QuickResult:
     halved: Optional[Tuple[int, int]] = None
     luck_event: Optional[int] = None
     prior_hp: Optional["QuickResult"] = None
+    receipt: Optional[Receipt] = None
 
     @property
     def written(self) -> bool:
@@ -106,12 +105,13 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                  raw: Mapping[str, Optional[str]], reason: Optional[str] = None, quiet: bool = False,
                  after: Optional[After] = None, mp_over: bool = False, rolled: bool = False,
                  magic_hit: bool = False, prior_hp: Optional[QuickResult] = None,
-                 hp_ref: Optional[int] = None) -> QuickResult:
+                 hp_ref: Optional[int] = None, *, source="typed", expected=None, planned=None,
+                 continuation=False, reduce=None) -> QuickResult:
     """The writer. ``raw`` maps hp/mp/san/luck to the text typed (None or blank: the field is left alone).
-    ``after`` (lane Rs3) runs last inside the same transaction, with what was read and the changes written.
-    ``mp_over`` (batch 16 N-2, a Keeper's change): magic points may go above the maximum, up to MP_CEILING (Keeper
+    ``after`` runs last inside the same transaction, with what was read and the changes written.
+    ``mp_over`` (a Keeper's change): magic points may go above the maximum, up to MP_CEILING (Keeper
     Rulebook p. 176); otherwise a gain stops at the maximum, or at the points held when they are above it already.
-    ``rolled`` (fix FX16N, N-2): the Sanity loss in raw is one the bot rolled (a table result, a Psychoanalysis
+    ``rolled``: the Sanity loss in raw is one the bot rolled (a table result, a Psychoanalysis
     fumble), so Mythos Hardened halves it here, under the lock (cocbot.campaigns.hardened.halved_loss); a typed loss
     is written as typed. For HP, hp_ref identifies the original hit on recalculation so the
     treatment period still starts on that day."""
@@ -121,6 +121,8 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
     conn.execute("BEGIN IMMEDIATE")
     try:
         camp, inv = resolve(svc)
+        if expected:
+            check_resources(inv, expected)
         ruleset = svc.channel_rules(camp.id)[1].ruleset
         clean = svc._clean_reason(reason)
         given = {f: raw.get(f) for f in RESOURCES if (raw.get(f) or "").strip()}
@@ -132,7 +134,14 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
             if was:
                 halved, given["san"] = (int(lost_text[1:]), half), f"-{half}"
         current = {f: resource_value(inv, f) for f in RESOURCES}
-        targets = parse_adjust(given, current)          # the grammar, against the values read under the lock
+        targets = parse_adjust(given, current)
+        from cocbot.campaigns import hits
+        if reduce and "hp" in targets and current["hp"] is not None:
+            damage = hits.loss(current["hp"], targets["hp"])
+            if damage:
+                planned = hits.plan(conn, camp.id, inv, source, damage, reduce=reduce)
+                targets["hp"] = current["hp"] - planned.damage
+                given["hp"] = f"-{planned.damage}"
         changes: List[QuickChange] = []
         states: tuple = ()
         hp_event: Optional[int] = None
@@ -146,7 +155,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
             if old is None:
                 raise InvalidState(Msg("resource_unknown_max", field=field.upper()))
             top = maximum
-            if field == "mp":           # batch 16 N-2: points above the maximum (Keeper Rulebook p. 176)
+            if field == "mp":           # points above the maximum (Keeper Rulebook p. 176)
                 top = MP_CEILING if mp_over else max(maximum, old)
             if _relative(given[field]):
                 asked: Optional[int] = target - old
@@ -156,15 +165,15 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                     raise ValidationError(Msg("resource_out_of_range", field=field.upper(), max=top,
                                               value=target))
                 asked, new = None, target
-            if new != old or asked:             # lane Un-c: a change fully stopped at a bound is listed too
+            if new != old or asked:             # a change fully stopped at a bound is listed too
                 changes.append(QuickChange(field, old, new, maximum, asked))
         if any(c.field == "hp" and c.new > c.old for c in changes):
-            from cocbot.pulp.states import con_zero_refusal     # fix run FXCLP, P-1: CON 0 is death
+            from cocbot.pulp.states import con_zero_refusal     # CON 0 is death
             why = con_zero_refusal(svc, camp.id, inv.id)
             if why is not None:
                 raise InvalidState(why)
         if any(c.field == "san" and c.new > c.old for c in changes):
-            from cocbot.campaigns.sanity_day import gain_refusal     # batch 14 S-1: no gain while Permanently insane
+            from cocbot.campaigns.sanity_day import gain_refusal     # no gain while Permanently insane
             why = gain_refusal(conn, camp.id, inv.id, inv.name)
             if why is not None:
                 raise InvalidState(why)
@@ -172,16 +181,30 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         if magic_hit and not (any(c.field == "hp" and c.loss for c in changes)
                               and any(c.field == "mp" and c.new == 0 and c.stopped for c in changes)):
             raise InvalidState(Msg("fx17c3_magic_changed"))
-        from cocbot.pulp.states import TABLE_REF, is_table_result
+        receipt = planned
+        if planned and not planned.damage and planned.policy.wounds:
+            receipt = hits.apply(svc, camp.id, inv, actor_id, planned.source, planned.amount,
+                                 expected=expected or {"hp": inv.hp}, planned=planned,
+                                 reason=clean, ref=QUIET_REF if quiet else hp_ref)
+            hp_event = receipt.event
         for c in changes:
             ref = QUIET_REF if quiet else None
-            if c.field == "hp" and not quiet:
-                ref = TABLE_REF if is_table_result() else hp_ref
+            if c.field == "hp":
+                if not c.applied and not c.loss:
+                    continue
+                kind = source if c.loss else "heal"
+                if magic_hit:
+                    kind = "redo_cost" if hp_ref else "shortfall"
+                receipt = hits.apply(svc, camp.id, inv, actor_id, kind, c.loss, expected=expected or {"hp": c.old},
+                                     reason=clean, ref=ref if quiet else hp_ref, target=c.new, planned=planned,
+                                     continuation=continuation or bool(prior_hp and prior_hp.hp_event_id))
+                if receipt.question:
+                    raise InvalidState(Msg("fx18w_need_answer" if receipt.question == "zero" else "pulp_changed"))
+                states, hp_event = receipt.marks, receipt.event
+                if c.old == 0 and c.loss:
+                    zero_hit = c.loss
+                continue
             if magic_hit and c.field == "mp":
-                # HP precedes MP in RESOURCES. A hit at zero with no new mark logs an hp_hit too.
-                if hp_event is None:
-                    hp_event = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND "
-                                            "investigator_id=? AND kind='hp_hit'", (camp.id, inv.id)).fetchone()[0]
                 damage = next(x.loss for x in changes if x.field == "hp")
                 conn.execute("UPDATE campaign_events SET mp_before=?, magic_after=?, magic_damage=? WHERE event_id=?",
                              (c.old, prior_hp.hp_event_id if prior_hp else None, damage, hp_event))
@@ -189,28 +212,15 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                     svc._set_value(camp.id, inv.id, "mp", c.new, actor_id, source=hp_event)
                 continue
             if not c.applied:
-                if c.field == "hp" and c.old == 0 and c.loss > 0:      # a hit on someone already at 0 is judged
-                    zero_hit = c.loss
-                    if ruleset == PULP:
-                        from cocbot.pulp.states import hit_at_zero
-                        states, hp_event = hit_at_zero(svc, camp.id, inv.id, c.maximum, c.loss, actor_id, clean, ref)
-                    else:                                              # lane S3: a standard 7e campaign
-                        from cocbot.pulp.states_std import hit_at_zero as std_hit_at_zero
-                        zs, ze = std_hit_at_zero(svc, camp.id, inv.id, c.maximum, c.loss, actor_id, clean, ref)
-                        states, hp_event = zs, ze
                 continue
             ev = svc._log(camp.id, actor_id, "resource", inv.id, c.field, c.old, c.new, clean, ref_id=ref)
             svc._set_value(camp.id, inv.id, c.field, c.new, actor_id, source=ev)
-            if c.field == "hp":                 # lane S1: what the hit (or the gain) did to the hero's state
-                from cocbot.pulp.states import after_hp
-                hp_event = ev
-                states = after_hp(svc, camp.id, inv.id, c.old, c.new, c.maximum, actor_id, ev, c.loss or None)
-            elif c.field == "san":              # lane S2
+            if c.field == "san":
                 san_event = ev
             elif c.field == "luck":
                 luck_event = ev
         lost = any(c.field == "san" and c.applied < 0 for c in changes)
-        was_hardened = lost and not rolled and H.applies(conn, camp.id, inv.id)     # batch 16 N-4: a typed loss
+        was_hardened = lost and not rolled and H.applies(conn, camp.id, inv.id)     # a typed loss
         if after is not None:
             after(svc, camp, inv, tuple(changes))
         hardened_set = lost and H.check(svc, camp.id, inv.id, actor_id)
@@ -222,7 +232,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         changes = [*prior_hp.changes, *changes]
         states = prior_hp.states + states
     return QuickResult(camp, inv, tuple(changes), clean, ruleset, states, hp_event, san_event, zero_hit,
-                       was_hardened, hardened_set, halved, luck_event, prior_hp)
+                       was_hardened, hardened_set, halved, luck_event, prior_hp, receipt)
 
 
 # --- who may act --------------------------------------------------------------------------------------------------
@@ -238,7 +248,7 @@ def player_refusal(svc: CampaignService, user_id: object, channel_id: Optional[o
 
 
 def player_adjust(conn: sqlite3.Connection, user_id: object, channel_id: Optional[object],
-                  raw: Mapping[str, Optional[str]], reason: Optional[str] = None) -> QuickResult:
+                  raw: Mapping[str, Optional[str]], reason: Optional[str] = None, **hit) -> QuickResult:
     """`/adjust`: the caller's own investigator in this channel's campaign, exactly the people
     CampaignService.context gives a campaign view to."""
     def resolve(svc: CampaignService) -> Tuple[Campaign, Investigator]:
@@ -246,17 +256,17 @@ def player_adjust(conn: sqlite3.Connection, user_id: object, channel_id: Optiona
         if ctx is None:
             raise InvalidState(player_refusal(svc, user_id, channel_id))
         return ctx.campaign, ctx.investigator
-    return quick_adjust(conn, user_id, resolve, raw, reason)
+    return quick_adjust(conn, user_id, resolve, raw, reason, **hit)
 
 
 def keeper_adjust(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int,
                   raw: Mapping[str, Optional[str]], reason: Optional[str] = None, quiet: bool = False,
-                  rolled: bool = False) -> QuickResult:
+                  rolled: bool = False, **hit) -> QuickResult:
     """`/keeper adjust`: one active participant of a campaign ``actor_id`` is a Keeper or assistant of."""
     def resolve(svc: CampaignService) -> Tuple[Campaign, Investigator]:
         entry = svc.entry(actor_id, campaign_id, investigator_id)      # Keeper roles; an active participant
         return svc.require_keeper(actor_id, campaign_id), entry.investigator
-    return quick_adjust(conn, actor_id, resolve, raw, reason, quiet, mp_over=True, rolled=rolled)     # batch 16 N-2
+    return quick_adjust(conn, actor_id, resolve, raw, reason, quiet, mp_over=True, rolled=rolled, **hit)
 
 
 def find_investigator(svc: CampaignService, actor_id: object, campaign_id: int, text: object) -> int:

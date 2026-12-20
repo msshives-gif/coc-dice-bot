@@ -425,8 +425,8 @@ def is_con_roll(con_roll, p: Payment) -> bool:
 
 
 def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id: object, roll_id: int,
-           con_roll, reason: str = "") -> Settled:
-    """Lane Ps (p. 83): settle under the same lock as the CON decision. With enough MP now, pay without CON.
+           con_roll, reason: str = "", *, reduce=None) -> Settled:
+    """Settle (p. 83) under the same lock as the CON decision. With enough MP now, pay without CON.
     Otherwise a success takes magic points to 0
     and the rest of the cost off hit points (one hit), in a campaign through /adjust's writer in one transaction
     (logged, revertible, the wound states set). A failure: magic points to 0, Unconscious (in a Pulp campaign; the
@@ -440,13 +440,20 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
     if p.hp_part and not is_con_roll(con_roll, p):
         raise InvalidState(Msg("ps_not_con"))
     passed = bool(p.hp_part and outcome(con_roll).regular_passed)
+    receipt = None
+    if passed:
+        from cocbot.campaigns.hits import plan
+        receipt = plan(conn, p.campaign_id, repo.get(conn, p.investigator_id), "psychic", p.hp_part, reduce=reduce)
+        if receipt.question:
+            raise InvalidState(Msg("pulp_changed"))
     out: List[Settled] = []
 
     def settled(old_mp: int, new_mp: int, hp_old, hp_new) -> Payment:
         if not p.hp_part:
             return dataclasses.replace(p, old=old_mp, new=new_mp, con="")
         return dataclasses.replace(p, old=old_mp, new=new_mp, con=PASSED if passed else FAILED,
-                                   con_roll=int(con_roll.id), hp_old=hp_old, hp_new=hp_new)
+                                   con_roll=int(con_roll.id), hp_old=hp_old, hp_new=hp_new,
+                                   hp_part=receipt.damage if receipt else p.hp_part)
 
     if p.campaign_id is not None:
         def resolve(svc: CampaignService):
@@ -459,10 +466,9 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
         def after(svc: CampaignService, camp, inv, changes) -> None:
             mp = resource_value(inv, "mp")
             mp = int(mp) if mp is not None else 0
-            hp = next((c for c in changes if c.field == "hp"), None)
             new_mp = next((c.new for c in changes if c.field == "mp"), mp)
-            q = settled(mp, new_mp, hp.old if hp else None, hp.new if hp else None)
-            from cocbot.pulp import judged as J      # B14 L-3: judged, so Luck can take the failure back
+            q = settled(mp, new_mp, receipt.old if receipt else None, receipt.new if receipt else None)
+            from cocbot.pulp import judged as J
             states = ()
             if p.hp_part:
                 start = J._top(svc.conn)
@@ -474,8 +480,9 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
 
         raw = {"mp": f"-{p.cost}" if not p.hp_part else "0"}
         if passed:
-            raw["hp"] = f"-{p.hp_part}"
-        res = quick_adjust(conn, user_id, resolve, raw, reason=reason or None, after=after)
+            raw["hp"] = f"-{receipt.damage}"
+        res = quick_adjust(conn, user_id, resolve, raw, reason=reason or None, after=after,
+                           source="psychic", planned=receipt)
         return dataclasses.replace(out[0], result=res)
     if conn.in_transaction:
         conn.commit()
@@ -489,15 +496,17 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
         mp, top = resource_value(inv, "mp"), resource_max(inv, "mp")
         if mp is None or top is None:
             raise InvalidState(Msg("resource_unknown_max", field="MP"))
-        mp = int(mp)                                    # batch 16 N-2: as stored, above the maximum too
+        mp = int(mp)  # Keep points above the maximum.
         values = {"mp_current": max(0, mp - p.cost)}
         hp_old = hp_new = None
         if passed:
             hp_old, _top = PulpService.hit_points(inv)
-            hp_new = max(0, hp_old - p.hp_part)
-            values["hp_current"] = hp_new
-        touch(conn, inv.id)
-        repo.update(conn, inv.id, values)
+            from cocbot.campaigns.hits import apply
+            hp_new = apply(CampaignService(conn), None, inv, user_id, "psychic", p.hp_part,
+                           expected={"hp": receipt.old, "mp": mp}, planned=receipt, columns=values, touch=True).new
+        else:
+            touch(conn, inv.id)
+            repo.update(conn, inv.id, values)
         q = settled(mp, values["mp_current"], hp_old, hp_new)
         _replace(conn, q)
     except Exception:
@@ -532,20 +541,26 @@ def luck_refusal(conn: sqlite3.Connection, roll) -> Optional[str]:
     return None if mp is not None and int(mp) == int(p.new) else "fx14l_ps_luck_changed"
 
 
+def retry_payment(conn, roll_id):
+    from cocbot.pulp.roll_talents import chain
+    p = _paid_by_con(conn, chain(conn, roll_id)[0])
+    return p if p and p.con == FAILED else None
+
+
 def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id: object, con_roll,
-                  reason: str = "") -> Optional[Settled]:
-    """B14 L-3 (Pulp Cthulhu p. 83): Luck made a failed cost CON roll a success: the cost is settled from the final
+                  reason: str = "", *, reduce=None) -> Optional[Settled]:
+    """A replacement, push or Luck turned a failed cost CON roll into a success (p. 83). Settle from the final
     result. In a campaign the failure's Unconscious has been taken back first (cocbot.pulp.judged.undo; refused while
     anything later stands on the hero's hit points or marks); the rest of the cost then comes off hit points through
     /adjust's writer (one hit, its wound states), and the stored payment says passed. On a personal sheet the hit points
     are lowered on the sheet. None: not such a roll, not a success now, already settled again, or (in a campaign) the
-    failure was not taken back. Batch 15 J-1: a successful push of the CON roll settles it the same way, once (con_roll:
-    the pushed roll; the payment names its first roll)."""
+    failure was not taken back. The payment names the first roll in the chain."""
     from cocbot.pulp import judged as J
     from cocbot.pulp.service import PulpService
     if con_roll is None or not outcome(con_roll).regular_passed:
         return None
-    first = J.first_of(con_roll)
+    from cocbot.pulp.roll_talents import chain
+    first = chain(conn, con_roll.id)[0]
     p = _paid_by_con(conn, first)
     if p is None or p.con != FAILED or not is_con_roll(con_roll, p) or str(user_id) != p.user_id:
         return None
@@ -555,8 +570,13 @@ def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, c
             return None
     out: List[Settled] = []
 
+    from cocbot.campaigns.hits import plan
+    receipt = plan(conn, p.campaign_id, repo.get(conn, p.investigator_id), "psychic", p.hp_part, reduce=reduce)
+    if receipt.question:
+        raise InvalidState(Msg("pulp_changed"))
+
     def settled(hp_old, hp_new) -> Payment:
-        return dataclasses.replace(p, con=PASSED, con_roll=int(con_roll.id), hp_old=hp_old, hp_new=hp_new,
+        return dataclasses.replace(p, con=PASSED, hp_part=receipt.damage, con_roll=int(con_roll.id), hp_old=hp_old, hp_new=hp_new,
                                    power_failed=power_failed(conn, p.roll_id, p.power_failed))
 
     if p.campaign_id is not None:
@@ -570,12 +590,12 @@ def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, c
             return ctx.campaign, ctx.investigator
 
         def after(svc: CampaignService, camp, inv, changes) -> None:
-            hp = next((c for c in changes if c.field == "hp"), None)
-            q = settled(hp.old if hp else None, hp.new if hp else None)
+            q = settled(receipt.old, receipt.new)
             _replace(svc.conn, q, FAILED)
             out.append(Settled(q, None, ()))
 
-        res = quick_adjust(conn, user_id, resolve, {"hp": f"-{p.hp_part}"}, reason=reason or None, after=after)
+        res = quick_adjust(conn, user_id, resolve, {"hp": f"-{receipt.damage}"}, reason=reason or None,
+                           after=after, source="psychic", planned=receipt)
         return dataclasses.replace(out[0], result=res)
     if conn.in_transaction:
         conn.commit()
@@ -590,9 +610,9 @@ def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, c
             raise InvalidState(Msg("nb_other_hero"))
         refuse_if_playing(conn, inv)
         hp_old, _top = PulpService.hit_points(inv)
-        hp_new = max(0, hp_old - p.hp_part)
-        touch(conn, inv.id)
-        repo.update(conn, inv.id, {"hp_current": hp_new})
+        from cocbot.campaigns.hits import apply
+        hp_new = apply(CampaignService(conn), None, inv, user_id, "psychic", p.hp_part,
+                       expected={"hp": receipt.old}, planned=receipt, touch=True).new
         q = settled(hp_old, hp_new)
         _replace(conn, q, FAILED)
     except Exception:

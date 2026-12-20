@@ -750,8 +750,8 @@ class PulpService:
         else:
             sets, args = ["luck=?"], [luck_after]
             if hp_after is not None and hp_after != hp_before:
-                sets.append("hp_current=?")
-                args.append(hp_after)
+                from cocbot.campaigns.hits import apply
+                apply(self.campaigns, None, inv, actor_id, "pulp", 0, expected={"hp": hp_before}, target=hp_after)
             if san_changes:
                 sets.append("san_current=?")
                 args.append(san_after)
@@ -1122,7 +1122,8 @@ class PulpService:
 
     # --- 2.16 a wound on the personal sheet (lane Rs2) ----------------------------------------------
     def wound_personal(self, actor_id: object, damage: int, guild_id: Optional[object] = None,
-                       channel_id: Optional[object] = None) -> Tuple[R.WoundOutcome, int]:
+                       channel_id: Optional[object] = None, *, planned=None, expected=None,
+                       source="wound") -> Tuple[R.WoundOutcome, int]:
         """`/pulp wound` with apply, outside any campaign: the outcome of one hit (worked out on the HP read under
         the lock) and the HP now, lowered by ``damage`` (never below 0). Damage 0 writes nothing. A campaign
         participant's wound goes through /adjust's writer instead (apps/discord_bot/pulp_cog.py)."""
@@ -1136,12 +1137,13 @@ class PulpService:
             refuse_if_playing(self.conn, hero.inv)
             if hero.rules.ruleset != PULP:
                 raise InvalidState(Msg("pulp_rules_off"))
-            hp, hp_max = self.hit_points(hero.inv)
-            w = R.wound_outcome(hp_max, hp, damage)
-            new = max(0, hp - damage)
-            if new != hp:
-                touch(self.conn, hero.inv.id)
-                repo.update(self.conn, hero.inv.id, {"hp_current": new})
+            from cocbot.campaigns.hits import apply
+            self.hit_points(hero.inv)
+            r = apply(self.campaigns, None, hero.inv, actor_id, planned.source if planned else source,
+                      damage, expected=expected or {"hp": hero.inv.hp}, planned=planned, touch=True)
+            if r.question:
+                raise InvalidState(Msg("pulp_changed"))
+            w, new = r.wound or R.wound_outcome(hero.inv.derived().hp_max, hero.inv.hp, 0), r.new
         except Exception:
             self.conn.rollback()
             raise

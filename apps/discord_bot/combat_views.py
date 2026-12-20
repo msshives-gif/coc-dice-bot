@@ -29,6 +29,7 @@ from cocbot.characters.service import CharacterError, InvalidState, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.rulesets import PULP
+from cocbot.ui.quick_adjust_text import armour_note
 
 log = logging.getLogger(__name__)
 
@@ -2065,8 +2066,8 @@ class ApplyPickView(discord.ui.View):
 def free_reverted(conn, damage_id: int) -> Optional[C.Damage]:
     """Batch 16, C2-2: the post as it stands, with every applied hit whose hit-point line (the Apply's record, detail
     "tough") a Keeper reverted in the History free to be applied again, that hit alone; the others stay applied to whom
-    they went. A hit that wrote no line (nothing got through) stays applied. Two barrels go to one target, so they come
-    free only when every line they wrote is reverted, then together (ours). Written inside the caller's transaction."""
+    they went. Legacy hits without a receipt stay applied. Two barrels go to one target, so they come
+    free only when every line they wrote is reverted, then together. Written inside the caller's transaction."""
     from cocbot.pulp.tough_guy import _standing
     d = C.damage_by_id(conn, damage_id)
     if d is None:
@@ -2165,7 +2166,7 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
             text, view = applied_post(parent.db_path, result, lang, str(it.id))
             if len(result.rows) == 1:
                 res = result.rows[0][4]
-                if res and res.zero_hit and res.ruleset != PULP and not res.states:
+                if res and res.zero_hit and (res.receipt.ignored or res.ruleset != PULP and not res.states):
                     note = ""  # already in the hit line
             if result.changed:
                 old, new = result.changed
@@ -2408,7 +2409,14 @@ def _claim_hits(conn, d, actor_id, investigator_id, name, hit_numbers, ring, spl
     return chosen, d.hits
 
 
-def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
+def apply_damage(conn, actor_id, damage_id, investigator_id, *args, **kwargs):
+    """Claim, payment, hits and their receipts stand or fall together."""
+    from cocbot.pulp.one_tx import Shared, one_tx
+    with one_tx(conn) as tx:
+        return _apply_damage(Shared(tx), actor_id, damage_id, investigator_id, *args, **kwargs)
+
+
+def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
                  hit_numbers: Optional[Sequence[int]] = None, expect: Optional[dict] = None, *,
                  offer=False, reduce=None, amounts=None, ring=None, split=False) -> Applied:
     """The damage of a post applied to one active participant by a Keeper of its campaign: each hit, less the armour
@@ -2427,83 +2435,52 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     svc = CampaignService(conn)
     svc.require_keeper(actor_id, d.campaign_id)
     entry = svc.entry(actor_id, d.campaign_id, investigator_id)      # an active participant
-    from cocbot.pulp import states
-    if (svc.channel_rules(d.campaign_id)[1].ruleset != PULP
-            and states.DEAD in states.held(conn, d.campaign_id, investigator_id)):
-        raise InvalidState(Msg("fx18f1_dead", name=entry.investigator.name))
+    from cocbot.campaigns import hits as pipeline
     changed = None
     own = load(conn, investigator_id).armour
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        d = free_reverted(conn, d.id) or d                # batch 16, C2-2: read as it stands, reverted hits free
-        if expect is not None and (int(d.detail.get("luck_version") or 0) != int(expect.get("version") or 0) or any(
-                _hit_id(d, n) != want for n, want in (expect.get("hits") or {}).items())):
-            raise InvalidState(Msg("fx18f1_changed" if amounts is not None else "fx15l_hits_changed"))
-        before = dict(d.detail)
-        chosen, hits = _claim_hits(conn, d, actor_id, investigator_id, entry.investigator.name, hit_numbers, ring, split)
-        soak = _paid_soak(conn, d, investigator_id)       # sweep C, batch 15 T: a paid Tough Guy, drawn on here
-        left = 0
-        reserved = None
-        if soak is not None:                              # closing sweep C, C-4: the receipt's own question
-            from cocbot.pulp.amnesia import refusal as suspended
-            if svc.channel_rules(d.campaign_id)[1].ruleset != PULP:
-                soak = dict(soak, left_out=Msg("cs_c_soak_no_talents", name=entry.investigator.name))
-            else:
-                why = suspended(conn, investigator_id, soak["key"])
-                if why is not None:
-                    soak = dict(soak, left_out=why)
-        if soak is not None and soak.get("left_out") is not None:
-            pass                                          # left out: not taken off, not used up
-        elif soak is not None:                            # batch 15 T: the points this Apply takes, written now
-            from cocbot.pulp import tough_guy as TG
-            planned, room = 0, soak["left"]
-            for n in chosen:
-                amount = C.through(C.through(hits[n - 1]["total"], d.armour), own)
-                planned, room = planned + min(room, max(0, amount)), room - min(room, max(0, amount))
-            if planned:
-                reserved = TG.record(conn, TG.USE, soak["payment"], investigator_id, actor_id, planned,
-                                     damage_id=d.id)
-            left = soak["left"]
-        if offer or amounts is not None:
-            from apps.discord_bot.pulp_failures import can_resist
-            room, pending = left, []
-            for n in chosen:
-                amount = C.through(C.through(hits[n - 1]["total"], d.armour), own)
-                off = min(room, amount)
-                pending.append(amount - off)
-                room -= off
-            if amounts is not None and amounts != pending:
-                if reduce is None:  # a zero-HP ruling is tied to the exact amounts shown
-                    raise InvalidState(Msg("fx18f1_changed"))
-                # Same source hits, new armour or remaining Tough Guy allowance.
-                changed = (" + ".join(map(str, amounts)), " + ".join(map(str, pending)))
-            if offer and any(pending) and svc.channel_rules(d.campaign_id)[1].ruleset != PULP:
-                from apps.discord_bot.zero_hit import stamp
-                from cocbot.campaigns.service import resource_max
-                hp = entry.investigator.hp
-                maximum = resource_max(entry.investigator, "hp")
-                questions = []
-                for n, loss in zip(chosen, pending):
-                    if hp and maximum and loss > maximum:
-                        break  # outright death, no ruling on subsequent hits
-                    if hp == 0 and loss > 0:
-                        questions.append((n, loss))
-                    if hp is not None:
-                        hp = max(0, hp - loss)
-                if questions:
-                    raise ZeroHits(entry.investigator, d, chosen, pending, questions,
-                                   stamp(conn, d.campaign_id, investigator_id))
-            if offer and any(pending) and can_resist(conn, entry.investigator, d.campaign_id):
-                raise PendingHit(entry.investigator, d, chosen, pending)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
+    d = free_reverted(conn, d.id) or d                # read as it stands, reverted hits free
+    if expect is not None and (int(d.detail.get("luck_version") or 0) != int(expect.get("version") or 0) or any(
+            _hit_id(d, n) != want for n, want in (expect.get("hits") or {}).items())):
+        raise InvalidState(Msg("fx18f1_changed" if amounts is not None else "fx15l_hits_changed"))
+    chosen, hits = _claim_hits(conn, d, actor_id, investigator_id, entry.investigator.name, hit_numbers, ring, split)
+    soak = _paid_soak(conn, d, investigator_id)       # a paid Tough Guy, drawn on here
+    left = 0
+    reserved = None
+    if soak is not None:                              # the receipt's own question
+        from cocbot.pulp.amnesia import refusal as suspended
+        if svc.channel_rules(d.campaign_id)[1].ruleset != PULP:
+            soak = dict(soak, left_out=Msg("cs_c_soak_no_talents", name=entry.investigator.name))
+        else:
+            why = suspended(conn, investigator_id, soak["key"])
+            if why is not None:
+                soak = dict(soak, left_out=why)
+    if soak is not None and soak.get("left_out") is not None:
+        pass                                          # left out: not taken off, not used up
+    elif soak is not None:                            # the points this Apply takes, written now
+        from cocbot.pulp import tough_guy as TG
+        left = soak["left"]
+    plans = list(pipeline.attack_plans(conn, d.campaign_id, entry.investigator,
+                                       (hits[n - 1]["total"] for n in chosen), d.armour, own, left))
+    planned = sum(r.after_own - r.after_tough for r in plans)
+    if planned:
+        reserved = TG.record(conn, TG.USE, soak["payment"], investigator_id, actor_id, planned, damage_id=d.id)
+    pending = [r.damage for r in plans]
+    if amounts is not None and amounts != pending:
+        if reduce is None:
+            raise InvalidState(Msg("fx18f1_changed"))
+        changed = (" + ".join(map(str, amounts)), " + ".join(map(str, pending)))
+    if offer:
+        from apps.discord_bot.zero_hit import stamp
+        questions = [(n, r.damage) for n, r in zip(chosen, plans) if r.question == "zero"]
+        if questions:
+            raise ZeroHits(entry.investigator, d, chosen, pending, questions,
+                           stamp(conn, d.campaign_id, investigator_id))
+        if any(r.question == "resist" for r in plans):
+            raise PendingHit(entry.investigator, d, chosen, pending)
     from cocbot.pulp.tough_guy import mark
-    since = mark(conn)                                    # fix run FX15T: every line this Apply writes is the post's
+    since = mark(conn)                                    # every line this Apply writes is the post's
     rows = []
+
     def hit_reason(n):
         if d.detail.get("typed_attack"):
             return render("fx18x_npc_reason", "en", id=d.roll_id)
@@ -2511,50 +2488,31 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
         return (f"{weapon}: hit {n} of {len(hits)}" if len(hits) > 1 else f"{weapon}: damage")[:200]
 
     taken = 0
-    tough = []                                            # batch 15 T: each hit written, for its post's Tough Guy
-    for n, h in enumerate(hits, 1):
-        if n not in chosen:
-            continue
-        after = C.through(h["total"], d.armour)
-        amount = C.through(after, own)
-        full = amount
-        if left and amount > 0:
-            off = min(left, amount)
-            amount, left, taken = amount - off, left - off, taken + off
-        if reduce and amount > 0:
-            # Tough Guy's receipt must only count points it paid for.
-            resisted = amount - reduce(amount)
-            full, amount = full - resisted, amount - resisted
-        if amount <= 0:
-            rows.append((n, h["total"], after, amount, None))
-            if full > 0:
-                tough.append((n, None, full, full - max(0, amount)))
-            continue
-
+    tough = []
+    for n, preview in zip(chosen, plans):
         def resolve(s):
             e = s.entry(actor_id, d.campaign_id, investigator_id)
             return s.require_keeper(actor_id, d.campaign_id), e.investigator
-        try:
-            res = quick_adjust(conn, actor_id, resolve, {"hp": f"-{amount}"}, reason=hit_reason(n))
-        except CharacterError:
-            if all(r[4] is None for r in rows):         # nothing written yet: the post can be applied again
-                conn.execute("UPDATE combat_damage SET applied_to=NULL, applied_by=NULL, applied_at=NULL, detail_json=? "
-                             "WHERE damage_id=?", (json.dumps(before, ensure_ascii=False, sort_keys=True), d.id))
-                if reserved is not None:                # batch 15 T: nor were the points taken
-                    conn.execute("DELETE FROM tough_guy_uses WHERE use_id=?", (reserved,))
-                conn.commit()
-            raise
-        rows.append((n, h["total"], after, amount, res))
-        tough.append((n, res.hp_event_id, full, full - amount))
-    if tough:                                             # batch 15 T: the post learns the lines it wrote
+
+        inv = resolve(svc)[1]
+        receipt = pipeline.plan(conn, d.campaign_id, inv, "attack", preview.amount, armour=d.armour,
+                                own=own, tough=left, reduce=reduce, continuation=bool(rows))
+        off = receipt.after_own - receipt.after_tough
+        amount = receipt.damage
+        left -= off
+        taken += off
+        res = quick_adjust(conn, actor_id, resolve, {"hp": f"-{amount}"}, reason=hit_reason(n),
+                           source="attack", planned=receipt, expected={"hp": inv.hp})
+        rows.append((n, receipt.amount, receipt.after_armour, amount, res if amount else None))
+        tough.append((n, res.hp_event_id, amount + off, off))
+    if tough:                                             # the post learns the lines it wrote
         from cocbot.pulp import tough_guy as TG
         written = [TG.Hit(investigator_id if ring else n, ev, f, off, hit_reason(n))
                    for n, ev, f, off in tough]
         TG.store_hits(conn, d.id, investigator_id, written,
-                      TG.lines_since(conn, d.campaign_id, investigator_id, since))   # FX15T: a hit at 0's line too
-        if reserved is not None:                          # FX15T: the use row says what each hit really took
+                      TG.lines_since(conn, d.campaign_id, investigator_id, since))   # a hit at 0's line too
+        if reserved is not None:                          # the use row says what each hit really took
             TG.finish_use(conn, reserved, written)
-        conn.commit()
     if soak is not None and soak.get("left_out") is None:
         soak = dict(soak, taken=taken)
     return Applied(C.damage_by_id(conn, d.id), entry.investigator.name, own, rows, d.campaign_id, investigator_id,
@@ -2636,10 +2594,10 @@ def _applied_lines(a: "Applied", lang: str, kept=(), tail: Optional[str] = None,
     head = render("cb_applied_head" if many else "cb_applied_head_one", lang,
                   weapon=_damage_weapon(d, lang), name=a.name, hits=len(a.rows))
     lines = [head]
-    if d.armour is not None:
-        lines.append(render("cb_applied_typed", lang, armour=d.armour))
-    if a.own:
-        lines.append(render("cb_applied_own", lang, name=a.name, armour=a.own))
+    from cocbot.ui.quick_adjust_text import format_hit
+    protection = format_hit(lang, source="attack", name=a.name, armour=d.armour, own=a.own)
+    if protection.armour:
+        lines.append(protection.armour)
     if a.soak is not None and a.soak.get("left_out") is not None:     # closing sweep C, C-4
         lines.append(render("cs_c_soak_left_out", lang, name=a.name, cost=a.soak["cost"],
                             why=localize(a.soak["left_out"], lang)))
@@ -2647,7 +2605,7 @@ def _applied_lines(a: "Applied", lang: str, kept=(), tail: Optional[str] = None,
         lines.append(render("sw_c_soak_taken", lang, name=a.name, cost=a.soak["cost"], taken=a.soak.get("taken", 0),
                             most=a.soak["allowance"]))
     for n, total, after, amount, res in a.rows:
-        if res and res.zero_hit and res.ruleset != PULP and not res.states:
+        if res and res.zero_hit and (res.receipt.ignored or res.ruleset != PULP and not res.states):
             lines.append(render("fx18w_ignore", lang, n=amount))
             continue
         prefix = render("cb_applied_hit", lang, n=n, total=total, amount=amount) if many else \
@@ -2723,17 +2681,6 @@ def opposed_damage(conn, db_path: str, out, lang: str) -> Tuple[Optional[str], O
 
 
 # --- the armour note on the Keeper's other ways of hitting ----------------------------------------------------------
-
-def armour_note(conn, investigator_id: Optional[int], name: str, lang: str) -> Optional[str]:
-    """"Ada wears armour 1: take it off the hit if it applies", for an investigator with armour on the sheet."""
-    if investigator_id is None:
-        return None
-    from cocbot.characters.sheet_rest import load
-    a = load(conn, int(investigator_id)).armour
-    if not a:
-        return None
-    return render("cb_armour_note", lang, name=name, armour=a)
-
 
 __all__ = ["DamageView", "OpposedDamageView", "add_damage_buttons", "apply_damage", "applied_post", "armour_note", "auto_fire", "damage_gate",
            "auto_fire_roll", "band_dice", "damage_choices", "damage_text", "opposed_damage", "opposed_damage_line", "press_damage",

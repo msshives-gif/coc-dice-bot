@@ -72,9 +72,8 @@ class LaneRs2Tests(rs.RsBase):
         call = self.pulp_cmd("wound", play.it(ALICE, TABLE), 5)
         self.assertFalse(call[2].get("ephemeral"))
         text = play.text_of(call)
-        self.assertIn("HP 24 − 5 → 19", text)
+        self.assertIn("HP 24 → 19 of 24 (-5)", text)
         self.assertIn("Just hurt", text)
-        self.assertIn("Saved", text)
         self.assertEqual(self.values()[0], 19)
         self.assertEqual(self.events(last), [(str(ALICE), "resource", "hp", "24", "19")])
         call = self.pulp_cmd("wound", play.it(ALICE, TABLE), 5, False)          # apply:False: today's lookup

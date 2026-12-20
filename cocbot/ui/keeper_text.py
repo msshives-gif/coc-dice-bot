@@ -178,6 +178,8 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     elif ev.field == "talent" and ev.kind in ("fx18z_talent", "revert"):
         action = "ev_pulp_talent_add" if ev.new_value else "ev_pulp_talent_remove"
         text = (render("ev_revert", lang, **params) + " · " if ev.kind == "revert" else "") + render(action, lang, **params)
+    elif ev.kind == "hp_hit" and ev.field == "absorbed":
+        text = render("con1b_absorbed", lang)
     elif ev.kind == "hp_hit" and ev.old_value in ("kill", "ignore"):
         text = render("fx18w_" + ev.old_value, lang, n=ev.new_value)
     elif ev.kind == "fx18w_understanding":
@@ -193,7 +195,8 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     elif ev.kind in ("fx17c2_died", "fx17c2_spared"):
         text = render(ev.kind, lang, name=ev.new_value)
     elif ev.kind == "revert" and ev.field == "hit":
-        text = f"{render(code, lang, **params)}: {render('ev_hp_hit', lang, new=ev.old_value)}"
+        hit = render("con1b_absorbed" if ev.old_value == "0" else "ev_hp_hit", lang, new=ev.old_value)
+        text = f"{render(code, lang, **params)}: {hit}"
     elif ev.kind == "revert" and ev.field in RESOURCES:
         what = render("ev_resource", lang, field=resource_name(ev.field, lang), old=ev.old_value, new=ev.new_value)
         text = f"{render(code, lang, **params)}: {what}"

@@ -183,7 +183,7 @@ class Fix2DiscordTests(_Base):
         cid = self.campaign()
         self.set_campaign(cid, hp=30)                                  # maximum 24
         text = text_of(self.pulp_cmd("wound", it(ALICE, TABLE), 5))
-        self.assertIn("(HP 24 of 24) taking 5 damage in one hit: HP 24 − 5 → 19", text)
+        self.assertIn("HP 24 → 19 of 24 (-5)", text)
 
     # --- CX10: /check under the ruleset in force --------------------------------------------------------
     def test_cx10_check_and_autocomplete_follow_the_ruleset(self):

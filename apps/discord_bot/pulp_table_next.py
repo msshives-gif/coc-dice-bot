@@ -163,11 +163,6 @@ def _is_keeper(db_path: str, campaign_id: int, user_id: object) -> bool:
         return CampaignService(conn).role_of(campaign_id, user_id) in KEEPER_ROLES
 
 
-def _nothing():
-    import contextlib
-    return contextlib.nullcontext()
-
-
 def _pow_line(old: int, new: int, lang: str) -> str:
     return "• " + render("nt_pow_line", lang, old=old, new=new, diff=f"{new - old:+d}")
 
@@ -215,7 +210,8 @@ class PendingBout:
 
 def apply_changes(db_path: str, actor_id: object, target: Target, changes: Sequence[TE.Change], reason: str,
                   lang: str, views: Optional[list] = None, halve_from: Optional[int] = None,
-                  insanity: Optional[int] = None, previous_event=None, *, channel=None, bout=None, over=None
+                  insanity: Optional[int] = None, previous_event=None, *, channel=None, bout=None, over=None,
+                  tx=None, reduce=None, expected=None
                   ) -> str | PendingBout:
     """T3: write the changes and return the text to post. In a campaign: current values through `keeper_adjust` (the
     actor must be one of its Keepers; logged in its history), POW through the sheet's writer and a history line.
@@ -231,12 +227,18 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
     from cocbot.pulp.one_tx import one_tx
     halving = any(c.halve and c.field == "hp" for c in current)
     res = news = None
-    with get_conn(db_path) as db, one_tx(db) as conn:
+    from contextlib import nullcontext
+    from cocbot.campaigns import hits
+    with (get_conn(db_path) if tx is None else nullcontext(tx)) as db, (one_tx(db) if tx is None else nullcontext(tx)) as conn:
         if target.campaign_id is not None:
             svc = CampaignService(conn)
             svc.require_keeper(actor_id, target.campaign_id)
             entry = svc.entry(actor_id, target.campaign_id, target.inv.id)
             inv = entry.investigator
+            if tx is not None:
+                here = svc.campaign_for_channel(channel)
+                if not here or here.id != target.campaign_id:
+                    raise InvalidState(Msg("nt_unlinked"))
             if previous_event is not None and not conn.execute(
                     "SELECT 1 FROM campaign_events e JOIN battered_applications b ON b.hp_event_id=e.event_id "
                     "WHERE e.event_id=? AND e.campaign_id=? AND e.investigator_id=? AND e.reverted_by_event_id "
@@ -281,17 +283,19 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 elif found:
                     return PendingBout(*found, -int(raw["san"]))
             if raw:
-                from cocbot.pulp.states import not_a_hit, table_result
-                with table_result(), (not_a_hit() if halving else _nothing()):      # fix FX16C, FC-2
-                    res = keeper_adjust(conn, actor_id, target.campaign_id, inv.id, raw, reason[:200],
-                                        rolled=True)    # fix FX16N, N-2: the table's dice: Mythos Hardened halves
+                receipt = None
+                if not halving and raw.get("hp", "").startswith("-"):
+                    receipt = hits.plan(conn, target.campaign_id, inv, "table", -int(raw["hp"]), reduce=reduce)
+                    raw["hp"] = f"-{receipt.damage}"
+                res = keeper_adjust(conn, actor_id, target.campaign_id, inv.id, raw, reason[:200],
+                                    planned=receipt, expected=expected,
+                                    rolled=True, source="battered" if halving else "table")
                 if halving and res.hp_event_id is not None:
                     conn.execute("INSERT INTO battered_applications(hp_event_id,previous_event,condition_id,fallback_hp) "
                                  "VALUES (?,?,?,?)", (res.hp_event_id, previous_event, insanity, halve_from))
                 from cocbot.campaigns.sanity_day import assess
                 news = assess(conn, actor_id, target.campaign_id, inv.id, res.san_event, lang)
-                with not_a_hit() if halving else _nothing():
-                    text = result_text(res, lang, insanity_line=news is None)
+                text = result_text(res, lang, insanity_line=news is None)
                 if res.reason:
                     text, _, last = text.rpartition("\n")
                     reason_line = [last]
@@ -322,9 +326,24 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                     new = TE.halved(old) if c.halve else max(0, min(top, old + c.delta))
                 values[c.field] = str(new)
                 shown.append(QuickChange(c.field, old, new, top, None if c.halve else c.delta))
+            if "hp" in values:
+                from cocbot.characters.service import refuse_if_playing
+                refuse_if_playing(conn, inv)
+                q = next(q for q in shown if q.field == "hp")
+                if q.loss:
+                    kind = "battered" if halving else "table"
+                    receipt = hits.apply(CampaignService(conn), None, inv, actor_id, kind, q.loss,
+                                         target=q.new, expected=expected or {"hp": q.old}, reduce=reduce, touch=True)
+                    if receipt.question:
+                        raise InvalidState(Msg("pulp_changed"))
+                    values.pop("hp")
+                    shown[shown.index(q)] = QuickChange("hp", q.old, receipt.new, q.maximum,
+                                                       None if halving else -receipt.damage)
             if values:
                 isvc.set_resources(actor_id, inv.id, **values)
-            lines += [change_line(q, lang) for q in shown]
+            from cocbot.ui.quick_adjust_text import format_hit
+            lines += [format_hit(lang, change=q, source="table").change if q.field == "hp"
+                      else change_line(q, lang) for q in shown]
         if pow_change is not None:
             isvc = InvestigatorService(conn)
             old = int(inv.characteristics.get("POW") or 0)
@@ -346,18 +365,22 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                     follow = follow_lines(conn, fol, inv.name, lang)
             lines.append(_pow_line(old, new, lang))
             lines += follow
-    # These views read the committed sheet and conditions on separate connections.
-    if res is not None:
-        from apps.discord_bot.sanity_day_views import follow
-        news_lines, view, _ = follow(db_path, actor_id, target.campaign_id, inv.id, None, lang, assessed=news)
-        lines[insert_news:insert_news] = news_lines
-        if views is not None:
-            from apps.discord_bot.pulp_next import con_view, dying_view
-            key = f"nt:{res.hp_event_id}"
-            views += [v for v in (None if halving else dying_view(db_path, res.states, lang, key),
-                                  None if halving else con_view(db_path, target.campaign_id, inv.id,
-                                                                res.hp_event_id, lang, key), view) if v is not None]
-    return "\n".join(lines + reason_line)
+    def finish():
+        # These views read the committed sheet and conditions on separate connections.
+        if res is not None:
+            from apps.discord_bot.sanity_day_views import follow
+            news_lines, view, _ = follow(db_path, actor_id, target.campaign_id, inv.id, None, lang, assessed=news)
+            lines[insert_news:insert_news] = news_lines
+            if views is not None:
+                from apps.discord_bot.pulp_next import con_view, dying_view
+                key = f"nt:{res.hp_event_id}"
+                views.extend(v for v in (None if halving else dying_view(db_path, res.states, lang, key),
+                                      None if halving else con_view(db_path, target.campaign_id, inv.id,
+                                                                    res.hp_event_id, lang, key), view) if v is not None)
+        return "\n".join(lines + reason_line)
+
+
+    return finish if tx is not None else finish()
 
 
 class PickModal(discord.ui.Modal):
@@ -487,6 +510,56 @@ class TableNextView(discord.ui.View):
     async def _answer_bout(self, interaction, question, over):
         await self._apply(interaction, self.apply_button, question, over)
 
+    def _hit_values(self):
+        return {c.field: resource_value(self.target.inv, c.field) for c in self.changes
+                if c.field in ("hp", "mp", "san", "luck")}
+
+    async def _hit(self, interaction, button, damage):
+        """Ask before writing the table result. Keep the original Keeper as actor."""
+        from apps.discord_bot.pulp_failures import HitChoice
+        from apps.discord_bot.zero_hit import ZeroChoice, stamp
+        from apps.discord_bot.pulp_next import join_views
+        from apps.discord_bot.sanity_day_views import send_parts
+        from cocbot.campaigns.hits import plan
+        from cocbot.campaigns.quick_adjust import check_resources
+        from cocbot.db import repo_investigators as repo
+        cid, iid, actor = self.target.campaign_id, self.target.inv.id, interaction.user.id
+        views = []
+
+        def write(tx, live=None, reduce=None):
+            if id(button) in self.used:
+                raise InvalidState(Msg("nb_used"))
+            return apply_changes(self.db_path, actor, self.target, self.changes, self.entry.name, self.lang,
+                                 views, channel=interaction.channel_id, tx=tx, reduce=reduce, expected=seen)
+
+        async def post(it, finish, note):
+            self.used.add(id(button))
+            if finish is None:
+                await self._done(interaction, button)
+                return
+            text = "\n".join(filter(None, (note, finish())))
+            await send_parts(it.response.send_message, it.followup.send, text, join_views(*views), ephemeral=cid is None)
+            await self._done(interaction, button)
+
+        with get_conn(self.db_path) as conn:
+            inv = (CampaignService(conn).entry(actor, cid, iid).investigator if cid else repo.get(conn, iid))
+            if not inv or inv.owner_user_id != self.target.inv.owner_user_id:
+                raise InvalidState(Msg("pulp_changed"))
+            seen = self._hit_values()
+            check_resources(inv, seen)
+            receipt = plan(conn, cid, inv, "table", damage)
+            if receipt.question == "resist":
+                view = HitChoice(self.db_path, self.lang, inv, cid, interaction.id, write, post)
+                text = view.prompt(damage)
+            elif receipt.question == "zero":
+                view = ZeroChoice(self.db_path, self.lang, inv, cid, interaction.id, [(None, damage)],
+                                  stamp(conn, cid, iid) if cid else inv.rev, write, post, source="table")
+                text = view.prompt()
+            else:
+                return False
+        await interaction.response.send_message(text, view=view, ephemeral=cid is None)
+        return True
+
     async def _apply(self, interaction: discord.Interaction, b: discord.ui.Button, question=None, over=None) -> None:
         from apps.discord_bot.sanity_loss_views import BoutQuestionView
         if not await (self._keeper_only(interaction) if self.target.campaign_id is not None
@@ -497,10 +570,14 @@ class TableNextView(discord.ui.View):
         try:
             if id(b) in self.used:
                 raise InvalidState(Msg("nb_used"))
+            damage = next((-c.delta for c in self.changes if c.field == "hp" and not c.halve and c.delta < 0), 0)
+            if damage and await self._hit(interaction, b, damage):
+                return
             text = apply_changes(self.db_path, interaction.user.id, self.target, self.changes, self.entry.name,
                                  self.lang, views, halve_from=self.halve_from, insanity=self.insanity_at_roll,
                                  previous_event=self.previous_event, channel=interaction.channel_id,
-                                 bout=question.bout_event if question else None, over=over)
+                                 bout=question.bout_event if question else None, over=over,
+                                 expected=self._hit_values() if damage else None)
         except CharacterError as e:
             await reply_error(interaction, e, self._ctx(interaction))
             return

@@ -183,24 +183,22 @@ def rulings(conn, campaign_id, investigator_id, answers):
         del conn.zero_rulings
 
 
-def hit_at_zero(svc, campaign_id, investigator_id, maximum, loss, actor_id, reason=None, ref_id=None):
-    """K 120. The answer belongs to the Keeper even when the player typed the hit."""
+def take_ruling(svc, campaign_id, investigator_id, loss):
+    """Consume the Keeper's answer for exactly this hit."""
     from cocbot.characters.service import InvalidState
     from cocbot.i18n import Msg
     pending = getattr(svc.conn, "zero_rulings", None)
-    if not pending and DEAD in held(svc.conn, campaign_id, investigator_id):
-        # The preceding hit of this application already killed. Keep a reversible receipt.
-        return (), svc._log(campaign_id, actor_id, S.HIT_AT_ZERO, investigator_id, "hp", "ignore",
-                            loss, reason, ref_id=ref_id)
     if not pending or pending[:2] != (campaign_id, investigator_id) or not pending[2]:
         raise InvalidState(Msg("fx18w_need_answer"))
     amount, kill, keeper = pending[2].pop(0)
     if amount != loss or S._pulp(svc, campaign_id):
         raise InvalidState(Msg("pulp_changed"))
     svc.require_keeper(keeper, campaign_id)
-    ev = svc._log(campaign_id, keeper, S.HIT_AT_ZERO, investigator_id, "hp", "kill" if kill else "ignore",
-                  loss, reason, ref_id=ref_id)
-    return (_Writer(svc, campaign_id, investigator_id, keeper, ev).die() if kill else ()), ev
+    return kill, keeper
+
+
+def death_marks(svc, cid, iid, actor, event):
+    return _Writer(svc, cid, iid, actor, event).die()
 
 
 def reconcile(svc, campaign_id: int, investigator_id: int, hp: Optional[int], actor_id: object
@@ -268,10 +266,8 @@ def fatal_stabilised(svc, campaign_id: int, investigator_id: int, actor_id: obje
     marks = held(svc.conn, campaign_id, investigator_id)
     if STABILISED not in marks or DEAD in marks or S._hp(svc, campaign_id, investigator_id) != 1:
         raise InvalidState(Msg("fx17c2_patient_changed"))
-    svc._set_value(campaign_id, investigator_id, "hp", 0)
-    from cocbot.campaigns.service import NON_INJURY_REF
-    ev = svc._log(campaign_id, actor_id, "resource", investigator_id, "hp", 1, 0, ref_id=NON_INJURY_REF)
-    return _Writer(svc, campaign_id, investigator_id, actor_id, ev).die()
+    from cocbot.campaigns.hits import change
+    return change(svc, campaign_id, investigator_id, actor_id, "fatal", 1, 0).marks
 
 
 def stabilised_failed(svc, campaign_id: int, investigator_id: int, actor_id: object,
@@ -284,13 +280,12 @@ def stabilised_failed(svc, campaign_id: int, investigator_id: int, actor_id: obj
         return (), None, None
     p = svc._participant(campaign_id, investigator_id)
     old = (resource_value(svc._view(p), "hp") if p is not None else None) or 0
-    ev = None
-    new = old
-    if old > 0:
-        new = old - 1
-        svc._set_value(campaign_id, investigator_id, "hp", new)
-        from cocbot.campaigns.service import NON_INJURY_REF
-        ev = svc._log(campaign_id, actor_id, "resource", investigator_id, "hp", old, new, reason, ref_id=NON_INJURY_REF)
+    from cocbot.campaigns.hits import change
+    receipt = change(svc, campaign_id, investigator_id, actor_id, "hourly", old, max(0, old - 1), reason=reason)
+    return receipt.marks, receipt.old, receipt.new
+
+
+def hourly_marks(svc, campaign_id, investigator_id, actor_id, ev, new):
     w = _Writer(svc, campaign_id, investigator_id, actor_id, ev if ev is not None else
                 held(svc.conn, campaign_id, investigator_id)[STABILISED].source)
     w.by = ev                           # a removal is tied to this roll's own lost hit point only
@@ -299,7 +294,7 @@ def stabilised_failed(svc, campaign_id: int, investigator_id: int, actor_id: obj
         if DEAD not in w.h:
             w.add(DYING)
         w.add(UNCONSCIOUS_ZERO)
-    return tuple(w.out), old, new
+    return tuple(w.out)
 
 
 def recovery_extreme(svc, campaign_id: int, investigator_id: int, actor_id: object,
@@ -380,5 +375,5 @@ def is_std(changes: Sequence[StateChange]) -> bool:
 
 
 __all__ = ["FIRST_AID", "MEDICINE", "StdChange", "after_hp", "rulings", "change_lines", "con_failed",
-           "dying_failed", "fatal_stabilised", "half_of", "healing", "hit_at_zero", "is_std", "reconcile", "recovery_extreme",
+           "dying_failed", "fatal_stabilised", "half_of", "healing", "take_ruling", "is_std", "reconcile", "recovery_extreme",
            "stabilised_failed", "state_added"]

@@ -78,7 +78,7 @@ class MagicChoice(OwnedView):
         check_resources(inv, seen)
         return inv
 
-    def _write(self, conn, with_san, values=None, *, pay, short_damage=None):
+    def _write(self, conn, with_san, values=None, *, pay, reduce=None):
         from cocbot.campaigns.sanity_day import assess
         self._validate(conn, pay, with_san)
         raw = dict(self.raw if values is None else values)
@@ -87,15 +87,24 @@ class MagicChoice(OwnedView):
         actor = self.ctx.owner_id
         # A separately typed HP adjustment is its own hit or heal, before the cost.
         before = None
-        cost = self.short if short_damage is None else short_damage
+        cost = self.short
+        planned = None
         if pay:
             if "hp" in raw:
-                before = quick_adjust(conn, actor, self._resolve, {"hp": raw.pop("hp")}, self.reason, self.quiet)
+                before = quick_adjust(conn, actor, self._resolve, {"hp": raw.pop("hp")}, self.reason,
+                                      self.quiet, reduce=reduce)
+            if reduce:
+                from cocbot.campaigns.hits import plan
+                _, inv = self._resolve(CampaignService(conn))
+                planned = plan(conn, self.cid, inv, "shortfall", cost, reduce=reduce,
+                               continuation=bool(before and before.hp_event_id))
+                cost = planned.damage
             # A resisted one-point shortfall spends MP normally and has no wound to link.
             if cost:
                 raw["hp"] = f"-{cost}"
         result = quick_adjust(conn, actor, self._resolve, raw, self.reason, self.quiet,
-                              mp_over=self.keeper, magic_hit=pay and cost > 0, prior_hp=before)
+                              mp_over=self.keeper, magic_hit=pay and cost > 0, prior_hp=before, planned=planned,
+                              reduce=reduce if not pay else None)
         if pay and result.zero_hit and conn.execute(
                 "SELECT 1 FROM campaign_events WHERE event_id=? AND kind='hp_hit' AND old_value='ignore'",
                 (result.hp_event_id,)).fetchone():
@@ -103,7 +112,7 @@ class MagicChoice(OwnedView):
         news = assess(conn, actor, self.cid, self.iid, result.san_event, self.ctx.lang)
         here = CampaignService(conn).campaign_for_channel(self.ctx.channel_id)
         public = self.console or (not self.quiet and here is not None and here.id == self.cid
-                                  and (result.posted or short_damage is not None))
+                                  and (result.posted or reduce is not None))
         return result, news, public, cost
 
     async def _choose(self, interaction, pay):

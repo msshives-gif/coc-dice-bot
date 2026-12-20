@@ -214,6 +214,8 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
     from cocbot.campaigns.sheet_log import as_keeper
     with as_keeper(clean):                  # the writer's history line is the Keeper's, with the reason
         if kind == "char":
+            from cocbot.i18n import render
+            writer.hp_reason = render("fx13k_kc_reason", "en", what=key, old=old, new=new)[:200]
             writer.set_characteristics(actor_id, inv.id, {key: new})
         else:
             writer.set_skill(actor_id, inv.id, key, new)
@@ -248,6 +250,7 @@ def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
     from cocbot.db import repo_investigators as repo
     from cocbot.occupations.service import skill_bases
     after = repo.get(conn, before.id)
+    hp = getattr(writer, "hp_receipt", None)
     raised: List[Tuple[str, int, int]] = []
     for char, skill in _BASE_OF.items():
         was, now = before.characteristics.get(char), after.characteristics.get(char)
@@ -263,6 +266,8 @@ def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
     lines, permanent = _write_follows(svc, actor_id, campaign_id, before, after, reason)
     lowered = tuple((f, int(getattr(before, f"{f}_current")), int(getattr(after, f"{f}_current")), ev)
                     for f, ev in lines)
+    if hp and hp.event:
+        lowered = (("hp", hp.old, hp.new, hp.event), *lowered)
     con_zero = dead_set = False
     was, now = before.characteristics.get("CON"), after.characteristics.get("CON")
     if now is not None and int(now) <= 0 and (was is None or int(was) > 0):
@@ -325,17 +330,17 @@ def _write_follows(svc: CampaignService, actor_id: object, campaign_id: int, bef
     history line of the campaign with the change as its reason (the Keeper's, or the player's own: closing sweep P), so History reverts it like any other (HP and
     MP: a resource line; SAN: service.SAN_OUTSIDE_DAY, not a loss of the game day: no horror lowered it, ours). K-2:
     Sanity left at 0 holds Permanently insane (Keeper Rulebook p. 156), set here once."""
-    from cocbot.campaigns.service import NON_INJURY_REF, SAN_OUTSIDE_DAY
+    from cocbot.campaigns.service import SAN_OUTSIDE_DAY
     from cocbot.i18n import render
     out: List[Tuple[str, int]] = []
     permanent = False
     with svc._tx():
-        for fld in ("hp", "mp", "san"):
+        for fld in ("mp", "san"):
             b, a = getattr(before, f"{fld}_current"), getattr(after, f"{fld}_current")
             if b is None or a is None or int(a) == int(b):
                 continue
             ev = svc._log(campaign_id, actor_id, SAN_OUTSIDE_DAY if fld == "san" else "resource", after.id, fld,
-                          int(b), int(a), reason, ref_id=NON_INJURY_REF if fld == "hp" else None)
+                          int(b), int(a), reason)
             out.append((fld, ev))
         san_line = next((ev for f, ev in out if f == "san"), None)
         if san_line is not None and after.san is not None and int(after.san) <= 0:

@@ -101,9 +101,10 @@ def day_rest(conn: sqlite3.Connection, actor_id: object, campaign_id: int, day_e
                 amount = (R.healing("natural", quick_healer=quick and not off).amount if pulp
                           else REST_STD)
                 new = min(top, hp + amount)
-                svc._set_value(campaign_id, inv.id, "hp", new)
-                ev = svc._log(campaign_id, actor_id, "resource", inv.id, "hp", hp, new, reason)
-                states += S.after_hp(svc, campaign_id, inv.id, hp, new, top, actor_id, ev)
+                from cocbot.campaigns.hits import change
+                receipt = change(svc, campaign_id, inv.id, actor_id, "heal", hp, new, reason=reason)
+                ev = receipt.event
+                states += receipt.marks
                 rows.append(RestRow(inv.name, "healed", hp, new, top, quick_off=off))
         svc._log(campaign_id, actor_id, REST_DAY, new=number, ref_id=int(ev_id))
     except Exception:
@@ -301,10 +302,11 @@ def _heal(svc: CampaignService, actor_id: object, campaign_id: int, investigator
     states: list = []
     ev = None
     if new != hp:
-        ev = svc._log(campaign_id, actor_id, "resource", investigator_id, "hp", hp, new,
-                      render("s3_rec_reason", lang)[:200])
-        svc._set_value(campaign_id, investigator_id, "hp", new)
-        states += S.after_hp(svc, campaign_id, investigator_id, hp, new, top, actor_id, ev)
+        from cocbot.campaigns.hits import change
+        receipt = change(svc, campaign_id, investigator_id, actor_id, "heal", hp, new,
+                         reason=render("s3_rec_reason", lang)[:200])
+        ev = receipt.event
+        states += receipt.marks
     if extreme:
         from cocbot.pulp.states_std import recovery_extreme
         states += recovery_extreme(svc, campaign_id, investigator_id, actor_id, ev)     # fix run X: back with its revert
@@ -348,8 +350,8 @@ def luck_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str = 
     earns beyond the old one are rolled and written (and on an Extreme success the Major Wound removed), once. None: not
     a recovery roll, already settled again, or no better result. Its own transaction. A successful push of
     the recovery roll settles it the same way (roll: the pushed roll; its first roll is the one recorded)."""
-    from cocbot.pulp.judged import first_of
-    line = _recovery_line(conn, first_of(roll)) if roll is not None else None
+    from cocbot.pulp.roll_talents import chain
+    line = _recovery_line(conn, chain(conn, roll.id)[0]) if roll is not None else None
     if line is None:
         return None
     _begin(conn)
@@ -393,19 +395,8 @@ def last_injury(conn, campaign_id, target_id):
     """Latest standing hit, or zero. A positive HP ref is the hit before Tough Guy recalculated it.
     HP paid in place of MP counts, unlike changes of maximum and lost temporary HP. Older hourly failures
     identify their HP line in the judgement. Read that list once for the patient."""
-    from cocbot.campaigns.service import NON_INJURY_REF
-    return conn.execute(
-        "SELECT COALESCE(MAX(CASE WHEN e.ref_id>0 THEN e.ref_id ELSE e.event_id END),0) "
-        "FROM campaign_events e WHERE e.campaign_id=? AND e.investigator_id=? "
-        "AND e.field='hp' AND e.reverted_by_event_id IS NULL AND e.ref_id IS NOT ? "
-        "AND ((e.kind='hp_hit' AND e.old_value!='ignore') OR "
-        "(e.kind='resource' AND CAST(e.new_value AS INTEGER)<CAST(e.old_value AS INTEGER))) "
-        "AND NOT EXISTS (SELECT 1 FROM battered_applications WHERE hp_event_id=e.event_id) "
-        "AND NOT EXISTS (SELECT 1 FROM fatal_rulings WHERE temporary_hp=e.event_id) "
-        "AND e.event_id NOT IN (SELECT item.value FROM campaign_events j, json_each(j.old_value) item "
-        "WHERE j.campaign_id=? AND j.investigator_id=? AND j.kind='judged_roll' AND j.field='hourly' "
-        "AND item.type='integer')",
-        (campaign_id, target_id, NON_INJURY_REF, campaign_id, target_id)).fetchone()[0]
+    from cocbot.campaigns.hits import injury_events
+    return max((day for _, day in injury_events(conn, campaign_id, target_id)), default=0)
 
 
 def treatment_day(conn, campaign_id, target_id, kind, *, roll=None, extreme=False):

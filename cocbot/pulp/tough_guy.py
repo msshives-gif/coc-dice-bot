@@ -354,17 +354,21 @@ def _redo(tx, actor_id, campaign_id: int, investigator_id: int, hits: Sequence[H
         return camp, s._view(part)
     out = []
     last = None
+    from cocbot.campaigns.hits import plan
     for h in new:
-        amount = h.full - h.off
-        res = None
-        if amount > 0:
-            reason = (f"{h.reason} (Tough Guy -{h.off})" if h.reason else f"Tough Guy -{h.off}")[:200]
-            # Changing the amount leaves the date of the original injury (or cost) alone.
-            source = tx.execute("SELECT ref_id FROM campaign_events WHERE event_id=?", (h.event,)).fetchone()
-            original = source[0] if source and source[0] else hit_of or h.event
-            res = quick_adjust(tx, actor_id, resolve, {"hp": f"-{amount}"}, reason=reason, hp_ref=original)
-            last = res.hp_event_id
-        h = replace(h, event=res.hp_event_id if res is not None else None)
+        reason = (f"{h.reason} (Tough Guy -{h.off})" if h.reason else f"Tough Guy -{h.off}")[:200]
+        # Recalculation preserves the original day and the resistance already rolled.
+        source = tx.execute("SELECT ref_id FROM campaign_events WHERE event_id=?", (h.event,)).fetchone()
+        original = source[0] if source and source[0] else hit_of or h.event
+        kind = "redo" if damage_id else "redo_typed"
+        inv = resolve(svc)[1]
+        receipt = plan(tx, campaign_id, inv, kind, h.full, tough=h.off, continuation=bool(out))
+        res = quick_adjust(tx, actor_id, resolve, {"hp": f"-{receipt.damage}"}, reason=reason, hp_ref=original,
+                           source=kind, planned=receipt, expected={"hp": inv.hp})
+        last = res.hp_event_id
+        h = replace(h, event=last)
+        if not receipt.damage:
+            res = None
         if magic:
             # Tough Guy reduces the typed hit only. Replay the full shortfall from the restored MP.
             mp, damage, reason, original_cost = magic

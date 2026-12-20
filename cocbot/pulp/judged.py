@@ -17,7 +17,7 @@ Batch 15 J-1: each of these rolls may be pushed (push_refusal says when not, und
 successful push takes back what the failure set and applies the success, as Luck does, in the push's one transaction
 (apps/discord_bot/roll_views.PushModal); a failed push stands. Push or Luck, never both on one roll.
 
-Every writer here runs inside its caller's transaction, except undo_now.
+Every writer here runs inside its caller's transaction.
 """
 from __future__ import annotations
 from cocbot.rolls.outcome import outcome
@@ -211,8 +211,8 @@ def undo(svc, roll, actor_id: object, how: str) -> Optional[Undone]:
             if p is None or str(p.hp) != str(new) or old in (None, "None"):
                 partial = True
                 continue
-            svc._set_value(cid, iid, "hp", int(old))
-            back = svc._log(cid, actor_id, "revert", iid, "hp", new, old, None, reverts=line)
+            from cocbot.campaigns.hits import change
+            back = change(svc, cid, iid, actor_id, "revert", int(new), int(old), reverts=line).event
         else:
             continue
         conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, int(line)))
@@ -220,23 +220,6 @@ def undo(svc, roll, actor_id: object, how: str) -> Optional[Undone]:
              ref_id=int(rid))
     name, user = S._who(conn, cid, iid)
     return Undone(j.kind, int(rid), int(roll.id), how, cid, iid, name, user, partial)
-
-
-def undo_now(conn, roll, actor_id: object, how: str) -> Optional[Undone]:
-    """undo() in a transaction of its own (the Luck spend, the push and the talent replacement are written first)."""
-    from cocbot.campaigns.service import CampaignService
-    if roll is None or not outcome(roll).regular_passed:
-        return None
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        out = undo(CampaignService(conn), roll, actor_id, how)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
-    return out
 
 
 def heal_refusal(conn, roll) -> Optional[str]:
@@ -444,5 +427,4 @@ def push_refusal(conn, roll) -> Optional[str]:
 
 __all__ = ["CON", "DYING", "HOURLY", "JUDGED", "PSYCHIC", "Judged", "KINDS", "LUCK", "MAJOR_CON", "MedicineHeal", "PUSH", "TALENT",
            "UNDONE", "medicine_heals", "medicine_point", "medicine_status",
-           "Undone", "first_of", "judge", "judged", "later_change", "push_refusal", "record", "root_of", "stands_after", "undo",
-           "undo_now"]
+           "Undone", "first_of", "judge", "judged", "later_change", "push_refusal", "record", "root_of", "stands_after", "undo"]

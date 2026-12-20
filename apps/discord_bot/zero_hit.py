@@ -8,7 +8,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, refuse_if_playing, touch
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
-from cocbot.pulp import states, states_std
+from cocbot.pulp import states_std
 from cocbot.pulp.one_tx import one_tx
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import parse_adjust
@@ -21,38 +21,14 @@ def stamp(conn, cid, iid):
         "(field IN ('hp','hit','condition') OR kind='join')", (cid, iid)).fetchone()[0]
 
 
-def typed_hits(conn, cid, inv, raw, short=0):
-    if inv.hp is None or CampaignService(conn).channel_rules(cid)[1].ruleset == PULP:
-        return []
-    hp = inv.hp
-    hits = []
-    dead = states.DEAD in states.held(conn, cid, inv.id)
-    if (raw.get("hp") or "").strip():
-        target = parse_adjust({"hp": raw["hp"]}, {"hp": hp})["hp"]
-        if dead and target < hp:
-            raise InvalidState(Msg("fx18f1_dead", name=inv.name))
-        from cocbot.campaigns.service import resource_max
-        maximum = resource_max(inv, "hp")
-        if hp > 0 and maximum is not None and hp - target > maximum:
-            return []  # outright death, including before a magic-point shortfall
-        if hp == 0 and target < 0:
-            hits.append((None, -target))
-        hp = max(0, target)
-    if short and hp == 0:
-        if dead:
-            raise InvalidState(Msg("fx18f1_dead", name=inv.name))
-        hits.append((None, short))
-    return hits
-
-
 class ZeroChoice(discord.ui.View):
     def __init__(self, db, lang, inv, cid, request, hits, seen, write=None, post=None, *, private=False,
-                 validate=None):
+                 validate=None, source="typed"):
         super().__init__(timeout=900)
         self.db, self.lang, self.inv, self.cid = db, lang, inv, cid
         self.request, self.hits, self.seen = str(request), hits, seen
         self.write, self.post, self.private = write, post, private
-        self.validate = validate
+        self.validate, self.source = validate, source
         self.used = False
         self.ignore.label = label("fx18w_ignore_btn", lang, 80)
         self.kill.label = label("fx18w_kill_btn", lang, 80)
@@ -99,7 +75,9 @@ class ZeroChoice(discord.ui.View):
                     with states_std.rulings(tx, cid, iid, answers):
                         result = self.write(tx)
                 else:
-                    personal_answer(tx, actor, self.inv, self.request, kill)
+                    from cocbot.campaigns.hits import apply
+                    apply(CampaignService(tx), None, self.inv, actor, self.source, answers[0][0],
+                          expected={"hp": self.inv.hp}, personal_answer=(self.request, kill))
         except CharacterError as exc:
             await it.response.send_message(localize(exc.args[0], self.lang), ephemeral=True)
             return
@@ -112,6 +90,8 @@ class ZeroChoice(discord.ui.View):
         else:
             await it.response.send_message(f"**{self.inv.name}** · {note}", ephemeral=True,
                                            view=PersonalUndo(self))
+            if self.post:
+                await self.post(it, None, None)
 
 
 def personal_offer(conn, ctx, it, raw):
@@ -125,29 +105,10 @@ def personal_offer(conn, ctx, it, raw):
     if target >= 0:
         return None
     refuse_if_playing(conn, inv)
-    if conn.execute("SELECT 1 FROM carried_marks WHERE investigator_id=? AND state_key='dead'", (inv.id,)).fetchone():
-        raise InvalidState(Msg("fx18f1_dead", name=inv.name))
-    return ZeroChoice(ctx.db_path, ctx.lang, inv, None, it.id, [(None, -target)], inv.rev, private=True)
-
-
-def personal_answer(tx, actor, inv, request, kill):
-    live = InvestigatorService(tx).get(actor, inv.id, include_archived=False)
-    refuse_if_playing(tx, live)
-    check_resources(live, {"hp": inv.hp})
-    if live.is_pulp:
-        raise InvalidState(Msg("pulp_changed"))
-    touch(tx, live.id, inv.rev)
-    if kill:
-        rows = tx.execute("SELECT from_campaign_id,label,state_key,bot_key,detail FROM carried_marks "
-                          "WHERE investigator_id=? AND state_key IN ('dying','stabilised','dead')", (inv.id,)).fetchall()
-        if any(row[2] == states.DEAD for row in rows):
-            return
-        tx.execute("DELETE FROM carried_marks WHERE investigator_id=? AND state_key IN ('dying','stabilised')",
-                   (inv.id,))
-        mark = tx.execute("INSERT INTO carried_marks(investigator_id,label,state_key) VALUES (?,?,'dead')",
-                          (inv.id, states.LABELS[states.DEAD])).lastrowid
-        tx.execute("UPDATE zero_hit_answers SET previous_marks=?,death_mark=? WHERE request_id=?",
-                   (json.dumps([tuple(row) for row in rows]), mark, request))
+    from cocbot.campaigns.hits import plan
+    hit = plan(conn, None, inv, "typed", -target)
+    if hit.question == "zero":
+        return ZeroChoice(ctx.db_path, ctx.lang, inv, None, it.id, [(None, hit.damage)], inv.rev, private=True)
 
 
 class PersonalUndo(discord.ui.View):

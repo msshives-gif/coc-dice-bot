@@ -207,6 +207,9 @@ A failed check can be pushed once: a second and last try at the same goal, for w
 
 * Only skill and characteristic checks: not Luck or Sanity rolls (p. 85), not a fumble, which happens at once (p. 89), not a roll that is itself pushed, and not a roll that took Luck, since Luck cannot change a pushed roll (p. 99). Combat rolls are made with `/check` (section 13) and a Fighting, Firearms, Artillery or Dodge roll is never pushed (pp. 59, 85); an opposed roll cannot be pushed (p. 90; section 9). Ours: a roll whose Luck went to a talent part declared with it counts as one that took Luck. Batch 15 J-1 (pp. 84-85: a CON roll is a characteristic roll): a CON roll the bot judges or settles (the dying roll, the hourly roll, a Major Wound's or a Pulp wound's CON roll, the week's recovery roll, a psychic cost's CON roll; docs/PULP.md "Rolls the bot judges") is pushed as any check is, while Luck could still change it: a successful push takes back what the failure set and applies the success, as Luck does; a failed one stands.
 * Fix FX15C (Pulp Cthulhu pp. 78-79): on a declared Insane skill augmentation the check is failed when neither number it is compared with is met (docs/PULP.md "Talents in play"), whatever the skill's own result, so Push follows that, and its Luck is priced against the two numbers. Batch 16 S-1: so do Heal, the fatal choice of failed pushed First Aid or Medicine on the dying, Treat and Roll damage.
+* The bot saves a wound, Major Wound or hourly CON check and its judgement together.
+  Applying a talent after a roll settles the same consequences as Luck or a push in
+  the transaction that saves the replacement.
 * When a psychic power has one cost for both attempts, its payment uses the pushed skill result. This includes an augmented roll. The separate CON roll for a shortfall only decides whether the hero can pay the rest in HP (Pulp Cthulhu pp. 78–79, 83–84).
 * **The button.** A failed check of that kind carries **Push** for 30 minutes, the window of its other buttons, in a campaign's channel and outside one. Anyone may press it; only the roller gets the form, everyone else a private refusal.
 * **The form** asks for one required line: what the investigator does. Nothing waits for the Keeper; the line is posted with the roll, so the Keeper can object at the table.
@@ -528,12 +531,13 @@ What decides what:
   hit of its own, in order, so the wound rules judge each. Each hit is applied once. Batch 16, C2-2: a hit whose
   hit-point line a Keeper reverts in the History is free on its post again, that hit alone (the others stay applied to
   whom they went), so **Apply to…** stays on the post after the last hit and gives it to another participant (a press
-  with nothing free says to whom it went); a hit that wrote no line stays applied, and two barrels come free only when
+  with nothing free says to whom it went); a fully absorbed hit has a reversible receipt, and two barrels come free only when
   every line they wrote is reverted (ours). Batch 16, C2-3: Armour and Apply act while the campaign is active and the
   pressing user is one of its Keepers, whether or not the attacker still plays in it; the target must be an active
   participant at the press. The Keeper's other ways of
   hitting (`/keeper adjust`, `/pulp wound`, the Console's Adjust form) take nothing off: their post or confirmation
-  says the armour the sheet holds, because the bot cannot know whether the hit passes through it. The Armour form
+  notes the armour on the sheet, including after an Insane constitution choice. Costs and table
+  results omit the armour line. The Armour form
   asks for what stands between the attack and the target (cover, a monster's hide, a vest not on the sheet); in a
   campaign the post calls what gets through "before the target's own armour", and the Apply chooser says of each
   participant with armour on the sheet that it comes off as well. Closing sweep C: on a post applied hit by hit, each

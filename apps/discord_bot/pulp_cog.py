@@ -16,7 +16,6 @@ from discord.ext import commands
 
 from apps.discord_bot.pulp_views import rng, start_spend
 from apps.discord_bot.views import Ctx, reply_error
-from cocbot.campaigns.quick_adjust import player_adjust
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -97,52 +96,26 @@ async def send_parts(interaction: discord.Interaction, text: str, public: bool =
 
 
 async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, hero, damage: int,
-                      note: Optional[str] = None) -> bool:
-    """An applied /pulp wound (lane Rs2): a participant's through /adjust's writer (logged in the campaign history,
-    revertible by the Keeper) and posted; a personal hero's sheet privately. ``note``: a line put first (Tough Guy).
-    False: refused, nothing written."""
-    camp = hero.ctx.campaign.name if hero.ctx is not None else None
-    changes, hit, zero = (), None, False     # lane S1: the states the hit set, the hit's event, a hit at 0 judged
-    already_dead = False
+                      note: Optional[str] = None, *, reserve=None, off=0) -> bool:
+    from apps.discord_bot.adjust_commands import post_result
+    from apps.discord_bot.pulp_failures import personal_post, write_wound
+    from cocbot.pulp.one_tx import one_tx
     try:
-        with get_conn(db_path) as conn:
-            if hero.ctx is not None:
-                res = player_adjust(conn, interaction.user.id, ctx.channel_id, {"hp": f"-{damage}"})
-                c = res.changes[0]
-                w, written = R.wound_outcome(c.maximum, c.old, damage), res.written
-                changes = res.states
-                zero = res.zero_hit is not None
-                if zero and not changes:
-                    from cocbot.pulp.states import DEAD, held
-                    already_dead = DEAD in held(conn, res.campaign.id, res.investigator.id)
-                if res.hp_event_id is not None:
-                    hit = (res.campaign.id, hero.inv.id, res.hp_event_id)
-            else:
-                w, new = PulpService(conn).wound_personal(interaction.user.id, damage, interaction.guild_id,
-                                                          ctx.channel_id)
-                written = new != w.hp_before
+        with get_conn(db_path) as conn, one_tx(conn) as tx:
+            res = write_wound(tx, hero, damage, interaction.guild_id, ctx.channel_id, reserve=reserve, off=off)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return False
-    nxt = None
-    if written and w.outcome == "con_roll":     # lane Nb, N3: the CON roll, and staying conscious with Luck
-        from apps.discord_bot.pulp_next import WoundNextView
-        nxt = WoundNextView(ctx, str(interaction.id), (hero.inv.id, hero.inv.name), hit)
-    if nxt is None:                             # lane S1, H2: a dying hero's buttons
-        from apps.discord_bot.pulp_next import dying_view
-        nxt = dying_view(db_path, changes, ctx.lang, str(interaction.id))
-    from cocbot.ui.pulp_text import state_lines
-    text = wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents, applied=written,
-                      judged=bool(changes) or zero, already_dead=already_dead) + state_lines(changes, ctx.lang)
-    if zero and not changes:            # a hit on a hero at 0 that changes no state says so (in the public post)
-        text += "\n" + render("s1_zero_nothing", ctx.lang, name=hero.inv.name, loss=damage)
-    if damage:                          # lane CB: armour on the sheet, said (the bot cannot know it applies)
-        from apps.discord_bot.combat_views import armour_note
-        with get_conn(db_path) as conn:
-            worn = armour_note(conn, hero.inv.id, hero.inv.name, ctx.lang)
-        if worn:
-            text += "\n" + worn
-    await send_parts(interaction, f"{note}\n{text}" if note else text, public=hero.ctx is not None, view=nxt)
+    if res is None:
+        camp = hero.ctx.campaign.name if hero.ctx else None
+        hp, top = PulpService.hit_points(hero.inv)
+        text = wound_text(hero.inv.name, R.wound_outcome(top, hp, 0), camp, ctx.lang, hero.inv.talents)
+        await interaction.response.send_message(f"{note}\n{text}"[:2000], ephemeral=hero.ctx is None)
+    elif hero.ctx:
+        await post_result(db_path, interaction, res, ctx.lang, said=note, first_hit=reserve is None)
+    else:
+        await personal_post(db_path, interaction, hero.inv.id, hero.inv.name, res, ctx.lang, note,
+                            "receipt" if reserve else "wound")
     return True
 
 
@@ -351,8 +324,15 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        from cocbot.pulp.insane_failures import CON
-        if not apply or damage == 0 or CON in hero.inv.talents:
+        from cocbot.campaigns.hits import plan
+        try:
+            with get_conn(self.db_path) as conn:
+                ask = apply and damage and plan(conn, hero.ctx.campaign.id if hero.ctx else None, hero.inv,
+                                                "wound", damage).question
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        if not apply or damage == 0 or ask:
             w = R.wound_outcome(hp_max, hp, damage)
             from apps.discord_bot.pulp_failures import con_view, wound_choice
             text = wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents)

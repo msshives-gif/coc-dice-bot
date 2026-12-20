@@ -35,7 +35,7 @@ def con_text(p, how: str, lang: str, hp_now: Optional[int] = None, hp_max: Optio
     from cocbot.pulp.psychic import PASSED, PENDING
     if p.pending and not p.hp_part:
         return cost_line(p, lang)
-    left = p.cost - p.hp_part
+    left = p.spent if p.con == PASSED else p.cost - p.hp_part
     lines = [render("ps_head", lang, name=p.investigator_name, skill=p.skill, how=how, cost=p.cost, mp=left)]
     if p.con == PENDING:
         zero = hp_now is not None and hp_now <= 0
@@ -164,6 +164,8 @@ def _wound(conn, s, user_id, guild_id, channel_id, lang: str):
         from cocbot.pulp.states import UNCONSCIOUS_CON, held
         mark = None if p.campaign_id is None else held(conn, p.campaign_id, p.investigator_id).get(UNCONSCIOUS_CON)
         return state_lines(s.states, lang) + "\n" + render("fx12c_conscious_or_luck", lang), mark
+    if not p.hp_part:
+        return "\n" + render("fx18p_zero", lang), None
     if res is not None:
         c = next((c for c in res.changes if c.field == "hp"), None)
         if c is None:
@@ -172,7 +174,7 @@ def _wound(conn, s, user_id, guild_id, channel_id, lang: str):
     else:
         inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id).inv
         top, camp, states = PulpService.hit_points(inv)[1], None, ()
-    w = R.wound_outcome(top, p.hp_old, p.hp_part)
+    w = res.receipt.wound if res else R.wound_outcome(top, p.hp_old, p.hp_part)
     if p.hp_old is not None and p.hp_old <= 0:      # nothing came off: the hit at 0 as judged, and what it set
         lines = state_lines(states, lang)
         if not lines and res is not None:
@@ -181,6 +183,50 @@ def _wound(conn, s, user_id, guild_id, channel_id, lang: str):
     text = ("\n" + wound_text(p.investigator_name, w, camp, lang, getattr(inv, "talents", ()), applied=True)
             if w.outcome != "hurt" else "") + state_lines(states, lang)
     return text, (w, states, res)
+
+
+async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False):
+    """Collect a contingent answer before rolling. Never commit the cost check,
+    a push, a replacement or a Luck spend while its HP payment is unresolved."""
+    from apps.discord_bot.pulp_failures import HitChoice
+    from cocbot.campaigns.hits import plan
+    from cocbot.campaigns.quick_adjust import check_resources
+    from cocbot.characters.service import InvalidState
+    from cocbot.db import repo_investigators as repo
+    from cocbot.i18n import Msg
+    from cocbot.pulp.one_tx import one_tx
+    from cocbot.pulp.psychic import AlreadyPaid, pending_gate, retry_payment
+    from cocbot.rolls.service import RollService
+    user = interaction.user.id
+    view = None
+    with get_conn(db) as conn, one_tx(conn) as tx:
+        roll = RollService(tx)._get(roll_id)
+        if retry:
+            p = retry_payment(tx, roll_id) if roll and roll.subject_key == "CON" else None
+        else:
+            p = pending_gate(tx, user, roll_id)
+        if p and p.hp_part and p.user_id == str(user):
+            inv = repo.get(tx, p.investigator_id)
+            if inv and plan(tx, p.campaign_id, inv, "psychic", p.hp_part).question == "resist":
+                def answer(tx, live, reduce):
+                    check_resources(live, {"mp": inv.mp})
+                    try:
+                        now = retry_payment(tx, roll_id) if retry else pending_gate(tx, user, roll_id)
+                    except AlreadyPaid as exc:
+                        raise InvalidState(Msg("ps_settled")) from exc
+                    if not now or now.hp_part != p.hp_part:
+                        raise InvalidState(Msg("pulp_changed"))
+                    return write(tx, reduce)
+
+                view = HitChoice(db, lang, inv, p.campaign_id, interaction.id, answer, post,
+                                 private=bool(roll.private), owner_only=True)
+        if view is None:
+            result = write(tx, None)
+    if view is None:
+        await post(interaction, result, "")
+    else:
+        await interaction.response.send_message(render("con1b_cost", lang, hero=inv.name, damage=p.hp_part),
+                                                view=view, ephemeral=True)
 
 
 class PsychicConView(OwnedView):
@@ -210,7 +256,6 @@ class PsychicConView(OwnedView):
         from apps.discord_bot.roll_views import CheckArgs, run_check
         from cocbot.characters.check_target import CheckTargetError
         from cocbot.i18n import localize
-        from cocbot.pulp.one_tx import one_tx
         from cocbot.pulp.psychic import AlreadyPaid, pending_gate, settle
         from cocbot.rolls.service import RollService
         lang, db = self.lang, self.parent.db_path
@@ -218,22 +263,43 @@ class PsychicConView(OwnedView):
             await _say(interaction, f"⚠️ {render('nb_used', lang)}")
             return
         channel = getattr(interaction, "channel_id", None)
+        def write(conn, reduce):
+            pending = pending_gate(conn, interaction.user.id, self.roll_id)
+            roll = RollService(conn)._get(self.roll_id)
+            con_roll, code = None, "np_reason"
+            if pending.hp_part:
+                _, out = run_check(db, interaction.user.id, interaction.guild_id, channel, CheckArgs("CON"), lang,
+                                   interaction.id, judge_dying=False, tx=conn)
+                con_roll = out.roll
+                code = "ps_reason_passed" if outcome(con_roll).regular_passed else "ps_reason_failed"
+            s = settle(conn, interaction.user.id, interaction.guild_id, channel, self.roll_id, con_roll,
+                       reason=render(code, lang, skill=roll.subject_label, id=self.roll_id), reduce=reduce)
+            if con_roll is None:
+                extra, hit = "\n" + render("fx18f4_no_con", lang), None
+            else:
+                extra, hit = _wound(conn, s, interaction.user.id, interaction.guild_id, channel, lang)
+            return roll, con_roll, s, extra, hit
+
+        async def post(interaction, result, note):
+            roll, con_roll, s, extra, hit = result
+            self.busy = True
+            if con_roll is not None:
+                await post_stored_check(interaction, db, con_roll, lang)
+            self.con_button.disabled = True
+            self.stop()
+            message = self.message or getattr(interaction, "message", None)
+            if message is not None:
+                try:
+                    await message.edit(view=self)
+                except discord.HTTPException:
+                    log.warning("Could not disable Roll CON")
+            nxt = _hit_view(db, interaction, lang, s, hit, f"ps:{self.roll_id}")
+            await _send(interaction, payment_text(s.payment, lang, hp_max=_hp_max(db, s.payment)) + extra + ("\n" + note if note else ""),
+                        bool(roll.private), nxt)
+            await _redraw_roll(self.parent, self.roll_message)
+
         try:
-            with get_conn(db) as db_conn, one_tx(db_conn) as conn:
-                pending = pending_gate(conn, interaction.user.id, self.roll_id)
-                roll = RollService(conn)._get(self.roll_id)
-                con_roll, code = None, "np_reason"
-                if pending.hp_part:
-                    _, out = run_check(db, interaction.user.id, interaction.guild_id, channel, CheckArgs("CON"), lang,
-                                       interaction.id, judge_dying=False, tx=conn)
-                    con_roll = out.roll
-                    code = "ps_reason_passed" if outcome(con_roll).regular_passed else "ps_reason_failed"
-                s = settle(conn, interaction.user.id, interaction.guild_id, channel, self.roll_id, con_roll,
-                           reason=render(code, lang, skill=roll.subject_label, id=self.roll_id))
-                if con_roll is None:
-                    extra, hit = "\n" + render("fx18f4_no_con", lang), None
-                else:
-                    extra, hit = _wound(conn, s, interaction.user.id, interaction.guild_id, channel, lang)
+            await with_cost(db, interaction, lang, self.roll_id, write, post)
         except CheckTargetError as e:
             await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return
@@ -243,21 +309,7 @@ class PsychicConView(OwnedView):
         except CharacterError as e:
             await reply_error(interaction, e, ctx_for(db, interaction, lang))
             return
-        self.busy = True
-        if con_roll is not None:
-            await post_stored_check(interaction, db, con_roll, lang)
-        self.con_button.disabled = True
-        self.stop()
-        message = self.message or getattr(interaction, "message", None)
-        if message is not None:
-            try:
-                await message.edit(view=self)
-            except discord.HTTPException:
-                log.warning("Could not disable Roll CON")
-        nxt = _hit_view(db, interaction, lang, s, hit, f"ps:{self.roll_id}")
-        await _send(interaction, payment_text(s.payment, lang, hp_max=_hp_max(db, s.payment)) + extra,
-                    bool(roll.private), nxt)
-        await _redraw_roll(self.parent, self.roll_message)
+
 
 
 def _hit_view(db: str, interaction: discord.Interaction, lang: str, s, hit, key: str):
@@ -283,7 +335,7 @@ def _hit_view(db: str, interaction: discord.Interaction, lang: str, s, hit, key:
     return dying_view(db, states, lang, key)
 
 
-async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_roll, lang: str, pushed: bool = False) -> None:
+async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_roll, lang: str, pushed: bool = False, *, talent=False) -> None:
     """B14 L-3 (p. 83): after Luck on a roll, a psychic cost's CON roll it was is settled again from its success (the
     rest of the cost off hit points, cocbot.pulp.psychic.luck_resettle), posted with the hit's lines and buttons.
     Fix run FX14L, FL-1: s is what luck_resettle wrote, in the Luck spend's own transaction
@@ -299,7 +351,7 @@ async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_ro
         log.warning("Could not read the wound of a psychic cost settled again (roll %s)", con_roll.id)
         extra, hit = "", None
     nxt = _hit_view(db, interaction, lang, s, hit, f"b14l_ps:{con_roll.id}")
-    text = render("b15j_ps_push" if pushed else "b14l_ps_luck", lang, name=s.payment.investigator_name, con=con_roll.id) + "\n" + payment_text(
+    text = render("con1b_talent_paid" if talent else "b15j_ps_push" if pushed else "b14l_ps_luck", lang, name=s.payment.investigator_name, con=con_roll.id) + "\n" + payment_text(
         s.payment, lang, hp_max=_hp_max(db, s.payment)) + extra
     await _send(interaction, text, bool(getattr(con_roll, "private", False)), nxt)
 

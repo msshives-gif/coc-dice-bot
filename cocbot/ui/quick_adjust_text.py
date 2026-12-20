@@ -9,6 +9,7 @@ whole text is built once per language.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import List
 
 from cocbot.campaigns.quick_adjust import QuickChange, QuickResult
@@ -34,9 +35,6 @@ def wound(c: QuickChange, ruleset: str):
     same campaign. None for a gain, a change that applied nothing, another field, a standard 7e campaign, or a maximum
     below 1 (/pulp wound refuses it)."""
     if c.field != "hp" or ruleset != PULP or c.loss <= 0 or c.maximum < 1:
-        return None
-    from cocbot.pulp.states import is_not_a_hit
-    if is_not_a_hit():                          # sweep W, W6: the Battered bout's halving is not a hit
         return None
     if not c.applied and c.old != 0:            # stopped at the maximum: no hit
         return None
@@ -65,30 +63,77 @@ def change_line(c: QuickChange, lang: str) -> str:
     return f"• {line}"
 
 
-def _lines(res: QuickResult, lang: str, insanity_line: bool = True, final=None) -> List[str]:
+@dataclass(frozen=True)
+class HitText:
+    change: str
+    outcome: str
+    armour: str
+
+
+def format_hit(lang, *, change=None, wound=None, final=(), marks=(), source="typed",
+               name=None, conn=None, iid=None, armour=None, own=None, already_dead=False):
+    """Shared hit lines. Personal previews and psychic costs use the full arithmetic.
+    In a group only show instructions the final marks still permit."""
+    from cocbot.campaigns.hits import SOURCES
     from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO
+    from cocbot.ui.pulp_text import wound_line_code
+    policy = SOURCES[source]
+    line = change_line(change, lang) if change else ""
+    result = ""
+    if wound:
+        w = wound
+        if change is None:
+            line = render("pp_wound_head", lang, name=name, hp=w.hp_before, max=w.max_hp,
+                          damage=w.damage, after=w.hp_after)
+        fallen = {DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO}.intersection(final)
+        if already_dead or (DEAD in final and w.outcome != "dead"):
+            if already_dead or (w.hp_before == 0 and not marks):
+                result = render("fx18f3_dead", lang)
+        elif not ((w.outcome in ("con_roll", "hurt") and fallen) or (w.outcome == "unconscious" and DYING in final)):
+            result = render(wound_line_code(w), lang, max=w.max_hp)
+    notes = []
+    if policy.armour == "note" and conn is not None and iid is not None:
+        from cocbot.characters.sheet_rest import load
+        worn = load(conn, iid).armour
+        if worn:
+            notes.append(render("cb_armour_note", lang, name=name, armour=worn))
+    elif policy.armour == "subtract":
+        if armour is not None:
+            notes.append(render("cb_applied_typed", lang, armour=armour))
+        if own:
+            notes.append(render("cb_applied_own", lang, name=name, armour=own))
+    return HitText(line, result, "\n".join(notes))
+
+
+def armour_note(conn, investigator_id, name, lang, source="typed"):
+    return format_hit(lang, conn=conn, iid=investigator_id, name=name, source=source).armour or None
+
+
+def _lines(res: QuickResult, lang: str, insanity_line: bool = True, final=None) -> List[str]:
     inv = res.investigator
     if final is None:
         latest = {s.key: s for s in res.states}
         final = {s.key for s in latest.values() if s.added or s.kept}
-    fallen = {DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO}.intersection(final)
     lines: List[str] = [render("qa_head", lang, name=inv.name, campaign=res.campaign.name)]
-    lines += [change_line(c, lang) for c in res.changes]
+    extra = []
+    prior = getattr(res, "prior_hp", None)
     for c in res.changes:
-        w = wound(c, res.ruleset)
-        if w is not None:
-            from cocbot.ui.pulp_text import wound_line_code
-            # Show each HP change, but only give instructions the hero can still follow.
-            if DEAD in final and w.outcome != "dead":
-                if w.hp_before == 0 and not res.states:
-                    lines.append(render("fx18f3_dead", lang))
-            elif not ((w.outcome in ("con_roll", "hurt") and fallen) or (w.outcome == "unconscious" and DYING in final)):
-                lines.append(render(wound_line_code(w), lang, max=w.max_hp))
+        owner = prior if prior and any(c is first for first in prior.changes) else res
+        receipt = getattr(owner, "receipt", None)
+        if c.field == "hp":
+            hit = format_hit(lang, change=c, wound=receipt.wound if receipt else wound(c, res.ruleset),
+                             final=final, marks=res.states, source=receipt.source if receipt else "typed")
+            lines.append(hit.change)
+            if hit.outcome:
+                extra.append(hit.outcome)
+        else:
+            lines.append(change_line(c, lang))
         if c.field == "mp" and c.applied > 0 and c.new > c.maximum:     # batch 16 N-2 (Keeper Rulebook p. 176)
-            lines.append(render("b16n_mp_above", lang, new=c.new, max=c.maximum))
+            extra.append(render("b16n_mp_above", lang, new=c.new, max=c.maximum))
         loss = sanity_loss(c)
         if loss and insanity_line:          # lane S2: False when the post carries Roll INT (sanity_day_views)
-            lines.append(render("qa_san_insanity", lang, loss=loss))
+            extra.append(render("qa_san_insanity", lang, loss=loss))
+    lines.extend(extra)
     if getattr(res, "halved", None):            # fix FX16N, N-2: a loss the bot rolled, halved (Keeper Rulebook p. 169)
         lines.append(render("b16n_hardened_halved", lang, name=inv.name, rolled=res.halved[0], loss=res.halved[1]))
     if getattr(res, "hardened_set", False):     # batch 16 N-4 (Keeper Rulebook p. 169)
