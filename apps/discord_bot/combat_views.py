@@ -773,12 +773,12 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
         where = render("cb_base_range_one", lang, weapon=d.weapon_name, range=det["base_range"]) \
             if d.weapon_name and det.get("base_range") else render("cb_base_range_none", lang)
         lines.append(render("cb_range_line", lang, band=render(f"cb_band_{band}", lang), where=where))
-    if det.get("skill_from"):                            # batch 16, lane D: an assault rifle on burst
+    if det.get("skill_from"):                            # assault rifle or machine pistol
         lines.append(render("b16d_skill_auto", lang, weapon=d.weapon_name, used=skill,
                             own=(det.get("skill_from_names") or {}).get(lang) or det["skill_from"]))
     lines += [_volley_line(v, lang) for v in det["volleys"]]
     from cocbot.pulp.runs import set_text
-    lines += set_text(det, lang)                         # batch 16, lane T: Insane accuracy's die and its end
+    lines += set_text(det, lang, armed=bool(d.weapon_name))
     lines += _ignored_lines(d, lang)
     if det.get("stopped"):
         lines.append(render("cb_auto_stopped", lang, left=det["stopped"]))
@@ -840,15 +840,15 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     run_open = _run_declared(conn, plan, args, "b16t_auto_no_declare")       # batch 16, lane T: Insane accuracy
     from apps.discord_bot.roll_views import args_pick
     pick = args_pick(conn, plan, args, lang)             # batch 15, lane W: the weapon picked before the volleys
-    from cocbot.combat_skill import AUTO, switched       # batch 16, lane D: an assault rifle on burst: Submachine Gun
-    plan = switched(conn, plan, pick, AUTO, user_id, guild_id, channel_id, lang, args.hidden)
-    target = plan.target
     weapon = pick.weapon() if pick is not None else None
     if (weapon is None and target.key not in C.AUTO_SKILLS) or \
             (weapon is not None and not C.automatic(weapon.skill_key, weapon.attacks)):
         from cocbot.i18n import skill_names                   # fix Z: the skill named in each language
         zh = skill_names(conn, "zh").get(target.key) if target.key else None
         raise InvalidState(Msg("cb_auto_not_auto", skill={"en": target.label, "zh": zh or target.label}))
+    from cocbot.combat_skill import AUTO, switched
+    plan = switched(conn, plan, pick, AUTO, user_id, guild_id, channel_id, lang, args.hidden)
+    target = plan.target
     bullets = int(args.bullets)
     mode = C.auto_fire_mode(bullets, target.value, weapon.attacks if weapon else None,
                             weapon.skill_key if weapon else target.key, picked=weapon is not None)
@@ -1198,9 +1198,10 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     weapon = pick.weapon() if pick is not None else None
     if weapon is None:
         raise InvalidState(Msg("b15w_shots_weapon"))
-    if C.max_shots(weapon.attacks, weapon.skill_key)[0] < n:
+    most, penalty = C.max_shots(weapon.attacks, weapon.skill_key)
+    if most < n:
         raise InvalidState(Msg("sw_d_shots_too_many", weapon=weapon.name, attacks=weapon.attacks or "1",
-                               most=C.max_shots(weapon.attacks, weapon.skill_key)[0], n=n))
+                               most=most, n=n))
     from cocbot.combat_ammo import EmptyGun, ShortGun, counted
     got = counted(conn, inv.id, pick, target.key)        # batch 15, lane A: a count kept on the sheet
     live, ammo = got if got is not None else (None, None)
@@ -1208,7 +1209,6 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
         raise EmptyGun(inv.id, live.id, live.name, live.ammo_capacity, pick.listed)
     if ammo is not None and n > ammo:                    # batch 16, lane C1: refused with Reload and what can be fired
         raise ShortGun(inv.id, live.id, live.name, live.ammo_capacity, ammo, n, pick.listed)
-    _, penalty = C.max_shots(weapon.attacks, weapon.skill_key)
     penalty = penalty and n > 1                          # fx13c: one shot alone takes none (K p. 405)
     two_barrels = C.barrels(weapon.attacks, weapon.skill_key) and n > 1
     # batch 15, lane A (item 25; Keeper Rulebook p. 405, Pulp Cthulhu p. 261): a shotgun's two shots, asked whether at
@@ -1444,7 +1444,7 @@ def damage_view(db_path: str, d: C.Damage, lang: str, private: bool = False) -> 
         from apps.discord_bot.combat_luck_views import set_buttons
         more = set_buttons(db_path, d, lang)
     stray = None                # batch 16, lane T: Insane accuracy's missed shot in the set
-    if d.detail.get("run"):
+    if d.detail.get("run") and d.weapon_name:
         from cocbot.pulp.runs import set_stray
         with get_conn(db_path) as conn:
             stray = set_stray(conn, d)
@@ -2204,14 +2204,16 @@ class OpposedDamageView(discord.ui.View):
         await drop_buttons(self)
 
 
-def opposed_damage(conn, db_path: str, winner, lang: str) -> Tuple[Optional[str], Optional[OpposedDamageView]]:
+def opposed_damage(conn, db_path: str, out, lang: str) -> Tuple[Optional[str], Optional[OpposedDamageView]]:
     """Fix Z: what an opposed roll's comparison offers for its winner's damage: (a line, its button). The button when
     the winner rolled a combat skill of their own investigator with a weapon picked; else the line of
     opposed_damage_line (None when there is nothing to say)."""
+    winner = out.winner
     choices = damage_choices(conn, winner, opposed=True) if winner is not None and winner.met else []
     if not choices:
         return opposed_damage_line(conn, winner, lang), None
-    line = "\n".join(per_lang(lang, lambda l: [render("fx_z_opp_damage", l, name=winner.investigator_name or "?")]))
+    key = "fx17b_escape_damage" if out.possible_escape else "fx_z_opp_damage"
+    line = "\n".join(per_lang(lang, lambda l: [render(key, l, name=winner.investigator_name or "?")]))
     hh = heavy_hitter_line(conn, winner, lang)          # closing sweep C, C-5
     if hh:
         line += "\n" + hh

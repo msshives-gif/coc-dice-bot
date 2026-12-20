@@ -48,7 +48,7 @@ def _comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence
         lines.extend(answer)
     if out.combat is not None:                  # sweep C: an attack, judged by the book's tie rules
         lines.append(_attack_line(out, label, lang))
-        if _escape_failed(out):                 # batch 16, C2-10 (Pulp Cthulhu pp. 63-64): it may have been an escape
+        if out.possible_escape:
             lines.append(render("b16c2_escape_failed", lang, who=label[out.first.id], attacker=label[out.second.id]))
         if out.assumed:                         # fx12b: who attacks, when the bot took it without being told
             attacker = out.first if out.attacker_id == out.first.id else out.second
@@ -75,18 +75,6 @@ def _comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence
                                 level=_level(out, out.winner, lang), won=out.winner.target,
                                 lost=loser.target))
     return "\n".join(lines)
-
-
-def _escape_failed(out: Opposed) -> bool:
-    """Batch 16, C2-10: an opposed roll started with Dodge and answered with a Fighting skill (not a Throw, not a typed
-    value), the Fighting side winning: the Dodge may have been an attempt to get away (Pulp Cthulhu pp. 63-64, which
-    the reference sends players to), which the bot cannot tell from an attack dodged late, so the post says both."""
-    first, second = out.first, out.second
-    if getattr(first.rules, "ruleset", None) != "pulp":     # fix run FX16 A, FA-7: standard 7e flees with no roll
-        return False                                        # (Keeper Rulebook p. 108); only Pulp rolls it
-    return (out.combat == "dodge" and out.by == "hit" and out.winner is not None and out.winner.id == second.id
-            and first.subject_kind == "skill" and first.subject_key == "dodge"
-            and second.subject_kind == "skill" and second.subject_key not in ("dodge", "throw"))
 
 
 def _attack_line(out: Opposed, label: Dict[int, str], lang: str) -> str:

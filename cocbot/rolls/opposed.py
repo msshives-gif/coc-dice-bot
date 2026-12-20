@@ -40,6 +40,12 @@ class Opposed:
     hh_back: Tuple[dict, ...] = ()      # fx13y: Heavy Hitter payments given back (cocbot.combat.give_back_heavy_hitter)
     jammed: Tuple[int, ...] = ()        # fix run FX16 A, FA-1: sides whose roll was its weapon's malfunction (a miss)
 
+    @property
+    def possible_escape(self) -> bool:
+        """A Pulp Dodge opened the contest and lost to Fighting or an NPC value (Pulp pp. 63-64)."""
+        return (self.first.rules.ruleset == "pulp" and self.combat == "dodge" and self.by == "hit"
+                and self.first.subject_key == "dodge" and self.second.subject_key != "throw")
+
 
 def rank(roll: Roll, jammed: Tuple[int, ...] = ()) -> int:
     """A side's rank: its level's, or a failure's when the roll was its weapon's malfunction (fix run FX16 A, FA-1: the
@@ -256,6 +262,10 @@ def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonu
     starter's /check said talents:False (sweep C). Batch 16, lane T: a run talent's die (cocbot.pulp.runs), and
     ``open_run``, the one declared on this side (declared_run)."""
     from cocbot.pulp.roll_talents import RollTalentService
+    if pick is not None:
+        from cocbot.combat_ammo import refuse_empty
+        inv = plan.target.investigator
+        refuse_empty(svc.conn, inv.id if inv else None, pick, plan.target.key)
     return RollTalentService(svc.conn, clock=svc.clock).roll_auto(plan, user_id, guild_id=guild_id,
                                                                   channel_id=channel_id, bonus_penalty=bonus_penalty,
                                                                   talents_on=talents, pick=pick, open_run=open_run)
@@ -346,14 +356,15 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
 
 
 def choose_defence(svc: RollService, first_id: int, defence: str, user_id: object) -> Opposed:
-    """Sweep C: the Keeper's answer to an attack whose defender the bot cannot read (a typed value against a Fighting
-    skill): "dodge" or "fight_back", stored once (a second answer keeps the first); the judged result."""
+    """The Keeper's answer to a typed defence against Fighting or Throw, stored once, and the judged result."""
     from cocbot.combat import set_defence
     if defence not in ("dodge", "fight_back"):
         raise InvalidState(Msg("sw_c_ask_bad"))
     out = answered(svc, first_id)
     if out is None:
         raise NotFound(Msg("po_not_found"))
+    if out.by != "ask":
+        return out
     set_defence(svc.conn, first_id, defence, user_id)
     return answered(svc, first_id)  # type: ignore[return-value]
 

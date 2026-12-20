@@ -819,13 +819,17 @@ was used on; whether and where it ended is read from those rolls as they stand n
   counted before the roll is held to the five-dice limit.
 - **A set's shots** (fix FX16T). Every shot or volley of a set after the first one in the run belongs to its record,
   whether it took the die or not, so that after Luck on the set the first shot that still misses ends the run (its
-  post's **Stray shot damage** moves to it), and a counted gun the set emptied ends it at the set's last shot.
+  post's **Stray shot damage** moves to it). An empty magazine ends the run at the shot or volley that emptied it.
 - **Ending.** Insane accuracy: at the first shot or volley that misses (a fumble too), or when the sheet's round count
-  reaches 0 after a shot. The missed roll's post, or the set's, carries **🎯 Stray shot damage: weapon**: the weapon's
+  reaches 0 after a shot. Firing a one-round gun empties it even though the next shot needs no Reload press.
+  If **Add to the sheet** later shows that an attack emptied the gun, the confirmation names the roll that ended the run. Dice already
+  rolled stand. With a weapon picked, the missed roll's post or the set's carries **🎯 Stray shot damage: weapon** for the weapon's
   damage as for an Extreme success with an impale (p. 77 names it, a shotgun's shot too), posted with **Armour** and
   **Apply to…** for the Keeper to give to whoever it hit (p. 77: an ally or something of value; the Keeper says what).
   It is rolled once, by the roller or a Keeper, and only while that roll stands as the miss; after it, Luck on the roll
-  is refused as after any damage. Insanely hard to hit: at the first Dodge that fails. When that Dodge answered an
+  is refused as after any damage. Without a weapon pick, including a concealed Keeper check, the Keeper decides
+  what was hit and the table adds the weapon's maximum damage to one normal weapon damage roll by hand.
+  Insanely hard to hit ends at the first Dodge that fails. When that Dodge answered an
   attack that hit, the comparison says so and the attacker's **Roll damage** is rolled as for an Extreme success,
   with a line saying why; against a typed value the line tells the Keeper to roll it so.
 - **Ours.** A jammed shot is not a miss (the gun did not fire) and ends nothing. A run also lapses 30 minutes after
@@ -1711,7 +1715,7 @@ Other limits:
   window is 30 minutes anyway);
 - combat, sweep C (docs/ROLLS.md section 13): an opposed roll of Fighting against Fighting is read as an attack by the
   side that started it (ours), said on the comparison, and a Keeper can say the other side attacked, once, until damage
-  is rolled from it; Fighting answered with a typed value asks a Keeper whether the defender dodged or fought
+  is rolled from it; Fighting or Throw answered with a typed value asks a Keeper whether the defender dodged or fought
   back. A Firearms or Bow skill in an opposed roll is not judged at all: the comparison says how the book resolves a
   shot (the shooter's own `/check`; diving for cover). An opposed roll using a Firearms skill is always read as a shot,
   even when the other side rolled something that is not a defence (a characteristic, say).
@@ -1733,8 +1737,8 @@ Other limits:
   the sheet and picked from the list fires as a borrowed gun with no count);
 - combat, batch 15 lane A (ammunition, docs/ROLLS.md section 13): a gun already on a sheet has no magazine size until
   the player gives it (Reload asks once, or the weapon form's fifth part); a count that is not a plain number (`20/30`)
-  is not kept, nor a gun's from the weapons list that is not on the sheet; a magazine of 1 keeps no count, so the bot
-  never says such a gun is empty; a Keeper's concealed `/keeper check` takes no round (it asks no weapon); Reload
+  is not kept, nor a list gun's until it joins the sheet. The bot assumes a one-shot gun is loaded for each attack.
+  A Keeper's concealed `/keeper check` takes no round (it asks no weapon); Reload
   fills the magazine in one press and takes no time on the bot (what reloading costs in the round is the Keeper's);
   the refusal's and the shotgun question's buttons are held in memory only (after a restart they no longer answer,
   and nothing was rolled);
@@ -2241,8 +2245,8 @@ Other limits:
   receipt paid from a hit's own post names no next step, and the points taken off are shown on that post, not on the
   receipt; the roll's heading names the subject as stored (`INT (characteristic)`), in English, in either language.
 - insane talents in a fight (batch 16, lane T; "Insane talents in a fight"): a gun whose rounds the bot does not count
-  (typed by hand, from the weapons list) never ends Insane accuracy by running empty: the Keeper says so and the
-  player stops; a run lapses after 30 minutes without a roll it applies to (ours), and a lapsed run is not announced
+  (no numeric count, or borrowed from the list and never added) can run empty without the bot knowing. The Keeper
+  says when to stop. A run lapses after 30 minutes without a roll it applies to (ours), and a lapsed run is not announced
   on the next roll; Luck that turns a shot of a set from a miss into a hit does not roll the set's later shots
   again with the die they would then have had (the first of them that misses ends the run); a volley past Critical,
   not rolled, ends nothing (it has no roll); a Dodge pushed after it failed does not undo the end of the
@@ -2278,11 +2282,8 @@ Other limits:
   penalty die, and the campaign's fumble setting does not narrow the option's fumble band (both ours). A Throw's range
   (fix FX16T, ZT-7) is the firearm's scale from STR/5 yards with a weapon and the skill's entry without one; under the
   entry the object's weight, and so yards or feet, is the table's call; a sheet weapon's typed range is not read for a
-  Throw, and a thrown weapon has no point-blank band (ours). A machine pistol fired from the Handgun skill is not switched to Submachine Gun.
-- found by the last review of batch 16 and not fixed (accepted): a weapon whose attacks are typed by hand as a burst
-  with a number ("burst (3)", "点射（３）") is held to that size by `bullets:`, but `shots:` reads the number as the
-  shots allowed in a round; an Insane accuracy run is not ended by a gun running empty when that gun was added to the
-  sheet from the weapons list during the run (its earlier shots were not counted against it); the group names
+  Throw, and a thrown weapon has no point-blank band (ours).
+- found by the last review of batch 16 and not fixed (accepted): the group names
   Photographer and Pilot go straight to the one occupation card of that name, without asking for the other entries
   under those headings; a quick-fire draft saved before migration 141 with a value placed on a skill whose base is
   above it shows that value as not yet given until it is entered again.

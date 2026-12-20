@@ -41,9 +41,10 @@ async def empty_reply(db_path: str, interaction, e: Exception, lang: str, *, pla
     if not isinstance(e, EmptyGun):
         return False
     view = ReloadView(db_path, interaction.user.id, e.investigator_id, e.weapon_id, e.name, lang, player=player,
-                      campaign_id=campaign_id)
+                      campaign_id=campaign_id, uses=e.uses)
     # batch 16, lane C1: too few rounds for the shots asked says what can be fired, and offers Reload too
-    text = localize(e.args[0], lang) if isinstance(e, ShortGun) else render("b15a_empty_ask", lang, weapon=e.name)
+    key = "fx17b_empty_uses" if e.uses else "b15a_empty_ask"
+    text = localize(e.args[0], lang) if isinstance(e, ShortGun) else render(key, lang, weapon=e.name)
     if e.listed:                                # picked from the list by the name of the sheet's own gun
         text += "\n" + render("b16c1_listed_is_sheet", lang, weapon=e.name)
     await _send(interaction, f"⚠️ {text}", view)
@@ -71,8 +72,9 @@ class ReloadView(discord.ui.View):
     """Reload: the count set to the magazine's size, or the size asked first when it is not known."""
 
     def __init__(self, db_path: str, owner: object, investigator_id: int, weapon_id: int, name: str, lang: str, *,
-                 player: object = None, campaign_id: Optional[int] = None):
+                 player: object = None, campaign_id: Optional[int] = None, uses: bool = False):
         super().__init__(timeout=WINDOW)
+        self.uses = uses
         self.db_path, self.owner, self.investigator_id, self.weapon_id, self.name, self.lang = \
             db_path, str(owner), int(investigator_id), int(weapon_id), name, lang
         self.player, self.campaign_id = player, campaign_id       # fix run FX15W, W-6: a Keeper's Reload
@@ -100,7 +102,7 @@ class ReloadView(discord.ui.View):
             await _send(interaction, f"⚠️ {localize(e.args[0] if e.args else e, self.lang)}")
             return
         self.stop()
-        text = render("b15a_reloaded", self.lang, weapon=w.name, n=w.ammo)
+        text = render("fx17b_refill" if self.uses else "b15a_reloaded", self.lang, weapon=w.name, n=w.ammo)
         if getattr(interaction, "message", None) is not None and not interaction.response.is_done():
             await interaction.response.edit_message(content=text, view=None)
         else:

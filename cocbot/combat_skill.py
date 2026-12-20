@@ -1,8 +1,7 @@
 """Batch 16, lane D: the Firearms skill a weapon is rolled with when its fire mode belongs to another specialisation
 (Keeper Rulebook pp. 65, 406; docs/ROLLS.md "Assault rifles and machine guns").
 
-* A weapon of the Rifle/Shotgun skill fired on burst or full auto (an assault rifle) is rolled with the firer's
-  Submachine Gun value, and full-auto volleys are sized from that value; its single shots stay Rifle/Shotgun.
+* A rifle or handgun fired on burst or full auto uses Submachine Gun for the roll and full-auto volley size.
 * The mirror case: a weapon of the Machine Gun skill fired single shots is rolled with Rifle/Shotgun.
 
 The weapon question is answered first (with the weapon's own skill, as the sheet holds it); the plan is then made again
@@ -14,7 +13,8 @@ from __future__ import annotations
 from typing import Optional
 
 AUTO, SINGLE = "auto", "single"
-SWITCHES = {("rifle_shotgun", AUTO): "submachine_gun", ("machine_gun", SINGLE): "rifle_shotgun"}
+SWITCHES = {("rifle_shotgun", AUTO): "submachine_gun", ("handgun", AUTO): "submachine_gun",
+            ("machine_gun", SINGLE): "rifle_shotgun"}
 
 
 def target_skill(pick, skill_key: Optional[str], mode: str) -> Optional[str]:
@@ -26,6 +26,12 @@ def target_skill(pick, skill_key: Optional[str], mode: str) -> Optional[str]:
 
 def switched(conn, plan, pick, mode: str, user_id, guild_id, channel_id, lang: str, hidden: bool = False):
     """The plan for the skill this weapon's fire mode uses (the same hero, campaign and rules), or ``plan`` itself."""
+    if mode == SINGLE and pick is not None:
+        from cocbot.combat import max_shots
+        if max_shots(pick.attacks, pick.skill)[0] == 0:
+            from cocbot.characters.service import InvalidState
+            from cocbot.i18n import Msg
+            raise InvalidState(Msg("fx17b_auto_only", weapon=pick.name))
     if plan.target.kind != "skill" or plan.target.investigator is None:
         return plan
     to = target_skill(pick, plan.target.key, mode)

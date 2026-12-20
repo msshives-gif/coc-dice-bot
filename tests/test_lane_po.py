@@ -199,6 +199,16 @@ class LanePoTests(unittest.TestCase):
         self.assertIn("no one is hit", line)
         self.assertIsNone(buttons)
 
+    def test_a_typed_dodge_beats_a_throw_of_the_same_level(self):
+        # Throw 20 against 15, both Regular. The higher skill used to win before the defence was known.
+        start = self.start(ALICE, "Throw", 15, weapon="Rock")
+        reply, _ = self.against(start["view"], KEEPER, "15", 11)
+        press = it(KEEPER, message=FakeMessage())
+        dodge = next(b for b in reply["view"].children if b.label == "Dodged")
+        self.arun(dodge.callback(press))
+        self.assertIn("dodges", press.response.calls[0][2]["content"])
+        self.assertFalse(press.followup.calls)
+
     def test_a_shot_is_not_opposed_and_a_keeper_can_swap_the_attacker(self):
         """Fix run FX12B: Handgun against Dodge was judged as an ordinary opposed roll (the higher value "won", damage on
         a tie), and Fighting against Fighting always took the starter as the attacker, unsaid and uncorrectable."""

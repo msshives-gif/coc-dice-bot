@@ -349,9 +349,8 @@ What decides what:
   (the name test below: added by hand, or by another offer), Add adds nothing, says it is already there and takes this
   attack's rounds off that weapon if they were not counted (never below 0; at 0 it says the rounds could not come
   off). More rounds fired than the magazine holds (automatic fire): it is stored empty and the post says the magazine
-  was changed during the attack, the bot keeping no count of a list gun's reloads. A weapon whose uses the bot does not
-  count (Mace spray, any weapon that is not a gun or a bow) is stored less the use just made, and Add says its uses
-  are counted by hand from now on (ours). A list weapon whose English or Chinese name is a sheet weapon's for the same skill is that sheet
+  was changed during the attack, the bot keeping no count of a list gun's reloads. Add also deducts the use just
+  made of a weapon with counted charges, such as Mace spray. A list weapon whose English or Chinese name is a sheet weapon's for the same skill is that sheet
   weapon (the sheet keeps no list id, so the name decides, as for the offer; ours): its count is used and it is
   refused when empty, the refusal adding that a second gun of the same kind goes on the sheet under its own name. The
   question finishes the roll it was opened for: when the roller's investigator or campaign here has changed by the
@@ -424,9 +423,9 @@ What decides what:
   stands says the same. Nothing is tracked: the next `/check` fires, and the Keeper says when the gun works again. A Keeper's number roll made with a list gun is judged the same way. The Pulp spend of 10 Luck
   (`/pulp shrug_fumble`) stops the jam's trouble and leaves the shot a miss; since batch 15, lane L, a Pulp hero's post of
   that roll carries it as **Ignore the fumble** (section 13, "The Pulp 10 Luck on a fumble or a jam").
-- **Ammunition** (batch 15, lane A; `cocbot/combat_ammo.py`): a single attack (a `/check`, either side of an opposed
-  roll before fix run FX15W; a firearm is no longer a side of one) with a gun or bow picked from the sheet takes one
-  round off the weapon's count at the roll, hit or miss, in the
+- **Ammunition** (batch 15, lane A; `cocbot/combat_ammo.py`). A gun or bow with a numeric ammunition count, or
+  a melee or thrown weapon with a capacity and a numeric count, spends one round or use per attack. This includes
+  either side of an opposed roll where the skill allows one. The count changes at the roll, hit or miss, in the
   roll's own transaction, and the roll's post says so ("Ammo 6 → 5 on the sheet"). A roll that is its weapon's
   malfunction did not fire and takes none (ours, as a jammed shot of several). A talent's replacement roll, a Luck
   spend and **Roll damage** take nothing more: one attack, one round. Fix run FX15W: a talent's replacement of a
@@ -437,8 +436,9 @@ What decides what:
   magazine's size only when the player changed them, so a form opened before a shot or a reload does not undo it. At 0 rounds the attack is refused before
   anything is rolled, privately, with one **Reload** button: it sets the count to the magazine's size, asking the size
   once in a small form when it is not known yet (kept with the weapon); the player then rolls again. The sheet's
-  weapons page has **Reload** for the selected weapon too. A weapon whose magazine holds 1 keeps no count and is never
-  refused; a count that is not a plain number is left alone; a gun picked from the list that is not on the sheet has no
+  weapons page has **Reload** for the selected weapon too. A one-shot gun is treated as loaded for each attack,
+  even at 0. Firing it empties it and ends Insane accuracy. A bow or crossbow with capacity 1 keeps no count.
+  A count that is not a plain number is left alone; a gun picked from the list that is not on the sheet has no
   count, and the roll's post says so in a line. The magazine's size is filled when a weapon is taken from the weapons
   list (the first capacity shown if several are listed), given as the weapon form's fifth part, or asked by
   Reload; a weapon added with a size and no count starts full (ours). A gun already on a sheet has no size until the
@@ -494,7 +494,9 @@ What decides what:
   attacks give ("burst 3"; a "burst" with no number is 2 or 3: ours), whatever the skill (fix run FX16 A: the number
   is read wherever it stands beside the word, before or after, in brackets, with "round", "fire" or "of" between, in
   English and Chinese, half or full width: "burst (3)", "3-round burst", "3 burst", "点射3", "3发点射"; the weapons
-  list's own attacks texts name no burst); the smallest full-automatic
+  list's own attacks texts name no burst). The burst size never grants separate shots with `shots:`.
+  A weapon listing only full auto requires `bullets:` even for the first attack (Keeper Rulebook pp. 114, 404).
+  The smallest full-automatic
   volley is 3 bullets, so a last volley that would be short takes bullets from the volleys before it, each keeping 3
   (ours: the book lets a volley be up to the tens digit); bullets that fit neither (more than a burst-only weapon's
   burst, 1 or 2 on a full-auto weapon, 4 or 5 at volleys of 3) are refused in words naming the burst and the nearest
@@ -526,7 +528,8 @@ What decides what:
   shown as natural → bought (🍀 cost). The post names the range and the weapon's base range as a ranged check does. The
   improvement tick is offered for the first volley that earns one. A declared talent is refused on automatic fire,
   except Insane accuracy (batch 16, lane T): its die goes on each volley until one misses, and a miss carries **Stray
-  shot damage** on the post (docs/PULP.md "Insane talents in a fight").
+  shot damage** on the post when a weapon was picked. With **No weapon**, roll the stray hit's damage by hand
+  (docs/PULP.md "Insane talents in a fight").
 - **Luck and damage** (ours): damage is worked out from the roll that stands when it is rolled (its level after Luck,
   its range). Once damage has been rolled from a result, Luck on that roll is refused in words, and so is a talent
   applied after the roll that would replace it (one attack, one damage roll); the Luck prices of a roll that offers
@@ -537,9 +540,10 @@ What decides what:
   Closing sweep C: Throw against Dodge too, the Throw side attacking (p. 108: a thrown weapon is dodged as a Fighting
   attack is), so a tie goes to the dodger.
   Fighting against Fighting: an attack against fighting back, the side that started the roll attacking (ours). A
-  typed value that started, answered with Fighting: the value attacks and is fought back. Fighting that started,
+  typed value that started, answered with Fighting: the value attacks and is fought back. Fighting or Throw that started,
   answered with a typed value: the bot cannot tell, so the comparison asks with **Dodged** and **Fought back**, for a
-  Keeper of the campaign (outside a campaign, either roller), once. Where the starter is taken as the attacker
+  Keeper of the campaign (outside a campaign, either roller), once. A typed Dodge wins a tie against Throw too.
+  The Keeper judges whether the defender is close enough to fight back (p. 108). Where the starter is taken as the attacker
   (Fighting against Fighting; Fighting against a typed value before anyone answers), the comparison says so ("Assumed:
   Ada attacks (started the roll)") and carries **The other side attacked**, for the same people, once, refused once
   damage was rolled from it: the comparison is judged again with the other side attacking (against a typed value: the
@@ -559,10 +563,10 @@ What decides what:
   reading of a malfunction the roll's own post, a shot of several and a volley use; Keeper Rulebook pp. 118, 406, Pulp
   Cthulhu p. 262). Batch 16, C2-10
   (Pulp Cthulhu pp. 63-64: getting away from a fight is Dodge opposed by the attacker's Fighting): when the roll was
-  started with Dodge and answered with a Fighting skill that wins, under Pulp rules (fix run FX16 A: in standard 7e
+  started with Dodge and answered with a winning Fighting skill or NPC value, under Pulp rules (fix run FX16 A: in standard 7e
   getting away takes no roll, Keeper Rulebook p. 108, so the line is not shown), the comparison adds one line: if it was an attempt
-  to get away, it failed, the hero is still in the fight and no damage is rolled for it; the damage press stays, as it
-  may have been an attack dodged (the bot cannot tell which). Any other opposed
+  to get away, it failed, the hero is still in the fight and no damage is rolled for it. The damage button stays
+  available for an ordinary Dodge only. Its post repeats that condition, including after Luck. Any other opposed
   roll is judged as before (section 9). The side that hits gets the same **Roll damage** button an ordinary success
   has (the weapon that side picked before rolling, batch 15; just below the comparison when it carries a Tick), for
   its player only; a defender who hits while fighting back gets no Extreme damage (p. 103), and the post says so. A
@@ -606,8 +610,9 @@ What decides what:
   **Add to sheet**. `data/combat_weapon_list.json` holds the 71 weapons of the 1920s and 1930s from both books' tables
   (names and numbers; the Chinese names are ours), and beside each shotgun its slug load (batch 16, lane D, below); weapons of modern days only are left out, and so are the rows used
   with Demolitions or Electrical Repair (the pipe bomb, the blasting cap), skills the weapon question does not ask
-  about. Batch 16, C2-7: Mace spray (Keeper Rulebook p. 401, Fighting (Brawl), "Stun": the bot rolls nothing for it
-  and the damage post says to roll it by hand) is on the list; a weapon its table gives as one use (the shuriken)
+  about. Mace spray (Keeper Rulebook pp. 401, 406, Fighting (Brawl)) starts with 25 uses. Each attack spends one,
+  and at zero the bot offers **Reload**. The table handles stun and eye protection. The list also counts the
+  single use of a Molotov cocktail, dynamite or a grenade. A weapon its table gives as one use (the shuriken)
   says so on its card. Where both books list a
   weapon the values are Pulp Cthulhu's, and a standard 7e investigator gets the Keeper Rulebook's where they differ;
   fx13c: the chooser's lines show the viewer's book's values too, and the card names the page whose values it shows
@@ -739,14 +744,13 @@ What decides what:
   difficulty an opposed roll does not take. With a weapon a Throw at long range needs Hard, so its fumble range is
   the one for a roll needing under 50 (96-100), and on a weapon with a malfunction number a fumble stays the fumble
   (batch 16, C2-4).
-- **Assault rifles and machine guns** (batch 16, lane D; Keeper Rulebook pp. 65, 406; `cocbot/combat_skill.py`): a
-  weapon of the Rifle/Shotgun skill fired with `bullets:` (a burst or full auto) is rolled with the firer's Submachine
-  Gun value, and its full-auto volleys are sized from that value; its single shots and `shots:` stay Rifle/Shotgun.
+- **Assault rifles and machine guns** (Keeper Rulebook pp. 64–65, 406; Investigator Handbook p. 107;
+  `cocbot/combat_skill.py`). Assault rifles and machine pistols fired with `bullets:` (burst or full auto) use
+  Submachine Gun for the roll and full-auto volley size. Single shots and `shots:` use Rifle/Shotgun for a rifle
+  and Handgun for a machine pistol.
   The mirror case: a weapon of the Machine Gun skill fired as a single shot or `shots:` is rolled with Rifle/Shotgun;
   its bursts stay Machine Gun. The weapon question is answered with the weapon's own skill; the roll, its Luck, its
-  tick and the volley size follow the skill used, and the post says which and why. It needs no campaign switch. Not
-  built: a machine pistol fired from the Handgun skill (Keeper Rulebook p. 65 puts every machine pistol under
-  Submachine Gun; Investigator Handbook p. 107 its bursts): the player rolls Submachine Gun.
+  tick and the volley size follow the skill used, and the post says which and why. It needs no campaign switch.
 - **Dual wielding** (batch 16, lane D; Pulp Cthulhu p. 71, an optional rule; `cocbot/combat_dual.py`): `/check
   dual:True` is one hand's attack of a pair: both hands hold guns, or both hold melee weapons (fists count: Unarmed). Each hand is
   its own `/check`, with its own skill and weapon, so the roll, its ammunition and its damage follow their usual rules

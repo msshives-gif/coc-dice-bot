@@ -5,7 +5,8 @@ A single attack (a /check of a weapon skill, either side of an opposed roll) mad
 transaction; the round is recorded with the pick (combat_picks.ammo_before / ammo_after, migration 131), so a talent's
 replacement roll, a Luck spend and the damage press take nothing more. Several shots and automatic fire take what they
 fire in their own transaction (apps/discord_bot/combat_views.py). A count of 0 refuses the attack before anything is
-rolled (EmptyGun; the Discord layer offers Reload); a roll that is the weapon's malfunction did not fire and takes none. A weapon whose magazine holds 1 keeps no count and is never refused;
+rolled (EmptyGun; the Discord layer offers Reload); a malfunction takes none. A one-shot gun is treated as loaded
+for each attack, but firing empties it. Bows with capacity one keep no count. Other weapons can carry counted uses;
 a count that is not a plain number is left alone; a weapon from the list that is not on the sheet has no count to keep.
 """
 from __future__ import annotations
@@ -21,11 +22,12 @@ class EmptyGun(InvalidState):
     """The picked sheet weapon has 0 rounds: nothing is rolled. Carries what Reload needs."""
 
     def __init__(self, investigator_id: int, weapon_id: int, name: str, capacity: Optional[int], listed: bool = False,
-                 msg: Optional[Msg] = None):
+                 msg: Optional[Msg] = None, *, uses: bool = False):
         super().__init__(msg or Msg("b15a_empty", weapon=name))
         self.investigator_id, self.weapon_id, self.name, self.capacity = \
             int(investigator_id), int(weapon_id), name, capacity
         self.listed = bool(listed)              # batch 16, lane C1: picked through the list's entry of its name
+        self.uses = uses
 
 
 class ShortGun(EmptyGun):
@@ -39,28 +41,43 @@ class ShortGun(EmptyGun):
         self.ammo, self.n = int(ammo), int(n)
 
 
+def keeps_count(family, capacity: Optional[int]) -> bool:
+    """Guns and bows, plus weapons given an explicit supply of uses (including the list's Mace spray)."""
+    from cocbot import combat as C
+    if family == C.BOW:
+        return capacity != 1
+    return family == C.FIREARM or capacity is not None
+
+
 def counted(conn: sqlite3.Connection, investigator_id: Optional[int], pick, skill_key: Optional[str] = None):
-    """(the sheet weapon as it is now, its count) when the pick is a sheet gun or bow keeping a count: a plain number,
-    a magazine not of 1; else None."""
+    """The live weapon and rounds or uses available for this attack, if counted."""
     from cocbot import combat as C
     from cocbot.combat_pick import live_weapon
     if pick is None or investigator_id is None:
         return None
-    if C.family(conn, pick.skill or skill_key) not in (C.FIREARM, C.BOW):
-        return None
     live = live_weapon(conn, investigator_id, pick)
-    if live is None or live.ammo_capacity == 1:
+    if live is None:
+        return None
+    family = C.family(conn, pick.skill or skill_key)
+    if not keeps_count(family, live.ammo_capacity):
         return None
     count = C.plain_ammo(live.ammo)
+    if family == C.FIREARM and live.ammo_capacity == 1 and count == 0:
+        count = 1       # the owner allows the next shot without a Reload press
     return None if count is None else (live, count)
+
+
+def _empty(conn, investigator_id, live, pick) -> EmptyGun:
+    from cocbot import combat as C
+    return EmptyGun(int(investigator_id), live.id, live.name, live.ammo_capacity, getattr(pick, "listed", False),
+                    uses=C.family(conn, live.skill_key) in (C.MELEE, C.THROWN))
 
 
 def refuse_empty(conn: sqlite3.Connection, investigator_id: Optional[int], pick, skill_key: Optional[str] = None) -> None:
     """Before anything is rolled: EmptyGun when the picked sheet gun's count is 0."""
     got = counted(conn, investigator_id, pick, skill_key)
     if got is not None and got[1] <= 0:
-        raise EmptyGun(int(investigator_id), got[0].id, got[0].name, got[0].ammo_capacity,  # type: ignore[arg-type]
-                       getattr(pick, "listed", False))
+        raise _empty(conn, investigator_id, got[0], pick)
 
 
 def take_round(conn: sqlite3.Connection, roll_id: int, investigator_id: Optional[int], pick,
@@ -75,8 +92,7 @@ def take_round(conn: sqlite3.Connection, roll_id: int, investigator_id: Optional
         return None
     live, count = got
     if count <= 0:
-        raise EmptyGun(int(investigator_id), live.id, live.name, live.ammo_capacity,  # type: ignore[arg-type]
-                       getattr(pick, "listed", False))      # fix run FX16 A, FA-8: the list's line, as refuse_empty's
+        raise _empty(conn, investigator_id, live, pick)
     if natural is not None and C.malfunctioned(int(natural), pick.malfunction):
         return None
     cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
@@ -226,12 +242,17 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
                      (int(root),)).fetchone()
     if r is None:
         return []
+    uses = C.family(conn, roll.subject_key) in (C.MELEE, C.THROWN)
     if r[2] is not None:                    # fix run FX15W, W-3: on the roll that fired (a malfunction's replacement)
-        return [render("cb_ammo_left", lang, before=r[2], after=r[3])] if _taker(conn, roll.id) == int(roll.id) else []
+        key = "fx17b_uses_left" if uses else "cb_ammo_left"
+        return [render(key, lang, before=r[2], after=r[3])] if _taker(conn, roll.id) == int(roll.id) else []
     if root != int(roll.id):
         return []
-    if r[0] == "list" and C.family(conn, roll.subject_key) in (C.FIREARM, C.BOW) and _shot_alone(conn, roll.id):
-        return [render("b15a_list_no_count", lang, weapon=r[1])]
+    if r[0] == "list" and _shot_alone(conn, roll.id):
+        from cocbot.combat_pick import of_roll
+        pick = of_roll(conn, root)
+        if not uses or (pick and C.plain_ammo(pick.ammo) is not None):
+            return [render("fx17b_list_uses" if uses else "b15a_list_no_count", lang, weapon=r[1])]
     return []
 
 
@@ -246,5 +267,5 @@ def _volley(conn, roll_id: int):
     return C._volley_of(conn, roll_id)
 
 
-__all__ = ["EmptyGun", "ShortGun", "counted", "lines", "newest", "record_fired", "refuse_empty", "replaced_round",
+__all__ = ["EmptyGun", "ShortGun", "counted", "keeps_count", "lines", "newest", "record_fired", "refuse_empty", "replaced_round",
            "round_counted", "rounds_fired", "sheet_pick", "take_fired", "take_round"]

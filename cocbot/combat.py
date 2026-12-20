@@ -640,17 +640,28 @@ MAX_SHOTS = 10
 BARREL_SKILL = "rifle_shotgun"
 
 
+def _single_attacks(attacks: Optional[str]) -> str:
+    """Leave the separate-shot limits intact, removing numbers that size a burst instead."""
+    t = _attacks_normal(attacks or "").strip().casefold()
+    t = _BURST_N.sub("burst", t)
+    if _BURST_ZH.search(t):
+        t = _BURST_N_ZH.sub("点射", re.sub(r"[\s-]+", "", t))
+    return t.replace("或", " or ")
+
+
 def max_shots(attacks: Optional[str], skill_key: Optional[str] = None) -> Tuple[int, bool]:
     """Sweep D; fx13c (Keeper Rulebook pp. 113-114, 405; Pulp Cthulhu p. 261; docs/ROLLS.md "Several shots in a round"):
     (the most shots a weapon fires in a round, whether each takes a penalty die when more than one is fired) from its
     attacks text. A number in brackets is the most, each shot with a penalty die ("1 (3)"); a plain number above 1
     ("2", Pulp's semi-automatic shotgun) is read the same way (ours: the books' rule for several single shots); "1 or 2"
     is two barrels: both at one target, no penalty die (the bot's shots post; at two targets the player fires them as
-    two /check rolls, the second with a penalty die); anything else (1, 1/2, full auto alone) is one. fx13y: "1 or 2"
+    two /check rolls, the second with a penalty die). Full auto alone allows no singles. fx13y: "1 or 2"
     is two barrels only on a Rifle/Shotgun weapon (skill_key: the book's double-barrelled guns, its shotguns and its
     elephant gun, are all of that skill); on any other weapon it is read as "1 (2)", each shot with a penalty die
     (ours: Keeper Rulebook p. 113's rule for several single shots)."""
-    t = _attacks_normal(attacks or "").casefold().replace("或", " or ")
+    t = _single_attacks(attacks)
+    if _FULL_EN.fullmatch(t.removesuffix(" only").removesuffix(" fire")) or _FULL_ZH.fullmatch(t.removeprefix("仅")):
+        return 0, False
     m = re.search(r"\(\s*(\d+)\s*\)", t)
     if m:
         return max(1, min(MAX_SHOTS, int(m.group(1)))), True
@@ -668,7 +679,7 @@ def barrels(attacks: Optional[str], skill_key: Optional[str] = None) -> bool:
     Rifle/Shotgun weapon only (max_shots)."""
     if skill_key != BARREL_SKILL:
         return False
-    t = _attacks_normal(attacks or "").casefold().replace("或", " or ")
+    t = _single_attacks(attacks)
     return re.search(r"(?<![\d/])(\d+)\s*or\s*(\d+)(?![\d/])", t) is not None and "(" not in t
 
 
@@ -915,7 +926,7 @@ def attack_case(conn: sqlite3.Connection, first, second):
     """(case, the attacking side's roll) when an opposed roll is an attack, read from the skills rolled; (None, None)
     for an ordinary opposed roll. A Fighting skill against Dodge: "dodge", the Fighting side attacks. A typed value
     against Dodge: "dodge", the value attacks. Fighting against Fighting: "fight_back", the side that started the
-    roll attacks (ours). A typed value that started, answered with Fighting: "fight_back", the value attacks. Fighting
+    roll attacks (ours). A typed value that started, answered with Fighting: "fight_back", the value attacks. Fighting or Throw
     that started, answered with a typed value: the bot cannot tell whether the non-player character dodged or fought
     back: the Keeper's stored answer (set_defence), else "ask"."""
     a, b = _side_kind(conn, first), _side_kind(conn, second)
@@ -930,8 +941,8 @@ def attack_case(conn: sqlite3.Connection, first, second):
         return "fight_back", (second if attacker_swapped(conn, first.id) else first)     # fx12b: the Keeper's swap
     if a == "number" and b == "fight":
         return "fight_back", first
-    if a == "fight" and b == "number":
-        if attacker_swapped(conn, first.id):            # fx12b: the value attacked; the Fighting side fought back
+    if a in ("fight", "throw") and b == "number":
+        if a == "fight" and attacker_swapped(conn, first.id):
             return "fight_back", second
         chosen = defence_of(conn, first.id)
         return (chosen or "ask"), first

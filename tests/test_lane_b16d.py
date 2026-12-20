@@ -38,6 +38,41 @@ class LaneDTests(rs.RsBase):
     def rolls(self):
         return self.q("SELECT subject_key, natural, natural_level, difficulty, bonus_penalty FROM rolls ORDER BY roll_id")
 
+    def test_vickers_needs_a_bullet_count_before_the_dice(self):
+        from cocbot import weapon_list
+        from cocbot.characters.sheet_rest import SheetRestService
+        fields = weapon_list.sheet_fields(weapon_list.get("vickers"), "pulp", "en")
+        SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, **fields)
+        self.assertIn("bullets:", self.check(ALICE, TABLE, "Machine Gun", weapon="Vickers"))
+        self.check(ALICE, TABLE, "Machine Gun", 2, 2, weapon="Vickers", bullets=3)
+        self.assertEqual(self.rolls(), [("machine_gun", 22, "FAIL", "regular", 0)])
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE skill_key='machine_gun'"), [("247",)])
+
+    def test_machine_pistol_burst_uses_submachine_gun_and_singles_use_handgun(self):
+        from cocbot.characters.sheet_rest import SheetRestService
+        SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name="Pistol", skill="Handgun",
+                                                 attacks="1 or burst 3", damage="1D8")
+        # 46 succeeds against Submachine Gun 47 and fails against Handgun 45.
+        self.check(ALICE, TABLE, "Handgun", 6, 4, 2, weapon="Pistol", bullets=3)
+        self.check(ALICE, TABLE, "Handgun", 6, 4, weapon="Pistol")
+        self.assertEqual([r[:3] for r in self.rolls()], [("submachine_gun", 46, "SUCCESS"), ("handgun", 46, "FAIL")])
+
+    def test_a_burst_size_does_not_allow_separate_shots(self):
+        from cocbot.characters.sheet_rest import SheetRestService
+        for attacks in ("burst (3)", "点射（３）"):
+            SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name=attacks, skill="Handgun", attacks=attacks)
+            self.assertIn("Nothing was rolled", self.check(ALICE, TABLE, "Handgun", shots=3, weapon=attacks))
+        self.assertFalse(self.rolls())
+
+    def test_mace_uses_a_charge_even_on_a_miss_and_refuses_at_zero(self):
+        from cocbot import weapon_list
+        from cocbot.characters.sheet_rest import SheetRestService
+        fields = weapon_list.sheet_fields(weapon_list.get("mace_spray"), "coc7e", "en")
+        SheetRestService(self.reader).add_weapon(BOB, self.bob_id, **dict(fields, ammo="1"))
+        self.check(BOB, LAMP_CH, "Brawl", 2, 7, weapon="Mace spray")
+        self.assertIn("is empty", self.check(BOB, LAMP_CH, "Brawl", weapon="list:mace_spray"))
+        self.assertEqual(self.rolls(), [("brawl", 72, "FAIL", "regular", 0)])
+
     def test_dual_wielding_penalty_die_and_fumble_band(self):
         # Brawl 60 at Hard needs 30 (below 50): 90-100 fumbles; units 1, tens 9 and 2 -> 91 with the penalty die
         text = self.check(ALICE, TABLE, "Brawl", 1, 9, 2, dual=True, weapon="Kitchen knife",

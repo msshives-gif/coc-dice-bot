@@ -32,6 +32,29 @@ class LaneB16TTests(rs.RsBase):
     def dice(self):
         return [r[0] for r in self.reader.execute("SELECT bonus_penalty FROM rolls ORDER BY roll_id")]
 
+    def test_dodge_first_keeps_the_escape_warning_on_the_damage_post(self):
+        from tests.test_lane_po import LanePoTests
+        start = self.check("Dodge", 1, 9, opposed=True)
+        LanePoTests.against(self, start.response.calls[0][2]["view"], ERIN, "Brawl", 13, TABLE)
+        damage = next(kw for _, kw in self.submitted.followup.calls if getattr(kw.get("view"), "damage_buttons", None))
+        self.assertIn("only for an ordinary Dodge", damage["content"])
+        self.assertIn("no damage", damage["content"])
+
+    def test_accuracy_ends_on_empty_even_after_add_or_with_a_single_round(self):
+        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.pulp import runs
+        # Two offers for the same six-round gun. The second Add proves that shot six emptied it.
+        first = self.check("Handgun", *([2] * 12), weapon="list:revolver_45", shots=3, declare="insane_accuracy")
+        last = self.check("Handgun", *([2] * 12), weapon="list:revolver_45", shots=3)
+        for post in (first, last):
+            self.arun(post.followup.calls[-1][1]["view"].yes_button.callback(play.it(ALICE, TABLE)))
+        run = runs.current(self.reader, self.ada_id, "insane_accuracy")
+        self.assertEqual((run.end, run.end_roll), ("empty", 6))
+        SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name="Single", skill="Handgun", ammo_capacity=1)
+        self.check("Handgun", 1, 4, 2, weapon="Single", declare="insane_accuracy")
+        self.check("Handgun", 1, 4, weapon="Single")
+        self.assertEqual(self.dice()[6:], [1, 0])
+
     def test_insane_accuracy_runs_until_a_miss_whose_stray_shot_is_an_extreme_impale(self):
         self.check("Handgun", 1, 4, 2, weapon=".38 revolver", declare="insane_accuracy")     # 21: a hit
         self.check("Handgun", 3, 5, 7, weapon=".38 revolver")          # not declared: the run's die, 53 a hit

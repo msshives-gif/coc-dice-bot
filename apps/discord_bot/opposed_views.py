@@ -230,7 +230,7 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
         return
     from apps.discord_bot.combat_views import opposed_damage
     with get_conn(p.db_path) as conn:
-        extra, damage = opposed_damage(conn, p.db_path, out.winner, p.lang)   # fix Z: the winner's damage buttons
+        extra, damage = opposed_damage(conn, p.db_path, out, p.lang)
     if damage is not None:                      # fx12b: a swap of the attacker takes these buttons away
         p.__dict__.setdefault("damage_views", {})[out.first.id] = damage
         first_id = out.first.id
@@ -333,7 +333,7 @@ class TieLuckView(discord.ui.View):
 
 
 class DefenceView(discord.ui.View):
-    """Sweep C: an attack with a Fighting skill answered with a typed value: the bot cannot tell whether the
+    """An attack with Fighting or Throw answered with a typed value: the bot cannot tell whether the
     non-player character dodged or fought back, so a Keeper of the campaign (outside a campaign, either side's
     roller) says, once; the judged outcome is then posted below."""
 
@@ -349,28 +349,29 @@ class DefenceView(discord.ui.View):
         if out.assumed == "started":            # fx12b: or the value attacked and the Fighting side fought back
             add_swap_button(self, parent, out)
 
-    def _may(self, user_id) -> bool:
+    def _may(self, conn, user_id) -> bool:
         if self.campaign_id is None:
             return str(user_id) in self.users
         from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
-        with get_conn(self.parent.db_path) as conn:
-            return CampaignService(conn).role_of(self.campaign_id, user_id) in KEEPER_ROLES
+        return CampaignService(conn).role_of(self.campaign_id, user_id) in KEEPER_ROLES
 
     def _press(self, defence: str):
         async def cb(interaction: discord.Interaction) -> None:
             lang = _lang(self.parent.db_path, interaction.user.id, getattr(interaction, "locale", None))
-            if not self._may(interaction.user.id):
-                await _reply(interaction, f"⚠️ {render('sw_c_ask_keeper', lang)}")
-                return
+            from cocbot.characters.service import InvalidState
+            from cocbot.combat import defence_of
+            from cocbot.i18n import Msg
+            from cocbot.pulp.one_tx import one_tx
             from cocbot.rolls.opposed import choose_defence
-            with get_conn(self.parent.db_path) as conn:
-                from cocbot.combat import defence_of
-                before = defence_of(conn, self.first_id)
-                try:
-                    out = choose_defence(RollService(conn), self.first_id, defence, interaction.user.id)
-                except CharacterError as e:
-                    await _reply(interaction, _err(e, lang))
-                    return
+            try:
+                with get_conn(self.parent.db_path) as conn, one_tx(conn) as tx:
+                    if not self._may(tx, interaction.user.id):
+                        raise InvalidState(Msg("sw_c_ask_keeper"))
+                    before = defence_of(tx, self.first_id)
+                    out = choose_defence(RollService(tx), self.first_id, defence, interaction.user.id)
+            except CharacterError as e:
+                await _reply(interaction, _err(e, lang))
+                return
             if before is not None:
                 await _reply(interaction, f"{render('sw_c_ask_done', lang)}\n{self.parent.text(out, lang)}")
                 return

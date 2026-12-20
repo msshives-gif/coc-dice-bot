@@ -70,6 +70,12 @@ def _latest(conn: sqlite3.Connection, roll_id: int) -> int:
         cur = nxt
 
 
+def _empty_at(conn: sqlite3.Connection, root: int) -> Optional[int]:
+    """Which bullet emptied the gun, recorded on the first pick by a single shot or a later Add."""
+    r = conn.execute("SELECT ammo_before FROM combat_picks WHERE roll_id=? AND ammo_after=0", (root,)).fetchone()
+    return int(r[0]) if r and r[0] is not None else None
+
+
 def _judge(conn: sqlite3.Connection, talent_key: str, roll_id: int, got=None) -> Optional[str]:
     """What this roll of a run did to it: MISS, EMPTY, FAILED or None (the run goes on). ``got``: (the set's damage
     row, the roll's row) as they are about to be stored (after Luck), else read."""
@@ -84,10 +90,17 @@ def _judge(conn: sqlite3.Connection, talent_key: str, roll_id: int, got=None) ->
         if not v.get("hits"):
             return MISS
         ammo = d.detail.get("ammo")
-        fired = [x.get("roll_id") for x in d.detail.get("volleys") or () if x.get("roll_id") is not None
-                 and not x.get("malfunction")]
-        if isinstance(ammo, list) and len(ammo) == 2 and int(ammo[1]) <= 0 and fired and fired[-1] == int(roll_id):
-            return EMPTY
+        fired = [x for x in d.detail.get("volleys") or () if x.get("roll_id") is not None and not x.get("malfunction")]
+        if isinstance(ammo, list) and len(ammo) == 2 and int(ammo[1]) <= 0:
+            return EMPTY if fired and fired[-1]["roll_id"] == roll_id else None
+        if ammo == "list" and fired:
+            # Add can reveal that the attack crossed a magazine change before its final volley.
+            left = _empty_at(conn, fired[0]["roll_id"])
+            if left is not None:
+                for row in fired:
+                    left -= row.get("bullets", 1)
+                    if left <= 0:
+                        return EMPTY if row["roll_id"] == roll_id else None
         return None
     roll = RollService(conn)._get(_latest(conn, roll_id))
     if roll is None:
@@ -98,11 +111,7 @@ def _judge(conn: sqlite3.Connection, talent_key: str, roll_id: int, got=None) ->
         return None
     if not roll.met:
         return MISS
-    from cocbot.pulp.roll_talents import chain
-    r = conn.execute("SELECT ammo_after FROM combat_picks WHERE roll_id=?", (int(chain(conn, roll.id)[0]),)).fetchone()
-    if r is not None and r[0] is not None and int(r[0]) <= 0:
-        return EMPTY
-    return None
+    return EMPTY if _empty_at(conn, _root(conn, roll.id)) is not None else None
 
 
 def _walk(conn: sqlite3.Connection, run_row, now: Optional[datetime] = None) -> Run:
@@ -305,7 +314,13 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
     out = [render(f"b16t_{tag}_start" if first else (f"b16t_{tag}_on" if die else f"b16t_{tag}_on_full"), lang,
                   id=run.first, hero=hero, minutes=QUIET_SECONDS // 60, most=_most())]
     if run.end_roll == root:
-        out.append(render(f"b16t_{tag}_{run.end}", lang, hero=hero))
+        key = f"b16t_{tag}_{run.end}"
+        if run.end == MISS:
+            from cocbot import combat_pick
+            pick = combat_pick.of_roll(conn, root)
+            if pick is None or not pick.armed:
+                key = "fx17b_stray_manual"
+        out.append(render(key, lang, hero=hero))
     return out
 
 
@@ -377,7 +392,7 @@ def set_summary(conn: sqlite3.Connection, d) -> Optional[dict]:
             "dice": [v["n"] for v in rows if got.get(int(v["roll_id"]))], "end": end}
 
 
-def set_text(det: dict, lang: str) -> List[str]:
+def set_text(det: dict, lang: str, *, armed: bool = True) -> List[str]:
     """The lines a set's post shows for its run (set_summary, as stored in its detail)."""
     from cocbot.i18n import render
     run = det.get("run")
@@ -390,8 +405,8 @@ def set_text(det: dict, lang: str) -> List[str]:
     if run.get("left"):                                 # fix FX16T, ZT-3: the set was made with talents:False
         return [render(f"fx16t_set_left_{what}", lang, id=run.get("first") or "?", hero=run.get("hero") or "?")]
     if end and end.get("n") is not None:
-        out.append(render(f"b16t_set_{end['why']}", lang, n=end["n"], what=render(f"b16t_what_{what}", lang),
-                          hero=run.get("hero") or "?"))
+        key = "fx17b_stray_manual" if end["why"] == MISS and not armed else f"b16t_set_{end['why']}"
+        out.append(render(key, lang, n=end["n"], what=render(f"b16t_what_{what}", lang), hero=run.get("hero") or "?"))
     return out
 
 
@@ -413,7 +428,8 @@ def opposed_lines(conn: sqlite3.Connection, out, lang: str) -> List[str]:
     if out.combat == "dodge" and out.by == "hit" and out.winner is not None:
         defender = out.second if out.winner.id == out.first.id else out.first
         if failed_dodge(conn, defender.id):
-            lines_.append(render("b16t_htth_hit" if out.winner.investigator_id is not None else "b16t_htth_hit_npc",
+            key = "b16t_htth_hit" if out.winner.investigator_id is not None else "b16t_htth_hit_npc"
+            lines_.append(render("fx17b_escape_extreme" if out.possible_escape else key,
                                  lang, hero=defender.investigator_name or "?"))
     return lines_
 
