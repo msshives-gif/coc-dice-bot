@@ -1007,7 +1007,7 @@ def verify_request(conn, plan, pin, picker):
 def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel_id: Optional[object],
               args: CheckArgs, lang: str, request_id: Optional[object], *, declare: Optional[str] = None,
               keeper_picked: bool = False, pin: Optional[Tuple[int, int]] = None, picker: Optional[object] = None,
-              judge_dying: bool = True, tx=None, standard_actor=None, judge_hit=None):
+              judge_dying: bool = True, tx=None, standard_actor=None, judge_hit=None, question_subject=None):
     """The one path of a /check (the command, and the request's "Roll with it" and "Roll without the talent"): the
     plan made now (the hero and the campaign's rules as they are), then RollTalentService.check. ``declare`` replaces
     the stored option (the request's buttons). Returns (plan, CheckOutcome); refusals raise as the command's do.
@@ -1021,11 +1021,13 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
     from cocbot.pulp.roll_talents import RollTalentService
     # A button that judges the roll in the same transaction supplies its one_tx connection.
     with (get_conn(db_path) if tx is None else nullcontext(tx)) as conn, ExitStack() as stack:
-        plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
+        plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden,
+                          question_subject=question_subject)
         if tx is None and (judge_hit or (judge_dying and plan.target.key in ("CON", "INT") and plan.context is not None)):
             from cocbot.pulp.one_tx import one_tx
             conn = stack.enter_context(one_tx(conn))
-            plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
+            plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden,
+                              question_subject=question_subject)
         if pin is not None:
             verify_request(conn, plan, pin, picker)
         plan = specialization_title(conn, plan, lang)

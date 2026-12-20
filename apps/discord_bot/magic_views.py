@@ -42,7 +42,10 @@ async def ask_magic(interaction, ctx, cid, inv, raw, reason, *, keeper=False, qu
     if reason:
         from cocbot.ui.quick_adjust_text import escape_markdown
         text += f"\n_{escape_markdown(discord.utils.escape_mentions(reason))}_"
-    await interaction.response.send_message(text, ephemeral=True, view=view)
+    if console:
+        await view.present(interaction, text, ephemeral=True)
+    else:
+        await interaction.response.send_message(text, ephemeral=True, view=view)
     return True
 
 

@@ -11,8 +11,8 @@ which, privately), in the open, as the investigator's own roll (pulp_next.keeper
 Keeper-pressed CON roll: the post names the Keeper; Luck and Push stay the player's); it counts as that player's roll. A
 Sanity loss set on the prompt is entered for each such roll by the Sanity loss form's own writer
 (apps.discord_bot.sanity_loss_views.SanityLossModal.enter) with the prompting Keeper as its actor. "Roll it hidden" is the
-Keeper's concealed check (apps.discord_bot.keeper_check.check_command). Nothing here keeps state beyond the views: a
-prompt lives as long as its buttons (the roll's own 30 minutes; the bot's reading), and a restart ends it.
+Keeper's concealed check (apps.discord_bot.keeper_check.check_command). Prompts with a loss or award keep one
+question per prompted player so the same group can finish after a restart.
 """
 from __future__ import annotations
 
@@ -26,7 +26,8 @@ import discord
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, reply_error
-from cocbot.campaigns.party import Readout, Row, readout
+from cocbot.campaigns import questions as store
+from cocbot.campaigns.party import Award, Readout, Row, readout
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError, InvalidState
@@ -469,10 +470,11 @@ class ReadoutView(OwnedView):
         loss = self.loss if ro.sanity else None
         if (ro.sanity or ro.luck) and self.award and not group:
             view = AwardPromptView(self.bot, self.ctx.db_path, ro, interaction.user.id, rows, self.award, down,
-                                   cannot, self.ctx.lang)
+                                   cannot, self.ctx.lang, channel=interaction.channel_id)
         else:
             view = PromptView(self.bot, self.ctx.db_path, ro, interaction.user.id, rows, difficulty, bp, loss, group,
-                              down, cannot, self.ctx.lang, creature=self.creature if loss else None, among=among)
+                              down, cannot, self.ctx.lang, creature=self.creature if loss else None, among=among,
+                              channel=interaction.channel_id)
         from apps.discord_bot.sanity_day_views import send_parts
         users = [discord.Object(id=int(r.user_id)) for r in rows]
         mentions = discord.AllowedMentions(users=users, everyone=False, roles=False)
@@ -492,7 +494,7 @@ class PromptView(QuestionView):
 
     def __init__(self, bot, db_path: str, ro: Readout, keeper_id: object, rows: List[Row], difficulty: str, bp: int,
                  loss: Optional[str], group: bool, down: List[Row], cannot: List[Row], lang: str,
-                 creature: Optional[str] = None, among: Optional[List[int]] = None):
+                 creature: Optional[str] = None, among: Optional[List[int]] = None, *, channel=None, saved=None):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         # batch 16 P1-2: a group Luck roll's group (the investigators picked; None: everyone), read again at the press,
         # and the one the post first named when the lowest Luck has changed since (who rolls instead is said)
@@ -516,27 +518,54 @@ class PromptView(QuestionView):
         self.add_item(self.roll_button)
         self.questions = {}
         if type(self) is PromptView and loss:
-            self.prepare()
+            self.prepare(channel, saved)
 
-    def prepare(self, award=None):
+    def prepare(self, channel, saved, award=None):
         from dataclasses import asdict
         from apps.discord_bot.questions import Decision
-        from cocbot.campaigns.service import CampaignService
+        from cocbot.pulp.one_tx import one_tx
         group = None
-        with get_conn(self.db_path) as conn:
-            svc = CampaignService(conn)
-            for uid, row in self.prompted.items():
-                p = svc._participant(self.ro.campaign_id, row.investigator_id)
-                if not p:
-                    continue
-                inv = svc._view(p)
-                field = "luck" if self.ro.luck else "san"
-                data = dict(readout=asdict(self.ro), keeper=self.keeper_id, award=award, loss=self.loss,
-                            creature=self.creature, group=group, difficulty=self.difficulty, bp=self.bp)
-                offer = Decision(self.roll_button).ask(self.db_path, "party", "either", campaign=self.ro.campaign_id,
-                            user=uid, investigator=inv.id, amounts={field: getattr(inv, field)}, data=data)
+        if saved:
+            for uid, q in saved.items():
+                offer = Decision()
+                offer.question_db, offer.question_id = self.db_path, q["question_id"]
                 self.questions[uid] = offer
-                group = group or offer.question_id
+            self._sync_answers(saved)
+        else:
+            field = "luck" if self.ro.luck else "san"
+            readout = asdict(self.ro)
+            with get_conn(self.db_path) as db, one_tx(db) as conn:
+                svc = CampaignService(conn)
+                for uid, row in self.prompted.items():
+                    inv = svc._view(svc._participant(self.ro.campaign_id, row.investigator_id))
+                    data = dict(readout=readout, keeper=self.keeper_id, award=award, loss=self.loss,
+                                creature=self.creature, group=group, difficulty=self.difficulty, bp=self.bp)
+                    offer = Decision().ask(self.db_path, "party", "either", campaign=self.ro.campaign_id,
+                                user=uid, investigator=inv.id, amounts={field: getattr(inv, field)}, data=data,
+                                channel=channel, tx=conn)
+                    self.questions[uid] = offer
+                    group = group or offer.question_id
+        self.shared_questions = self.questions.values()
+        first = next(iter(self.shared_questions))
+        first.children = (self.roll_button,)
+        first.tag()
+
+    def _sync_answers(self, saved=None):
+        """Another copy of the prompt may have recorded rolls since this one was shown."""
+        if not self.questions:
+            return
+        if saved is None:
+            with get_conn(self.db_path) as conn:
+                saved = {uid: store.get(conn, offer.question_id) for uid, offer in self.questions.items()}
+        for uid, q in saved.items():
+            if q["status"] == "answered":
+                data = q["snapshot"]["data"]
+                self.rolled[uid] = data.get("result", 0)
+                if data.get("given"):
+                    by = None if uid == q["answered_by"] else mention(q["answered_by"])
+                    self.results[uid] = award_line(Award(**data["given"]), self.lang, by)
+            elif self.rolled.get(uid) is not None:
+                del self.rolled[uid]
 
     async def on_timeout(self) -> None:
         from apps.discord_bot.pulp_next import drop_buttons
@@ -564,7 +593,7 @@ class PromptView(QuestionView):
             lines.append(render("b15r_left_out", lang, people=_names(self.down, lang, marks=True)))
         if self.cannot:
             lines.append(render("b15r_not_prompted_cannot", lang, people=_names(self.cannot, lang)))
-        done = [f"**{self.prompted[u].name}** (#{r})" for u, r in self.rolled.items() if r is not None]
+        done = [f"**{self.prompted[u].name}** (#{r})" for u, r in self.rolled.items() if r]
         waiting = [f"**{row.name}**" for u, row in self.prompted.items() if self.rolled.get(u) is None]
         if done:
             lines.append(render("b15r_rolled", lang, list=", ".join(done)))
@@ -612,6 +641,8 @@ class PromptView(QuestionView):
             return
         self.rolled[uid] = int(roll.id)
         if self.loss:
+            with get_conn(self.db_path) as conn:
+                store.revise(conn, self.questions[uid].question_id, result=int(roll.id))
             notes.append(self._write_loss(interaction, int(roll.id), row))
         if self._int_unread(roll):                  # fix FX16C, FC-1: said under the roll, never read
             notes.append((render("fx16c_prompt_int", self.lang, name=row.name), None))
@@ -721,6 +752,7 @@ class PromptView(QuestionView):
         (pulp_next.keeper_con_roll: posted in the open naming the Keeper, Luck and Push the player's), and counts as
         that player's one roll for the prompt."""
         lang = _lang(self.db_path, interaction)
+        self._sync_answers()
         waiting = [u for u in self.prompted if u not in self.rolled]
         if not waiting:
             await _private(interaction, f"⚠️ {render('b15j_k_none_left', lang)}")
@@ -802,6 +834,7 @@ class PromptView(QuestionView):
         with send (the pressing interaction's follow-up), so no line is dropped."""
         from apps.discord_bot.sanity_day_views import _editable
         from cocbot.ui.pulp_text import split_message
+        self._sync_answers()
         everyone = all(self.rolled.get(u) is not None for u in self.prompted)
         if everyone:
             self.stop()
@@ -870,11 +903,11 @@ class AwardPromptView(PromptView):
     post names the Keeper). Once per player, as the roll prompt."""
 
     def __init__(self, bot, db_path: str, ro: Readout, keeper_id: object, rows: List[Row], award_text: str,
-                 down: List[Row], cannot: List[Row], lang: str):
+                 down: List[Row], cannot: List[Row], lang: str, *, channel=None, saved=None):
         super().__init__(bot, db_path, ro, keeper_id, rows, "regular", 0, None, False, down, cannot, lang)
         self.award = award_text
-        self.prepare(award_text)
         self.results: Dict[str, str] = {}               # user id -> the hero's line on the post (in the post's language)
+        self.prepare(channel, saved, award_text)
         self.roll_button.label = label("b16n_btn_roll_award", lang, 80)
         self.roll_button.emoji = "🎁"
 
@@ -948,6 +981,8 @@ class AwardPromptView(PromptView):
             with self.questions[uid].answering(interaction, "award") as conn:
                 got = award(conn, actor, int(self.ro.campaign_id), int(row.investigator_id), uid, self.award,
                             luck=self.ro.luck)
+                from dataclasses import asdict
+                store.revise(conn, self.questions[uid].question_id, result=got.event_id or 0, given=asdict(got))
         except CharacterError as e:
             del self.rolled[uid]
             reason = localize(e.args[0] if e.args else e, lang)

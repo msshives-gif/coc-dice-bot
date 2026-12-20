@@ -99,6 +99,9 @@ class CocBot(commands.Bot):
                 log.warning("Could not clear the per-server copies in guild %s: %s", settings.DISCORD_GUILD_ID, e)
 
     async def on_ready(self) -> None:
+        from cocbot.campaigns.questions import expire
+        with get_conn(self.db_path) as conn, conn:
+            expire(conn)
         await announcer.sweep(self.db_path, bot=self)
         log.info("Logged in as %s (id=%s)", self.user, self.user.id if self.user else "?")
 

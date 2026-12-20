@@ -128,8 +128,17 @@ def roller_investigator(conn: sqlite3.Connection, user_id: object, guild_id: Opt
 
 
 def plan_check(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
-               channel_id: Optional[object], raw: str, hidden: bool = False) -> CheckPlan:
-    camp, ctx, inv, version, rules = _scope(conn, user_id, guild_id, channel_id)
+               channel_id: Optional[object], raw: str, hidden: bool = False, *, question_subject=None) -> CheckPlan:
+    if question_subject:
+        # A wound or shock can be announced outside the campaign's linked channels.
+        cid, iid = question_subject
+        svc = CampaignService(conn)
+        ctx = svc.participant_context(user_id, svc._campaign(cid))
+        if ctx is None or ctx.investigator.id != iid:
+            raise InvalidState(Msg("not_in_campaign"))
+        camp, inv, version, rules = ctx.campaign, ctx.investigator, ctx.rules_version, ctx.rules
+    else:
+        camp, ctx, inv, version, rules = _scope(conn, user_id, guild_id, channel_id)
     _refuse_hidden(camp, ctx, hidden)
     if camp is None or rules is None:
         target = resolve_check_target(conn, user_id, guild_id, raw, investigator=inv)

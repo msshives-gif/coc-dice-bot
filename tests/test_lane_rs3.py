@@ -345,8 +345,10 @@ class LaneRs3Tests(rs.RsBase):
         i = play.it(ALICE, TABLE, message=Message())
         self.arun(call[2]["view"].buttons.int_button.callback(i))
         first = i.followup.calls[-1][1]["view"].buttons
-        second = SanityButtons(self.db, "en", self.cid, self.ada_id, "Ada", first.news, bouts=True,
-                               insanity_event=first.insanity_event, loss_event=first.loss_event)
+        from cocbot.db.sheet_outbox import request
+        with request(ALICE, TABLE, None):
+            second = SanityButtons(self.db, "en", self.cid, self.ada_id, "Ada", first.news, bouts=True,
+                                   insanity_event=first.insanity_event, loss_event=first.loss_event)
         record = FakeResponse._record
 
         async def slow(response, kind, *a, **k):

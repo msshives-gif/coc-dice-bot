@@ -9,9 +9,10 @@ import discord
 
 from cocbot.campaigns import questions as store
 from cocbot.db.connection import get_conn, using_connection
-from cocbot.i18n import render
+from cocbot.i18n import localize, render
 
 _restoring = ContextVar("restoring_question", default=None)
+_parent = ContextVar("parent_question", default=None)
 
 
 def restoring(kind):
@@ -22,21 +23,44 @@ def restoring(kind):
 class Question:
     """A single decision can have several controls and any number of copies."""
 
+    @contextmanager
+    def forwarding(self, interaction, *kinds):
+        """Claim a submitted form only if the presenter actually asks its next question."""
+        token = _parent.set((self, interaction, kinds))
+        try:
+            yield
+        finally:
+            _parent.reset(token)
+
     def ask(self, db_path, kind, audience, *, data=None, prompt=None, premises=None,
             sets=None, amounts=None, typed=None, tx=None, **ids):
         self.question_db = db_path
         replay = _restoring.get()
+        self.roll_subject = None
+        if kind.startswith("con.") or kind == "int":
+            if ids.get("campaign") and ids.get("investigator"):
+                self.roll_subject = (ids["campaign"], ids["investigator"])
         self.question_data = replay["snapshot"]["data"] if replay and replay["kind"] == kind else data
         if replay is None:
             from contextlib import nullcontext
-            with (nullcontext(tx) if tx is not None else get_conn(db_path)) as conn:
+            parent = _parent.get()
+            forward = parent and kind in parent[2]
+            writing = nullcontext(tx) if tx is not None else get_conn(db_path)
+            if forward:
+                writing = parent[0].answering(parent[1], "forward")
+            with writing as conn:
+                request = announcer.current.get()
+                if ids.get("channel") is None and request is not None:
+                    ids["channel"] = request.channel
                 if typed:
                     raw, shown = typed
                     sets = store.absolute_values(raw, shown)
                     amounts = {k: v for k, v in shown.items() if k not in sets}
                 snapshot = dict(data=data, prompt=prompt, premises=premises, sets=sets, amounts=amounts)
                 self.question_id = store.ask(conn, kind, snapshot, audience, **ids)
-                if tx is None:
+                if forward:
+                    conn.receipt = f"next:{self.question_id}"
+                elif tx is None:
                     conn.commit()
         elif replay["kind"] == kind:
             self.question_id = replay["question_id"]
@@ -95,23 +119,27 @@ class Decision(Question):
         self.children = items
 
 
+def _offers(view):
+    offers = {getattr(item, "question", None) for item in view.children} - {None}
+    offers.update(getattr(view, "shared_questions", ()))
+    return offers
+
+
 def has_open_question(view):
-    for item in view.children:
-        offer = getattr(item, "question", None)
-        if offer:
-            with get_conn(offer.question_db) as conn:
-                row = store.get(conn, offer.question_id)
-                if row and row["status"] == "open":
-                    return True
+    for offer in _offers(view):
+        with get_conn(offer.question_db) as conn:
+            row = store.get(conn, offer.question_id)
+            if row and row["status"] == "open":
+                return True
     return False
 
 
 def posted(view, msg):
     if not getattr(msg, "id", None) or not getattr(view, "children", None):
         return
-    for key in {getattr(item, "question", None) for item in view.children} - {None}:
+    for key in _offers(view):
         with get_conn(key.question_db) as conn:
-            conn.execute("UPDATE questions SET message_id=?, channel_id=coalesce(channel_id, ?) "
+            conn.execute("UPDATE questions SET message_id=?, channel_id=coalesce(?, channel_id) "
                          "WHERE question_id=? AND message_id IS NULL",
                          (str(msg.id), getattr(getattr(msg, "channel", None), "id", None), key.question_id))
             conn.commit()
@@ -148,11 +176,23 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 return None, None
             keys = [int(parts[1])]
             linked = store.get(conn, keys[0])
+            if linked and linked["kind"] == "keeper.adjust" and linked["status"] == "answered":
+                if not store.allowed(conn, linked, user, channel):
+                    return None, None
+                answer = linked["answer"] or ""
+                if answer.startswith("next:"):
+                    keys = [int(answer[5:])]
+            if (linked and linked["kind"] == "keeper.change" and not linked["snapshot"]["data"].get("seen")
+                    and store.allowed(conn, linked, user, channel)):
+                return None, render("fxcc_new_form", lang)
             if linked and linked["kind"] == "party":
-                group = linked["snapshot"]["data"]["group"] or keys[0]
-                keys = [r[0] for r in conn.execute("SELECT question_id FROM questions WHERE kind='party' "
-                         "AND status='open' AND (question_id=? OR json_extract(snapshot,'$.data.group')=?) "
-                         "ORDER BY user_id=? DESC", (group, group, str(user)))]
+                group = store.party_group(conn, linked)
+                if any(r["channel_id"] is None for r in group):
+                    return None, render("fxcc_party", lang)
+                if any(r["channel_id"] != str(channel) or r["status"] not in ("open", "answered") for r in group):
+                    return None, None
+                keys = [r["question_id"] for r in group if r["status"] == "open" and
+                        store.allowed(conn, r, user, channel)][:1]
         else:
             keys = [r[0] for r in conn.execute("SELECT question_id FROM questions WHERE roll_id=? AND "
                                                "channel_id=? AND status='open' ORDER BY question_id DESC",
@@ -177,8 +217,13 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             try:
                 from cocbot.characters.service import CharacterError
                 try:
+                    store.check_subject(conn, q)
                     view = rebuild(conn, db_path, q, lang)
-                except CharacterError:
+                    if view and q["kind"] in ("con.major", "con.wound"):
+                        view.validate_press(conn, q)
+                except CharacterError as exc:
+                    if custom and exc.args:
+                        return None, localize(exc.args[0], lang)
                     continue
             finally:
                 _restoring.reset(token)
@@ -189,8 +234,6 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                         view.damage_buttons = view.children
                 view.question_kind = q["kind"]
                 found.append((view, q["snapshot"]["prompt"]))
-        if found and found[0][0].question_kind == "party":
-            return found[0]
         if roll and found and any(getattr(v, "question_kind", None) in ("fatal.pick", "fatal.rule", "therapy.month", "run.end", "tick")
                                   for v, _ in found):
             from apps.discord_bot.roll_views import roll_view
@@ -349,11 +392,15 @@ def rebuild(conn, db_path, q, lang):
         from cocbot.campaigns.party import Row, Readout
         from apps.discord_bot.party_views import PromptView, AwardPromptView
         ro = Readout(**dict(data["readout"], rows=tuple(Row(**r) for r in data["readout"]["rows"])))
-        rows = [r for r in ro.rows if r.investigator_id == iid]
+        saved = {r["user_id"]: r for r in store.party_group(conn, q)}
+        rows = [r for r in ro.rows if r.user_id in saved and
+                r.investigator_id == saved[r.user_id]["investigator_id"]]
+        if len(rows) != len(saved):
+            return None
         if data["award"]:
-            return AwardPromptView(None, db_path, ro, data["keeper"], rows, data["award"], [], [], lang)
+            return AwardPromptView(None, db_path, ro, data["keeper"], rows, data["award"], [], [], lang, saved=saved)
         return PromptView(None, db_path, ro, data["keeper"], rows, data["difficulty"], data["bp"], data["loss"],
-                          False, [], [], lang, data["creature"])
+                          False, [], [], lang, data["creature"], saved=saved)
     if kind == "join.offer":
         from apps.discord_bot.views import JoinOfferView
         from cocbot.campaigns.service import CampaignService
@@ -398,11 +445,14 @@ def rebuild(conn, db_path, q, lang):
         if kind == "join":
             return keeper.RequestView(ctx, cid, data["user"], iid)
         if kind == "keeper.adjust":
-            form = keeper.AdjustModal(ctx, cid, CampaignService(conn).entry(ctx.owner_id, cid, iid))
-            form.seen = data["seen"]
-            return form
-        cls = keeper.ConditionModal if kind == "keeper.condition" else keeper.ChangeModal
-        return cls(ctx, cid, iid, data["name"])
+            return keeper.AdjustModal(ctx, cid, CampaignService(conn).entry(ctx.owner_id, cid, iid))
+        if kind == "keeper.condition":
+            return keeper.ConditionModal(ctx, cid, iid, data["name"])
+        if not data.get("seen"):
+            return None
+        form = keeper.ChangeModal(ctx, cid, iid, data["name"])
+        form.seen = data["seen"]
+        return form
     if kind in ("develop", "self_help"):
         from apps.discord_bot.improvement_views import DevelopmentView, SelfHelpView
         if kind == "develop":
@@ -418,6 +468,9 @@ def rebuild(conn, db_path, q, lang):
             return SanityView(SanityButtons(db_path, lang, cid, iid, data["name"], bouts=True, news=news,
                               loss_event=q["event_id"], insanity_event=data["insanity"], ruleset=data["ruleset"]))
         news = _news(data if kind == "int" else data["news"])
+        if kind == "int":
+            from cocbot.campaigns.sanity_day import check_int
+            check_int(conn, q["user_id"], news)
         return SanityView(SanityButtons(db_path, lang, cid, iid, news.name, news=news, int_button=kind == "int",
                                         belief=kind == "belief.first", private_loss=data.get("private", False)))
     if kind == "belief.luck" or (kind == "bout" and data and "belief" in data):
@@ -740,6 +793,10 @@ def rebuild(conn, db_path, q, lang):
             from apps.discord_bot.pulp_next import PsychicAmountModal
             return PsychicAmountModal(parent, lang)
         if kind in ("tick", "apply.injury", "roll.bout"):
+            if kind == "tick":
+                from cocbot.rolls.improvement import offer
+                if roll.state_version != data["version"] or not offer(conn, roll):
+                    return None
             return rolls.LuckButtonView(db_path, roll, name, lang, luck=False, tick=kind == "tick",
                                         injury=data["damage"] if kind == "apply.injury" else None, bout=kind == "roll.bout")
         if kind == "psychic":

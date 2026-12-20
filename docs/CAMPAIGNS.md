@@ -207,8 +207,16 @@ Keeper Rulebook p. 169 (Pulp Cthulhu's development phase points there too); `coc
   a typed adjustment or a Console change, a newer bout makes the older question stale. A stale
   answer changes nothing. The refusal names the changed premise or value being replaced. An expired control for
   an open question offers a fresh copy in its original channel to someone who can answer it.
-  The original and the copy share one answer.
-* **Stale panels** keep their original values for absolute sets. For example, if SAN changes while `hp:-7 san:40` waits, the bot refuses the whole entry. If only HP changes, the 7 damage applies to current HP.
+  The original and the copy share one answer. A recovered party loss or award keeps the whole
+  prompted group. The Keeper chooses whom to roll for when several players are still waiting.
+  A wound or shock posted outside the campaign's linked channels still uses that campaign's
+  investigator and rules for Roll CON or Roll INT in the channel of the post.
+  Ending a campaign closes its questions. At startup the bot expires questions older than 60 days.
+* **Stale panels** guard the field being replaced. Change sheet checks the field named on submission
+  against its value when the form opened. Adjust checks absolute entries against the values displayed
+  on that copy of the form. A reopened form displays current values. All copies lead to the same
+  pending decision once submitted. If SAN changes while `hp:-7 san:40` waits, the bot refuses the
+  whole entry. If only HP changes, the 7 damage applies to current HP.
 
 ### Implementation map
 

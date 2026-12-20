@@ -141,36 +141,60 @@ def _follows(conn: sqlite3.Connection, before: Investigator, after: Investigator
     return out
 
 
+def change_snapshot(conn, inv):
+    """The field is free text, so its identity isn't known until submission."""
+    from cocbot.db import repo_investigators as repo
+    from cocbot.occupations.service import skill_bases
+    return dict(char=inv.characteristics, skill={**skill_bases(conn, inv), **inv.skills},
+                believer=inv.believer, talents={k: [kind, source, note] for k, kind, source, note
+                                               in repo.load_talents(conn, inv.id)})
+
+
 def keeper_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, what: object,
-                  value: object, reason: Optional[str] = None, *, quiet=False) -> KeeperChange:
+                  value: object, reason: Optional[str] = None, *, quiet=False, seen=None) -> KeeperChange:
     from cocbot.db.sheet_outbox import typed
     typed(reason, quiet)
     from cocbot.pulp.one_tx import one_tx
     with one_tx(conn) as tx:
-        return _keeper_change(tx, actor_id, campaign_id, investigator_id, what, value, reason)
+        return _keeper_change(tx, actor_id, campaign_id, investigator_id, what, value, reason, seen)
 
 
-def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, reason) -> KeeperChange:
+def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, reason, seen=None) -> KeeperChange:
     from cocbot.db import repo_investigators as repo
     from cocbot.occupations.service import skill_bases
     svc = CampaignService(conn)
     entry = svc.entry(actor_id, campaign_id, investigator_id)        # Keeper roles; an active participant
     camp = svc.require_keeper(actor_id, campaign_id)
     clean = svc._clean_reason(reason)
+    inv = entry.investigator
+
+    def changed(now):
+        raise InvalidState(Msg("fxcc_changed", field=str(what)[:80], now=now))
+
+    def guard_talent(key):
+        if seen is not None:
+            now = change_snapshot(conn, inv)["talents"].get(key)
+            if now != seen["talents"].get(key):
+                from cocbot.ui.pulp_text import talent_display
+                changed(talent_display(next(t for t in inv.talents if t == key)) if now else "—")
+
     if str(what).strip().casefold() in ("believer", "belief", "信徒", "神话信徒"):
         from cocbot.campaigns.belief import correct
+        if seen is not None and inv.believer != seen["believer"]:
+            changed(Msg("fx17c3_believer" if inv.believer else "fx17c3_nonbeliever"))
         return correct(conn, actor_id, campaign_id, investigator_id, value, clean)
-    inv = entry.investigator
     if inv.is_pulp:
         from cocbot.campaigns import keeper_talents
         talent = keeper_talents.target(conn, what)
         if talent:
+            guard_talent(talent)
             return keeper_talents.change(svc, actor_id, camp, inv, talent, value, clean)
     if str(what).strip().casefold() in ("psychic power", "psychic_power", "灵能", "超能力"):
         from cocbot.characters.service import touch
         from cocbot.pulp.psychic_points import TALENT, chosen, leaving_power
         from cocbot.pulp.service import PulpService
         from cocbot.ui.pulp_text import talent_display
+        guard_talent(TALENT)
         _, power = _target(conn, value)
         if TALENT not in inv.talents:
             raise InvalidState(Msg("talent_not_held", key=Msg("fx17w_psychic")))
@@ -205,6 +229,12 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
             bases[key] if bases.get(key) is not None else _new_spec_base(conn, what, key))
         lo, hi = SKILL_MIN, (MYTHOS_MAX if key == "cthulhu_mythos" else SKILL_MAX)
         shown = key
+    if seen is not None and not relative:
+        previous = seen[kind].get(key)
+        if previous is None and kind == "skill":
+            previous = _new_spec_base(conn, what, key)
+        if previous != old:
+            changed(old)
     new = old + n if relative else n
     if not lo <= new <= hi:
         raise ValidationError(Msg("sw_k_kc_range", skill=shown, lo=lo, hi=hi, new=new, old=old))

@@ -72,6 +72,9 @@ def end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[C
             svc._log(campaign_id, actor_id, "channel_unlink", old=str(ch))
         svc._log(campaign_id, actor_id, END_EVENT, field="status", old="active", new="archived")
         conn.execute("UPDATE campaigns SET status='archived' WHERE campaign_id=?", (int(campaign_id),))
+        conn.execute("UPDATE questions SET status='stale', answer='campaign.end', ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                     "WHERE campaign_id=? AND status='open' AND question_id IS NOT ?",
+                     (int(campaign_id), getattr(conn, "answering_id", None)))
     return camp, names, channels
 
 

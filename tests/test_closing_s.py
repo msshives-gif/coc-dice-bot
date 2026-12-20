@@ -42,8 +42,10 @@ class ClosingSTests(rs.RsBase):
         with self.conn() as c:
             development_phase(c, KEEPER, self.cid, [self.ada_id])
         play.feed(9, 9, 9)                                      # 99: the self-help roll fails, Sanity 1 -> 0
-        self.arun(self_help_view(self.db, self.cid, self.ada_id, "en").children[0].callback(
-            play.it(ALICE, TABLE, message=Message())))
+        from cocbot.db.sheet_outbox import request
+        with request(ALICE, TABLE, None):
+            button = self_help_view(self.db, self.cid, self.ada_id, "en").children[0]
+        self.arun(button.callback(play.it(ALICE, TABLE, message=Message())))
         press = play.it(ALICE, TABLE, message=Message())
         self.arun(first.reduce_button.callback(press))
         self.assertIn("A later Sanity loss of **Ada** stands", play.text_of(press.response.calls[0]))
@@ -115,7 +117,9 @@ class ClosingSTests(rs.RsBase):
         from cocbot.campaigns.sanity_used import development_phase
         self.kadjust(san="-10")
         development_phase(self.reader, KEEPER, self.cid, [self.ada_id])
-        button = self_help_view(self.db, self.cid, self.ada_id, "en").children[-1]
+        from cocbot.db.sheet_outbox import request
+        with request(ALICE, TABLE, None):
+            button = self_help_view(self.db, self.cid, self.ada_id, "en").children[-1]
         self.arun(button.callback(play.it(ALICE, TABLE)))
         play.feed(5, 9, 8, 2, 6)  # only the extra die passes 35
         self.arun(button.callback(play.it(KEEPER, TABLE)))

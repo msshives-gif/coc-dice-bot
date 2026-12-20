@@ -125,6 +125,11 @@ Use the connection yielded by `answering` for every read
 and write that settles the answer. An invalid answer rolls back the write.
 Send the reply after the transaction closes. Supply a data-only reconstruction
 in `rebuild` so a recovered copy answers the same row as the original.
+Use the posting interaction's channel, including for every decision sharing one
+button. A Console form that needs another decision uses `forwarding` to create
+that question and settle the form in one transaction before sending the prompt.
+Submitting a form withdraws older copies of the same kind for that user and hero.
+The final damage application closes the post, including the last share of a blast.
 
 ### Announcing finished sheet changes
 

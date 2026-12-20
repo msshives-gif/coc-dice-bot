@@ -13,6 +13,32 @@ from tests.test_lane_rs import ALICE, KEEPER, TABLE
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class LaneNTests(rs.RsBase):
+    def test_recovered_award_waits_for_the_keepers_choice_in_the_original_channel(self):
+        from apps.discord_bot.questions import recover
+        from cocbot.campaigns.service import CampaignService
+        CampaignService(self.reader).link_channel(KEEPER, self.cid, rs.LOUNGE, rs.GUILD)
+        panel = self.keeper_cmd("party", play.it(KEEPER, TABLE), "Luck")[2]["view"]
+        panel.award = "3"
+        prompt = play.it(KEEPER, TABLE)
+        self.arun(panel.all_button.callback(prompt))
+        custom = prompt.response.calls[0][2]["view"].roll_button.custom_id
+
+        async def press():
+            self.assertIsNone(recover(self.db, KEEPER, rs.LOUNGE, "en", custom=custom)[0])
+            view, _ = recover(self.db, KEEPER, TABLE, "en", custom=custom)
+            it = play.it(KEEPER, TABLE, message=Message())
+            await view.roll_button.callback(it)
+            pick = it.response.calls[0][2]["view"].select
+            self.assertEqual({o.label for o in pick.options}, {"Ada", "Erin"})
+            pick._values = [str(rs.ERIN)]
+            await pick.callback(play.it(KEEPER, TABLE))
+            self.assertNotIn("Everyone", view.text())
+            await view.roll_button.callback(play.it(ALICE, TABLE, message=Message()))
+            self.assertIn("Everyone", view.text())
+        self.arun(press())
+        self.assertEqual(self.q("SELECT investigator_id, actor_user_id FROM campaign_events WHERE field='luck' "
+                                "ORDER BY event_id"), [(self.erin_id, str(KEEPER)), (self.ada_id, str(ALICE))])
+
     def test_luck_awards_stop_at_99_and_a_keeper_can_claim_for_an_absent_player(self):
         self.put(luck=97)
         panel = self.keeper_cmd("party", play.it(KEEPER, TABLE), "Luck")[2]["view"]

@@ -239,7 +239,9 @@ class LaneS2Tests(rs.RsBase):
         self.assertEqual(self.conditions(), [])
         from apps.discord_bot.sanity_day_views import reopened_belief
         self.assertIn("used already", play.text_of(self.press(button, KEEPER).response.calls[0]))
-        fresh = reopened_belief(self.db, cost, "en").buttons.belief_button
+        from cocbot.db.sheet_outbox import request
+        with request(KEEPER, TABLE, None):
+            fresh = reopened_belief(self.db, cost, "en").buttons.belief_button
         self.assertIn("7 hours", play.text_of(self.press(fresh, KEEPER).response.calls[0]))
         self.assertEqual(self.conditions(), [("Temporarily insane (7 hours)", "temporary")])
         svc.revert(KEEPER, self.cid, source)
@@ -260,7 +262,10 @@ class LaneS2Tests(rs.RsBase):
         cost = self.last_event()
         CampaignService(self.reader).revert(KEEPER, self.cid, cost)
         self.assertFalse(self.inv().believer)
-        self.press(reopened_belief(self.db, cost, "en").buttons.belief_button, KEEPER)
+        from cocbot.db.sheet_outbox import request
+        with request(KEEPER, TABLE, None):
+            fresh = reopened_belief(self.db, cost, "en").buttons.belief_button
+        self.press(fresh, KEEPER)
         self.assertEqual((self.inv().believer, self.values()[2]), (True, 44))
         CampaignService(self.reader).revert(KEEPER, self.cid, source)
         self.assertFalse(self.inv().believer)

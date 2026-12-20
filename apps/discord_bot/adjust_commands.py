@@ -141,7 +141,10 @@ async def _typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, q
                         public=False, private_hit=not public, reason=reason, origin=origin)
         return True
     view, text = offer
-    await interaction.response.send_message(text, view=view, ephemeral=not public)
+    if console:
+        await view.present(interaction, text, ephemeral=not public)
+    else:
+        await interaction.response.send_message(text, view=view, ephemeral=not public)
     return True
 
 

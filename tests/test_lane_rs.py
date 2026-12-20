@@ -292,6 +292,57 @@ class ParserTests(unittest.TestCase):
 
 
 class NothingLostTests(RsBase):
+    def test_reverted_hit_has_no_recovered_con_roll(self):
+        from apps.discord_bot.questions import recover
+        from cocbot.campaigns.service import CampaignService
+        hit = self.adjust(hp="-13")[2]["view"]
+        event, = self.q("SELECT event_id FROM campaign_events WHERE field='hp'")
+        CampaignService(self.reader).revert(KEEPER, self.cid, event[0])
+        offer, reason = self.arun(self._make(lambda: recover(self.db, ALICE, TABLE, "en",
+                                                           custom=hit.con_button.custom_id)))
+        self.assertIsNone(offer)
+        self.assertIn("reverted", reason)
+
+    def test_recovered_wound_roll_uses_the_named_campaign_in_the_post_channel(self):
+        from apps.discord_bot.questions import recover
+        it = self.it(KEEPER, LAMP_CH)
+        self.keeper_cmd("adjust", it, "Ada", hp="-13", campaign=str(self.cid))
+        custom = it.followup.calls[0][1]["view"].con_button.custom_id
+        view, _ = self.arun(self._make(lambda: recover(self.db, ALICE, LAMP_CH, "en", custom=custom)))
+        play.feed(1, 3)
+        self.arun(view.con_button.callback(self.it(ALICE, LAMP_CH)))
+        self.assertEqual(self.q("SELECT campaign_id, investigator_id, channel_id FROM rolls"),
+                         [(self.cid, self.ada_id, str(LAMP_CH))])
+
+    def test_change_sheet_checks_the_selected_field_before_replacing_it(self):
+        from apps.discord_bot.keeper_views import ChangeModal
+        from apps.discord_bot.views import Ctx
+        ctx = Ctx(self.db, KEEPER, GUILD, channel_id=TABLE)
+        modal = self.arun(self._make(lambda: ChangeModal(ctx, self.cid, self.ada_id, "Ada")))
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "CON", "70")
+        set_input(modal.what, "体质")
+        set_input(modal.value, "40")
+        submit = self.it(KEEPER, TABLE)
+        self.arun(modal.on_submit(submit))
+        self.assertIn("70", play.text_of(submit.response.calls[0]))
+        self.assertEqual(self.q("SELECT char_con FROM investigators WHERE investigator_id=?", self.ada_id), [(70,)])
+
+    def test_second_copy_of_adjust_leads_to_the_first_pending_confirmation(self):
+        from apps.discord_bot.questions import recover
+        original = self.open_form()
+        recovered, _ = self.arun(self._make(lambda: recover(self.db, KEEPER, TABLE, "en", custom=original.custom_id)))
+        click = self.it(KEEPER, TABLE)
+        self.arun(recovered.children[0].callback(click))
+        copy = click.response.calls[0][1][0]
+        first = self.submit(original, hp="-4")[2]["view"]
+        pending = self.submit(copy, hp="-7")[2]["view"]
+        again = self.it(KEEPER, TABLE)
+        self.arun(pending.children[0].callback(again))
+        second = again.response.calls[0][2]["view"]
+        for decision in (second, first):
+            self.arun(decision.confirm_button.callback(self.it(KEEPER, TABLE)))
+        self.assertEqual(self.values()[0], 20)
+
     def test_pending_damage_refuses_a_changed_sanity_total(self):
         from cocbot.pulp.service import PulpService
         PulpService(self.reader).add_talent(ALICE, self.ada_id, "insane_constitution", "insane", "insanity")

@@ -1322,8 +1322,10 @@ class CampaignService:
     # --- campaign context for players ------------------------------------------------------------
     def context(self, user_id: object, channel_id: Optional[object]) -> Optional[CampaignContext]:
         """Campaign context when ``user_id`` plays in the campaign linked to ``channel_id``."""
-        camp = self.campaign_for_channel(channel_id)
-        if camp is None or self.role_of(camp.id, user_id) != ROLE_PLAYER:
+        return self.participant_context(user_id, self.campaign_for_channel(channel_id))
+
+    def participant_context(self, user_id: object, camp: Optional[Campaign]) -> Optional[CampaignContext]:
+        if camp is None or camp.status != "active" or self.role_of(camp.id, user_id) != ROLE_PLAYER:
             return None
         p = self._active_participant_of_user(camp.id, user_id)
         if p is None:

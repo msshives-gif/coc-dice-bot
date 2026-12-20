@@ -357,8 +357,8 @@ class UncTests(unittest.TestCase):
         self.assertFalse(kw.get("ephemeral"))
         # approved from the panel opened in another channel: posted in the campaign's channel, naming the player
         table = _Channel()
-        _, view = self.arun(self._make(lambda: render_request(Ctx(self.db, play.KEEPER, play.GUILD), cid,
-                                                              str(play.BOB))))
+        ctx = Ctx(self.db, play.KEEPER, play.GUILD, channel_id=play.LOUNGE)
+        _, view = self.arun(self._make(lambda: render_request(ctx, cid, str(play.BOB))))
         i = self.it(play.KEEPER, play.LOUNGE, table)
         self.arun(view._approve(i))
         self.assertEqual(table.sent, [f"✅ {bob}: **Bob** joined **Masks**; the request was approved."])

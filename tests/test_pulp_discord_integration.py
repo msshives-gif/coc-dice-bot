@@ -304,7 +304,9 @@ class IntegrationTests(unittest.TestCase):
         self.keeper_cmd("rules", it(KEEPER, TABLE), other_rulesets=True)
         text = text_of(self.camp_cmd("join", it(BOB, TABLE), str(bob)))      # a request: not invited
         self.assertIn("**Bob** plays standard Call of Cthulhu 7e in a Pulp Cthulhu campaign", text)
-        embed, view = self.build(lambda: render_request(self.ctx(KEEPER), cid, str(BOB)))
+        from apps.discord_bot.views import Ctx
+        ctx = Ctx(self.db, KEEPER, GUILD, channel_id=LOUNGE)
+        embed, view = self.build(lambda: render_request(ctx, cid, str(BOB)))
         self.assertIn("plays standard Call of Cthulhu 7e in a Pulp Cthulhu campaign", embed.description)
         _, _, kw = self.click(view._approve, user=KEEPER)
         self.assertIn("plays standard Call of Cthulhu 7e in a Pulp Cthulhu campaign", kw["content"])

@@ -26,11 +26,15 @@ def ask(conn, kind, snapshot, audience, *, user=None, campaign=None, investigato
         row = conn.execute("SELECT channel_id FROM rolls WHERE roll_id=?", (roll,)).fetchone()
         if row:
             channel = row[0]
-    if campaign is not None and channel is None and audience != "opener_keeper":
-        links = conn.execute("SELECT channel_id FROM campaign_channels WHERE campaign_id=? LIMIT 2",
-                             (campaign,)).fetchall()
-        if len(links) == 1:
-            channel = links[0][0]
+    if kind == "sheet.roll":
+        # A redraw of the very same offer shares its answer, including after restart.
+        existing = conn.execute(
+            "SELECT question_id FROM questions WHERE status='open' AND kind=? AND user_id=? "
+            "AND investigator_id=? AND channel_id IS ? AND snapshot=? LIMIT 1",
+            (kind, str(user), investigator, str(channel) if channel is not None else None,
+             json.dumps(snapshot, ensure_ascii=False))).fetchone()
+        if existing:
+            return existing[0]
     cid, iid = campaign, investigator
     # Balances for amounts are context for the post, never write preconditions.
     fields = snapshot.get("amounts")
@@ -64,8 +68,16 @@ def get(conn, key):
     return dict(row, snapshot=json.loads(row["snapshot"])) if row else None
 
 
+def party_group(conn, q):
+    group = q["snapshot"]["data"]["group"] or q["question_id"]
+    return [dict(r, snapshot=json.loads(r["snapshot"])) for r in conn.execute(
+        "SELECT * FROM questions WHERE kind='party' AND campaign_id=? "
+        "AND (question_id=? OR json_extract(snapshot,'$.data.group')=?) ORDER BY question_id",
+        (q["campaign_id"], group, group))]
+
+
 def allowed(conn, q, actor, channel):
-    if not q or (q["channel_id"] is not None and q["channel_id"] != str(channel)):
+    if not q or q["channel_id"] != (str(channel) if channel is not None else None):
         return False
     rule, cid = q["audience"], q["campaign_id"]
     role = CampaignService(conn).role_of(cid, actor) if cid else None
@@ -88,6 +100,18 @@ def finish(conn, key, status, actor, answer):
         "WHERE question_id=? AND status='open'", (status, str(actor), str(answer), key))
     if not changed.rowcount:
         raise InvalidState(Msg("nb_used"))
+
+
+def withdraw_forms(conn, kind, user, iid, before=None):
+    conn.execute("UPDATE questions SET status='withdrawn', ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                 "WHERE status='open' AND kind=? AND user_id=? AND investigator_id=? "
+                 "AND (? IS NULL OR question_id<?)", (kind, str(user), iid, before, before))
+
+
+def expire(conn):
+    conn.execute("UPDATE questions SET status='stale', answer='expired', "
+                 "ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='open' "
+                 "AND asked_at<strftime('%Y-%m-%dT%H:%M:%fZ','now','-60 days')")
 
 
 def revise(conn, key, **fields):
@@ -121,16 +145,35 @@ def changed_injury(conn, q):
         return Msg("fxcb_personal_changed" if q["kind"] == "personal" else "con1c_zero")
 
 
+def check_subject(conn, q):
+    """Cheap checks shared by recovery and the final answer."""
+    if q["campaign_id"] is not None:
+        row = conn.execute("SELECT status FROM campaigns WHERE campaign_id=?", (q["campaign_id"],)).fetchone()
+        if not row or row[0] != "active":
+            raise InvalidState(Msg("not_in_campaign"))
+    if q["bout_id"] is not None:
+        from cocbot.campaigns.sanity_bouts import open_bout
+        current = open_bout(conn, q["campaign_id"], q["investigator_id"])
+        if not current or current[0] != q["bout_id"]:
+            raise InvalidState(Msg("con1c_bout"))
+    if q["condition_id"] is not None:
+        if not conn.execute("SELECT 1 FROM campaign_conditions WHERE condition_id=? AND campaign_id=? "
+                            "AND investigator_id=? AND removed_at IS NULL",
+                            (q["condition_id"], q["campaign_id"], q["investigator_id"])).fetchone():
+            raise InvalidState(Msg("fx18z_old_wound"))
+    if q["event_id"] is not None:
+        if not conn.execute("SELECT 1 FROM campaign_events WHERE event_id=? AND campaign_id=? "
+                            "AND reverted_by_event_id IS NULL", (q["event_id"], q["campaign_id"])).fetchone():
+            raise InvalidState(Msg("con1c_event"))
+
+
 def check(conn, q, selected=None, *, answer=None):
     if q["kind"] in ("psychic", "psychic.hit") and q["status"] == "stale":
         from cocbot.pulp.psychic import CLOSED, stored
         p = stored(conn, q["roll_id"])
         if p and p.con == CLOSED:
             raise InvalidState(Msg("fxca_cost_closed", cost=p.cost, name=p.investigator_name))
-    if q["campaign_id"] is not None:
-        row = conn.execute("SELECT status FROM campaigns WHERE campaign_id=?", (q["campaign_id"],)).fetchone()
-        if not row or row[0] != "active":
-            raise InvalidState(Msg("not_in_campaign"))
+    check_subject(conn, q)
     if "roster" in q["snapshot"]:
         current = roster(conn, q["campaign_id"], q["snapshot"]["data"].get("target"))
         if current != q["snapshot"]["roster"]:
@@ -161,20 +204,6 @@ def check(conn, q, selected=None, *, answer=None):
                 raise InvalidState(Msg(status.reason))
         if q["kind"] in ("luck", "push", "tick", "personal.heal") and roll.state_version != q["snapshot"]["data"]["version"]:
             raise InvalidState(Msg("roll_changed"))
-    if q["bout_id"] is not None:
-        from cocbot.campaigns.sanity_bouts import open_bout
-        current = open_bout(conn, q["campaign_id"], q["investigator_id"])
-        if not current or current[0] != q["bout_id"]:
-            raise InvalidState(Msg("con1c_bout"))
-    if q["condition_id"] is not None:
-        if not conn.execute("SELECT 1 FROM campaign_conditions WHERE condition_id=? AND campaign_id=? "
-                            "AND investigator_id=? AND removed_at IS NULL",
-                            (q["condition_id"], q["campaign_id"], q["investigator_id"])).fetchone():
-            raise InvalidState(Msg("fx18z_old_wound"))
-    if q["event_id"] is not None:
-        if not conn.execute("SELECT 1 FROM campaign_events WHERE event_id=? AND campaign_id=? "
-                            "AND reverted_by_event_id IS NULL", (q["event_id"], q["campaign_id"])).fetchone():
-            raise InvalidState(Msg("con1c_event"))
     snapshot = q["snapshot"]
     sets = dict(snapshot.get("sets") or {})
     if q["kind"] == "bout" and answer == "still":
@@ -220,6 +249,8 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
             roll = RollService(tx)._get(q["roll_id"])
             if roll and roll.pushed_by:
                 raise InvalidState(Msg("push_already", id=roll.pushed_by))
+        if q and q["status"] == "stale" and q["answer"] == "campaign.end" and q["channel_id"] == str(channel):
+            raise InvalidState(Msg("fxcc_ended"))
         if q and q["status"] == "stale" and allowed(tx, q, actor, channel):
             # Explain a still-invalid premise on another copy without reopening the row.
             check(tx, q, selected, answer=answer)
@@ -242,7 +273,14 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
             stale = exc
             finish(tx, key, "stale", actor, exc.args[0])
         else:
+            tx.answering_id = key
             yield tx
             finish(tx, key, "withdrawn" if withdrawn else "answered", actor, getattr(tx, "receipt", answer))
+            if not withdrawn and q["kind"] in ("keeper.adjust", "keeper.change", "keeper.condition",
+                                               "sheet.characteristics", "sheet.skill", "sheet.resources"):
+                withdraw_forms(tx, q["kind"], q["user_id"], q["investigator_id"], key)
+            if not withdrawn and (q["kind"] in ("sheet.finish", "sheet.roll") or
+                                  q["kind"] == "sheet.step" and answer in ("finish", "roll")):
+                withdraw_forms(tx, "sheet.roll", q["user_id"], q["investigator_id"])
     if stale:
         raise stale

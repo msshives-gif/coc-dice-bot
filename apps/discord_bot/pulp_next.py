@@ -1156,6 +1156,7 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
         with (question.answering(interaction, "roll") if question else nullcontext()) as tx:
             _, out = run_check(db_path, interaction.user.id, interaction.guild_id, getattr(interaction, "channel_id", None),
                                CheckArgs(subject), lang, None, judge_dying=dying_roll,
+                               question_subject=getattr(question, "roll_subject", None),
                                tx=tx, judge_hit=judge if subject == "CON" else None)
             if judge is not None and subject != "CON":
                 judge(out.roll)
@@ -1394,7 +1395,8 @@ class _OnceView(Question, OwnedView):
                 await _say(interaction, closed)
                 return
             why = self.precheck()               # lane S1: the reason for the button, read now
-            if why is None and not keeper:      # a Keeper pressing for the player acts with no investigator of theirs
+            pinned_roll = getattr(self, "roll_subject", None) and b is getattr(self, "con_button", None)
+            if why is None and not keeper and not pinned_roll:
                 why = self._switched(interaction)
             if why is not None:
                 await _say(interaction, f"⚠️ {why}")
@@ -1453,6 +1455,7 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
         with (question.answering(interaction, "roll") if question else nullcontext()) as tx:
             _, out = run_check(db_path, r[0], interaction.guild_id, getattr(interaction, "channel_id", None),
                                args or CheckArgs("CON"), lang, None, pin=(int(campaign_id), int(investigator_id)),
+                               question_subject=getattr(question, "roll_subject", None),
                                judge_dying=dying_roll, standard_actor=interaction.user.id if args and args.prompted else None,
                                tx=tx, judge_hit=judge if args is None else None)
             if judge is not None and args is not None:

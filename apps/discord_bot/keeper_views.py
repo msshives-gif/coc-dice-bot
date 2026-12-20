@@ -8,6 +8,7 @@ additionally keeps other users from pressing someone else's panel.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from dataclasses import replace
 from typing import Awaitable, Callable, Dict, Iterator, List, Optional, Tuple
 
 import discord
@@ -252,7 +253,7 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
     embed = discord.Embed(description=prompt[:4000], color=discord.Color.orange())
     view = ConfirmView(ctx, confirm, cancel)
     view.ask(ctx.db_path, "console", "opener_keeper" if campaign else "opener", user=ctx.owner_id,
-             campaign=campaign, investigator=investigator, channel=ctx.channel_id, data=data,
+             campaign=campaign, investigator=investigator, channel=getattr(interaction, "channel_id", ctx.channel_id), data=data,
              prompt=prompt, typed=(data["raw"], resources) if resources else None,
              event=data.get("event") if data else None, condition=data.get("condition") if data else None)
     await interaction.response.edit_message(content=None, embed=embed, view=view)
@@ -433,7 +434,8 @@ class DetailView(OwnedView):
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        await interaction.response.send_modal(AdjustModal(self.ctx, self.campaign_id, entry))
+        ctx = replace(self.ctx, channel_id=interaction.channel_id)
+        await interaction.response.send_modal(AdjustModal(ctx, self.campaign_id, entry))
 
     async def _sheet(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.keeper_check import keeper_sheet_embed
@@ -457,11 +459,12 @@ class DetailView(OwnedView):
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        await interaction.response.send_modal(ChangeModal(self.ctx, self.campaign_id, self.investigator_id, self.name))
+        ctx = replace(self.ctx, channel_id=interaction.channel_id)
+        await interaction.response.send_modal(ChangeModal(ctx, self.campaign_id, self.investigator_id, self.name))
 
     async def _add_condition(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_modal(ConditionModal(self.ctx, self.campaign_id, self.investigator_id,
-                                                             self.name))
+        ctx = replace(self.ctx, channel_id=interaction.channel_id)
+        await interaction.response.send_modal(ConditionModal(ctx, self.campaign_id, self.investigator_id, self.name))
 
     async def _remove_condition(self, interaction: discord.Interaction) -> None:
         await self._confirm_remove(interaction, int(self.remove_select.values[0]))
@@ -570,6 +573,24 @@ class AdjustModal(KeeperModal):
                  seen=getattr(self, "seen", None)))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.questions import recover
+        from cocbot.campaigns import questions as store
+        with get_conn(self.ctx.db_path) as conn:
+            parent = store.get(conn, self.question_id)
+        if parent["status"] != "open":
+            view, prompt = recover(self.ctx.db_path, interaction.user.id, getattr(interaction, "channel_id", None),
+                                   self.ctx.lang, custom=self.custom_id)
+            await interaction.response.send_message(
+                (prompt or t(self.ctx, "con1c_recovered" if view else "fxcc_new_form"))[:2000],
+                ephemeral=True, **({"view": view} if view else {}))
+            return
+        with self.forwarding(interaction, "magic", "typed.zero", "typed.resist", "bout", "console"):
+            try:
+                await self._submit(interaction)
+            except CharacterError as e:
+                await reply_error(interaction, e, self.ctx)
+
+    async def _submit(self, interaction):
         actor = interaction.user.id
         reason = self.reason.value or None
         detail = lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id)  # noqa: E731
@@ -591,6 +612,8 @@ class AdjustModal(KeeperModal):
                         return
                 zero = svc.zero_hit(actor, self.campaign_id, self.investigator_id, values, losses)
                 if not changes and not zero:
+                    with self.answering(interaction, "unchanged"):
+                        pass
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "adjust_nothing"))
                     return
                 from cocbot.campaigns.sanity_bouts import open_bout     # a loss during a bout asks
@@ -606,7 +629,6 @@ class AdjustModal(KeeperModal):
                     await self._ask_bout(interaction, bout, changes, zero, reason, expected)
                     return
                 if not any(c.consequential for c in changes) and not zero:
-                    from cocbot.pulp.one_tx import one_tx
                     with self.answering(interaction, "adjust") as tx:
                         done, news = self._write(tx, raw, reason, expected)
                     post, view = self._post(done, news, getattr(interaction, "id", ""))
@@ -749,16 +771,19 @@ class ChangeModal(KeeperModal):
         for item in (self.what, self.value, self.reason):
             self.add_item(item)
 
+        from cocbot.campaigns.keeper_sheet import change_snapshot
+        with campaigns(ctx) as svc:
+            self.seen = change_snapshot(svc.conn, svc.entry(ctx.owner_id, campaign_id, investigator_id).investigator)
         self.ask(ctx.db_path, "keeper.change", "opener_keeper", user=ctx.owner_id, campaign=campaign_id,
                  investigator=self.investigator_id, channel=ctx.channel_id, data=dict(name=self.name, guild=ctx.guild_id,
-                 seen=getattr(self, "seen", None)))
+                 seen=self.seen))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         from cocbot.campaigns.keeper_sheet import keeper_change
         try:
             with self.answering(interaction, "change"), campaigns(self.ctx) as svc:
                 res = keeper_change(svc.conn, interaction.user.id, self.campaign_id, self.investigator_id,
-                                    self.what.value, self.value.value, self.reason.value or None)
+                                    self.what.value, self.value.value, self.reason.value or None, seen=self.seen)
                 post = change_ruling(svc.conn, res, self.ctx.lang)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)

@@ -1788,6 +1788,16 @@ def armour_snapshot(d):
                 version=d.detail.get("luck_version"), hits=d.hits)
 
 
+def damage_complete(conn, d):
+    if d.applied_to is not None:
+        return True
+    if not d.detail.get("blast_yards"):
+        return False
+    people = conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? "
+                          "AND status='active'", (d.campaign_id,))
+    return all(str(p[0]) in d.detail.get("applied_hits", {}) for p in people)
+
+
 def restore_damage(conn, db_path, q, lang):
     d = C.damage_by_id(conn, q["damage_id"])
     if not d or d.campaign_id != q["campaign_id"]:
@@ -1796,15 +1806,7 @@ def restore_damage(conn, db_path, q, lang):
     kind = q["kind"].split(".")[1]
     parent = DamageView(db_path, d.id, lang, recovery=True)
     if kind == "post":
-        if d.applied_to is not None:
-            return None
-        if d.detail.get("blast_yards"):
-            from cocbot.campaigns.service import CampaignService
-            people = conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? "
-                                  "AND status='active'", (d.campaign_id,))
-            if all(str(p[0]) in d.detail.get("applied_hits", {}) for p in people):
-                return None
-        return parent
+        return None if damage_complete(conn, d) else parent
     if kind == "armour":
         return ArmourModal(parent, lang, data["armour"])
     if kind in ("zero", "resist"):
@@ -2519,7 +2521,13 @@ def apply_damage(conn, actor_id, damage_id, investigator_id, *args, **kwargs):
     """Claim, payment, hits and their receipts stand or fall together."""
     from cocbot.pulp.one_tx import Shared, one_tx
     with one_tx(conn) as tx:
-        return _apply_damage(Shared(tx), actor_id, damage_id, investigator_id, *args, **kwargs)
+        result = _apply_damage(Shared(tx), actor_id, damage_id, investigator_id, *args, **kwargs)
+        if damage_complete(tx, C.damage_by_id(tx, damage_id)):
+            from cocbot.campaigns.questions import finish
+            for row in tx.execute("SELECT question_id FROM questions WHERE damage_id=? AND kind='damage.post' "
+                                  "AND status='open'", (damage_id,)).fetchall():
+                finish(tx, row[0], "answered", actor_id, "applied")
+        return result
 
 
 def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,

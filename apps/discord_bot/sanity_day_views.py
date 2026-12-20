@@ -336,20 +336,14 @@ class SanityButtons:
     # --- Roll INT ----------------------------------------------------------------------------------------------
     async def _int(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
         from apps.discord_bot.pulp_next import hold, post_check_roll
-        from cocbot.pulp.service import PulpService
         news = self.news
         # batch 14 S-3: a Keeper or assistant may press it for the player (as the CON buttons), not the player's hero
         keeper = str(interaction.user.id) != str(news.user_id) and self._keeper(interaction)
         try:
             with get_conn(self.db_path) as conn:
                 SD.check_int(conn, interaction.user.id, news, keeper)
-                hero = None if keeper else PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
-                                                                         getattr(interaction, "channel_id", None))
         except CharacterError as e:
             await reply_error(interaction, e, self._ctx(interaction))
-            return
-        if hero is not None and hero.inv.id != news.investigator_id:
-            await _say(interaction, f"⚠️ {render('nb_switched', self.lang, name=news.name)}")
             return
         self.used.add(id(b))                    # taken now: a second press while this one rolls is refused
         box: dict = {}

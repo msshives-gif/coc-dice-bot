@@ -134,7 +134,9 @@ class BatteredTests(rs.RsBase):
         self.press(view.apply_button)
         event = self.last_event()
         CampaignService(self.reader).revert(KEEPER, self.cid, event)
-        again = reopened_battered(self.reader, self.db, event, "en")
+        from cocbot.db.sheet_outbox import request
+        with request(KEEPER, TABLE, None):
+            again = reopened_battered(self.reader, self.db, event, "en")
         self.assertIn("HP 12 → 8", self.press(again.apply_button))
 
     def test_battered_halves_the_hit_points_at_the_roll_and_never_takes_the_last(self):
