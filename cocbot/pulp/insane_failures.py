@@ -11,6 +11,7 @@ from cocbot.i18n import Msg
 from cocbot.mechanics import dice
 from cocbot.pulp import augment, roll_talents as RT
 from cocbot.rolls.service import RollService
+from cocbot.rulesets import PULP
 
 CON = "insane_constitution"
 INJURY = {"insane_strength": 3, "insane_dexterity": 4}
@@ -81,20 +82,40 @@ def current(conn, roll) -> Optional[Failure]:
             return None
     elif not RT.consequence(declared.part, roll)[0]:
         return None
-    result, incoming, applied = json.loads(row[0]), row[1], row[2] is not None
+    result, incoming = json.loads(row[0]), row[1]
+    settled = row[2] is not None and applied(conn, roll)
     damage = None
-    if not applied and roll.luck_scope == "campaign" and roll.campaign_id and not roll.private:
+    if not settled and roll.luck_scope == "campaign" and roll.campaign_id and not roll.private:
         if key in INJURY and not result["db_unknown"]:
             damage = result["total"] or None
         elif key == CON:
             damage = incoming
-    return Failure(root, key, result, incoming, applied, damage)
+    return Failure(root, key, result, incoming, settled, damage)
 
 
 def applied(conn, roll) -> bool:
-    """The chain's Keeper Apply receipt. A preview or rolling dice alone never counts."""
-    return conn.execute("SELECT 1 FROM insane_failures WHERE roll_id=? AND applied_request_id IS NOT NULL",
+    """History marks the exact HP event reverted in its transaction. Keep the receipt against replay."""
+    return conn.execute("SELECT 1 FROM insane_failures f LEFT JOIN insane_injuries i "
+                        "ON i.request_id=f.applied_request_id LEFT JOIN campaign_events e ON e.event_id=i.hp_event_id "
+                        "WHERE f.roll_id=? AND f.applied_request_id IS NOT NULL AND e.reverted_by_event_id IS NULL",
                         (_root(conn, roll),)).fetchone() is not None
+
+
+def reopened_roll(conn, event_id):
+    """For the History post, restore the buttons that Apply removed from the public roll."""
+    row = conn.execute("SELECT f.applied_roll_id FROM insane_injuries i JOIN insane_failures f "
+                       "ON f.applied_request_id=i.request_id WHERE i.hp_event_id=?", (event_id,)).fetchone()
+    return RollService(conn)._get(row[0]) if row else None
+
+
+def luck_refusal(conn, roll):
+    from cocbot.pulp.table_effects import bout_done
+    if roll.rules.ruleset == PULP and roll.campaign_id is not None:
+        if applied(conn, roll):
+            return "fx17x_injury"
+        if bout_done(conn, roll.id):
+            return "fx17c2_bout_settled"
+    return None
 
 
 def remember_hit(conn, roll, damage):
@@ -119,10 +140,16 @@ def apply(conn, roll_id, actor, request_id):
     if not failure or not failure.damage:
         raise InvalidState(Msg("fx17d2_gone"))
     require_roll(conn, roll)
-    if conn.execute("SELECT 1 FROM insane_failures WHERE applied_request_id=?", (str(request_id),)).fetchone():
+    if conn.execute("SELECT 1 FROM insane_injuries WHERE request_id=?", (str(request_id),)).fetchone():
         raise InvalidState(Msg("pulp_request_reused"))
     res = keeper_adjust(conn, actor, roll.campaign_id, roll.investigator_id, {"hp": f"-{failure.damage}"},
                         reason=str(Msg("fx17d2_reason", id=roll.id)))
+    event = res.hp_event_id
+    if event is None and res.zero_hit:
+        # A hit at zero with no new mark still logged an hp_hit under this write lock.
+        event = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
+                             "AND kind='hp_hit'", (roll.campaign_id, roll.investigator_id)).fetchone()[0]
+    conn.execute("INSERT INTO insane_injuries(request_id, hp_event_id) VALUES (?, ?)", (str(request_id), event))
     conn.execute("UPDATE insane_failures SET applied_request_id=?, applied_roll_id=? WHERE roll_id=?",
                  (str(request_id), roll.id, failure.root))
     return res

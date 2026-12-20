@@ -58,6 +58,24 @@ class WeaponQuestionTests(rs.RsBase):
         self.assertIn("already on", play.text_of(twice.response.calls[0]))
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.45 revolver'"), [("4",)])
 
+    def test_the_weapon_question_keeps_a_sheet_gun_with_a_modern_alias(self):
+        from cocbot.characters.sheet_rest import SheetRestService
+        SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name="M3", skill="Rifle/Shotgun",
+                                                 damage="1D10", ammo="5", ammo_capacity=5)
+        pick = self.ask("Rifle/Shotgun")
+        gun = next(o for o in pick.select.options if o.label == "M3")
+        self.press(pick.select, ALICE, gun.value, 1, 1)
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='M3'"), [("4",)])
+
+    def test_a_hand_typed_gun_can_take_two_loose_rounds(self):
+        from tests.test_lane_cb import CombatTests
+        self.reader.execute("UPDATE investigator_weapons SET name='Webley Mk VI'")
+        self.reader.commit()
+        empty = CombatTests.check(self, "Handgun", weapon="Webley Mk VI").response.calls[0][2]["view"]
+        choices = self.press(empty.reload_button).response.calls[0][2]["view"]
+        self.press(next(b for b in choices.children if b.label == "+2"))
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons"), [("2",)])
+
     def test_one_round_reminds_only_on_the_next_shot_with_that_gun(self):
         from tests.test_lane_cb import CombatTests
 

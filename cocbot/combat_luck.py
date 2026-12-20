@@ -162,6 +162,10 @@ def special_refusal(conn: sqlite3.Connection, roll) -> Optional[str]:
     and no damage rolled from its comparison."""
     from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
     from cocbot.rolls.service import RollService, _parse_ts
+    from cocbot.pulp.insane_failures import luck_refusal
+    settled = luck_refusal(conn, roll)
+    if settled:
+        return settled
     svc = RollService(conn)
     if not svc._is_latest(roll):
         return "luck_not_latest"

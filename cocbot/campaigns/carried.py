@@ -46,7 +46,8 @@ PDF_BOXES = {S.MAJOR_WOUND: "attribute_major_wound_check", S.UNCONSCIOUS_ZERO: "
              S.UNCONSCIOUS_CON: "attribute_unconsious_check", S.DYING: "attribute_dying_check",
              "temporary": "attribute_sanity_temporary_insanity_check",
              "indefinite": "attribute_sanity_indefinite_insanity_check"}
-PHOBIA_HEADS = ("phobia", "mania")
+CONDITION_HEADS = {"phobia": ("phobia", "恐惧症", "恐懼症"), "mania": ("mania", "躁狂症", "狂躁症")}
+PHOBIA_HEADS = tuple(head for heads in CONDITION_HEADS.values() for head in heads)
 HARDENED = "mythos_hardened"                    # batch 16 N-4 (cocbot.campaigns.hardened.HARDENED)              # a typed condition naming one (a bout table's "Phobia: spiders"; ours)
 
 

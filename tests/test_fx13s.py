@@ -53,6 +53,25 @@ class Fx13sTests(rs.RsBase):
         self.assertIn("rolled already", play.text_of(again.response.calls[0]))
         self.assertEqual(self.q("SELECT COUNT(*) FROM campaign_events WHERE kind='sanity_bout'"), [(1,)])
 
+    def test_injury_closes_open_luck_until_history_undoes_that_hit(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.pulp.service import PulpService
+        PulpService(self.reader).add_talent(ALICE, self.ada_id, "insane_strength", "insane", "insanity")
+        play.feed(5, 9, 9, 2, 3)  # STR 95, then 2 + 3 damage
+        i = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, "STR", declare="insane_strength"))
+        view = i.response.calls[0][2]["view"]
+        luck = self.press(view.luck_button, ALICE).response.calls[0][2]["view"]
+        self.press(next(b for b in view.children if b.label.startswith("Apply")))
+        refused = self.press(luck.option_buttons[0], ALICE)
+        self.assertIn("already applied", play.text_of(refused.response.calls[0]))
+        self.assertEqual((self.values()[0], self.values()[3]), (19, 50))
+        event = self.q("SELECT event_id FROM campaign_events WHERE field='hp'")[-1][0]
+        CampaignService(self.reader).revert(KEEPER, self.cid, event)
+        fresh = self.press(view.luck_button, ALICE).response.calls[0][2]["view"]
+        self.press(fresh.option_buttons[0], ALICE)
+        self.assertEqual((self.values()[0], self.values()[3]), (24, 15))
+
     def test_recall_bout_closes_even_an_open_luck_offer(self):
         from cocbot.pulp.service import PulpService
         PulpService(self.reader).add_talent(ALICE, self.ada_id, "insane_recall", "insane", "insanity")

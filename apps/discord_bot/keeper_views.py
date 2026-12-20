@@ -819,6 +819,8 @@ class HistoryView(OwnedView):
                 states = svc.last_states                                      # lane S1
                 withdrawn = svc.last_withdrawn                                # lane S2
                 quiet = svc._event(self.campaign_id, event_id).quiet          # lane Un fix, F1
+                from cocbot.pulp.insane_failures import reopened_roll
+                reopened = reopened_roll(svc.conn, ev.reverts_event_id)
                 camp = svc._campaign(self.campaign_id)
                 # fix run FX13X, X-2: the revert left Sanity at 0 and set Permanently insane
                 permanent = ("\n" + t(self.ctx, "fx13x_permanent_set", name=self.names.get(ev.investigator_id, "?"))
@@ -850,6 +852,11 @@ class HistoryView(OwnedView):
             # lane S3: a mark put back carries its buttons (Roll CON (dying), Roll CON (hourly))
             from apps.discord_bot.pulp_next import dying_view
             view = dying_view(self.ctx.db_path, states, self.ctx.lang, f"rv:{event_id}")
+            if reopened is not None:
+                from apps.discord_bot.roll_views import roll_view
+                post += "\n" + t(self.ctx, "fx17x_reopened", id=reopened.id)
+                from apps.discord_bot.pulp_next import join_views
+                view = join_views(view, roll_view(self.ctx.db_path, reopened, reopened.investigator_name, self.ctx.lang))
             from apps.discord_bot.sanity_day_views import revert_bouts     # fix FX13S: an insanity back, its bout
             bout_lines, bout_view = revert_bouts(self.ctx.db_path, withdrawn, self.ctx.lang)
             post += "".join("\n" + line for line in bout_lines)

@@ -74,6 +74,24 @@ class LaneB16TTests(rs.RsBase):
         self.check("Dodge", 2, 2)
         self.assertEqual(self.dice(), [0, 0, 0])
 
+    def test_bilingual_dodge_ruling_keeps_the_extreme_damage_line(self):
+        from cocbot.preferences import set_language
+        from tests.test_lane_po import LanePoTests
+        set_language(self.reader, ALICE, "both")
+        self.reader.commit()
+        play.PulpDiscordTests.give(self, "insane_skill_augmentation", "insane", "insanity")
+        self.keeper_cmd("change", play.it(rs.KEEPER, TABLE), "Ada", "Cthulhu Mythos", "40")
+        self.keeper_cmd("change", play.it(rs.KEEPER, TABLE), "Ada", "Dodge", "20")
+        self.check("Dodge", 1, 1, 1, declare="insanely_hard_to_hit")
+        start = self.check("Dodge", 3, 3, 3, opposed=True, declare="insane_skill_augmentation:roll:")
+        post, _ = LanePoTests.against(self, start.response.calls[0][2]["view"], ERIN, "Brawl", 10, TABLE)
+        judge = play.it(rs.KEEPER, TABLE)
+        self.arun(next(b for b in post["view"].children if "Dodge fails" in b.label).callback(judge))
+        parts = [judge.response.calls[0][2]["content"], *(kw["content"] for _, kw in judge.followup.calls)]
+        self.assertTrue(all(len(part) <= 2000 for part in parts))
+        self.assertIn("ordinary Dodge leads to Extreme damage", "\n".join(parts))
+        self.assertIn("脱离战斗失败不会造成伤害", "\n".join(parts))
+
     def test_dodge_first_keeps_the_escape_warning_on_the_damage_post(self):
         from tests.test_lane_po import LanePoTests
         start = self.check("Dodge", 1, 9, opposed=True)

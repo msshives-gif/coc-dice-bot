@@ -469,8 +469,6 @@ def register_commands(bot: CocBot) -> None:
             low = cur.casefold()
             if inv is not None:
                 for w in load_weapons(conn, inv.id):
-                    if WL.hidden_name(w.name, modern, ruleset):
-                        continue
                     if (skill is None or w.skill_key == skill) and (not low or low in w.name.casefold()):
                         out.append(app_commands.Choice(name=f"🎒 {w.name}"[:100], value=f"{P.SHEET_PREFIX}{w.id}"))
                 if skill == P.UNARMED_SKILL and (not low or low in render("b15w_opt_unarmed", lang).casefold()):

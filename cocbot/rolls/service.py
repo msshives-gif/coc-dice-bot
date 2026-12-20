@@ -415,9 +415,10 @@ class RollService:
         from cocbot.rolls.improvement import developed
         if developed(self.conn, roll.id):
             return LuckStatus(roll, "fx17c_developed", (), luck)
-        from cocbot.pulp.table_effects import bout_done
-        if roll.rules.ruleset == PULP and roll.campaign_id is not None and bout_done(self.conn, roll.id):
-            return LuckStatus(roll, "fx17c2_bout_settled", (), luck)
+        from cocbot.pulp.insane_failures import luck_refusal as failure_refusal
+        settled = failure_refusal(self.conn, roll)
+        if settled:
+            return LuckStatus(roll, settled, (), luck)
         age = (self.clock() - _parse_ts(roll.created_at)).total_seconds()
         facts = roll.facts()
         from cocbot.pulp.roll_talents import luck_versus     # B14 L-6: a declared part's own number (Insane language)

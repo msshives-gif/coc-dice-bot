@@ -65,18 +65,19 @@ def modern_game(plan) -> bool:
 
 def check_era(plan, pick) -> None:
     from cocbot import weapon_list as WL
-    if pick.list_id:
+    if pick.source == LIST:
         WL.require(WL.get(pick.list_id), modern_game(plan), _ruleset(plan))
-    elif pick.name and WL.hidden_name(pick.name, modern_game(plan), _ruleset(plan)):
-        raise InvalidState(Msg("fx17b2_modern"))
 
 
 def needs(conn: sqlite3.Connection, plan) -> bool:
     """W-1: the plan is a weapon-skill roll by an investigator, so the weapon is asked before the dice."""
     from cocbot import combat as C
     t = plan.target
-    return t.kind == "skill" and t.investigator is not None and (
-        C.family(conn, t.key) is not None or (modern_game(plan) and t.key in ("artillery", "demolitions")))
+    if t.kind != "skill" or t.investigator is None:
+        return False
+    if t.key in ("artillery", "demolitions"):
+        return modern_game(plan) or bool(sheet_weapons(conn, t.investigator.id, t.key))
+    return C.family(conn, t.key) is not None
 
 
 def _ruleset(plan) -> Optional[str]:
@@ -136,13 +137,18 @@ def resolve(conn: sqlite3.Connection, plan, value: str, lang: str = "en") -> Pic
         else:
             hit = next((w for w in ws if w.name.strip().casefold() == low), None)
         if hit is not None:
-            pick = from_sheet(hit)
-            check_era(plan, pick)
-            return pick
+            return from_sheet(hit)
         if low in (UNARMED, "unarmed", "徒手") and t.key == UNARMED_SKILL:
             return Pick(UNARMED, "", skill=UNARMED_SKILL, damage="1D3+DB")
     entry = list_entry(text, modern, ruleset)
     if entry is not None:
+        # An exact alias can name a gun added under its full catalogue name
+        # (e.g. AK-47 or AKM). Explicit list picks still require the switch.
+        if (t.kind == "skill" and t.investigator is not None and not text.startswith(LIST_PREFIX) and WL.named(entry, text)
+                and list_skill(entry, ruleset) == t.key and not WL.offered(entry, modern, ruleset)):
+            owned = from_list_or_sheet(conn, t.investigator.id, entry, ruleset, lang)
+            if owned.source == SHEET:
+                return owned
         WL.require(entry, modern, ruleset)
     elif not modern:
         matches = WL.search(text)

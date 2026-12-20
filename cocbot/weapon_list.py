@@ -22,6 +22,14 @@ def _load() -> dict:
     global _data
     if _data is None:
         _data = json.loads(_FILE.read_text(encoding="utf-8"))
+        # Different prices and attack rates, same weapon. Share names in both
+        # languages so search and exact picks work in either era.
+        by_id = {w["id"]: w for w in _data["weapons"]}
+        for key in _PERIOD:
+            period, modern = by_id[key], by_id["modern_" + key]
+            names = (period["zh"], modern["zh"], *period.get("aliases", ()), *modern.get("aliases", ()))
+            for entry in (period, modern):
+                entry["aliases"] = [n for n in names if n != entry["zh"]]
     return _data
 
 
@@ -43,7 +51,7 @@ _PERIOD = {"chainsaw", "g12_pump", "g12_semi"}
 
 def offered(entry: dict, modern: bool, ruleset: Optional[str]) -> bool:
     if entry["id"] in _PERIOD:
-        return ruleset == "pulp" and not modern
+        return not modern
     return modern or entry["era"] != "modern"
 
 
@@ -53,14 +61,6 @@ def available(entries, modern: bool, ruleset: Optional[str]) -> List[dict]:
 
 def named(entry: dict, text: str) -> bool:
     return _fold(text) in {_fold(n) for n in (entry["en"], entry["zh"], *entry.get("aliases", ()))}
-
-
-def hidden_name(text: str, modern: bool, ruleset: Optional[str]) -> bool:
-    """Recognise a catalogued weapon already on a sheet, including its aliases."""
-    if modern:
-        return False
-    matches = [w for w in weapons() if named(w, text)]
-    return bool(matches) and not available(matches, modern, ruleset)
 
 
 def require(entry, modern: bool, ruleset: Optional[str]) -> None:

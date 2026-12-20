@@ -106,6 +106,9 @@ def tie_luck(svc: RollService, out: Opposed) -> Optional[TieLuck]:
     if not (first.effective_level == second.effective_level == SuccessLevel.EXTREME) or out.jammed:
         return None
     loser = second if out.winner.id == first.id else first
+    from cocbot.pulp.insane_failures import luck_refusal
+    if luck_refusal(svc.conn, loser):
+        return None
     # fix run FX15L, L-6: each side keeps its own once-per-roll spend: the other side's Luck does not take this one away
     if loser.luck_spent or _lowered_to_01(out.winner):
         return None

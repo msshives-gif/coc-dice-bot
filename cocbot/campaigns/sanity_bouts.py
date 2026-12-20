@@ -80,12 +80,14 @@ def triggers(conn, campaign_id, investigator_id) -> Tuple[str, ...]:
 
 
 def trigger_names(labels, lang: str, room: int = 400) -> str:
+    from cocbot.campaigns.carried import CONDITION_HEADS
     from cocbot.i18n import render
     if not labels:
         return ""
     counts, names = [], []
     for kind in PICK_TABLES:
-        group = [s[len(kind):].lstrip(" :：-") for s in labels if s.lower().startswith(kind)]
+        group = [s[len(head):].lstrip(" :：-") for s in labels for head in CONDITION_HEADS[kind]
+                 if s.lower().startswith(head)]
         if group:
             code = kind if len(group) == 1 else PICK_TABLES[kind]
             counts.append(render("fx17d2_" + code, lang, n=len(group)))

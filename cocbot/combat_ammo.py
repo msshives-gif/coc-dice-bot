@@ -11,6 +11,7 @@ a count that is not a plain number is left alone; a weapon from the list that is
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 from typing import List, Optional, Tuple
 
@@ -72,12 +73,11 @@ def reload_mode(conn, weapon) -> str:
         loose = (entry["kind"] == "shotgun" or key.startswith(("revolver_", "magnum_", "bolt_", "lever_"))
                  or key in {"elephant_gun", "marlin_444"})
     else:
-        name = weapon.name.casefold().replace("-", " ")
-        loose = (any(hint in name for hint in ("revolver", "左轮", "bolt action", "栓动", "lever action", "杠杆",
-                                               "shotgun", "霰弹", "散弹"))
-                 or C.shotgun(weapon.skill_key, weapon.attacks, weapon.damage, weapon.name))
-        if any(hint in name for hint in ("detachable", "mag fed", "magazine fed", "belt", "可拆", "弹链")):
-            loose = False
+        # Let the player decide for an unfamiliar model. A belt holster
+        # or a detachable stock alone says nothing about the feed.
+        name = weapon.name.casefold()
+        fed = re.search(r"\b(?:magazine|clip|detachable[-\s]+mag|(?:mag|belt)[-\s]+fed)\b|[弹彈][匣夹夾链鏈带帶]", name)
+        loose = weapon.skill_key in ("handgun", "rifle_shotgun") and not fed
     return "loose" if loose else "full"
 
 

@@ -457,7 +457,7 @@ who names no one gets a plain result. The result names that investigator. What a
   investigator is insane (Keeper Rulebook pp. 159, 162); the Keeper applies it. `/pulp table` also rolls either
   list, and the two standard 7e bout tables (item 3.8).
 - In either ruleset a campaign skill, characteristic or attack post names active conditions beginning with
-  “Phobia” or “Mania”. A single reminder covers a combined check or a whole set of shots. The Keeper decides
+  “Phobia”, “Mania”, “恐惧症”, “恐懼症”, “躁狂症” or “狂躁症”. A single reminder covers a combined check or a whole set of shots. The Keeper decides
   whether the trigger and the insanity rules call for one penalty die (Keeper Rulebook pp. 159–162). Fighting
   and fleeing are exceptions for phobias. A mania depends on the Keeper's prompt and whether the hero has
   indulged it or moved away. The bot adds no die. SAN, Luck and public reveals of concealed rolls omit the line.
@@ -813,6 +813,9 @@ The Keeper chooses between alternatives in the table above. The post rolls the p
 Keeper can choose another outcome. On a combined check only the declared subject counts. Our reading is one
 cost per declaration. A Push or after-roll talent keeps the same dice if the failure stands. A first failure on
 the Push rolls the cost then. Luck that clears the failure removes the line and the damage button.
+Once the Keeper applies the injury or rolls the Recall bout, even an open Luck menu refuses the change.
+Reverting the injury in History reopens that failure with its original dice. The revert post offers **Apply**
+and any Push, after-roll talent or Luck choices still available under the usual rules.
 
 On a public campaign check **Apply** lets a Keeper charge the named hero once, using the normal HP change,
 wound rules and history. Strength and Dexterity injuries bypass armour. If the damage bonus is unknown, the
@@ -863,6 +866,7 @@ was used on; roll outcomes follow Luck. Migration 143 records Keeper rulings and
   on the post. Until then the result and its damage wait. Subsequent checks get no run die and leave the run alone.
   Later shots in the same set also get no die while waiting. Their results still count if the Keeper gives a hit.
   On an opposed Dodge compare the successful Dodge against the attack as usual, with at least a Regular success.
+  Long rulings continue in the next message. The last part carries the comparison buttons.
   This combination requires a campaign so a Keeper can decide. Combat rolls cannot be pushed (Keeper Rulebook p. 85).
   Luck can reach both numbers before or after the decision, subject to the usual damage and timing limits.
 - **Fight boundaries** (ours). The hero's player or a Keeper can press **End of fight** on an active run's post.
@@ -1249,8 +1253,8 @@ campaign holds on a participant belong to the investigator, not the campaign:
   The player's own sheet (`/character view`) shows the carried marks in one read-only line.
 - The sheet PDF shows the marks in force (the campaign's for a participant, else the carried ones; fix run FX14M): it
   ticks the blank sheet's own boxes for Major Wound, Unconscious, Dying, temporary and indefinite insanity, adds a
-  phobia or mania held as a condition (ours: a typed condition whose name begins "Phobia" or "Mania", as a bout
-  table's **Add as condition** writes it) after what the player wrote in the Phobias and manias box, and names the rest
+  phobia or mania held as a condition (identified by the same English or Chinese prefixes as roll reminders)
+  after what the player wrote in the Phobias and manias box, and names the rest
   (Dead, Stabilised, Permanently insane, any other typed condition) as the first line of its story box.
 - Existing data: marks of participants who were already in a campaign when this was built stay there; marks left
   behind in a campaign before it (by a hero who left earlier) stay in that campaign and are not carried.
@@ -2274,7 +2278,7 @@ Other limits:
   hit points above 0 (the join note names it for the Keeper) is still removed in words if a dying CON roll is read
   for it before the Keeper corrects it (fix run X's rule for a mark that no longer fits); outside a campaign **Heal**
   is still offered on the roll of a hero carrying Unconscious or Dying and refuses on the press; the PDF knows a
-  phobia or mania only by a condition name beginning "Phobia" or "Mania".
+  phobia or mania only by the English or Chinese condition prefixes used for roll reminders.
 - the party readout (batch 15 R; docs/CAMPAIGNS.md "The party readout and roll prompts"): a prompt lives in memory
   as its buttons do, so a restart of the bot, or 30 minutes, ends it (its rolls stand; anyone not yet rolled uses
   `/check`); the bot does not know who is in the scene, so with no name picked the group Luck roll is the lowest among

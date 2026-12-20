@@ -139,7 +139,7 @@ class PickView(discord.ui.View):
         self.used = False
         self.mode, self.query, self.offset = "main", None, 0
         with get_conn(db_path) as conn:
-            self.sheet = self._sheet(conn)
+            self.sheet = P.sheet_weapons(conn, self.investigator_id, self.skill)
         self.select = self.list_select = self.search_button = self.back_button = self.none_button = None
         self._draw()
 
@@ -155,11 +155,6 @@ class PickView(discord.ui.View):
                 return render("b15w_list_search", self.lang, query=self.query[:60], n=len(found))
             return render("b15w_list_head", self.lang, skill=self.skill_label, n=len(found))
         return render("b15w_ask", self.lang, hero=self.hero, skill=self.skill_label)
-
-    def _sheet(self, conn):
-        modern = weapons_on(conn, self.pin[0], self.investigator_id)
-        return [w for w in P.sheet_weapons(conn, self.investigator_id, self.skill)
-                if not WL.hidden_name(w.name, modern, self.ruleset)]
 
     def _found(self) -> List[dict]:
         entries = WL.search(self.query) if self.query else P.list_for_skill(self.skill, self.ruleset)
@@ -281,7 +276,7 @@ class PickView(discord.ui.View):
             return
         if pick.source == P.SHEET:                      # fix run FX15W, W-2: the row as it is now, before anything
             with get_conn(self.db_path) as conn:
-                self.sheet = self._sheet(conn)
+                self.sheet = P.sheet_weapons(conn, self.investigator_id, self.skill)
             live = next((w for w in self.sheet if w.id == pick.weapon_id), None)
             if not P.same_weapon(pick, live):           # edited or gone since the question was drawn: asked again
                 self.mode, self.query = "main", None

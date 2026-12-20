@@ -970,6 +970,7 @@ Follow the steps in order: each leaves things as the next one expects.
 2. A: Luck on a hit, then a talent applied after the roll (Beady Eye), then **Roll damage**.
    - [ ] The sheet's count went down once, at the roll; neither the Luck spend, the replacement roll nor the damage takes another.
 3. A: the weapons page, pick the revolver, set ammo 0 with **Edit** (`1 (3) ; 0 ; 100 ;  ; 6`), then **Reload** on the weapons page; `/check Handgun shots:3` with ammo 2; `/check Handgun opposed:True` with ammo 0.
+   - [ ] Name a hand-entered Handgun “Webley Mk VI” and check that **Full**, **+1** and **+2** are offered. A magazine-fed handgun offers only **Full**.
    - [ ] **Reload** then **+2** shows 2/6. The refusal for three shots names the two left. Choose **Reload** then **+1** there. Fire another gun, then fire the revolver twice. Only the first revolver shot shows the same-round penalty reminder. Neither shot gets an automatic penalty. Empty the gun and check that the opposed start offers **Reload** too.
    - [ ] Try the list's .45 automatic and Thompson. Both offer only **Full**. Mace spray still replenishes uses directly.
 4. A: from the weapons list add the 12-gauge (semi-auto) and the .25 derringer (1 barrel); `/check Rifle/Shotgun shots:2` with the 12-gauge, answered **Two targets**, then again answered **One target**; `/check Handgun` with the derringer three times; `/check Handgun` with the .45 revolver picked from the full list.

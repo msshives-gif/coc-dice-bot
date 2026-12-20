@@ -1,6 +1,6 @@
 """Lane Po: opposed rolls on Discord. /check opposed:True posts the first side with a "Roll against" button that anyone
 but the roller can press for 30 minutes; the form takes the presser's subject (a skill or characteristic of their own
-investigator, or a number for a non-player character) and bonus or penalty dice; the bot posts one comparison message.
+investigator, or a number for a non-player character) and bonus or penalty dice; the bot posts the comparison.
 The decisions are in cocbot/rolls/opposed.py. In memory only: after a restart the button no longer answers."""
 from __future__ import annotations
 
@@ -119,7 +119,7 @@ class OpposedView(discord.ui.View):
             after = opposed_lines(conn, out, lang)
             from cocbot.campaigns.sanity_bouts import trigger_line
             text = comparison(out, names, lang, extra, after)
-            reminder = trigger_line(conn, lang, out.first, out.second, room=1999 - len(text))
+            reminder = trigger_line(conn, lang, out.first, out.second)
         return text + "\n" + reminder if reminder else text
 
     async def _press(self, interaction: discord.Interaction) -> None:
@@ -131,7 +131,7 @@ class OpposedView(discord.ui.View):
             closed = None if done is not None or first is None else refusal(conn, roll_campaign(first),
                                                                              first.investigator_id)
         if done is not None:
-            await _reply(interaction, f"{render('po_already', lang)}\n{self.text(done, lang)}")
+            await _already(interaction, "po_already", lang, self.text(done, lang))
             return
         if closed is not None:
             await _reply(interaction, f"⚠️ {localize(closed, lang)}")
@@ -207,7 +207,7 @@ class OpposedModal(discord.ui.Modal):
                 await _reply(interaction, _err(e, lang))
             return
         if out.already:
-            await _reply(interaction, f"{render('po_already', lang)}\n{p.text(out, lang)}")
+            await _already(interaction, "po_already", lang, p.text(out, lang))
             return
         p.names[out.second.id] = interaction.user.display_name
         await post_outcome(p, interaction, out, interaction.response.send_message)
@@ -220,6 +220,24 @@ class OpposedModal(discord.ui.Modal):
                 await self.roll_message.edit(embed=p.embed(out.first), view=None)
             except discord.HTTPException:           # pragma: no cover - message gone
                 log.warning("Could not update opposed roll %s after it was answered", out.first.id)
+
+
+async def _already(interaction, key, lang, text):
+    from apps.discord_bot.sanity_day_views import send_post
+    await send_post(interaction, f"{render(key, lang)}\n{text}", None, ephemeral=True,
+                    allowed_mentions=discord.AllowedMentions.none())
+
+
+async def _comparison_parts(interaction, send, text, view):
+    from apps.discord_bot.sanity_day_views import send_parts
+
+    async def first(part, **kw):
+        return await send(content=part, **kw)
+
+    async def more(part, **kw):
+        return await interaction.followup.send(content=part, wait=True, **kw)
+
+    await send_parts(first, more, text, view, allowed_mentions=discord.AllowedMentions.none())
 
 
 async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Opposed, send, lead: str = "") -> None:
@@ -236,9 +254,7 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
         text += "\n" + render("fx13y_hh_back_failed" if b.get("failed") else "fx13y_hh_back", p.lang, **b)
     if out.by == "ask":
         view = side_buttons(DefenceView(p, out), p, out)
-        sent = await send(content=text[:2000], view=view, allowed_mentions=discord.AllowedMentions.none())
-        from apps.discord_bot.pulp_next import hold
-        hold(view, sent)
+        await _comparison_parts(interaction, send, text, view)
         _shown(p, out)
         return
     from apps.discord_bot.combat_views import opposed_damage
@@ -256,9 +272,9 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
     below = damage is not None and tick is not None             # one view a message: the damage goes just below
     if extra and not below:
         text = f"{text}\n{extra}"
-        if tick is not None:
-            tick.text = text[:2000]
-    text = text[:2000]
+    if tick is not None:
+        from cocbot.ui.pulp_text import split_message
+        tick.text = split_message(text)[-1]  # Tick edits only the message holding its button.
     view = side_buttons(tick if tick is not None else damage, p, out)
     from apps.discord_bot.pulp_run_views import controls
     with get_conn(p.db_path) as conn:
@@ -270,14 +286,10 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
     if out.assumed == "started":                # fx12b: a Keeper can say the other side attacked, once
         view = view if view is not None else _Holder()
         add_swap_button(view, p, out)
-    sent = await send(content=text, allowed_mentions=discord.AllowedMentions.none(),
-                      **({"view": view} if view is not None else {}))
-    from apps.discord_bot.pulp_next import hold
-    hold(view, sent)                            # the buttons are removed when their time is up
+    await _comparison_parts(interaction, send, text, view)
     if below:
-        more = await interaction.followup.send(content=extra[:2000], view=damage, wait=True,
-                                               allowed_mentions=discord.AllowedMentions.none())
-        hold(damage, more)
+        from functools import partial
+        await _comparison_parts(interaction, partial(interaction.followup.send, wait=True), extra, damage)
     _shown(p, out)
     await _offer_tie_luck(p, interaction, out)
 
@@ -393,7 +405,7 @@ class DefenceView(discord.ui.View):
                 await _reply(interaction, _err(e, lang))
                 return
             if before is not None:
-                await _reply(interaction, f"{render('sw_c_ask_done', lang)}\n{self.parent.text(out, lang)}")
+                await _already(interaction, "sw_c_ask_done", lang, self.parent.text(out, lang))
                 return
             self.stop()
             message = getattr(interaction, "message", None)
@@ -449,7 +461,7 @@ def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None
             await _reply(interaction, _err(e, lang))
             return
         if not stored:
-            await _reply(interaction, f"{render('fx12b_swap_done', lang)}\n{p.text(new, lang)}")
+            await _already(interaction, "fx12b_swap_done", lang, p.text(new, lang))
             return
         view.stop()
         old = getattr(p, "damage_views", {}).pop(first_id, None)
@@ -458,13 +470,20 @@ def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None
             from apps.discord_bot.pulp_next import drop_buttons
             await drop_buttons(old)
         message = getattr(interaction, "message", None)
+        lead = ""
         if message is not None:                 # the old judgement's buttons go: its damage and tick no longer stand
             try:
-                await message.edit(content=f"{p.text(out, p.lang)}\n{render('fx12b_swap_old', p.lang)}"[:2000],
-                                   view=None)
+                from cocbot.ui.pulp_text import split_message
+                tail = getattr(message, "content", None) or split_message(p.text(out, p.lang))[-1]
+                note = render("fx12b_swap_old", p.lang)
+                if len(tail) + 1 + len(note) <= 2000:
+                    tail += "\n" + note
+                else:
+                    lead = note
+                await message.edit(content=tail, view=None, allowed_mentions=discord.AllowedMentions.none())
             except discord.HTTPException:       # pragma: no cover - message gone
                 log.warning("Could not update opposed roll %s after its attacker was swapped", first_id)
-        await post_outcome(p, interaction, new, interaction.response.send_message)
+        await post_outcome(p, interaction, new, interaction.response.send_message, lead=lead)
     b.callback = cb  # type: ignore[assignment]
     view.add_item(b)
     view.swap_button = b  # type: ignore[attr-defined]
