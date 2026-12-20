@@ -19,6 +19,7 @@ fix rounds): `docs/audit/`.
 - **One running copy.** The live bot runs as a service on the owner's server, not from a working
   clone. Never start a second copy with the same token: both would answer every command, each
   against its own database. Test with the suite, or with a separate test application and token.
+  Start the test instance only through `scripts/run_test_bot.py`.
 - **Pushing.** The fork is public. Commit to `main`; push only when the owner approves that push;
   never rewrite pushed commits. Deploying is a push followed by `git pull --ff-only` and a service
   restart on the server.

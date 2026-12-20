@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import List, Optional
 
 from apps.discord_bot import announcer
@@ -53,6 +54,7 @@ class CocBot(commands.Bot):
         # no message the bot sends notifies anyone (none relies on it; names chosen by users, such as a
         # hero named "@everyone", are shown as text only)
         super().__init__(tree_cls=announcer.Tree, command_prefix=commands.when_mentioned, intents=intents,
+                         activity=discord.Game(render("kit_activity")) if "COC_TEST_BOT_ID" in os.environ else None,
                          allowed_mentions=discord.AllowedMentions.none())
         self.db_path = str(db_path or settings.DB_PATH)
         self.b16b_started_at = discord.utils.utcnow()     # posts made before this are a restart's
@@ -66,6 +68,18 @@ class CocBot(commands.Bot):
         super().dispatch(event_name, *args, **kwargs)
 
     async def setup_hook(self) -> None:
+        # login() has set self.user. The gateway is still closed, and sync would affect the logged-in app.
+        expected = os.getenv("COC_TEST_BOT_ID")
+        if expected is not None:
+            if self.user is None or str(self.user.id) != expected:
+                if self.user and expected.isascii() and expected.isdecimal() and len(expected) <= 20:
+                    log.error(render("kit_mismatch", actual=self.user.id, expected=expected))
+                else:
+                    log.error(render("kit_id"))
+                await self.close()
+                return
+            log.info(render("kit_start", path=self.db_path))
+
         # Schema is always brought up to date before any command can run.
         with get_conn(self.db_path) as conn:
             applied = bootstrap(conn, log=log.info)

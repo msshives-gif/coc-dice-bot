@@ -12,7 +12,7 @@ def repo_root() -> Path:
 
 
 def _load_dotenv() -> None:
-    """Load ``<repo>/.env`` if python-dotenv is installed.
+    """Load COC_ENV_FILE or, by default, ``<repo>/.env`` if python-dotenv is installed.
 
     Real environment variables always win over the file.
     """
@@ -20,7 +20,7 @@ def _load_dotenv() -> None:
         from dotenv import load_dotenv
     except ImportError:  # optional dependency
         return
-    load_dotenv(repo_root() / ".env", override=False)
+    load_dotenv(os.getenv("COC_ENV_FILE") or repo_root() / ".env", override=False)
 
 
 _load_dotenv()
@@ -57,6 +57,10 @@ class Settings:
     SHEETS_DIR: Path = field(
         default_factory=lambda: Path(os.getenv("COC_SHEETS_DIR") or (repo_root() / "data" / "sheets"))
     )
+
+    @property
+    def has_discord_token(self) -> bool:
+        return bool(self.DISCORD_TOKEN.strip())
 
 
 settings = Settings()

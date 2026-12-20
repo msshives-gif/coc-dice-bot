@@ -11,6 +11,7 @@ __pycache__/
 
 # Environment variables
 .env
+.env.test
 
 # OS
 .DS_Store
@@ -26,5 +27,7 @@ data/*.db
 # Logs
 *.log
 *.sqlite3
+data/test_bot.sqlite3
+data/test_bot.sqlite3-*
 .pytest_cache/
 pytest-report.xml

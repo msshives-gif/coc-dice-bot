@@ -28,6 +28,24 @@ NamesByLang = Mapping[str, Mapping[str, str]]   # {"en": {key: name}, "zh": {key
 
 # code -> (English, Chinese)
 CATALOG: Dict[str, tuple] = {
+    "kit_missing": ("Create the test file .env.test as docs/TEST_BOT.md describes, or point COC_ENV_FILE at an existing test file.",
+                    "请按 docs/TEST_BOT.md 的说明创建测试配置文件 .env.test，或将 COC_ENV_FILE 指向已有的测试配置文件。"),
+    "kit_live_file": ("Keep .env for the live bot and use a separate .env.test file for testing.",
+                      "请保留 .env 供正式机器人使用，另用 .env.test 进行测试。"),
+    "kit_token": ("Set DISCORD_TOKEN in the test file to the test bot’s token.",
+                  "请在测试配置文件中将 DISCORD_TOKEN 设为测试机器人的令牌。"),
+    "kit_id": ("Set COC_TEST_BOT_ID to the numeric Application ID of the test bot.",
+               "请将 COC_TEST_BOT_ID 设为测试机器人的数字应用 ID。"),
+    "kit_db": ("Set COC_DB_PATH in the test file to a separate database such as data/test_bot.sqlite3.",
+               "请在测试配置文件中将 COC_DB_PATH 设为独立的测试数据库，例如 data/test_bot.sqlite3。"),
+    "kit_inherited_db": ("Clear COC_DB_PATH in this terminal so the test file can select its own database.",
+                         "请在此终端取消设置 COC_DB_PATH，让测试配置文件指定独立的数据库。"),
+    "kit_unmarked": ("This database has no test mark, so set COC_DB_PATH to a new filename and leave this file alone.",
+                     "此数据库没有测试标记，请将 COC_DB_PATH 设为一个新文件名，并保留原文件。"),
+    "kit_mismatch": ("Logged in as {actual}, expected {expected}. Stopping before sync. Check the test token and ID.",
+                     "登录的机器人 ID 为 {actual}，预期为 {expected}。已在同步前停止，请检查测试令牌和应用 ID。"),
+    "kit_start": ("TEST INSTANCE using {path}", "测试实例使用数据库 {path}"),
+    "kit_activity": ("TEST", "测试"),
     # --- rules: review errors & notes ----------------------------------------------
     "enter_characteristics": ("Enter all characteristics first (missing: {stats}).",
                               "请先填写所有属性（缺少：{stats}）。"),
