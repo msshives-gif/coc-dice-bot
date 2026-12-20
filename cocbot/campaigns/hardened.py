@@ -41,9 +41,14 @@ def held(conn: sqlite3.Connection, campaign_id: int, investigator_id: int) -> bo
                         "removed_at IS NULL", (int(campaign_id), int(investigator_id), HARDENED)).fetchone() is not None
 
 
-def applies(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_id: int) -> bool:
-    """Whether a Sanity loss of this participant is halved now: the option on in the campaign and the mark held."""
-    return campaign_id is not None and option_on(conn, campaign_id) and held(conn, campaign_id, investigator_id)
+def applies(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_id: int,
+            *, before: Optional[int] = None) -> bool:
+    """With the option enabled, use the mark at the loss for a delayed encounter ruling."""
+    if campaign_id is None or not option_on(conn, campaign_id):
+        return False
+    if before is not None:
+        return held_before(conn, campaign_id, investigator_id, before)
+    return held(conn, campaign_id, investigator_id)
 
 
 def halve(loss: int) -> int:
@@ -156,12 +161,25 @@ def check_tx(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, a
         return check(svc, campaign_id, investigator_id, actor_id)
 
 
+def held_before(conn, campaign_id, investigator_id, event_id):
+    """The last addition, removal or History reversal before this shock decides.
+    A returning hero's carried mark has its own addition after the join."""
+    row = conn.execute(
+        "SELECT e.new_value FROM campaign_events e JOIN campaign_conditions c ON c.condition_id=e.ref_id "
+        "WHERE e.campaign_id=? AND e.investigator_id=? AND e.field='condition' AND c.bot_key=? "
+        "AND e.event_id<? AND e.event_id>COALESCE((SELECT MAX(event_id) FROM campaign_events "
+        "WHERE campaign_id=? AND investigator_id=? AND kind='join' AND event_id<?),0) "
+        "ORDER BY e.event_id DESC LIMIT 1",
+        (campaign_id, investigator_id, HARDENED, event_id, campaign_id, investigator_id, event_id)).fetchone()
+    return bool(row and row[0])
+
+
 def halved_loss(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_id: int,
-                loss: int) -> Tuple[int, bool]:
+                loss: int, *, before: Optional[int] = None) -> Tuple[int, bool]:
     """(the loss to write, whether Mythos Hardened halved it). Fix FX16N, N-2: the one place a loss the BOT rolled is
     halved: the Sanity loss form and the party prompt (sanity_loss.apply_loss), and through quick_adjust's rolled flag
     a table result, a Psychoanalysis fumble; a failed self-help (self_help)."""
-    if loss > 0 and applies(conn, campaign_id, investigator_id):
+    if loss > 0 and applies(conn, campaign_id, investigator_id, before=before):
         return halve(loss), True
     return loss, False
 

@@ -205,9 +205,17 @@ def reopened_battered(conn, db_path, event_id, lang):
     return view
 
 
+@dataclass(frozen=True)
+class PendingBout:
+    event: int
+    label: str
+    loss: int
+
+
 def apply_changes(db_path: str, actor_id: object, target: Target, changes: Sequence[TE.Change], reason: str,
                   lang: str, views: Optional[list] = None, halve_from: Optional[int] = None,
-                  insanity: Optional[int] = None, previous_event=None) -> str:
+                  insanity: Optional[int] = None, previous_event=None, *, channel=None, bout=None, over=None
+                  ) -> str | PendingBout:
     """T3: write the changes and return the text to post. In a campaign: current values through `keeper_adjust` (the
     actor must be one of its Keepers; logged in its history), POW through the sheet's writer and a history line.
     Outside one: the actor must own the investigator; the sheet's writers. Raises the writers' refusals. Lanes S1, S2:
@@ -219,14 +227,15 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
     reason_line: List[str] = []           # the reason /keeper adjust shows last stays last
     pow_change = next((c for c in changes if c.field == "pow"), None)
     current = [c for c in changes if c.field in ("hp", "mp", "san")]
-    from contextlib import nullcontext
     from cocbot.pulp.one_tx import one_tx
     halving = any(c.halve and c.field == "hp" for c in current)
-    with get_conn(db_path) as db, (one_tx(db) if halving else nullcontext(db)) as conn:
+    res = news = None
+    with get_conn(db_path) as db, one_tx(db) as conn:
         if target.campaign_id is not None:
             svc = CampaignService(conn)
             svc.require_keeper(actor_id, target.campaign_id)
-            inv = svc.entry(actor_id, target.campaign_id, target.inv.id).investigator
+            entry = svc.entry(actor_id, target.campaign_id, target.inv.id)
+            inv = entry.investigator
             if previous_event is not None and not conn.execute(
                     "SELECT 1 FROM campaign_events e JOIN battered_applications b ON b.hp_event_id=e.event_id "
                     "WHERE e.event_id=? AND e.campaign_id=? AND e.investigator_id=? AND e.reverted_by_event_id "
@@ -253,6 +262,23 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                     raw[c.field] = f"-{old - TE.halved(old)}"
                 else:
                     raw[c.field] = f"{c.delta:+d}"
+            if raw.get("san", "").startswith("-"):
+                from cocbot.campaigns.sanity_bouts import end_bout, open_bout
+                here = svc.campaign_for_channel(channel)
+                if not here or here.id != target.campaign_id:
+                    raise InvalidState(Msg("nt_unlinked"))
+                if str(entry.participant.user_id) != str(target.inv.owner_user_id):
+                    raise InvalidState(Msg("fx14l_bout_moved", name=target.name))
+                found = open_bout(conn, target.campaign_id, inv.id)
+                if bout is not None:
+                    if not found or found[0] != bout:
+                        raise InvalidState(Msg("fx18f4_stale"))
+                    if over:
+                        end_bout(conn, actor_id, target.campaign_id, inv.id, bout)
+                    else:
+                        del raw["san"]
+                elif found:
+                    return PendingBout(*found, -int(raw["san"]))
             if raw:
                 from cocbot.pulp.states import not_a_hit, table_result
                 with table_result(), (not_a_hit() if halving else _nothing()):      # fix FX16C, FC-2
@@ -261,16 +287,8 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 if halving and res.hp_event_id is not None:
                     conn.execute("INSERT INTO battered_applications(hp_event_id,previous_event,condition_id,fallback_hp) "
                                  "VALUES (?,?,?,?)", (res.hp_event_id, previous_event, insanity, halve_from))
-                from apps.discord_bot.sanity_day_views import follow
-                news_lines, view, news = follow(db_path, actor_id, target.campaign_id, inv.id, res.san_event, lang)
-                if views is not None:           # lane MS: a dying hero's buttons too (joined in _apply)
-                    from apps.discord_bot.pulp_next import con_view, dying_view
-                    views += [v for v in (None if halving else dying_view(db_path, res.states, lang,
-                                                                          f"nt:{res.hp_event_id}"),
-                                          None if halving else con_view(db_path, target.campaign_id, inv.id,
-                                                                        res.hp_event_id, lang,
-                                                                        f"nt:{res.hp_event_id}"), view)
-                              if v is not None]
+                from cocbot.campaigns.sanity_day import assess
+                news = assess(conn, actor_id, target.campaign_id, inv.id, res.san_event, lang)
                 with not_a_hit() if halving else _nothing():
                     text = result_text(res, lang, insanity_line=news is None)
                 if res.reason:
@@ -281,7 +299,7 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                     from cocbot.rulesets import PULP
                     std = svc.channel_rules(target.campaign_id)[1].ruleset != PULP
                     lines.append(render("b15j_battered_7e" if std else "sw_w_battered", lang, name=inv.name))
-                lines += news_lines
+                insert_news = len(lines)
             elif not lines:
                 lines.append(render("nt_applied_head", lang, name=inv.name))
         else:
@@ -327,6 +345,17 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                     follow = follow_lines(conn, fol, inv.name, lang)
             lines.append(_pow_line(old, new, lang))
             lines += follow
+    # These views read the committed sheet and conditions on separate connections.
+    if res is not None:
+        from apps.discord_bot.sanity_day_views import follow
+        news_lines, view, _ = follow(db_path, actor_id, target.campaign_id, inv.id, None, lang, assessed=news)
+        lines[insert_news:insert_news] = news_lines
+        if views is not None:
+            from apps.discord_bot.pulp_next import con_view, dying_view
+            key = f"nt:{res.hp_event_id}"
+            views += [v for v in (None if halving else dying_view(db_path, res.states, lang, key),
+                                  None if halving else con_view(db_path, target.campaign_id, inv.id,
+                                                                res.hp_event_id, lang, key), view) if v is not None]
     return "\n".join(lines + reason_line)
 
 
@@ -452,24 +481,46 @@ class TableNextView(discord.ui.View):
                    channel_id=getattr(interaction, "channel_id", None))
 
     # --- T3 -------------------------------------------------------------------------------------------------------
-    async def _apply(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
+    unanswered = "fx18f4_unanswered"
+
+    async def _answer_bout(self, interaction, question, over):
+        await self._apply(interaction, self.apply_button, question, over)
+
+    async def _apply(self, interaction: discord.Interaction, b: discord.ui.Button, question=None, over=None) -> None:
+        from apps.discord_bot.sanity_loss_views import BoutQuestionView
         if not await (self._keeper_only(interaction) if self.target.campaign_id is not None
                       else self._owner_only(interaction)):
             return
-        self.used.add(id(b))                     # taken now: a second press while this one writes is refused
+        cid = self.target.campaign_id
         views: list = []
         try:
+            if id(b) in self.used:
+                raise InvalidState(Msg("nb_used"))
             text = apply_changes(self.db_path, interaction.user.id, self.target, self.changes, self.entry.name,
                                  self.lang, views, halve_from=self.halve_from, insanity=self.insanity_at_roll,
-                                 previous_event=self.previous_event)
+                                 previous_event=self.previous_event, channel=interaction.channel_id,
+                                 bout=question.bout_event if question else None, over=over)
         except CharacterError as e:
-            self.used.discard(id(b))
             await reply_error(interaction, e, self._ctx(interaction))
             return
+        if isinstance(text, PendingBout):
+            view = BoutQuestionView(self, cid, text.event, self.target.name, answer=self._answer_bout)
+            view.asked = interaction
+            await interaction.response.send_message(
+                render("fx18f4_table", self.lang, name=self.target.name, bout=text.label, loss=text.loss),
+                view=view, ephemeral=True)
+            return
+        self.used.add(id(b))  # all questions on this result share its one Apply
         from apps.discord_bot.pulp_next import join_views
-        from apps.discord_bot.sanity_day_views import send_post
-        await send_post(interaction, text, join_views(*views), ephemeral=self.target.campaign_id is None)
-        await self._done(interaction, b)
+        from apps.discord_bot.sanity_day_views import send_parts
+        first = interaction.response.send_message
+        if question:
+            await question._close(interaction, "fx14l_bout_over_closed" if over else "fx14l_bout_still_closed_rest")
+            said = render("fx13z_bout_over_said" if over else "fx18f4_still", self.lang, name=self.target.name)
+            text = said + "\n" + text
+            first = interaction.followup.send
+        await send_parts(first, interaction.followup.send, text, join_views(*views), ephemeral=cid is None)
+        await self._done(question.asked if question else interaction, b)
 
     # --- batch 16 S-7: Robbed's Luck roll ------------------------------------------------------------------------
     async def _robbed(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:

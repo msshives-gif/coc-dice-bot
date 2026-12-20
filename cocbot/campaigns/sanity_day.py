@@ -172,6 +172,15 @@ _SAN_CHANGE = ("e.field='san' AND e.old_value <> e.new_value "
                "AND e.new_value <> '' AND e.new_value NOT GLOB '*[^0-9]*'")
 
 
+def mythos_at(conn, investigator_id: int, event_id: int, current: int) -> int:
+    """The first later edit starts at the encounter's score. Keep both sides of
+    corrections, including awards withdrawn or reverted after the encounter."""
+    row = conn.execute(
+        "SELECT old_value FROM campaign_score_history WHERE investigator_id=? AND event_id>? "
+        "AND field=? ORDER BY event_id LIMIT 1", (investigator_id, event_id, CTHULHU_MYTHOS)).fetchone()
+    return (_int(row[0]) or 0) if row else current
+
+
 def day_state(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
               at_event: Optional[int] = None) -> DayState:
     """The participant's day as the campaign's record has it (an internal read: callers have authorized); at_event:
@@ -179,7 +188,7 @@ def day_state(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
     the day the loss was made, whenever it was reduced."""
     start, end, number = _window(conn, campaign_id, investigator_id, at_event)
     rows = conn.execute(
-        "SELECT event_id, kind, old_value, new_value, ref_id, reverted_by_event_id FROM campaign_events e "
+        "SELECT event_id, kind, old_value, new_value, ref_id, reverted_by_event_id FROM campaign_score_history e "
         f"WHERE campaign_id=? AND investigator_id=? AND {_SAN_CHANGE} AND event_id>? AND event_id<? ORDER BY event_id",
         (int(campaign_id), int(investigator_id), start, end if end is not None else 2 ** 62)).fetchall()
     start_san = _int(rows[0][2]) if rows else None
@@ -745,7 +754,7 @@ def sanity_moved(conn: sqlite3.Connection, campaign_id: int, investigator_id: in
     own = conn.execute("SELECT old_value, new_value FROM campaign_events WHERE event_id=?", (int(loss_event),)).fetchone()
     red = _reduction_of(conn, loss_event)
     r = conn.execute(
-        "SELECT 1 FROM campaign_events e WHERE e.campaign_id=? AND e.investigator_id=? AND e.event_id>? AND ("
+        "SELECT 1 FROM campaign_score_history e WHERE e.campaign_id=? AND e.investigator_id=? AND e.event_id>? AND ("
         f"({_SAN_CHANGE} "
         "AND NOT (e.old_value IS ? AND e.new_value IS ?) "
         "AND NOT (e.kind='resource' AND e.ref_id IS NOT NULL AND e.ref_id IS ?)) "
@@ -962,6 +971,27 @@ def same_loss_gain(conn: sqlite3.Connection, insanity_event: int) -> bool:
 
 
 # --- fix run Y, Y1: a loss post's buttons die with their loss -----------------------------------------------------
+
+def can_restore(conn, cid, iid, condition):
+    """An ended mark was absent when a loss was corrected. Check its own
+    origin now, using the same encounter and day as a held mark."""
+    row = conn.execute(
+        "SELECT e.event_id, e.field, e.ref_id FROM campaign_events e JOIN campaign_conditions c "
+        "ON c.condition_id=CAST(e.old_value AS INTEGER) WHERE e.kind=? AND e.campaign_id=? "
+        "AND e.investigator_id=? AND c.condition_id=? AND c.carried IS NULL",
+        (INSANITY, cid, iid, condition)).fetchone()
+    if not row:  # imported or carried, with no local loss to undo
+        return True
+    onset, key, cause = row
+    if conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (WITHDRAWN, onset)).fetchone():
+        return False
+    if key == TEMPORARY:
+        return shock_loss(conn, cause) >= INT_LOSS
+    if key == INDEFINITE:
+        st = day_state(conn, cid, iid, at_event=onset)
+        return st.threshold is not None and st.lost >= st.threshold
+    return repo.get(conn, iid).san == 0
+
 
 def insanity_refusal(conn: sqlite3.Connection, insanity_event: int, name: str) -> Optional[Msg]:
     """Why a button kept for one insanity (The Mythos caused it, the bout after an INT roll's success) no longer acts:

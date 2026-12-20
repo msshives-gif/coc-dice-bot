@@ -58,6 +58,43 @@ class LaneS2Tests(rs.RsBase):
         self.assertEqual(self.lost_today(), (0, 8))
         self.assertEqual(self.conditions(), [("Indefinitely insane", "indefinite")])    # the Keeper removes it
 
+    def test_talent_cap_and_its_revert_keep_each_days_start(self):
+        from cocbot.campaigns.service import CampaignService
+        self.put(san=99)
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "talent Mythos Knowledge", "add")
+        award = self.last_event()
+        self.assertEqual(self.lost_today(), (0, 20))
+        self.keeper_cmd("day", self.it(KEEPER, TABLE))
+        CampaignService(self.reader).revert(KEEPER, self.cid, award)
+        self.assertEqual(self.lost_today(), (0, 18))
+        self.keeper_cmd("day", self.it(KEEPER, TABLE))
+        self.pulp_cmd("talent_add", self.it(ALICE, TABLE), "mythos_knowledge", play.choice("pulp"))
+        self.adjust(san="-18")
+        self.assertEqual((self.values()[2], self.conditions()), (71, []))
+
+    def test_recovery_restores_the_right_three_hour_mark_only_while_its_loss_stands(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvalidState
+        self.put(san=70)
+        for _ in range(2):
+            buttons = self.adjust(san="-5")[2]["view"].buttons
+            loss = buttons.loss_event
+            play.feed(0, 4, 3)
+            self.press(buttons.int_button, ALICE)
+        svc = CampaignService(self.reader)
+        original = svc.conditions(self.cid, self.ada_id)
+        rest = self.it(KEEPER, TABLE)
+        self.keeper_cmd("rest", rest)
+        self.press(rest.followup.calls[-1][1]["view"].children[-1], KEEPER)
+        svc.revert(KEEPER, self.cid, self.last_event())
+        self.assertEqual(svc.conditions(self.cid, self.ada_id), original)
+        svc.remove_condition(KEEPER, self.cid, original[1].id)
+        removal = self.last_event()
+        svc.revert(KEEPER, self.cid, loss)
+        with self.assertRaisesRegex(InvalidState, "no longer warrants"):
+            svc.revert(KEEPER, self.cid, removal)
+        self.assertEqual(svc.conditions(self.cid, self.ada_id), original[:1])
+
     def test_rest_offers_recovery_and_history_can_restore_the_mark(self):
         from cocbot.campaigns.service import CampaignService
         buttons = self.adjust(san="-5")[2]["view"].buttons
@@ -124,6 +161,25 @@ class LaneS2Tests(rs.RsBase):
         mythos = call[2]["view"].buttons.mythos_button
         self.assertIn("Cthulhu Mythos 5 → 6", play.text_of(self.press(mythos, KEEPER).response.calls[0]))
         self.assertEqual(self.inv().derived().san_max, 93)
+
+    def test_belief_uses_mythos_before_a_later_talent(self):
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Believer", "no")
+        belief = self.adjust(san="-2")[2]["view"].buttons.belief_button
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "talent Mythos Knowledge", "add")
+        self.press(belief, KEEPER)
+        self.assertEqual((self.inv().believer, self.values()[2], self.conditions()), (True, 43, []))
+
+    def test_hardening_from_the_award_cannot_halve_this_encounters_belief(self):
+        self.keeper_cmd("rules", self.it(KEEPER, TABLE), mythos_hardened=True)
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Believer", "no")
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "35")
+        buttons = self.adjust(san="-6")[2]["view"].buttons
+        play.feed(3, 2, 7)
+        onset = self.press(buttons.int_button, ALICE).followup.calls[-1][1]["view"].buttons
+        self.press(onset.mythos_button, KEEPER)
+        self.assertIn(("Mythos Hardened", "mythos_hardened"), self.conditions())
+        self.press(buttons.belief_button, KEEPER)
+        self.assertEqual(self.values()[2], 4)
 
     def test_belief_cost_precedes_the_award_for_the_same_shock(self):
         self.put(san=60)

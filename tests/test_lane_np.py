@@ -79,6 +79,20 @@ class LaneNpTests(rs.RsBase):
         self.assertIn("The power did not work", result.followup.calls[0][0][0])
         self.assertEqual(self.values()[:2], (20, 0))
 
+    def test_pending_cost_uses_the_pushed_augmented_result(self):
+        self.skill("Cthulhu Mythos", 10)
+        play.PulpDiscordTests.give(self, "insane_skill_augmentation", "insane", "insanity")
+        self.put(mp=2)
+        view = self.check("Divination", 37, declare="insane_skill_augmentation:roll:")
+        play.feed(6)
+        con = self.press(view.psychic_button).response.calls[0][2]["view"].con_button
+        modal = self.press(view.push_button).response.calls[0][1][0]
+        set_input(modal.line, "Try again")
+        play.feed(5, 0)
+        self.arun(modal.on_submit(play.it(ALICE, TABLE)))
+        play.feed(0, 1)
+        self.assertIn("The power takes effect", self.press(con).followup.calls[0][0][0])
+
     def test_an_unnamed_power_keeps_the_skill_without_its_cost(self):
         self.reader.execute("UPDATE investigator_talents SET note=NULL WHERE investigator_id=?", (self.ada_id,))
         self.reader.commit()
@@ -124,6 +138,23 @@ class LaneNpTests(rs.RsBase):
         press = self.press(con_view.con_button)
         (posted,) = press.followup.calls
         return posted
+
+    def test_the_rolled_cost_survives_a_change_in_magic_points(self):
+        def pending():
+            self.put(mp=2)
+            view = self.check("Divination", 30)
+            play.feed(6)
+            return self.press(view.psychic_button).response.calls[0][2]["view"].con_button
+
+        con = pending()
+        self.kadjust(mp="+5")
+        self.assertIn("No CON roll", play.text_of(self.press(con).response.calls[0]))
+        self.assertEqual(self.values()[:2], (24, 1))
+        con = pending()
+        self.kadjust(mp="-2")
+        play.feed(0, 1)
+        self.press(con)
+        self.assertEqual(self.values()[:2], (18, 0))
 
     def test_con_success_splits_the_cost_between_mp_and_hp(self):
         (text,), _ = self.short_cost_then_con(10)

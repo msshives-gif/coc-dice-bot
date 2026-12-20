@@ -606,6 +606,7 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
 - [ ] Give A **Psychic Power**, choose Divination and give it points; `/check divination` (success or failure): the result carries **Pay the cost (1D6 MP)**; press it: the dice and MP old → new are posted, the roll's message says the cost was paid, the button is gone, and K's history lists the MP change [4.4].
 - [ ] With A's MP at 2 and HP 24, pay a Divination cost that rolls more than 2: nothing is taken, the post gives the cost, the 2 left and the part from HP, and carries **Roll CON (psychic cost)**; a passed CON roll posts MP 2 → 0 and HP down by the rest, K's history lists both with the roll's reason, Revert on the HP line restores it, and a second press says the cost was settled. With a Telekinesis amount of 15 the post also carries the wound's lines and **Roll CON** [4.4, p. 83].
 - [ ] Declare Insane Skill Augmentation on a power and miss both targets despite passing the ordinary skill check. **Pay the cost** reports failure. If the cost needs CON, turning a failed CON into a pass with Luck or a push changes how the cost is paid. The power still fails.
+- [ ] Roll a Divination cost of 6 with 2 MP. Restore 5 MP before **Roll CON**. The button leaves 1 MP, keeps HP unchanged and posts no CON roll. Repeat with MP lowered to 0 instead. A passed CON costs 6 HP.
 - [ ] Again with MP 2, fail the CON roll: A is marked Unconscious, MP goes to 0, HP stay; `/rolls roll:<the Divination roll>` shows a Psychic cost line saying A passed out. A failed Divination check still carries **Pay the cost**, and its message says the power did not work and the cost is still owed [4.4, p. 83].
 - [ ] `/check telekinesis` (with Telekinesis instead): **Pay the cost (enter MP)** opens a one-line form; `abc` is refused, `3` lowers MP by 3. A failed Clairvoyance check pushed: the pushed roll carries **Pay the cost (5 MP)** [4.4].
 - [ ] Spend Luck on a check, delete the check's message before pressing the level: a correction naming the roll and its new result is posted in the channel.
@@ -687,6 +688,7 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
 8. In C (A joined, Pulp rules): `/check SAN` shows Resilient's line ending "In a campaign the Keeper changes SAN"; away from C it ends "Change SAN on your sheet yourself."
 9. In C, with A's SAN 95 (K sets it), POW 95 and Mythos 0: `/pulp talent_add talent:Mythos Knowledge kind:Pulp talent`.
    - [ ] The receipt says "current SAN 95 → 89"; `/check SAN` in C rolls against 89.
+   - [ ] If the day began at 95, losing 18 after the award leaves the day's threshold at 19.
 10. K opens A's detail in the Keeper Console after a Tough Guy spend and a Resilient Sanity spend: each history line names the talent after 🤖 Auto.
 
 ### Talents: one button per part, the consequences, names (A and K; a campaign channel C, and a channel not linked to one)
@@ -730,6 +732,7 @@ Follow the steps in order: each leaves things as the next one expects.
 ### Table results carried through (A the player and K the Keeper, two accounts; Masks a Pulp campaign at #table C, and a channel not linked to one)
 1. K in C: `/pulp table table:Failed casting investigator:` (the list shows C's participants) until Power surge comes up.
    - [ ] The post names A's hero, shows both 1D10, the possible radius in yards, the Sanity reminder and "Changes: POW +n, SAN -m". A pressing **Apply to <name>** is refused; K's press posts SAN old → new and POW old → new, and C's history lists both. A second press says it was used.
+   - [ ] Repeat Power surge during a bout. Both numbers wait for K. **Still in the bout** gives only POW. On another result, **The bout is over** applies both changes.
 2. K in C: `/pulp table table:Bout of madness (real time) investigator:<A's hero>`.
    - [ ] The rolled 1D10 rounds appear on the bout. **Add as condition** includes the duration except for Phobia or Mania, where the form asks for a name and the condition keeps that name alone.
 3. A in the channel not linked to a campaign (a hero in no campaign): `/pulp table table:Bout of madness (summary)` until Battered.

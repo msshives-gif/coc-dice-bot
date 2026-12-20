@@ -260,7 +260,7 @@ class PulpService:
             raise InvalidState(Msg("pulp_only"))
         return inv
 
-    def _finish(self, actor_id: object, inv: Investigator) -> Investigator:
+    def _finish(self, actor_id: object, inv: Investigator, *, commit=True) -> Investigator:
         """Re-sync allocation-backed skills, lower stored SAN above the new maximum, commit."""
         fresh = self.investigators.get(actor_id, inv.id)
         sync_allocated_skills(self.conn, fresh)
@@ -270,7 +270,8 @@ class PulpService:
             repo.update(self.conn, inv.id, {"san_current": san_max})
         from cocbot.specializations import drop_unused
         drop_unused(self.conn)                 # a specialization whose last points went (docs/PULP.md)
-        self.conn.commit()
+        if commit:
+            self.conn.commit()
         return self.investigators.get(actor_id, inv.id)
 
     def _drop_archetype_points(self, inv: Investigator, keep: Sequence[str]) -> Tuple[Tuple[str, int], ...]:
@@ -409,7 +410,7 @@ class PulpService:
         return inv
 
     def _log_talent_change(self, actor_id: object, inv: Investigator, name: str, added: bool,
-                           mythos_changed: bool = False) -> Tuple[Tuple[int, ...], bool]:
+                           award=None) -> Tuple[Tuple[int, ...], bool]:
         """CX6: one audited event per active campaign the hero plays in, inside the caller's transaction
         (the Keepers see it in the campaign history). Returns the campaign ids and whether the gain set a mark."""
         from cocbot.campaigns import hardened
@@ -420,8 +421,12 @@ class PulpService:
                 continue
             event = self.campaigns._log(camp.id, actor_id, "pulp_talent_add" if added else "pulp_talent_remove",
                                         inv.id, "talent", None if added else name, name if added else None)
-            if mythos_changed:
-                marked |= hardened.check(self.campaigns, camp.id, inv.id, actor_id, event)
+            if award:
+                from cocbot.campaigns.keeper_talents import record_effects
+                row, changes = award
+                record_effects(self.conn, event, row, changes)
+                if {"cthulhu_mythos", "SAN"} & changes.keys():
+                    marked |= hardened.check(self.campaigns, camp.id, inv.id, actor_id, event)
             out.append(camp.id)
         return tuple(out), marked
 
@@ -453,9 +458,15 @@ class PulpService:
             self._clear_base_values(inv, starts)
             repo.add_talent(self.conn, inv.id, key, kind, source)
             changes = self._apply_start(actor_id, inv, key)
-            campaigns, marked = self._log_talent_change(actor_id, inv, catalogue[key].name, True,
-                                                         any(k == "cthulhu_mythos" for k, _, _ in changes))
-            fresh = self._finish(actor_id, inv)
+            fresh = self._finish(actor_id, inv, commit=False)
+            # A player award isn't revertible, but its scores belong to the same
+            # timeline as a Keeper award. Skill pairs carry [value, source].
+            effects = {k: [[a, None], [b, None]] for k, a, b in changes}
+            if fresh.san != inv.san:
+                effects["SAN"] = [inv.san, fresh.san]
+            award = ((key, kind, source, None), effects) if effects else None
+            campaigns, marked = self._log_talent_change(actor_id, inv, catalogue[key].name, True, award)
+            self.conn.commit()
         except Exception:                     # the revision too: nothing is kept (touch)
             self.conn.rollback()
             raise

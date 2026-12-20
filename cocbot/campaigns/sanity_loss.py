@@ -169,10 +169,11 @@ def stored(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
     d["dice"] = tuple(d.get("dice") or ())
     if d.get("hardened_set"):
         from cocbot.campaigns.hardened import HARDENED
-        d["hardened_withdrawn"] = conn.execute(
-            "SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND bot_key=? "
-            "AND state_source=? AND removed_at IS NOT NULL",
-            (d["campaign_id"], d["investigator_id"], HARDENED, d["event_id"])).fetchone() is not None
+        latest = conn.execute(
+            "SELECT removed_at FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND bot_key=? "
+            "AND state_source=? ORDER BY condition_id DESC LIMIT 1",
+            (d["campaign_id"], d["investigator_id"], HARDENED, d["event_id"])).fetchone()
+        d["hardened_withdrawn"] = bool(latest and latest[0])
     return SanityLoss(**d)
 
 
@@ -375,10 +376,10 @@ def later_loss_stands(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
     a campaign line with field 'san' and the old and new values (/adjust and /keeper adjust, a loss post, a Pulp table
     result and psychoanalysis's fumble: 'resource'; self-help and a sheet change followed by keeper_sheet.follow_change,
     a Keeper's /keeper change or the player's own edit: service.SAN_OUTSIDE_DAY; a Cthulhu Mythos gain capping Sanity:
-    sanity_day.MYTHOS_SAN), so any line kind with field 'san' that lowered it counts."""
+    sanity_day.MYTHOS_SAN). The score view includes caps inside talent awards too."""
     if rec.event_id is not None:
         for old, new in conn.execute(
-                "SELECT old_value, new_value FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND "
+                "SELECT old_value, new_value FROM campaign_score_history WHERE campaign_id=? AND investigator_id=? AND "
                 "field='san' AND event_id>? AND reverted_by_event_id IS NULL AND "
                 "reverts_event_id IS NULL", (rec.campaign_id, rec.investigator_id, rec.event_id)):
             try:

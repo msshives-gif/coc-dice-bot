@@ -1412,12 +1412,13 @@ The Keeper can correct the flag without changing Sanity with `/keeper change`, *
 - **Player choice.** On a finished sheet use `/character edit` → **Become a believer** and confirm the
   displayed cost. Use a linked channel for a campaign investigator. A changed cost needs a fresh confirmation.
 - **Cost.** Keep the skill and deduct its value from Sanity, stopping at zero. For a first-hand encounter
-  use the score in History at the original loss, before any award for the resulting insanity (Keeper
+  use the score in History at the original loss, before any later talent, reversal or insanity award (Keeper
   Rulebook pp. 164, 179). The post explains any difference from the sheet. A voluntary conversion uses
   the score at confirmation. At skill 0 only belief changes. Our reading of the optional Mythos Hardened
   rule (Keeper Rulebook p. 169) includes this deduction because it covers all subsequent losses.
-  With the option on and the mark already held, halve the deduction
-  once, rounding down. The encounter’s creature cap applies only to the encounter loss.
+  With the option on, halve the deduction once, rounding down, if the hero held the mark before
+  the encounter. Hardening from that loss or its Mythos award only affects later encounters.
+  Voluntary conversion uses the mark at confirmation. The creature cap applies only to the encounter loss.
 - **Running bout** (Keeper Rulebook pp. 156, 179). We charge forced belief as part of the original
   encounter, even if its bout was rolled first. Only a bout already running before that loss prompts
   the Keeper. Voluntary belief asks about any running bout. **Still in the bout** leaves belief and
@@ -1518,7 +1519,9 @@ and buttons); migration 118.
   of buttons holding the dying hero's (that player's) and the loss's (**Roll INT** for that player, **The Mythos caused
   it** for the Keepers), each refusing the wrong presser as on its own.
 - **Ours:** the fifth is taken of the Sanity the investigator had when the day began (SAN before the first change of
-  SAN since then, else SAN now). Treatment and augmentation notes that change no SAN leave that starting value
+  SAN since then, else SAN now). A talent that lowers the maximum preserves that starting value.
+  History includes both award routes and the Keeper’s reversal (migration 181). A cap costs no points
+  toward the day's fifth. Treatment and augmentation notes that change no SAN leave that starting value
   and any pending INT roll alone. Round the threshold up (a total of 9 reaches a fifth of 45, 8 a fifth
   of 36); the total counts losses only (a gain during the day does not lower it) and not a loss the Keeper reverted;
   a loss reduced with Luck afterwards (**Reduce with Luck** on a Sanity roll's loss) counts as what is left of it; a
@@ -1586,7 +1589,9 @@ and buttons); migration 118.
   elapsed or after a good night's sleep in safety. The Keeper judges elapsed time and rest. In both rulesets
   `/keeper day` and `/keeper rest` list the marks and their durations. At `/keeper development` the Keeper
   may end indefinite insanity. A permanently insane investigator gets no **End insanity** offer.
-  A press names the mark removed and any insanity still held. History can restore the mark.
+  A press names the mark removed and any insanity still held. History restores that exact mark
+  even when another has the same duration. It refuses if the corrected loss or day no longer
+  qualifies for that insanity.
   Opening a day, rest or phase alone clears nothing. Successful
   self-help with the key connection can also end indefinite insanity.
 - **No Sanity lost during a bout** (Keeper Rulebook p. 156; sweep S). Every bout rolled for a participant (the bout
@@ -1614,7 +1619,9 @@ and buttons); migration 118.
   (FL-3). Unanswered, nothing is written and the change is typed again. A therapy fumble also asks (below).
   A player's **Confirm** on `/pulp sanity` asks in the channel if a bout is open at that press. **Still in the bout**
   costs neither Sanity nor Luck. **The bout is over** closes that bout and applies the confirmed spend together.
-  A newer bout makes the question stale. A table's **Apply** does not ask.
+  A newer bout makes the question stale. A table's **Apply** also waits for the Keeper before a
+  Sanity loss. For Power surge, **Still in the bout** applies only the POW gain. **The bout is over**
+  ends that bout and applies both changes together (Pulp Cthulhu p. 83).
 - **Getting used to a horror** (Keeper Rulebook p. 169). The Keeper's Sanity-loss form has an optional second box,
   **Creature**. Left blank, nothing changes. Filled, the loss is tagged with that creature (matched without regard to
   capitals or surrounding spaces; the box's placeholder lists the names already used in the campaign, and a new name
@@ -1726,6 +1733,11 @@ and 167 point there) for standard 7e, Pulp Cthulhu p. 69 for Pulp; both rulesets
 | 4.5 | Psychic attacks (POW against POW, 1D10 magic points), possession | 85-86 | ref |
 | 4.6 | Weird science gadgets: build difficulty tiers and sample gadgets | 86-88 | none |
 
+Reopening a pending payment shows the current MP balance. **Roll CON** keeps the rolled cost
+and checks that balance again (p. 83).
+If MP now cover the cost, the button spends just that amount and skips CON. Otherwise the current
+shortfall determines the HP cost on success. A later Luck spend or push of CON uses that same shortfall.
+
 A successful psychic check includes a reminder for that power (pp. 83–85). If Clairvoyance reveals a Mythos
 presence or makes mental contact with it, roll Sanity for that creature. The Keeper judges exposure and
 other risks. The reminder alone changes no scores.
@@ -1733,7 +1745,9 @@ other risks. The reminder alone changes no scores.
 For a psychic power declared with **Insane Skill Augmentation** (pp. 78–79), the roll, the Telekinesis
 reminder and **Pay the cost** use the augmented result. Meeting one target gives a partial effect.
 Passing CON, including by Luck or a push, preserves that result. It cannot rescue a power that missed
-both targets. The cost is due either way (pp. 83, 85).
+both targets. The cost is due either way (pp. 83, 85). For powers with one payment, settlement
+uses the pushed skill result even if the cost was rolled before the push. Clairvoyance charges
+the push separately (p. 84).
 
 ### Magic points above the maximum; POW and SIZ above 99 (batch 16 N-2, N-3)
 
@@ -2238,8 +2252,7 @@ Other limits:
   message it still holds). **Ignore the fumble**, **Heal** and **Pay the cost**
   are keyed to their roll and act at most once whatever is pressed. Once a stay-conscious post's buttons are gone
   (expired, or the bot restarted), nothing there puts Unconscious back: the Keeper sets the mark on the Console;
-- a psychic power's cost above the MP left (4.4): the hit-point part is the one the post gave when the cost was known;
-  MP changed before **Roll CON** is pressed go to 0 all the same and do not change that part. A cost still waiting for
+- A psychic cost (4.4) still waiting for
   its CON roll when the buttons are gone (the post's after 15 minutes, the roll's **Roll CON (psychic cost)** after 30)
   stays waiting: the CON roll is typed and the Keeper applies the outcome with `/keeper adjust`. The Unconscious a
   failure sets is not tied to the MP change: reverting that change leaves it for the Keeper to remove. Payments made
@@ -2337,8 +2350,8 @@ Other limits:
   On a finished hero the Keeper can override the point restriction with a warning (1.17).
 - sweep S (Sanity and bouts): a bout counts as possibly still running for the rest of the participant's game day
   until the Keeper answers **The bout is over** (the bot keeps no round clock); a loss entered with a Sanity roll's
-  **Sanity loss** button, `/adjust`, `/keeper adjust`, the Console's Adjust form or a therapy fumble asks.
-  A table result does not ask. The 2D6 Sanity a skill reaching 90 rolls while
+  **Sanity loss** button, `/adjust`, `/keeper adjust`, the Console's Adjust form, a table's **Apply** or a therapy
+  fumble asks. The 2D6 Sanity a skill reaching 90 rolls while
   *Permanently insane* holds is not kept for later: a Keeper who lifts the mark gives it with `/keeper adjust` if
   the table agrees (batch 14 S-1); a Console's Adjust form whose bout question is answered **The bout is over** writes
   its whole change with no second confirmation (batch 14 S-2, ours: the question names the change); the standard 7e Battered result's **Apply** (batch 15 J-2), like
@@ -2477,6 +2490,10 @@ Other limits:
   never part of a combined roll, in either position (fix FX16 L-1, ours): the bot turns their result into hit points,
   Sanity or a death, so the command refuses in words before any dice and the Keeper asks for the second skill as a
   separate roll.
+- **Mythos Hardened after a late Luck reduction** (Keeper Rulebook p. 169). The bot uses Mythos at
+  reduction and does not replay intervening changes. At SAN 48 and Mythos 45, lose 6, regain 5 SAN,
+  raise Mythos to 46, then reduce the loss to 3. SAN becomes 50, but the mark stays because 46
+  exceeds the corrected 45 at the loss. The Keeper can remove it on the Console.
 - A player's `/adjust` gain on magic points already above the maximum says "already at the maximum"; a hero who becomes hardened through a Mythos
   gain from "The Mythos caused it", a `/pulp sanity` spend or a History revert is marked, but that post does not say
   so (the History does); an award refused while Permanently insane leaves

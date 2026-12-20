@@ -7,7 +7,7 @@ from typing import Optional
 from cocbot.campaigns import hardened, sanity_day as SD
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.sanity_bouts import bout_rolled, end_bout, open_bout
-from cocbot.campaigns.sheet_log import KEEPER_KINDS, SHEET_SKILL, playing_campaign_id
+from cocbot.campaigns.sheet_log import playing_campaign_id
 from cocbot.characters.models import STATUS_READY
 from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, ValidationError, touch
 from cocbot.db import repo_investigators as repo
@@ -134,16 +134,8 @@ def price(conn, actor, iid, channel, *, encounter: Optional[SD.News] = None) -> 
         raise InvalidState(Msg("fx17c3_stale"))
     mythos = sheet = int(inv.skills.get("cthulhu_mythos", 0))
     if encounter is not None:
-        # The first later edit starts at the encounter's score, even if that edit was
-        # subsequently corrected or its insanity award withdrawn. A blank skill is zero.
-        row = conn.execute(
-            "SELECT old_value FROM campaign_events WHERE investigator_id=? AND event_id>? "
-            "AND field='cthulhu_mythos' AND kind IN (?,?,?,?) ORDER BY event_id LIMIT 1",
-            (iid, encounter.event_id, SHEET_SKILL, KEEPER_KINDS[SHEET_SKILL], SD.MYTHOS, SD.MYTHOS_BACK)
-        ).fetchone()
-        if row:
-            mythos = 0 if row[0] in (None, "—") else int(row[0])
-    cost, halved = hardened.halved_loss(conn, cid, iid, mythos)
+        mythos = SD.mythos_at(conn, iid, encounter.event_id, sheet)
+    cost, halved = hardened.halved_loss(conn, cid, iid, mythos, before=encounter.event_id if encounter else None)
     return Price(cid, inv.rev, inv.name, mythos, halved, inv.san, max(0, inv.san - cost), sheet)
 
 

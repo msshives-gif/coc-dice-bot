@@ -145,6 +145,14 @@ class LaneRs3Tests(rs.RsBase):
         play.PulpDiscordTests.confirm(self, press.response.calls[0], channel=TABLE)
         self.assertFalse(held(self.reader, self.cid, self.ada_id))
         self.assertIn("mark from this loss has been removed", press.message.edits[-1]["content"])
+        from cocbot.campaigns.service import CampaignService
+        svc = CampaignService(self.reader)
+        (loss,), (refund,) = self.q("SELECT event_id FROM campaign_events WHERE kind='resource' AND field='san' "
+                                    "ORDER BY event_id")
+        svc.revert(KEEPER, self.cid, refund)
+        self.assertTrue(held(self.reader, self.cid, self.ada_id))
+        svc.revert(KEEPER, self.cid, loss)
+        self.assertFalse(held(self.reader, self.cid, self.ada_id))
 
     def test_pulp_the_player_halves_the_loss_with_luck_once(self):
         last = self.last_event()

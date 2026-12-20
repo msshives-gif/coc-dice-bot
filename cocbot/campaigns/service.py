@@ -1056,7 +1056,12 @@ class CampaignService:
                 maximum = resource_max(entry.investigator, ev.field)
                 if old is not None and maximum is not None and ev.field != "mp":     # lane Un fix, F3: never above a
                     old = min(old, maximum)     # lowered maximum; batch 16 N-2: magic points may stand above it
-                self._set_value(campaign_id, ev.investigator_id, ev.field, old, actor_id)
+                source = None
+                if ev.field == "san" and ev.kind == "resource" and ev.ref_id:
+                    # Undoing a Luck refund restores the original loss as the cause of hardening.
+                    from cocbot.campaigns.sanity_day import _loss_of_give_back
+                    source = _loss_of_give_back(self.conn, ev.ref_id)
+                self._set_value(campaign_id, ev.investigator_id, ev.field, old, actor_id, source=source)
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, ev.field, current, old,
                                    reason, reverts=ev.id)
                 if ev.field == "san" and ev.kind != "resource" and old is not None:
@@ -1087,17 +1092,31 @@ class CampaignService:
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "condition", ev.new_value,
                                    None, reason, ref_id=ev.ref_id, reverts=ev.id)
             else:  # condition_remove
-                active = self.conditions(campaign_id, ev.investigator_id)
-                if any(c.label.lower() == (ev.old_value or "").lower() for c in active):
+                from cocbot.campaigns import sanity_day as SD
+                if not self.conn.in_transaction:
+                    self.conn.execute("BEGIN IMMEDIATE")
+                ev = self._event(campaign_id, ev.id)
+                if ev.reverted_by_event_id is not None:
+                    raise InvalidState(Msg("already_reverted"))
+                active = self.entry(actor_id, campaign_id, ev.investigator_id).conditions
+                k = self.conn.execute("SELECT state_key, bot_key FROM campaign_conditions WHERE condition_id=? "
+                                      "AND campaign_id=? AND investigator_id=? AND removed_at IS NOT NULL",
+                                      (ev.ref_id, campaign_id, ev.investigator_id)).fetchone()
+                if k is None:
                     raise InvalidState(Msg("changed_since_condition"))
-                k = self.conn.execute("SELECT state_key FROM campaign_conditions WHERE condition_id=?",
-                                      (ev.ref_id,)).fetchone()
-                if k is not None and k[0] == "dying" and any(c.state_key == "dead" for c in active):
+                if k[1] in (SD.TEMPORARY, SD.INDEFINITE, SD.PERMANENT):
+                    if not SD.can_restore(self.conn, campaign_id, ev.investigator_id, ev.ref_id):
+                        raise InvalidState(Msg("fx18f4_cause_gone"))
+                    if k[1] != SD.TEMPORARY and any(c.bot_key == k[1] for c in active):
+                        raise InvalidState(Msg("changed_since_condition"))
+                elif any(c.label.lower() == (ev.old_value or "").lower() for c in active):
+                    raise InvalidState(Msg("changed_since_condition"))
+                if k[0] == "dying" and any(c.state_key == "dead" for c in active):
                     raise InvalidState(Msg("s1_revert_dying_dead"))     # lane S1: Dying never comes back beside Dead
-                if k is not None and k[0] == "dead" and any(c.state_key == "dying" for c in active):
+                if k[0] == "dead" and any(c.state_key == "dying" for c in active):
                     raise InvalidState(Msg("s1_revert_dead_dying"))     # nor Dead beside Dying
                 from cocbot.pulp.states import mark_back_refusal        # fix run X: nor a mark that does not fit
-                why = mark_back_refusal(self, campaign_id, ev.investigator_id, None if k is None else k[0])
+                why = mark_back_refusal(self, campaign_id, ev.investigator_id, k[0])
                 if why is not None:
                     raise InvalidState(why)
                 self.conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL "

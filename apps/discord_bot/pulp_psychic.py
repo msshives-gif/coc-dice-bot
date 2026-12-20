@@ -32,6 +32,8 @@ def con_text(p, how: str, lang: str, hp_now: Optional[int] = None, hp_max: Optio
     at 0 the post says nothing more can come off them), or its outcome (hp_max: the hero's maximum, for what a
     personal hero's hit at 0 means)."""
     from cocbot.pulp.psychic import PASSED, PENDING
+    if p.pending and not p.hp_part:
+        return cost_line(p, lang)
     left = p.cost - p.hp_part
     lines = [render("ps_head", lang, name=p.investigator_name, skill=p.skill, how=how, cost=p.cost, mp=left)]
     if p.con == PENDING:
@@ -64,6 +66,8 @@ def cost_line(p, lang: str) -> str:
     """One line for the roll's message and its /rolls detail: what the cost took (or that it waits for CON)."""
     from cocbot.pulp.psychic import PASSED, PENDING
     if p.con == PENDING:
+        if not p.hp_part:
+            return render("fx18f4_covered", lang, cost=p.cost, mp=p.old, name=p.investigator_name)
         return render("ps_line_pending", lang, cost=p.cost, mp=p.cost - p.hp_part, name=p.investigator_name)
     if p.con == PASSED:
         code = "ps_line_passed_zero" if p.hp_old is not None and p.hp_old <= 0 else "ps_line_passed"
@@ -80,12 +84,11 @@ def cost_line(p, lang: str) -> str:
 def roll_lines(conn, roll, lang: str) -> List[str]:
     """The roll message's psychic lines: the cost as it stands, or, while it is offered after a failed skill roll,
     that the power did not work and its cost is still owed."""
-    from cocbot.pulp.psychic import offer, stored
+    from cocbot.pulp.psychic import offer, power_failed, stored
     p = stored(conn, roll.id)
     if p is not None:
         return [cost_line(p, lang)]
-    from cocbot.pulp.augment import succeeded
-    if offer(conn, roll) and not succeeded(conn, roll):
+    if offer(conn, roll) and power_failed(conn, roll.id):
         return [render("ps_line_owed", lang)]
     return []
 
@@ -184,7 +187,8 @@ class PsychicConView(OwnedView):
         super().__init__(Ctx(db_path=parent.db_path, owner_id=int(p.user_id), guild_id=None, lang=lang))
         self.parent, self.roll_id, self.lang, self.roll_message = parent, p.roll_id, lang, roll_message
         self.busy, self.message = False, None
-        self.con_button = discord.ui.Button(label=label("ps_btn_con", lang, 80), emoji="🎲",
+        button = label("ps_btn_con", lang, 80) if p.hp_part else label("np_btn_pay", lang, 80, cost=p.cost)
+        self.con_button = discord.ui.Button(label=button, emoji="🎲",
                                             style=discord.ButtonStyle.primary, row=0)
         self.con_button.callback = self._con  # type: ignore[assignment]
         self.add_item(self.con_button)
@@ -213,14 +217,20 @@ class PsychicConView(OwnedView):
         channel = getattr(interaction, "channel_id", None)
         try:
             with get_conn(db) as db_conn, one_tx(db_conn) as conn:
-                pending_gate(conn, interaction.user.id, self.roll_id)
+                pending = pending_gate(conn, interaction.user.id, self.roll_id)
                 roll = RollService(conn)._get(self.roll_id)
-                _, out = run_check(db, interaction.user.id, interaction.guild_id, channel, CheckArgs("CON"), lang,
-                                   interaction.id, judge_dying=False, tx=conn)
-                code = "ps_reason_passed" if out.roll.met else "ps_reason_failed"
-                s = settle(conn, interaction.user.id, interaction.guild_id, channel, self.roll_id, out.roll,
+                con_roll, code = None, "np_reason"
+                if pending.hp_part:
+                    _, out = run_check(db, interaction.user.id, interaction.guild_id, channel, CheckArgs("CON"), lang,
+                                       interaction.id, judge_dying=False, tx=conn)
+                    con_roll = out.roll
+                    code = "ps_reason_passed" if con_roll.met else "ps_reason_failed"
+                s = settle(conn, interaction.user.id, interaction.guild_id, channel, self.roll_id, con_roll,
                            reason=render(code, lang, skill=roll.subject_label, id=self.roll_id))
-                extra, hit = _wound(conn, s, interaction.user.id, interaction.guild_id, channel, lang)
+                if con_roll is None:
+                    extra, hit = "\n" + render("fx18f4_no_con", lang), None
+                else:
+                    extra, hit = _wound(conn, s, interaction.user.id, interaction.guild_id, channel, lang)
         except CheckTargetError as e:
             await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return
@@ -231,7 +241,8 @@ class PsychicConView(OwnedView):
             await reply_error(interaction, e, ctx_for(db, interaction, lang))
             return
         self.busy = True
-        await post_stored_check(interaction, db, out.roll, lang)
+        if con_roll is not None:
+            await post_stored_check(interaction, db, con_roll, lang)
         self.con_button.disabled = True
         self.stop()
         message = self.message or getattr(interaction, "message", None)

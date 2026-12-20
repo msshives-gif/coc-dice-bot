@@ -52,6 +52,17 @@ class LaneNtTests(rs.RsBase):
                         "investigator_id=? AND kind IN ('resource', 'pulp_pow')", self.cid, self.erin_id)
         self.assertEqual(sorted(logged), [("pulp_pow", "pow", "99", "102"), ("resource", "san", "45", "41")])
 
+    def test_power_surge_waits_for_the_bout_ruling_and_applies_once(self):
+        from cocbot.campaigns.sanity_bouts import record_bout
+        record_bout(self.reader, KEEPER, self.cid, self.ada_id, "bout_real_time", "Amnesia")
+        result = self.table("failed_casting", 16, 3, 4, 2, inv="Ada")
+        ask = play.it(KEEPER, TABLE, message=Message())
+        self.arun(result.apply_button.callback(ask))
+        self.assertEqual(self.sheet(self.ada_id), (45, 45))
+        self.press(ask.response.calls[0][2]["view"].still_button)
+        self.press(result.apply_button)
+        self.assertEqual(self.sheet(self.ada_id), (45, 48))
+
     def test_add_as_condition(self):
         view = self.table("bout_real_time", 3, 5, inv="Ada")
         self.assertIn("Only this campaign's Keepers", self.press(view.condition_button, ALICE))

@@ -37,6 +37,12 @@ def _values(conn, iid):
     return values
 
 
+def record_effects(conn, event, row, changes):
+    # Both award routes share the numerical history. Only a Keeper edit is revertible.
+    conn.execute("INSERT INTO keeper_talent_changes(event_id,talent_key,kind,source,note,effects) "
+                 "VALUES (?,?,?,?,?,?)", (event, *row, json.dumps(changes)))
+
+
 def _row(conn, iid, key):
     return next((r for r in repo.load_talents(conn, iid) if r[0] == key), None)
 
@@ -87,8 +93,7 @@ def change(svc, actor, camp, inv, key, value, reason):
                if before.get(k) != after.get(k)}
     old, new = (None, shown) if adding else (shown, None)
     event = svc._log(camp.id, actor, "fx18z_talent", iid, "talent", old, new, reason)
-    conn.execute("INSERT INTO keeper_talent_changes(event_id,talent_key,kind,source,note,effects) "
-                 "VALUES (?,?,?,?,?,?)", (event, *row, json.dumps(changes)))
+    record_effects(conn, event, row, changes)
 
     def number(key, val):
         if key == "SAN":
