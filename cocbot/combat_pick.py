@@ -41,6 +41,7 @@ class Pick:
     malfunction: Optional[int] = None
     impales: Optional[int] = None
     db_share: Optional[str] = None
+    listed: bool = False        # batch 16, lane C1: a sheet weapon reached through the list's entry of its name
 
     @property
     def armed(self) -> bool:
@@ -133,7 +134,28 @@ def resolve(conn: sqlite3.Connection, plan, value: str, lang: str = "en") -> Pic
         raise InvalidState(Msg("b15w_unknown_weapon", text=text[:60]))
     if t.kind == "skill":
         check_list_skill(entry, ruleset, t.key, lang)
+        return from_list_or_sheet(conn, t.investigator.id, entry, ruleset, lang)
     return from_list(entry, ruleset, lang)
+
+
+def from_list_or_sheet(conn: sqlite3.Connection, investigator_id: Optional[int], entry: dict, ruleset: Optional[str],
+                       lang: str) -> Pick:
+    """Batch 16, lane C1 (the bot's own reading): a list weapon the sheet already holds IS the sheet's weapon: a sheet
+    weapon for the entry's skill whose name is the entry's English or Chinese name (the sheet keeps no list id; the
+    same test as the add-to-sheet offer's) is picked as that sheet weapon (its count, its refusal when empty), marked
+    listed. Otherwise the list weapon."""
+    from cocbot import weapon_list as WL
+    pick = from_list(entry, ruleset, lang)
+    if investigator_id is None:
+        return pick
+    v = WL.values(entry, ruleset)
+    names = {str(v["en"]).strip().casefold(), str(v["zh"]).strip().casefold()}
+    hit = next((w for w in sheet_weapons(conn, int(investigator_id), pick.skill or "")
+                if w.name.strip().casefold() in names), None)
+    if hit is None:
+        return pick
+    from dataclasses import replace
+    return replace(from_sheet(hit), listed=True)
 
 
 def list_entry(text: str) -> Optional[dict]:
@@ -162,7 +184,7 @@ def store(conn: sqlite3.Connection, roll_id: int, pick: Optional[Pick]) -> None:
     """Inside the roll's transaction: the pick of a new roll (the first of its chain)."""
     if pick is None:
         return
-    snap = {k: v for k, v in asdict(pick).items() if k not in ("source", "name", "weapon_id", "list_id")}
+    snap = {k: v for k, v in asdict(pick).items() if k not in ("source", "name", "weapon_id", "list_id", "listed")}
     conn.execute("INSERT OR IGNORE INTO combat_picks (roll_id, source, weapon_id, list_id, name, snapshot_json) "
                  "VALUES (?,?,?,?,?,?)", (int(roll_id), pick.source, pick.weapon_id, pick.list_id, pick.name or "",
                                           json.dumps(snap, ensure_ascii=False, sort_keys=True)))
@@ -235,6 +257,6 @@ def list_for_skill(skill_key: str, ruleset: Optional[str]) -> List[dict]:
     return [w for w in WL.weapons() if list_skill(w, ruleset) == skill_key]
 
 
-__all__ = ["LIST", "NONE", "Pick", "SHEET", "UNARMED", "check_list_skill", "check_live", "check_replaced", "same_weapon", "from_list", "from_sheet", "list_entry",
+__all__ = ["LIST", "NONE", "Pick", "SHEET", "UNARMED", "check_list_skill", "check_live", "check_replaced", "same_weapon", "from_list", "from_list_or_sheet", "from_sheet", "list_entry",
            "list_for_skill", "live_weapon", "needs", "of_roll", "on_sheet", "resolve", "sheet_weapons", "store",
            "unarmed_allowed"]

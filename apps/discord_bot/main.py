@@ -361,10 +361,18 @@ def register_commands(bot: CocBot) -> None:
     async def weapon_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """Batch 15, lane W: the roller's sheet weapons for the skill typed (all of them when it cannot be read), then
         the weapons list (a search of what is typed, else the weapons for the skill)."""
+        try:                                    # batch 16, lane C1: an autocomplete that fails offers nothing, never raises
+            return _weapon_choices(interaction, current)
+        except Exception:                       # noqa: BLE001 - the box shows no choices; typing the weapon still works
+            log.warning("/check weapon autocomplete failed", exc_info=True)
+            return []
+
+    def _weapon_choices(interaction, current: str) -> List[app_commands.Choice[str]]:
         from cocbot import combat_pick as P
         from cocbot import weapon_list as WL
         from cocbot.campaigns.checks import plan_check
         from cocbot.characters.sheet_rest import load_weapons
+        from cocbot.i18n import render
         from cocbot.preferences import get_language
         cur = (current or "").strip()
         out: List[app_commands.Choice[str]] = []

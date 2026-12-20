@@ -1597,7 +1597,9 @@ Other limits:
   asks no weapon, so nothing is judged from one there (no malfunction, no chainsaw fumble, no damage); the question
   is held in memory only (after a restart it no longer answers, and nothing was rolled); a weapon cannot be changed
   after the roll; a number roll takes a list weapon only (no sheet), and not on an opposed roll (refused in words);
-  whether a list weapon is on the sheet is told by its name for that skill, so a renamed copy is offered again;
+  whether a list weapon is on the sheet is told by its name for that skill, so a renamed copy is offered again; for
+  the same reason a list pick is taken as the sheet's own gun only by that name (batch 16, lane C1: a gun renamed on
+  the sheet and picked from the list fires as a borrowed gun with no count);
 - combat, batch 15 lane A (ammunition, docs/ROLLS.md section 13): a gun already on a sheet has no magazine size until
   the player gives it (Reload asks once, or the weapon form's fifth part); a count that is not a plain number (`20/30`)
   is not kept, nor a gun's from the weapons list that is not on the sheet; a magazine of 1 keeps no count, so the bot

@@ -1040,3 +1040,16 @@ Follow the steps in order: each leaves things as the next one expects.
 6. K: `/keeper party what:Spot Hidden`, picks Ada and Erin, **Prompt picked**; K presses **Roll**; then `what:Handgun` for Ada only, K presses **Roll**.
    - [ ] K is asked privately whose roll to make; picking Erin posts Erin's roll in the open, naming K and saying Luck and Push stay Erin's player's; the prompt shows Erin rolled; Erin's player pressing is told they rolled already. The Handgun prompt: K is asked the weapon privately; after the pick Ada's roll is posted.
 7. Once more in 简体中文 for steps 1, 4 and 5.
+### Batch sixteen, lane C1: the weapon question and ammunition (K the Keeper, A a player; Masks a Pulp campaign at #table with A's Ada, a .38 revolver with magazine 6)
+1. A: type `/check Fighting (Brawl)`, then open the `weapon:` box, in English and in 简体中文.
+   - [ ] The box lists Ada's Brawl weapons, Unarmed, then the list's; no error under the box.
+2. A: `/check Handgun`, pick **From the full list…**, leave it open; `/character copy name:Amy`, leave Masks, join with Amy; answer the old question. Again with K ending Masks before the answer.
+   - [ ] Both answers are refused in words (roll again with `/check`); nothing in `/rolls`; no round off any gun.
+3. A: `/check Handgun`, leave the question open, `/check Spot Hidden`, then answer with the list's .45 revolver.
+   - [ ] A is asked privately whether to add the .45; **Add to the sheet** says it holds 5 of 6 rounds; the weapons page shows Ammo 5.
+4. A: set the .45's ammo to 0; `/check Handgun weapon:list:revolver_45`.
+   - [ ] Refused with **Reload .45 revolver**, saying the list's .45 is the one on the sheet and a second gun goes on the sheet under its own name; nothing rolled.
+5. A: set the .38 to 1 round; `/check Handgun weapon:.38 revolver shots:2`.
+   - [ ] Refused: 1 round left, 2 shots cannot be fired, 1 can; **Reload .38 revolver** fills it to 6.
+6. K: `/keeper party what:Handgun` for Ada, **Roll**, list .45, leave the add offer open; Ada leaves Masks and joins another campaign; K presses **Add to the sheet**. Same with an empty .38 and K's **Reload**.
+   - [ ] Both refused in words; Ada's sheet unchanged.

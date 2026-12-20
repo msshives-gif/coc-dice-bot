@@ -71,6 +71,27 @@ class PickedInteraction:
         return getattr(self._inner, name)
 
 
+def pinned(db_path: str, roller: object, original, subject: str) -> tuple:
+    """Batch 16, lane C1: (campaign id or None, investigator id or None) the roller's roll of ``subject`` would be made
+    for here now (the plan /check makes); (None, None) when it cannot be made."""
+    from cocbot.campaigns.checks import plan_check
+    try:
+        with get_conn(db_path) as conn:
+            plan = plan_check(conn, roller, getattr(original, "guild_id", None), getattr(original, "channel_id", None),
+                              subject)
+    except Exception:                                   # noqa: BLE001 - not rollable now: nothing matches
+        return None, None
+    return _pin_of(plan)
+
+
+def _pin_of(plan) -> tuple:
+    """(the campaign the roll is made in, by the roller's playing context: None for a personal roll; the
+    investigator)."""
+    ctx, inv = getattr(plan, "context", None), plan.target.investigator
+    camp = getattr(ctx, "campaign", None) if ctx is not None else None
+    return (None if camp is None else int(camp.id)), (None if inv is None else int(inv.id))
+
+
 def _latest_roll(db_path: str, user_id: object) -> int:
     with get_conn(db_path) as conn:
         r = conn.execute("SELECT max(roll_id) FROM rolls WHERE user_id=?", (str(user_id),)).fetchone()
@@ -111,6 +132,9 @@ class PickView(discord.ui.View):
         self.owner = str(interaction.user.id)
         self.skill, self.skill_label, self.hero = plan.target.key, plan.target.label, inv.name
         self.investigator_id, self.ruleset = inv.id, getattr(inv, "ruleset", None)
+        # batch 16, lane C1: the roll this question was opened for (that investigator, in that campaign or none)
+        self.roller = inv.owner_user_id
+        self.pin = _pin_of(plan)
         self.used = False
         self.mode, self.query = "main", None
         with get_conn(db_path) as conn:
@@ -207,7 +231,9 @@ class PickView(discord.ui.View):
         except CharacterError as e:                     # W-1: refused in words naming the skill to roll
             await interaction.response.send_message(f"⚠️ {localize(e.args[0], self.lang)}", ephemeral=True)
             return
-        await self._picked(interaction, P.from_list(entry, self.ruleset, self.lang))
+        with get_conn(self.db_path) as conn:            # batch 16, lane C1: a list weapon the sheet holds is the sheet's
+            pick = P.from_list_or_sheet(conn, self.investigator_id, entry, self.ruleset, self.lang)
+        await self._picked(interaction, pick)
 
     async def _search(self, interaction) -> None:
         await interaction.response.send_modal(PickSearchModal(self))
@@ -222,6 +248,13 @@ class PickView(discord.ui.View):
         if self.used:
             await interaction.response.send_message(render("nb_used", self.lang), ephemeral=True)
             return
+        if pinned(self.db_path, self.roller, self.original, self.args.target_or_skill) != self.pin:
+            # batch 16, lane C1: the investigator or the campaign changed since the question was asked: nothing rolled
+            self.used = True
+            self.stop()
+            await interaction.response.edit_message(
+                content=f"⚠️ {render('b16c1_pick_gone', self.lang, hero=self.hero)}", view=None)
+            return
         if pick.source == P.SHEET:                      # fix run FX15W, W-2: the row as it is now, before anything
             with get_conn(self.db_path) as conn:
                 self.sheet = P.sheet_weapons(conn, self.investigator_id, self.skill)
@@ -235,8 +268,9 @@ class PickView(discord.ui.View):
         self.used = True
         self.stop()
         proxy = PickedInteraction(interaction, self.original, self.lang)
+        before = _latest_roll(self.db_path, interaction.user.id)    # batch 16, lane C1: the roll this answer makes
         await self.go(proxy, dataclasses.replace(self.args, pick=pick))
-        await offer_add(self.db_path, proxy, self.before, self.lang)
+        await offer_add(self.db_path, proxy, before, self.lang)
 
 
 class PickSearchModal(discord.ui.Modal):
@@ -251,6 +285,29 @@ class PickSearchModal(discord.ui.Modal):
 
     async def on_submit(self, interaction) -> None:
         await self.parent._show(interaction, "list", str(self.text_input.value or "").strip() or None)
+
+
+def acting_for(conn, presser: object, investigator_id: int) -> object:
+    """Batch 16, lane C1: whom a press that writes to this investigator's sheet acts as, read at the press: the presser
+    when they own it; its owner when the presser is a Keeper (or assistant) of a campaign it is active in now. Anyone
+    else is refused in words (InvalidState) and nothing is written."""
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.characters.service import InvalidState
+    from cocbot.db import repo_investigators
+    from cocbot.i18n import Msg
+    inv = repo_investigators.get(conn, int(investigator_id))
+    if inv is not None and str(inv.owner_user_id) == str(presser):
+        return presser
+    if inv is not None:
+        rows = conn.execute("SELECT campaign_id FROM campaign_investigators WHERE investigator_id=? AND status='active'",
+                            (int(investigator_id),)).fetchall()
+        for (cid,) in rows:
+            try:
+                CampaignService(conn).require_keeper(presser, int(cid))
+                return inv.owner_user_id
+            except CharacterError:
+                continue
+    raise InvalidState(Msg("b16c1_not_now", hero=inv.name if inv is not None else "?"))
 
 
 # --- W-4: a list weapon not on the sheet ---------------------------------------------------------------------
@@ -290,7 +347,8 @@ async def offer_add_for(db_path: str, interaction, roll, lang: str, *, player: o
     except Exception:                                   # noqa: BLE001 - the roll stands whatever happens here
         log.warning("Could not read a roll for the add-to-sheet question", exc_info=True)
         return
-    view = AddView(db_path, interaction.user.id, inv.id, inv.name, pick, lang, player=player, campaign_id=campaign_id)
+    view = AddView(db_path, interaction.user.id, inv.id, inv.name, pick, lang, player=player, campaign_id=campaign_id,
+                   roll_id=int(roll.id))
     try:
         await interaction.followup.send(render("b15w_add_ask", lang, weapon=pick.name, hero=inv.name), view=view,
                                         ephemeral=True)
@@ -303,8 +361,9 @@ class AddView(discord.ui.View):
     or Not now; answered once."""
 
     def __init__(self, db_path: str, user_id: object, investigator_id: int, hero: str, pick: P.Pick, lang: str, *,
-                 player: object = None, campaign_id: Optional[int] = None):
+                 player: object = None, campaign_id: Optional[int] = None, roll_id: Optional[int] = None):
         super().__init__(timeout=PICK_WINDOW)
+        self.roll_id = roll_id                  # batch 16, lane C1: the attack the offer follows (its rounds fired)
         self.db_path, self.owner, self.investigator_id, self.hero, self.pick, self.lang = \
             db_path, str(user_id), investigator_id, hero, pick, lang
         self.player, self.campaign_id = player, campaign_id       # fix run FX15W, W-6: a Keeper's Add
@@ -330,26 +389,31 @@ class AddView(discord.ui.View):
             return
         self.used = True
         from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.combat_ammo import rounds_fired
         from cocbot.db import repo_investigators
+        from cocbot.pulp.one_tx import one_tx
         entry = WL.get(self.pick.list_id or "")
+        fired, size = 0, None
         try:
-            with get_conn(self.db_path) as conn:
-                inv = repo_investigators.get(conn, self.investigator_id)
-                actor = interaction.user.id
-                if self.player is not None and self.campaign_id is not None:     # fix run FX15W, W-6
-                    from cocbot.campaigns.service import CampaignService
-                    CampaignService(conn).require_keeper(interaction.user.id, int(self.campaign_id))
-                    actor = self.player
-                SheetRestService(conn).add_weapon(actor, self.investigator_id,
-                                                  **WL.sheet_fields(entry, getattr(inv, "ruleset", None), self.lang))
+            with get_conn(self.db_path) as conn, one_tx(conn) as tx:     # batch 16, lane C1: read and write as one
+                actor = acting_for(tx, interaction.user.id, self.investigator_id)   # who may act, read at the press
+                inv = repo_investigators.get(tx, self.investigator_id)
+                fields = WL.sheet_fields(entry, getattr(inv, "ruleset", None), self.lang)
+                size = fields.get("ammo_capacity")
+                if self.roll_id is not None and size is not None and int(size) != 1:   # a magazine of 1 keeps no count
+                    fired = min(int(size), rounds_fired(tx, int(self.roll_id)))
+                    fields["ammo"] = str(int(size) - fired)     # the shot just made came out of this magazine
+                SheetRestService(tx).add_weapon(actor, self.investigator_id, **fields)
         except CharacterError as e:
             self.used = False
             await interaction.response.send_message(f"⚠️ {localize(e.args[0] if e.args else str(e), self.lang)}",
                                                     ephemeral=True)
             return
         self.stop()
-        await interaction.response.edit_message(content=render("b15w_added", self.lang, weapon=self.pick.name,
-                                                               hero=self.hero), view=None)
+        text = render("b15w_added", self.lang, weapon=self.pick.name, hero=self.hero)
+        if fired:
+            text += "\n" + render("b16c1_added_fired", self.lang, n=int(size) - fired, size=size, fired=fired)
+        await interaction.response.edit_message(content=text, view=None)
 
     async def _no(self, interaction) -> None:
         if self.used:
@@ -361,4 +425,4 @@ class AddView(discord.ui.View):
                                                 view=None)
 
 
-__all__ = ["AddView", "PickView", "PickedInteraction", "offer_add", "offer_add_for", "picking"]
+__all__ = ["AddView", "PickView", "PickedInteraction", "acting_for", "offer_add", "offer_add_for", "picking", "pinned"]

@@ -4310,8 +4310,8 @@ CATALOG: Dict[str, tuple] = {
         "多次射击不使用事先声明的天赋：请用 `/check` 逐枪掷骰。"),
     "sw_d_shots_too_many": ("{weapon} fires at most {most} in a round (attacks: {attacks}): {n} shots cannot be fired. Nothing was rolled.",
         "{weapon} 一轮最多射击 {most} 次（每轮次数：{attacks}）：无法射击 {n} 次。没有掷骰。"),
-    "sw_d_shots_ammo": ("{weapon} has {ammo} rounds left on the sheet: {n} shots cannot be fired. Nothing was rolled.",
-        "角色卡上 {weapon} 只剩 {ammo} 发：无法射击 {n} 次。没有掷骰。"),
+    "sw_d_shots_ammo": ("{weapon} has {ammo} rounds left on the sheet: {n} shots cannot be fired; {ammo} can (`shots:{ammo}`). Nothing was rolled. Press **Reload** to fill it, then roll again.",
+        "角色卡上 {weapon} 只剩 {ammo} 发：无法射击 {n} 次，最多可射击 {ammo} 次（`shots:{ammo}`）。没有掷骰。可按 **装填** 装满，再重新掷骰。"),
     "sw_d_shots_not_with": ("`shots` cannot go with `bullets` or `opposed`: several shots are aimed one by one; automatic fire is `bullets`.",
         "`shots` 不能与 `bullets` 或 `opposed` 同用：多次射击是逐枪瞄准的射击；自动射击请用 `bullets`。"),
     "sw_d_opp_luck_line": ("No Luck spending and no talent buttons on either side of an opposed roll, except Luck to break a tie of two Extreme successes in combat (Pulp Cthulhu p. 62).",
@@ -5440,6 +5440,20 @@ CATALOG: Dict[str, tuple] = {
     "fx15x_failed_after": ("⚠️ **{name}** was made as a new draft, but showing it stopped on an error. It is kept: open it with `/character select` and `/character edit`. Tell whoever runs the bot if it happens again.",
         "⚠️ 已生成新草稿 **{name}**，但显示时因错误中止。草稿已保留：请用 `/character select` 和 `/character edit` 打开。如再次发生，请告知机器人的管理者。"),
     # --- END fx15x ---------------------------------------------------------------------------------------------------
+    # --- BEGIN b16c1: batch 16, lane C1 (the weapon question and ammunition) ------------------------------------------
+    "b16c1_pick_gone": ("This question was for **{hero}** here, and that has changed since it was asked (another investigator, or the campaign left or ended): nothing was rolled. Roll again with `/check`.",
+        "这个问题是为此处的 **{hero}** 提出的，而提出后情况已改变（换了调查员，或离开/结束了战役）：没有掷骰。请用 `/check` 重新掷骰。"),
+    "b16c1_ask_gone": ("The investigator or the campaign this was asked for has changed since: nothing was rolled. Roll again with `/check`.",
+        "提出此问题时的调查员或战役已改变：没有掷骰。请用 `/check` 重新掷骰。"),
+    "b16c1_not_now": ("**{hero}** is no longer yours, or in a campaign you keep now, so this changes nothing.",
+        "**{hero}** 已不属于你，也不在你现在主持的战役中，因此这不会改变任何东西。"),
+    "b16c1_shots_ammo_one": ("{weapon} has 1 round left on the sheet: {n} shots cannot be fired; 1 can (`shots:1`, or no shots option). Nothing was rolled. Press **Reload** to fill it, then roll again.",
+        "角色卡上 {weapon} 只剩 1 发：无法射击 {n} 次，只能射击 1 次（`shots:1`，或不填 shots）。没有掷骰。可按 **装填** 装满，再重新掷骰。"),
+    "b16c1_listed_is_sheet": ("The {weapon} from the list is the one already on the sheet, so its count is used. A second gun of the same kind goes on the sheet under its own name (Story & gear → Weapons).",
+        "列表中的 {weapon} 就是角色卡上已有的那把，因此使用其弹药数。同类的第二把枪请以自己的名字加入角色卡（“故事与装备”→“武器”）。"),
+    "b16c1_added_fired": ("It holds {n} of {size} rounds: the {fired} just fired came out of it.",
+        "其中有 {n}/{size} 发：刚才射出的 {fired} 发已扣除。"),
+    # --- END b16c1 ---------------------------------------------------------------------------------------------------
 }
 
 # Params holding canonical skill keys, localized at render time.

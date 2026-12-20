@@ -1,0 +1,74 @@
+"""Batch 16, lane C1: the weapon question and ammunition (docs/ROLLS.md section 13, "The weapon, picked before the
+roll" and "Ammunition"). Each test is a defect a sweep found at the table."""
+from tests import test_lane_rs as rs
+from tests import test_pulp_discord_play as play
+from tests.test_lane_rs import ALICE, ERIN, GUILD, KEEPER, TABLE
+
+
+class WeaponQuestionTests(rs.RsBase):
+    def setUp(self):
+        super().setUp()
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_rest import SheetRestService
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Handgun", 60)
+            SheetRestService(c).add_weapon(ALICE, self.ada_id, name=".38 revolver", skill="Handgun", damage="1D10",
+                                           ammo="0", ammo_capacity=6)
+
+    def press(self, item, uid=ALICE, value=None, *dice):
+        if value is not None:
+            item._values = [value]
+        play.feed(*dice)
+        i = play.it(uid, TABLE)
+        self.arun(item.callback(i))
+        return i
+
+    def ask(self, skill, *dice, uid=ALICE):
+        play.feed(*dice)
+        i = play.it(uid, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, skill))
+        return i.response.calls[0][2]["view"]
+
+    def test_the_question_finishes_its_own_roll_and_its_offer(self):
+        """A6: answered after the player left the campaign, the question rolled a personal roll (a round spent). A11: a
+        roll made while it was open lost the add-to-sheet offer. A24: Add after a shot stored a full magazine."""
+        from cocbot.campaigns.service import CampaignService
+        pick = self.ask("Handgun")
+        self.press(pick.select, value="list")
+        with self.conn() as c:
+            CampaignService(c).leave(ALICE, self.cid)
+        gone = self.press(pick.list_select, ALICE, "revolver_45", 4, 2)
+        self.assertIn("nothing was rolled", play.text_of(gone.response.calls[0]))
+        self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(0,)])
+        pick = self.ask("Handgun")
+        play.feed(2, 3)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), "Spot Hidden"))
+        self.press(pick.select, value="list")
+        shot = self.press(pick.list_select, ALICE, "revolver_45", 4, 2)
+        offer = shot.followup.calls[-1][1]["view"]
+        added = self.press(offer.yes_button)
+        self.assertIn("5 of 6", play.text_of(added.response.calls[0]))
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.45 revolver'"), [("5",)])
+
+    def test_a_former_keeper_cannot_reload(self):
+        """A7: the Keeper's Reload (and Add, the same check) wrote to an investigator who had left for another Keeper's campaign."""
+        from cocbot.campaigns.service import CampaignService
+        cog = self.keeper_cog
+        party = cog.app_command.get_command("party").callback
+        r = play.it(KEEPER, TABLE)
+        self.arun(party(cog, r, "Handgun"))
+        readout = r.response.calls[0][2]["view"]
+        readout.picked = [self.ada_id]
+        prompt = self.press(readout.picked_button, KEEPER).response.calls[0][2]["view"]
+        empty = self.press(prompt.roll_button, KEEPER).response.calls[0][2]["view"]
+        reload_view = self.press(empty.select, KEEPER, empty.select.options[0].value).followup.calls[-1][1]["view"]
+        with self.conn() as c:
+            svc = CampaignService(c)
+            svc.leave(ALICE, self.cid)
+            south = svc.create(ERIN, "South", channel_id=TABLE + 122, guild_id=GUILD)
+            svc.set_rules(ERIN, south.id, ruleset="pulp")
+            svc.invite(ERIN, south.id, ALICE)
+            svc.join(ALICE, south.id, self.ada_id)
+        refused = self.press(reload_view.reload_button, KEEPER)
+        self.assertIn("changes nothing", play.text_of(refused.response.calls[0]))
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.38 revolver'"), [("0",)])

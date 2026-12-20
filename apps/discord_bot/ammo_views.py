@@ -37,12 +37,16 @@ async def empty_reply(db_path: str, interaction, e: Exception, lang: str, *, pla
     """When ``e`` is an empty gun's refusal: the refusal in words with Reload, privately; True. False otherwise. Fix run
     FX15W, W-6: ``player`` and ``campaign_id``, a Keeper's roll for that player's investigator: the Keeper's Reload
     reloads it (the sheet's writer acting for the player, the Keeper's role read again at the press)."""
-    from cocbot.combat_ammo import EmptyGun
+    from cocbot.combat_ammo import EmptyGun, ShortGun
     if not isinstance(e, EmptyGun):
         return False
     view = ReloadView(db_path, interaction.user.id, e.investigator_id, e.weapon_id, e.name, lang, player=player,
                       campaign_id=campaign_id)
-    await _send(interaction, f"⚠️ {render('b15a_empty_ask', lang, weapon=e.name)}", view)
+    # batch 16, lane C1: too few rounds for the shots asked says what can be fired, and offers Reload too
+    text = localize(e.args[0], lang) if isinstance(e, ShortGun) else render("b15a_empty_ask", lang, weapon=e.name)
+    if e.listed:                                # picked from the list by the name of the sheet's own gun
+        text += "\n" + render("b16c1_listed_is_sheet", lang, weapon=e.name)
+    await _send(interaction, f"⚠️ {text}", view)
     return True
 
 
@@ -53,10 +57,14 @@ def _size(db_path: str, weapon_id: int):
 
 
 def reload(db_path: str, user_id: object, investigator_id: int, weapon_id: int, size=None):
-    """The sheet's writer (SheetRestService.reload_weapon): the weapon as reloaded."""
+    """The sheet's writer (SheetRestService.reload_weapon): the weapon as reloaded. Batch 16, lane C1: whom the press
+    acts as (the owner, or a Keeper of a campaign the investigator is active in now) is read in the same transaction."""
+    from apps.discord_bot.weapon_pick_views import acting_for
     from cocbot.characters.sheet_rest import SheetRestService
-    with get_conn(db_path) as conn:
-        return SheetRestService(conn).reload_weapon(user_id, investigator_id, weapon_id, size)
+    from cocbot.pulp.one_tx import one_tx
+    with get_conn(db_path) as conn, one_tx(conn) as tx:
+        actor = acting_for(tx, user_id, investigator_id)
+        return SheetRestService(tx).reload_weapon(actor, investigator_id, weapon_id, size)
 
 
 class ReloadView(discord.ui.View):
@@ -86,14 +94,8 @@ class ReloadView(discord.ui.View):
         await self.done(interaction, None)
 
     async def done(self, interaction, size) -> None:
-        try:
-            actor = interaction.user.id
-            if self.player is not None and self.campaign_id is not None:     # fix run FX15W, W-6
-                from cocbot.campaigns.service import CampaignService
-                with get_conn(self.db_path) as conn:
-                    CampaignService(conn).require_keeper(interaction.user.id, int(self.campaign_id))
-                actor = self.player
-            w = reload(self.db_path, actor, self.investigator_id, self.weapon_id, size)
+        try:                                    # batch 16, lane C1: who may reload is read at the press (reload)
+            w = reload(self.db_path, interaction.user.id, self.investigator_id, self.weapon_id, size)
         except CharacterError as e:
             await _send(interaction, f"⚠️ {localize(e.args[0] if e.args else e, self.lang)}")
             return
@@ -122,8 +124,9 @@ class SizeModal(discord.ui.Modal):
 # --- a shotgun's two shots: one target or two ------------------------------------------------------------------
 
 async def ask_targets(db_path: str, interaction, args, lang: str) -> None:
-    from apps.discord_bot.weapon_pick_views import _latest_roll
+    from apps.discord_bot.weapon_pick_views import _latest_roll, pinned
     view = TargetView(db_path, interaction, args, lang, _latest_roll(db_path, interaction.user.id))
+    view.pin = pinned(db_path, interaction.user.id, interaction, args.target_or_skill)     # batch 16, lane C1
     await _send(interaction, render("b15a_targets_ask", lang), view)
 
 
@@ -135,6 +138,7 @@ class TargetView(discord.ui.View):
         super().__init__(timeout=WINDOW)
         self.db_path, self.original, self.args, self.lang, self.before = db_path, original, args, lang, before
         self.owner = str(original.user.id)
+        self.pin: Optional[tuple] = None        # batch 16, lane C1: (campaign, investigator) the shots were asked for
         self.used = False
         self.same_button = discord.ui.Button(label=label("b15a_btn_same", lang, 80), emoji="🎯",
                                              style=discord.ButtonStyle.primary)
@@ -164,10 +168,15 @@ class TargetView(discord.ui.View):
         self.used = True
         self.stop()
         from apps.discord_bot.combat_views import several_shots
-        from apps.discord_bot.weapon_pick_views import PickedInteraction, offer_add
+        from apps.discord_bot.weapon_pick_views import PickedInteraction, _latest_roll, offer_add, pinned
+        if self.pin is not None and pinned(self.db_path, self.owner, self.original, self.args.target_or_skill) != self.pin:
+            await interaction.response.edit_message(       # batch 16, lane C1: changed since asked: nothing rolled
+                content=f"⚠️ {render('b16c1_ask_gone', self.lang)}", view=None)
+            return
         proxy = PickedInteraction(interaction, self.original, self.lang)
+        before = _latest_roll(self.db_path, interaction.user.id)    # batch 16, lane C1: the shots this press makes
         await several_shots(self.db_path, proxy, dataclasses.replace(self.args, same_target=same), self.lang)
-        await offer_add(self.db_path, proxy, self.before, self.lang)
+        await offer_add(self.db_path, proxy, before, self.lang)
 
 
 __all__ = ["ReloadView", "SizeModal", "TargetView", "ask_targets", "empty_reply", "reload"]

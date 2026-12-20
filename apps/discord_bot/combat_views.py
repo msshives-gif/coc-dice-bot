@@ -961,13 +961,13 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     if C.max_shots(weapon.attacks, weapon.skill_key)[0] < n:
         raise InvalidState(Msg("sw_d_shots_too_many", weapon=weapon.name, attacks=weapon.attacks or "1",
                                most=C.max_shots(weapon.attacks, weapon.skill_key)[0], n=n))
-    from cocbot.combat_ammo import EmptyGun, counted
+    from cocbot.combat_ammo import EmptyGun, ShortGun, counted
     got = counted(conn, inv.id, pick, target.key)        # batch 15, lane A: a count kept on the sheet
     live, ammo = got if got is not None else (None, None)
     if ammo is not None and ammo <= 0:                   # lane A: refused before anything is rolled, with Reload
-        raise EmptyGun(inv.id, live.id, live.name, live.ammo_capacity)
-    if ammo is not None and n > ammo:
-        raise InvalidState(Msg("sw_d_shots_ammo", weapon=weapon.name, ammo=ammo, n=n))
+        raise EmptyGun(inv.id, live.id, live.name, live.ammo_capacity, pick.listed)
+    if ammo is not None and n > ammo:                    # batch 16, lane C1: refused with Reload and what can be fired
+        raise ShortGun(inv.id, live.id, live.name, live.ammo_capacity, ammo, n, pick.listed)
     _, penalty = C.max_shots(weapon.attacks, weapon.skill_key)
     penalty = penalty and n > 1                          # fx13c: one shot alone takes none (K p. 405)
     two_barrels = C.barrels(weapon.attacks, weapon.skill_key) and n > 1

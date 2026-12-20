@@ -20,10 +20,23 @@ from cocbot.i18n import Msg
 class EmptyGun(InvalidState):
     """The picked sheet weapon has 0 rounds: nothing is rolled. Carries what Reload needs."""
 
-    def __init__(self, investigator_id: int, weapon_id: int, name: str, capacity: Optional[int]):
-        super().__init__(Msg("b15a_empty", weapon=name))
+    def __init__(self, investigator_id: int, weapon_id: int, name: str, capacity: Optional[int], listed: bool = False,
+                 msg: Optional[Msg] = None):
+        super().__init__(msg or Msg("b15a_empty", weapon=name))
         self.investigator_id, self.weapon_id, self.name, self.capacity = \
             int(investigator_id), int(weapon_id), name, capacity
+        self.listed = bool(listed)              # batch 16, lane C1: picked through the list's entry of its name
+
+
+class ShortGun(EmptyGun):
+    """Batch 16, lane C1: more shots asked than the picked sheet gun has rounds: nothing is rolled; the refusal says how
+    many can be fired and offers Reload, as an empty gun's does."""
+
+    def __init__(self, investigator_id: int, weapon_id: int, name: str, capacity: Optional[int], ammo: int, n: int,
+                 listed: bool = False):
+        key = "b16c1_shots_ammo_one" if int(ammo) == 1 else "sw_d_shots_ammo"
+        super().__init__(investigator_id, weapon_id, name, capacity, listed, Msg(key, weapon=name, ammo=ammo, n=n))
+        self.ammo, self.n = int(ammo), int(n)
 
 
 def counted(conn: sqlite3.Connection, investigator_id: Optional[int], pick, skill_key: Optional[str] = None):
@@ -46,7 +59,8 @@ def refuse_empty(conn: sqlite3.Connection, investigator_id: Optional[int], pick,
     """Before anything is rolled: EmptyGun when the picked sheet gun's count is 0."""
     got = counted(conn, investigator_id, pick, skill_key)
     if got is not None and got[1] <= 0:
-        raise EmptyGun(int(investigator_id), got[0].id, got[0].name, got[0].ammo_capacity)  # type: ignore[arg-type]
+        raise EmptyGun(int(investigator_id), got[0].id, got[0].name, got[0].ammo_capacity,  # type: ignore[arg-type]
+                       getattr(pick, "listed", False))
 
 
 def take_round(conn: sqlite3.Connection, roll_id: int, investigator_id: Optional[int], pick,
@@ -91,6 +105,29 @@ def replaced_round(conn: sqlite3.Connection, old, natural: int) -> Optional[Tupl
             or C.malfunctioned(int(natural), pick.malfunction):
         return None
     return take_round(conn, int(root), first[1], pick, first[2], int(natural))
+
+
+def rounds_fired(conn: sqlite3.Connection, roll_id: int) -> int:
+    """Batch 16, lane C1: the rounds the attack of this roll's chain fired: a set of shots' or a volley's own count
+    (their "fired"), else 1 for a lone shot, 0 when every roll of its chain was the weapon's malfunction."""
+    import json
+    from cocbot import combat as C
+    from cocbot.combat_pick import of_roll
+    from cocbot.pulp.roll_talents import chain
+    ids = chain(conn, int(roll_id))
+    root = int(ids[0])
+    for like in ("shots:%", "auto:%"):
+        r = conn.execute("SELECT detail_json FROM combat_damage WHERE request_key LIKE ? AND roll_id<=? "
+                         "ORDER BY roll_id DESC LIMIT 1", (like, root)).fetchone()
+        d = json.loads(r[0] or "{}") if r else {}
+        if any(v.get("roll_id") == root for v in d.get("volleys") or ()):
+            return int(d.get("fired") or 0)
+    pick = of_roll(conn, root)
+    for rid in ids:
+        n = conn.execute("SELECT natural FROM rolls WHERE roll_id=?", (int(rid),)).fetchone()
+        if n is not None and (pick is None or not C.malfunctioned(int(n[0]), pick.malfunction)):
+            return 1
+    return 0
 
 
 def _taker(conn: sqlite3.Connection, roll_id: int) -> int:
@@ -140,4 +177,4 @@ def _volley(conn, roll_id: int):
     return C._volley_of(conn, roll_id)
 
 
-__all__ = ["EmptyGun", "counted", "lines", "refuse_empty", "replaced_round", "take_round"]
+__all__ = ["EmptyGun", "ShortGun", "counted", "lines", "refuse_empty", "replaced_round", "rounds_fired", "take_round"]

@@ -326,19 +326,29 @@ What decides what:
   is asked at `/check`, at an opposed roll's start and at its answer when the answering skill is a weapon skill
   (fighting back; a Dodge asks nothing; a Firearms or Bow skill is refused there before anything is asked, below), at `shots:` and `bullets:`; a Keeper's request for a declared talent's effect
   rolls with the weapon picked at its `/check`. `/check weapon:` answers it up front (its suggestions: the sheet's
-  weapons for the skill, then the list), and nothing is asked. The pick is stored with the roll (migration 130,
+  weapons for the skill, then the list; batch 16, lane C1: suggestions that fail to load show none, never an error),
+  and nothing is asked. The pick is stored with the roll (migration 130,
   `combat_picks`, keyed by the roll chain's first roll), so a talent's replacement roll, a push and a Luck spend keep
   the same weapon; a list weapon is kept as its values for the roller's ruleset. The roll's post names the weapon
   ("Weapon: .45 revolver (from the weapons list)", "Unarmed", "No weapon: no damage button"), and every judgement
   below reads the weapon picked: the malfunction number, the chainsaw's fumble, what impales, the damage bonus share,
   the base range, Push, and the one **Roll damage** button. After a roll made with a list weapon that is not on the
   roller's sheet (no weapon of that name for that skill), the roller is asked once, privately, whether to add it: the
-  list's own **Add to sheet** writer, every field filled. Fix run FX15W: a sheet weapon chosen in the question is read
+  list's own **Add to sheet** writer, every field filled. Batch 16, lane C1: the offer follows the attack the answer
+  just made, whatever else the roller rolled while the question was open; **Add to the sheet** stores the magazine
+  less the rounds that attack fired (a lone shot 1, its malfunction 0, a set of shots or a volley its own count) and
+  says so (ours). A list weapon whose English or Chinese name is a sheet weapon's for the same skill is that sheet
+  weapon (the sheet keeps no list id, so the name decides, as for the offer; ours): its count is used and it is
+  refused when empty, the refusal adding that a second gun of the same kind goes on the sheet under its own name. The
+  question finishes the roll it was opened for: when the roller's investigator or campaign here has changed by the
+  answer (another investigator joined, the campaign left or ended), the answer is refused in words, nothing is rolled
+  and no round is taken; the shotgun's one-or-two-targets question does the same. Fix run FX15W: a sheet weapon chosen in the question is read
   again at the answer: edited since the question was drawn (any value but its round count) or removed, the answer is
   refused in words, nothing is rolled, and the question is drawn again from the sheet as it is; any roll made with a
   sheet pick is refused the same way if its row changed meanwhile. A Keeper's roll for an absent player (a party
   prompt) gets the same follow-ups as the player's own: an empty gun's refusal carries **Reload** for that Keeper
-  (the player's sheet reloaded, the Keeper's role read again at the press), and the add-to-sheet question goes to
+  (the player's sheet reloaded; batch 16, lane C1: at the press of Reload or Add to the sheet, the presser must own
+  the investigator or be a Keeper of a campaign it is active in now, else it is refused in words and nothing changes), and the add-to-sheet question goes to
   that Keeper for the player's sheet (ours). A weapon-skill roll by an investigator made before this question existed
   (no weapon stored, older than migration 130) offers no damage and no Luck: its damage press and its Luck say so and
   that the attack is rolled again with `/check`; nothing is spent (ours). A Keeper's number roll (`/check 50 weapon:…`, no
@@ -577,7 +587,8 @@ What decides what:
   Fire takes no penalty die on Handgun shots (Pulp Cthulhu p. 25) when the talent acts on the roll: a Pulp campaign,
   talents not suspended by Amnesia, and not `talents:False`; otherwise the post says in a line that Rapid Fire was
   left out and why (cocbot.combat.talent_off, the question every talent use asks). More than the weapon allows, more than a
-  numeric ammo count holds (the words name what is left; at 0, **Reload** is offered: batch 15, lane A), **No weapon**,
+  numeric ammo count holds (the words name what is left and how many shots can be fired, with **Reload**: batch 16,
+  lane C1; at 0, **Reload** is offered: batch 15, lane A), **No weapon**,
   or `shots` with `bullets` or `opposed` is refused in words and nothing is rolled.
   Each shot is a recorded roll at the dice and difficulty asked (range first, as a single shot); a malfunction (the
   weapon's number, firearms and bows) fires nothing and stops the rest; each hit's damage is rolled at once, as a
