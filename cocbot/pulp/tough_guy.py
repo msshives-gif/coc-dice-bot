@@ -77,8 +77,8 @@ def _standing(conn, event: Optional[int]) -> bool:
 
 def used(conn, pulp_event_id: int) -> int:
     """FX15T: the points a payment has taken off hits that still stand: per hit (its post or typed hit, its number),
-    the newest use row's points, unless the line it stands as was reverted; a row with no lines (the receipt's, or
-    copied by migration 132) counts as written."""
+    the newest use row's points, unless the line it stands as was reverted. Personal and legacy uses without
+    History links count as written."""
     rows = conn.execute("SELECT amount, damage_id, hit_of, lines FROM tough_guy_uses WHERE pulp_event_id=? "
                         "AND kind='use' ORDER BY use_id", (int(pulp_event_id),)).fetchall()
     plain, latest = 0, {}
@@ -355,6 +355,8 @@ def _redo(tx, actor_id, campaign_id: int, investigator_id: int, hits: Sequence[H
     out = []
     last = None
     from cocbot.campaigns.hits import plan
+    from cocbot.combat import damage_by_id
+    post = damage_by_id(tx, damage_id) if damage_id else None
     for h in new:
         reason = (f"{h.reason} (Tough Guy -{h.off})" if h.reason else f"Tough Guy -{h.off}")[:200]
         # Recalculation preserves the original day and the resistance already rolled.
@@ -362,7 +364,8 @@ def _redo(tx, actor_id, campaign_id: int, investigator_id: int, hits: Sequence[H
         original = source[0] if source and source[0] else hit_of or h.event
         kind = "redo" if damage_id else "redo_typed"
         inv = resolve(svc)[1]
-        receipt = plan(tx, campaign_id, inv, kind, h.full, tough=h.off, continuation=bool(out))
+        receipt = plan(tx, campaign_id, inv, kind, h.full, tough=h.off, continuation=bool(out),
+                       hit_roll=post.hit_roll(h.n) if post else None)
         res = quick_adjust(tx, actor_id, resolve, {"hp": f"-{receipt.damage}"}, reason=reason, hp_ref=original,
                            source=kind, planned=receipt, expected={"hp": inv.hp})
         last = res.hp_event_id

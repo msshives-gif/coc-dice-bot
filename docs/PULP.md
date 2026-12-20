@@ -1218,7 +1218,8 @@ condition, these and the insanities of "Sanity over a day", are described togeth
   (`/check CON`, or a party prompt's CON roll, the player's press or a Keeper's) made by a hero whose roll is due is
   that roll, read once as the button reads it: a failure marks Unconscious and its follow-up carries **Stay conscious
   (Luck)**, on every one of those paths. Due means (fix FX16C, ours: the book says nothing of a later check): the hit is
-  in the hero's newest HP adjustment (a later adjustment or revert ends it), still standing, of at least
+  in the hero's newest HP adjustment (a later adjustment or revert ends it, except for a hit fully
+  absorbed by armour or Tough Guy, including the reversal that cancels it), still standing, of at least
   half the maximum, leaving the hero above 0, written by a hit (`/adjust`, `/keeper adjust`, the Console, `/pulp
   wound`, damage **Apply**, a table injury or a cost paid from HP, excluding Battered) on the campaign's
   current game day, with no such CON roll judged since, and the hero above 0 and not marked Unconscious, Dying or Dead
@@ -1740,6 +1741,9 @@ and 167 point there) for standard 7e, Pulp Cthulhu p. 69 for Pulp; both rulesets
 | 4.5 | Psychic attacks (POW against POW, 1D10 magic points), possession | 85-86 | ref |
 | 4.6 | Weird science gadgets: build difficulty tiers and sample gadgets | 86-88 | none |
 
+Marking a hero Dead closes pending psychic costs, including a cost awaiting a resistance choice.
+A cost opened while Dead closes immediately. Neither spends MP nor rolls CON. The roll detail
+keeps the reason for closure even if the Keeper later removes Dead.
 Reopening a pending payment shows the current MP balance. After the hero is deleted, `/rolls` shows
 only the unpaid cost. **Roll CON** keeps the rolled cost
 and checks that balance again (p. 83).
@@ -1831,6 +1835,8 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   standard 7e campaign gets the 7e states, and the reverse); a personal hero outside a campaign holds no states (the
   wound post still says what the hit means), only the marks it carries from a campaign it left ("Marks that travel"). Standard 7e wounds and healing: docs/CAMPAIGNS.md section 3 and
   docs/ROLLS.md section 10;
+- A hit that changed no points or marks can be reverted on its own, even after later wounds.
+  A hit tied to an MP spend still restores those MP and follows the usual order.
 - hit points are reverted newest first (ours, fix run X; both rulesets): the Keeper's Revert of a change to an
   investigator's hit points (an HP line, or a hit at 0) is refused, in words, while a later line changing that
   investigator's hit points or wound marks still stands: a later HP line of any kind, a later hit at 0, or a later line

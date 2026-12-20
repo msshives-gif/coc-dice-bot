@@ -1129,6 +1129,17 @@ class Damage:
     def hits(self) -> List[dict]:
         return list(self.detail.get("hits") or [])
 
+    def hit_roll(self, n: int) -> Optional[int]:
+        """Roll number to add to a receipt. A typed NPC attack already names its roll."""
+        if self.detail.get("typed_attack"):
+            return None
+        if self.detail.get("blast_yards"):
+            return self.roll_id  # A blast indexes shares by target, all from the same roll.
+        hit = self.hits[n - 1]
+        number = hit.get("shot") or hit.get("volley")
+        return next((v["roll_id"] for v in self.detail.get("volleys") or ()
+                     if v.get("n") == number and v.get("roll_id")), self.roll_id)
+
 
 _DCOLS = ("damage_id, request_key, roll_id, user_id, campaign_id, investigator_id, weapon_name, detail_json, armour, "
           "applied_to, applied_by")

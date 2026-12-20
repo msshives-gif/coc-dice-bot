@@ -563,8 +563,8 @@ def rebuild(conn, db_path, q, lang):
                 from apps.discord_bot.pulp_failures import con_view
                 return con_view(db_path, hero, data["damage"], lang, data["request"])
             from apps.discord_bot.pulp_next import reserve_payment
-            def reserve(tx):
-                reserve_payment(tx, cid, iid, q["user_id"], data["payment"], data["absorbed"])
+            def reserve(tx, hit):
+                reserve_payment(tx, cid, iid, q["user_id"], data["payment"], data["absorbed"], hit)
             return wound_choice(db_path, lang, hero, data["damage"], here,
                                 reserve=reserve if data["receipt"] else None, lead=data["lead"], off=data["off"],
                                 payment=data["payment"], absorbed=data["absorbed"])

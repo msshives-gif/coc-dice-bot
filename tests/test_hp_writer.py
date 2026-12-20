@@ -5,10 +5,15 @@ from pathlib import Path
 
 
 def test_in_play_hp_writes_go_through_hits():
+    """This catches literal writes and simple local names for HP keys.
+    It cannot follow keys through mappings, helpers or dynamically assembled SQL.
+    """
     root = Path(__file__).resolve().parents[1]
     allowed = {"cocbot/campaigns/hits.py", "cocbot/campaigns/creation.py",
                "cocbot/db/legacy_import.py", "cocbot/export/sheet_import.py"}
-    creation = {"_switch_plan", "_finalize", "copy"}
+    # _set_resources also writes HP indirectly via its limits mapping. Its caller
+    # set_resources calls refuse_if_playing before permitting that sheet edit.
+    creation = {"_switch_plan", "_finalize", "copy", "_set_resources"}
     sql = re.compile(r"""\bhp_current\b[\]"'\x60]*\s*=|\b(?:insert|replace)\b.*?\binvestigators\b.*?\bhp_current\b""",
                      re.I | re.S)
     violations = []
@@ -16,8 +21,10 @@ def test_in_play_hp_writes_go_through_hits():
     def literal(node):
         return node.value if isinstance(node, ast.Constant) else None
 
+    keys = set()
+
     def hp_key(node):
-        return literal(node) == "hp_current" or (
+        return literal(node) == "hp_current" or (isinstance(node, ast.Name) and node.id in keys) or (
             isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name)
             and node.value.id == "COLUMNS" and literal(node.slice) == "hp")
 
@@ -43,8 +50,18 @@ def test_in_play_hp_writes_go_through_hits():
 
     class Check(ast.NodeVisitor):
         def visit_FunctionDef(self, node):
+            nonlocal keys
             if name != "cocbot/characters/service.py" or node.name not in creation:
+                outer, keys = keys, set()
                 self.generic_visit(node)
+                keys = outer
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+
+        def visit_Assign(self, node):
+            if hp_key(node.value):
+                keys.update(t.id for t in node.targets if isinstance(t, ast.Name))
+            self.generic_visit(node)
 
         def visit(self, node):
             if writes_hp(node):

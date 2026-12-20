@@ -1586,14 +1586,15 @@ def _soak_suspended(db_path: str, interaction: discord.Interaction):
         return None
 
 
-def reserve_payment(tx, cid, iid, owner, event, absorbed):
+def reserve_payment(tx, cid, iid, owner, event, absorbed, hit):
     from cocbot.characters.service import InvalidState
     from cocbot.pulp import tough_guy as TG
     if event is not None and absorbed:
         payment = TG.payment(tx, cid, iid)
         if not payment or payment.event != int(event) or payment.left < absorbed:
             raise InvalidState(Msg("b15t_receipt_used"))
-        TG.record(tx, TG.USE, payment, iid, owner, absorbed)
+        TG.record(tx, TG.USE, payment, iid, owner, absorbed, hp_event_id=hit,
+                  lines=[(1, hit, absorbed)] if hit is not None else None)
 
 
 class SoakView(Question, OwnedView):
@@ -1685,8 +1686,8 @@ class SoakView(Question, OwnedView):
             return
         absorbed = damage - preview.damage
 
-        def reserve(tx):
-            reserve_payment(tx, cid, hero.inv.id, self.ctx.owner_id, self.event_id, absorbed)
+        def reserve(tx, hit):
+            reserve_payment(tx, cid, hero.inv.id, self.ctx.owner_id, self.event_id, absorbed, hit)
 
         note = render("tg_note", lang, name=hero.inv.name, damage=damage, off=absorbed, taken=preview.damage)
         self.used = True

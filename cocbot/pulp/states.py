@@ -132,6 +132,9 @@ def _add(svc, campaign_id: int, investigator_id: int, key: str, actor_id: object
                            (int(campaign_id), int(investigator_id), LABELS[key], str(actor_id), key, source))
     svc._log(campaign_id, actor_id, "condition_add", investigator_id, "condition", None, LABELS[key], None,
              ref_id=int(cur.lastrowid))
+    if key == DEAD:
+        from cocbot.pulp.psychic import close_pending
+        close_pending(svc.conn, campaign_id, investigator_id, actor_id)
     return StateChange(key, True, int(campaign_id), int(investigator_id), *who)
 
 
@@ -583,8 +586,13 @@ def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
                         "campaign_id=? AND investigator_id=?",
                         (J.JUDGED, J.CON, int(campaign_id), int(investigator_id))).fetchone()[0]
     from cocbot.campaigns.sanity_day import current_day
+    # An absorbed replacement points back to the original hit. Skip both sides of
+    # that reversal, without looking past ordinary History reverts or healing.
     rows = conn.execute("SELECT event_id, kind, old_value, new_value, reverted_by_event_id, ref_id, magic_after "
-                        "FROM campaign_events WHERE field='hp' AND campaign_id=? AND investigator_id=? "
+                        "FROM campaign_events e WHERE field='hp' AND campaign_id=? AND investigator_id=? "
+                        "AND NOT EXISTS (SELECT 1 FROM campaign_events a WHERE a.campaign_id=e.campaign_id "
+                        "AND a.investigator_id=e.investigator_id AND a.field='absorbed' "
+                        "AND a.ref_id=COALESCE(e.reverts_event_id, e.event_id)) "
                         "ORDER BY event_id DESC LIMIT 2", (campaign_id, investigator_id)).fetchall()
     injuries = {event for event, _ in injury_events(conn, campaign_id, investigator_id)}
     for ev, kind, old, new, reverted, ref, prior in rows:

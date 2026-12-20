@@ -52,6 +52,16 @@ CONDITION_MAX_LEN = 40
 REASON_MAX_LEN = 200
 NAME_MAX_LEN = 80
 
+# A zero-HP ruling may still own an MP payment or have set or removed marks.
+# Only receipts with no sheet effects are independent of later changes.
+RECEIPT_ONLY = """e.kind='hp_hit' AND COALESCE(e.mp_before, 0)=0 AND
+    (e.old_value='ignore' OR (e.old_value='0' AND
+        NOT EXISTS (SELECT 1 FROM campaign_conditions c WHERE c.state_source=e.event_id
+                    AND c.campaign_id=e.campaign_id AND c.investigator_id=e.investigator_id) AND
+        NOT EXISTS (SELECT 1 FROM campaign_events m WHERE m.kind='condition_remove'
+                    AND m.campaign_id=e.campaign_id AND m.investigator_id=e.investigator_id
+                    AND m.new_value=CAST(e.event_id AS TEXT))))"""
+
 
 class Forbidden(CharacterError):
     """The user is in the campaign but their role does not allow this action."""
@@ -875,11 +885,12 @@ class CampaignService:
         return ev
 
     def history(self, actor_id: object, campaign_id: int, investigator_id: Optional[int] = None,
-                limit: int = 15, offset: int = 0) -> List[Event]:
+                limit: int = 15, offset: int = 0, *, recent=False) -> List[Event]:
         """Newest first; ``offset``: how many newer lines to skip (the History screen's pages, fix FX2)."""
         self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
-        sql = ("SELECT event_id FROM campaign_events WHERE campaign_id=?"
+        sql = ("SELECT event_id FROM campaign_events e WHERE campaign_id=?"
                + (" AND investigator_id=?" if investigator_id is not None else "")
+               + (f" AND NOT ({RECEIPT_ONLY})" if recent else "")
                + " ORDER BY event_id DESC LIMIT ? OFFSET ?")
         args = (int(campaign_id),) + ((int(investigator_id),) if investigator_id is not None else ()) + (
             int(limit), max(0, int(offset)))
@@ -969,7 +980,9 @@ class CampaignService:
                                   "WHERE death=? OR removal=? OR temporary_hp=?", (ev.id, ev.id, ev.id)).fetchone()
         if group:
             return self._undo_fatal(actor_id, campaign_id, entry, group, reason)
-        if ev.kind == "hp_hit" or (ev.kind in ("resource", RECOVERY_EVENT) and ev.field == "hp"):
+        receipt_only = ev.kind == "hp_hit" and self.conn.execute(
+            f"SELECT 1 FROM campaign_events e WHERE e.event_id=? AND {RECEIPT_ONLY}", (ev.id,)).fetchone() is not None
+        if (ev.kind == "hp_hit" and not receipt_only) or (ev.kind in ("resource", RECOVERY_EVENT) and ev.field == "hp"):
             from cocbot.pulp.states import later_lines      # fix run X: hit points are reverted newest first
             later = later_lines(self.conn, campaign_id, ev.investigator_id, ev.id)
             if later:
@@ -1060,7 +1073,8 @@ class CampaignService:
                 from cocbot.pulp.states import after_revert
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "hit", ev.new_value, None,
                                    reason, reverts=ev.id)
-                self.last_states = after_revert(self, campaign_id, ev.investigator_id, ev.id, None, None, actor_id)
+                if not receipt_only:
+                    self.last_states = after_revert(self, campaign_id, ev.investigator_id, ev.id, None, None, actor_id)
             elif ev.kind == "condition_add":
                 n = self.conn.execute("UPDATE campaign_conditions SET removed_by=?, "
                                       "removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
@@ -1099,6 +1113,9 @@ class CampaignService:
                     raise InvalidState(why)
                 self.conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL "
                                   "WHERE condition_id=?", (ev.ref_id,))
+                if k[0] == "dead":
+                    from cocbot.pulp.psychic import close_pending
+                    close_pending(self.conn, campaign_id, ev.investigator_id, actor_id)
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "condition", None,
                                    ev.old_value, reason, ref_id=ev.ref_id, reverts=ev.id)
             self.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id IN (?,?,?)",

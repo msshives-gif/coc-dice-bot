@@ -93,6 +93,27 @@ class ClosingCTests(rs.RsBase):
             CampaignService(c).revert(KEEPER, self.cid, used)
         self.assertNotIn("insane_understanding", self.inv().talents)
 
+    def test_reverting_entered_damage_returns_the_points_before_a_lethal_hit(self):
+        from cocbot.campaigns.service import CampaignService
+        press, _ = self._tough_helpers()
+        call = self.pulp_cmd("talent_luck", play.it(ALICE, TABLE), "tough_guy")
+        paid = self.press(call[2]["view"].confirm_button)
+        receipt = paid.response.calls[0][2]["view"]
+        self.arun(receipt.submit(play.it(ALICE, TABLE), "3", "3"))
+        CampaignService(self.reader).revert(KEEPER, self.cid, self.last_event())
+        hit = self.pulp_cmd("wound", play.it(ALICE, TABLE), 26)
+        press(hit[2]["view"], "Apply Tough Guy (5 left)")
+        self.assertEqual(self.values()[0], 3)
+        self.assertFalse(self.q("SELECT 1 FROM campaign_conditions WHERE state_key='dead' AND removed_at IS NULL"))
+
+    def test_fully_absorbed_second_hit_keeps_the_first_con_roll_due(self):
+        _, pay = self._tough_helpers()
+        self.adjust(hp="-12")
+        pay(self.adjust(hp="-2")[2]["view"])
+        self.check("CON", 5, 8)
+        self.assertEqual(self.q("SELECT state_key FROM campaign_conditions WHERE removed_at IS NULL"),
+                         [("unconscious_con",)])
+
     def test_tough_guy_on_a_typed_hits_own_post(self):
         # batch 15, lane T (Pulp Cthulhu p. 24): the Keeper takes 3 off Ada (24 -> 21); Ada presses Tough Guy on that
         # post and confirms (Luck 50 -> 40): the hit is taken again with 3 off (24), 2 left. A hit of 6: the Keeper

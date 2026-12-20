@@ -40,6 +40,7 @@ class QuickChange:
     new: int
     maximum: int
     asked: Optional[int]        # the signed change asked for (a relative input), None for a set value
+    refused_dead: bool = False
 
     @property
     def applied(self) -> int:
@@ -139,7 +140,9 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         current = {f: resource_value(inv, f) for f in RESOURCES}
         targets = parse_adjust(given, current)
         from cocbot.campaigns import hits
-        if reduce and "hp" in targets and current["hp"] is not None:
+        skip_hit = (source == "typed" and not magic_hit and "hp" in targets
+                    and hits.skip_dead_damage(conn, camp.id, inv, given))
+        if reduce and not skip_hit and "hp" in targets and current["hp"] is not None:
             damage = hits.loss(current["hp"], targets["hp"])
             if damage:
                 planned = hits.plan(conn, camp.id, inv, source, damage, reduce=reduce)
@@ -168,7 +171,9 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                     raise ValidationError(Msg("resource_out_of_range", field=field.upper(), max=top,
                                               value=target))
                 asked, new = None, target
-            if new != old or asked:             # a change fully stopped at a bound is listed too
+            if field == "hp" and skip_hit and target < old:
+                changes.append(QuickChange(field, old, old, maximum, target - old, refused_dead=True))
+            elif new != old or asked:             # a change fully stopped at a bound is listed too
                 changes.append(QuickChange(field, old, new, maximum, asked))
         if any(c.field == "hp" and c.new > c.old for c in changes):
             from cocbot.pulp.states import con_zero_refusal     # CON 0 is death
@@ -193,7 +198,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         for c in changes:
             ref = QUIET_REF if quiet else None
             if c.field == "hp":
-                if not c.applied and not c.loss:
+                if c.refused_dead or (not c.applied and not c.loss):
                     continue
                 kind = source if c.loss else "heal"
                 if magic_hit:

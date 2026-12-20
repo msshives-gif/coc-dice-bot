@@ -118,6 +118,9 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True, final=None) 
     extra = []
     prior = getattr(res, "prior_hp", None)
     for c in res.changes:
+        if c.refused_dead:
+            lines.append(render("fxca_dead_hit", lang, n=c.loss))
+            continue
         owner = prior if prior and any(c is first for first in prior.changes) else res
         receipt = getattr(owner, "receipt", None)
         if c.field == "hp":
@@ -152,6 +155,10 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True, final=None) 
 
 def reason_text(reason: str, lang: str) -> str:
     # History stores the generated English reason, including on older rolls.
+    head, sep, rest = reason.partition(" · ")
+    prefix = render("roll_footer", "en", id="")
+    if sep and head.startswith(prefix) and head[len(prefix):].isdigit():
+        return render("roll_footer", lang, id=head[len(prefix):]) + sep + rest
     for key in ("fx17d2_reason", "fx18x_npc_reason"):
         prefix = render(key, "en", id="")
         if reason.startswith(prefix) and reason[len(prefix):].isdigit():

@@ -84,7 +84,9 @@ class MagicChoice(Question, OwnedView):
 
     def payment_note(self, out, pay, said):
         result, _, _, cost, short = out
-        if cost is None:
+        if cost is None and result.zero_hit is None:
+            note = render("fxca_dead_short", self.ctx.lang, n=short)
+        elif cost is None:
             note = None if said else render("fx18w_ignore", self.ctx.lang, n=result.zero_hit)
         elif short:
             note = render("fx17c3_paid" if pay else "fx17c3_stopped", self.ctx.lang, short=cost)
@@ -107,7 +109,11 @@ class MagicChoice(Question, OwnedView):
         before = None
         cost = short = shortfall(raw, inv)
         planned = None
-        if pay:
+        from cocbot.campaigns.hits import dead
+        if pay and dead(conn, self.cid, inv.id):
+            # Keep the MP spend as an ordinary resource change. No hit owns it.
+            cost = None if short else 0
+        elif pay:
             if "hp" in raw:
                 before = quick_adjust(conn, actor, self._resolve, {"hp": raw.pop("hp")}, self.reason,
                                       self.quiet, reduce=reduce)
@@ -121,7 +127,7 @@ class MagicChoice(Question, OwnedView):
             if cost:
                 raw["hp"] = f"-{cost}"
         result = quick_adjust(conn, actor, self._resolve, raw, self.reason, self.quiet,
-                              mp_over=self.keeper, magic_hit=pay and cost > 0, prior_hp=before, planned=planned,
+                              mp_over=self.keeper, magic_hit=pay and bool(cost), prior_hp=before, planned=planned,
                               reduce=reduce if not pay else None)
         if pay and result.zero_hit and conn.execute(
                 "SELECT 1 FROM campaign_events WHERE event_id=? AND kind='hp_hit' AND old_value='ignore'",

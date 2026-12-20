@@ -511,7 +511,8 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
     text, joined = post_content(db_path, res, lang, public, actor, str(interaction.id), followed, tough, assessed)
     if console and not interaction.response.is_done():
         await _say(interaction, render("kp_applied", lang))
-    receipt = announcer.Receipt(iid=res.investigator.id, asked={c.field: c.asked for c in res.changes})
+    # A stopped shortfall has its own line and no sheet write to annotate.
+    receipt = announcer.Receipt(iid=res.investigator.id, asked={c.field: c.asked for c in res.changes if c.applied})
     if not receipt.text and not public:
         await _say(interaction, "\n".join(filter(None, (said, text))))
     elif text or joined or said or (receipt.req and receipt.req.quiet) or any(c.stopped for c in res.changes):

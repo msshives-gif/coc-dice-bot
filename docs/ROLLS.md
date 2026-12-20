@@ -531,7 +531,8 @@ What decides what:
   hit of its own, in order, so the wound rules judge each. Each hit is applied once. Batch 16, C2-2: a hit whose
   hit-point line a Keeper reverts in the History is free on its post again, that hit alone (the others stay applied to
   whom they went), so **Apply to…** stays on the post after the last hit and gives it to another participant (a press
-  with nothing free says to whom it went); a fully absorbed hit has a reversible receipt, and two barrels come free only when
+  with nothing free says to whom it went). History identifies a fully absorbed hit or an ignored hit at zero
+  by its originating roll number. The Keeper can revert it even after later wounds. Two barrels come free only when
   every line they wrote is reverted (ours). Batch 16, C2-3: Armour and Apply act while the campaign is active and the
   pressing user is one of its Keepers, whether or not the attacker still plays in it; the target must be an active
   participant at the press. The Keeper's other ways of
@@ -689,7 +690,8 @@ What decides what:
   written).
   When a typed HP loss shares an adjustment with an MP shortfall, resolve the typed hit first and the
   shortfall as a separate hit (Keeper Rulebook p. 176, Pulp Cthulhu p. 66). Either can cause a wound or
-  require CON. If the Keeper ignores the shortfall at zero HP, the post reports it only as ignored.
+  require CON. When the shortfall is ignored at zero HP, the post keeps the amount asked for the
+  original hit and reports the ignored shortfall separately.
   Insane constitution offers one choice and a roll per hit (Pulp p. 77, our reading).
   Tough Guy reduces only the typed hit and keeps the shortfall damage as resolved.
   If armour or Tough Guy changes the damage while an Insane Constitution question is open, answering it
@@ -713,8 +715,8 @@ What decides what:
   there (a hit applied meanwhile is taken again; a later hit-point change refuses, no Luck taken). The post keeps every
   hit-point line its Apply wrote for the hero, a hit at 0's line too, and does not count them as a later change.
   Buttons are worked out per hero from each hit's own target. A line Tough Guy wrote that a Keeper reverts in the
-  History no longer counts against the payment (its points are back while the payment is open) and the revert's post
-  says so.
+  History returns its points to the open payment, including a hit entered through **Enter the damage**
+  that was partly or fully absorbed. The revert's post says how many points remain.
 - **The weapons list** (sweep D; Keeper Rulebook pp. 401-405, Pulp Cthulhu pp. 256-261): the weapon form's page has
   **Pick from list**: browse by kind (melee and thrown, handguns, rifles, shotguns, submachine guns, machine guns,
   explosives and other) or search by name (English or Chinese, any part), see a card of what will be filled in, and

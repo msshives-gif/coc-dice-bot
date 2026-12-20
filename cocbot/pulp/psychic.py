@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 from cocbot.rolls.outcome import outcome
+from cocbot.campaigns.hits import dead
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.service import CampaignService, resource_max, resource_value
 from cocbot.characters.service import InvalidState, NotFound, ValidationError, refuse_if_playing, touch
@@ -39,6 +40,7 @@ from cocbot.rulesets import PULP
 
 TALENT = "psychic_power"
 PENDING, PASSED, FAILED = "pending", "passed", "failed"           # lane Ps: Payment.con
+CLOSED = "closed_dead"
 VARIES = "varies"
 AMOUNT_MAX = 99                     # an entered amount: more than any hero's magic points
 _DICE = re.compile(r"^([1-9])D([1-9][0-9]*)(?:\+([1-9][0-9]?))?$")
@@ -129,6 +131,8 @@ def stored(conn: sqlite3.Connection, roll_id: int) -> Optional[Payment]:
     inv = repo.get(conn, p.investigator_id)
     if inv is None:
         return dataclasses.replace(p, investigator_id=None)  # History still has the rolled cost.
+    if dead(conn, p.campaign_id, inv.id):
+        return dataclasses.replace(p, con=CLOSED, hp_part=0)
     mp = resource_value(inv, "mp")
     if mp is None:
         raise InvalidState(Msg("resource_unknown_max", field="MP"))
@@ -290,6 +294,8 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
         p = Payment(roll.id, str(user_id), int(inv.id), inv.name, campaign_id, roll.subject_label, expr, rolled, mod,
                     cost, old, old if short else new, stamp, con=PENDING if short else "",
                     hp_part=cost - old if short else 0, power_failed=power_failed(conn, roll_id))
+        if dead(conn, campaign_id, inv.id):
+            p = dataclasses.replace(p, con=CLOSED, hp_part=0, new=old)
         _store(conn, p)
         out.append(p)
 
@@ -307,7 +313,7 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
 
         def resolve(svc: CampaignService):
             ctx, mp = context(svc)
-            if cost > mp:
+            if cost > mp or dead(conn, ctx.campaign.id, ctx.investigator.id):
                 raise _Short()
             return ctx.campaign, ctx.investigator
 
@@ -338,7 +344,7 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
         if old is None or top is None:
             raise InvalidState(Msg("resource_unknown_max", field="MP"))
         old = int(old)                                  # batch 16 N-2: points above the maximum are spent too
-        new = old if cost > old else old - cost         # lane Ps: a cost above the points left takes nothing yet
+        new = old if cost > old or dead(conn, None, inv.id) else old - cost
         if new != old:
             touch(conn, inv.id)
             repo.update(conn, inv.id, {"mp_current": new})
@@ -351,18 +357,17 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
 
 
 class _Short(Exception):
-    """The magic points read under the lock are fewer than the cost: nothing is written by /adjust's writer."""
+    """Insufficient MP or a Dead hero. Store the cost without writing the sheet."""
 
 
 def _hold_pending(conn: sqlite3.Connection, context, cost: int, record) -> bool:
-    """Lane Ps: in its own transaction, store the cost as waiting for its CON roll when the magic points read under
-    the lock are fewer than it. False (nothing written): they are enough now."""
+    """Record a pending or closed cost under the lock. Retry if the hero can now pay it."""
     if conn.in_transaction:
         conn.commit()
     conn.execute("BEGIN IMMEDIATE")
     try:
         ctx, mp = context()
-        if cost <= mp:
+        if cost <= mp and not dead(conn, ctx.campaign.id, ctx.investigator.id):
             conn.rollback()
             return False
         record(ctx.investigator, ctx.campaign.id, mp, mp)
@@ -371,6 +376,18 @@ def _hold_pending(conn: sqlite3.Connection, context, cost: int, record) -> bool:
         raise
     conn.commit()
     return True
+
+
+def close_pending(conn, cid, iid, actor):
+    """Retire unpaid costs and their open controls in the transaction marking the hero Dead."""
+    from cocbot.campaigns.questions import finish
+    rows = conn.execute("UPDATE rolls SET psychic_cost_json=json_set(psychic_cost_json, '$.con', ?, '$.hp_part', 0) "
+                        "WHERE investigator_id=? AND campaign_id=? AND json_extract(psychic_cost_json,'$.con')=? "
+                        "RETURNING roll_id", (CLOSED, iid, cid, PENDING)).fetchall()
+    for rid, in rows:
+        for key, in conn.execute("SELECT question_id FROM questions WHERE roll_id=? AND status='open' "
+                                 "AND kind IN ('psychic','psychic.hit','psychic.pay','psychic.amount')", (rid,)).fetchall():
+            finish(conn, key, "stale", actor, CLOSED)
 
 
 def _replace(conn: sqlite3.Connection, p: Payment, was: str = PENDING) -> None:
@@ -461,13 +478,15 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
             ctx = svc.context(user_id, channel_id)
             if ctx is None or ctx.campaign.id != p.campaign_id or ctx.investigator.id != p.investigator_id:
                 raise InvalidState(Msg("nb_other_hero"))
+            # This very payment can kill the hero. Settle it before the wound
+            # closes other costs, under the same transaction as the HP/MP writes.
+            mp = ctx.investigator.mp
+            q = settled(mp, max(0, mp - p.cost), receipt.old if receipt else None, receipt.new if receipt else None)
+            _replace(svc.conn, q)
+            out.append(Settled(q))
             return ctx.campaign, ctx.investigator
 
         def after(svc: CampaignService, camp, inv, changes) -> None:
-            mp = resource_value(inv, "mp")
-            mp = int(mp) if mp is not None else 0
-            new_mp = next((c.new for c in changes if c.field == "mp"), mp)
-            q = settled(mp, new_mp, receipt.old if receipt else None, receipt.new if receipt else None)
             from cocbot.pulp import judged as J
             states = ()
             if p.hp_part:
@@ -475,8 +494,7 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
                 if not passed:
                     states = con_failed(svc, camp.id, inv.id, user_id, None)
                 J.record(svc, con_roll, J.PSYCHIC, camp.id, inv.id, start)
-            _replace(svc.conn, q)
-            out.append(Settled(q, None, states))
+            out[0] = dataclasses.replace(out[0], states=states)
 
         raw = {"mp": f"-{p.cost}" if not p.hp_part else "0"}
         if passed:
@@ -622,6 +640,7 @@ def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, c
     return Settled(q)
 
 
-__all__ = ["AlreadyPaid", "CON", "FAILED", "PASSED", "PENDING", "Payment", "PowerCost", "Settled", "VARIES", "charge",
+__all__ = ["AlreadyPaid", "CLOSED", "CON", "FAILED", "PASSED", "PENDING", "Payment", "PowerCost", "Settled", "VARIES", "charge",
+           "close_pending",
            "costs", "held_power", "is_con_roll", "luck_resettle", "needs_amount", "offer", "paid", "pay", "pending_gate", "roll_cost",
            "power_failed", "settle", "stored"]

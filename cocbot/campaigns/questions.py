@@ -108,6 +108,11 @@ def receipt(conn, key, actor):
 
 
 def check(conn, q, selected=None, *, answer=None):
+    if q["kind"] in ("psychic", "psychic.hit") and q["status"] == "stale":
+        from cocbot.pulp.psychic import CLOSED, stored
+        p = stored(conn, q["roll_id"])
+        if p and p.con == CLOSED:
+            raise InvalidState(Msg("fxca_cost_closed", cost=p.cost, name=p.investigator_name))
     if q["campaign_id"] is not None:
         row = conn.execute("SELECT status FROM campaigns WHERE campaign_id=?", (q["campaign_id"],)).fetchone()
         if not row or row[0] != "active":

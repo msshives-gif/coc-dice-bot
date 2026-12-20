@@ -36,8 +36,8 @@ def con_text(p, how: str, lang: str, hp_now: Optional[int] = None, hp_max: Optio
     """The post for a cost that went to the CON roll: waiting for it (hp_now: the hero's hit points now, when known;
     at 0 the post says nothing more can come off them), or its outcome (hp_max: the hero's maximum, for what a
     personal hero's hit at 0 means)."""
-    from cocbot.pulp.psychic import PASSED, PENDING
-    if p.pending and not p.hp_part:
+    from cocbot.pulp.psychic import CLOSED, PASSED, PENDING
+    if p.con == CLOSED or (p.pending and not p.hp_part):
         return cost_line(p, lang)
     left = p.spent if p.con == PASSED else p.cost - p.hp_part
     lines = [render("ps_head", lang, name=p.investigator_name, skill=p.skill, how=how, cost=p.cost, mp=left)]
@@ -69,7 +69,9 @@ def con_text(p, how: str, lang: str, hp_now: Optional[int] = None, hp_max: Optio
 
 def cost_line(p, lang: str) -> str:
     """One line for the roll's message and its /rolls detail: what the cost took (or that it waits for CON)."""
-    from cocbot.pulp.psychic import PASSED, PENDING
+    from cocbot.pulp.psychic import CLOSED, PASSED, PENDING
+    if p.con == CLOSED:
+        return render("fxca_cost_closed", lang, cost=p.cost, name=p.investigator_name)
     if p.con == PENDING:
         if p.investigator_id is None:
             return render("fx18g_unpaid", lang, cost=p.cost)

@@ -2609,7 +2609,7 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     for n, preview in zip(chosen, plans):
         inv = resolve(svc)[1]
         receipt = pipeline.plan(conn, d.campaign_id, inv, "attack", preview.amount, armour=d.armour,
-                                own=own, tough=left, reduce=reduce, continuation=bool(rows))
+                                own=own, tough=left, reduce=reduce, continuation=bool(rows), hit_roll=d.hit_roll(n))
         off = receipt.after_own - receipt.after_tough
         amount = receipt.damage
         left -= off

@@ -118,10 +118,10 @@ def write_wound(tx, hero, damage, guild, channel, *, reserve=None, off=0, reduce
     source = "receipt" if reserve else "wound"
     inv = hero.inv
     expected = {"hp": inv.hp}
-    if reserve:
-        reserve(tx)
     r = hit_plan(tx, cid, inv, source, damage, tough=off, reduce=reduce)
     if cid is None:
+        if reserve:
+            reserve(tx, None)
         result = PulpService(tx).wound_personal(inv.owner_user_id, r.damage, guild, channel,
                                                planned=r, expected=expected)
         return result if r.damage else None
@@ -129,6 +129,8 @@ def write_wound(tx, hero, damage, guild, channel, *, reserve=None, off=0, reduce
                         planned=r, expected=expected)
     if res.campaign.id != cid or res.investigator.id != inv.id:
         raise InvalidState(Msg("pulp_changed"))
+    if reserve:
+        reserve(tx, res.hp_event_id)
     return res if r.damage else None
 
 

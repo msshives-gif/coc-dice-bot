@@ -5,6 +5,9 @@ from pathlib import Path
 
 
 def test_only_roll_storage_and_outcome_read_raw_verdicts():
+    """This checks named verdict reads, including literal keys.
+    It cannot see computed keys or a verdict rebuilt from dice, targets or natural levels.
+    """
     root = Path(__file__).resolve().parents[1]
     allowed = {"cocbot/rolls/service.py", "cocbot/rolls/outcome.py"}
     forbidden = {"met", "effective_level", "succeeded", "headline", "natural_met"}
@@ -21,6 +24,9 @@ def test_only_roll_storage_and_outcome_read_raw_verdicts():
             for node in ast.walk(ast.parse(source, filename=name)):
                 if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load):
                     field = node.attr
+                elif (isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load)
+                      and isinstance(node.slice, ast.Constant)):
+                    field = node.slice.value
                 elif isinstance(node, ast.ImportFrom) and node.module and node.module.endswith("augment"):
                     field = next((a.name for a in node.names if a.name == "succeeded"), None)
                 elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)

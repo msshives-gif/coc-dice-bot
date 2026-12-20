@@ -224,6 +224,21 @@ class WhoTests(RsBase):
 
 class InputTests(RsBase):
 
+    def test_dead_refuses_only_the_damage_in_a_mixed_adjustment(self):
+        self.adjust(hp="-25")
+        call = self.adjust(hp="-24", mp="-2", san="-5", luck="-2")
+        self.assertIn("Already Dead. HP unchanged (-24 asked)", play.text_of(call))
+        self.assertEqual(self.values(), (0, 7, 40, 48))
+        self.assertTrue(any("Roll INT" in (b.label or "") for b in call[2]["view"].children))
+
+    def test_ignored_shortfall_does_not_replace_the_size_of_the_hit(self):
+        pay = self.adjust(hp="-30", mp="-15")[2]["view"].pay
+        press = play.it(ALICE, TABLE)
+        self.arun(pay.callback(press))
+        text = play.text_of(press.response.calls[0])
+        self.assertIn("HP 24 → 0 of 24 (-24) · -30 asked", text)
+        self.assertIn("Ignored 6 damage", text)
+
     def test_several_fields_and_the_reason(self):
         self.put(**START)
         last = self.last_event()

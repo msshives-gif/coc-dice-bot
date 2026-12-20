@@ -67,6 +67,7 @@ class Receipt:
     rolls: tuple = ()
     wound: Optional[rules.WoundOutcome] = None
     ignored: bool = False
+    hit_roll: Optional[int] = None
 
     @property
     def policy(self):
@@ -92,7 +93,7 @@ def dead(conn, cid, iid):
 
 
 def plan(conn, cid, inv, source, amount, *, armour=0, own=0, tough=0, reduce=None,
-         hp=None, continuation=False):
+         hp=None, continuation=False, hit_roll=None):
     """One hit, including a projected HP for the next hit in a group. No writes
     unless the caller supplies a resistance roll inside its transaction."""
     policy = SOURCES[source]
@@ -121,7 +122,7 @@ def plan(conn, cid, inv, source, amount, *, armour=0, own=0, tough=0, reduce=Non
             if not pulp:
                 question = "zero"
     new = old if ignored or old is None else max(0, old - damage)
-    return Receipt(source, amount, after, full, left, damage, old, new, question, ignored=ignored)
+    return Receipt(source, amount, after, full, left, damage, old, new, question, ignored=ignored, hit_roll=hit_roll)
 
 
 def attack_plans(conn, cid, inv, totals, armour, own, left):
@@ -139,9 +140,14 @@ def attack_plans(conn, cid, inv, totals, armour, own, left):
         hp = r.new
 
 
+def skip_dead_damage(conn, cid, inv, raw):
+    """A mixed adjustment can still change the other resources of a Dead hero."""
+    return any((raw.get(k) or "").strip() for k in ("mp", "san", "luck")) and dead(conn, cid, inv.id)
+
+
 def typed_questions(conn, cid, inv, raw, short):
     from cocbot.ui.keeper_text import parse_adjust
-    if inv.hp is None:
+    if inv.hp is None or skip_dead_damage(conn, cid, inv, raw):
         return [], 0, 0
     target = parse_adjust({"hp": raw.get("hp")}, {"hp": inv.hp}).get("hp", inv.hp)
     from cocbot.campaigns.service import resource_max
@@ -222,21 +228,30 @@ def apply(svc, cid, inv, actor, source, amount, *, expected, reason=None, ref=No
         ref = states.TABLE_REF
     elif not r.policy.injury and source in ("maximum", "hourly", "fatal", "set"):
         ref = NON_INJURY_REF
+
+    def receipt_reason():
+        if r.hit_roll is None or not reason:
+            return reason
+        from cocbot.i18n import render
+        return (render("roll_footer", "en", id=r.hit_roll) + " · " + reason)[:200]
+
     if r.policy.wounds and not r.damage:
         # A spent attack still has a reversible receipt. Keep it out of HP
         # chronology and out of the zero-HP rulings shown on a blast.
-        ev = svc._log(cid, actor, states.HIT_AT_ZERO, iid, "absorbed", "ignore", 0, reason, ref_id=ref)
+        ev = svc._log(cid, actor, states.HIT_AT_ZERO, iid, "absorbed", "ignore", 0, receipt_reason(), ref_id=ref)
     elif r.ignored and not getattr(conn, "zero_rulings", None):
-        ev = svc._log(cid, actor, states.HIT_AT_ZERO, iid, "hp", "ignore", r.damage, reason, ref_id=ref)
+        ev = svc._log(cid, actor, states.HIT_AT_ZERO, iid, "hp", "ignore", r.damage, receipt_reason(), ref_id=ref)
     elif r.policy.wounds and old == 0 and r.damage:
         if pulp:
+            if r.hit_roll and r.wound and not any(states._hit_plan(states.held(conn, cid, iid), r.wound.outcome)):
+                reason = receipt_reason()
             ev = svc._log(cid, actor, states.HIT_AT_ZERO, iid, "hp", 0, r.damage, reason, ref_id=ref)
             if r.wound:
                 marks = states.wound_marks(svc, cid, iid, actor, ev, r.wound)
         else:
             kill, keeper = states_std.take_ruling(svc, cid, iid, r.damage)
             ev = svc._log(cid, keeper, states.HIT_AT_ZERO, iid, "hp", "kill" if kill else "ignore",
-                          r.damage, reason, ref_id=ref)
+                          r.damage, reason if kill else receipt_reason(), ref_id=ref)
             if kill:
                 marks = states_std.death_marks(svc, cid, iid, keeper, ev)
             else:

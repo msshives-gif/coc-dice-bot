@@ -262,6 +262,22 @@ class CombatTests(rs.RsBase):
         whip = play.text_of(self.damage(self.check("Brawl", 5, 0, weapon="Bullwhip"), "Bullwhip").response.calls[0])
         self.assertIn("1D3 max 3 + DB 1D2 max 2 = **5**", whip)
 
+    def test_absorbed_shot_can_be_reassigned_after_a_later_wound(self):
+        from apps.discord_bot.combat_views import apply_damage
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.sheet_rest import SheetRestService
+        shot = self.check("Handgun", 1, 3, weapon=".38 revolver")
+        post = self.damage(shot, "revolver", 3).response.calls[0][2]["view"]
+        SheetRestService(self.reader).set_armour(ALICE, self.ada_id, 5)
+        apply_damage(self.reader, KEEPER, post.damage_id, self.ada_id)
+        svc = CampaignService(self.reader)
+        receipt = svc.history(KEEPER, self.cid, self.ada_id)[0]
+        self.assertIn("Roll #1", receipt.reason)
+        self.adjust(hp="-2")
+        svc.revert(KEEPER, self.cid, receipt.id)
+        apply_damage(self.reader, KEEPER, post.damage_id, self.erin_id)
+        self.assertEqual((self.values()[0], self.values(self.erin_id)[0]), (22, 21))
+
     def test_armour_entered_while_the_con_question_is_open(self):
         play.PulpDiscordTests.give(self, "insane_constitution", "insane", "insanity")
         shot = self.check("Handgun", 1, 3, weapon=".38 revolver")

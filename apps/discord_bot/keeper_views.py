@@ -79,7 +79,7 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int) -> Tuple[dis
     from apps.discord_bot.views import creation_notes_field
     with campaigns(ctx) as svc:
         entry = svc.entry(ctx.owner_id, campaign_id, investigator_id)
-        recent = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=5)
+        recent = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=5, recent=True)
         notes = creation_notes_field(svc.conn, entry.investigator, ctx.lang)   # the Keeper's language
         skills = localized_names(svc.conn)                  # a sheet line's skill in the Keeper's language
         from cocbot.campaigns.sanity_day import day_line   # lane S2: Sanity lost today

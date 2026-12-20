@@ -139,6 +139,24 @@ class LaneNpTests(rs.RsBase):
         (posted,) = press.followup.calls
         return posted
 
+    def test_death_closes_a_pending_cost_even_after_the_mark_is_removed(self):
+        from cocbot.campaigns.service import CampaignService
+        self.put(mp=2)
+        power = self.check("Divination", 30)
+        play.feed(6)
+        con = self.press(power.psychic_button).response.calls[0][2]["view"].con_button
+        self.kadjust(hp="-25")
+        svc = CampaignService(self.reader)
+        svc.revert(KEEPER, self.cid, self.last_event())
+        self.press(con)
+        detail = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(detail, power.roll_id))
+        reply = detail.response.calls[0][2]
+        self.assertTrue(any("closed" in f.value and "Dead" in f.value for f in reply["embed"].fields))
+        self.assertFalse(any("Roll CON" in (b.label or "") for b in getattr(reply.get("view"), "children", ())))
+        self.assertEqual(self.values()[1], 2)
+        self.assertFalse(self.q("SELECT 1 FROM rolls WHERE subject_key='CON'"))
+
     def test_the_rolled_cost_survives_a_change_in_magic_points(self):
         def pending():
             self.put(mp=2)
