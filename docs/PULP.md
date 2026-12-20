@@ -2298,8 +2298,15 @@ Other limits:
   Pulp hero with the low-pulp hit points option gets the full hit points back, Move becomes 9 when STR or DEX equals
   SIZ (the bot gives 8), and Sanity's maximum is cleared when the Cthulhu Mythos box is emptied (the bot always writes
   it, 0 included). A previewer with no form layer (some phone and chat previews) shows the sheet empty. The portrait
-  is not placed (the bot keeps only its link), the lines of the boxes that hold several lines follow the font's own
-  spacing rather than the printed rules (so a rule can run through a line of text), the
+  is not placed (the bot keeps only its link). Text is drawn no smaller than 7 points (about 6.7 printed on A4 or
+  Letter, the smallest comfortable to read): a box that holds several lines gets one line on each printed rule
+  (the rules are read from the blank's own drawing; the rule beside a box's heading is not a writing line), a list
+  with more lines than the box's rules runs together ("a; b; c") in the drawing only, and text that still does not
+  fit ends at the last whole line with "…", named in the reply (its whole text stays in the field). A one-line value
+  too long at 7 points is cut with "…" and the reply gives it in full. A skill on a custom line carries its family
+  ("Art/Craft (Forgery)"). The end of the gear list says how many skills and weapons, and whether armour, are only
+  on the bot ("More on the bot: 4 skills"; in English when the sheet's font cannot draw the reader's language). A
+  viewer that redraws a field itself (Firefox's form mode, any viewer after an edit) uses its own spacing. The
   fellow investigators' player names are left blank (the five status boxes are ticked from the marks in force: "Marks
   that travel"), and skills past the
   sheet's named and custom lines are listed in the reply instead (so are identity boxes left empty for want of a

@@ -2604,6 +2604,15 @@ CATALOG: Dict[str, tuple] = {
                      "角色卡的字体无法显示其中部分文字；内容已填入，但可能显示为空白或方框：{fields}。"
                      "运行机器人的人可将 TrueType 字体以 {file} 为名放在空白角色卡旁边。"),
     "sp_and_more": ("and {n} more", "等另外 {n} 项"),
+    # the filled sheet's own words (cocbot.export.sheet_pdf) and the reply's line on values shortened on it
+    "pdfx_more_line": ("More on the bot: {items}", "更多内容见机器人：{items}"),
+    "pdfx_more_sep": (", ", "，"),
+    "pdfx_more_skills": ("{n} skills", "{n} 项技能"),
+    "pdfx_more_weapons": ("{n} weapons", "{n} 件武器"),
+    "pdfx_more_skills_one": ("1 skill", "1 项技能"),
+    "pdfx_more_weapons_one": ("1 weapon", "1 件武器"),
+    "pdfx_more_armour": ("armour", "护甲"),
+    "pdfx_note_shortened": ("Shortened on the sheet, in full: {items}", "角色卡上有缩短，完整内容：{items}"),
     "sp_no_blank_standard": ("The blank standard sheet is not installed. The person running the bot puts Chaosium's free "
                              "form-fillable Call of Cthulhu 7th edition investigator sheet in `{folder}`, named `{file}`.",
                              "尚未安装空白的标准角色卡。运行机器人的人需将 Chaosium 免费提供的可填写《克苏鲁的呼唤》第七版"

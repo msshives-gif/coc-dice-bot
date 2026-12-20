@@ -68,8 +68,12 @@ def notes(conn, values: sp.SheetValues, result: Optional[sp.FillResult], lang: s
         out.append(render("sp_note_weapons", lang, n=sp.WEAPON_ROWS, weapons=_listing(values.extra_weapons, lang)))
     if values.portrait:
         out.append(render("sp_note_portrait", lang))
-    if result is not None and result.cut:
-        out.append(render("sp_note_cut", lang, fields=_listing([_field_label(f, values.kind) for f in result.cut], lang)))
+    boxes = [f for f in result.cut if f not in result.shortened] if result is not None else []
+    if boxes:           # boxes of several lines: their whole text stays in the field's value
+        out.append(render("sp_note_cut", lang, fields=_listing([_field_label(f, values.kind) for f in boxes], lang)))
+    if result is not None and result.shortened:     # one-line values: given here in full
+        out.append(render("pdfx_note_shortened", lang, items="; ".join(
+            f"{_field_label(f, values.kind)}: {full}" for f, full in sorted(result.shortened.items()))))
     if result is not None and result.unencodable:
         out.append(render("sp_note_font", lang, fields=_listing([_field_label(f, values.kind) for f in result.unencodable], lang),
                           file=sp.CJK_FONT_FILE))

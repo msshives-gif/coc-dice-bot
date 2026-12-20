@@ -32,9 +32,10 @@ class SheetValuesTests(unittest.TestCase):
         self.assertEqual((t["skill_language_other_1_name"], t["skill_language_other_1"]), ("French", "60"))
         self.assertEqual((t["skill_pilot_name"], t["skill_science_1_name"], t["skill_fighting_1_name"]),
                          ("Boat", "Chemistry", "Sword"))
-        # the Pulp sheet has one Fighting slot and three custom lines: Axe, Hypnosis, Anthropology; Lore overflows
+        # the Pulp sheet has one Fighting slot and three custom lines: Axe (under its family's name, which nothing
+        # printed beside a custom line gives), Hypnosis, Anthropology; Lore overflows
         # (Anthropology in place of Electronics, which a Pulp draft takes only in a modern game)
-        self.assertEqual([t[f"skill_custom_{n}_name"] for n in (1, 2, 3)], ["Axe", "Hypnosis", "Anthropology"])
+        self.assertEqual([t[f"skill_custom_{n}_name"] for n in (1, 2, 3)], ["Fighting (Axe)", "Hypnosis", "Anthropology"])
         self.assertEqual(t["skill_library_use"], "70")
         self.assertEqual(t["skill_cthulhu_mythos"], "0")
         self.assertEqual(values.overflow, [("lore__dream", 25)])

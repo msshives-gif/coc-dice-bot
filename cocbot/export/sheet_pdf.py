@@ -16,7 +16,7 @@ import re
 import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from cocbot.characters.models import Investigator
 from cocbot.rulesets import PULP
@@ -55,8 +55,9 @@ BACKSTORY_FIELDS = {"description": "background_personal_description", "ideology"
                     "injuries": "background_injuries", "phobias": "background_phobias_manias",
                     "tomes": "background_tomes_spells", "encounters": "background_encounters_with_strange_entities"}
 STORY_FIELDS = ("background_my_story_1", "background_my_story_2")
-# boxes whose printed heading sits on their first line: their text starts on the line below (an empty first line in
-# the drawn look; the field's value keeps the text itself)
+# boxes whose printed heading sits on their first line: on a sheet whose rules the filler finds, the heading's rule
+# is not a writing line (_box_rules); without them, the text starts one line down (an empty first line in the drawn
+# look; the field's value keeps the text itself)
 HEADED_FIELDS = frozenset(BACKSTORY_FIELDS.values())
 # single-line fields written on a printed rule: the drawn text is raised by up to RULE_RAISE points (as far as the box
 # leaves room above it) so the rule runs under the letters, not through them
@@ -113,6 +114,9 @@ class SheetValues:
     believer: Optional[bool] = None
     armour: Optional[int] = None                         # neither official sheet has a box for it
     compact_phobias: Optional[str] = None                # keep all names if their meanings would overflow
+    # the line closing the gear list that says what is only on the bot: (in the viewer's language, in English for a
+    # sheet that cannot draw it); drawn only, never part of the gear's value (the import reads that back)
+    more_line: Optional[Tuple[str, str]] = None
 
     def metadata(self) -> Dict[str, str]:
         out = {OCCUPATION_META: self.occupation_key} if self.occupation_key else {}
@@ -181,6 +185,33 @@ def slot_group(key: str, category: Optional[str]) -> str:
     if fam in FAMILY_SLOT:
         return FAMILY_SLOT[fam]
     return CATEGORY_SLOT.get(category or "", "custom")
+
+
+def line_name(conn: sqlite3.Connection, key: str, category: Optional[str], plain: str) -> str:
+    """A skill's name on a custom line, where nothing printed says its family: the specialization's full name
+    ("Language (Swedish)"), a fixed member of a family under that family ("Art/Craft (Forgery)"), else ``plain``."""
+    from cocbot import specializations as specs
+    full = specs.names_for(conn, [key], "en").get(key)
+    if full:
+        return full
+    family = next((f for f, c in specs.FIXED_CATEGORY.items() if c == category), None)
+    return f"{specs.family_name(family)} ({plain})" if family else plain
+
+
+def more_line(overflow: int, weapons: int, armour: bool, lang: str) -> Optional[Tuple[str, str]]:
+    """"More on the bot: 4 skills, 2 weapons, armour" in ``lang`` and in English; None when nothing is left off."""
+    from cocbot.i18n import render
+
+    def count(code: str, n: int, one: str) -> str:
+        return "" if not n else render(code + ("_one" if n == 1 else ""), one, n=n)
+
+    def say(one: str) -> str:
+        parts = [count("pdfx_more_skills", overflow, one), count("pdfx_more_weapons", weapons, one),
+                 render("pdfx_more_armour", one) if armour else ""]
+        return render("pdfx_more_line", one, items=render("pdfx_more_sep", one).join(p for p in parts if p))
+    if not (overflow or weapons or armour):
+        return None
+    return say(lang if lang in ("en", "zh") else "en"), say("en")
 
 
 def occupation_ref(occ) -> str:
@@ -289,7 +320,7 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     for key in leftover:
         if custom:
             part = custom.pop(0)
-            _put_skill(v, part, value_of(key), en.get(key, key))
+            _put_skill(v, part, value_of(key), line_name(conn, key, rows[key][0], en.get(key, key)))
             v.slots[key] = part
         else:
             v.overflow.append((key, value_of(key)))
@@ -332,8 +363,9 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     story = "\n\n".join(s for s in (marks_line, package_line(conn, inv), rest.my_story) if s)
     if story:
         v.flows.append((story, STORY_FIELDS))
-    if rest.gear:
-        v.flows.append((rest.gear, GEAR_FIELDS))
+    v.more_line = more_line(len(v.overflow), len(v.extra_weapons), rest.armour is not None, lang)
+    if rest.gear or v.more_line:
+        v.flows.append((rest.gear or "", GEAR_FIELDS))
     money = sr.money_for(sr.credit_rating(conn, inv))
     t["resources_spending_level"] = money.spending
     t["resources_cash"] = rest.cash or money.cash
@@ -372,7 +404,28 @@ def libraries_missing() -> List[str]:
 # --- filling (pypdf, fontTools; docs/PULP.md section 7 for what viewers then do) ---------------------------------
 
 FIELD_FONT = "/LiberationSansNarrow"   # the font the sheets' text fields name
-MIN_SIZE = 5.0
+# The smallest size the filler draws text at, in the sheet's points. The sheets are 622.8 x 810 points, so a print on
+# A4 or Letter scales them by about 0.96: 7 points here print at about 6.7, the smallest that stays comfortable to read
+# (6 and below looked cramped at print size on the rendered sheets). Text that does not fit at this size is cut and
+# reported, never drawn smaller.
+LINE_FLOOR = 7.0
+ELLIPSIS = "…"
+# a printed rule is a writing line of a box when it runs across RULE_SPAN of the box's width and leaves RULE_ROOM points
+# for letters above it inside the box (the rule under a box's printed heading does not); text sits RULE_GAP points above
+# the rule's top edge
+RULE_SPAN = 0.6
+RULE_ROOM = 8.0
+RULE_GAP = 1.2
+# the room a single-line value leaves before the box's right edge, where some sheets print a label ("(01%)")
+LINE_END = 4.0
+
+
+class _Box(NamedTuple):
+    w: float
+    h: float
+    size: float                     # from /DA; 0: the sheet leaves the size to the viewer
+    multiline: bool
+    rules: Tuple[float, ...] = ()   # baselines on the box's printed rules, top first, in box coordinates
 
 
 @dataclass
@@ -380,6 +433,7 @@ class FillResult:
     data: bytes
     unencodable: List[str]          # fields with text the sheet's font cannot draw (no cjk.ttf)
     cut: List[str]                  # fields whose text does not fit even at the smallest size
+    shortened: Dict[str, str] = field(default_factory=dict)   # single-line fields cut short -> their full text
 
 
 class _Metrics:
@@ -406,6 +460,7 @@ class _Metrics:
                 self.glyphs |= {chr(c) for c, g in st.cmap.items() if g != ".notdef"}
         head = tt["head"]
         self.leading = (head.yMax - head.yMin) / self.upm     # pypdf's line distance (font bounding box)
+        self.ascent = head.yMax / self.upm                    # the highest a letter reaches above its baseline
 
     def width(self, text: str, size: float) -> float:
         total = 0
@@ -420,11 +475,82 @@ class _Metrics:
         return all(ch in self.glyphs or ch in "\r\n" for ch in text)
 
 
-def _layout(writer) -> Dict[str, Tuple[float, float, float, bool]]:
-    """field -> (width, height, font size from /DA, multiline) of its first widget."""
-    out: Dict[str, Tuple[float, float, float, bool]] = {}
+def _page_rules(writer, page) -> List[Tuple[float, float, float]]:
+    """The near-horizontal strokes and slivers the page draws, as (x from, x to, y) in page coordinates: its content
+    read operator by operator with the transformation matrix followed, into the forms it draws (the sheets draw their
+    rules as thin filled shapes, partly as curves, under many transformations)."""
+    from pypdf.generic import ContentStream
+
+    def mul(a, b):
+        return (a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2],
+                a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5])
+
+    def at(mx, x, y):
+        return mx[0] * x + mx[2] * y + mx[4], mx[1] * x + mx[3] * y + mx[5]
+
+    out: List[Tuple[float, float, float]] = []
+
+    def walk(contents, resources, ctm, depth):
+        saved, mx, path, cur = [], ctm, [], None
+        for ops, op in ContentStream(contents, writer).operations:
+            op = op.decode("latin-1") if isinstance(op, bytes) else str(op)
+            try:
+                if op == "q":
+                    saved.append(mx)
+                elif op == "Q":
+                    mx = saved.pop() if saved else ctm
+                elif op == "cm":
+                    mx = mul(tuple(float(x) for x in ops), mx)
+                elif op == "m":
+                    cur = at(mx, float(ops[0]), float(ops[1]))
+                elif op in ("l", "c", "v", "y") and cur is not None:
+                    nxt = at(mx, float(ops[-2]), float(ops[-1]))
+                    path.append((cur, nxt))
+                    cur = nxt
+                elif op == "re":
+                    x, y, w, h = (float(v) for v in ops)
+                    a, b = at(mx, x, y), at(mx, x + w, y + h)
+                    if abs(a[1] - b[1]) < 1.5:
+                        path.append(((a[0], max(a[1], b[1])), (b[0], max(a[1], b[1]))))
+                elif op in ("S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "n"):
+                    if op != "n":
+                        out.extend((min(a[0], b[0]), max(a[0], b[0]), max(a[1], b[1])) for a, b in path
+                                   if abs(a[1] - b[1]) < 1.2 and abs(a[0] - b[0]) > 15)
+                    path, cur = [], None
+                elif op == "Do" and resources is not None and depth < 6:
+                    xo = (resources.get("/XObject") or {}).get(ops[0])
+                    xo = xo.get_object() if xo is not None else None
+                    if xo is not None and xo.get("/Subtype") == "/Form":
+                        own = tuple(float(v) for v in xo.get("/Matrix", (1, 0, 0, 1, 0, 0)))
+                        walk(xo, xo.get("/Resources", resources), mul(own, mx), depth + 1)
+            except (ValueError, TypeError, IndexError, KeyError):
+                path, cur = [], None             # an operator this reading does not follow: skip its path
+    contents = page.get_contents()
+    if contents is not None:
+        walk(contents, page.get("/Resources"), (1.0, 0.0, 0.0, 1.0, 0.0, 0.0), 0)
+    return out
+
+
+def _box_rules(segments, rect) -> Tuple[float, ...]:
+    """The baselines (box coordinates, top first) on the printed rules that are writing lines of the box at ``rect``
+    (RULE_SPAN, RULE_ROOM); the two edges of one drawn rule count once."""
+    x0, y0, x1, y1 = rect
+    ys = sorted((y for a, b, y in segments
+                 if min(b, x1) - max(a, x0) >= RULE_SPAN * (x1 - x0) and y0 - 1 <= y <= y1 - RULE_ROOM), reverse=True)
+    tops: List[float] = []
+    for y in ys:
+        if not tops or tops[-1] - y > 2:
+            tops.append(y)
+    return tuple(round(y - y0 + RULE_GAP, 2) for y in tops)
+
+
+def _layout(writer) -> Dict[str, _Box]:
+    """field -> its first widget's box: size, height, font size from /DA, multiline, and (multiline) the printed rules
+    it is written on."""
+    out: Dict[str, _Box] = {}
     da_default = writer._root_object["/AcroForm"].get("/DA", "")
     for page in writer.pages:
+        segments = None
         for a in page.get("/Annots", []) or []:
             a = a.get_object()
             parent = a["/Parent"].get_object() if "/Parent" in a else a
@@ -432,63 +558,176 @@ def _layout(writer) -> Dict[str, Tuple[float, float, float, bool]]:
             if nm in out or (a.get("/FT") or parent.get("/FT")) != "/Tx":
                 continue
             r = [float(x) for x in a["/Rect"]]
+            rect = (min(r[0], r[2]), min(r[1], r[3]), max(r[0], r[2]), max(r[1], r[3]))
             da = str(a.get("/DA") or parent.get("/DA") or da_default).split()
             size = float(da[da.index("Tf") - 1]) if "Tf" in da else 0.0
             ff = int(a.get("/Ff", parent.get("/Ff", 0)) or 0)
-            out[str(nm)] = (abs(r[2] - r[0]), abs(r[3] - r[1]), size, bool(ff & 4096))
+            rules: Tuple[float, ...] = ()
+            if ff & 4096:
+                if segments is None:
+                    segments = _page_rules(writer, page)
+                rules = _box_rules(segments, rect)
+            out[str(nm)] = _Box(rect[2] - rect[0], rect[3] - rect[1], size, bool(ff & 4096), rules)
     return out
 
 
 def _wrap(m: _Metrics, text: str, width: float, size: float) -> List[str]:
+    """Word-wrap to ``width`` less the margins; a word longer than a line is broken between characters."""
+    room = width - 4
     lines = []
     for para in text.splitlines() or [""]:
         cur = ""
         for word in para.split(" "):
             trial = (cur + " " + word) if cur else word
-            if cur and m.width(trial, size) > width - 4:
-                lines.append(cur)
-                cur = word
-            else:
+            if m.width(trial, size) <= room:
                 cur = trial
+                continue
+            if cur:
+                lines.append(cur)
+            cur = word
+            while len(cur) > 1 and m.width(cur, size) > room:
+                n = max(1, max(i for i in range(1, len(cur) + 1) if m.width(cur[:i], size) <= room or i == 1))
+                lines.append(cur[:n])
+                cur = cur[n:]
         lines.append(cur)
     return lines
 
 
-def _fits(m: _Metrics, text: str, box, size: float) -> Tuple[bool, str]:
-    w, h, _, multiline = box
-    if not multiline:
-        return m.width(text, size) <= w - 4, text
-    lines = _wrap(m, text, w, size)
-    ok = len(lines) * size * m.leading <= h - 2 and all(m.width(ln, size) <= w - 4 for ln in lines)
-    return ok, "\n".join(lines)
+def _capacity(m: _Metrics, box: _Box, size: float) -> int:
+    """How many lines the box holds: one on each printed rule; a box without rules, as many as its height takes
+    at the font's own line distance."""
+    if box.rules:
+        return len(box.rules)
+    return max(1, int((box.h - 2) // (size * m.leading)))
 
 
-def _fit(m: _Metrics, text: str, box, size: float) -> Tuple[str, float, bool]:
-    """Word-wrap (multiline) and shrink in 0.5 pt steps until the text fits: (text, size, fitted)."""
-    while True:
-        ok, out = _fits(m, text, box, size)
-        if ok or size <= MIN_SIZE:
-            return out, size, ok
-        size = round(size - 0.5, 1)
+def _largest(m: _Metrics, box: _Box, size: float) -> float:
+    """``size``, or less where the letters would reach the rule above (or the box's top) on a ruled box."""
+    if not box.rules:
+        return size
+    tops = [box.h] + list(box.rules[:-1])
+    room = min(t - b for t, b in zip(tops, box.rules)) - RULE_GAP - 0.5
+    return max(LINE_FLOOR, min(size, int(room / m.ascent * 2) / 2))
 
 
-def _cjk_lines(text: str, box, size: float) -> Tuple[List[str], bool]:
+def _fold_map(text: str) -> Tuple[str, List[int]]:
+    """The text's lines run together (a list becomes "a; b; c"), for a box with fewer lines than the text has; with,
+    for each character of the result and one past its end, where it stands in ``text``."""
+    out, where, pos = "", [], 0
+    for line in text.splitlines(keepends=True):
+        para = line.strip()
+        if para:
+            start = pos + len(line) - len(line.lstrip())
+            if out:
+                sep = " " if out[-1] in ".,;:!?。，；：！？" else "; "
+                out += sep
+                where += [start] * len(sep)
+            out += para
+            where += list(range(start, start + len(para)))
+        pos += len(line)
+    return out, where + [len(text)]
+
+
+def _fold(text: str) -> str:
+    return _fold_map(text)[0]
+
+
+def _ellipsize(m: _Metrics, text: str, width: float, size: float) -> str:
+    """``text`` cut to fit ``width`` (less the margins) with an ellipsis, at a word's end where that keeps most of it."""
+    mark = ELLIPSIS if m.drawable(ELLIPSIS) else "..."
+    room = width - 4
+    if m.width(text, size) <= room:
+        return text
+    n = len(text)
+    while n > 0 and m.width(text[:n].rstrip() + mark, size) > room:
+        n -= 1
+    head = text[:n]
+    space = head.rstrip().rfind(" ")
+    if space >= 0.6 * n:
+        head = head[:space]
+    return head.rstrip(" ,;:-") + mark
+
+
+def _fits(m: _Metrics, text: str, box: _Box, size: float, tail: Optional[str] = None) -> bool:
+    """The text fits the box at ``size`` (a multiline box: with ``tail``'s lines after it)."""
+    if not box.multiline:
+        return m.width(text, size) <= box.w - 4
+    lines = _wrap(m, text, box.w, size) + (_wrap(m, tail, box.w, size) if tail else [])
+    return len(lines) <= _capacity(m, box, size) and all(m.width(ln, size) <= box.w - 4 for ln in lines)
+
+
+def _fit(m: _Metrics, text: str, box: _Box, size: float, tail: Optional[str] = None) -> Tuple[str, float, bool]:
+    """Word-wrap and shrink in 0.5 pt steps, down to LINE_FLOOR, until the text fits the box: as written, then (a box
+    with fewer lines than the text has) its lines run together; else cut at the last whole line, ending in an
+    ellipsis: (text drawn, size, fitted). ``tail``: text kept last whatever is cut (its lines count in the box's)."""
+    size = _largest(m, box, size)
+    tries = [text] + ([_fold(text)] if text.count("\n") and _fold(text) != text else [])
+    for t in tries:
+        s = size
+        while True:
+            lines = _wrap(m, t, box.w, s) if t else []
+            ends = _wrap(m, tail, box.w, s) if tail else []
+            if len(lines) + len(ends) <= _capacity(m, box, s):
+                return "\n".join(lines + ends), s, True
+            if s <= LINE_FLOOR:
+                break
+            s = max(LINE_FLOOR, round(s - 0.5, 1))
+    ends = _wrap(m, tail, box.w, LINE_FLOOR) if tail else []
+    keep = max(0, _capacity(m, box, LINE_FLOOR) - len(ends))
+    lines = _wrap(m, tries[-1], box.w, LINE_FLOOR)[:keep]
+    if lines:
+        mark = ELLIPSIS if m.drawable(ELLIPSIS) else "..."
+        lines[-1] = _ellipsize(m, lines[-1] + " " + mark, box.w, LINE_FLOOR)
+    return "\n".join(lines + ends), LINE_FLOOR, False
+
+
+def _fit_line(m: _Metrics, text: str, box: _Box) -> Tuple[str, float, bool]:
+    """A single-line value: its own size, or (a size the sheet leaves to the viewer) as large as the box's height takes;
+    smaller while it is too wide, down to LINE_FLOOR; at that size cut with an ellipsis. (text drawn, size, fitted);
+    size 0: left to pypdf as it is (it fits at the size pypdf gives it). A value too wide is drawn in FIELD_FONT,
+    whose widths are the ones measured."""
+    room = box.w - 2 - LINE_END           # pypdf starts the text 2 points in
+    start = box.size or round(box.h / m.leading, 1)
+    if m.width(text, start) <= room:
+        return text, 0.0, True            # drawn as the sheet asks, in its own font
+    unit = m.width(text, 1.0) or 1.0
+    size = max(LINE_FLOOR, int(room / unit * 10) / 10)
+    if m.width(text, size) <= room:
+        return text, size, True
+    return _ellipsize(m, text, room + 4, LINE_FLOOR), LINE_FLOOR, False
+
+
+def _cjk_lines(text: str, box: _Box, size: float) -> Tuple[List[str], bool]:
     w, h = box[0], box[1]
     per_line = max(1, int((w - 4) // size))
     lines: List[str] = []
     for para in text.splitlines() or [""]:
         lines += [para[i:i + per_line] for i in range(0, len(para), per_line)] or [""]
-    return lines, len(lines) * size * 1.17 <= h - 2
+    fits = len(lines) <= len(box.rules) if box.rules else len(lines) * size * 1.17 <= h - 2
+    return lines, fits
 
 
-def _cjk_fit(text: str, box) -> Tuple[str, float, bool]:
-    """Break text by character (CJK glyphs are about 1 em wide; pypdf breaks only at spaces) and shrink to fit."""
-    size = min(12.0, box[2] or 12.0)
+def _cjk_size(box: _Box) -> float:
+    """The size CJK text starts from: the box's own (at most 12), less on a ruled box where a glyph about 1 em high
+    would reach the rule above."""
+    size = min(12.0, box.size or 12.0)
+    if box.rules:
+        tops = [box.h] + list(box.rules[:-1])
+        size = max(LINE_FLOOR, min(size, int((min(t - b for t, b in zip(tops, box.rules)) - RULE_GAP - 2) * 2) / 2))
+    return size
+
+
+def _cjk_fit(text: str, box: _Box) -> Tuple[str, float, bool]:
+    """Break text by character (CJK glyphs are about 1 em wide; pypdf breaks only at spaces) and shrink to fit, down
+    to LINE_FLOOR; on a ruled box, at most one line per rule (the rest is cut)."""
+    size = _cjk_size(box)
     while True:
         lines, ok = _cjk_lines(text, box, size)
-        if ok or size <= 6:
+        if ok or size <= LINE_FLOOR:
+            if not ok and box.rules:
+                lines = lines[:len(box.rules)]
             return "\n".join(lines), size, ok
-        size -= 0.5
+        size = max(LINE_FLOOR, size - 0.5)
 
 
 def _split_flow(text: str, first_fits) -> Tuple[str, str]:
@@ -583,6 +822,38 @@ def _raise_ruled(writer, names: Set[str]) -> None:
             stream.set_data(new)
 
 
+_LINE_TD = re.compile(rb"^(-?[\d.]+) (-?[\d.]+) Td$", re.M)     # pypdf writes each line's move on its own line
+
+
+def _place_on_rules(writer, boxes: Dict[str, _Box]) -> None:
+    """Move the lines pypdf drew in each named multiline box onto the box's printed rules, one line on each (the
+    drawn look only): pypdf spaces lines by the font's own height, which drifts across the rules."""
+    for page in writer.pages:
+        for a in page.get("/Annots", []) or []:
+            a = a.get_object()
+            parent = a["/Parent"].get_object() if "/Parent" in a else a
+            nm = a.get("/T") or parent.get("/T")
+            box = boxes.get(str(nm)) if nm is not None else None
+            if box is None or not box.rules or "/AP" not in a:
+                continue
+            ref = a["/AP"].get("/N")
+            stream = ref.get_object() if ref is not None else None
+            if stream is None or not hasattr(stream, "get_data"):
+                continue
+            data = stream.get_data()
+            pieces, last, prev_y = [], 0, None
+            for i, found in enumerate(_LINE_TD.finditer(data)):
+                y = box.rules[min(i, len(box.rules) - 1)]
+                if i >= len(box.rules):             # never expected (the text was fitted to the rules): keep spacing
+                    y = prev_y - (box.rules[-1] - box.rules[-2] if len(box.rules) > 1 else 14)
+                move = (found.group(1) + b" " + f"{y:.3f}".encode()) if i == 0 else \
+                    (found.group(1) + b" " + f"{y - prev_y:.3f}".encode())
+                pieces += [data[last:found.start()], move, b" Td"]
+                last, prev_y = found.end(), y
+            if pieces:
+                stream.set_data(b"".join(pieces) + data[last:])
+
+
 def fill(blank: Path, values: SheetValues, cjk_font: Optional[Path] = None) -> FillResult:
     """The blank sheet with ``values`` filled in, as PDF bytes. ``cjk_font``: a TrueType font for text the sheet's
     font cannot draw (None, or no such file: that text is filled anyway and its fields are named in the result)."""
@@ -613,32 +884,56 @@ def _fill(blank: Path, values: SheetValues, cjk_font: Optional[Path]) -> FillRes
     fld = BACKSTORY_FIELDS["phobias"]
     if values.compact_phobias and fld in text and fld in layout and text[fld] != values.compact_phobias:
         box = layout[fld]
-        drawn = ("\n" if box[3] else "") + text[fld]
-        fits = (_fits(m, drawn, box, MIN_SIZE)[0] if m.drawable(drawn)
+        drawn = ("\n" if box.multiline and not box.rules else "") + text[fld]
+        fits = (_fits(m, drawn, box, LINE_FLOOR) if m.drawable(drawn)
                 else use_cjk and _cjk_fit(drawn, box)[2])
         if not fits:
             text[fld] = values.compact_phobias
     start: Dict[str, float] = {}          # the size a box's fitting starts from, when not its own
+    tail_box: Optional[str] = None        # the box that ends with the "more on the bot" line
+    drawn_as: Dict[str, str] = {}         # a flow box's share drawn with its lines run together (its value as written)
     # text run over two boxes: the largest size at which the first box's share and the rest both fit
     for whole, boxes in values.flows:
         first, second = (tuple(b for b in boxes if b in layout) + (None, None))[:2]
         if first is None:
             continue
+        tail = None                     # the line's likely text, for the room it takes
+        if values.more_line and boxes == GEAR_FIELDS:
+            tail = values.more_line[0] if m.drawable(values.more_line[0]) else values.more_line[1]
+            tail_box = first
+        if not whole:
+            continue
         if second is None or (not m.drawable(whole) and use_cjk):
             if second is not None:      # CJK text: each box takes what fits at its own size
-                head, rest = _split_flow(whole, lambda s, box=layout[first]: _cjk_lines(s, box, box[2] or 12.0)[1])
+                head, rest = _split_flow(whole, lambda s, box=layout[first]: _cjk_lines(s, box, _cjk_size(box))[1])
                 text[first] = head
                 if rest:
                     text[second] = rest
+                    tail_box = second if tail else None
             else:
                 text[first] = whole
             continue
-        size = layout[first][2] or 10.0
-        while True:
-            head, rest = _split_flow(whole, lambda s, size=size: _fits(m, s, layout[first], size)[0])
-            if not rest or _fits(m, rest, layout[second], size)[0] or size <= MIN_SIZE:
+        # as written, else (more lines than the two boxes have) with its lines run together, as _fit does for one box;
+        # the boxes' values keep the text as written, split at the same place
+        folded, where = _fold_map(whole)
+        for t in [whole] + ([folded] if whole.count("\n") and folded != whole else []):
+            size = _largest(m, layout[first], layout[first].size or 10.0)
+            while True:
+                if _fits(m, t, layout[first], size, tail):
+                    head, rest = t, ""
+                    break
+                head, rest = _split_flow(t, lambda s, size=size: _fits(m, s, layout[first], size))
+                if not rest or _fits(m, rest, layout[second], size, tail) or size <= LINE_FLOOR:
+                    break
+                size = max(LINE_FLOOR, round(size - 0.5, 1))
+            if not rest or _fits(m, rest, layout[second], size, tail):
                 break
-            size = round(size - 0.5, 1)
+        if tail and second is not None and (rest or not _fits(m, head, layout[first], size, tail)):
+            tail_box = second
+        if t is folded and t != whole:
+            drawn_as[first], drawn_as[second] = head, rest
+            at = where[len(head)] if rest else len(whole)
+            head, rest = whole[:at].rstrip(), whole[at:].strip()
         if head:
             text[first] = head
             start[first] = size
@@ -649,27 +944,45 @@ def _fill(blank: Path, values: SheetValues, cjk_font: Optional[Path]) -> FillRes
     fields: Dict[str, object] = dict(text)
     unencodable = sorted(k for k, s in text.items() if not m.drawable(s))
     cut: List[str] = []
+    shortened: Dict[str, str] = {}
     cjk_name = None
     if unencodable and use_cjk:
-        cjk_name = _add_cjk_font(writer, Path(cjk_font), "".join(text[k] for k in unencodable))
-    for k, s in text.items():
+        chars = "".join(text[k] for k in unencodable) + (values.more_line[0] if values.more_line else "")
+        cjk_name = _add_cjk_font(writer, Path(cjk_font), chars)
+    placed: Dict[str, _Box] = {}          # multiline boxes drawn, to be put on their rules
+    for k in list(text) + ([tail_box] if tail_box and tail_box not in text else []):
         if k not in layout:
             continue
+        s = text.get(k, "")
         box = layout[k]
         ok = True
-        drawn = "\n" + s if k in HEADED_FIELDS and box[3] else s      # below the printed heading
+        tail = None
+        if k == tail_box and values.more_line:
+            native, english = values.more_line
+            tail = native if m.drawable(native) or (k in unencodable and cjk_name) else english
+        drawn = "\n" + s if k in HEADED_FIELDS and box.multiline and not box.rules else s   # below the printed heading
+        drawn = drawn_as.get(k, drawn)
         if k in unencodable and cjk_name:
-            if box[3]:
-                out, size, ok = _cjk_fit(drawn, box)
-                fields[k] = (out, cjk_name, size)
+            if box.multiline:
+                fit_box = box._replace(rules=box.rules[:-1]) if tail and len(box.rules) > 1 else box
+                out, size, ok = _cjk_fit(drawn, fit_box)
+                fields[k] = ("\n".join(ln for ln in (out, tail) if ln), cjk_name, size)
+                placed[k] = box
             else:
                 fields[k] = (s, cjk_name, 0)
-        elif k in unencodable or box[2] == 0:
-            continue                       # drawn as blanks anyway; or the sheet sizes this field itself
-        else:
-            out, size, ok = _fit(m, drawn, box, min(start.get(k, box[2]), box[2]))
-            if out != s or size != box[2]:
+        elif k in unencodable:
+            continue                       # drawn as blanks anyway
+        elif box.multiline:
+            out, size, ok = _fit(m, drawn, box, min(start.get(k, box.size or 10.0), box.size or 10.0), tail)
+            if out != s or size != box.size:
                 fields[k] = (out, FIELD_FONT, size)
+            placed[k] = box
+        else:
+            out, size, ok = _fit_line(m, s, box)
+            if size:
+                fields[k] = (out, FIELD_FONT, size)
+            if not ok:
+                shortened[k] = s
         if not ok:
             cut.append(k)
     on = {k: "/Yes" for k in values.checks if k in known}
@@ -677,6 +990,7 @@ def _fill(blank: Path, values: SheetValues, cjk_font: Optional[Path]) -> FillRes
         _vector_ticks(writer, set(on))
     writer.update_page_form_field_values(None, fields, auto_regenerate=False)
     _raise_ruled(writer, set(fields))
+    _place_on_rules(writer, placed)
     if on:
         writer.update_page_form_field_values(None, on, auto_regenerate=None)
     # the drawn look holds the wrapped text; the value keeps the text itself, so a viewer that redraws a field on an
@@ -686,11 +1000,11 @@ def _fill(blank: Path, values: SheetValues, cjk_font: Optional[Path]) -> FillRes
             a = a.get_object()
             parent = a["/Parent"].get_object() if "/Parent" in a else a
             nm = a.get("/T") or parent.get("/T")
-            if nm in fields and isinstance(fields[nm], tuple) and fields[nm][0] != text[nm]:
-                parent[NameObject("/V")] = TextStringObject(text[nm])
+            if nm in fields and isinstance(fields[nm], tuple) and fields[nm][0] != text.get(nm, ""):
+                parent[NameObject("/V")] = TextStringObject(text.get(nm, ""))
     buf = io.BytesIO()
     writer.write(buf)
-    return FillResult(buf.getvalue(), [] if cjk_name else unencodable, sorted(cut))
+    return FillResult(buf.getvalue(), [] if cjk_name else unencodable, sorted(cut), shortened)
 
 
 __all__ = ["CJK_FONT_FILE", "FIXED", "FillResult", "SHEET_FILES", "SheetValues", "blank_path", "fill",
