@@ -22,6 +22,7 @@ import re
 from dataclasses import dataclass
 from typing import List, Optional
 
+from cocbot.campaigns.sanity_day import days_kept
 from cocbot.characters.service import InvalidState, NotFound
 from cocbot.i18n import Msg, render
 from cocbot.mechanics.checks import SuccessLevel
@@ -107,33 +108,33 @@ class TreatAgain(InvalidState):
         self.day = int(day)
 
 
-def days_kept(conn, campaign_id: int) -> bool:
-    """The campaign keeps game days (/keeper day was used at least once)."""
-    from cocbot.campaigns.sanity_day import current_day
-    return current_day(conn, campaign_id)[0] != 0
-
-
 def last_treated_day(conn, campaign_id: int, patient_id: int) -> Optional[int]:
     """Batch 16 S-9 (Keeper Rulebook p. 72: therapy of a patient once a game month, whoever the analyst): the game day
-    of the patient's latest Treat in this campaign whose Sanity line was not reverted, when it is less than a game
+    of the patient's latest treatment or applied fumble whose Sanity line was not reverted, when less than a game
     month before today; None otherwise, or when the campaign keeps no game days."""
     from cocbot.campaigns.sanity_day import GAME_DAY, current_day
-    day_ev, today = current_day(conn, campaign_id)
-    if day_ev == 0:
+    if not days_kept(conn, campaign_id):
         return None
-    rows = conn.execute("SELECT event_id FROM campaign_events WHERE campaign_id=? AND kind=? AND investigator_id=? "
-                        "ORDER BY event_id DESC", (int(campaign_id), TREAT_EVENT, int(patient_id))).fetchall()
-    for (ev,) in rows:
+    _, today = current_day(conn, campaign_id)
+    rows = conn.execute("SELECT event_id, old_value FROM campaign_events WHERE campaign_id=? AND kind IN (?, ?) "
+                        "AND investigator_id=? ORDER BY event_id DESC",
+                        (campaign_id, TREAT_EVENT, FUMBLE_EVENT, patient_id)).fetchall()
+    for ev, change in rows:
         san = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
                            "AND kind='resource' AND field='san' AND event_id<? ORDER BY event_id DESC LIMIT 1",
                            (int(campaign_id), int(patient_id), int(ev))).fetchone()
-        if san is not None and san[0] is not None:
+        if change != "unchanged" and san is not None and san[0] is not None:
             continue                        # that Treat's Sanity was taken back: it does not count
         d = conn.execute("SELECT new_value FROM campaign_events WHERE campaign_id=? AND kind=? AND event_id<? "
                          "ORDER BY event_id DESC LIMIT 1", (int(campaign_id), GAME_DAY, int(ev))).fetchone()
         day = int(d[0]) if d is not None and str(d[0]).isdigit() else 0
         return day if today - day < MONTH_DAYS else None
     return None
+
+
+def _check_bar(conn, roll, patient) -> None:
+    if barred(conn, roll.campaign_id, roll.investigator_id, patient.id):
+        raise InvalidState(Msg("am_psy_barred", healer=roll.investigator_name or "?", name=patient.name))
 
 
 def halved_hours(hours: int) -> int:
@@ -216,8 +217,7 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
         if p is None or p.status != "active":
             raise NotFound(Msg("not_in_campaign"))
         view = svc._view(p)
-        if barred(svc.conn, roll.campaign_id, roll.investigator_id, view.id):
-            raise InvalidState(Msg("am_psy_barred", healer=roll.investigator_name or "?", name=view.name))
+        _check_bar(svc.conn, roll, view)
         from cocbot.rulesets import PULP
         pulp[0] = svc.channel_rules(roll.campaign_id)[1].ruleset == PULP
         if not pulp[0] and permanently_insane(svc.conn, roll.campaign_id, view.id):
@@ -229,7 +229,9 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
         return ctx.campaign, view
 
     def after(svc, camp, inv, changes) -> None:
-        svc._log(camp.id, user_id, TREAT_EVENT, inv.id, "san", None, roll.subject_label, ref_id=roll.id)
+        # A capped or fully halved result has no resource line to revert.
+        svc._log(camp.id, user_id, TREAT_EVENT, inv.id, "san", None if changes and changes[0].applied else "unchanged",
+                 roll.subject_label, ref_id=roll.id)
         if pulp[0]:                 # sweep S, S8: halving a temporary insanity is Pulp's (p. 38), not standard 7e's
             got[0] = _halve_temporary(svc, user_id, camp.id, inv.id)
 
@@ -261,10 +263,13 @@ def apply_fumble(conn, keeper_id: object, roll_id: int, patient_id: int, rng) ->
         camp = svc.require_keeper(keeper_id, roll.campaign_id)
         if int(patient_id) == roll.investigator_id:
             raise InvalidState(Msg("am_psy_self"))
-        return camp, svc.entry(keeper_id, roll.campaign_id, int(patient_id)).investigator
+        view = svc.entry(keeper_id, roll.campaign_id, int(patient_id)).investigator
+        _check_bar(svc.conn, roll, view)
+        return camp, view
 
     def after(svc, camp, inv, changes) -> None:
-        svc._log(camp.id, keeper_id, FUMBLE_EVENT, inv.id, "san", None, roll.subject_label, ref_id=roll.id)
+        svc._log(camp.id, keeper_id, FUMBLE_EVENT, inv.id, "san", None if changes and changes[0].applied else "unchanged",
+                 roll.subject_label, ref_id=roll.id)
         svc._log(camp.id, keeper_id, BARRED_EVENT, inv.id, "healer", roll.investigator_name or "?",
                  str(int(roll.investigator_id)), None, ref_id=roll.id)
 

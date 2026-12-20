@@ -138,6 +138,8 @@ def withdrawn_lines(settled: Optional[SD.Settled], lang: str) -> List[str]:
             cm_old, cm_new, max_old, max_new = w.mythos
             out.append(render("s2_mythos_back", lang, name=w.name, old=cm_old, new=cm_new, max_old=max_old,
                               max_new=max_new))
+            if w.hardened_withdrawn:
+                out.append(render("fx17c_hardened_back", lang, name=w.name))
         elif w.mythos_by_hand is not None:
             out.append(render("s2_mythos_by_hand", lang, name=w.name, then=w.mythos_by_hand[0],
                               now=w.mythos_by_hand[1]))
@@ -359,24 +361,17 @@ class SanityButtons:
             return
         try:
             with get_conn(self.db_path) as conn:
-                from cocbot.campaigns.standing import refusal
-                why = refusal(conn, self.campaign_id, self.investigator_id)
-                held = conn.execute(
-                    "SELECT 1 FROM campaign_conditions c JOIN campaign_events e ON e.event_id=? AND e.old_value = "
-                    "CAST(c.condition_id AS TEXT) WHERE c.removed_at IS NULL", (int(self.talent_event),)).fetchone()
-                inv = None if why is not None else CampaignService(conn).entry(
+                from apps.discord_bot.pulp_table_next import require_insane_offer
+                require_insane_offer(conn, self.campaign_id, self.investigator_id, interaction.channel_id,
+                                     self.talent_event)
+                inv = CampaignService(conn).entry(
                     interaction.user.id, self.campaign_id, self.investigator_id).investigator
         except CharacterError as e:
             await reply_error(interaction, e, self._ctx(interaction))
             return
-        if why is not None or held is None:
-            from cocbot.i18n import localize
-            text = localize(why, self.lang) if why is not None else render("b16s_talent_gone", self.lang, name=self.name)
-            await _say(interaction, f"⚠️ {text}")
-            return
         self.used.add(id(b))
         tr = R.roll_table("insane_talents", rng())
-        target = Target(inv, self.campaign_id)
+        target = Target(inv, self.campaign_id, self.talent_event)
         view = table_view(self.db_path, self.lang, target, tr.entry, (),
                           [(R.insane_talent_key(tr.entry.name), "insane")])
         text = table_text(tr, self.lang, campaign=True, about=inv.name)
@@ -395,42 +390,40 @@ class SanityButtons:
             if not self._keeper(interaction):
                 await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
                 return
-            try:
-                with get_conn(self.db_path) as conn:
-                    inv = CampaignService(conn).entry(interaction.user.id, self.campaign_id,
-                                                      self.investigator_id).investigator
-                    why = (SD.loss_bout_refusal(conn, self.campaign_id, self.investigator_id, self.loss_event,
-                                                self.name, self.insanity_event)
-                           if self.loss_event is not None else None)
-            except CharacterError as e:
-                await reply_error(interaction, e, self._ctx(interaction))
-                return
-            if why is not None:                 # fix run Y, Y1: the buttons die with their loss
-                from cocbot.i18n import localize
-                await _say(interaction, f"⚠️ {localize(why, self.lang)}")
-                return
-            self.used.update(id(x) for x in self.bout_buttons)      # one bout per insanity
+            from apps.discord_bot.pulp_amnesia import post as amnesia_post
             from apps.discord_bot.pulp_table_next import no_pulp_talents
-            from cocbot.campaigns.sanity_bouts import claim_bout
-            target = Target(inv, self.campaign_id)
-            tr = R.roll_table(key, rng())
-            try:                                # fix FX13Z: claimed before anything is shown or applied
-                with get_conn(self.db_path) as conn:
+            from cocbot.pulp.one_tx import one_tx
+            from cocbot.campaigns.sanity_bouts import bout_tables, claim_bout
+            from cocbot.characters.service import InvalidState
+            try:
+                with get_conn(self.db_path) as raw, one_tx(raw) as conn:
+                    svc = CampaignService(conn)
+                    inv = svc.entry(interaction.user.id, self.campaign_id, self.investigator_id).investigator
+                    target = Target(inv, self.campaign_id)
+                    if self.loss_event is not None:
+                        why = SD.loss_bout_refusal(conn, self.campaign_id, self.investigator_id, self.loss_event,
+                                                  self.name, self.insanity_event)
+                        if why is not None:
+                            raise InvalidState(why)
+                    if key not in bout_tables(svc.channel_rules(self.campaign_id)[1].ruleset):
+                        raise InvalidState(Msg("fx17c_bout_rules"))
+                    tr = R.roll_table(key, rng())
                     claimed = claim_bout(conn, interaction.user.id, self.campaign_id, self.investigator_id, key,
                                          tr.entry.name, self.loss_event)
+                    if claimed:
+                        extras = TE.roll_extras(tr.entry, rng())
+                        am_lines, am_view = amnesia_post(self.db_path, interaction.user.id, target, key,
+                                                        tr.entry, extras, self.lang, tx=conn)
             except CharacterError as e:
                 await reply_error(interaction, e, self._ctx(interaction))
                 return
             if not claimed:                     # the loss's other post rolled it first
                 await _say(interaction, f"⚠️ {render('fx13s_bout_rolled', self.lang, name=self.name)}")
                 return
-            extras = TE.roll_extras(tr.entry, rng())
+            self.used.update(id(x) for x in self.bout_buttons)
             text = table_text(tr, self.lang, campaign=True, rolled=extras, about=inv.name,
                               standard=no_pulp_talents(self.db_path, target))
             view = table_view(self.db_path, self.lang, target, tr.entry, extras)
-            from apps.discord_bot.pulp_amnesia import post as amnesia_post    # lane Am: talents suspended
-            am_lines, am_view = amnesia_post(self.db_path, interaction.user.id, target, key,
-                                             tr.entry, extras, self.lang)
             text = "\n".join([text] + am_lines)        # fix run Y, Y7: also the line for one with no pulp talents
             if am_view is not None:
                 from apps.discord_bot.pulp_next import join_views
@@ -486,12 +479,12 @@ def talent_due(db_path: str, news: SD.News) -> bool:
 
 def follow(db_path: str, actor_id: object, campaign_id: Optional[int], investigator_id: Optional[int],
            event_id: Optional[int], lang: str, public: bool = True, host: Optional[discord.ui.View] = None,
-           reducible: bool = False, part_of_bout: bool = False
+           reducible: bool = False, part_of_bout: bool = False, assessed: Optional[SD.News] = None
            ) -> Tuple[List[str], Optional[discord.ui.View], Optional[SD.News]]:
     """(lines to add to the post, the view to send it with, the news). host: the post's own view, which gets the
     buttons (returned as the view); else a SanityView when there are buttons. With no news: ([], host, None).
     reducible: the host carries Reduce with Luck. part_of_bout: the loss is part of a bout just rolled (no other)."""
-    news = news_for(db_path, actor_id, campaign_id, investigator_id, event_id, lang, part_of_bout)
+    news = assessed or news_for(db_path, actor_id, campaign_id, investigator_id, event_id, lang, part_of_bout)
     if news is None:
         return [], host, None
     buttons = buttons_for(db_path, news, lang, public, part_of_bout)

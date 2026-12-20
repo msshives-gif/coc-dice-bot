@@ -3,7 +3,8 @@ phase points there too). docs/CAMPAIGNS.md "Mythos Hardened".
 
 With the option on, a participant whose Cthulhu Mythos is above their current Sanity becomes hardened: a mark the bot
 SETS at the moment it sees that true (after any change of Sanity is written, by its one writer: after_change; after a
-Cthulhu Mythos change; when the hero joins; when the Keeper switches the option on) and never removes (the page: it is permanent, even when Sanity later rises above Cthulhu
+Cthulhu Mythos change; when the hero joins; when the Keeper switches the option on). Only undoing its cause takes it
+back automatically (the page: it is permanent, even when Sanity later rises above Cthulhu
 Mythos). It is a campaign condition with its own key, so it is shown where marks are shown and travels with the
 investigator like the other carried marks (cocbot.campaigns.carried). A Keeper may remove it on the Console, as any mark.
 
@@ -61,12 +62,13 @@ def _condition(svc: CampaignService, campaign_id: int, investigator_id: int) -> 
     return san is not None and cm > int(san)
 
 
-def _mark(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object) -> bool:
+def _mark(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object,
+          source: Optional[int] = None) -> bool:
     if not option_on(svc.conn, campaign_id) or held(svc.conn, campaign_id, investigator_id):
         return False
     if not _condition(svc, campaign_id, investigator_id):
         return False
-    add(svc, campaign_id, investigator_id, actor_id)
+    add(svc, campaign_id, investigator_id, actor_id, source)
     return True
 
 
@@ -77,7 +79,8 @@ def _just_set(svc: CampaignService) -> set:
     return s
 
 
-def check(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object) -> bool:
+def check(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object,
+          source: Optional[int] = None) -> bool:
     """Inside the caller's transaction: set the mark when the option is on, it is not held and Cthulhu Mythos is above
     current Sanity. True when it was set now (the caller's post says so once): also when this service's Sanity writer
     set it a moment ago (after_change), so the caller that asks first after the write says it."""
@@ -85,25 +88,46 @@ def check(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id
     if key in _just_set(svc):
         _just_set(svc).discard(key)
         return True
-    return _mark(svc, campaign_id, investigator_id, actor_id)
+    return _mark(svc, campaign_id, investigator_id, actor_id, source)
 
 
-def after_change(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object) -> None:
+def after_change(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object,
+                 source: Optional[int] = None) -> None:
     """Fix FX16N, N-2: run by the one writer of a participant's Sanity (CampaignService._set_value), so every change of
     Sanity, whoever makes it, sets the mark when the condition holds (Cthulhu Mythos changes: keeper_sheet.follow_change
     and sanity_day; a join: CampaignService._activate)."""
-    if _mark(svc, campaign_id, investigator_id, actor_id):
+    if _mark(svc, campaign_id, investigator_id, actor_id, source):
         _just_set(svc).add((int(campaign_id), int(investigator_id)))
 
 
-def add(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object) -> int:
+def add(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object,
+        source: Optional[int] = None) -> int:
     """The mark written with its history line (a condition the bot set, as the other marks are)."""
-    cur = svc.conn.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by, bot_key) "
-                           "VALUES (?, ?, ?, ?, ?)", (int(campaign_id), int(investigator_id), LABEL, str(actor_id),
-                                                      HARDENED))
+    cur = svc.conn.execute("INSERT INTO campaign_conditions "
+                           "(campaign_id, investigator_id, label, added_by, bot_key, state_source) "
+                           "VALUES (?, ?, ?, ?, ?, ?)", (campaign_id, investigator_id, LABEL, str(actor_id),
+                                                         HARDENED, source))
     cond = int(cur.lastrowid)
     svc._log(campaign_id, actor_id, "condition_add", investigator_id, "condition", None, LABEL, None, ref_id=cond)
     return cond
+
+
+def undo_source(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object, source: int) -> bool:
+    """Undo only the mark created by this event, inside the correction's transaction."""
+    row = svc.conn.execute(
+        "SELECT c.condition_id, e.event_id FROM campaign_conditions c JOIN campaign_events e "
+        "ON e.ref_id=c.condition_id AND e.kind='condition_add' WHERE c.campaign_id=? AND c.investigator_id=? "
+        "AND c.bot_key=? AND c.state_source=? AND c.removed_at IS NULL",
+        (campaign_id, investigator_id, HARDENED, source)).fetchone()
+    if row is None:
+        return False
+    cond, added = row
+    svc.conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                     "WHERE condition_id=?", (str(actor_id), cond))
+    back = svc._log(campaign_id, actor_id, "revert", investigator_id, "condition", LABEL, ref_id=cond, reverts=added)
+    svc.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, added))
+    _just_set(svc).discard((campaign_id, investigator_id))
+    return True
 
 
 def check_all(svc: CampaignService, campaign_id: int, actor_id: object) -> List[str]:

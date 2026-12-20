@@ -68,6 +68,11 @@ def current_day(conn: sqlite3.Connection, campaign_id: int) -> Tuple[int, int]:
     return (0, 0) if r is None else (int(r[0]), _int(r[1]) or 0)
 
 
+def days_kept(conn: sqlite3.Connection, campaign_id: int) -> bool:
+    """Creation seeds day 1. Only /keeper day advances the counter."""
+    return current_day(conn, campaign_id)[1] > 1
+
+
 def _start_point(conn: sqlite3.Connection, campaign_id: int, investigator_id: int) -> int:
     day_event, _ = current_day(conn, campaign_id)
     r = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
@@ -414,6 +419,7 @@ class Withdrawal:
     name: str
     mythos: Optional[Tuple[int, int, int, int]] = None
     mythos_by_hand: Optional[Tuple[int, int]] = None
+    hardened_withdrawn: bool = False
 
 
 @dataclass(frozen=True)
@@ -447,6 +453,7 @@ def _withdraw(svc: CampaignService, actor_id: object, campaign_id: int, investig
                      "EXISTS (SELECT 1 FROM campaign_events b WHERE b.kind=? AND b.ref_id=campaign_events.event_id)",
                      (MYTHOS, int(insanity_event), MYTHOS_BACK)).fetchone()
     back = by_hand = None
+    hardened_withdrawn = False
     if m is not None and inv is not None:
         before, after = _int(m[1]) or 0, _int(m[2]) or 0
         cm_now = int(inv.skills.get(CTHULHU_MYTHOS, 0) or 0)
@@ -456,11 +463,13 @@ def _withdraw(svc: CampaignService, actor_id: object, campaign_id: int, investig
             repo.set_skill(conn, int(investigator_id), CTHULHU_MYTHOS, before)
             svc._log(campaign_id, actor_id, MYTHOS_BACK, investigator_id, CTHULHU_MYTHOS, cm_now, before,
                      ref_id=int(m[0]))
+            from cocbot.campaigns.hardened import undo_source
+            hardened_withdrawn = undo_source(svc, campaign_id, investigator_id, actor_id, int(m[0]))
             max_new = repo.get(conn, int(investigator_id)).derived().san_max
             back = (cm_now, before, int(max_old or 0), int(max_new or 0))
         elif after > before:
             by_hand = (after, cm_now)
-    return Withdrawal(key, label, inv.name if inv is not None else "?", back, by_hand)
+    return Withdrawal(key, label, inv.name if inv is not None else "?", back, by_hand, hardened_withdrawn)
 
 
 def _loss_of_give_back(conn: sqlite3.Connection, pulp_event_id: Optional[int]) -> Optional[int]:
@@ -844,11 +853,12 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
         max_old, san_old = inv.derived().san_max, inv.san
         touch(conn, iid)
         repo.set_skill(conn, iid, CTHULHU_MYTHOS, cm_new)
-        svc._log(campaign_id, actor_id, MYTHOS, iid, CTHULHU_MYTHOS, cm_old, cm_new, ref_id=int(insanity_event))
+        gain_event = svc._log(campaign_id, actor_id, MYTHOS, iid, CTHULHU_MYTHOS, cm_old, cm_new,
+                              ref_id=int(insanity_event))
         fresh = repo.get(conn, iid)
         max_new = fresh.derived().san_max
         if fresh.san_current is not None and max_new is not None and int(fresh.san_current) > max_new:
-            svc._set_value(campaign_id, iid, "san", max_new, actor_id)
+            svc._set_value(campaign_id, iid, "san", max_new, actor_id, source=gain_event)
             lowered = svc._log(campaign_id, actor_id, MYTHOS_SAN, iid, "san", fresh.san_current, max_new,
                                ref_id=int(insanity_event))
             fresh = repo.get(conn, iid)
@@ -856,7 +866,7 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
                 permanent = not _set(svc, actor_id, campaign_id, iid, PERMANENT, render("s2_cond_permanent", "en"),
                                      int(lowered), True).held
         from cocbot.campaigns import hardened as H          # batch 16 N-4: Cthulhu Mythos now above Sanity
-        H.check(svc, campaign_id, iid, actor_id)
+        H.check(svc, campaign_id, iid, actor_id, source=gain_event)
     except Exception:
         conn.rollback()
         raise

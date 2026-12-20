@@ -1056,7 +1056,7 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Both refused in words; Ada's sheet unchanged.
 ### Batch sixteen, lane B: buttons after a restart (A a player; Masks a Pulp campaign at #table C with A's Ada, a .38 revolver with rounds)
 1. A: `/check Handgun weapon:.38 revolver` until it hits; do not press **Roll damage**. Restart the bot.
-   - [ ] A presses **Roll damage**: a private reply says the bot has restarted since the post, lists `/check`, `/rolls roll:<number>`, `/roll`, `/adjust` / `/keeper adjust` and the Keeper Console, and the post's buttons are gone. No "This interaction failed".
+   - [ ] A presses **Roll damage**: a private reply says the bot has restarted since the post, says to keep the original roll, points to `/rolls roll:<number>` for damage and names `/roll`, `/keeper adjust` and `/keeper panel` for healing, treatment, Tough Guy and Wakes up, and the post's buttons are gone. No "This interaction failed".
 2. A: `/rolls roll:<that roll>` in C, then in another channel.
    - [ ] In C the detail carries **Roll damage**; pressed, the damage is posted in C with **Apply to…** for K, and the round count is unchanged. Elsewhere a line says to run it in the roll's channel. After the damage, `/rolls` shows no button.
 3. A fresh roll's buttons are pressed as usual right after the restart: one answer each, no restart reply.

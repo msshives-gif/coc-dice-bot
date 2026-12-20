@@ -89,6 +89,18 @@ class ClosingSTests(rs.RsBase):
         self.assertIn("already had Medicine", play.text_of(asked.response.calls[0]))
         self.assertEqual(self.values(self.bob_id, self.lamp)[0], 10)
 
+    def test_continued_medicine_and_natural_healing_share_one_point_in_either_order(self):
+        self.put(hp=10)
+        self.medicine(ERIN, TABLE, self.ada_id)  # 14 after treatment
+        for first, expected in ((True, 17), (False, 20)):
+            self.keeper_cmd("day", play.it(KEEPER, TABLE))
+            if first:
+                self.medicine(ERIN, TABLE, self.ada_id)
+            self.pulp_cmd("heal", play.it(ALICE, TABLE), play.choice("natural"), medicine=True)
+            if not first:
+                self.medicine(ERIN, TABLE, self.ada_id)
+            self.assertEqual(self.values()[0], expected)
+
     def test_no_int_roll_at_sanity_zero_and_a_failure_does_not_promise_sanity(self):
         call = self.adjust(san="-9")
         self.assertIn("avoid only the temporary insanity of this shock", play.text_of(call))

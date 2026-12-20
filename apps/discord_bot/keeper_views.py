@@ -803,6 +803,8 @@ class HistoryView(OwnedView):
                 # fix run FX13X, X-2: the revert left Sanity at 0 and set Permanently insane
                 permanent = ("\n" + t(self.ctx, "fx13x_permanent_set", name=self.names.get(ev.investigator_id, "?"))
                              if svc.last_permanent_set else "")
+                if svc.last_hardened_withdrawn:
+                    permanent += "\n" + t(self.ctx, "fx17c_hardened_back", name=self.names.get(ev.investigator_id, "?"))
                 if svc.last_arrived_kept:       # fix run FX14M: the marks that arrived with a later join stay
                     from cocbot.campaigns.carried import names as mark_names
                     permanent += "\n" + t(self.ctx, "fx14m_revert_arrived_kept",

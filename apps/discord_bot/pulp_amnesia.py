@@ -157,17 +157,14 @@ class AmnesiaView(discord.ui.View):
             await self._close(interaction)
 
 
-def post(db_path: str, actor_id: object, target, table_key: str, entry, rolled: Sequence, lang: str
+def post(db_path: str, actor_id: object, target, table_key: str, entry, rolled: Sequence, lang: str, *, tx=None
          ) -> Tuple[List[str], Optional[AmnesiaView]]:
     """After a bout's result is posted about ``target`` (pulp_table_next.Target): when it is Amnesia and the hero plays in
     the campaign, the condition set, and (the lines to add to the post, its view). For an investigator who is not a Pulp
     hero in a Pulp campaign, a line saying the bot sets nothing (no view). Otherwise ([], None)."""
     if target is None or target.campaign_id is None or not A.is_amnesia(table_key, entry):
         return [], None
-    with get_conn(db_path) as conn:
-        pulp = A.applies(conn, target.campaign_id, target.inv)
-    if not pulp:                    # B10 fix, T6: no pulp talents to suspend; the plain condition button stays
-        return [render("am_not_pulp", lang, name=target.name)], None
+    from contextlib import nullcontext
     from cocbot.pulp import table_effects as TE
     rounds = None
     if table_key == "bout_real_time":
@@ -175,7 +172,9 @@ def post(db_path: str, actor_id: object, target, table_key: str, entry, rolled: 
         rounds = d.total if d is not None else None
         if rounds is None:
             return [], None
-    with get_conn(db_path) as conn:
+    with get_conn(db_path) if tx is None else nullcontext(tx) as conn:
+        if not A.applies(conn, target.campaign_id, target.inv):
+            return [render("am_not_pulp", lang, name=target.name)], None
         r = conn.execute("SELECT user_id FROM campaign_investigators WHERE campaign_id=? AND investigator_id=? AND "
                          "status='active'", (int(target.campaign_id), int(target.inv.id))).fetchone()
         if r is None:

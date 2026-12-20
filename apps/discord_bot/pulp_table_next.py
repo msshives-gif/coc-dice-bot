@@ -46,10 +46,28 @@ class Target:
     """The investigator a table result is about, and the campaign it plays in here (None: none)."""
     inv: Investigator
     campaign_id: Optional[int]
+    insanity_event: Optional[int] = None
 
     @property
     def name(self) -> str:
         return self.inv.name
+
+
+def require_insane_offer(conn, campaign_id, iid, channel_id, event_id) -> None:
+    """Both the Keeper's roll and the player's Add must still belong to this hero and campaign."""
+    from cocbot.campaigns import standing
+    from cocbot.rulesets import PULP
+    standing.require(conn, campaign_id, iid)
+    svc = CampaignService(conn)
+    here = svc.campaign_for_channel(channel_id)
+    if (here is None or here.id != campaign_id or svc.channel_rules(campaign_id)[1].ruleset != PULP
+            or not svc._view(svc._participant(campaign_id, iid)).is_pulp):
+        raise InvalidState(Msg("fx17c_talent_rules"))
+    if event_id is not None and not conn.execute(
+            "SELECT 1 FROM campaign_conditions c JOIN campaign_events e ON e.old_value=CAST(c.condition_id AS TEXT) "
+            "WHERE e.event_id=? AND e.kind='sanity_insanity' AND c.campaign_id=? AND c.investigator_id=? "
+            "AND c.removed_at IS NULL", (event_id, campaign_id, iid)).fetchone():
+        raise InvalidState(Msg("fx17c_talent_gone"))
 
 
 def _suspends(db_path: str, target: Target) -> bool:
@@ -538,7 +556,11 @@ class TableNextView(discord.ui.View):
                 return
             self.used.add(id(b))
             try:
-                with get_conn(self.db_path) as conn:
+                from cocbot.pulp.one_tx import one_tx
+                with get_conn(self.db_path) as raw, one_tx(raw) as conn:
+                    if kind == "insane" and self.target.campaign_id is not None:
+                        require_insane_offer(conn, self.target.campaign_id, self.target.inv.id,
+                                             interaction.channel_id, self.target.insanity_event)
                     change = PulpService(conn).add_talent(interaction.user.id, self.target.inv.id, key, kind,
                                                           TALENT_SOURCE[kind],
                                                           channel_id=getattr(interaction, "channel_id", None))

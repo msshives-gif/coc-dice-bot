@@ -71,6 +71,36 @@ class LaneAmTests(rs.RsBase):
                                 self.erin_id), [("Temporarily insane (4 hours)",)])
         self.assertIn("used already", play.text_of(self.press(view.treat_button).response.calls[0]))
 
+    def test_a_fumble_counts_for_the_patient_and_bars_the_analyst(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.pulp.psychoanalysis import last_treated_day
+        svc = CampaignService(self.reader)
+        svc.set_rules(KEEPER, self.cid, ruleset="coc7e", allow_other_ruleset=True)
+
+        def fumble():
+            roll = self.check("Psychoanalysis", 0)[2]["view"]  # 00
+            pick = self.press(roll.psy_fumble_button, KEEPER).response.calls[0][2]["view"]
+            pick.select._values = [str(self.erin_id)]
+            play.feed(2)
+            return self.press(pick.select, KEEPER)
+
+        fumble()
+        self.assertIsNone(last_treated_day(self.reader, self.cid, self.erin_id))
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+        self.assertEqual(last_treated_day(self.reader, self.cid, self.erin_id), 1)
+        self.assertIn("can no longer treat", play.text_of(fumble().response.calls[0]))
+        self.assertEqual(self.values(self.erin_id)[2], 43)
+
+    def test_an_insane_talent_cannot_be_added_after_switching_rules(self):
+        from cocbot.campaigns.service import CampaignService
+        post = self.kadjust(san="-10")[2]["view"]
+        play.feed(2)
+        rolled = self.press(next(b for b in post.children if "talent" in b.label), KEEPER)
+        add = rolled.response.calls[0][2]["view"].children[0]
+        CampaignService(self.reader).set_rules(KEEPER, self.cid, ruleset="coc7e", allow_other_ruleset=True)
+        self.assertIn("original Pulp campaign", play.text_of(self.press(add).response.calls[0]))
+        self.assertEqual(self.q("SELECT talent_key FROM investigator_talents WHERE investigator_id=?", self.ada_id), [])
+
 
 if __name__ == "__main__":
     unittest.main()

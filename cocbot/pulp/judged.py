@@ -291,6 +291,33 @@ def medicine_heals(conn, campaign_id: int, investigator_id: int) -> Tuple[Medici
     return tuple(out)
 
 
+def medicine_given(conn, campaign_id: int, investigator_id: int) -> bool:
+    """One daily bonus per patient, shared by Heal and natural healing.
+
+    The first treatment is separate. A new wound permits another treatment
+    without erasing a daily point already given for the previous wound.
+    """
+    from cocbot.campaigns.sanity_day import current_day, days_kept
+    if not days_kept(conn, campaign_id):
+        return False
+    start, _ = current_day(conn, campaign_id)
+    for ev, kind, detail in conn.execute(
+            "SELECT e.event_id, e.kind, p.detail_json FROM campaign_events e "
+            "LEFT JOIN pulp_events p ON e.kind='pulp_hp' AND p.event_id=e.ref_id AND p.kind='heal' "
+            "WHERE e.campaign_id=? AND e.investigator_id=? AND e.event_id>? AND e.reverted_by_event_id IS NULL "
+            "AND ((e.kind='pulp_heal' AND e.old_value='medicine_point') OR p.event_id IS NOT NULL)",
+            (campaign_id, investigator_id, start)):
+        if kind == "pulp_heal":
+            if _button_heal_stands(conn, ev, investigator_id):
+                return True
+        else:
+            saved = json.loads(detail)
+            if saved.get("heal_kind") == "natural" and saved.get("medicine_success"):
+                return True
+    # Earlier Heal posts did not distinguish a daily point from a treatment.
+    return any(h.event_id > start for h in medicine_heals(conn, campaign_id, investigator_id)[1:])
+
+
 def medicine_point(conn, campaign_id: int, investigator_id: int, name: str) -> Optional[MedicineHeal]:
     """Fix run FXCLS, S-2 (Pulp Cthulhu pp. 66-67): what a Pulp Medicine success gives now. None: the treatment, 1D4
     (no Medicine healing since the last hit). Otherwise the treatment that stands, and the success is that game day's
@@ -307,7 +334,7 @@ def medicine_point(conn, campaign_id: int, investigator_id: int, name: str) -> O
     first = heals[0]
     if first.event_id > day_event:
         raise InvalidState(Msg("fxcls_med_treated_today", name=name, source=first.source))
-    if any(h.event_id > day_event for h in heals[1:]):
+    if medicine_given(conn, campaign_id, investigator_id):
         raise InvalidState(Msg("fxcls_med_point_had", name=name))
     return first
 

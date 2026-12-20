@@ -109,6 +109,7 @@ class PulpActionResult:
     quick_healer: bool = False                # heal: the hero's Quick Healer talent counted
     talents_suspended: bool = False           # lane Am: Quick Healer (heal) or Lucky (recovery) held, not counted
     medicine_success: bool = False            # heal: natural healing with a successful daily Medicine roll
+    medicine_already_given: bool = False
     applied: Optional[bool] = None            # heal: True when the HP were written (False only on events before lane Rs2)
     talent_key: Optional[str] = None
     talent_roll: Optional[int] = None         # fx13c: Heavy Hitter: the attack roll the payment belongs to
@@ -697,9 +698,9 @@ class PulpService:
                 states = tuple(states) + tuple(lift(self.campaigns, campaign_id, inv.id, actor_id,  # type: ignore[arg-type]
                                                     int(outcome.get("round_number") or 1)))
             if san_changes:       # lane Rs2: the event /adjust writes (player as actor), so the Keeper can revert it
-                self.campaigns._set_value(campaign_id, inv.id, "san", san_after, actor_id)  # type: ignore[arg-type]
-                self.campaigns._log(campaign_id, actor_id, "resource", inv.id, "san", san_before, san_after,  # type: ignore[arg-type]
-                                    None, ref_id=event_id)      # lane S2: its pulp_events row (sanity_day)
+                ev = self.campaigns._log(campaign_id, actor_id, "resource", inv.id, "san", san_before, san_after,
+                                         None, ref_id=event_id)
+                self.campaigns._set_value(campaign_id, inv.id, "san", san_after, actor_id, source=ev)
         else:
             sets, args = ["luck=?"], [luck_after]
             if hp_after is not None and hp_after != hp_before:
@@ -1049,13 +1050,15 @@ class PulpService:
             from cocbot.pulp.amnesia import held as suspension      # lane Am: not applied while suspended
             off = quick and kind == "natural" and suspension(self.conn, hero.inv.id) is not None
             quick = quick and not off
-            h = R.healing(kind, rng, extreme=bool(extreme), quick_healer=quick,
-                          medicine_success=bool(medicine_success) and kind == "natural")
+            from cocbot.pulp.judged import medicine_given
+            daily = bool(medicine_success) and kind == "natural"
+            given = daily and hero.ctx is not None and medicine_given(self.conn, hero.ctx.campaign.id, hero.inv.id)
+            h = R.healing(kind, rng, extreme=bool(extreme), quick_healer=quick, medicine_success=daily and not given)
             after = max(hp, min(hp_max, hp + h.amount))     # CX2: a gain is never negative, never past the maximum
             return {"luck_after": luck, "hp_before": hp, "hp_after": after, "hp_max": hp_max, "dice": h.dice,
                     "heal": after - hp, "heal_kind": kind, "heal_amount": h.amount, "quick_healer": quick,
                     "talents_suspended": off,
-                    "medicine_success": bool(medicine_success) and kind == "natural",
+                    "medicine_success": daily and not given, "medicine_already_given": given,
                     "applied": True}
         return self._run(actor_id, guild_id, channel_id, "heal", request_id, plan, expect_rev=expect_rev)
 

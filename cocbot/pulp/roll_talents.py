@@ -636,6 +636,9 @@ class RollTalentService:
             return Msg("b16r_no_talent_after")
         if roll.replaced_by is not None:
             return Msg("rt_apply_replaced", id=roll.replaced_by)
+        from cocbot.rolls.improvement import developed
+        if developed(self.conn, roll.id):
+            return Msg("fx17c_developed")
         if not self.rolls._is_latest(roll):
             return Msg("rt_apply_not_latest")
         if (self.clock() - _parse_ts(roll.created_at)).total_seconds() > LUCK_WINDOW_SECONDS:

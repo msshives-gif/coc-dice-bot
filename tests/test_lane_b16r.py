@@ -77,6 +77,20 @@ class CombinedRollTests(rs.RsBase):
         self.assertEqual((out.luck_before - out.luck_after, out.tick_withdrawn), (5, "psychology+spot_hidden"))
         self.assertEqual(self.q(ticks), [])
 
+    def test_luck_confirmation_open_during_development_cannot_change_either_tick(self):
+        from cocbot.rolls.improvement import develop
+        from tests.helpers import SeqRandom
+        view = self.roll(ALICE, TABLE, 20, also="Psychology")["view"]
+        self.arun(view.tick_button.callback(play.it(ALICE, TABLE, message=FakeMessage())))
+        open_luck = play.it(ALICE, TABLE, message=FakeMessage())
+        self.arun(view.luck_button.callback(open_luck))
+        buy = open_luck.response.calls[0][2]["view"].option_buttons[0]
+        develop(self.reader, KEEPER, self.ada_id, SeqRandom([98, 8, 98, 8]), campaign_id=self.cid, channel_id=TABLE)
+        late = play.it(ALICE, TABLE)
+        self.arun(buy.callback(late))
+        self.assertIn("Development", play.text_of(late.response.calls[0]))
+        self.assertEqual(self.values()[3], 50)
+
     def test_a_healing_skill_is_never_part_of_a_combined_roll(self):
         """Fix FX16 L-1: First Aid, Medicine and Psychoanalysis, in either position, are refused before any dice (a
         Luck-bought success once left a fumble's Patient dies beside a successful verdict)."""

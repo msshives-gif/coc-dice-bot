@@ -37,6 +37,20 @@ class LaneNTests(rs.RsBase):
         self.assertEqual(self.q("SELECT actor_user_id, old_value, new_value FROM campaign_events WHERE field='san' "
                                 "ORDER BY event_id"), [(str(ALICE), "97", "99"), (str(KEEPER), "50", "57")])
 
+    def test_an_award_panel_cannot_follow_the_channel_into_another_campaign(self):
+        from cocbot.campaigns.service import CampaignService
+        i = play.it(KEEPER, TABLE)
+        self.keeper_cmd("party", i, "SAN")
+        panel = i.response.calls[0][2]["view"]
+        panel.award = "1D6"
+        svc = CampaignService(self.reader)
+        svc.unlink_channel(KEEPER, self.cid, TABLE)
+        svc.link_channel(KEEPER, self.lamp, TABLE, rs.GUILD)
+        press = play.it(KEEPER, TABLE)
+        self.arun(panel.all_button.callback(press))
+        self.assertTrue(press.response.calls[0][2]["ephemeral"])
+        self.assertIn("no longer linked to **Masks**", play.text_of(press.response.calls[0]))
+
     def test_a_keepers_magic_points_above_the_maximum_are_spent_and_kept_by_a_revert(self):
         # MP 9 of 9: the Keeper's +3 gives 12; the player's +1 stops there, -2 gives 10; reverting the -2 gives 12 back
         from cocbot.campaigns.service import CampaignService
@@ -49,6 +63,21 @@ class LaneNTests(rs.RsBase):
             ev = c.execute("SELECT max(event_id) FROM campaign_events WHERE field='mp'").fetchone()[0]
             CampaignService(c).revert(KEEPER, self.cid, ev)
         self.assertEqual(self.values()[1], 12)
+
+    def test_reverting_only_the_loss_that_hardened_the_hero_removes_the_mark(self):
+        from cocbot.campaigns.hardened import halved_loss
+        from cocbot.campaigns.service import CampaignService
+        svc = CampaignService(self.reader)
+        svc.set_rules(KEEPER, self.cid, mythos_hardened=True)
+        self.put(san=42)
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "40")
+        self.kadjust(san="-3")
+        cause = self.last_event()
+        self.kadjust(san="-1")
+        svc.revert(KEEPER, self.cid, self.last_event())
+        self.assertEqual(halved_loss(self.reader, self.cid, self.ada_id, 6), (3, True))
+        svc.revert(KEEPER, self.cid, cause)
+        self.assertEqual(halved_loss(self.reader, self.cid, self.ada_id, 6), (6, False))
 
     def test_mythos_hardened_halves_every_loss_after_the_one_that_sets_it(self):
         # option on; Erin SAN 42, Cthulhu Mythos 40. Fix FX16N, N-2: the Console's Adjust (the campaign's own writer, which

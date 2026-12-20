@@ -53,6 +53,15 @@ async def _private(interaction, text: str) -> None:
         await interaction.response.send_message(text[:TEXT_MAX], ephemeral=True)
 
 
+async def _still_here(db_path, interaction, ro, lang) -> bool:
+    with get_conn(db_path) as conn:
+        here = CampaignService(conn).campaign_for_channel(getattr(interaction, "channel_id", None))
+    if here is not None and here.id == ro.campaign_id:
+        return True
+    await _private(interaction, render("fx17c_party_moved", lang, campaign=ro.campaign_name))
+    return False
+
+
 def _read(db_path: str, interaction, what: str) -> Readout:
     """The readout for this channel's campaign: a Keeper or assistant of it, in its channel (refusals raise)."""
     from apps.discord_bot.campaign_cog import resolve_campaign
@@ -282,6 +291,8 @@ class ReadoutView(OwnedView):
     async def _gate(self, interaction) -> bool:
         """Fix FX15P: every control of the readout acts only for a Keeper or assistant of the campaign as they are now
         (refused in words otherwise)."""
+        if not await _still_here(self.ctx.db_path, interaction, self.ro, self.ctx.lang):
+            return False
         with get_conn(self.ctx.db_path) as conn:
             ok = CampaignService(conn).role_of(self.ro.campaign_id, interaction.user.id) in KEEPER_ROLES
         if not ok:
@@ -329,8 +340,12 @@ class ReadoutView(OwnedView):
     # --- the actions ---
     async def _fresh(self, interaction) -> Optional[Readout]:
         """The readout read again (marks, values, the Keeper's role as they are now); None: refused, said."""
+        if not await _still_here(self.ctx.db_path, interaction, self.ro, self.ctx.lang):
+            return None
         try:
-            self.ro = _read(self.ctx.db_path, interaction, self.ro.what)
+            with get_conn(self.ctx.db_path) as conn:
+                self.ro = readout(conn, interaction.user.id, self.ro.campaign_id, self.ro.what,
+                                  getattr(interaction, "guild_id", None))
         except CheckTargetError as e:
             await _private(interaction, f"❌ {localize(e.args[0] if e.args else e, self.ctx.lang)}")
             return None
@@ -345,11 +360,11 @@ class ReadoutView(OwnedView):
 
     async def _prompt_picked(self, interaction: discord.Interaction) -> None:
         lang = self.ctx.lang
-        if not self.picked:
-            await _private(interaction, f"⚠️ {render('b15r_pick_first', lang)}")
-            return
         ro = await self._fresh(interaction)
         if ro is None:
+            return
+        if not self.picked:
+            await _private(interaction, f"⚠️ {render('b15r_pick_first', lang)}")
             return
         rows = self._chosen(ro)
         cannot = [r for r in rows if r.value is None]
@@ -607,6 +622,8 @@ class PromptView(discord.ui.View):
         self._channel = getattr(interaction, "channel_id", None)
         self._regrouped = False
         lang = _lang(self.db_path, interaction)
+        if not await _still_here(self.db_path, interaction, self.ro, lang):
+            return
         why = self._regroup(interaction, lang)
         if why is not None:
             await _private(interaction, f"⚠️ {why}")
@@ -856,6 +873,8 @@ class AwardPromptView(PromptView):
         uid = str(interaction.user.id)
         self._channel = getattr(interaction, "channel_id", None)
         lang = _lang(self.db_path, interaction)
+        if not await _still_here(self.db_path, interaction, self.ro, lang):
+            return
         if uid not in self.prompted and self._is_keeper(uid):      # a Keeper's press: for a player not here
             await self._keeper_press(interaction)
             return

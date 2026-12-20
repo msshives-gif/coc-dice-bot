@@ -181,6 +181,8 @@ class LaneS3Tests(rs.RsBase):
         self.assertIn("First Aid comes first", play.text_of(refused.response.calls[0]))
         self.assertEqual(self.values(self.bob_id)[0], 0)
         (args, kw), = heal("First Aid").followup.calls              # stabilised: 1 hit point, the hourly button
+        self.assertIn("next round", args[0])
+        self.assertNotIn("a second try is a pushed roll", args[0])
         self.assertEqual((self.values(self.bob_id)[0], self.states()),
                          (1, ["major_wound", "stabilised", "unconscious_zero"]))
         play.feed(0, 9)                                             # 90 against CON 55: the hourly roll fails

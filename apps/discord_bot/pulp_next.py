@@ -643,7 +643,8 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
         return ctx.campaign, view
 
     def after(svc, camp, inv, changes) -> None:
-        svc._log(camp.id, user_id, HEAL_EVENT, inv.id, "heal", None, roll.subject_label, ref_id=roll.id)
+        svc._log(camp.id, user_id, HEAL_EVENT, inv.id, "heal", "medicine_point" if day_point else None,
+                 roll.subject_label, ref_id=roll.id)
 
     from cocbot.pulp.states_std import healing
     with healing(roll.subject_key if std else None):
@@ -734,11 +735,13 @@ class HealPickView(OwnedView):
             from apps.discord_bot.wound_views import heal_how
             how = heal_how(dice, self.lang)
         from cocbot.pulp.states import dying_removed
+        note = ("fx17c_emergency" if self.parent_skill == "first_aid" and dying_removed(res.states)
+                else f"s3_note_{self.parent_skill}")
         text = "\n".join([render("nb_healed", self.lang, healer=self.healer, skill=self.skill,
                                  name=res.investigator.name, how=how)]
                          + [render("s1_stabilised", self.lang, name=c.name) for c in dying_removed(res.states)]
                          + [result_text(res, self.lang)]
-                         + ([render(f"s3_note_{self.parent_skill}", self.lang)] if std else [])
+                         + ([render(note, self.lang)] if std else [])
                          + ([render("fxcls_med_point_note", self.lang, name=res.investigator.name,
                                     source=day_point)] if day_point is not None else []))
         view = dying_view(self.parent.db_path, res.states, self.lang, f"heal:{self.roll_id}") if std else None
@@ -2044,13 +2047,17 @@ class PatientPickView(OwnedView):
     async def _do(self, interaction: discord.Interaction, patient_id: int, anyway: bool = False) -> None:
         from apps.discord_bot.pulp_views import rng
         from cocbot.pulp import psychoanalysis as PA
+        from cocbot.pulp.one_tx import one_tx
+        from cocbot.campaigns.sanity_day import assess
         try:
-            with get_conn(self.parent.db_path) as conn:
+            with get_conn(self.parent.db_path) as raw, one_tx(raw) as conn:
                 if self.what == "treat":
                     done = PA.treat(conn, interaction.user.id, getattr(interaction, "channel_id", None),
                                     self.roll_id, patient_id, rng(), anyway=anyway)
                 else:
                     done = PA.apply_fumble(conn, interaction.user.id, self.roll_id, patient_id, rng())
+                    assessed = assess(conn, interaction.user.id, self.campaign_id, patient_id,
+                                      done.result.san_event, self.lang)
         except PA.TreatAgain as e:          # batch 16 S-9: treated less than a game month ago: asked first
             await interaction.response.edit_message(content=localize(e.args[0], self.lang),
                                                     view=_TreatAgainView(self, patient_id))
@@ -2068,7 +2075,7 @@ class PatientPickView(OwnedView):
             from cocbot.ui.quick_adjust_text import result_text
             res = done.result
             extra, view, news = follow(self.parent.db_path, interaction.user.id, self.campaign_id, res.investigator.id,
-                                       res.san_event, self.lang)
+                                       res.san_event, self.lang, assessed=assessed)
             text = "\n".join([render("am_psy_fumbled", self.lang, healer=done.healer, name=res.investigator.name,
                                      roll=done.roll),
                               with_lines(result_text(res, self.lang, insanity_line=news is None), extra, res.reason)])

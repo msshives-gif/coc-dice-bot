@@ -152,10 +152,10 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
         if new != san:
             from cocbot.campaigns.service import SAN_OUTSIDE_DAY
             from cocbot.i18n import render
-            svc._set_value(campaign_id, investigator_id, "san", new, actor_id)
-            hardened_set = H.check(svc, campaign_id, investigator_id, actor_id)
             ev = svc._log(campaign_id, actor_id, SAN_OUTSIDE_DAY, investigator_id, "san", san, new,
                           render("fx13k_sh_reason", "en"))
+            svc._set_value(campaign_id, investigator_id, "san", new, actor_id, source=ev)
+            hardened_set = H.check(svc, campaign_id, investigator_id, actor_id)
             if new <= 0:                    # fix run FX13K, K-2: Sanity 0 is permanent, whoever wrote it
                 from cocbot.campaigns import sanity_day
                 permanent = not sanity_day._set(svc, actor_id, campaign_id, investigator_id, sanity_day.PERMANENT,

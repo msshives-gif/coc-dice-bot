@@ -4774,8 +4774,8 @@ CATALOG: Dict[str, tuple] = {
                             "**{name}** 本游戏日已获得医学加成。每个游戏日一次（《Pulp Cthulhu》第 67 页）；守秘人用 `/keeper day` 开始下一个游戏日。没有恢复任何生命值。"),
     "fxcls_med_changed": ("**{name}**'s Medicine healing changed while this was open. Nothing was healed: pick again.",
                           "在此期间 **{name}** 的医学治疗记录已改变。没有恢复任何生命值：请重新选择。"),
-    "fxcls_med_point_note": ("ℹ️ **{name}** had their Medicine treatment since the last hit ({source}), so this success is the game day's Medicine point: +1 to that day's natural healing (Pulp Cthulhu p. 67), once a game day. The day's own natural healing comes from the Keeper's **A day's rest**, or `/pulp heal natural` without its Medicine option (with it, the point is counted twice).",
-                             "ℹ️ **{name}** 自上次受伤后已接受过医学治疗（{source}），所以这次成功是本游戏日的医学加成：为当天的自然恢复加 1（《Pulp Cthulhu》第 67 页），每个游戏日一次。当天的自然恢复本身来自守秘人的 **A day's rest**，或不带医学选项的 `/pulp heal natural`（带上该选项会重复计算这一点）。"),
+    "fxcls_med_point_note": ("ℹ️ **{name}** already had Medicine for this injury ({source}). This success adds today’s Medicine point (Pulp Cthulhu p. 67). Use **A day's rest** or `/pulp heal natural` for the rest of today’s healing.",
+                             "ℹ️ **{name}** 的这次伤已接受医学治疗（{source}）。本次成功只加今天的 1 点医学加成（《Pulp Cthulhu》第 67 页）。请用 **A day's rest** 或 `/pulp heal natural` 结算今天其余的自然恢复。"),
     "fxcls_med_pulp_heal_treated": ("**{name}** already had a Medicine treatment since the last hit ({source}): one treatment until they are hurt again (Pulp Cthulhu pp. 66-67). Nothing was healed. A later Medicine success is that game day's +1: use the **Heal** button of that success.",
                                     "**{name}** 自上次受伤后已接受过医学治疗（{source}）：再次受伤之前只有一次治疗（《Pulp Cthulhu》第 66-67 页）。没有恢复任何生命值。之后的医学成功是当天的 +1：请使用该次成功的 **Heal** 按钮。"),
     # --- END fxcls --------------------------------------------------------------------------------------------------
@@ -5485,16 +5485,34 @@ CATALOG: Dict[str, tuple] = {
         "⌛ 此表单已失效：打开后机器人已重启，或时限已过。其中的内容未被保存。"),
     "b16b_dead_taken_off": ("They have been taken off the post, so nobody else is caught by them.",
         "已从该消息上移除这些按钮，以免他人再按。"),
-    "b16b_dead_by_hand": ("Nothing was done. To do the same by hand:\n"
-                          "• a check: make it again with `/check` (an attack already rolled: `/rolls roll:<number>` in its channel gives its **Roll damage** again, so no second shot is spent);\n"
-                          "• damage: `/roll` (for example `1d10` or `1d6+db`);\n"
-                          "• hit points, Sanity, Luck or magic points: `/adjust` (a Keeper: `/keeper adjust`);\n"
-                          "• a condition: the Keeper sets or removes it on the Keeper Console (`/keeper panel`).",
-        "未执行任何操作。可手动完成同样的事：\n"
-        "• 检定：用 `/check` 重新进行（已掷出的攻击：在其频道用 `/rolls roll:<编号>` 可再次得到它的**掷伤害**按钮，不会再消耗一发）；\n"
-        "• 伤害：`/roll`（例如 `1d10` 或 `1d6+db`）；\n"
-        "• 生命值、理智、幸运或魔法值：`/adjust`（守秘人：`/keeper adjust`）；\n"
-        "• 状态：由守秘人在守秘人控制台（`/keeper panel`）设置或移除。"),
+    "b16b_dead_by_hand": ("Nothing changed. Never repeat a roll because a button expired. Use the original result.\n"
+                          "• For unrolled attack damage, open `/rolls roll:<number>` in the attack’s channel for **Roll damage**.\n"
+                          "• **Heal**, **Treat** or **Treat anyway** — the Keeper applies the HP or Sanity change with `/keeper adjust`. Use `/roll` only for dice still due.\n"
+                          "• **Tough Guy** — the Keeper checks History in `/keeper panel`, then uses `/keeper adjust` for any outstanding Luck cost and HP correction. Count each payment and reduction once.\n"
+                          "• **Wakes up** — the Keeper removes Unconscious in `/keeper panel`. Use that panel for other conditions too.",
+        "没有发生变动。按钮失效时切勿重掷，请沿用原结果。\n"
+        "• 攻击尚未掷伤害时，在原频道用 `/rolls roll:<编号>` 找回**掷伤害**按钮。\n"
+        "• **治疗**、**心理分析**或**仍要治疗**时，守秘人用 `/keeper adjust` 调整生命值或理智值。只有尚未掷的骰子才用 `/roll`。\n"
+        "• **硬汉（Tough Guy）**由守秘人先在 `/keeper panel` 核对历史，再用 `/keeper adjust` 补扣未付的幸运或修正生命值。费用和减伤各计一次。\n"
+        "• **醒来**时，守秘人在 `/keeper panel` 移除昏迷状态。其他状态也可在这里处理。"),
+    "fx17c_emergency": ("If the patient starts dying again and survives to the next round, First Aid can be tried again without pushing. A Medicine success is still needed (Keeper Rulebook pp. 65, 120–121).",
+                         "若患者再次濒死并活到下一轮，可再次急救，无需孤注一掷。仍需一次成功的医学检定（守秘人规则书第 65、120–121 页）。"),
+    "fx17c_developed": ("Development already used a tick from this roll. Spending Luck or replacing the roll would invalidate that improvement check.",
+                         "成长阶段已使用这次检定的成长标记。花费幸运或替换结果会使该成长检定失效，因此无法更改。"),
+    "fx17c_party_moved": ("This channel is no longer linked to **{campaign}**. Open `/keeper party` in a channel linked to that campaign.",
+                           "此频道已不再关联 **{campaign}**。请在该战役关联的频道中重新使用 `/keeper party`。"),
+    "fx17c_hardened_back": ("This correction also removes **Mythos Hardened** from **{name}**.",
+                             "此次撤销也移除了 **{name}** 的**神话坚定**状态。"),
+    "fx17c_talent_rules": ("This offer needs the same Pulp hero in the original Pulp campaign. It no longer applies here.",
+                            "此选项只适用于原战役中的同一位低俗英雄，且战役仍须使用低俗克苏鲁规则。此处已不适用。"),
+    "fx17c_talent_gone": ("The insanity that prompted this talent is no longer in effect.",
+                           "触发这项天赋的疯狂状态已解除。"),
+    "fx17c_bout_rules": ("The campaign’s rules have changed. Use `/pulp table` to roll the bout under the current rules.",
+                          "战役规则已更改。请用 `/pulp table` 按现行规则掷疯狂发作。"),
+    "fx17c_med_given": ("**{name}** already had today’s Medicine point. Only the natural healing is added.",
+                         "**{name}** 今天已获得医学加成，本次只计算自然恢复。"),
+    "fx17c_med_untracked": ("The Keeper hasn’t used `/keeper day`. Check that **{name}** gets the Medicine point only once today.",
+                             "守秘人尚未使用 `/keeper day`。请确认 **{name}** 今天只获得一次医学加成。"),
     "b16b_rolls_damage_elsewhere": ("💥 No damage has been rolled from this attack yet: run `/rolls roll:{id}` in the channel it was rolled in for its **Roll damage** (the damage is posted there).",
         "💥 这次攻击尚未掷伤害：请在掷出它的频道中运行 `/rolls roll:{id}` 以得到它的**掷伤害**按钮（伤害会发在那里）。"),
     # --- END b16b ----------------------------------------------------------------------------------------------------

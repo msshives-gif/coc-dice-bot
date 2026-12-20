@@ -256,7 +256,7 @@ class CampaignService:
         return int(cur.lastrowid)
 
     def _set_value(self, campaign_id: int, investigator_id: int, field: str, value: Optional[int],
-                   actor_id: object = None) -> int:
+                   actor_id: object = None, *, source: Optional[int] = None) -> int:
         """Write one of the investigator's current values for a campaign writer, only while it is an active
         participant of an active campaign there; returns 1, else refuses (nothing written). No revision moves
         (docs/PULP.md). Fix FX16N, N-2: every Sanity write here then reads Mythos Hardened's condition (the mark is
@@ -274,7 +274,7 @@ class CampaignService:
             if actor_id is None:
                 p = self._participant(campaign_id, investigator_id)
                 actor_id = p.user_id if p is not None else None
-            hardened.after_change(self, campaign_id, investigator_id, actor_id)
+            hardened.after_change(self, campaign_id, investigator_id, actor_id, source)
         return n
 
     def playing_elsewhere(self, investigator_id: int, campaign_id: int) -> Optional[Campaign]:
@@ -788,8 +788,8 @@ class CampaignService:
         from cocbot.pulp.states import after_hp, hit_at_zero     # lane S1
         with self._tx():
             for c in changes:
-                self._set_value(campaign_id, investigator_id, c.field, c.new, actor_id)
                 ev = self._log(campaign_id, actor_id, "resource", investigator_id, c.field, c.old, c.new, reason)
+                self._set_value(campaign_id, investigator_id, c.field, c.new, actor_id, source=ev)
                 if c.field == "hp":
                     self.last_states = after_hp(self, campaign_id, investigator_id, c.old, c.new, c.maximum,
                                                 actor_id, ev, (losses or {}).get("hp"))
@@ -911,6 +911,7 @@ class CampaignService:
     last_join_hardened: Optional[int] = None    # fix FX16N, N-2: the investigator the last join marked Mythos Hardened
     last_arrival = None         # batch 14, lane M: what the last join set from the marks carried (carried.Arrival)
     last_withdrawn = None       # lane S2: what the last revert of a SAN change did to the insanities (sanity_day.Settled)
+    last_hardened_withdrawn = False
     last_permanent_set = False  # fix run FX13X, X-2: the last revert set Permanently insane (Sanity 0)
     last_arrived_kept: tuple = ()   # fix run FX14M: a revert of a line from before the hero's last join: the marks that
                                     # arrived with that join, which it leaves (carried.Mark)
@@ -927,6 +928,7 @@ class CampaignService:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
         reason = self._clean_reason(reason)
         self.last_states, self.last_withdrawn = (), None
+        self.last_hardened_withdrawn = False
         self.last_arrived_kept = ()
         self.last_permanent_set = False     # fix run FX13X, X-2: this revert set Permanently insane (Sanity 0)
         ev = self._event(campaign_id, event_id)
@@ -1012,6 +1014,9 @@ class CampaignService:
                 from cocbot.campaigns.sanity_day import settle_in_tx
                 self.last_withdrawn = settle_in_tx(self, actor_id, campaign_id, ev.investigator_id, ev.id,
                                                    raised=san_change)
+            if ev.field == "san":
+                from cocbot.campaigns.hardened import undo_source
+                self.last_hardened_withdrawn = undo_source(self, campaign_id, ev.investigator_id, actor_id, ev.id)
         self.last_arrived_kept = self._arrived_kept(campaign_id, ev)
         return self._event(campaign_id, new_id)  # type: ignore[return-value]
 

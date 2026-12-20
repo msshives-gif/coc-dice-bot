@@ -177,12 +177,11 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                                                  QUIET_REF if quiet else None)
                         states, hp_event = (zs, ze) if zs else (states, hp_event)
                 continue
-            if svc._set_value(camp.id, inv.id, c.field, c.new, actor_id) != 1:                         # cannot happen under the lock; never write half
-                raise InvalidState(Msg("not_in_campaign"))
             from cocbot.pulp.states import TABLE_REF, is_table_result     # fix FX16C, FC-2: a table result's HP line
             ev = svc._log(camp.id, actor_id, "resource", inv.id, c.field, c.old, c.new, clean,
                           ref_id=QUIET_REF if quiet else (TABLE_REF if c.field == "hp" and is_table_result()
                                                           else None))             # lane Un fix, F1
+            svc._set_value(camp.id, inv.id, c.field, c.new, actor_id, source=ev)
             if c.field == "hp":                 # lane S1: what the hit (or the gain) did to the hero's state
                 from cocbot.pulp.states import after_hp
                 hp_event = ev

@@ -395,6 +395,9 @@ class RollService:
 
     def _status(self, roll: Roll) -> LuckStatus:
         luck = self._current_luck(roll)
+        from cocbot.rolls.improvement import developed
+        if developed(self.conn, roll.id):
+            return LuckStatus(roll, "fx17c_developed", (), luck)
         age = (self.clock() - _parse_ts(roll.created_at)).total_seconds()
         facts = roll.facts()
         from cocbot.pulp.roll_talents import luck_versus     # B14 L-6: a declared part's own number (Insane language)

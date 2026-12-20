@@ -186,10 +186,18 @@ def _mark(conn: sqlite3.Connection, inv: Investigator, key: str, on: bool, roll_
     return bool(cur.rowcount)
 
 
+def developed(conn: sqlite3.Connection, roll_id: int) -> bool:
+    return conn.execute("SELECT 1 FROM developed_rolls WHERE roll_id=?", (roll_id,)).fetchone() is not None
+
+
 def withdraw_unearned(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     """The tick this roll's Tick button set, taken back when the roll no longer earns it (Luck spent on it afterwards,
     a talent replacing it): the skill key when it was taken back, else None. A tick set by hand or by another roll is
     not touched. In the caller's transaction; no commit."""
+    # This also runs for the *other* side of a changed contest. Its tick
+    # remains valid if it still wins (or still qualifies on a failure).
+    if developed(conn, roll_id) and not earns(conn, RollService(conn)._get(roll_id)):
+        raise InvalidState(Msg("fx17c_developed"))
     found = conn.execute("SELECT investigator_id, skill_key FROM investigator_ticks WHERE roll_id=? ORDER BY skill_key",
                          (int(roll_id),)).fetchall()
     if not found:
@@ -383,6 +391,7 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
         if inv.status != STATUS_READY:
             raise InvalidState(Msg("b3_not_finished", name=inv.name))
         marks = ticked(conn, inv.id)
+        sources = ticks(conn, inv.id)
         if not marks:
             conn.commit()
             return Development(inv, (), campaign_id=campaign_id)
@@ -404,6 +413,8 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
                 repo.set_skill(conn, inv.id, key, new)
                 log_sheet_change(conn, inv.id, inv.status, actor_id, DEVELOP, key, value, new,
                                  campaign_id=campaign_id)
+            if sources[key] is not None:
+                conn.execute("INSERT OR IGNORE INTO developed_rolls (roll_id) VALUES (?)", (sources[key],))
             gains.append(Gain(key, d, value, new, die, san))
         conn.execute("DELETE FROM investigator_ticks WHERE investigator_id=?", (inv.id,))
         from cocbot.specializations import drop_unused
@@ -420,8 +431,8 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
             after = min(maximum, before + total) if maximum is not None else before + total
             if after != before:
                 if svc is not None:
-                    svc._set_value(campaign_id, inv.id, "san", after, actor_id)    # type: ignore[arg-type]
-                    svc._log(campaign_id, actor_id, "resource", inv.id, "san", before, after)  # type: ignore[arg-type]
+                    ev = svc._log(campaign_id, actor_id, "resource", inv.id, "san", before, after)
+                    svc._set_value(campaign_id, inv.id, "san", after, actor_id, source=ev)
                 else:
                     repo.update(conn, inv.id, {"san_current": after})
     except Exception:
