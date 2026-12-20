@@ -64,7 +64,7 @@ class CombinedRollTests(rs.RsBase):
         self.assertEqual(self.q("SELECT roll_id, subject_key, mode FROM roll_combined"),
                          [(1, "psychology", "both"), (2, "spot_hidden", "both")])
 
-    def test_each_skill_earns_its_own_tick_and_standard_luck_keeps_them(self):
+    def test_each_skill_earns_its_own_tick_and_luck_takes_both_back(self):
         from cocbot.rolls.service import RollService
         kw = self.roll(BOB, LAMP_CH, 20, also="Psychology")
         self.assertEqual(kw["view"].tick_button.label, "Tick Spot Hidden + Psychology")
@@ -73,8 +73,9 @@ class CombinedRollTests(rs.RsBase):
         self.assertEqual(self.q(ticks), [("psychology",), ("spot_hidden",)])
         with self.conn() as c:
             out = RollService(c).spend_luck(BOB, 1, "hard")
-        self.assertEqual((out.luck_before - out.luck_after, out.tick_withdrawn), (5, None))
-        self.assertEqual(self.q(ticks), [("psychology",), ("spot_hidden",)])
+        # a roll that Luck changed earns no tick (batch 16 P1-7): both ticks this roll set are withdrawn
+        self.assertEqual((out.luck_before - out.luck_after, out.tick_withdrawn), (5, "psychology+spot_hidden"))
+        self.assertEqual(self.q(ticks), [])
 
 
 if __name__ == "__main__":

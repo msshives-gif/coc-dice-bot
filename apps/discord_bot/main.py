@@ -73,14 +73,19 @@ class CocBot(commands.Bot):
         await self.add_cog(PulpCog(self, self.db_path))
         register_commands(self)
 
+        # Commands are registered globally, so they show in every server the bot is invited to. A server named in
+        # DISCORD_GUILD_ID used to hold its own copies (the only ones there were): they are cleared, or that server
+        # would list every command twice. A failure to clear is logged and does not stop the start.
+        await self.tree.sync()
+        log.info("Synced commands globally")
         if settings.DISCORD_GUILD_ID:
             guild = discord.Object(id=int(settings.DISCORD_GUILD_ID))
-            self.tree.copy_global_to(guild=guild)
-            await self.tree.sync(guild=guild)
-            log.info("Synced commands to dev guild %s", settings.DISCORD_GUILD_ID)
-        else:
-            await self.tree.sync()
-            log.info("Synced global commands (may take time to appear)")
+            try:
+                self.tree.clear_commands(guild=guild)
+                await self.tree.sync(guild=guild)
+                log.info("Cleared the old per-server copies in guild %s", settings.DISCORD_GUILD_ID)
+            except discord.HTTPException as e:
+                log.warning("Could not clear the per-server copies in guild %s: %s", settings.DISCORD_GUILD_ID, e)
 
     async def on_ready(self) -> None:
         log.info("Logged in as %s (id=%s)", self.user, self.user.id if self.user else "?")

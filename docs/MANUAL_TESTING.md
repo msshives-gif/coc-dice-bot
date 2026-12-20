@@ -4,7 +4,7 @@ Automated tests cover rules, persistence, ownership and the command callbacks
 with mocked interactions. These steps cover what only a real Discord client can
 show: modal rendering, ephemeral visibility, autocomplete and button behaviour.
 
-**Setup:** a private test server, `DISCORD_GUILD_ID` set to it, two Discord
+**Setup:** a private test server (commands register globally; `DISCORD_GUILD_ID` is not needed), two Discord
 accounts (A and B), and a fresh database (`COC_DB_PATH=data/test.sqlite3`).
 
 ## Creation and editing (account A)

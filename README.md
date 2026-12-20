@@ -295,13 +295,13 @@ Then edit `.env` (it is git-ignored — never commit it):
 
 ```env
 DISCORD_TOKEN=your_discord_bot_token_here
-DISCORD_GUILD_ID=          # optional: your test server ID for instant command sync
+DISCORD_GUILD_ID=          # optional: a server whose old per-server command copies are cleared at start
 COC_DB_PATH=               # optional: database path (default data/coc_bot.sqlite3)
 COC_DEFAULT_RULESET=       # optional: coc7e (default) or pulp, for new investigators and campaigns
 ```
 
 * **DISCORD_TOKEN**: Bot token from the Discord Developer Portal
-* **DISCORD_GUILD_ID**: if omitted, commands are registered globally (can take a while to appear)
+* **DISCORD_GUILD_ID**: optional. Commands are always registered globally, so they appear in every server the bot is invited to. A server named here once held its own copies: they are cleared at start so that server does not list every command twice
 * **COC_SHEETS_DIR**: optional, the folder of the blank sheets for `/character pdf` (default `data/sheets/`)
 
 #### Sheet PDFs
