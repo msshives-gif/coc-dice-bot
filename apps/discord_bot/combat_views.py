@@ -138,7 +138,20 @@ def _range_line(conn, roll, lang: str) -> Optional[str]:
         where = render("cb_base_range_one", lang, weapon=pick.name, range=pick.range)
     else:
         where = render("cb_base_range_none", lang)
-    return render("cb_range_line", lang, band=render(f"cb_band_{band}", lang), where=where)
+    shot = pick is not None and C.spreading_shot(pick.skill or roll.subject_key, pick.damage)
+    return render("cb_range_line", lang, band=band_label(band, shot, lang), where=where)
+
+
+def band_label(band: str, shot: bool, lang: str) -> str:
+    """The range band as a post names it; batch 16, C2-5: a shotgun's shot at long or very long range keeps its
+    difficulty, and says so."""
+    if shot and band in ("long", "very_long"):
+        return render(f"b16c2_band_shot_{band}", lang)
+    return render(f"cb_band_{band}", lang)
+
+
+def _det_shot(det: dict) -> bool:
+    return bool(det.get("spread"))                       # batch 16, C2-5: written with the damage
 
 
 def weapon_line(conn, roll, lang: str) -> Optional[str]:
@@ -166,12 +179,28 @@ def result_lines(conn, roll, lang: str) -> List[str]:
     saw = chainsaw_line(conn, roll, lang)
     if malf is not None:                                 # sweep C: a malfunction, said once on the roll
         out.append(render("sw_c_malf_roll", lang, natural=f"{roll.natural:02d}", weapon=malf[0], number=malf[1]))
+        pick = _pick(conn, roll)
+        clear = jam_line(C.family(conn, pick.skill or roll.subject_key) if pick is not None else None,
+                         pick.name if pick is not None else "", lang)
+        if clear:                                        # batch 16, C2-8: what clearing it takes
+            out.append(clear)
     elif saw is not None:                                # closing sweep C, C-9
         out.append(saw)
     hh = heavy_hitter_line(conn, roll, lang) if choices else None
     if hh:
         out.append(hh)
     return out
+
+
+def jam_line(fam: Optional[str], name: str, lang: str) -> Optional[str]:
+    """Batch 16, C2-8: the line a malfunction's post adds, in our words: for a firearm what clearing it takes (Keeper
+    Rulebook p. 118: a dud round on some guns, a jam on others), for a chainsaw its stall (p. 406); None for any other
+    weapon. Nothing is tracked: the next attack fires as the player rolls it."""
+    if fam == C.FIREARM:
+        return render("b16c2_jam_clear", lang)
+    if C.is_chainsaw(name):
+        return render("b16c2_saw_stall", lang)
+    return None
 
 
 def chainsaw_line(conn, roll, lang: str) -> Optional[str]:
@@ -268,8 +297,9 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
     when the roller keeps the campaign whose channel it was rolled in."""
     from cocbot.rolls.service import RollService
     roll = RollService(conn)._get(int(roll_id))
-    if roll is None or str(roll.user_id) != str(user_id):
+    if roll is None or not may_roll_damage(conn, roll, user_id):
         raise NotFound(Msg("cb_not_roller"))
+    owner = roll.user_id                    # batch 16 C2-1: the damage stays the player's (Luck on it is theirs)
     from cocbot.campaigns.standing import require_roll      # fix run FX13X, X-1: an ended campaign, a hero gone
     require_roll(conn, roll)
     rkey = f"dmg:{roll.id}:{key}"
@@ -294,13 +324,29 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
             raise InvalidState(Msg("b15w_damage_gone"))
         detail, name, _ = _damage_detail(conn, roll, opposed, bonus)
         # batch 15, lane A: the round came off at the roll (cocbot.combat_ammo); the damage takes nothing more
-        dmg, new = C.store_damage(conn, rkey, roll.id, user_id, _damage_campaign(conn, roll, user_id),
+        dmg, new = C.store_damage(conn, rkey, roll.id, owner, _damage_campaign(conn, roll, owner),
                                   roll.investigator_id, name, detail, commit=False)
     except Exception:
         conn.rollback()
         raise
     conn.commit()
     return dmg, new
+
+
+def may_roll_damage(conn, roll, user_id: object) -> bool:
+    """Batch 16, C2-1: who may press Roll damage on a roll: its roller, or a Keeper or assistant of the campaign the
+    roll is a campaign roll of when it is an investigator's (a Keeper who rolled it for an absent player; the bot keeps
+    no record of which Keeper pressed, so any of them may: ours)."""
+    if str(roll.user_id) == str(user_id):
+        return True
+    from cocbot.campaigns.standing import roll_campaign
+    camp = roll_campaign(roll)
+    return roll.investigator_id is not None and camp is not None and _is_keeper_conn(conn, camp, user_id)
+
+
+def _is_keeper_conn(conn, campaign_id: int, user_id: object) -> bool:
+    from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+    return CampaignService(conn).role_of(campaign_id, user_id) in KEEPER_ROLES
 
 
 def _damage_campaign(conn, roll, user_id: object) -> Optional[int]:
@@ -358,7 +404,9 @@ def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None):
     elif extreme and side == "fought_back":
         extreme = False                                  # sweep C: fighting back brings no Extreme damage (p. 103)
         detail["notes"].append("fought_back")
-    if extreme and band == "very_long" and roll.natural != 1:
+    if C.spreading_shot(pick.skill or roll.subject_key, formula):
+        detail["spread"] = True                          # batch 16, C2-5: a shotgun's shot (no Extreme was needed)
+    elif extreme and band == "very_long" and roll.natural != 1:
         extreme = False
         detail["notes"].append("very_long")
     imp, imp_src, imp_row = C.impales_why(fam, pick.skill or roll.subject_key, name, setting, formula)
@@ -595,7 +643,7 @@ def _notes(det: dict, lang: str) -> List[str]:
             out.append(render("cb_note_firearm_db", lang))
         elif n.startswith("alt:"):
             out.append(render("cb_note_alt", lang, formula=det.get("formula") or "", used=det.get("used") or "",
-                              band=render(f"cb_band_{det.get('band') or 'normal'}", lang)))
+                              band=band_label(det.get('band') or 'normal', _det_shot(det), lang)))
     if det.get("hits") and det["hits"][0].get("kind") in (C.MAXIMUM, C.IMPALE) and not det.get("opposed_attack") \
             and det.get("family") not in (C.FIREARM, C.BOW):      # fx12b: a shot is never fought back (K p. 113)
         out.append(render("cb_note_fight_back", lang))
@@ -654,6 +702,7 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
     lines += _ignored_lines(d, lang)
     if det.get("stopped"):
         lines.append(render("cb_auto_stopped", lang, left=det["stopped"]))
+    lines += _jam_lines(d, lang)                         # batch 16, C2-8
     hits = d.hits
     n_hit = det.get("hit_count", len(hits))
     if not n_hit:
@@ -717,6 +766,10 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         zh = skill_names(conn, "zh").get(target.key) if target.key else None
         raise InvalidState(Msg("cb_auto_not_auto", skill={"en": target.label, "zh": zh or target.label}))
     bullets = int(args.bullets)
+    mode = C.auto_fire_mode(bullets, target.value, weapon.attacks if weapon else None,
+                            weapon.skill_key if weapon else target.key, picked=weapon is not None)
+    if mode is None:                                     # batch 16, C2-9: a burst's size, a volley's 3 at least
+        raise InvalidState(auto_refusal(conn, target, weapon, bullets))
     from cocbot.combat_ammo import EmptyGun, counted
     got = counted(conn, inv.id, pick, target.key)        # batch 15, lane A: a count kept on the sheet
     live, ammo = got if got is not None else (None, None)
@@ -725,7 +778,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     if ammo is not None and bullets > ammo:
         raise InvalidState(Msg("cb_ammo_short", weapon=weapon.name, ammo=ammo, bullets=bullets))
     bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty)
-    plan_v = C.volleys(bullets, target.value, bp, difficulty)
+    plan_v = C.volleys(bullets, target.value, bp, difficulty, burst=mode == "burst")
     alts = C.parse_formula(weapon.damage) if weapon is not None else None
     terms = C.band_formula(alts, args.range or None)[0] if alts else None
     imp, imp_src, imp_row = C.impales_why(fam, target.key, weapon.name if weapon else "",
@@ -781,7 +834,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         detail = {"auto": True, "hero": inv.name, "bullets": bullets, "skill": target.label, "value": target.value,
                   "skill_names": {code: skill_name(conn, target.key, code) for code in ("en", "zh")},
                   "base_range": (weapon.range or "") if weapon is not None else "",
-                  "size": bullets if bullets <= 3 else C.volley_size(target.value), "band": args.range or None,
+                  "size": bullets if mode == "burst" else C.volley_size(target.value), "band": args.range or None,
                   "volleys": volleys_out, "hits": hits, "hit_count": hit_count, "fired": fired,
                   "stopped": stopped, "formula": weapon.damage if weapon else "", "extreme_any": bool(extreme_any),
                   "used": C.formula_text(terms) if terms else "", "unreadable": weapon is not None and terms is None,
@@ -804,6 +857,39 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         raise
     conn.commit()
     return dmg, plan, new
+
+
+def _jam_lines(d: C.Damage, lang: str) -> List[str]:
+    """Batch 16, C2-8: a set of shots or volleys with a jam that stands (not ignored with Luck): what clearing it
+    takes (jam_line)."""
+    if not any(v.get("malfunction") and v.get("roll_id") not in d.ignored for v in d.detail.get("volleys") or ()):
+        return []
+    line = jam_line(d.detail.get("family") or C.FIREARM, d.weapon_name, lang)
+    return [line] if line else []
+
+
+def auto_refusal(conn, target, weapon, bullets: int) -> Msg:
+    """Batch 16, C2-9: why these bullets cannot be fired, naming what can: the weapon's burst, full-auto volleys of 3
+    up to the skill's tens digit and the nearest counts they allow (Keeper Rulebook pp. 115, 410)."""
+    from cocbot.i18n import skill_names
+    bursts, full = C.auto_modes(weapon.skill_key, weapon.attacks) if weapon is not None else ((2, 3), True)
+    size = C.volley_size(target.value)
+    near = C.nearest_full_auto(bullets, target.value) if full else []
+
+    def allowed(lang: str) -> str:
+        parts = []
+        if bursts:
+            parts.append(render("b16c2_auto_burst", lang, sizes=render("b16c2_or", lang).join(str(b) for b in bursts)))
+        if full:
+            parts.append(render("b16c2_auto_full" if size > 3 else "b16c2_auto_full_3", lang, size=size, near=render("b16c2_or", lang).join(
+                str(b) for b in near) or "—"))
+        else:
+            parts.append(render("b16c2_auto_no_full", lang))
+        return " · ".join(parts)
+    zh = skill_names(conn, "zh").get(target.key) if target.key else None
+    return Msg("b16c2_auto_refused", bullets=bullets, weapon=weapon.name if weapon is not None else target.label,
+               skill={"en": target.label, "zh": zh or target.label}, value=target.value,
+               allowed={"en": allowed("en"), "zh": allowed("zh")})
 
 
 def _plan_campaign(plan) -> Optional[int]:
@@ -849,7 +935,7 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
     if band:
         where = render("cb_base_range_one", lang, weapon=d.weapon_name, range=det["base_range"]) \
             if det.get("base_range") else render("cb_base_range_none", lang)
-        lines.append(render("cb_range_line", lang, band=render(f"cb_band_{band}", lang), where=where))
+        lines.append(render("cb_range_line", lang, band=band_label(band, _det_shot(det), lang), where=where))
     if det.get("rapid_off"):                             # fx13c: Rapid Fire held, left out, and why
         lines.append(render("fx13c_left_out", lang, talent=render("fx13c_rapid_name", lang),
                             why=render(f"fx13c_off_{det['rapid_off']}", lang)))
@@ -857,6 +943,7 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
     lines += _ignored_lines(d, lang)
     if det.get("stopped"):
         lines.append(render("sw_d_shots_stopped", lang, left=det["stopped"]))
+    lines += _jam_lines(d, lang)                         # batch 16, C2-8
     hits = d.hits
     n_hit = det.get("hit_count", len(hits))
     if not n_hit:
@@ -985,7 +1072,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     # batch 15, lane A (item 25; Keeper Rulebook p. 405, Pulp Cthulhu p. 261): a shotgun's two shots, asked whether at
     # one target (no penalty die, both hits to one participant) or at two (the second shot with a penalty die)
     same_target = getattr(args, "same_target", None)
-    two_shot = n == 2 and C.shotgun(weapon.skill_key, weapon.attacks, weapon.damage)
+    two_shot = n == 2 and C.shotgun(weapon.skill_key, weapon.attacks, weapon.damage, weapon.name)   # B16 C2-6: by name
     if two_shot and same_target is None:
         raise TargetsNeeded()
     second_penalty = False
@@ -996,7 +1083,8 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
         # fx13c: the question every talent use asks (cocbot.combat.talent_off), and /check talents:False
         rapid_off = "switch" if args.talents is False else C.talent_off(conn, inv, plan.rules.ruleset, "rapid_fire")
         rapid = rapid_off is None
-    bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty)
+    spread = C.spreading_shot(weapon.skill_key or target.key, weapon.damage)     # batch 16, C2-5
+    bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty, spread)
     if penalty and not rapid:
         from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
         bp = max(-MAX_BONUS_PENALTY_DICE, bp - 1)
@@ -1024,7 +1112,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
             first_roll = first_roll if first_roll is not None else roll.id
             row = {"n": i, "roll_id": roll.id, "natural": roll.natural, "level": roll.effective_level.name,
                    "candidates": roll.dice.get("candidates") or [], "bp": roll.bonus_penalty, "hits": 0}
-            if fam in (C.FIREARM, C.BOW) and C.malfunctioned(roll.natural, weapon.malfunction):
+            if C.jammed(fam, roll.natural, roll.natural_level, weapon.malfunction):     # batch 16, C2-4: any weapon
                 row["malfunction"] = True
                 rows.append(row)
                 stopped = n - i + 1                     # the jammed shot does not fire, nor the rest
@@ -1034,7 +1122,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                 row["fumble"] = True
             if roll.met:
                 extreme = roll.effective_level in EXTREME_LEVELS
-                if extreme and args.range == "very_long" and roll.natural != 1:
+                if extreme and args.range == "very_long" and roll.natural != 1 and not spread:   # batch 16, C2-5
                     extreme, row["vl"] = False, True
                 kind = (C.IMPALE if imp else C.MAXIMUM) if extreme else C.NORMAL
                 row["hits"], row["kind"] = 1, kind
@@ -1054,7 +1142,8 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                   "unreadable": terms is None, "impales": imp, "family": fam, "imp_src": imp_src,
                   "share": share, "share_src": share_src,
                   **({"imp_name": [imp_row["match"], imp_row["match_zh"]]} if imp_row else {}),
-                  **({"same_target": bool(same_target)} if two_shot else {})}
+                  **({"same_target": bool(same_target)} if two_shot else {}),
+                  **({"spread": True} if spread else {})}
         if ammo is not None:
             cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
                                (str(ammo - fired), live.id, live.ammo))
@@ -1109,12 +1198,15 @@ async def several_shots(db_path: str, interaction: discord.Interaction, args, la
     await send_post(interaction, text, view, ephemeral=plan.private, allowed_mentions=discord.AllowedMentions.none())
 
 
-def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str) -> Tuple[int, str]:
+def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str, shot: bool = False) -> Tuple[int, str]:
     """The dice and the required difficulty a range band gives a check (Keeper Rulebook p. 112): long range Hard, very
-    long Extreme (never lower than asked), point-blank a bonus die."""
+    long Extreme (never lower than asked), point-blank a bonus die. Batch 16, C2-5: ``shot``, a shotgun firing shot
+    (cocbot.combat.spreading_shot; Keeper Rulebook p. 65): no rise at long or very long range, the damage band falls."""
     from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
     order = ("regular", "hard", "extreme")
     bp = int(bonus_penalty)
+    if shot and band in ("long", "very_long"):
+        return bp, difficulty
     if band == "long":
         difficulty = order[max(order.index(difficulty), 1)]
     elif band == "very_long":
@@ -1215,6 +1307,21 @@ def _tick_roll(db_path: str, d: C.Damage) -> Optional[int]:
     return None
 
 
+def ended_refusal(db_path: str, interaction, campaign_id: Optional[int]) -> Optional[str]:
+    """Batch 16, C2-3: what stops the damage post's Keeper buttons (Armour, Apply) before the Keeper check: only the
+    campaign having ended (fix run FX13X's words). The attacker having left the campaign does not: applying is the
+    Keeper's act on a target still in it (apply_damage checks the target)."""
+    if campaign_id is None:
+        return None
+    from cocbot.preferences import get_language
+    with get_conn(db_path) as conn:
+        camp = conn.execute("SELECT name, status FROM campaigns WHERE campaign_id=?", (int(campaign_id),)).fetchone()
+        if camp is None or camp[1] == "active":
+            return None
+        lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+    return f"⚠️ {render('fx13x_ended', lang, campaign=camp[0])}"
+
+
 def _is_keeper(db_path: str, campaign_id: Optional[int], user_id: object) -> bool:
     from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
     if campaign_id is None:
@@ -1270,8 +1377,7 @@ class DamageView(discord.ui.View):
 
     async def _keeper_only(self, interaction) -> Optional[C.Damage]:
         d = self._damage()
-        from apps.discord_bot.post_gate import refused      # fix run FX13X, X-1: an ended campaign, a hero gone
-        closed = None if d is None else refused(self.db_path, interaction, lambda: (d.campaign_id, d.investigator_id))
+        closed = None if d is None else ended_refusal(self.db_path, interaction, d.campaign_id)    # batch 16, C2-3
         if closed is not None:
             await _say(interaction, closed)
             return None
@@ -1292,6 +1398,10 @@ class DamageView(discord.ui.View):
         if d is None:
             return
         plang = _lang(self.db_path, interaction)
+        from cocbot.pulp.one_tx import one_tx             # batch 16, C2-2: a hit whose line was reverted is free again
+        with get_conn(self.db_path) as conn:
+            with one_tx(conn) as tx:
+                d = free_reverted(tx, d.id) or d
         if d.applied_to is not None:
             await _say(interaction, f"⚠️ {render('cb_applied_already', plang, name=_name_of(self.db_path, d.applied_to))}")
             return
@@ -1401,9 +1511,7 @@ class ArmourModal(discord.ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         d = self.parent._damage()
-        from apps.discord_bot.post_gate import refused      # fix run FX13X, X-1: an ended campaign, a hero gone
-        closed = None if d is None else refused(self.parent.db_path, interaction,
-                                                lambda: (d.campaign_id, d.investigator_id))
+        closed = None if d is None else ended_refusal(self.parent.db_path, interaction, d.campaign_id)  # C2-3
         if closed is not None:
             await _say(interaction, closed)
             return
@@ -1470,6 +1578,42 @@ class ApplyPickView(discord.ui.View):
         await apply_and_post(self, interaction, int(values[0]), expect=self.expect)
 
 
+def free_reverted(conn, damage_id: int) -> Optional[C.Damage]:
+    """Batch 16, C2-2: the post as it stands, with every applied hit whose hit-point line (the Apply's record, detail
+    "tough") a Keeper reverted in the History free to be applied again, that hit alone; the others stay applied to whom
+    they went. A hit that wrote no line (nothing got through) stays applied. Two barrels go to one target, so they come
+    free only when every line they wrote is reverted, then together (ours). Written inside the caller's transaction."""
+    from cocbot.pulp.tough_guy import _standing
+    d = C.damage_by_id(conn, damage_id)
+    if d is None:
+        return None
+    tough = dict(d.detail.get("tough") or {})
+    lines = {n: v for n, v in tough.items() if v[0] is not None}
+    gone = [n for n, v in lines.items() if not _standing(conn, v[0])]
+    if not gone:
+        return d
+    applied = dict(d.detail.get("applied_hits") or {})
+    if d.detail.get("barrels"):
+        if len(gone) != len(lines):
+            return d
+        gone, applied = [str(n) for n in range(1, len(d.hits) + 1)], {}
+    elif d.applied_to is not None:                       # the whole post went to one hero: each hit named now
+        who = [int(d.applied_to), _name_of_conn(conn, int(d.applied_to)), d.armour]
+        for n in range(1, len(d.hits) + 1):
+            applied.setdefault(str(n), list(who))
+    for n in gone:
+        applied.pop(str(n), None)
+        tough.pop(str(n), None)
+    detail = dict(d.detail, tough=tough)
+    if applied:
+        detail["applied_hits"] = applied
+    else:
+        detail.pop("applied_hits", None)
+    conn.execute("UPDATE combat_damage SET applied_to=NULL, applied_by=NULL, applied_at=NULL, detail_json=? "
+                 "WHERE damage_id=?", (json.dumps(detail, ensure_ascii=False, sort_keys=True), d.id))
+    return C.damage_by_id(conn, d.id)
+
+
 def _hits_left(d: C.Damage) -> List[int]:
     applied = d.detail.get("applied_hits") or {}
     return [] if d.applied_to is not None else [n for n in range(1, len(d.hits) + 1) if str(n) not in applied]
@@ -1500,9 +1644,8 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
     except discord.HTTPException:
         log.warning("Could not post applied damage %s", parent.damage_id)
         await interaction.followup.send(f"{render('pp_post_failed', lang)}\n{text}"[:2000], ephemeral=True)
-    if parent.apply_button is not None and outcome.damage.applied_to is not None:   # fx13c: hits left: Apply stays
-        parent.remove_item(parent.apply_button)
-        parent.apply_button = None
+    # batch 16, C2-2: Apply stays on the post once every hit is applied: a hit whose hit-point line the History
+    # reverts can be applied again from it (a press while nothing is free is refused in words)
     await parent.redraw(parent.message, interaction.followup.send)
 
 
@@ -1615,7 +1758,7 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     if d is None or d.campaign_id is None:
         raise NotFound(Msg("cb_damage_gone"))
     from cocbot.campaigns.standing import require            # fix run FX13X, X-1: an ended campaign, a hero gone
-    require(conn, d.campaign_id, d.investigator_id)
+    require(conn, d.campaign_id, investigator_id)            # batch 16, C2-3: the TARGET in it, not the attacker
     svc = CampaignService(conn)
     svc.require_keeper(actor_id, d.campaign_id)
     entry = svc.entry(actor_id, d.campaign_id, investigator_id)      # an active participant
@@ -1624,7 +1767,7 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
         conn.commit()
     conn.execute("BEGIN IMMEDIATE")
     try:
-        d = C.damage_by_id(conn, d.id) or d
+        d = free_reverted(conn, d.id) or d                # batch 16, C2-2: read as it stands, reverted hits free
         if expect is not None and (int(d.detail.get("luck_version") or 0) != int(expect.get("version") or 0) or any(
                 _hit_id(d, n) != want for n, want in (expect.get("hits") or {}).items())):
             raise InvalidState(Msg("fx15l_hits_changed"))     # fix run FX15L, L-2: Luck changed the set since

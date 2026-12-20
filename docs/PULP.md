@@ -1592,7 +1592,12 @@ Other limits:
   A Throw made with a weapon picked (or unarmed) cannot be pushed (ours: read as an attack). Which
   weapons the tables treat apart from their family is a short name list (`data/combat_weapons.json`); a weapon not
   on it takes its family's defaults, and every damage post says what it assumed;
-- combat, closing sweep C: a chainsaw's malfunction number is not judged (its doubled fumble range is);
+- combat, batch 16 lane C2 (docs/ROLLS.md section 13): a malfunction is not tracked: the post says what clearing a
+  jam takes and the next `/check` fires as rolled; which guns only had a dud round and which jam is told by words
+  on the post, not by the weapon; Roll damage on a participant's campaign roll is open to every Keeper and assistant
+  of the campaign (the bot does not record which Keeper made a roll for an absent player); two barrels whose
+  hit-point lines are reverted come free again only together; a Pulp jam ignored with Luck still shows the clearing
+  line on the roll's own post (the payment's post says the trouble was ignored);
 - combat, batch 15 (the weapon picked before the roll, docs/ROLLS.md section 13): a Keeper's concealed `/keeper check`
   asks no weapon, so nothing is judged from one there (no malfunction, no chainsaw fumble, no damage); the question
   is held in memory only (after a restart it no longer answers, and nothing was rolled); a weapon cannot be changed

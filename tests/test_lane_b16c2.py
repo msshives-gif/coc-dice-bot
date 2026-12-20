@@ -1,0 +1,68 @@
+"""Batch 16, lane C2: damage posts and weapon rules (apps/discord_bot/combat_views.py, cocbot/combat.py).
+
+Three behaviours later work is likely to break: a Keeper finishing a participant's roll (C2-1), a reverted hit freed on
+its post (C2-2), a chainsaw judged at its malfunction number below its doubled fumble range (C2-4). Dice as in
+tests/test_lane_cb.py (units, then tens).
+"""
+from tests import test_lane_rs as rs
+from tests import test_pulp_discord_play as play
+from tests import test_lane_cb as cb
+from tests.test_lane_nb import Message
+from tests.test_lane_rs import ALICE, ERIN, KEEPER, TABLE
+
+
+class LaneC2Tests(rs.RsBase):
+    def setUp(self):
+        super().setUp()
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_rest import SheetRestService
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Brawl", 60)
+            SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Club", skill="Brawl", damage="1D6+DB")
+
+    check, damage = cb.CombatTests.check, cb.CombatTests.damage         # lane CB's helpers, not its tests
+
+    def test_a_keeper_rolls_a_participants_damage_and_others_are_refused(self):
+        roll = self.check("Brawl", 1, 4, weapon="Club")
+        self.assertIn("Only the person who rolled", play.text_of(self.damage(roll, "Club", uid=ERIN).response.calls[0]))
+        post = self.damage(roll, "Club", 3, 2, uid=KEEPER)
+        self.assertIn("1D6 [3] + DB 1D4 [2] = **5**", play.text_of(post.response.calls[0]))
+        with self.conn() as c:      # the damage stays the player's
+            self.assertEqual(c.execute("SELECT user_id FROM combat_damage").fetchone()[0], str(ALICE))
+
+    def test_a_hit_whose_line_is_reverted_can_be_applied_again_from_its_post(self):
+        from cocbot.campaigns.service import CampaignService
+        roll = self.check("Brawl", 1, 4, weapon="Club")
+        view = self.damage(roll, "Club", 3, 2).response.calls[0][2]["view"]
+
+        def apply():
+            press = play.it(KEEPER, TABLE, message=Message())
+            self.arun(view.apply_button.callback(press))
+            return press
+        chooser = apply().response.calls[0][2]["view"]
+        chooser.select._values = [str(self.erin_id)]
+        self.arun(chooser.select.callback(play.it(KEEPER, TABLE)))
+        self.assertIn("already applied", play.text_of(apply().response.calls[0]))
+        with self.conn() as c:
+            line = c.execute("SELECT event_id FROM campaign_events WHERE investigator_id=? AND field='hp'",
+                             (self.erin_id,)).fetchone()[0]
+            CampaignService(c).revert(KEEPER, self.cid, line)
+        chooser = apply().response.calls[0][2]["view"]       # the same post's Apply opens the chooser again
+        chooser.select._values = [str(self.erin_id)]
+        self.arun(chooser.select.callback(play.it(KEEPER, TABLE)))
+        with self.conn() as c:
+            lines = [tuple(r) for r in c.execute(
+                "SELECT old_value, new_value, reverted_by_event_id IS NULL FROM campaign_events "
+                "WHERE investigator_id=? AND field='hp' AND kind='resource' ORDER BY event_id", (self.erin_id,))]
+        self.assertEqual(lines, [("24", "19", 0), ("24", "19", 1)])
+
+    def test_a_chainsaw_malfunctions_at_its_number_and_fumbles_above(self):
+        from cocbot.characters.service import InvestigatorService
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Chainsaw", 96)
+        roll = self.check("Chainsaw", 5, 9, weapon="list:chainsaw")         # 95: its malfunction number
+        text = play.text_of(roll.response.calls[0])
+        self.assertIn("malfunction for the Chainsaw", text)
+        self.assertEqual(roll.response.calls[0][2]["view"].damage_buttons, [])
+        roll = self.check("Chainsaw", 9, 9, weapon="list:chainsaw")         # 99: the doubled fumble range
+        self.assertIn("Fumble with the Chainsaw", play.text_of(roll.response.calls[0]))

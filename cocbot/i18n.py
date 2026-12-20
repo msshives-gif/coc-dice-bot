@@ -3410,7 +3410,8 @@ CATALOG: Dict[str, tuple] = {
     "cb_base_range_one": ("{weapon}'s base range: {range}", "{weapon} 的基础射程：{range}"),
     "cb_base_range_none": ("no base range on the sheet for this skill", "角色卡上没有该技能武器的基础射程"),
     "cb_btn_damage": ("Roll damage: {weapon}", "掷伤害：{weapon}"),
-    "cb_not_roller": ("Only the person who rolled can roll its damage.", "只有掷骰者本人可以掷该次的伤害。"),
+    "cb_not_roller": ("Only the person who rolled, or a Keeper of the roll's campaign, can roll its damage.",
+                      "只有掷骰者本人或该次检定所属战役的守秘人可以掷该次的伤害。"),
     "cb_part_max": ("{expr} max {v}", "{expr} 最大 {v}"),
     "cb_part_least": ("{expr} least {v}", "{expr} 最小 {v}"),
     "cb_db": ("DB", "DB"),
@@ -5535,6 +5536,29 @@ CATALOG: Dict[str, tuple] = {
     "b16p1_improvement_no_luck": ("not earned — Luck was spent on this roll (Keeper Rulebook p. 99)",
                                   "未获得——本次检定花费了幸运（守秘人规则书第 99 页）"),
     # --- END b16p1 ---------------------------------------------------------------------------------------------------
+    # --- BEGIN b16c2: batch sixteen, lane C2 (damage posts, weapon rules and weapon data) -----------------------------
+    "b16c2_band_shot_long": ("long range (shotgun shot: same chance to hit, less damage)",
+        "远距离（霰弹：命中难度不变，伤害降低）"),
+    "b16c2_band_shot_very_long": ("very long range (shotgun shot: same chance to hit, least damage)",
+        "超远距离（霰弹：命中难度不变，伤害最低）"),
+    "b16c2_jam_clear": ("🔧 Clearing it (Keeper Rulebook p. 118): a revolver, a break-open gun or a bolt-action rifle only had a dud round; a gun that jams (a lever-action, for one) takes 1D6 rounds, then a successful Mechanical Repair or Firearms roll, one try a round. The bot keeps no count of it: the Keeper says when the gun fires again.",
+        "🔧 排除故障（《守秘人规则书》第 118 页）：左轮、折开式枪或栓动步枪只是一发哑弹；卡壳的枪（例如杠杆式）需要1D6轮，然后一次成功的机械维修或射击检定，每轮可试一次。机器人不记录卡壳：由守秘人决定枪何时能再次射击。"),
+    "b16c2_saw_stall": ("🔧 A chainsaw's malfunction stalls its engine or jams or throws its chain (Keeper Rulebook p. 406). The bot keeps no count of it: the Keeper says when it runs again.",
+        "🔧 电锯故障会使引擎熄火、链条卡住或脱落（《守秘人规则书》第 406 页）。机器人不记录此事：由守秘人决定它何时能再次运转。"),
+    "b16c2_card_single_use": ("Single use: thrown once, it is gone (Keeper Rulebook p. 401, Pulp Cthulhu p. 257).",
+        "一次性：投出即消耗（《守秘人规则书》第 401 页，《Pulp 克苏鲁》第 257 页）。"),
+    "b16c2_auto_refused": ("**{bullets}** bullets cannot be fired with the {weapon} ({skill} {value}; Keeper Rulebook pp. 115, 410): {allowed}. Nothing was rolled.",
+        "无法用{weapon}射出 **{bullets}** 发（{skill} {value}；《守秘人规则书》第 115、410 页）：{allowed}。未进行任何掷骰。"),
+    "b16c2_auto_burst": ("a burst is {sizes} bullets", "点射为 {sizes} 发"),
+    "b16c2_auto_full": ("full auto fires volleys of 3 to {size} bullets each, so {near} bullets can be fired",
+        "全自动每轮齐射 3 至 {size} 发，因此可以射出 {near} 发"),
+    "b16c2_auto_full_3": ("full auto fires volleys of 3 bullets each, so {near} bullets can be fired",
+        "全自动每轮齐射 3 发，因此可以射出 {near} 发"),
+    "b16c2_auto_no_full": ("it fires no full auto", "它不能全自动射击"),
+    "b16c2_or": (" or ", "或"),
+    "b16c2_escape_failed": ("🏃 If {who} was trying to get away from the fight (Pulp Cthulhu pp. 63-64), it failed: {attacker} keeps them in it, they may try again next round, and no damage is rolled for it. If it was an attack dodged, its damage is rolled as usual.",
+        "🏃 如果{who}是在试图脱离战斗（《Pulp 克苏鲁》第 63-64 页），则未能成功：{attacker}使其仍在战斗中，下一轮可再试，此时不掷伤害。如果这是闪避一次攻击，照常掷伤害。"),
+    # --- END b16c2 ---------------------------------------------------------------------------------------------------
 }
 
 # Params holding canonical skill keys, localized at render time.

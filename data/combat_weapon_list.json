@@ -1,5 +1,5 @@
 {
- "_about": "Sweep D: the weapons tables of the Keeper Rulebook (pp. 401-405) and Pulp Cthulhu (pp. 256-261) as names and numbers, for the weapon form's Pick from the list (cocbot/weapon_list.py; docs/ROLLS.md section 13). Each weapon: its name in English and Chinese (ours), its kind, the bot's skill key, damage, base range, attacks per round, ammunition (a magazine with several sizes: the first), malfunction (null: none), impales yes/no and the share of the damage bonus it adds, the book(s) and pages, the era (1920s: the Keeper Rulebook only; 1930s: Pulp Cthulhu only; 1920s-1930s: both) and rare where the Keeper Rulebook says so. Where both books list a weapon the values are Pulp Cthulhu's; k holds the Keeper Rulebook's where it differs, used for a standard 7e investigator. Our readings: a bow impales (the tables leave it unmarked; an arrow is a point), a heavy sword, a hatchet and a wood axe impale (one book marks each), each ruleset gets its own book's values where the two differ (fx13c: the double-barrelled 12-gauge is 1 under Pulp, P p. 259, and 1 or 2 in k, K p. 403), a flare does not impale, burn and stun are left to the Keeper. Weapons of modern days only are left out. aliases: a few other names a search finds (ours). fumble: double marks a chainsaw, whose fumble range is twice the usual (K p. 406, P p. 262). Batch 14, D-1: price_k is the Keeper Rulebook's 1920s price in dollars (its 20s/Modern column, the first figure; a cell with one figure only taken as it is; price_k_plus: the table adds a plus; fix run FX14L: price_k_era names the era the table gives a one-figure price for when it is not the 1920s, as the Garand's WWII and later at K p. 403), price_p Pulp Cthulhu's 1930s price; null where that book's table gives none (Rare, N/A, a dash) or does not list the weapon. Shown on the card for the sheet's ruleset; never written to a sheet.",
+ "_about": "Sweep D: the weapons tables of the Keeper Rulebook (pp. 401-405) and Pulp Cthulhu (pp. 256-261) as names and numbers, for the weapon form's Pick from the list (cocbot/weapon_list.py; docs/ROLLS.md section 13). Each weapon: its name in English and Chinese (ours), its kind, the bot's skill key, damage, base range, attacks per round, ammunition (a magazine with several sizes: the first), malfunction (null: none), impales yes/no and the share of the damage bonus it adds, the book(s) and pages, the era (1920s: the Keeper Rulebook only; 1930s: Pulp Cthulhu only; 1920s-1930s: both) and rare where the Keeper Rulebook says so. Where both books list a weapon the values are Pulp Cthulhu's; k holds the Keeper Rulebook's where it differs, used for a standard 7e investigator. Impale marks: where the two tables differ the Keeper Rulebook's are followed (batch 16, C2-7: the heavy sword does not impale, the hatchet and the wood axe do), and the bow, which neither table marks, does not; our readings: each ruleset gets its own book's values where the two differ (fx13c: the double-barrelled 12-gauge is 1 under Pulp, P p. 259, and 1 or 2 in k, K p. 403), a flare does not impale, burn and stun are left to the Keeper. Weapons of modern days only are left out, and so are the rows used with Demolitions or Electrical Repair (the pipe bomb, the blasting cap), skills the weapon question does not ask about (batch 16, C2-7). single_use: true marks a weapon its table gives as one use (the shuriken), said on its card. aliases: a few other names a search finds (ours). fumble: double marks a chainsaw, whose fumble range is twice the usual (K p. 406, P p. 262). Batch 14, D-1: price_k is the Keeper Rulebook's 1920s price in dollars (its 20s/Modern column, the first figure; a cell with one figure only taken as it is; price_k_plus: the table adds a plus; fix run FX14L: price_k_era names the era the table gives a one-figure price for when it is not the 1920s, as the Garand's WWII and later at K p. 403), price_p Pulp Cthulhu's 1930s price; null where that book's table gives none (Rare, N/A, a dash) or does not list the weapon. Shown on the card for the sheet's ruleset; never written to a sheet.",
  "kinds": [
   "melee",
   "handgun",
@@ -21,7 +21,7 @@
    "attacks": "1",
    "ammo": "1",
    "malfunction": 97,
-   "impales": "yes",
+   "impales": "no",
    "db": "half",
    "books": "KP",
    "pages": "K401 P256",
@@ -278,6 +278,26 @@
    "price_p": 1
   },
   {
+   "id": "mace_spray",
+   "kind": "melee",
+   "en": "Mace spray",
+   "zh": "催泪喷雾",
+   "skill": "brawl",
+   "damage": "Stun",
+   "range": "6 feet",
+   "attacks": "1",
+   "ammo": "25",
+   "malfunction": null,
+   "impales": "no",
+   "db": "none",
+   "books": "K",
+   "pages": "K401",
+   "era": "1920s",
+   "price_k": null,
+   "price_p": null,
+   "aliases": ["pepper spray"]
+  },
+  {
    "id": "nunchaku",
    "kind": "melee",
    "en": "Nunchaku",
@@ -332,7 +352,8 @@
    "pages": "K401 P257",
    "era": "1920s-1930s",
    "price_k": 0.5,
-   "price_p": 0.5
+   "price_p": 0.5,
+   "single_use": true
   },
   {
    "id": "lance",
@@ -387,7 +408,7 @@
    "attacks": "1",
    "ammo": "",
    "malfunction": null,
-   "impales": "yes",
+   "impales": "no",
    "db": "full",
    "books": "KP",
    "pages": "K402 P257",

@@ -287,6 +287,14 @@ def parse_formula(text: Optional[str]) -> Optional[List[List[Term]]]:
     return out
 
 
+def spreading_shot(skill_key: Optional[str], damage: Optional[str]) -> bool:
+    """Batch 16, C2-5 (Keeper Rulebook pp. 65, 406; Investigator Handbook p. 107): a Rifle/Shotgun weapon whose damage
+    changes with range (a shotgun firing shot, `4D6/2D6/1D6`): its chance to hit stays at long and very long range and
+    only the damage falls. A slug (one damage figure) is an ordinary firearm. Told by the skill and the formula, as
+    shotgun() tells a shotgun."""
+    return skill_key == BARREL_SKILL and len(parse_formula(damage or "") or []) > 1
+
+
 def band_formula(alts: List[List[Term]], band: Optional[str]) -> Tuple[List[Term], int]:
     """The alternative for the range band (normal and point-blank the first, long the second, very long the third;
     the last when fewer are given: ours) and its index."""
@@ -445,18 +453,85 @@ def volley_size(skill_value: int) -> int:
     return max(3, int(skill_value) // 10)
 
 
-def volleys(bullets: int, skill_value: int, bonus_penalty: int = 0, difficulty: str = "regular") -> List[Volley]:
-    """The volleys of the bullets: 1 to 3 is one burst; else volleys of volley_size (the last may be smaller). The
-    first at the dice and difficulty asked; each further one a penalty die more; where that would pass two penalty dice
-    the roll keeps two and the difficulty goes up a step: Hard, Extreme, then Critical (only a critical hits); past
-    Critical it cannot hit (Keeper Rulebook p. 116)."""
+MIN_VOLLEY = 3                  # Keeper Rulebook pp. 115, 410: the smallest full-automatic volley is 3 bullets
+_BURST_EN = re.compile(r"\bbursts?\b", re.IGNORECASE)
+_BURST_N = re.compile(r"\bbursts?\s*(?:of\s*)?(\d+)|(\d+)[\s-]*(?:rounds?|bullets?|shots?)[\s-]*bursts?\b", re.IGNORECASE)
+_FULL_EN = re.compile(r"(?<![\w-])(?<!semi )(?:full[\s-]*)?auto(?:matic)?\b(?![-\s]?load)", re.IGNORECASE)
+_FULL_ZH = re.compile(r"连发|連發|全自[动動]|(?<!半)自[动動](?!装填|裝填)")
+_BURST_ZH = re.compile(r"点射|點射")
+
+
+def auto_modes(skill_key: Optional[str], attacks: Optional[str]) -> Tuple[Tuple[int, ...], bool]:
+    """Batch 16, C2-9 (Keeper Rulebook pp. 115, 410): (the burst sizes a weapon fires, whether it fires full auto) from
+    its attacks text. A burst is the number the text gives ("burst 3"); "burst" with no number is 2 or 3 (the book's
+    burst, its size unknown: ours). Full auto: the words full auto, auto or automatic (not semi-automatic), or the
+    Submachine Gun or Machine Gun skill with neither word (ours). No weapon picked: both (2 or 3, or full auto)."""
+    t = _attacks_normal(attacks or "")
+    z = re.sub(r"[\s-]+", "", t)
+    bursts: Tuple[int, ...] = ()
+    if _BURST_EN.search(t) or _BURST_ZH.search(z):
+        m = _BURST_N.search(t) or re.search(r"(?:点射|點射)(\d+)", z)
+        bursts = (int(m.group(1) or m.group(2)),) if m else (2, 3)
+    full = bool(_FULL_EN.search(t) or _FULL_ZH.search(z))
+    if not bursts and not full and skill_key in AUTO_SKILLS:
+        full = True
+    return bursts, full
+
+
+def full_auto_split(bullets: int, skill_value: int) -> Optional[List[int]]:
+    """Batch 16, C2-9: the full-auto volleys of the bullets: each up to volley_size and at least MIN_VOLLEY (Keeper
+    Rulebook pp. 115, 410). Full volleys first; a last one short of 3 takes bullets from the volleys before it, each
+    keeping 3 at least (ours: the book lets a volley be up to its size). None when no such split exists (1 or 2
+    bullets; 4 or 5 at volleys of 3)."""
+    bullets, size = int(bullets), volley_size(skill_value)
+    n = -(-bullets // size)
+    if bullets < MIN_VOLLEY or MIN_VOLLEY * n > bullets:
+        return None
+    out = [size] * (bullets // size) + ([bullets % size] if bullets % size else [])
+    i = len(out) - 2
+    while out[-1] < MIN_VOLLEY:
+        take = min(out[i] - MIN_VOLLEY, MIN_VOLLEY - out[-1])
+        out[i] -= take
+        out[-1] += take
+        i -= 1
+    return out
+
+
+def auto_fire_mode(bullets: int, skill_value: int, attacks: Optional[str], skill_key: Optional[str],
+                   picked: bool = True) -> Optional[str]:
+    """Batch 16, C2-9: "burst" (one volley of a burst size), "full" (full-auto volleys) or None (refused: neither
+    fits the bullets asked)."""
+    bursts, full = auto_modes(skill_key, attacks) if picked else ((2, 3), True)
+    if int(bullets) in bursts:
+        return "burst"
+    if full and full_auto_split(bullets, skill_value) is not None:
+        return "full"
+    return None
+
+
+def nearest_full_auto(bullets: int, skill_value: int, most: int = 100) -> List[int]:
+    """The bullet counts nearest below and above that full auto can fire (full_auto_split), for the refusal."""
+    below = next((b for b in range(int(bullets) - 1, MIN_VOLLEY - 1, -1) if full_auto_split(b, skill_value)), None)
+    above = next((b for b in range(int(bullets) + 1, most + 1) if full_auto_split(b, skill_value)), None)
+    return [b for b in (below, above) if b is not None]
+
+
+def volleys(bullets: int, skill_value: int, bonus_penalty: int = 0, difficulty: str = "regular",
+            burst: bool = False) -> List[Volley]:
+    """The volleys of the bullets: a burst (batch 16, C2-9: ``burst``) is one volley; full auto is full_auto_split
+    (each volley 3 up to volley_size; ValueError when the bullets cannot be split so). The first at the dice and
+    difficulty asked; each further one a penalty die more; where that would pass two penalty dice the roll keeps two
+    and the difficulty goes up a step: Hard, Extreme, then Critical (only a critical hits); past Critical it cannot hit
+    (Keeper Rulebook p. 116)."""
     bullets = int(bullets)
-    size = bullets if bullets <= 3 else volley_size(skill_value)
+    sizes = [bullets] if burst else full_auto_split(bullets, skill_value)
+    if sizes is None:
+        raise ValueError(f"{bullets} bullets cannot be fired as full auto at skill {skill_value}")
     out: List[Volley] = []
     left, n = bullets, 0
     base = DIFFS.index(difficulty)
     while left > 0:
-        b = min(size, left)
+        b = sizes[n]
         net = int(bonus_penalty) - n
         steps = 0
         if net < -2:
@@ -519,15 +594,19 @@ def barrels(attacks: Optional[str], skill_key: Optional[str] = None) -> bool:
     return re.search(r"(?<![\d/])(\d+)\s*or\s*(\d+)(?![\d/])", t) is not None and "(" not in t
 
 
-def shotgun(skill_key: Optional[str], attacks: Optional[str], damage: Optional[str]) -> bool:
+def shotgun(skill_key: Optional[str], attacks: Optional[str], damage: Optional[str], name: Optional[str] = None) -> bool:
     """Batch 15, lane A (Keeper Rulebook p. 405, Pulp Cthulhu p. 261: a shotgun's two shots at one target take no
     penalty die, the second at another target takes one): a Rifle/Shotgun weapon whose damage changes with range (the
     shotguns' "4D6/2D6/1D6", the sawed-off's two bands) or that has two barrels ("1 or 2"; ours: the elephant gun's
-    two barrels are read the same way)."""
+    two barrels are read the same way, the books leaving them unsettled). Batch 16, C2-6: or one whose name says it is
+    a shotgun or fires slugs (data/combat_weapons.json's "shotgun" and "slug" entries: a shotgun loaded with slugs is
+    still a shotgun, whatever its damage)."""
     if skill_key != BARREL_SKILL:
         return False
     alts = parse_formula(damage or "")
-    return barrels(attacks, skill_key) or (alts is not None and len(alts) > 1)
+    row = weapon_default(name) if name else None
+    named = row is not None and row.get("match") in ("shotgun", "slug")
+    return named or barrels(attacks, skill_key) or (alts is not None and len(alts) > 1)
 
 
 def talent_off(conn: sqlite3.Connection, inv, ruleset: Optional[str], key: str,
@@ -559,10 +638,23 @@ def malfunctioned(natural: int, malfunction: Optional[int]) -> bool:
     return malfunction is not None and int(natural) >= int(malfunction)
 
 
+def jammed(fam: Optional[str], natural: int, level, malfunction: Optional[int]) -> bool:
+    """Batch 16, C2-4: a roll at or above the weapon's malfunction number is its malfunction; on a weapon that is not a
+    firearm or a bow (a chainsaw, a thrown device) a roll that is also a fumble stays the fumble (the chainsaw's
+    doubled range included: ours, its fumble is the worse outcome); a firearm's stays the malfunction, as before (the
+    Keeper may choose otherwise, Keeper Rulebook p. 118)."""
+    if not malfunctioned(natural, malfunction):
+        return False
+    from cocbot.mechanics.checks import SuccessLevel
+    return fam in (FIREARM, BOW) or level != SuccessLevel.FUMBLE
+
+
 def roll_malfunction(conn: sqlite3.Connection, roll) -> Optional[Tuple[str, int]]:
-    """Sweep C: (the weapon's name, its malfunction number) when this roll is a firearm's or bow's malfunction, else
+    """Sweep C: (the weapon's name, its malfunction number) when this roll is the picked weapon's malfunction, else
     None. Batch 15, lane W: judged at the roll from the weapon picked before it (cocbot.combat_pick); a shot of several
-    in a round from its own post."""
+    in a round from its own post. Batch 16, C2-4 (the tables' legend, Keeper Rulebook p. 406, Pulp Cthulhu p. 262): any
+    weapon whose row gives a malfunction number, whatever its skill (a chainsaw's stall, a thrown Molotov's dud), not
+    only a firearm or a bow; the chainsaw's doubled fumble stays as it is."""
     if roll is None:
         return None
     if roll.subject_kind == "skill" and roll.investigator_id is not None:
@@ -572,9 +664,9 @@ def roll_malfunction(conn: sqlite3.Connection, roll) -> Optional[Tuple[str, int]
             return (name, int(d.get("malfunction_at") or v["natural"])) if v.get("malfunction") else None
     from cocbot.combat_pick import of_roll
     pick = of_roll(conn, roll.id)
-    if pick is None or family(conn, pick.skill) not in (FIREARM, BOW):
+    if pick is None:
         return None
-    if malfunctioned(roll.natural, pick.malfunction):
+    if jammed(family(conn, pick.skill), roll.natural, roll.natural_level, pick.malfunction):
         return pick.name, int(pick.malfunction)
     return None
 
@@ -993,7 +1085,7 @@ def clean_armour(value: object) -> Optional[int]:
 __all__ = ["AUTO_SKILLS", "BANDS", "Damage", "IMPALE", "IMPALE_WORDS", "MAXIMUM", "NORMAL", "Volley", "automatic",
            "brutal_hit", "formula_extras", "heavy_hitter_die", "max_shots", "barrels", "shotgun", "talent_off",
            "band_formula", "bonus_for", "claim_apply", "clean_armour", "damage_by_id", "damage_by_key", "db_share",
-           "before_picks", "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "parse_formula", "combat_verdict",
+           "before_picks", "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "jammed", "spreading_shot", "parse_formula", "combat_verdict",
            "assumed_attacker", "attacker_swapped", "swap_attacker",
            "plain_ammo", "range_of", "ranged", "record_range", "roll_hit", "set_armour", "store_damage", "through", "volley_hits",
-           "volley_size", "volleys"]
+           "volley_size", "volleys", "auto_modes", "full_auto_split", "auto_fire_mode", "nearest_full_auto"]

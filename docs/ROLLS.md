@@ -349,7 +349,9 @@ What decides what:
   prompt) gets the same follow-ups as the player's own: an empty gun's refusal carries **Reload** for that Keeper
   (the player's sheet reloaded; batch 16, lane C1: at the press of Reload or Add to the sheet, the presser must own
   the investigator or be a Keeper of a campaign it is active in now, else it is refused in words and nothing changes), and the add-to-sheet question goes to
-  that Keeper for the player's sheet (ours). A weapon-skill roll by an investigator made before this question existed
+  that Keeper for the player's sheet (ours). Batch 16, C2-1: that Keeper may also press the roll's **Roll damage**;
+  the damage stays the player's (any Luck on it is theirs). The bot keeps no record of which Keeper made the roll, so
+  any Keeper or assistant of the roll's campaign may roll the damage of a participant's campaign roll (ours). A weapon-skill roll by an investigator made before this question existed
   (no weapon stored, older than migration 130) offers no damage and no Luck: its damage press and its Luck say so and
   that the attack is rolled again with `/check`; nothing is spent (ours). A Keeper's number roll (`/check 50 weapon:…`, no
   investigator) asks nothing; with `weapon:` naming a list weapon its success carries **Roll damage**, which asks the
@@ -373,14 +375,17 @@ What decides what:
 - **What impales**: the yes/no on the weapon's form when given; else the weapon's entry by name in
   `data/combat_weapons.json` (the weapons the tables treat apart from their family, pp. 401-406 and Pulp Cthulhu pp.
   256-262: shotgun shot, "gauge" and 霰弹 included, does not; a slug does; a crossbow, a chainsaw, a garrote, a
-  shuriken, a cavalry lance do; a whip, a torch, a boomerang, explosives and a taser do not; English names as a whole
+  shuriken, a cavalry lance do; a whip, a torch, a boomerang, explosives, a taser and a bow (not a crossbow: neither
+  table marks it, batch 16) do not; English names as a whole
   word or its plain plural, "knives" included, Chinese anywhere, the first entry that matches); else a firearm whose damage goes by range
   (`4D6/2D6/1D6`: shot, ours) does not; else firearms and bows (not a flamethrower or a heavy weapon: ours), Sword,
   Spear and Axe, and any weapon whose name holds one of: knife, dagger, sword, sabre, saber,
   rapier, spear, axe, hatchet, arrow, bolt, bayonet, blade, machete, stiletto, pike, lance, javelin, harpoon,
   trident, cleaver, katana, dart, razor, sickle, scythe (and 刀, 剑, 矛, 斧, 箭, 匕首, 刺刀, 戟), or a plain plural
-  of one ("Throwing knives", "Swords"). Ours. Where the two books' tables differ (the heavy sword or
-  cavalry sabre, the hatchet and sickle, the wood axe), these words decide and every one of them impales (ours).
+  of one ("Throwing knives", "Swords"). Ours. On a hand-typed weapon these words decide even where the two books'
+  tables differ (the heavy sword or cavalry sabre, the hatchet and sickle, the wood axe: ours); the weapons list
+  follows the Keeper Rulebook's marks there (batch 16, C2-7: the heavy sword does not impale, the hatchet and the wood
+  axe do).
 - **A formula the bot reads**: dice, numbers and `DB` (`½DB`, `DB/2` for half) joined by + or -, any case (a plain
   number, "3", is that damage; "-DB" subtracts the bonus);
   `2D6/1D6/1D3` is damage by range (the normal band takes the first, long the second, very long the third: ours).
@@ -391,10 +396,17 @@ What decides what:
 - **One attack, one damage** (sweep C): a roll's damage is rolled once, with the weapon picked before it (batch 15);
   on an opposed roll, once per comparison (the side that hits rolls it from its own roll). A second press answers with
   that post, and the post is applied once.
-- **Malfunction and ammunition on single shots** (pp. 99, 118; Pulp Cthulhu p. 61; sweep C): a firearm's or a bow's
-  malfunction number (the weapon picked before the roll, as it was then; batch 15) is judged at the roll: a roll at or
-  above the number does not fire, whatever the level: the post says so, and it offers no Luck (Luck buys no hit off a
-  malfunction), no tick and no damage. A Keeper's number roll made with a list gun is judged the same way. The Pulp spend of 10 Luck
+- **Malfunction and ammunition on single shots** (pp. 99, 118; Pulp Cthulhu p. 61; sweep C): the malfunction number
+  of the weapon picked before the roll (as it was then; batch 15) is judged at the roll, whatever the weapon's skill
+  (batch 16, C2-4: the tables' legend, Keeper Rulebook p. 406, Pulp Cthulhu p. 262; a chainsaw, a thrown Molotov or
+  stick of dynamite as well as a firearm or a bow): a roll at or above the number does not work, whatever the level:
+  the post says so, and it offers no Luck (Luck buys no hit off a malfunction), no tick and no damage. On a weapon that
+  is not a firearm or a bow a roll that is also a fumble stays the fumble (the chainsaw's doubled range included:
+  ours); a firearm's stays the malfunction (p. 118 lets the Keeper choose otherwise). Batch 16, C2-8: the post adds a
+  line on clearing it, in our words: for a firearm what p. 118 says it takes (a revolver, a break-open gun or a
+  bolt-action rifle only had a dud round; a gun that jams needs 1D6 rounds, then a successful Mechanical Repair or
+  Firearms roll, one try a round), for a chainsaw its stall (p. 406); a set of shots or volleys with a jam that
+  stands says the same. Nothing is tracked: the next `/check` fires, and the Keeper says when the gun works again. A Keeper's number roll made with a list gun is judged the same way. The Pulp spend of 10 Luck
   (`/pulp shrug_fumble`) stops the jam's trouble and leaves the shot a miss; since batch 15, lane L, a Pulp hero's post of
   that roll carries it as **Ignore the fumble** (section 13, "The Pulp 10 Luck on a fumble or a jam").
 - **Ammunition** (batch 15, lane A; `cocbot/combat_ammo.py`): a single attack (a `/check`, either side of an opposed
@@ -422,8 +434,9 @@ What decides what:
   usual band counted downward from 100 and doubled (96-100 becomes 91-100; 100 alone becomes 99-100: the counting is
   ours). A roll made with a chainsaw picked before it (batch 15) is judged at the roll: in that range it is a fumble
   (no Luck to raise it, as on any fumble), and the post says what the fumble does, for the Keeper to apply (2D8 to the
-  wielder; a major wound from a chainsaw takes off a limb). The chainsaw's malfunction number (an engine stall) is
-  not judged: the Keeper says it.
+  wielder; a major wound from a chainsaw takes off a limb). Batch 16, C2-4: its malfunction number (95, an engine
+  stall) is judged as any weapon's: from the number up to the doubled fumble range it is a malfunction, and in that
+  range the fumble.
 - **A Throw made as an attack** (p. 85): it cannot be pushed: a check asked with `range:`, or a Throw made with a
   weapon picked (or unarmed) before it (batch 15; ours: its damage is offered). A Throw rolled with **No weapon** can
   be.
@@ -431,7 +444,13 @@ What decides what:
   a damage post; an investigator's own armour is a number on the sheet (Story & gear → Weapons → Armour). **Apply
   to…** takes off both the typed armour and the participant's own (ours: the typed armour stands for anything else in
   the way) and sends each hit through the campaign's hit-point writer (`quick_adjust`, as `/keeper adjust`) as a
-  hit of its own, in order, so the wound rules judge each. A damage post is applied once. The Keeper's other ways of
+  hit of its own, in order, so the wound rules judge each. A damage post is applied once. Batch 16, C2-2: a hit whose
+  hit-point line a Keeper reverts in the History is free on its post again, that hit alone (the others stay applied to
+  whom they went), so **Apply to…** stays on the post after the last hit and gives it to another participant (a press
+  with nothing free says to whom it went); a hit that wrote no line stays applied, and two barrels come free only when
+  every line they wrote is reverted (ours). Batch 16, C2-3: Armour and Apply act while the campaign is active and the
+  pressing user is one of its Keepers, whether or not the attacker still plays in it; the target must be an active
+  participant at the press. The Keeper's other ways of
   hitting (`/keeper adjust`, `/pulp wound`, the Console's Adjust form) take nothing off: their post or confirmation
   says the armour the sheet holds, because the bot cannot know whether the hit passes through it. The Armour form
   asks for what stands between the attack and the target (cover, a monster's hide, a vest not on the sheet); in a
@@ -440,7 +459,12 @@ What decides what:
   hit applied keeps the armour it was applied with, on the post and in its total; armour typed afterwards is for the
   hits still to apply.
 - **Range** (p. 112): `/check range:` on a Firearms or Throw check (refused on any other): long range requires Hard,
-  very long Extreme (never lower than the difficulty asked), point-blank adds a bonus die. The post names the range and
+  very long Extreme (never lower than the difficulty asked), point-blank adds a bonus die. Batch 16, C2-5 (Keeper
+  Rulebook pp. 65, 406; Investigator Handbook p. 107): a shotgun firing shot (a Rifle/Shotgun weapon whose damage goes
+  by range, `4D6/2D6/1D6`) keeps the difficulty asked at long and very long range; only its damage band falls, and
+  the range line says so; it needs no Extreme there, so the very-long impale rule below does not touch it. A slug (one
+  damage figure) follows the ordinary rule. The bot reads a shotgun's three ranges (10/20/50 yards) as the normal,
+  long and very long bands (ours). The post names the range and
   the base range of the weapon picked before the roll (batch 15). At
   very long range an Extreme success impales only on a natural 01; otherwise it is an ordinary hit (ours: not the
   blunt maximum either). A roll that replaces another (a talent applied after the roll) or a pushed roll keeps the
@@ -450,7 +474,13 @@ What decides what:
   text holds the word burst, or auto, automatic or full auto as a word of its own: not as part of semi-automatic,
   semi-auto or autoloading (in Chinese 连发, 点射, 全自动, or 自动 but not 半自动 or 自动装填; traditional forms too).
   The text is read with full-width forms made plain, every hyphen or dash as a hyphen and any spaces as one. Ours. Volleys of the
-  skill's tens digit (at least 3; 1 to 3 bullets are one burst); the first at the dice and difficulty asked (range first), each further one a penalty die more; past two penalty dice the roll
+  skill's tens digit (at least 3). Batch 16, C2-9 (pp. 115, 410): a burst is one volley of the number the weapon's
+  attacks give ("burst 3"; a "burst" with no number is 2 or 3: ours), whatever the skill; the smallest full-automatic
+  volley is 3 bullets, so a last volley that would be short takes bullets from the volleys before it, each keeping 3
+  (ours: the book lets a volley be up to the tens digit); bullets that fit neither (more than a burst-only weapon's
+  burst, 1 or 2 on a full-auto weapon, 4 or 5 at volleys of 3) are refused in words naming the burst and the nearest
+  counts full auto can fire, before anything is rolled or a round taken. A weapon of the Submachine Gun or Machine Gun
+  skill whose text names neither fires full auto; with no weapon picked both are open (ours). The first at the dice and difficulty asked (range first), each further one a penalty die more; past two penalty dice the roll
   keeps two and the difficulty goes up a step: Hard, Extreme, then Critical (only a critical hits: rolled as
   Extreme and judged on the critical, by the campaign's critical range, 01 unless the Keeper widened it: ours, the
   book's Critical being the critical level; the volley line shows the range); past Critical the volley cannot hit and is not rolled (its bullets are still
@@ -501,7 +531,11 @@ What decides what:
   answer made with a weapon shows on the comparison, under the two sides, the lines that weapon's own attack post
   would carry: the weapon, a malfunction, a chainsaw's fumble and what it does (fix run FX15W). Judged by the book: two failures hit no one;
   against a dodge the attacker hits only with the better level and a tie dodges (no damage); against fighting back the
-  attacker hits with the same level or better, and the defender's better level hits the attacker. Any other opposed
+  attacker hits with the same level or better, and the defender's better level hits the attacker. Batch 16, C2-10
+  (Pulp Cthulhu pp. 63-64: getting away from a fight is Dodge opposed by the attacker's Fighting): when the roll was
+  started with Dodge and answered with a Fighting skill that wins, the comparison adds one line: if it was an attempt
+  to get away, it failed, the hero is still in the fight and no damage is rolled for it; the damage press stays, as it
+  may have been an attack dodged (the bot cannot tell which). Any other opposed
   roll is judged as before (section 9). The side that hits gets the same **Roll damage** button an ordinary success
   has (the weapon that side picked before rolling, batch 15; just below the comparison when it carries a Tick), for
   its player only; a defender who hits while fighting back gets no Extreme damage (p. 103), and the post says so. A
@@ -542,8 +576,12 @@ What decides what:
 - **The weapons list** (sweep D; Keeper Rulebook pp. 401-405, Pulp Cthulhu pp. 256-261): the weapon form's page has
   **Pick from list**: browse by kind (melee and thrown, handguns, rifles, shotguns, submachine guns, machine guns,
   explosives and other) or search by name (English or Chinese, any part), see a card of what will be filled in, and
-  **Add to sheet**. `data/combat_weapon_list.json` holds the 70 weapons of the 1920s and 1930s from both books' tables
-  (names and numbers; the Chinese names are ours); weapons of modern days only are left out. Where both books list a
+  **Add to sheet**. `data/combat_weapon_list.json` holds the 71 weapons of the 1920s and 1930s from both books' tables
+  (names and numbers; the Chinese names are ours); weapons of modern days only are left out, and so are the rows used
+  with Demolitions or Electrical Repair (the pipe bomb, the blasting cap), skills the weapon question does not ask
+  about. Batch 16, C2-7: Mace spray (Keeper Rulebook p. 401, Fighting (Brawl), "Stun": the bot rolls nothing for it
+  and the damage post says to roll it by hand) is on the list; a weapon its table gives as one use (the shuriken)
+  says so on its card. Where both books list a
   weapon the values are Pulp Cthulhu's, and a standard 7e investigator gets the Keeper Rulebook's where they differ;
   fx13c: the chooser's lines show the viewer's book's values too, and the card names the page whose values it shows
   and the other book's page (the double-barrelled 12-gauge is 1 under Pulp, Pulp Cthulhu p. 259, and 1 or 2 under
@@ -552,9 +590,9 @@ What decides what:
   its formula writes no damage bonus (a crossbow, a chainsaw, a cavalry lance, a torch, a thrown explosive), its share
   as the weapon's own setting too (migration 128: `investigator_weapons.db_share`), which comes after a formula that
   writes DB and before the name list and the family. Every field stays editable (Edit); the hand-typed form stays. A
-  magazine with several sizes is entered at the first (ours). Our readings where the tables leave it open: a bow
-  impales (an arrow is a point; the tables leave it unmarked); a heavy sword, a hatchet and a wood axe impale (one book
-  marks each); a
+  magazine with several sizes is entered at the first (ours). Impale marks (batch 16, C2-7): where the two tables
+  differ the list follows the Keeper Rulebook's (the heavy sword does not impale; the hatchet and the wood axe do);
+  the bow, which neither table marks, does not. Our readings where the tables leave it open: a
   flare does not impale; a grenade's or dynamite's blast radius is in its name. "+burn" and "+stun" in a formula are
   not dice: the bot rolls the rest and the post says the Keeper applies them. The weapon form's last box reads parts
   set apart by " / " as written, so a fraction ("1/2 / 1 / 96") keeps its slash.
@@ -578,7 +616,11 @@ What decides what:
   neither shot takes a penalty die, and Apply gives both hits to one participant. Two targets: the second shot takes
   one penalty die, the first none, and the hits are applied one at a time. A shotgun is a Rifle/Shotgun weapon whose
   damage changes with range (`4D6/2D6/1D6`, the sawed-off's two bands) or a double barrel (ours: the elephant gun's
-  two barrels are read the same way). So the semi-automatic 12-gauge ("1 (2)" in the Keeper Rulebook, "2" in Pulp
+  two barrels are read the same way: the books give the exception to shotguns and list the elephant gun among the
+  rifles without saying whether its second barrel takes a penalty die, so the bot keeps that reading). Batch 16, C2-6:
+  a Rifle/Shotgun weapon whose name says it is a shotgun or fires slugs (`data/combat_weapons.json`'s "shotgun" and
+  "slug" names: "gauge", 霰弹 included) is a shotgun too, whatever its damage, so a shotgun loaded with slugs is asked
+  the same question. So the semi-automatic 12-gauge ("1 (2)" in the Keeper Rulebook, "2" in Pulp
   Cthulhu) no longer takes a penalty die on both shots at one target. Pulp Cthulhu's table gives its double-barrelled
   12-gauge "1" where the Keeper Rulebook gives "1 or 2"; the list keeps each book's value. fx13y: "1 or 2" is read as
   two barrels only on a weapon of the Rifle/Shotgun skill (the books' double-barrelled guns, the shotguns and the
@@ -591,7 +633,7 @@ What decides what:
   lane C1; at 0, **Reload** is offered: batch 15, lane A), **No weapon**,
   or `shots` with `bullets` or `opposed` is refused in words and nothing is rolled.
   Each shot is a recorded roll at the dice and difficulty asked (range first, as a single shot); a malfunction (the
-  weapon's number, firearms and bows) fires nothing and stops the rest; each hit's damage is rolled at once, as a
+  weapon's number, any weapon that has one: batch 16) fires nothing and stops the rest; each hit's damage is rolled at once, as a
   single shot's (its own level: Extreme impales or maxes, very long range only on 01; a thrown weapon's share of the
   damage bonus), in one post shaped as automatic fire's, with Armour and Apply, one hit at a time; fx13c: with more
   than one hit, Apply asks which hits go to the participant picked, and the hits left stay on the post for another

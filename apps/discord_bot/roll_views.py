@@ -782,8 +782,12 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
             if plan.target.kind != "skill" or not combat.ranged(conn, plan.target.key):
                 from cocbot.i18n import Msg
                 raise InvalidState(Msg("cb_range_not_ranged", skill=plan.target.label))
-            bonus_penalty, difficulty = band_dice(args.range, bonus_penalty, difficulty)
         pick = args_pick(conn, plan, args, lang)     # batch 15, lane W: asked before anything is rolled
+        if args.range:                      # batch 16, C2-5: a shotgun's shot keeps its difficulty (the pick's damage)
+            from apps.discord_bot.combat_views import band_dice
+            from cocbot import combat
+            shot = pick is not None and combat.spreading_shot(pick.skill or plan.target.key, pick.damage)
+            bonus_penalty, difficulty = band_dice(args.range, bonus_penalty, difficulty, shot)
         if pick is not None:                        # batch 15, lane A: an empty gun is refused before the dice
             from cocbot.combat_ammo import refuse_empty
             inv = plan.target.investigator

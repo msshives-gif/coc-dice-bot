@@ -19,9 +19,11 @@ class VolleyTests(unittest.TestCase):
         # Keeper Rulebook p. 116), then no roll
         got = [(v.bullets, v.bonus_penalty, v.difficulty) for v in volleys(26, 47)]
         self.assertEqual(got, [(4, 0, "regular"), (4, -1, "regular"), (4, -2, "regular"), (4, -2, "hard"),
-                               (4, -2, "extreme"), (4, -2, "critical"), (2, -2, None)])
-        self.assertEqual([(v.bullets, v.difficulty) for v in volleys(3, 47)], [(3, "regular")])     # a burst
-        self.assertEqual([v.bullets for v in volleys(10, 25)], [3, 3, 3, 1])                         # at least 3
+                               (4, -2, "extreme"), (3, -2, "critical"), (3, -2, None)])     # batch 16: 3 at least
+        self.assertEqual([(v.bullets, v.difficulty) for v in volleys(2, 47, burst=True)], [(2, "regular")])  # a burst
+        self.assertEqual([v.bullets for v in volleys(10, 47)], [4, 3, 3])     # batch 16, C2-9: no volley under 3
+        with self.assertRaises(ValueError):
+            volleys(10, 25)                                                    # 3, 3, 3 and 1: no such split
         # a bonus die (point-blank) first; long range starts at Hard
         self.assertEqual([(v.bonus_penalty, v.difficulty) for v in volleys(12, 47, 1, "hard")],
                          [(1, "hard"), (0, "hard"), (-1, "hard")])
@@ -47,7 +49,7 @@ class CombatTests(rs.RsBase):
             s.add_weapon(ALICE, self.ada_id, name="Club", skill="Brawl", damage="1D6+DB")
             s.add_weapon(ALICE, self.ada_id, name=".38 revolver", skill="Handgun", damage="1D10")
             s.add_weapon(ALICE, self.ada_id, name="Tommy gun", skill="Submachine Gun", damage="1D10+2",
-                         attacks="1 or burst", ammo="30", malfunction=96)
+                         attacks="1 or full auto", ammo="30", malfunction=96)
 
     def check(self, skill, *dice, **opts):
         play.feed(*dice)

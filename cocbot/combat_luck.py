@@ -80,7 +80,8 @@ def _shot(conn, d, v: dict, roll) -> bool:
     if not roll.met:
         return False
     extreme = roll.effective_level in EXTREME
-    if extreme and det.get("band") == "very_long" and roll.natural != 1:
+    if extreme and det.get("band") == "very_long" and roll.natural != 1 \
+            and not det.get("spread"):          # batch 16, C2-5: a shotgun's shot (written with the set)
         extreme, v["vl"] = False, True
     kind = (C.IMPALE if det.get("impales") else C.MAXIMUM) if extreme else C.NORMAL
     if v.get("hits") and v.get("kind") == kind:
