@@ -58,6 +58,19 @@ class WeaponQuestionTests(rs.RsBase):
         self.assertIn("already on", play.text_of(twice.response.calls[0]))
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.45 revolver'"), [("4",)])
 
+    def test_one_round_reminds_only_on_the_next_shot_with_that_gun(self):
+        from tests.test_lane_cb import CombatTests
+
+        def shoot(**opts):
+            return CombatTests.check(self, "Handgun", 4, 2, weapon=".38 revolver", **opts).response.calls[0]
+        self.reader.execute("UPDATE investigator_weapons SET ammo='1', attacks='1 (3)'")
+        self.reader.commit()
+        choices = self.press(shoot(shots=2)[2]["view"].reload_button).response.calls[0][2]["view"]
+        self.press(next(b for b in choices.children if b.label == "+1"))
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons"), [("2",)])
+        self.assertIn("one penalty die on this shot", play.text_of(shoot()))
+        self.assertNotIn("penalty die", play.text_of(shoot()))
+
     def test_a_former_keeper_cannot_reload(self):
         """A7: the Keeper's Reload (and Add, the same check) wrote to an investigator who had left for another Keeper's campaign."""
         from cocbot.campaigns.service import CampaignService

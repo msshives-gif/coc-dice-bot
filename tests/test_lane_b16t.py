@@ -65,6 +65,15 @@ class LaneB16TTests(rs.RsBase):
         self.check("Dodge", 1, 1)
         self.assertEqual(self.dice(), [1, 0, 1, 0, 1, 1, 0])
 
+    def test_optional_dodge_consequences_follow_the_dodger(self):
+        from tests.test_lane_po import LanePoTests
+        start = self.check("Dodge", 0, 0, opposed=True)
+        comparison, _ = LanePoTests.against(self, start.response.calls[0][2]["view"], ERIN, "Dodge", 1, TABLE)
+        self.assertIn("Ada is out of position", comparison["content"])
+        self.assertIn("Erin dodged into prime position", comparison["content"])
+        self.check("Dodge", 2, 2)
+        self.assertEqual(self.dice(), [0, 0, 0])
+
     def test_dodge_first_keeps_the_escape_warning_on_the_damage_post(self):
         from tests.test_lane_po import LanePoTests
         start = self.check("Dodge", 1, 9, opposed=True)

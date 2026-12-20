@@ -1,21 +1,21 @@
 """Batch 15, lane A: ammunition on Discord (cocbot.combat_ammo; docs/ROLLS.md "Ammunition").
 
-An attack with an empty sheet gun is refused before anything is rolled, privately, with one press to reload: Reload
-sets the count to the magazine's size (SheetRestService.reload_weapon); when the size is not known yet it is asked once
-in a small form and stored. The player then rolls again. A shotgun's two shots (/check shots:2) first ask whether they
+An empty gun's refusal and the weapons page share Reload. Ask for a missing size, then how much to load,
+and save both together. A shotgun's two shots (/check shots:2) first ask whether they
 go at one target or at two (TargetView), then the shots are made as asked.
 """
 from __future__ import annotations
 
 import dataclasses
 import logging
+from functools import partial
 from typing import Optional
 
 import discord
 
-from cocbot.characters.service import CharacterError
+from cocbot.characters.service import CharacterError, InvalidState, StaleScreen
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, render
+from cocbot.i18n import Msg, label, localize, render
 
 log = logging.getLogger(__name__)
 
@@ -51,36 +51,21 @@ async def empty_reply(db_path: str, interaction, e: Exception, lang: str, *, pla
     return True
 
 
-def _size(db_path: str, weapon_id: int):
-    with get_conn(db_path) as conn:
-        r = conn.execute("SELECT ammo_capacity FROM investigator_weapons WHERE weapon_id=?", (int(weapon_id),)).fetchone()
-    return None if r is None else r[0]
-
-
-def reload(db_path: str, user_id: object, investigator_id: int, weapon_id: int, size=None):
-    """The sheet's writer (SheetRestService.reload_weapon): the weapon as reloaded. Batch 16, lane C1: whom the press
-    acts as (the owner, or a Keeper of a campaign the investigator is active in now) is read in the same transaction."""
-    from apps.discord_bot.weapon_pick_views import acting_for
-    from cocbot.characters.sheet_rest import SheetRestService
-    from cocbot.pulp.one_tx import one_tx
-    with get_conn(db_path) as conn, one_tx(conn) as tx:
-        actor = acting_for(tx, user_id, investigator_id)
-        return SheetRestService(tx).reload_weapon(actor, investigator_id, weapon_id, size)
-
-
 class ReloadView(discord.ui.View):
-    """Reload: the count set to the magazine's size, or the size asked first when it is not known."""
+    """Reload one sheet weapon, rechecking the presser and weapon at each step."""
 
     def __init__(self, db_path: str, owner: object, investigator_id: int, weapon_id: int, name: str, lang: str, *,
-                 player: object = None, campaign_id: Optional[int] = None, uses: bool = False):
+                 player: object = None, campaign_id: Optional[int] = None, uses: bool = False, sheet=None):
         super().__init__(timeout=WINDOW)
         self.uses = uses
+        self.sheet = sheet
+        self.offered = None
         self.db_path, self.owner, self.investigator_id, self.weapon_id, self.name, self.lang = \
             db_path, str(owner), int(investigator_id), int(weapon_id), name, lang
         self.player, self.campaign_id = player, campaign_id       # fix run FX15W, W-6: a Keeper's Reload
         self.reload_button = discord.ui.Button(label=label("b15a_btn_reload", lang, 80, weapon=name[:50]), emoji="🔄",
                                                style=discord.ButtonStyle.primary)
-        self.reload_button.callback = self._press  # type: ignore[assignment]
+        self.reload_button.callback = self.ask  # type: ignore[assignment]
         self.add_item(self.reload_button)
 
     async def interaction_check(self, interaction) -> bool:
@@ -89,24 +74,100 @@ class ReloadView(discord.ui.View):
             return False
         return True
 
-    async def _press(self, interaction) -> None:
-        if _size(self.db_path, self.weapon_id) is None:
-            await interaction.response.send_modal(SizeModal(self))
-            return
-        await self.done(interaction, None)
+    def _step(self, presser, capacity, count):
+        """Return (message, next view), or None to ask for size. No writes until the last step."""
+        from apps.discord_bot.weapon_pick_views import acting_for
+        from cocbot import combat as C, combat_ammo as A
+        from cocbot.characters import sheet_rest as sr
+        from cocbot.pulp.one_tx import one_tx
+        rev = self.sheet.rev if self.sheet else None
+        with get_conn(self.db_path) as conn, one_tx(conn) as tx:
+            actor = acting_for(tx, presser, self.investigator_id)
+            svc = sr.SheetRestService(tx)
+            if self.sheet:
+                svc.investigators.check_current(actor, self.investigator_id, rev)
+            live = next((w for w in sr.load_weapons(tx, self.investigator_id) if w.id == self.weapon_id), None)
+            if live is None:
+                raise InvalidState(Msg("b1_weapon_gone"))
+            size = A.reload_size(live)
+            if live.name != self.name or (capacity is not None and size is not None):
+                raise InvalidState(Msg("fx17b3_changed"))
+            if size is None:
+                if capacity is None:
+                    if count is not None:
+                        raise InvalidState(Msg("fx17b3_changed"))
+                    return None
+                size = sr.clean_capacity(capacity)
+                if not size:
+                    raise InvalidState(Msg("b15a_size_needed"))
+            mode = A.reload_mode(tx, live)
+            before = C.plain_ammo(live.ammo)
+            identity = (live.skill_key, size, mode)
+            if count is None and mode != "refill":
+                self.offered = identity
+                self._choices(capacity, mode == "loose" and before is not None, before is not None and before >= size)
+                return render("fx17b3_ask", self.lang, weapon=live.name, n=live.ammo or "—", size=size), self
+            if count is not None and identity != self.offered:
+                raise InvalidState(Msg("fx17b3_changed"))
+            w = svc.reload_weapon(actor, self.investigator_id, live.id, capacity, expect_rev=rev, add=count or None)
+            if mode == "refill":
+                uses = self.uses or C.family(tx, w.skill_key) in (C.MELEE, C.THROWN)
+                return render("fx17b_refill" if uses else "b15a_reloaded", self.lang, weapon=w.name, n=w.ammo), None
+            if count:
+                return render("fx17b3_added", self.lang, weapon=w.name, added=int(w.ammo) - before,
+                              n=w.ammo, size=size), None
+            return render("fx17b3_filled", self.lang, weapon=w.name, n=w.ammo), None
 
-    async def done(self, interaction, size) -> None:
-        try:                                    # batch 16, lane C1: who may reload is read at the press (reload)
-            w = reload(self.db_path, interaction.user.id, self.investigator_id, self.weapon_id, size)
+    def _choices(self, capacity, loose: bool, full: bool) -> None:
+        self.clear_items()
+        for n, key in enumerate(("fx17b3_full", "fx17b3_one", "fx17b3_two")):
+            if n and not loose:
+                continue
+            button = discord.ui.Button(label=label(key, self.lang, 80), disabled=bool(n and full),
+                                       style=discord.ButtonStyle.primary)
+            button.callback = partial(self.ask, capacity=capacity, count=n)
+            self.add_item(button)
+        if self.sheet:
+            back = discord.ui.Button(label=label("b1_btn_back", self.lang, 80))
+            back.callback = self._back
+            self.add_item(back)
+
+    async def _back(self, interaction):
+        self.stop()
+        embed, view = self.sheet.redraw()
+        await interaction.response.edit_message(content=None, embed=embed, view=view)
+
+    async def ask(self, interaction, *, capacity=None, count=None) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        if self.is_finished() or (self.offered is not None and count is None):
+            await _send(interaction, render("nb_used", self.lang))
+            return
+        try:
+            result = self._step(interaction.user.id, capacity, count)
+        except StaleScreen:
+            from apps.discord_bot.views import show_stale
+            self.stop()
+            await show_stale(interaction, self.sheet.ctx, self.investigator_id, self.sheet.redraw)
+            return
         except CharacterError as e:
             await _send(interaction, f"⚠️ {localize(e.args[0] if e.args else e, self.lang)}")
             return
-        self.stop()
-        text = render("fx17b_refill" if self.uses else "b15a_reloaded", self.lang, weapon=w.name, n=w.ammo)
-        if getattr(interaction, "message", None) is not None and not interaction.response.is_done():
-            await interaction.response.edit_message(content=text, view=None)
+        if result is None:
+            await interaction.response.send_modal(SizeModal(self))
+            return
+        text, view = result
+        if view is None:
+            self.stop()
+            if self.sheet:
+                embed, view = self.sheet.redraw()
+                embed.set_author(name=text)
+                await interaction.response.edit_message(content=None, embed=embed, view=view)
+                return
+        if getattr(interaction, "message", None) is not None or self.sheet:
+            await interaction.response.edit_message(content=text, view=view)
         else:
-            await _send(interaction, text)
+            await _send(interaction, text, view)
 
 
 class SizeModal(discord.ui.Modal):
@@ -120,7 +181,7 @@ class SizeModal(discord.ui.Modal):
         self.add_item(self.size)
 
     async def on_submit(self, interaction) -> None:
-        await self.parent.done(interaction, str(self.size.value or "").strip())
+        await self.parent.ask(interaction, capacity=str(self.size.value or "").strip())
 
 
 # --- a shotgun's two shots: one target or two ------------------------------------------------------------------
@@ -181,4 +242,4 @@ class TargetView(discord.ui.View):
         await offer_add(self.db_path, proxy, before, self.lang)
 
 
-__all__ = ["ReloadView", "SizeModal", "TargetView", "ask_targets", "empty_reply", "reload"]
+__all__ = ["ReloadView", "SizeModal", "TargetView", "ask_targets", "empty_reply"]

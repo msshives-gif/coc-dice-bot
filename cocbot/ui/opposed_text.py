@@ -6,7 +6,7 @@ from typing import Dict, Sequence
 from cocbot.i18n import render
 from cocbot.rolls.opposed import Opposed
 from cocbot.rolls.service import Roll
-from cocbot.ui.roll_text import level_name
+from cocbot.ui.roll_text import dodge_lines, level_name
 
 
 def who(roll: Roll, display_name: str, lang: str) -> str:
@@ -43,6 +43,8 @@ def _comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence
         lines.append(render("po_side", lang, who=label[r.id], value=r.target,
                             subject=render("po_value", lang) if r.subject_kind == "numeric" else r.subject_label,
                             dice=_dice(r, lang), level=_level(out, r, lang), id=r.id))
+        typed = r.subject_kind == "numeric" and out.combat == "dodge" and out.attacker_id != r.id
+        lines.extend(dodge_lines(r, lang, typed_dodge=typed))
     if answer:
         lines.append(render("fx15w_answer_weapon", lang, who=label[out.second.id]))
         lines.extend(answer)

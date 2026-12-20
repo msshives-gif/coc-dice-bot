@@ -49,6 +49,48 @@ def keeps_count(family, capacity: Optional[int]) -> bool:
     return family == C.FIREARM or capacity is not None
 
 
+def reload_size(weapon) -> Optional[int]:
+    """The Minigun's count fits the ammo field but its belt exceeds the editable capacity column."""
+    from cocbot import weapon_list as WL
+    if weapon.ammo_capacity is None and weapon.skill_key == "machine_gun":
+        entry = WL.get("minigun")
+        if entry and WL.named(entry, weapon.name):
+            return int(entry["ammo"])
+    return weapon.ammo_capacity
+
+
+def reload_mode(conn, weapon) -> str:
+    """Sheet names are editable and have no list id. Prefer a catalogue match over custom gun hints."""
+    from cocbot import combat as C, weapon_list as WL
+    if C.family(conn, weapon.skill_key) != C.FIREARM:
+        return "refill"
+    entry = next((w for w in WL.weapons() if w["skill"] == weapon.skill_key and WL.named(w, weapon.name)), None)
+    if entry:
+        key = entry["id"]
+        if entry["kind"] == "other" or key == "taser_dart":
+            return "refill"
+        loose = (entry["kind"] == "shotgun" or key.startswith(("revolver_", "magnum_", "bolt_", "lever_"))
+                 or key in {"elephant_gun", "marlin_444"})
+    else:
+        name = weapon.name.casefold().replace("-", " ")
+        loose = (any(hint in name for hint in ("revolver", "左轮", "bolt action", "栓动", "lever action", "杠杆",
+                                               "shotgun", "霰弹", "散弹"))
+                 or C.shotgun(weapon.skill_key, weapon.attacks, weapon.damage, weapon.name))
+        if any(hint in name for hint in ("detachable", "mag fed", "magazine fed", "belt", "可拆", "弹链")):
+            loose = False
+    return "loose" if loose else "full"
+
+
+def spend_ammo(conn, live, before: int, fired: int) -> bool:
+    """Deduct a shot or set in its transaction. Only a shot that fired consumes a +1 reminder."""
+    cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
+                       (str(before - fired), live.id, live.ammo))
+    if cur.rowcount != 1:
+        raise InvalidState(Msg("cb_ammo_changed"))
+    return fired > 0 and conn.execute(
+        "UPDATE investigator_weapons SET loaded_one=0 WHERE weapon_id=? AND loaded_one=1", (live.id,)).rowcount == 1
+
+
 def counted(conn: sqlite3.Connection, investigator_id: Optional[int], pick, skill_key: Optional[str] = None):
     """The live weapon and rounds or uses available for this attack, if counted."""
     from cocbot import combat as C
@@ -95,11 +137,9 @@ def take_round(conn: sqlite3.Connection, roll_id: int, investigator_id: Optional
         raise _empty(conn, investigator_id, live, pick)
     if natural is not None and C.malfunctioned(int(natural), pick.malfunction):
         return None
-    cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
-                       (str(count - 1), live.id, live.ammo))
-    if cur.rowcount != 1:
-        raise InvalidState(Msg("cb_ammo_changed"))
-    conn.execute("UPDATE combat_picks SET ammo_before=?, ammo_after=? WHERE roll_id=?", (count, count - 1, int(roll_id)))
+    loaded_one = spend_ammo(conn, live, count, 1)
+    conn.execute("UPDATE combat_picks SET ammo_before=?, ammo_after=?, loaded_one=? WHERE roll_id=?",
+                 (count, count - 1, loaded_one, int(roll_id)))
     return count, count - 1
 
 
@@ -238,14 +278,19 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
     if roll is None or getattr(roll, "id", None) is None or roll.subject_kind != "skill":
         return []
     root = chain(conn, int(roll.id))[0]
-    r = conn.execute("SELECT source, name, ammo_before, ammo_after FROM combat_picks WHERE roll_id=?",
+    r = conn.execute("SELECT source, name, ammo_before, ammo_after, loaded_one FROM combat_picks WHERE roll_id=?",
                      (int(root),)).fetchone()
     if r is None:
         return []
     uses = C.family(conn, roll.subject_key) in (C.MELEE, C.THROWN)
     if r[2] is not None:                    # fix run FX15W, W-3: on the roll that fired (a malfunction's replacement)
         key = "fx17b_uses_left" if uses else "cb_ammo_left"
-        return [render(key, lang, before=r[2], after=r[3])] if _taker(conn, roll.id) == int(roll.id) else []
+        if _taker(conn, roll.id) != int(roll.id):
+            return []
+        out = [render(key, lang, before=r[2], after=r[3])]
+        if r[4]:
+            out.append(render("fx17b3_load_fire", lang))
+        return out
     if root != int(roll.id):
         return []
     if r[0] == "list" and _shot_alone(conn, roll.id):
@@ -268,4 +313,5 @@ def _volley(conn, roll_id: int):
 
 
 __all__ = ["EmptyGun", "ShortGun", "counted", "keeps_count", "lines", "newest", "record_fired", "refuse_empty", "replaced_round",
-           "round_counted", "rounds_fired", "sheet_pick", "take_fired", "take_round"]
+           "round_counted", "rounds_fired", "sheet_pick", "take_fired", "take_round", "reload_mode", "reload_size",
+           "spend_ammo"]

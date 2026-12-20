@@ -220,7 +220,8 @@ class CombatTests(rs.RsBase):
         set_input(modal.size, "6")
         done = play.it(ALICE, TABLE, message=Message())
         self.arun(modal.on_submit(done))
-        self.assertIn("6 rounds on the sheet", play.text_of(done.response.calls[0]))
+        full = next(b for b in done.response.calls[0][2]["view"].children if b.label.startswith("Full"))
+        self.arun(full.callback(play.it(ALICE, TABLE, message=Message())))
         roll = self.check("Handgun", 8, 8, weapon=".38 revolver")      # 88: a miss takes its round too
         self.assertIn("Ammo 6 → 5 on the sheet", play.text_of(roll.response.calls[0]))
 

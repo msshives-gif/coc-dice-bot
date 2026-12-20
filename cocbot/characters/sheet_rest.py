@@ -461,6 +461,8 @@ class SheetRestService:
         with svc.writing(actor_id, investigator_id, expect_rev) as inv:
             fields = self._weapon_fields(inv, name, skill, damage, attacks, weapon_range, ammo, malfunction, impales,
                                          ammo_capacity)
+            if ammo is not KEEP or ammo_capacity is not KEEP:
+                fields["loaded_one"] = 0
             n = self.conn.execute(
                 f"UPDATE investigator_weapons SET {', '.join(f'{c}=?' for c in fields)} "
                 f"WHERE weapon_id=? AND investigator_id=?", (*fields.values(), int(weapon_id), inv.id)).rowcount
@@ -472,20 +474,25 @@ class SheetRestService:
         return next(w for w in load_weapons(self.conn, investigator_id) if w.id == int(weapon_id))
 
     def reload_weapon(self, actor_id: object, investigator_id: int, weapon_id: int, capacity: object = None,
-                      expect_rev: Optional[int] = None) -> Weapon:
-        """Batch 15, lane A: Reload: the count set to the magazine's size; ``capacity`` (the size, when it was not known
-        yet, or given again) is stored first. A weapon with no size known and none given is refused in words."""
+                      expect_rev: Optional[int] = None, *, add: Optional[int] = None) -> Weapon:
+        """Fill, or add loose rounds to the current count. Store a newly supplied size with the reload."""
+        from cocbot import combat as C, combat_ammo as A
         svc = self.investigators
         with svc.writing(actor_id, investigator_id, expect_rev) as inv:
-            row = self.conn.execute("SELECT ammo_capacity FROM investigator_weapons WHERE weapon_id=? AND investigator_id=?",
-                                    (int(weapon_id), inv.id)).fetchone()
-            if row is None:
+            live = next((w for w in load_weapons(self.conn, inv.id) if w.id == int(weapon_id)), None)
+            if live is None:
                 raise ValidationError(Msg("b1_weapon_gone"))
-            size = clean_capacity(capacity) if capacity is not None and str(capacity).strip() else row[0]
+            size = clean_capacity(capacity) or A.reload_size(live)
             if size is None:
                 raise ValidationError(Msg("b15a_size_needed"))
-            self.conn.execute("UPDATE investigator_weapons SET ammo_capacity=?, ammo=? WHERE weapon_id=?",
-                              (int(size), str(size), int(weapon_id)))
+            after = size
+            if add is not None:
+                before = C.plain_ammo(live.ammo)
+                if add not in (1, 2) or before is None or before >= size or A.reload_mode(self.conn, live) != "loose":
+                    raise ValidationError(Msg("fx17b3_changed"))
+                after = min(size, before + add)
+            self.conn.execute("UPDATE investigator_weapons SET ammo_capacity=?, ammo=?, loaded_one=? WHERE weapon_id=?",
+                              (size if size <= CAPACITY_MAX else None, str(after), add == 1, live.id))
             svc._write(inv, {})
         return next(w for w in load_weapons(self.conn, investigator_id) if w.id == int(weapon_id))
 

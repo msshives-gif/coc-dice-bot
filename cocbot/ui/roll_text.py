@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import List, Optional, Sequence, Tuple
 
-from cocbot.i18n import render
+from cocbot.i18n import Msg, render
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import luck_prompt_lines
 from cocbot.rolls.combined import dice_line, numbers, shown_numbers, subjects
@@ -19,6 +19,24 @@ def difficulty_name(difficulty: str, lang: str) -> str:
 
 def level_name(level, lang: str) -> str:
     return render(f"lvl_{level.name}", lang)
+
+
+def dodge_lines(roll: Roll, lang: str, *, typed_dodge: bool = False) -> List[str]:
+    """Pulp p. 71. Use Dodge's own dice and the saved rules, even on a combined check or a repost."""
+    from cocbot.mechanics.checks import SuccessLevel
+    if roll.rules.ruleset != PULP:
+        return []
+    if typed_dodge or (roll.subject_kind == "skill" and roll.subject_key == "dodge"):
+        level = roll.natural_level
+    elif roll.combined and roll.combined.kind == "skill" and roll.combined.key == "dodge":
+        from cocbot.rolls.combined import natural_levels
+        level = natural_levels(roll)[1]
+    else:
+        return []
+    if level not in (SuccessLevel.CRITICAL, SuccessLevel.FUMBLE):
+        return []
+    key = "fx17b3_dodge_bonus" if level == SuccessLevel.CRITICAL else "fx17b3_dodge_penalty"
+    return [render(key, lang, who=roll.investigator_name or Msg("fx17b3_npc"))]
 
 
 def result_lines(roll: Roll, lang: str) -> List[str]:
@@ -52,7 +70,7 @@ def result_lines(roll: Roll, lang: str) -> List[str]:
         lines.append(render("push_first_line", lang, id=roll.pushed_by))
     if roll.opposed_by:                                     # lane Po
         lines.append(render("po_answered_line", lang, id=roll.opposed_by))
-    return lines
+    return lines + dodge_lines(roll, lang)
 
 
 def option_label(option: LuckOption, luck: int, lang: str, combined=None) -> str:

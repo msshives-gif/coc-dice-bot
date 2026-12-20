@@ -438,9 +438,20 @@ What decides what:
   sheet weapon again: deleted, or no longer the weapon the roll stored (its name and skill), the talent is refused in
   words and nothing is rolled or written (ours). The weapon form writes back the count and the
   magazine's size only when the player changed them, so a form opened before a shot or a reload does not undo it. At 0 rounds the attack is refused before
-  anything is rolled, privately, with one **Reload** button: it sets the count to the magazine's size, asking the size
-  once in a small form when it is not known yet (kept with the weapon); the player then rolls again. The sheet's
-  weapons page has **Reload** for the selected weapon too. A one-shot gun is treated as loaded for each attack,
+  anything is rolled. The private refusal and the sheet's weapons page both offer **Reload**. If the capacity
+  is unknown, enter it once. The bot saves it when you choose how much to load. Then roll again.
+  **Full** fills the gun between fights or changes its magazine, clip or belt. For loose rounds, **+1** or **+2**
+  adds up to that many to the current numeric count. The reply shows what went in and how many rounds the gun holds.
+  Charges and single-use items keep their refill button.
+  The Keeper tracks time (Keeper Rulebook pp. 114, 405). Allow a round for up to two loose rounds or a clip
+  change, and two for a machine gun belt. After **+1**, the next shot fired with that sheet weapon reminds the
+  table of the penalty die if both actions fell in one round. Enter it yourself when it applies. A jam leaves the
+  reminder pending. Another reload or a manual change of ammo or capacity replaces it.
+  Our reading of the list uses its names in either language and aliases. Revolvers, shotguns, the two generic
+  bolt-action rifles, the lever-action carbine, the Marlin and the elephant gun take loose rounds. We treat
+  the C96, SKS, Lee-Enfield and Garand as clip or magazine changes. Custom guns use revolver, shotgun,
+  bolt-action or lever-action clues in the name and the usual shotgun checks. Otherwise use **Full**.
+  A one-shot gun is treated as loaded for each attack,
   even at 0. Firing it empties it and ends Insane accuracy. A bow or crossbow with capacity 1 keeps no count.
   A count that is not a plain number is left alone; a gun picked from the list that is not on the sheet has no
   count, and the roll's post says so in a line. The magazine's size is filled when a weapon is taken from the weapons
@@ -566,7 +577,8 @@ What decides what:
   side whose roll was its weapon's malfunction (a chainsaw's stall, a Molotov's dud, a fighting-back answer's weapon
   too) counts as a failure there, whatever level the dice reached, and the comparison names it a malfunction (the one
   reading of a malfunction the roll's own post, a shot of several and a volley use; Keeper Rulebook pp. 118, 406, Pulp
-  Cthulhu p. 262). Batch 16, C2-10
+  Cthulhu p. 262). Under Pulp rules, either side's critical or fumbled Dodge carries the optional next-action
+  reminder (Pulp Cthulhu p. 71). The Keeper applies the die. Batch 16, C2-10
   (Pulp Cthulhu pp. 63-64: getting away from a fight is Dodge opposed by the attacker's Fighting): when the roll was
   started with Dodge and answered with a winning Fighting skill or NPC value, under Pulp rules (fix run FX16 A: in standard 7e
   getting away takes no roll, Keeper Rulebook p. 108, so the line is not shown), the comparison adds one line: if it was an attempt
@@ -618,7 +630,8 @@ What decides what:
   modern-only rows (Keeper Rulebook pp. 401–405, Investigator Handbook pp. 250–255). Both rulesets use the
   modern prices for those rows. The 1930s Pulp chainsaw and pump and semi-auto 12-gauge shotguns have separate
   period entries. Artillery and Demolitions also get a weapon question in modern games. Blast radii are on the
-  cards. The sheet counts down the Minigun's 4,000 rounds. Refill it by editing ammo because Reload accepts up to 999. Mace spray (Keeper Rulebook pp. 401, 406, Fighting (Brawl)) starts with 25 uses. Each attack spends one,
+  cards. The sheet counts down the Minigun's 4,000 rounds. **Full** uses that list capacity when the size field
+  is blank (the field holds up to 999). Mace spray (Keeper Rulebook pp. 401, 406, Fighting (Brawl)) starts with 25 uses. Each attack spends one,
   and at zero the bot offers **Reload**. The table handles stun and eye protection. The list also counts the
   single use of a Molotov cocktail, dynamite or a grenade. A weapon its table gives as one use (the shuriken)
   says so on its card. Where both books list a

@@ -606,6 +606,8 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True) -> str:
     carries no Spend Luck button (luck_on), so no line sends anyone to one."""
     def lines(l: str) -> List[str]:
         out = (_auto_lines if d.detail.get("auto") else _shots_lines if d.detail.get("shots") else _damage_lines)(d, l)
+        if d.detail.get("loaded_one"):
+            out.append(render("fx17b3_load_fire", l))
         if not luck:
             foot = (render("b15l_auto_foot", l), render("b15l_shots_foot", l))
             out = [x for x in out if x not in foot]
@@ -865,7 +867,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                             weapon.skill_key if weapon else target.key, picked=weapon is not None)
     if mode is None:                                     # batch 16, C2-9: a burst's size, a volley's 3 at least
         raise InvalidState(auto_refusal(conn, target, weapon, bullets))
-    from cocbot.combat_ammo import EmptyGun, counted
+    from cocbot.combat_ammo import EmptyGun, counted, spend_ammo
     got = counted(conn, inv.id, pick, target.key)        # batch 15, lane A: a count kept on the sheet
     live, ammo = got if got is not None else (None, None)
     if ammo is not None and ammo <= 0:                   # lane A: refused before anything is rolled, with Reload
@@ -951,10 +953,8 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         if weapon is None:
             detail["ammo"] = "hand"
         elif ammo is not None:
-            cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
-                               (str(ammo - fired), live.id, live.ammo))
-            if cur.rowcount != 1:
-                raise InvalidState(Msg("cb_ammo_changed"))
+            if spend_ammo(conn, live, ammo, fired):
+                detail["loaded_one"] = True
             detail["ammo"] = [ammo, ammo - fired]
         else:
             detail["ammo"] = "list" if pick.source == "list" else "hand"    # lane A: a list gun keeps no count
@@ -1218,7 +1218,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     if most < n:
         raise InvalidState(Msg("sw_d_shots_too_many", weapon=weapon.name, attacks=weapon.attacks or "1",
                                most=most, n=n))
-    from cocbot.combat_ammo import EmptyGun, ShortGun, counted
+    from cocbot.combat_ammo import EmptyGun, ShortGun, counted, spend_ammo
     got = counted(conn, inv.id, pick, target.key)        # batch 15, lane A: a count kept on the sheet
     live, ammo = got if got is not None else (None, None)
     if ammo is not None and ammo <= 0:                   # lane A: refused before anything is rolled, with Reload
@@ -1316,10 +1316,8 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                   **({"dual": True, "dual_need": int(target.value) if difficulty == "regular" else
                       int(target.value) // (2 if difficulty == "hard" else 5)} if dual else {})}
         if ammo is not None:
-            cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
-                               (str(ammo - fired), live.id, live.ammo))
-            if cur.rowcount != 1:
-                raise InvalidState(Msg("cb_ammo_changed"))
+            if spend_ammo(conn, live, ammo, fired):
+                detail["loaded_one"] = True
             detail["ammo"] = [ammo, ammo - fired]
         elif fam in (C.FIREARM, C.BOW):
             lw = live_weapon(conn, inv.id, pick)

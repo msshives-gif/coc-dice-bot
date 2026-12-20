@@ -1105,7 +1105,8 @@ mention them: offering them to Pulp heroes as well is **ours**.
 | 2.20 | Optional Luck limits: cap of 10 or 25 Luck per roll; fumble/malfunction avoidance off or 25 Luck; Sanity halving off; Avoiding Certain Death off | 70 | auto (campaign rules; the per-roll cap also works as a house rule in a standard 7e campaign) |
 | 2.21 | Optional: Keeper grants a flat 10, 20 or 30 Luck instead of the recovery roll; Luck awards during play | 70 | assist (Keeper adjust, existing) |
 | 2.22 | Optional: dual wielding (penalty die on every attack; fumble on 96-100 with a target of 50+, 90-100 below 50) | 71 | yes: `/check dual:True`, one hand per check (docs/ROLLS.md "Dual wielding") |
-| 2.23 | Optional: dodge fumble/critical consequences, critical benefits, alcohol table, alternative NPC Luck, Mythos gain in development | 70-73 | none |
+| 2.23 | Optional Dodge outcomes | 71 | assist. In a Pulp campaign or for a standalone Pulp hero, a fumbled Dodge leaves the character poorly placed for their next action (one penalty die). A critical Dodge gives them an opening (one bonus die). The check and opposed comparison name the character and remind the Keeper to apply the die. This includes a Keeper rolling for an absent player and posting a concealed check. The bot never adds the die. |
+| 2.23a | Other options including the extra benefits of a critical success (p. 72), alcohol table, alternative NPC Luck, Mythos gain in development | 70-73 | none |
 
 ### States the bot holds
 
@@ -1788,9 +1789,10 @@ Other limits:
 - combat, batch 15 lane A (ammunition, docs/ROLLS.md section 13): a gun already on a sheet has no magazine size until
   the player gives it (Reload asks once, or the weapon form's fifth part); a count that is not a plain number (`20/30`)
   is not kept, nor a list gun's until it joins the sheet. The bot assumes a one-shot gun is loaded for each attack.
-  A Keeper's concealed `/keeper check` takes no round (it asks no weapon); Reload
-  fills the magazine in one press and takes no time on the bot (what reloading costs in the round is the Keeper's);
-  the refusal's and the shotgun question's buttons are held in memory only (after a restart they no longer answer,
+  A Keeper's concealed `/keeper check` takes no round (it asks no weapon). Reload offers **Full** and, for guns
+  loaded round by round, **+1** and **+2**. The Keeper tracks rounds and applies the load-and-fire penalty
+  when appropriate (Keeper Rulebook pp. 114, 405). **+1** puts a reminder on that gun's next shot.
+  The refusal's and the shotgun question's buttons are held in memory only (after a restart they no longer answer,
   and nothing was rolled);
 - Tough Guy, batch 15 lane T (the bot's own readings): only the hero's newest payment in the campaign is drawn on (an
   older one is not reopened); a payment of another round's leftover comes off a later hit only when its player presses
@@ -1809,7 +1811,7 @@ Other limits:
   revert (its next press, or any later hit's post, offers them);
 - combat, sweep D (docs/ROLLS.md section 13). The modern switch adds the Keeper Rulebook's modern weapons.
   The period pipe bomb and blasting cap remain off the list. A choice of magazine sizes defaults to the first.
-  Refill the Minigun by editing ammo (Reload accepts up to 999). As before, a blast's falling off with distance, burn and stun are the Keeper's. A shotgun's two shots asked to go at one target go to one participant on one post
+  **Full** uses the Minigun's listed capacity of 4,000 when the editable size is blank. As before, a blast's falling off with distance, burn and stun are the Keeper's. A shotgun's two shots asked to go at one target go to one participant on one post
   (batch 15, lane A); other shots can be split between targets at Apply, hit by hit. Heavy Hitter is paid after its melee hit and before its Roll damage (ours: the book ties the die to
   dealing the damage); a payment with no such hit is refused, nothing spent. fx13y: when a tie broken with Luck or a
   Keeper's swap of the attacker takes that hit away before its damage is rolled, the payment is given back (a Luck

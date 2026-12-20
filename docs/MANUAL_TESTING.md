@@ -966,11 +966,12 @@ Follow the steps in order: each leaves things as the next one expects.
 
 ### Batch fifteen, lane A: ammunition and a shotgun's two shots (A the player and K the Keeper, two accounts; Masks a Pulp campaign at #table C with A's Ada (Handgun 60, Rifle/Shotgun 60, a .38 revolver on the sheet with ammo 1 and no magazine size) and Erin)
 1. A: `/check Handgun weapon:.38 revolver` until a miss, then once more; then `/check Handgun weapon:.38 revolver` again.
-   - [ ] The first roll's post (a miss) says "Ammo 1 → 0 on the sheet"; nothing about ammo on any damage post. The next is refused, only to A, with **Reload .38 revolver**; nothing is in `/rolls`. **Reload** opens a small form asking the magazine's size; `0` and `abc` are refused in words; `6` says 6 rounds on the sheet, and the weapons page shows Ammo 6 and Magazine 6. `/check Handgun weapon:.38 revolver` rolls and says "Ammo 6 → 5".
+   - [ ] The miss shows "Ammo 1 → 0 on the sheet". Damage posts say nothing about ammo. The next attempt offers **Reload .38 revolver** privately and makes no entry in `/rolls`. **Reload** asks the capacity. Try `0` and `abc` (both refused), then `6`. Choose **Full**. The weapons page shows Ammo 6 and Magazine 6. `/check Handgun weapon:.38 revolver` shows "Ammo 6 → 5". Try **Reload** then **+2** at 5. Only one round goes in, for 6/6.
 2. A: Luck on a hit, then a talent applied after the roll (Beady Eye), then **Roll damage**.
    - [ ] The sheet's count went down once, at the roll; neither the Luck spend, the replacement roll nor the damage takes another.
 3. A: the weapons page, pick the revolver, set ammo 0 with **Edit** (`1 (3) ; 0 ; 100 ;  ; 6`), then **Reload** on the weapons page; `/check Handgun shots:3` with ammo 2; `/check Handgun opposed:True` with ammo 0.
-   - [ ] **Reload** fills it to 6 at once (the size is known). shots:3 at 2 is refused naming the 2 rounds left; the opposed start at 0 is refused with **Reload**.
+   - [ ] **Reload** then **+2** shows 2/6. The refusal for three shots names the two left. Choose **Reload** then **+1** there. Fire another gun, then fire the revolver twice. Only the first revolver shot shows the same-round penalty reminder. Neither shot gets an automatic penalty. Empty the gun and check that the opposed start offers **Reload** too.
+   - [ ] Try the list's .45 automatic and Thompson. Both offer only **Full**. Mace spray still replenishes uses directly.
 4. A: from the weapons list add the 12-gauge (semi-auto) and the .25 derringer (1 barrel); `/check Rifle/Shotgun shots:2` with the 12-gauge, answered **Two targets**, then again answered **One target**; `/check Handgun` with the derringer three times; `/check Handgun` with the .45 revolver picked from the full list.
    - [ ] The 12-gauge shows "Magazine 5". Nothing is rolled before the question is answered. Two targets: shot 1 has no penalty die, shot 2 one, and Apply lets K give each hit to a different participant. One target: neither has a penalty die and Apply gives both hits to one participant. "Ammo 5 → 3" then "3 → 1". Each shot empties the derringer and the next shot is allowed without pressing Reload. The .45 from the list says no count is kept (not on the sheet).
 5. Once more in 简体中文 for step 1.
@@ -1056,7 +1057,7 @@ Follow the steps in order: each leaves things as the next one expects.
 4. A: set the .45's ammo to 0; `/check Handgun weapon:list:revolver_45`.
    - [ ] Refused with **Reload .45 revolver**, saying the list's .45 is the one on the sheet and a second gun goes on the sheet under its own name; nothing rolled.
 5. A: set the .38 to 1 round; `/check Handgun weapon:.38 revolver shots:2`.
-   - [ ] Refused: 1 round left, 2 shots cannot be fired, 1 can; **Reload .38 revolver** fills it to 6.
+   - [ ] The refusal says one round remains and only one shot is possible. **Reload .38 revolver** then **Full** fills it to 6.
 6. K: `/keeper party what:Handgun` for Ada, **Roll**, list .45, leave the add offer open; Ada leaves Masks and joins another campaign; K presses **Add to the sheet**. Same with an empty .38 and K's **Reload**.
    - [ ] Both refused in words; Ada's sheet unchanged.
 ### Batch sixteen, lane B: buttons after a restart (A a player; Masks a Pulp campaign at #table C with A's Ada, a .38 revolver with rounds)
