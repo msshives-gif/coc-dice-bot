@@ -1,4 +1,4 @@
-"""Pulp Cthulhu engine rules (lane B1). Expected values come from the Pulp Cthulhu book
+"""Pulp Cthulhu engine rules. Expected values come from the Pulp Cthulhu book
 (printed page numbers, as listed in docs/PULP.md); each Pulp rule has a coc7e control beside it."""
 import os
 import random
@@ -151,7 +151,7 @@ class ServiceTests(unittest.TestCase):
         inv = self.svc.set_resources(ALICE, inv.id, hp=20)
         self.assertEqual(inv.hp, 20)
         inv = self.svc.set_ruleset(ALICE, inv.id, "coc7e")
-        # fix round FX2: a switch clears the characteristics and stored current values (other dice)
+        # a switch clears the characteristics and stored current values (other dice)
         self.assertEqual((inv.ruleset, inv.hp_current, inv.hp, inv.characteristics["CON"]), ("coc7e", None, None, None))
         inv = self.svc.set_characteristics(ALICE, inv.id, {"CON": 60, "SIZ": 50})
         inv = self.svc.set_ruleset(ALICE, inv.id, "pulp")

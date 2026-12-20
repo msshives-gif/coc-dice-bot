@@ -1,11 +1,11 @@
-"""Lane U: creation-flow UI fixes from the owner's phone play-through (mocked interactions, real database).
+"""Character creation on a phone (mocked interactions, real database).
 
-U1 /character create opens a Pulp hero on the Archetype step; U2 the sheet editor's buttons fit a phone;
-U3 a full group of occupation choices saves itself unless it returns points; U4 Review shows an amber
-line, not a green tick, over notes; U5 the notes of a finished creation stay on the sheet.
+/character create opens a Pulp hero on the Archetype step; the sheet editor's buttons fit a phone;
+a full group of occupation choices saves itself unless it returns points; Review shows an amber
+line, not a green tick, over notes; the notes of a finished creation stay on the sheet.
 
-Expected values are written from the lane brief (and the owner's addition to U2: "Finish unchecked",
-last in the last row) and the catalogue texts they name, not read back from the code under test.
+Expected values come from the screen layout ("Finish unchecked",
+last in the last row) and catalogue texts, not from the code under test.
 """
 import asyncio
 import os
@@ -19,7 +19,7 @@ from tests.test_pulp_discord_creation import CJK, check_embed_limits, check_view
 ALICE, BOB, KEEPER = 111111111111111111, 222222222222222222, 333333333333333333
 GUILD = 900000000000000001
 FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 50, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}
-AGE_NOTE_EN = "No age set: age modifiers not applied"      # lane AG: the age line (no age given here)
+AGE_NOTE_EN = "No age set: age modifiers not applied"      # the age line (no age given here)
 AGE_NOTE_ZH = "未填写年龄：未应用年龄调整"
 
 
@@ -138,7 +138,7 @@ class CreationFlowUITests(unittest.TestCase):
             out.setdefault(item.row, []).append(item.label)
         return out
 
-    # --- U1: /character create goes into the guided flow ---------------------------------------
+    # --- /character create goes into the guided flow ---------------------------------------
     def test_u1_create_pulp_hero_opens_the_archetype_step(self):
         from apps.discord_bot.pulp_creation_views import ArchetypeStepView
         from apps.discord_bot.views import EditorView
@@ -167,7 +167,7 @@ class CreationFlowUITests(unittest.TestCase):
         self.assertIn("Rules: **Call of Cthulhu 7e**", kw["content"])
 
 
-    # --- U3: occupation choices save themselves --------------------------------------------------
+    # --- occupation choices save themselves --------------------------------------------------
     def choices(self, inv_id, category):
         _, view = self.step(inv_id, "choices", group=0)
         _, _, kw = self.click(view.picker_navigate, category, "", 0)
@@ -216,7 +216,7 @@ class CreationFlowUITests(unittest.TestCase):
             self.assertNotIn("charm", load_points(conn, inv_id))
 
 
-    # --- U4: no green tick over warnings ---------------------------------------------------------
+    # --- no green tick over warnings ---------------------------------------------------------
     def test_u4_review_line_is_amber_with_notes_and_lists_what_stops_finish(self):
         inv_id = self.seven(occupation="accountant", picks=((6, 0, "psychology"), (6, 1, "charm")), credit=40)
         embed, view = self.step(inv_id, "review")
@@ -233,7 +233,7 @@ class CreationFlowUITests(unittest.TestCase):
         self.assertNotIn("🟠", embed.description)
         self.assertTrue(view.finish_btn.disabled)
 
-    # --- U5: notes travel with the finished character ---------------------------------------------
+    # --- notes travel with the finished character ---------------------------------------------
     def finish_from_review(self, inv_id):
         _, review = self.step(inv_id, "review")
         _, _, kw = self.click(review._finish)

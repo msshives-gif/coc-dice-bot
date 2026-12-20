@@ -1,0 +1,398 @@
+"""A participant's Sanity check carries a "Sanity loss" button for the Keeper; in Pulp the player may then
+reduce the loss with Luck.
+
+Ada (Pulp, in Masks at TABLE): SAN 45 of 99, Luck 50. Expected values by hand: a d100 of 80 fails, 20 succeeds, 99 is a
+fumble (SAN below 50: 96-100). "0/1D6" on a failure with a 4 on the die loses 4 (45 -> 41); "1/1D6" on a success loses
+1 and on a fumble 6 (the most 1D6 gives), which calls for the 5-or-more reminder. Halving a loss of 8 costs 16 Luck
+and leaves 4: Luck 50 -> 34, and SAN 37 -> 41 (the 4 the halving removed given back).
+"""
+import unittest
+
+from tests import test_pulp_discord_play as play
+from tests import test_keeper_adjust as rs
+from tests.test_discord_layer import HAVE_DISCORD, set_input
+from tests.test_keeper_adjust import ALICE, CAROL, KEEPER, TABLE
+
+INVOLUNTARY = "Keeper, choose an involuntary action"
+
+
+class Message:
+    """A posted message whose edits are recorded."""
+
+    def __init__(self):
+        self.edits = []
+
+    async def edit(self, **kw):
+        self.edits.append(kw)
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class SanityLossButtonsTests(rs.KeeperAdjustBase):
+    def setUp(self):
+        super().setUp()
+        self.put(san=45, luck=50)
+
+    def check(self, natural):
+        play.feed(natural % 10, natural // 10)                  # the ones die, then the tens die
+        i = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, "SAN", 0, None, True, False, None))
+        (call,) = i.response.calls
+        self.roll_text = play.text_of(call)
+        return call[2].get("view")
+
+    def press(self, view, uid=KEEPER):
+        i = play.it(uid, TABLE, message=Message())
+        self.arun(view.sanity_button.callback(i))
+        return i
+
+    def enter(self, view, typed, *dice, uid=KEEPER):
+        press = self.press(view, uid)
+        kind, (modal,), _ = press.response.calls[0]
+        self.assertEqual(kind, "send_modal")
+        set_input(modal.loss, typed)
+        play.feed(*dice)
+        submit = play.it(uid, TABLE)
+        self.arun(modal.on_submit(submit))
+        return submit.response.calls[0], press.message, modal
+
+    def events(self, last):
+        return self.q("SELECT actor_user_id, kind, field, old_value, new_value FROM campaign_events "
+                      "WHERE event_id>? AND kind<>'roll' ORDER BY event_id", last)
+
+    def test_failed_check_the_keeper_enters_the_notation_once(self):
+        last = self.last_event()
+        view = self.check(80)
+        (kind, args, kw), roll_msg, modal = self.enter(view, "0/1D6", 4)
+        self.assertFalse(kw.get("ephemeral", False))
+        text = args[0]
+        self.assertIn("🎲 1D6 → 4 = **4**", text)
+        self.assertIn("SAN 45 → 41 of 99 (-4)", text)
+        self.assertIn(INVOLUNTARY, self.roll_text)
+        self.assertNotIn(INVOLUNTARY, text)
+        self.assertNotIn("5 or more", text)
+        self.assertEqual(self.values()[2], 41)
+        self.assertEqual(self.events(last), [(str(KEEPER), "resource", "san", "45", "41")])
+        # the button stays on the roll, so that a reverted loss can be entered again
+        self.assertEqual([c.label for c in roll_msg.edits[-1]["view"].children], ["Sanity loss"])
+        # a second press, and the old form sent again, apply nothing
+        again = self.press(view)
+        self.assertTrue(again.response.calls[0][2].get("ephemeral"))
+        self.assertIn("already been entered", play.text_of(again.response.calls[0]))
+        submit = play.it(KEEPER, TABLE)
+        self.arun(modal.on_submit(submit))
+        self.assertIn("already been entered", play.text_of(submit.response.calls[0]))
+        self.assertEqual(self.values()[2], 41)
+        self.assertEqual(len(self.events(last)), 1)
+
+    def test_belief_and_the_encounter_are_one_shock(self):
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Believer", "no")
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "4")
+        (_, _, kw), _, _ = self.enter(self.check(20), "1/1D6")  # even a success can cost Sanity
+        button = kw["view"].buttons.belief_button
+        press = play.it(KEEPER, TABLE, message=Message())
+        self.arun(button.callback(press))
+        self.assertIn("5 Sanity lost at once", play.text_of(press.response.calls[0]))
+        self.arun(button.callback(play.it(KEEPER, TABLE, message=Message())))
+        self.assertEqual(self.values()[2], 40)
+        self.assertTrue(self.inv().believer)
+        play.feed(1, 9)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), "INT", 0, None, True))
+        self.assertEqual(self.q("SELECT field FROM campaign_events WHERE kind='sanity_int'"), [("int",)])
+
+    def test_belief_waits_for_confirmation_while_luck_is_open(self):
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Believer", "no")
+        call, _, _ = self.enter(self.check(90), "1/1D6", 4)
+        self.assertIn("before confirming belief", play.text_of(call))
+        prompt = play.it(KEEPER, TABLE)
+        self.arun(call[2]["view"].sanity_buttons.belief_button.callback(prompt))
+        self.assertFalse(self.inv().believer)
+        confirm = prompt.response.calls[0][2]["view"].children[0]
+        self.arun(confirm.callback(play.it(KEEPER, TABLE)))
+        self.assertTrue(self.inv().believer)
+
+    def test_success_takes_the_left_side_and_a_fumble_the_maximum(self):
+        (_, args, _), _, _ = self.enter(self.check(20), "1/1D6")
+        self.assertIn("Loss: **1**", args[0])
+        self.assertIn("SAN 45 → 44 of 99 (-1)", args[0])
+        self.assertNotIn(INVOLUNTARY, args[0])
+        (_, args, _), _, _ = self.enter(self.check(99), "1/1D6")    # no die is fed: none is rolled
+        self.assertIn("A fumble takes the most the dice can give: 1D6 = **6**", args[0])
+        self.assertIn("SAN 44 → 38 of 99 (-6)", args[0])
+        self.assertIn("6 Sanity lost at once (5 or more)", args[0])
+        self.assertIn(INVOLUNTARY, self.roll_text)
+        self.assertEqual(self.values()[2], 38)
+
+    def test_only_the_keepers_can_press_and_bad_input_is_refused(self):
+        view = self.check(80)
+        press = self.press(view, uid=ALICE)
+        self.assertEqual(play.text_of(press.response.calls[0]),
+                         "⚠️ Only this campaign's Keepers can enter a Sanity loss.")
+        self.assertTrue(press.response.calls[0][2].get("ephemeral"))
+        (_, args, kw), _, _ = self.enter(view, "lots")
+        self.assertTrue(kw.get("ephemeral"))
+        self.assertIn("like `0/1D6`", args[0])
+        self.assertEqual(self.values()[2], 45)
+
+    def test_luck_takes_back_the_mark_when_mythos_only_equals_corrected_sanity(self):
+        from cocbot.campaigns.hardened import held
+        self.keeper_cmd("rules", play.it(KEEPER, TABLE), mythos_hardened=True)
+        self.put(san=48)
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "45")
+        (_, _, kw), _, _ = self.enter(self.check(80), "0/6")
+        self.assertTrue(held(self.reader, self.cid, self.ada_id))
+        press = play.it(ALICE, TABLE, message=Message())
+        self.arun(kw["view"].reduce_button.callback(press))
+        play.PulpDiscordTests.confirm(self, press.response.calls[0], channel=TABLE)
+        self.assertFalse(held(self.reader, self.cid, self.ada_id))
+        self.assertIn("mark from this loss has been removed", press.message.edits[-1]["content"])
+        from cocbot.campaigns.service import CampaignService
+        svc = CampaignService(self.reader)
+        (loss,), (refund,) = self.q("SELECT event_id FROM campaign_events WHERE kind='resource' AND field='san' "
+                                    "ORDER BY event_id")
+        svc.revert(KEEPER, self.cid, refund)
+        self.assertTrue(held(self.reader, self.cid, self.ada_id))
+        svc.revert(KEEPER, self.cid, loss)
+        self.assertFalse(held(self.reader, self.cid, self.ada_id))
+
+    def test_pulp_the_player_halves_the_loss_with_luck_once(self):
+        last = self.last_event()
+        (_, args, kw), _, _ = self.enter(self.check(80), "0/1D10", 8)
+        self.assertIn("SAN 45 → 37 of 99 (-8)", args[0])
+        reduce_view = kw["view"]
+        posted = Message()
+        keeper = play.it(KEEPER, TABLE, message=posted)
+        self.arun(reduce_view.reduce_button.callback(keeper))
+        self.assertIn("Only Ada's player", play.text_of(keeper.response.calls[0]))
+        press = play.it(ALICE, TABLE, message=posted)
+        self.arun(reduce_view.reduce_button.callback(press))
+        prompt = press.response.calls[0]
+        self.assertTrue(prompt[2].get("ephemeral"))
+        self.assertIn("37 → 41", play.text_of(prompt))
+        play.PulpDiscordTests.confirm(self, prompt, ALICE, channel=TABLE)
+        text = posted.edits[-1]["content"]
+        self.assertIn("spent 16 Luck and the loss is **4** instead of 8", text)
+        self.assertIn("SAN 37 → 41 of 99 (+4)", text)                       # SAN as it is now
+        self.assertNotIn("5 or more", text)
+        self.assertEqual(self.values()[2:], (41, 34))
+        self.assertEqual(self.events(last), [(str(KEEPER), "resource", "san", "45", "37"),
+                                             (str(ALICE), "pulp_halve_sanity", "luck", "50", "34"),
+                                             (str(ALICE), "resource", "san", "37", "41")])
+        play.PulpDiscordTests.confirm(self, prompt, ALICE, channel=TABLE)      # a second press changes nothing
+        self.assertEqual(self.values()[2:], (41, 34))
+        self.assertEqual(len(self.events(last)), 3)
+
+
+    def test_a_reduction_after_the_keepers_revert_is_refused_and_spends_nothing(self):
+        from cocbot.campaigns.service import CampaignService
+        (_, _, kw), _, _ = self.enter(self.check(80), "0/1D10", 8)
+        event = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource'")[0][0]
+        with self.conn() as c:
+            CampaignService(c).revert(KEEPER, self.cid, event)
+        self.assertEqual(self.values()[2:], (45, 50))
+        press = play.it(ALICE, TABLE, message=Message())
+        self.arun(kw["view"].reduce_button.callback(press))
+        self.assertIn("reverted this loss", play.text_of(press.response.calls[0]))
+        self.assertEqual(self.values()[2:], (45, 50))
+
+    def test_resilient_points_alone_from_the_button(self):
+        self.reader.execute("INSERT INTO investigator_talents (investigator_id, talent_key, kind, source, note) "
+                            "VALUES (?, 'resilient', 'pulp', 'award', NULL)", (self.ada_id,))
+        self.reader.commit()
+        (_, _, kw), _, _ = self.enter(self.check(80), "0/1D10", 8)             # SAN 45 -> 37
+        posted = Message()
+        press = play.it(ALICE, TABLE, message=posted)
+        self.arun(kw["view"].reduce_button.callback(press))
+        kind, (modal,), _ = press.response.calls[0]
+        self.assertEqual((kind, modal.points.label), ("send_modal", "Resilient points (0-4 halved, 0-8 not)"))
+        set_input(modal.points, "3")
+        set_input(modal.halve, "no")
+        submit = play.it(ALICE, TABLE)
+        self.arun(modal.on_submit(submit))
+        play.PulpDiscordTests.confirm(self, submit.response.calls[0], ALICE, channel=TABLE)
+        self.assertEqual(self.values()[2:], (40, 47))                          # 3 Luck, 3 points back: no halving
+        self.assertIn("the loss is **5** instead of 8", posted.edits[-1]["content"])
+
+
+    def test_a_reduced_loss_withdraws_the_insanity_only_the_full_loss_brought(self):
+        """SAN 45 (a fifth: 9); a loss of 10 sets Indefinitely insane; halved to 5 the day's total is 5, so it is
+        withdrawn, said on the edited post, and the Mythos button goes with it."""
+        (_, _, kw), posted, _ = self.enter(self.check(80), "10")
+        view = kw["view"]
+        self.assertEqual(self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"), [("indefinite",)])
+        press = play.it(ALICE, TABLE, message=posted)
+        self.arun(view.reduce_button.callback(press))
+        play.PulpDiscordTests.confirm(self, press.response.calls[0], ALICE, channel=TABLE)
+        text = posted.edits[-1]["content"]
+        self.assertIn("Sanity lost today 5", text)
+        self.assertIn("Withdrawn from **Ada**: *Indefinitely insane*", text)
+        self.assertEqual(self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"), [])
+        self.assertNotIn(view.sanity_buttons.mythos_button, view.children)
+        self.assertIn(view.sanity_buttons.int_button, view.children)            # 5 left: Roll INT stays
+
+    def test_an_earlier_days_insanity_stays_when_its_loss_is_reduced_the_next_day(self):
+        """Day 1's loss of 10 sets Indefinitely insane; on day 2 it is halved: nothing is withdrawn and
+        the post says the insanity is still marked, from day 1, for the Keeper to remove."""
+        (_, _, kw), posted, _ = self.enter(self.check(80), "10")
+        view = kw["view"]
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+        press = play.it(ALICE, TABLE, message=posted)
+        self.arun(view.reduce_button.callback(press))
+        play.PulpDiscordTests.confirm(self, press.response.calls[0], ALICE, channel=TABLE)
+        text = posted.edits[-1]["content"]
+        self.assertNotIn("Withdrawn", text)
+        self.assertIn("still marked *Indefinitely insane* (set on day 1)", text)
+        self.assertEqual(self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"), [("indefinite",)])
+
+
+    def test_fx_y_a_loss_posts_buttons_die_with_their_loss(self):
+        """The Keeper enters 4, reverts it and enters 6: the first post's Reduce refuses and spends
+        nothing (the new loss has its own post). A loss of 2 while temporarily insane, reverted: its bout buttons refuse
+        and roll nothing."""
+        from cocbot.campaigns.service import CampaignService
+        roll = self.check(80)
+        (_, _, kw), _, _ = self.enter(roll, "4")
+        event = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource'")[0][0]
+        with self.conn() as c:
+            CampaignService(c).revert(KEEPER, self.cid, event)
+        self.enter(roll, "6")
+        press = play.it(ALICE, TABLE, message=Message())
+        self.arun(kw["view"].reduce_button.callback(press))
+        self.assertIn("This post's loss of 4 was reverted", play.text_of(press.response.calls[0]))
+        self.assertEqual(self.values()[2:], (39, 50))
+        call = self.adjust(san="-6")
+        play.feed(3, 2, 7)                                       # INT 23 of 80: temporarily insane
+        self.arun(call[2]["view"].buttons.int_button.callback(play.it(ALICE, TABLE, message=Message())))
+        bouts = self.kadjust(san="-2")[2]["view"].buttons.bout_buttons
+        event = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource'")[0][0]
+        with self.conn() as c:
+            CampaignService(c).revert(KEEPER, self.cid, event)
+        press = play.it(KEEPER, TABLE, message=Message())
+        self.arun(bouts[0].callback(press))                      # no die is fed: none may be rolled
+        self.assertIn("has been reverted", play.text_of(press.response.calls[0]))
+
+    def test_fx_y_sanity_0_is_permanent_and_an_earlier_day_is_the_keepers(self):
+        """SAN 8, a loss of 8 (a roll, to 0), halved (SAN 4, Permanent withdrawn), its give-back reverted:
+        SAN 0 again, Permanent held and said. (A later loss to 0 before the halving now refuses it.) Day 1's loss of 10 halved, day 2 begun, the
+        give-back reverted: nothing set, and the post says an earlier day is the Keeper's."""
+        from cocbot.campaigns.service import CampaignService
+        from apps.discord_bot.sanity_day_views import withdrawn_lines
+
+        def revert_give_back():
+            event = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='san'")[0][0]
+            with self.conn() as c:
+                svc = CampaignService(c)
+                svc.revert(KEEPER, self.cid, event)
+                return "\n".join(withdrawn_lines(svc.last_withdrawn, "en"))
+
+        def halve(kw, posted):
+            press = play.it(ALICE, TABLE, message=posted)
+            self.arun(kw["view"].reduce_button.callback(press))
+            play.PulpDiscordTests.confirm(self, press.response.calls[0], ALICE, channel=TABLE)
+
+        self.put(san=8)
+        (_, _, kw), posted, _ = self.enter(self.check(80), "8")
+        halve(kw, posted)
+        self.assertEqual(self.values()[2], 4)
+        self.assertNotIn(("permanent",), self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"))
+        text = revert_give_back()
+        self.assertEqual(self.values()[2], 0)
+        self.assertIn("**Ada is permanently insane**", text)
+        self.assertIn(("permanent",), self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"))
+        self.reader.execute("UPDATE campaign_conditions SET removed_at='2000-01-01T00:00:00.000000Z'")
+        self.reader.commit()
+        self.put(san=45)
+        (_, _, kw), posted, _ = self.enter(self.check(80), "10")
+        halve(kw, posted)                                        # 5 left: under 9, Indefinite withdrawn
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+        text = revert_give_back()
+        self.assertEqual(self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"), [])
+        self.assertIn("made on game day 1; today is day 2", text)
+        self.assertNotIn("indefinitely insane", text)
+
+    def test_fx13x_old_posts_of_an_ended_campaign_change_nothing(self):
+        # Masks ends and Ada joins another Keeper's campaign at the same table; the old loss's
+        # Reduce and the old roll's Sanity loss button answer in words and charge nothing
+        from cocbot.campaigns.lifecycle import end
+        from cocbot.campaigns.service import CampaignService
+        (_, _, kw), _, _ = self.enter(self.check(80), "0/1D10", 8)
+        roll_view = self.check(80)
+        with self.conn() as c:
+            end(c, KEEPER, self.cid)
+            svc = CampaignService(c)
+            other = svc.create(CAROL, "Next", channel_id=TABLE, guild_id=play.GUILD).id
+            svc.set_rules(CAROL, other, ruleset="pulp")
+            svc.invite(CAROL, other, ALICE)
+            svc.join(ALICE, other, self.ada_id)
+        before = self.values()
+        press = play.it(ALICE, TABLE, message=Message())
+        self.arun(kw["view"].reduce_button.callback(press))
+        self.assertIn("**Masks** has ended", play.text_of(press.response.calls[0]))
+        self.assertIn("**Masks** has ended", play.text_of(self.press(roll_view, uid=CAROL).response.calls[0]))
+        self.assertEqual(self.values(), before)
+
+
+    def test_fx13z_the_bout_question_comes_before_the_loss_and_one_horror_gets_one_bout(self):
+        """Ada loses 6 and her INT succeeds (temporarily insane). Two presses at once on that horror's bout
+        buttons, from two posts (each send yields, as Discord's does): one bout. Then a loss of 1D10 entered while
+        that bout may run writes nothing and asks the Keeper privately; "Still" writes nothing; entered again, "Over"
+        writes it (8) on one post with Reduce with Luck live."""
+        import asyncio
+        from apps.discord_bot.sanity_day_views import SanityButtons
+        from tests.test_discord_layer import FakeResponse
+        from tests.test_keeper_adjust import CAROL
+        call = self.adjust(san="-6")
+        play.feed(3, 2, 7)                                       # INT 23 of 80: temporarily insane for 7 hours
+        i = play.it(ALICE, TABLE, message=Message())
+        self.arun(call[2]["view"].buttons.int_button.callback(i))
+        first = i.followup.calls[-1][1]["view"].buttons
+        from cocbot.db.sheet_outbox import request
+        with request(ALICE, TABLE, None):
+            second = SanityButtons(self.db, "en", self.cid, self.ada_id, "Ada", first.news, bouts=True,
+                                   insanity_event=first.insanity_event, loss_event=first.loss_event)
+        record = FakeResponse._record
+
+        async def slow(response, kind, *a, **k):
+            for _ in range(3):
+                await asyncio.sleep(0)
+            await record(response, kind, *a, **k)
+        FakeResponse._record = slow
+        k1, k2 = play.it(KEEPER, TABLE, message=Message()), play.it(CAROL, TABLE, message=Message())
+        try:
+            play.feed(*[2] * 20)
+
+            async def both():
+                await asyncio.gather(first.bout_buttons[0].callback(k1), second.bout_buttons[1].callback(k2))
+            self.arun(both())
+        finally:
+            FakeResponse._record = record
+        self.assertEqual(self.q("SELECT COUNT(*) FROM campaign_events WHERE kind='sanity_bout'"), [(1,)])
+        self.assertIn("rolled already", play.text_of(k2.response.calls[0]))
+        last, san = self.last_event(), self.values()[2]
+        view = self.check(80)
+
+        def ask():
+            press = self.press(view)
+            modal = press.response.calls[0][1][0]
+            set_input(modal.loss, "0/1D10")
+            submit = play.it(KEEPER, TABLE)
+            self.arun(modal.on_submit(submit))
+            (asked,) = submit.response.calls
+            self.assertTrue(asked[2].get("ephemeral"))
+            self.assertEqual((self.values()[2], self.events(last)), (san, []))      # nothing written yet
+            return asked[2]["view"]
+        still = play.it(KEEPER, TABLE)
+        self.arun(ask().still_button.callback(still))
+        self.assertIn("nothing was entered", still.followup.calls[0][0][0])
+        self.assertEqual((self.values()[2], self.events(last)), (san, []))
+        over = play.it(KEEPER, TABLE)
+        play.feed(8)
+        self.arun(ask().over_button.callback(over))
+        self.assertEqual(self.values()[2], san - 8)
+        (args, kw), = over.followup.calls
+        self.assertIn(f"SAN {san} → {san - 8} of 99 (-8)", args[0])
+        self.assertFalse(kw["view"].reduce_button.disabled)
+
+
+if __name__ == "__main__":
+    unittest.main()
+

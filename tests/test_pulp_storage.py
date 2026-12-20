@@ -1,4 +1,4 @@
-"""Pulp storage (lane B1): migration 100_pulp, investigator columns, talents, rule-profile JSON."""
+"""Pulp storage: migration 100_pulp, investigator columns, talents, rule-profile JSON."""
 import json
 import os
 import shutil
@@ -71,8 +71,8 @@ class UpgradeFrom015Tests(unittest.TestCase):
         self.assertEqual({k: inv_after[k] for k in inv_before}, inv_before)
         # later migrations add more columns; the list is not pinned
         self.assertLessEqual({"archetype_key": None, "core_characteristic": None, "low_pulp_hp": 0,
-                          "creation_talents": 2,                         # FX9: default 2 (docs/PULP.md 1.8)
-                          "core_pending": 0,                             # CX12: nothing pending on old rows
+                          "creation_talents": 2,                         # default 2 (docs/PULP.md 1.8)
+                          "core_pending": 0,                             # nothing pending on old rows
                           "char_rolls": None,                            # 101: no dice recorded for old rows
                           "creation_notes": None,                        # 103: no notes kept for old rows
                           "rev": 0,                                      # 106: old rows start at revision 0
@@ -139,7 +139,7 @@ class PulpSkillTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertEqual(after[key], (category, base, 0, None))
         flags = dict(self.conn.execute("SELECT key, ruleset FROM skill_defs").fetchall())
-        # lane S: migration 104 clears Lore's flag (an uncommon standard skill, Keeper Rulebook p. 56)
+        # migration 104 clears Lore's flag (an uncommon standard skill, Keeper Rulebook p. 56)
         self.assertEqual({k for k, v in flags.items() if v is not None}, set(self.EXPECTED) - {"lore"})
         self.assertEqual({flags[k] for k in self.EXPECTED if k != "lore"}, {"pulp"})
         self.assertIsNone(flags["lore"])

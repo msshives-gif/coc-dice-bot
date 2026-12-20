@@ -1,7 +1,7 @@
-"""Lane T2: talents declared before a roll (/check declare:), applied after it (a button), and recorded with it
+"""Talents declared before a roll (/check declare:), applied after it (a button), and recorded with it
 (migration 105, roll_talents). Mocked interactions against a real temporary database, as tests/test_pulp_discord_play.
 
-Expected values come from the brief's rules (docs/PULP.md "Talents in play"), each written here by hand: the dice
+Expected values come from docs/PULP.md "Talents in play", each written here by hand: the dice
 arithmetic table is authored case by case, the distribution claim is checked by enumerating every die face.
 """
 import itertools
@@ -19,7 +19,7 @@ from tests.test_discord_layer import HAVE_DISCORD
 ALICE, BOB, KEEPER = play.ALICE, play.BOB, play.KEEPER
 
 
-# --- U1: storage --------------------------------------------------------------------------------------------
+# --- storage --------------------------------------------------------------------------------------------
 
 class StorageTests(unittest.TestCase):
     COLUMNS = ["row_id", "roll_id", "talent_key", "part_id", "how", "effect", "luck_cost", "replaces_roll_id",
@@ -44,7 +44,7 @@ class StorageTests(unittest.TestCase):
                         "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE tbl_name IN ('rolls', 'roll_events')"))
                 before = schema()
                 self.assertTrue(before)
-                # 106 (the investigator revision, lane R) follows; it adds a column to investigators only. Lane Rs3:
+                # 106 (the investigator revision) follows; it adds a column to investigators only.
                 # 109 adds a column to rolls, so the migrations are stopped at 108 here
                 for name in os.listdir(MIGRATIONS_DIR):
                     if name[:3].isdigit() and 105 <= int(name[:3]) <= 108:
@@ -59,7 +59,7 @@ class StorageTests(unittest.TestCase):
                 conn.close()
 
 
-# --- U4: the dice arithmetic ----------------------------------------------------------------------------------
+# --- the dice arithmetic ----------------------------------------------------------------------------------
 
 class DiceArithmeticTests(unittest.TestCase):
     # (net, effect) -> expected (tens, net) for tens dice [1, 2, 3][:|net| + 1] and an extra tens die 9; None = refused
@@ -97,7 +97,7 @@ class DiceArithmeticTests(unittest.TestCase):
         return {k: Fraction(v, total) for k, v in out.items()}
 
 
-# --- U7: Sharp Witted, named rolls ----------------------------------------------------------------------------
+# --- Sharp Witted, named rolls ----------------------------------------------------------------------------
 
 class NamedRollTests(unittest.TestCase):
     def test_alias_is_the_canonical_named_roll(self):
@@ -143,7 +143,7 @@ class NamedRollTests(unittest.TestCase):
         conn.close()
 
 
-# --- U2-U6 through the commands -------------------------------------------------------------------------------
+# --- through the commands ---------------------------------------------------------------------------------
 
 class _Helpers(unittest.TestCase):
     pass
@@ -164,7 +164,7 @@ class TalentRollTests(_Helpers):
     def roll(self, text, dice, bp=0, difficulty=None, talents=True, hidden=False, declare=None, uid=ALICE,
              channel=play.LOUNGE, interaction_id=None, old_private=False):
         """/check with the dice queued (units first, then the tens dice); declare is the new last option.
-        ``old_private`` (lane Kv): a participant's private roll as stored before, made without the command."""
+        ``old_private``: a participant's private roll as stored before, made without the command."""
         play.feed(*dice)
         i = play.it(uid, channel, interaction_id=interaction_id)
         if old_private:
@@ -217,7 +217,7 @@ class TalentRollTests(_Helpers):
         self.arun(b.callback(p))
         return p
 
-    # --- U2: automatic effects recorded with the roll; the message reads the rows -----------------------------
+    # --- automatic effects recorded with the roll; the message reads the rows -----------------------------
     def test_u2_automatic_die_is_recorded_and_the_message_is_built_from_the_rows(self):
         from apps.discord_bot.roll_views import roll_embed
         from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE as MAX
@@ -243,7 +243,7 @@ class TalentRollTests(_Helpers):
         # /rolls lists the row
         self.assertIn(f"#{rid} · automatic: **Keen Vision**: a bonus die", self.detail(rid)["Talents"])
 
-    # --- U3: declared before the roll -------------------------------------------------------------------------
+    # --- declared before the roll -------------------------------------------------------------------------
     def test_u3_master_of_disguise_pays_luck_adds_the_die_and_withholds_improvement(self):
         self.skill("Disguise", 50)
         self.give("master_of_disguise")
@@ -261,7 +261,7 @@ class TalentRollTests(_Helpers):
         self.assertNotIn("Declare it before the roll", desc)                      # no manual line for the used part
         self.assertEqual(self.q("SELECT request_id FROM roll_talents WHERE how='declared'"), [("4242",)])
         # a natural success, but the talent withholds the improvement check (no_improvement)
-        self.assertIn("no: 🤖 Auto · Master of Disguise was used on this roll", self.detail(rid)["📈"])   # T5, Y4: tagged
+        self.assertIn("no: 🤖 Auto · Master of Disguise was used on this roll", self.detail(rid)["📈"])   # tagged
         self.assertIn("declared before the roll: **Master of Disguise**: a bonus die · 10 Luck paid",
                       self.detail(rid)["Talents"])
         # replayed interaction: the same roll, nothing more written or spent
@@ -347,7 +347,7 @@ class TalentRollTests(_Helpers):
         self.assertIn("p. 91", self.kw(i)["embed"].description)
 
 
-    # --- U4 / U5 / U6: applied after the roll -----------------------------------------------------------------
+    # --- applied after the roll -------------------------------------------------------------------------------
     def test_u4_bonus_die_after_the_roll_writes_a_new_roll_and_the_message_follows_it(self):
         self.give("power_lifter")
         i = self.roll("STR", (9, 9))                                           # 99 against STR 60: fails
@@ -378,7 +378,7 @@ class TalentRollTests(_Helpers):
 
     def test_u4_u6_replaced_skill_roll_earns_no_improvement_and_the_replacement_is_judged_on_its_dice(self):
         self.skill("Spot Hidden", 50)
-        self.give("night_vision")          # lane Tk: a one-effect part (Scary's button is gone, K1)
+        self.give("night_vision")          # a one-effect part (Scary's button is gone)
         i = self.roll("spot_hidden", (3, 2), difficulty="hard")                  # 23 against Hard 25: a success
         old_id = self.last_roll()[0]
         self.assertNotIn("no:", self.detail(old_id)["📈"])                       # control before the apply
@@ -418,14 +418,14 @@ class TalentRollTests(_Helpers):
         self.assertTrue(status.eligible, status.reason)
         self.assertEqual(status.options[0].cost, 79 - 60)
 
-    # --- U5: one view, the wording of each kind of manual part ------------------------------------------------
+    # --- one view, the wording of each kind of manual part ------------------------------------------------
     def test_u5_luck_and_apply_buttons_share_the_view_and_lines_match_the_buttons(self):
         self.give("power_lifter")
         self.give("insane_strength", "insane", "insanity")
         i = self.roll("STR", (9, 9))
         view = self.kw(i)["view"]
         self.assertIsNotNone(view.luck_button)
-        self.assertIsNotNone(view.push_button)                                  # lane Pp: a failed STR roll
+        self.assertIsNotNone(view.push_button)                                  # a failed STR roll
         self.assertEqual(len(view.children), 3)
         desc = self.kw(i)["embed"].description
         self.assertIn("**Power Lifter**: Bonus die on STR rolls made to lift things or people. Not applied by the bot: "
@@ -450,7 +450,7 @@ class TalentRollTests(_Helpers):
         self.assertIn("**Power Lifter**", desc)
         self.assertNotIn("press its button", desc)
 
-    # --- U7 through /check --------------------------------------------------------------------------------------
+    # --- through /check --------------------------------------------------------------------------------------
     def test_u7_sharp_witted_on_int_not_on_idea(self):
         self.give("sharp_witted")
         i = self.roll("INT", (3, 7, 2))

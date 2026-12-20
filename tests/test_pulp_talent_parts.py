@@ -1,4 +1,4 @@
-"""Lane T1: talent parts (data/pulp), the two tags on every in-play surface, insane talents at their moment,
+"""Talent parts (data/pulp), the two tags on every in-play surface, insane talents at their moment,
 `talents:false` and the bonus-dice limit (docs/PULP.md "Talents in play").
 
 Expected values: the book (talent tables pp. 24-26, insane talents pp. 77-79, p. 62, p. 86) through the
@@ -31,7 +31,7 @@ def _names(key):
 
 
 class OwnSpecializationTests(unittest.TestCase):
-    """sweep O (book pp. 24-25): a Firearms or Fighting specialization a player named gets the parts on every firearm
+    """(book pp. 24-25): a Firearms or Fighting specialization a player named gets the parts on every firearm
     (or melee) skill; a part on one firearm only does not reach it."""
 
     def test_named_firearm_and_melee_skills(self):
@@ -50,7 +50,7 @@ class OwnSpecializationTests(unittest.TestCase):
         self.assertEqual(parts("language_foreign__french"), set())
 
 
-# --- T1: parts are data, the one source --------------------------------------------------------------------
+# --- parts are data, the one source --------------------------------------------------------------------
 
 class PartsDataTests(unittest.TestCase):
     def setUp(self):
@@ -87,14 +87,14 @@ class PartsDataTests(unittest.TestCase):
         self.assertEqual(R.lucky_die_sides(), 10)
 
     def test_book_details_written_into_parts(self):
-        """GPT audit T-06: the ten rule details checked against the book and written in our own words."""
+        """The ten rule details checked against the book and written in our own words."""
         census = [
             ("gadget", "build weird science gadgets"),                       # p. 86
             ("master_of_disguise", "a long way"),                            # p. 26
             ("master_of_disguise", "Hard Spot Hidden or Psychology"),        # p. 26
             ("insane_recall", "temporarily insane"),                         # p. 77
             ("insane_language", "initial reading of a tome"),               # p. 77
-            ("insane_brutality", "Hard roll of Charm, Fast Talk or Intimidate"),    # p. 78 (reworded, lane T3 V11)
+            ("insane_brutality", "Hard roll of Charm, Fast Talk or Intimidate"),    # p. 78 (reworded)
             ("insane_brutality", "only one person may try that each round"),
             ("insane_skill_augmentation", "meeting one gives a partial or flawed result"),   # pp. 78-79
             ("insane_skill_augmentation", "meeting both the full goal"),
@@ -120,7 +120,7 @@ class PartsDataTests(unittest.TestCase):
             self.assertEqual(uses, fixed, key)
 
 
-# --- T2/T3: every in-play surface, every talent, every moment, every language --------------------------------
+# --- every in-play surface, every talent, every moment, every language --------------------------------
 
 
 class TagInvariantTests(unittest.TestCase):

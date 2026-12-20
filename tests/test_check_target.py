@@ -1,4 +1,4 @@
-"""/check target resolution against the invoking player's investigator (criteria 6-7)."""
+"""/check target resolution against the invoking player's investigator."""
 import unittest
 
 from cocbot.characters.check_target import CheckTargetError, resolve_check_target
@@ -48,7 +48,7 @@ class CheckTargetTests(unittest.TestCase):
         self.assertEqual((t.value, t.detail, t.base_value), (20, "base", 20))
 
     def test_own_language_name_is_not_taken_over_by_another_players_skill(self):
-        # fix run B6: Bob's custom skill "English" must not change what Alice's own language "English" rolls
+        # Bob's custom skill "English" must not change what Alice's own language "English" rolls
         svc = InvestigatorService(self.conn)
         alice = svc.active(ALICE, GUILD)
         svc.set_skill(ALICE, alice.id, "Language (Own) (English)", 80)
@@ -83,7 +83,7 @@ class CheckTargetTests(unittest.TestCase):
         self.assertIn("no active investigator", self.r(ALICE, "spot hidden", guild=7).detail)
 
     def test_untrained_specialization_whoever_else_has_it(self):
-        """sweep O (KRB pp. 54, 66-67): a specialization no sheet names rolls at its family's base (Survival 10,
+        """(KRB pp. 54, 66-67): a specialization no sheet names rolls at its family's base (Survival 10,
         Language 1), the same before, while and after another player holds it."""
         svc = InvestigatorService(self.conn)
         bram = svc.active(BOB, GUILD)

@@ -11,7 +11,7 @@ from cocbot.occupations import catalogue
 from cocbot.pulp import data
 from tests.helpers import fresh_db
 
-# Keys lane B1's migration adds; before it lands validate() may report exactly these.
+# Keys added by the Pulp migration. Before migration validate() may report exactly these.
 B1_KEYS = {"lore", "clairvoyance", "divination", "medium", "psychometry", "telekinesis", "@psychic"}
 
 
@@ -38,7 +38,7 @@ class Counts(unittest.TestCase):
             "bout_summary": (10, 10),
             "insane_talents": (20, 19),
             "failed_casting": (20, 20),
-            # sweep S: the standard 7e bouts and the phobia and mania lists, Keeper Rulebook pp. 157, 159, 160, 161
+            # the standard 7e bouts and the phobia and mania lists, Keeper Rulebook pp. 157, 159, 160, 161
             "bout_real_time_7e": (10, 10),
             "bout_summary_7e": (10, 10),
             "phobias": (100, 100),
@@ -86,7 +86,7 @@ class Shape(unittest.TestCase):
                 self.assertEqual(o["era"], "pulp")
                 self.assertIsNone(o["name_zh"])
                 self.assertTrue(24 <= o["page"] <= 34)
-                self.assertTrue(o["slots"])                  # the structured skill list the bot uses (lane T5, Y5)
+                self.assertTrue(o["slots"])                  # the structured skill list the bot uses
                 for slot in o["slots"]:
                     self.assertGreaterEqual(slot["count"], 1)
                     self.assertEqual(bool(slot["options"]), slot["kind"] != "any")
@@ -118,7 +118,7 @@ class BookValues(unittest.TestCase):
         self.assertEqual(a["dreamer"].recommended_talents, ("strong_willed",))
         self.assertEqual(a["grease_monkey"].recommended_talents, ("weird_science",))
         self.assertIsNotNone(a["scholar"].special)                            # non-believer, p. 21
-        # fix run FX12B: the flag the code reads was dropped from the data, and every archetype lost its traits
+        # the flag the code reads was dropped from the data, and every archetype lost its traits
         self.assertTrue(a["scholar"].non_believer)
         self.assertEqual([k for k, x in a.items() if not x.traits], [])
 
@@ -165,7 +165,7 @@ class BookValues(unittest.TestCase):
         self.assertEqual(t["tough_guy"].luck_cost, 10)      # p. 24
         self.assertEqual(t["rapid_attack"].luck_cost, 10)   # p. 25
         self.assertEqual(t["resilient"].luck_cost, "1:1")   # p. 25
-        self.assertNotIn("sanity_luck", t["resilient"].effects)    # lane T1: no code read it; parts say it
+        self.assertNotIn("sanity_luck", t["resilient"].effects)    # no code read it; parts say it
         self.assertIsNone(t["keen_vision"].luck_cost)
 
     def test_talent_rolls_and_effects(self):
@@ -183,7 +183,7 @@ class BookValues(unittest.TestCase):
         self.assertEqual(t["keen_vision"].bonus_die, ("spot_hidden",))
         self.assertEqual(t["endurance"].bonus_die, ("CON",))
         self.assertEqual(t["strong_willed"].bonus_die, ("POW",))
-        # Sharp Witted excludes Idea rolls: lane T2 (U7) tells an Idea roll from an INT roll (CheckTarget.alias), so
+        # Sharp Witted excludes Idea rolls: CheckTarget.alias tells an Idea roll from an INT roll, so
         # the die is automatic on INT with "except": ["idea"] (tests/test_pulp_roll_talents.py covers the Idea roll)
         self.assertEqual(t["sharp_witted"].bonus_die, ("INT",))
         die = next(p for p in t["sharp_witted"].parts if p.id == "die")
@@ -249,7 +249,7 @@ class AgainstDatabase(unittest.TestCase):
 
 
 class NoTextAsPrinted(unittest.TestCase):
-    """Lane T5, Y5: no data file keeps a list or sentence as the book prints it (the repository holds names, numbers
+    """No data file keeps a list or sentence as the book prints it (the repository holds names, numbers
     and our own words only); the bot's skill lists are the structured ones."""
 
     def test_no_field_holds_the_book_as_printed(self):

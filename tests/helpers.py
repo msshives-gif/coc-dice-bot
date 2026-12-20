@@ -129,14 +129,14 @@ class SeqRandom:
         return v
 
 
-# --- lane Kv: what was stored before a participant's roll could no longer be private -------------------------------
+# --- what was stored before a participant's roll could no longer be private -------------------------------
 # /check hidden:true by a participant and a campaign's private roll_visibility no longer make anything private, so the
 # rows they stored (a private roll and its Keeper's history line, a rules version saying private) are made here
 # without a command, for the tests that read such rows.
 
 def store_rules(conn: sqlite3.Connection, campaign_id: int, actor: object, **fields) -> int:
     """A new rules version of the campaign written by hand, the latest one changed by ``fields`` (e.g.
-    roll_visibility="private", which set_rules refuses since lane Kv). Returns its version number."""
+    roll_visibility="private", which set_rules now refuses). Returns its version number."""
     import json
     from cocbot.campaigns.rules import validate
     version, text = conn.execute("SELECT version, rules_json FROM campaign_rules WHERE campaign_id=? "
@@ -151,7 +151,7 @@ def store_rules(conn: sqlite3.Connection, campaign_id: int, actor: object, **fie
 def old_private_roll(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id: object, raw: str, *,
                      lang: str = "en", bonus_penalty: int = 0, difficulty: str = "regular", talents_on: bool = True,
                      declare: Optional[str] = None, request_id: Optional[object] = None, keeper_picked: bool = False):
-    """A participant's private roll as /check hidden:true made it before lane Kv: the plan built by hand (the
+    """A participant's private roll as /check hidden:true once made it, with the plan built by hand (the
     command's plan, then hidden) and rolled at the service level, as run_check did (``keeper_picked``: the effect
     declared was a Keeper's pick). Returns the CheckOutcome."""
     import dataclasses
@@ -179,7 +179,7 @@ def roll_message(db_path: str, roll, display_name: str = "User", lang: str = "en
 
 async def old_private_check(db_path: str, interaction, raw: str, *, bonus_penalty: int = 0,
                             difficulty: str = "regular", talents_on: bool = True, declare: Optional[str] = None) -> None:
-    """What /check hidden:true did for a participant before lane Kv, without the command: the roll made by
+    """What /check hidden:true once did for a participant, without the command: the roll made by
     old_private_roll (in the roller's language, with the interaction's id as its request id) and its message sent
     through ``interaction.response.send_message`` as /check sent it."""
     from cocbot.db.connection import get_conn
@@ -194,7 +194,7 @@ async def old_private_check(db_path: str, interaction, raw: str, *, bonus_penalt
     await interaction.response.send_message(**roll_message(db_path, out.roll, interaction.user.display_name, lang))
 
 
-# --- batch 15, lane W: the weapon question a weapon-skill roll asks before the dice ---------------------------------
+# --- the weapon question a weapon-skill roll asks before the dice ---------------------------------
 
 def posted(run, i, it, value: str = "none"):
     """The call that posted a /check (or an opposed roll's start) made through interaction ``i``, in the shape

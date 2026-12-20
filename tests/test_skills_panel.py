@@ -119,7 +119,7 @@ class PanelScreenTests(unittest.TestCase):
             occ = catalogue.find(conn, str(ALICE), "pulp_archaeologist", ruleset="pulp")
             svc.set_occupation(ALICE, hero.id, str(occ.id))
             svc.set_slot_picks(ALICE, hero.id, 7, ["navigate"])
-            from cocbot.specializations import ensure       # lane S: the occupation's Language is named
+            from cocbot.specializations import ensure       # the occupation's Language is named
             svc.set_slot_picks(ALICE, hero.id, 3, [ensure(conn, "language_foreign", "Latin")])
             svc.allocate_batch(ALICE, hero.id, {"archaeology": (50, None), "spot_hidden": (30, 10),
                                                 "credit_rating": (25, None), "dodge": (None, 20),
@@ -153,7 +153,7 @@ class PanelScreenTests(unittest.TestCase):
         return [x for x in embed.description.split("```")[1].strip("\n").split("\n")]
 
     def test_whole_occupation_and_every_skill_with_points_on_one_list(self):
-        """The overview (lane U4): occupation skills first, each with its base and what each pool gave it, then
+        """The overview: occupation skills first, each with its base and what each pool gave it, then
         the skills with interest points, then the others holding points; nothing else unless Show all is on."""
         embed, view = self.step()
         lines = embed.description.split("\n\n", 1)[1].split("\n")
@@ -162,7 +162,7 @@ class PanelScreenTests(unittest.TestCase):
             "Appraise **5** · base 5",
             "Archaeology **51** · base 1 + 50 occupation",
             "History **5** · base 5",
-            "Language (Latin) **1** · base 1",            # named (lane S): base 1 as Language (Other)
+            "Language (Latin) **1** · base 1",            # named: base 1 as Language (Other)
             "Library Use **20** · base 20",
             "Spot Hidden **65** · base 25 + 30 occupation + 10 interest",
             "Mechanical Repair **10** · base 10",           # the occupation's own order (occupations.json)
@@ -202,9 +202,9 @@ class PanelScreenTests(unittest.TestCase):
                          + [f.value for f in kw["embed"].fields if f.name == "Skills (continued)"])
         shown = [x.split(" **")[0] for x in text.split("\n") if " **" in x and not x.startswith("**")]
         with get_conn(self.db) as conn:
-            # lane S: and the hero's own specialization (Language (Latin)), which general lists leave out
+            # and the hero's own specialization (Language (Latin)), which general lists leave out
             names, keys = skill_names(conn, "en"), all_skill_keys(conn, "pulp") + ["language_foreign__latin"]
-            keys.remove("electronics")      # batch 16, lane H: modern-only, not offered without a modern-game campaign
+            keys.remove("electronics")      # modern-only, not offered without a modern-game campaign
         self.assertEqual(sorted(shown), sorted(names[k] for k in keys))        # each skill once, nothing else
         self.assertIn("Telekinesis **0** · base 0", text)                    # a Pulp-only skill (docs/PULP.md 1.16)
         self.assertNotIn("more", text.split("\n")[-1])

@@ -1,4 +1,4 @@
-"""Ownership, collection and persistence tests (acceptance criteria 1-5)."""
+"""Ownership, collection and persistence tests."""
 import os
 import random
 import sqlite3
@@ -251,7 +251,7 @@ class PersistenceTests(unittest.TestCase):
 
 
 class ArchiveStatusRegressionTests(ServiceTestCase):
-    """Review item 1: restore must return the exact pre-archive status."""
+    """Restore must return the exact pre-archive status."""
 
     def test_complete_but_unfinished_draft_stays_draft(self):
         inv = self.svc.create(ALICE, "Ada")
@@ -281,7 +281,7 @@ class ArchiveStatusRegressionTests(ServiceTestCase):
 
 
 class SanityCapRegressionTests(ServiceTestCase):
-    """Review item 2: current SAN never exceeds Maximum SAN (99 - Cthulhu Mythos)."""
+    """Current SAN never exceeds Maximum SAN (99 - Cthulhu Mythos)."""
 
     def setUp(self):
         super().setUp()
@@ -324,7 +324,7 @@ class SanityCapRegressionTests(ServiceTestCase):
 
 
 class SelectionScopeRegressionTests(ServiceTestCase):
-    """Review item 4: a server choice overrides the default; unselect restores the default."""
+    """A server choice overrides the default; unselect restores the default."""
 
     def test_default_does_not_override_server_choice(self):
         a = self.svc.create(ALICE, "Ada")
@@ -359,7 +359,7 @@ class SelectionScopeRegressionTests(ServiceTestCase):
 
 
 class HpMpConsistencyRegressionTests(ServiceTestCase):
-    """Final M1 fix: current HP/MP never exceed the maximum after characteristic changes.
+    """Current HP/MP never exceed the maximum after characteristic changes.
 
     FULL gives HP max (55+65)/10 = 12 and MP max 45/5 = 9.
     """
@@ -438,7 +438,7 @@ class HpMpConsistencyRegressionTests(ServiceTestCase):
                           (self.inv.id,))
         self.conn.commit()
         inv = self.svc.get(ALICE, self.inv.id)
-        # batch 16 N-2: magic points are shown as stored, above the maximum too (Keeper Rulebook p. 176)
+        # magic points are shown as stored, above the maximum too (Keeper Rulebook p. 176)
         self.assertEqual((inv.hp, inv.mp), (12, 50))
 
 

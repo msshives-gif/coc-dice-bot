@@ -77,7 +77,7 @@ class SkillLookupTests(unittest.TestCase):
 
 
 class ListPaginationRegressionTests(unittest.TestCase):
-    """Review item 3: /character list stays within Discord embed limits."""
+    """/character list stays within Discord embed limits."""
 
     def setUp(self):
         self.conn = fresh_db()
@@ -121,7 +121,7 @@ class ListPaginationRegressionTests(unittest.TestCase):
 
 
 class SelectionSummaryTests(unittest.TestCase):
-    """Review item 4: the list explains server choice vs. default."""
+    """The list explains server choice vs. default."""
 
     def test_wording(self):
         from cocbot.characters.models import Investigator

@@ -1,4 +1,4 @@
-"""Milestone 3A Discord layer: /campaign, /keeper, Keeper Console views, campaign-aware /check and sheets.
+"""Discord layer: /campaign, /keeper, Keeper Console views, campaign-aware /check and sheets.
 
 Mocked interactions against a real temporary database (skipped without discord.py).
 """
@@ -193,7 +193,7 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn("⚠️", args[0])
 
     def test_a_stored_private_rule_makes_checks_public_and_unlogged(self):
-        """Lane Kv: a rules version saying private (stored before; /keeper rules no longer offers it) is read as
+        """A rules version saying private (stored before; /keeper rules no longer offers it) is read as
         public: the participant's check is posted in the channel and no "private roll" line is written."""
         from cocbot.campaigns.service import CampaignService
         from cocbot.campaigns.rules import CampaignRules
@@ -237,7 +237,7 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertEqual(self.campaign_hp(cid), 12)
 
     def test_history_pages_reach_and_revert_every_line(self):
-        """Fix FX2: History showed the newest 15 lines only, so an older line could be neither seen nor reverted."""
+        """History showed the newest 15 lines only, so an older line could be neither seen nor reverted."""
         from apps.discord_bot.keeper_views import render_history
         from apps.discord_bot.views import Ctx
         from cocbot.campaigns.service import CampaignService
@@ -267,7 +267,7 @@ class KeeperDiscordTests(unittest.TestCase):
                                           ).fetchone()[0], 0)
 
     def test_history_pages_skip_no_line_with_long_reasons(self):
-        """Fix FX3: a page cut by the message's length while Older stepped by 15 skipped lines."""
+        """A page cut by the message's length while Older stepped by 15 skipped lines."""
         from apps.discord_bot.keeper_views import render_history
         from apps.discord_bot.views import Ctx
         from cocbot.campaigns.service import CampaignService

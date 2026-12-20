@@ -259,7 +259,7 @@ class DiscordLayerTests(unittest.TestCase):
         _, _, kwargs = self.check(ALICE, "listen")
         self.assertIn("Bram", kwargs["embed"].footer.text)
 
-    # --- Milestone 2: occupation creation through the Discord UI ------------------
+    # --- occupation creation through the Discord UI ------------------
 
     def _draft_with_characteristics(self, user=ALICE, name="Ada"):
         from cocbot.characters.service import InvestigatorService
@@ -319,7 +319,7 @@ class DiscordLayerTests(unittest.TestCase):
         self.arun(kw["view"].take(it))
         kw = it.response.calls[0][2]
         self.assertIn("Accountant", kw["content"])
-        it = fake_interaction(ALICE)                   # lane U3: "any 2 skills" is on its group's own panel
+        it = fake_interaction(ALICE)                   # "any 2 skills" is on its group's own panel
         self.arun(kw["view"].picker_buttons[0].callback(it))
         kw = it.response.calls[0][2]
         self.assertIsInstance(kw["view"], ChoicesStepView)
@@ -334,7 +334,7 @@ class DiscordLayerTests(unittest.TestCase):
         alloc = kw["view"]
         self.assertIsInstance(alloc, AllocationStepView)
 
-        # occupation points through the one box (lane U4): a refused line -> a preview that cannot be saved
+        # occupation points through the one box: a refused line -> a preview that cannot be saved
         kw, modal = self._box(alloc, "occupation", lambda t: t.replace("Accounting: 0", "Accounting: 60")
                               .replace("Law: 0", "Law: 200"))
         self.assertIn("300 left", modal.title)
@@ -354,7 +354,7 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertIn("Credit Rating 0 → 40 (+40 occupation)", kw["content"])
         embed, review = self.build(lambda: render_step(ctx, inv_id, "review"))
         self.assertIsInstance(review, ReviewStepView)
-        # passes, with notes (unspent points, age): amber, not the green tick (lane U, item U4)
+        # passes, with notes (unspent points, age): amber, not the green tick
         self.assertIn("🟠 **Nothing stops Finish.**", embed.description)
         self.assertNotIn("✅", embed.description)
         # unspent points: first click asks for confirmation, second click finishes
@@ -382,7 +382,7 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertTrue(any("Accountant" in c.name for c in choices))
         self.assertLessEqual(len(choices), 25)
 
-        self.take_by_command(inv_id, "accountant")          # lane U2: the command shows the card; Take sets it
+        self.take_by_command(inv_id, "accountant")          # the command shows the card; Take sets it
         it = fake_interaction(ALICE)
         self.arun(self.sub("allocate").callback(self.cog, it, "law", 30, None, str(inv_id)))
         self._press(it.response.calls[0][2]["view"].save_button)
@@ -430,7 +430,7 @@ class DiscordLayerTests(unittest.TestCase):
         from apps.discord_bot.creation_views import ReviewStepView, render_step
         from apps.discord_bot.views import Ctx
         inv_id = self._draft_with_characteristics()
-        # M1-style entries made before choosing an occupation
+        # Hand-entered skills from before choosing an occupation
         for skill, value in (("cthulhu_mythos", 30), ("listen", 60)):
             it = fake_interaction(ALICE)
             self.arun(self.sub("skill").callback(self.cog, it, skill, value, str(inv_id)))
@@ -478,7 +478,6 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertIn("STR", kw["content"])
         self.assertIn("270", kw["embed"].description)      # EDU 75×2 + STR 60×2
 
-    # --- M2 UX polish ---------------------------------------------------------------------------
 
     def _alloc_view(self, inv_id, ctx=None, **state):
         from apps.discord_bot.creation_views import render_step
@@ -486,7 +485,7 @@ class DiscordLayerTests(unittest.TestCase):
         return self.build(lambda: render_step(ctx or Ctx(self.db, ALICE, GUILD), inv_id, "allocation", **state))
 
     def _box(self, view, pool, change, edit=False):
-        """Open a pool's box (lane U4; from a preview: Edit again), change its text, submit it: (reply, form)."""
+        """Open a pool's box (from a preview, use Edit again), change its text, submit it: (reply, form)."""
         from apps.discord_bot.points_views import PointsBoxModal
         if edit:
             it = fake_interaction(ALICE)
@@ -512,7 +511,7 @@ class DiscordLayerTests(unittest.TestCase):
         return it.response.calls[0][2]
 
     def test_points_box_reads_generously_and_saves_nothing_until_asked(self):
-        """Lane U4: a box line is a skill and a number in any of the usual spellings, a specialization named in
+        """A box line is a skill and a number in any of the usual spellings, a specialization named in
         full is defined by the save; a line it cannot read is listed, not guessed at; submitting saves nothing."""
         from cocbot.db.connection import get_conn
         from cocbot.occupations.service import load_points
@@ -539,7 +538,7 @@ class DiscordLayerTests(unittest.TestCase):
             self.assertEqual(load_points(conn, inv_id)["art_craft__pottery"], (0, 20))
 
     def test_points_box_moves_points_when_the_pool_is_spent(self):
-        """One box is checked as a whole (lane U4): with the pool spent, points move from one skill to another."""
+        """One box is checked as a whole: with the pool spent, points move from one skill to another."""
         inv_id = self._draft_with_characteristics()
         self._accountant_ready_but_for(inv_id)          # Credit Rating 40 occupation points
         _, view = self._alloc_view(inv_id)
@@ -572,7 +571,7 @@ class DiscordLayerTests(unittest.TestCase):
         inv_id = self._draft_with_characteristics()
         it = fake_interaction(ALICE)
         view = self.take_by_command(inv_id, "accountant")["view"]
-        it = fake_interaction(ALICE)                   # lane U3: "any 2 skills" is on its group's own panel
+        it = fake_interaction(ALICE)                   # "any 2 skills" is on its group's own panel
         self.arun(view.picker_buttons[0].callback(it))
         view = it.response.calls[0][2]["view"]
         self.assertIsInstance(view, ChoicesStepView)
@@ -613,7 +612,7 @@ class DiscordLayerTests(unittest.TestCase):
         self.arun(modal.on_submit(it))
         view = it.response.calls[0][2]["view"]
         self.assertEqual([o.value for o in view.skill_select.options][:1], ["psychology"])
-        # the second tick fills the group and returns no points: saved at once -> allocation (lane U, U3)
+        # the second tick fills the group and returns no points: saved at once -> allocation
         it = fake_interaction(ALICE)
         self.arun(view.picker_selected_many(it, ["psychology"]))
         self.assertIn("All occupation skills chosen", it.response.calls[0][2]["content"])
@@ -682,12 +681,12 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertEqual(self.cog.ctx(fake_interaction(BOB)).lang, "en")
         kw = self.take_by_command(inv_id, "会计师")
         self.assertIn("职业已设为 **会计师**", kw["content"])
-        self.assertIn("第 4/6 步：技能选择", kw["embed"].title)      # lane AG: the Age step is step 2
+        self.assertIn("第 4/6 步：技能选择", kw["embed"].title)      # the Age step is step 2
         self.assertEqual(kw["view"].picker_buttons[0].label, "选择：任意 2 项其他技能")
         # Chinese errors
         it = fake_interaction(ALICE)
         self.arun(self.sub("allocate").callback(self.cog, it, "climb", 10, None, str(inv_id)))
-        kw = it.response.calls[0][2]                       # the preview, with the refusal (lane U4)
+        kw = it.response.calls[0][2]                       # the preview, with the refusal
         self.assertIn("职业点数只能分配给本职技能和信誉", kw["embed"].description)
         self.assertTrue(kw["view"].save_button.disabled)
         # bilingual

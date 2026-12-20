@@ -336,7 +336,7 @@ class DiscordTests(unittest.TestCase):
         from cocbot.characters.service import InvestigatorService
         panel = self.panel()
         self.assertIn(panel.arrange_button, panel.children)
-        self.assertEqual(panel.arrange_button.label, "Rearrange")                # short for a phone (lane U)
+        self.assertEqual(panel.arrange_button.label, "Rearrange")                # short for a phone
         check_view_limits(self, panel)
         with self.service() as conn:
             svc = InvestigatorService(conn)
@@ -419,7 +419,7 @@ class DiscordTests(unittest.TestCase):
             InvestigatorService(conn).set_characteristics(ALICE, self.inv_id, {"STR": 90})
         it = fake_interaction(ALICE)
         self.arun(as_discord(view.save_button.callback, it))
-        # lane R: the revision is compared first; the screen is out of date, nothing is saved, and the
+        # the revision is compared first; the screen is out of date, nothing is saved, and the
         # current screen is drawn (the sheet: the rolls are no longer on it, so there is nothing to rearrange)
         kind, _, kw = it.response.calls[0]
         self.assertEqual(kind, "edit_message")

@@ -1,9 +1,9 @@
-"""Integration pass (lane INT): fix round 1 on the Discord screens, the preview and heal services,
+"""Discord screens, the preview and heal services,
 public names in apps/, and the read-only wording (mocked interactions against a real temporary
 database).
 
 Expected values: docs/PULP.md (items cited per test: dice 1.3, talents 1.8 and 1.20, Luck spends
-2.2-2.6, healing 2.15), the review thread's repair text for each fix item (FX1-FX16), and for each
+2.2-2.6, healing 2.15), and for each
 refusal the service's own message (the screen must show the service's answer, not its own).
 Each test sits beside a control (a standard 7e investigator, a rule left off, another user).
 """
@@ -178,7 +178,7 @@ class IntegrationTests(unittest.TestCase):
         with self.conn() as c:
             return c.execute("SELECT COUNT(*) FROM pulp_events").fetchone()[0]
 
-    # --- FX1: core characteristic provenance on screen (docs/PULP.md 1.3) ----------------------------
+    # --- core characteristic provenance on screen (docs/PULP.md 1.3) ----------------------------
     def test_fx1_moving_the_core_offers_a_core_only_reroll_of_both(self):
         """Adventurer (core DEX or APP) chosen over filled characteristics: DEX flagged; moving the core
         to APP re-rolls APP on (1D6+13)x5 = (2+13)x5 = 75 and the old core DEX on 3D6x5 = 45."""
@@ -213,7 +213,7 @@ class IntegrationTests(unittest.TestCase):
 
 
     def test_cx12_pending_core_blocks_review_and_an_unusual_value_only_warns(self):
-        """CX12 (docs/PULP.md 1.3): the stored pending flag, not the value, blocks finishing. Characteristics
+        """(docs/PULP.md 1.3): the stored pending flag, not the value, blocks finishing. Characteristics
         first, then Beefcake (core STR 80, a value the core dice can give): still pending, re-roll or keep offered,
         review blocks; Keep clears it. STR 60 typed after the core is not pending: a warning naming the core
         dice and quick-fire 90."""
@@ -251,7 +251,7 @@ class IntegrationTests(unittest.TestCase):
         embed, _ = self.step(iid, "review")
         self.assertNotIn("The core dice", embed.description)
 
-    # --- FX2: ruleset switch -------------------------------------------------------------------
+    # --- ruleset switch -------------------------------------------------------------------
     def test_fx2_confirmation_lists_exactly_what_this_hero_loses(self):
         """The confirmation lists preview_switch_ruleset's codes for this hero; a refusal comes first."""
         from apps.discord_bot.pulp_creation_views import render_ruleset
@@ -271,7 +271,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(e.exception.args[0].code, "pulp_age_range")
 
 
-    # --- FX3: one gate for campaign and hero ruleset -------------------------------------------
+    # --- one gate for campaign and hero ruleset -------------------------------------------
     def test_fx3_keeper_rules_shows_and_sets_other_rulesets_and_info_says_so(self):
         cid = self.campaign()
         text = text_of(self.keeper_cmd("rules", it(KEEPER, TABLE)))
@@ -322,13 +322,13 @@ class IntegrationTests(unittest.TestCase):
         self.assertTrue(self.rules_of(cid).allow_other_ruleset)
 
 
-    # --- FX7: trigger and sequence (docs/PULP.md 2.2, 2.6) -----------------------------------------
+    # --- trigger and sequence (docs/PULP.md 2.2, 2.6) -----------------------------------------
     def test_fx7_stay_conscious_offers_the_next_round_at_the_service_cost(self):
         self.hero(archetype="beefcake", finish=True)
         call = self.pulp_cmd("conscious", it(ALICE), 1)
         press = it(ALICE)
         self.arun(call[2]["view"].confirm_button.callback(press))
-        nxt = press.followup.calls[-1][1]["view"]               # fix run FX12A: on the public post, not the reply
+        nxt = press.followup.calls[-1][1]["view"]               # on the public post, not the reply
         self.assertEqual(nxt.next_button.label, "Next round (2): 2 Luck")           # 1, 2, 4: book p. 61
         other = it(BOB)
         self.arun(nxt.interaction_check(other))                                       # another user: refused
@@ -368,7 +368,7 @@ class IntegrationTests(unittest.TestCase):
         iid = self.hero(archetype="beefcake", select=False)
         with self.conn() as c:
             InvestigatorService(c).set_talents_allowed(ALICE, iid, 3)
-            # held, not a creation talent (seeded directly: since CX6 a draft gets no talent outside the Talents step)
+            # held, not a creation talent (seeded directly: a draft gets no talent outside the Talents step)
             from cocbot.db import repo_investigators as repo
             repo.add_talent(c, iid, "alert", "pulp", "award")
             c.commit()
@@ -388,13 +388,13 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn("nothing to roll", kw["content"])
 
     def test_fx9_table_random_talents_follow_the_acting_hero(self):
-        """C2 assumption A9: /pulp table random talents rolls the hero's number, never one it holds; 2 without a hero."""
+        """/pulp table random talents rolls the hero's number, never one it holds; 2 without a hero."""
         from cocbot.characters.service import InvestigatorService
         from cocbot.pulp.service import PulpService
         iid = self.hero(CAROL, "Cora", archetype="beefcake")
         with self.conn() as c:
             InvestigatorService(c).set_talents_allowed(CAROL, iid, 3)
-            from cocbot.db import repo_investigators as repo      # seeded directly (CX6: drafts refuse add_talent)
+            from cocbot.db import repo_investigators as repo      # seeded directly (drafts refuse add_talent)
             repo.add_talent(c, iid, "keen_vision", "pulp", "award")
             c.commit()
         feed(1, 1, 1, 2, 2, 1, 2, 2)
@@ -409,7 +409,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn("Keen Vision", text)
 
 
-    # --- FX15: a Pulp basic sheet says what was not checked -----------------------------------------
+    # --- a Pulp basic sheet says what was not checked -----------------------------------------
     def test_basic_finish_reads_the_campaign_count_again_at_confirmation(self):
         from apps.discord_bot.views import render_panel
         from cocbot.campaigns.service import CampaignService
@@ -440,7 +440,7 @@ class IntegrationTests(unittest.TestCase):
         _, _, kw = self.click(kw["view"].finish_button.callback)
         self.assertEqual(self.inv(iid).status, "ready")
         self.assertIn("archetype, talents and skill points", kw["content"])
-        # control: a standard 7e basic sheet confirms too (lane F, F11: both rulesets), with no Pulp line
+        # control: a standard 7e basic sheet confirms too (both rulesets), with no Pulp line
         seven = self.hero(BOB, "Bob", "coc7e", select=False)
         panel = self.build(lambda: render_panel(self.ctx(BOB), seven)[1])
         _, _, kw = self.click(panel.finish_button.callback, user=BOB)
@@ -452,11 +452,11 @@ class IntegrationTests(unittest.TestCase):
         self.assertNotIn("Pulp", kw["content"])
 
 
-    # --- C2 A3: healing is a service action (docs/PULP.md 2.15) ---------------------------------------
+    # --- healing is a service action (docs/PULP.md 2.15) ---------------------------------------
     def test_heal_is_the_service_personal_applies_campaign_returns_the_number(self):
         """First Aid 1D4 (die 3): HP 10 + 3 = 13 on the personal sheet, one pulp_events row, replay changes
         nothing. Natural with Quick Healer and Medicine: 3 + 1 = 4, capped at the maximum 24. In a campaign
-        (lane Rs2) the hit points change too and the row keeps the new HP."""
+        the hit points change too and the row keeps the new HP."""
         from cocbot.characters.service import InvestigatorService
         from cocbot.pulp.service import PulpService
         iid = self.hero(archetype="beefcake", finish=True)
@@ -484,7 +484,7 @@ class IntegrationTests(unittest.TestCase):
         feed(2)
         text = text_of(self.pulp_cmd("heal", it(ALICE, TABLE), choice("first_aid")))
         self.assertIn("HP 10 → 12 of 24 (+2)", text)
-        self.assertIn("in the campaign history", text)                   # lane Rs2: applied in a campaign too
+        self.assertIn("in the campaign history", text)                   # applied in a campaign too
         with self.conn() as c:
             self.assertEqual(c.execute("SELECT hp_current FROM investigators WHERE investigator_id=?",
                                        (iid,)).fetchone()[0], 12)

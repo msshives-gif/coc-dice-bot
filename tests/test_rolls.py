@@ -1,4 +1,4 @@
-"""Milestone 3B1: persistent roll records, required difficulty and Luck spending."""
+"""Persistent roll records, required difficulty and Luck spending."""
 import os
 import sqlite3
 import tempfile
@@ -262,7 +262,7 @@ class EligibilityTests(Base):
         r = self.rolls.spend_luck(ALICE, roll.id, "hard", request_id="u-1").roll
         self.assertEqual((r.natural, r.natural_level, r.effective, r.effective_level, r.luck_spent),
                          (45, SuccessLevel.SUCCESS, 30, SuccessLevel.HARD, 15))
-        self.assertFalse(r.improvement_eligible)             # batch 16 P1-7, KRB p. 99: Luck spent, no check
+        self.assertFalse(r.improvement_eligible)             # KRB p. 99: Luck spent, no check
         self.assertEqual(self.personal_luck(), 35)
         with self.assertRaises(InvalidState):                 # still one spend per roll
             self.rolls.spend_luck(ALICE, roll.id, "extreme", request_id="u-2")
@@ -478,7 +478,7 @@ class CampaignLuckTests(Base):
         self.assertEqual(self.rolls.luck_status(BOB, roll.id).reason, "luck_needs_investigator")
 
     def test_private_rolls_are_logged_once_with_roll_id(self):
-        # lane Kv: a participant's private roll as stored before (no command makes one now): the plan built by hand
+        # a participant's private roll as stored before (no command makes one now): the plan built by hand
         import dataclasses
         camp = self.campaign()
         d100(62)
@@ -499,7 +499,7 @@ class CampaignLuckTests(Base):
 
 class StartingLuckTests(Base):
     def test_starting_luck_kept_at_finish_and_unchanged_by_a_luck_spend(self):
-        # lane P2: the sheet PDF prints starting Luck (migration 119); spending Luck must move only current Luck
+        # the sheet PDF prints starting Luck (migration 119); spending Luck must move only current Luck
         roll = self.check(ALICE, "STR", 62)
         self.assertEqual(self.rolls.spend_luck(ALICE, roll.id, "regular").luck_after, 48)
         ada = self.inv.get(ALICE, self.ada.id)

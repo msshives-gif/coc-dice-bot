@@ -11,7 +11,7 @@ from cocbot.characters.service import InvalidState
 from cocbot.ui import pulp_text as T
 from tests import test_pulp_discord_play as play
 from tests.test_discord_layer import HAVE_DISCORD
-from tests.test_pulp_fix3 import ALICE, CH, GUILD, LOUNGE, Fix3Base, code
+from tests.test_pulp_luck_confirmations import ALICE, CH, GUILD, LOUNGE, PulpLuckConfirmationsBase, code
 
 
 class _PlayHelpers(unittest.TestCase):
@@ -22,7 +22,7 @@ for _name in ("setUp", "tearDown", "arun", "conn", "inv", "give", "pulp_cmd", "c
     setattr(_PlayHelpers, _name, getattr(play.PulpDiscordTests, _name))   # helpers only, no tests collected twice
 
 
-class ResilientAloneTests(Fix3Base):
+class ResilientAloneTests(PulpLuckConfirmationsBase):
     def spend(self, loss, points, halve, user=ALICE, channel=LOUNGE, **kw):
         return self.pulp.halve_sanity(user, loss, points, guild_id=GUILD, channel_id=channel, halve=halve, **kw)
 

@@ -1,4 +1,4 @@
-"""Lane C2: Pulp at the table in Discord (mocked interactions against a real temporary database).
+"""Pulp at the table in Discord (mocked interactions against a real temporary database).
 
 Expected values: the book's worked examples (pages cited; rules as listed in docs/PULP.md) and the
 formulas in docs/PULP.md, each beside a control (a standard 7e hero, a campaign rule turned off,
@@ -137,7 +137,7 @@ class PulpDiscordTests(unittest.TestCase):
         return interaction.response.calls[0]
 
     def confirm(self, prompt_call, uid=ALICE, interaction_id=None, channel=LOUNGE):
-        """Press Confirm on a prompt by calling the button's callback directly (DX9). This shows what the
+        """Press Confirm on a prompt by calling the button's callback directly. This shows what the
         callback and the service do with a press, including a second press: the stored result, nothing
         charged twice. It does not show what Discord does: once the view has stopped, the real dispatcher
         no longer routes presses to it, so a live second press gets Discord's "interaction failed" instead
@@ -194,14 +194,14 @@ class PulpDiscordTests(unittest.TestCase):
         self.give("night_vision")
         kw = self.check(ALICE, "spot_hidden", 3, 7, 2)            # ones 3; tens 7 and 2: 73, 23 -> 23
         desc = kw["embed"].description
-        self.assertIn("🤖 Auto · **Keen Vision**: +1 bonus die, added by the bot.", desc)     # lane T1 tags
+        self.assertIn("🤖 Auto · **Keen Vision**: +1 bonus die, added by the bot.", desc)     # talent tags
         self.assertIn("✋ Manual · **Night Vision**: In darkness, Spot Hidden", desc)
         self.assertIn("## 🎲 `23`", desc)
         self.assertIn("not earned — the roll used a bonus die", desc)
         with self.conn() as c:
             row = c.execute("SELECT bonus_penalty, natural FROM rolls ORDER BY roll_id DESC").fetchone()
         self.assertEqual(tuple(row), (1, 23))                         # the dice actually rolled
-        # control: talents off rolls one die; lane T4: the lines still show, the die says why it was not added
+        # control: talents off rolls one die; the lines still show, the die says why it was not added
         kw = self.check(ALICE, "spot_hidden", 3, 7, talents=False)
         self.assertIn("✋ Manual · **Keen Vision**: Bonus die on Spot Hidden rolls. Not added: talent dice are off",
                       kw["embed"].description)
@@ -249,8 +249,8 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("Luck was spent on this roll (Pulp rule)", self.rolls_detail(ALICE, 1))
 
     def test_improvement_wording_for_an_upgraded_natural_success(self):
-        """B1 carry-over: a natural success that Luck only upgraded. Pulp: no check, reason = Luck spent.
-        Standard 7e: no check either (batch 16 P1-7, Keeper Rulebook p. 99), reason = Luck spent."""
+        """A natural success that Luck only upgraded. Pulp: no check, reason = Luck spent.
+        Standard 7e: no check either (Keeper Rulebook p. 99), reason = Luck spent."""
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Spot Hidden", 60)
@@ -260,7 +260,7 @@ class PulpDiscordTests(unittest.TestCase):
             click = it(uid)
             self.arun(kw["view"].luck_button.callback(click))
             pkw = click.response.calls[0][2]
-            self.assertIn("forfeits", pkw["embed"].description)     # fix FX16C, FC-7: the prompt warns in both
+            self.assertIn("forfeits", pkw["embed"].description)     # the prompt warns in both
             self.arun(pkw["view"].option_buttons[0].callback(it(uid)))   # Hard: 10 Luck
         self.assertIn("Luck was spent on this roll (Pulp rule)", self.rolls_detail(ALICE, 1))
         self.assertNotIn("reached with Luck", self.rolls_detail(ALICE, 1))
@@ -320,7 +320,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("becomes 4", prompt)
         self.assertIn("8 → **4**", self.public(press))
         self.assertEqual(self.inv().luck, 34)
-        self.assertEqual(self.inv().san, 41)                           # lane Rs2: the bot subtracts the 4
+        self.assertEqual(self.inv().san, 41)                           # the bot subtracts the 4
         self.give("resilient")
         self.set_res(luck=50)
         prompt, press = self.spend("sanity", 20, 5)                    # 20 -> 10 for 40, Resilient 5 for 5
@@ -337,7 +337,7 @@ class PulpDiscordTests(unittest.TestCase):
         auto = self.arun(self.pulp._talent_luck_choices(it(ALICE), ""))
         self.assertEqual([c.value for c in auto], ["tough_guy"])        # only talents with a Luck cost
         prompt, press = self.spend("talent_luck", "tough_guy")
-        self.assertIn("the bot takes the Luck: 50 − 10 = 40", prompt)     # lane T1 (T2b)
+        self.assertIn("the bot takes the Luck: 50 − 10 = 40", prompt)
         self.assertIn("Tough Guy", self.public(press))
         self.assertEqual(self.inv().luck, 40)
         call = self.pulp_cmd("talent_luck", it(ALICE), "keen_vision")
@@ -372,7 +372,7 @@ class PulpDiscordTests(unittest.TestCase):
         with self.conn() as c:
             InvestigatorService(c).set_characteristics(ALICE, self.ada_id, {**FULL, "CON": 85, "SIZ": 85})  # 34
         self.set_res(hp=17)
-        text = text_of(self.pulp_cmd("wound", it(ALICE), 19, False))       # lane Rs2: apply:False is the lookup
+        text = text_of(self.pulp_cmd("wound", it(ALICE), 19, False))       # apply:False is the lookup
         self.assertIn("**Dying.**", text)
         self.assertIn("HP 17 − 19 → 0", text)
         self.assertIn("nothing was changed", text)
@@ -401,12 +401,12 @@ class PulpDiscordTests(unittest.TestCase):
         camp_before = tuple(self.campaign_values(cid))
         feed(2)
         text = text_of(self.pulp_cmd("heal", it(ALICE, TABLE), choice("first_aid")))
-        self.assertIn("already at the maximum", text)       # CX2: at the maximum (24 of 24) the gain is 0, not the 2 rolled
+        self.assertIn("already at the maximum", text)       # at the maximum (24 of 24) the gain is 0, not the 2 rolled
         self.assertEqual(tuple(self.campaign_values(cid)), camp_before)       # nothing to add
         self.assertEqual(self.inv().hp, 24)
 
     def test_tables_are_public(self):
-        feed(6, 4)                                                     # lane Nt: then the entry's 1D10 rounds
+        feed(6, 4)                                                     # then the entry's 1D10 rounds
         call = self.pulp_cmd("table", it(ALICE), choice("bout_real_time"))
         self.assertFalse(call[2]["ephemeral"])
         self.assertIn("rolled 6 → **Flee in panic**", text_of(call))
@@ -476,7 +476,7 @@ class PulpDiscordTests(unittest.TestCase):
         feed(36, 3, 7)
         press = self.confirm(call, uid=KEEPER, channel=TABLE)
         post = self.public(press)
-        self.assertIn("**Ada** rolled 36 vs Luck 4 → 2D10+10 (3 + 7 + 10) = +20", post)   # CX5: the 10 shown
+        self.assertIn("**Ada** rolled 36 vs Luck 4 → 2D10+10 (3 + 7 + 10) = +20", post)   # the 10 shown
         self.assertEqual(self.campaign_values(cid)[0], 24)
         replay = self.confirm(call, uid=KEEPER, interaction_id=press.id, channel=TABLE)
         self.assertIn("already done", replay.response.calls[0][2]["content"])
@@ -494,7 +494,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("ignoring a fumble 25 Luck", text)
         self.assertNotIn("Luck spending is off", text)                   # campaign() turned it on
         text = text_of(self.keeper_cmd("rules", it(KEEPER, TABLE), luck_spending=False))
-        self.assertNotIn("normally allows it", text)            # fix round FX6: the old hint is gone
+        self.assertNotIn("normally allows it", text)            # the old hint is gone
         info = it(ALICE, TABLE)
         self.arun(self.campaign_cog.app_command.get_command("info").callback(self.campaign_cog, info))
         self.assertIn("Ruleset: Pulp Cthulhu", info.response.calls[0][2]["embed"].description)

@@ -2113,7 +2113,7 @@ Other limits:
   roll's, `/character unselect`, and leaving a
   campaign) are reached only from commands and play, which send no number; were a screen to send one,
   it would be compared with whichever investigator they found;
-- the tests' guard on writers (tests/test_lane_r.py) sees only writers some recorded test runs, and checks
+- the tests' guard on writers (tests/test_stale_screens.py) sees only writers some recorded test runs, and checks
   that a revision update came earlier in the same transaction, not that it was for the investigator
   written, nor that it changed a row;
 - a specialization name typed with the Turkish dotless ı and the same name with the dotted i (or I)
@@ -2190,7 +2190,7 @@ Other limits:
   (Discord's own failure message); nothing was rolled, so the player makes the `/check` again;
 - a press on such a request whose acknowledgement Discord took but whose answer was lost does nothing, and the
   presser sees nothing from the bot;
-- what the request is built to withstand (its fault model, written out in `tests/test_lane_tk.py`): presses in any
+- what the request is built to withstand (its fault model, written out in `tests/test_keeper_talent_choices.py`): presses in any
   number and order, by anyone; any call to Discord failing, whether or not Discord applied it; any failure of the
   planning, the roll or the database during a roll press; a press abandoned while it waits. The tests cannot verify Discord delivering presses in
   another order than they were made; and what a player's Discord client actually displays, which no test sees;

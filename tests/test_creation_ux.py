@@ -1,4 +1,4 @@
-"""Creation UX follow-up: grouped occupation choices and personal-interest skill management."""
+"""Grouped occupation choices and personal-interest skill management."""
 import asyncio
 import os
 import tempfile
@@ -136,16 +136,16 @@ class CreationUXDiscordTests(unittest.TestCase):
     # --- grouped choices -------------------------------------------------------------------
     def test_short_list_group_in_one_panel(self):
         from apps.discord_bot.choices_form import ChoicesFormView
-        embed, view = self.step("choices", group=0)           # the panel of a group (lane U3: "One group at a time")
+        embed, view = self.step("choices", group=0)           # the panel of a group ("One group at a time")
         self.assertFalse(hasattr(view, "category_select"))    # four options: shown directly
         self.assertEqual([o.value for o in view.skill_select.options],
                          ["charm", "fast_talk", "intimidate", "persuade"])
         self.assertEqual(view.skill_select.max_values, 2)
         self.assertIn("Group 1/2", embed.description)
-        # two ticks fill the group and return no points: saved at once (lane U, item U3)
+        # two ticks fill the group and return no points: saved at once
         _, _, kw = self.press(lambda it: view.picker_selected_many(it, ["charm", "intimidate"]))
         self.assertIn("Saved: Charm, Intimidate", kw["content"])
-        self.assertIsInstance(kw["view"], ChoicesFormView)    # back to every group (lane U3)
+        self.assertIsInstance(kw["view"], ChoicesFormView)    # back to every group
         with self.conn() as conn:
             self.assertEqual(load_picks(conn, self.inv_id), {(3, 0): "charm", (3, 1): "intimidate"})
 

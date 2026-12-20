@@ -93,7 +93,7 @@ class HiddenAndEnglishTests(unittest.TestCase):
         self.assertEqual(self.visibility(), ["public", "private", "private"])
 
     def test_hidden_roll_by_a_campaign_player_is_refused(self):
-        """Lane Kv: a participant's rolls in a campaign's channels are open to the Keeper; hidden is refused there,
+        """A participant's rolls in a campaign's channels are open to the Keeper; hidden is refused there,
         nothing rolled and nothing logged."""
         camp = self.campaign()                                    # public rolls (the default)
         self.assertFalse(self.check(ALICE, "STR", 40, channel=TABLE).get("ephemeral"))

@@ -1,4 +1,4 @@
-"""Pulp hero creation in Discord (lane C1): mocked interactions against a real temporary database.
+"""Pulp hero creation in Discord: mocked interactions against a real temporary database.
 
 Expected values come from docs/PULP.md (cited per test) and the data files under data/pulp/;
 Discord's limits are the API's published limits (25 options, 5 rows, 5 inputs, 100-character
@@ -147,10 +147,10 @@ class PulpDiscordTests(unittest.TestCase):
                 PulpService(conn).set_creation_talents(ALICE, inv.id, list(talents), allowed=len(talents))
         return inv.id
 
-    # --- item 1: /character create ruleset ------------------------------------------------------
+    # --- /character create ruleset ------------------------------------------------------
     def test_create_with_ruleset_says_which_rules(self):
-        """Item 1: the ruleset option, the default when omitted, and the created message. Since lane U
-        (item U1) a Pulp hero opens on the Archetype step, a 7e investigator on the sheet editor."""
+        """The ruleset option, the default when omitted, and the created message.
+        A Pulp hero opens on the Archetype step, a 7e investigator on the sheet editor."""
         from apps.discord_bot.pulp_creation_views import ArchetypeStepView
         kw = self.create("Ada", "pulp")
         self.assertIsInstance(kw["view"], ArchetypeStepView)
@@ -178,7 +178,7 @@ class PulpDiscordTests(unittest.TestCase):
         from apps.discord_bot.occupation_views import OccupationCardView, OccupationStepView
         from apps.discord_bot.views import EditorView, render_panel
         kw = self.create("Ada", "pulp")
-        self.assertIsInstance(kw["view"], P.ArchetypeStepView)      # lane U, U1: created on the Archetype step
+        self.assertIsInstance(kw["view"], P.ArchetypeStepView)      # created on the Archetype step
         inv_id = kw["view"].investigator_id
         panel = self.build(lambda: render_panel(self.ctx(), inv_id)[1])
         # editor: Pulp controls, no 7e ruleset button
@@ -229,7 +229,7 @@ class PulpDiscordTests(unittest.TestCase):
         _, _, kw = self.click(kw["view"].save_table, "mental", ["resilient"])
         self.assertIn("Chosen: **2 of 2**", kw["embed"].description)
         self.assertNotIn("pulp talents chosen", kw["embed"].description)
-        # resume: the next step is the occupation, opening on the archetype's suggestions (lane U2)
+        # resume: the next step is the occupation, opening on the archetype's suggestions
         _, _, kw = self.click(kw["view"].next_button.callback)
         occ_view = kw["view"]
         self.assertIsInstance(occ_view, OccupationStepView)
@@ -241,7 +241,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIsInstance(kw["view"], OccupationCardView)
         self.assertIsNone(self.inv(inv_id).occupation_id)
         _, _, kw = self.click(kw["view"].take)
-        # lane U3: both groups in one form, the Language (Other) a text box, the science list a menu
+        # both groups in one form, the Language (Other) a text box, the science list a menu
         _, (form,), _ = self.click(kw["view"].form_buttons[0].callback)
         name, science = form.inputs
         set_input(name, "Latin")
@@ -274,13 +274,13 @@ class PulpDiscordTests(unittest.TestCase):
         # Credit Rating, then review: three budgets, warnings, two-click finish with unspent points
         it = fake_interaction(ALICE)
         self.arun(self.sub("allocate").callback(self.cog, it, "credit_rating", 20, None, str(inv_id)))
-        _, _, kw = self.click(it.response.calls[0][2]["view"].save_button.callback)     # the preview (lane U4)
+        _, _, kw = self.click(it.response.calls[0][2]["view"].save_button.callback)     # the preview
         self.assertIn("**Archetype** 100 of 100", kw["content"])
         embed, review = self.step(inv_id, "review")
         self.assertIsInstance(review, ReviewStepView)
-        self.assertIn("Archetype: Adventurer (DEX) · Talents: ", embed.description)       # lane U5: the summary
+        self.assertIn("Archetype: Adventurer (DEX) · Talents: ", embed.description)       # the summary
         self.assertIn("Keen Vision", embed.description.split("\n")[1])
-        self.assertIn("🟠 **Nothing stops Finish.**", embed.description)                 # notes: amber (U4)
+        self.assertIn("🟠 **Nothing stops Finish.**", embed.description)                 # notes: amber
         _, _, kw = self.click(review._finish)
         self.assertIn("Click again", kw["content"])
         _, _, kw = self.click(kw["view"]._finish)
@@ -293,7 +293,7 @@ class PulpDiscordTests(unittest.TestCase):
         fields = {f.name: f.value for f in sheet.fields}
         con, siz = FULL["CON"], FULL["SIZ"]
         self.assertIn("Talents (2)", fields)
-        self.assertIn("**Keen Vision** 🤖: Bonus die on Spot Hidden rolls.", fields["Talents (2)"])   # lane T1 marks
+        self.assertIn("**Keen Vision** 🤖: Bonus die on Spot Hidden rolls.", fields["Talents (2)"])   # talent tags
         inv = self.inv(inv_id)
         self.assertIn(f"HP rule: double hit points (Pulp): (CON {inv.characteristics['CON']} + SIZ "
                       f"{inv.characteristics['SIZ']}) ÷ 5 = **{(inv.characteristics['CON'] + inv.characteristics['SIZ']) // 5}**",
@@ -312,7 +312,7 @@ class PulpDiscordTests(unittest.TestCase):
 
     # --- standard 7e unchanged -----------------------------------------------------------------
     def test_standard_7e_creation_shows_no_pulp_controls(self):
-        """Item 2 and 'existing behaviour unchanged': a 7e draft gets only the ruleset switch; the
+        """A 7e draft gets only the ruleset switch; the
         creation steps, budgets, tables and sheet carry nothing Pulp."""
         from apps.discord_bot.creation_views import AllocationStepView
         from cocbot.characters.service import CharacterError
@@ -320,7 +320,7 @@ class PulpDiscordTests(unittest.TestCase):
         panel, inv_id = kw["view"], kw["view"].inv.id
         children = set(panel.children)
         self.assertIn(panel.rules_button, children)
-        self.assertEqual(panel.rules_button.label, "Rules")              # short for a phone (lane U, U2)
+        self.assertEqual(panel.rules_button.label, "Rules")              # short for a phone
         for b in (panel.archetype_button, panel.talents_button, panel.pulp_options_button):
             self.assertNotIn(b, children)
         _, _, kw = self.click(panel.roll_button.callback)           # no archetype question
@@ -366,10 +366,10 @@ class PulpDiscordTests(unittest.TestCase):
 
     # --- ruleset switch and Pulp options -------------------------------------------------------
     def test_ruleset_switch_confirmation_says_what_changes(self):
-        """Item 1, updated by the integration pass for fix round FX2: the switch (service switch_ruleset)
+        """The switch (service switch_ruleset)
         clears everything that depends on the ruleset, so the confirmation names the rule changes
         (HP ÷ 5 against ÷ 10, docs/PULP.md 1.7; Luck dice 3D6x5 / (2D6+6)x5, 1.5) and what the switch
-        clears for this hero (preview_switch_ruleset), and the result lists what was cleared. Before FX2 it showed this hero's HP 12 → 24 and kept
+        clears for this hero (preview_switch_ruleset), and the result lists what was cleared. It once showed this hero's HP 12 → 24 and kept
         the characteristics; those values are now cleared, so no HP number is promised."""
         from apps.discord_bot.pulp_creation_views import RulesetView
         kw = self.create("Ada", "coc7e")
@@ -403,7 +403,7 @@ class PulpDiscordTests(unittest.TestCase):
         _, _, kw = self.click(kw["view"].switch_button.callback)
         self.assertIn("Hit points: (CON + SIZ) ÷ 10", kw["embed"].description)
         self.assertIn("Archetypes, talents and the psychic skills are not used; Lore needs the Keeper's agreement",
-                      kw["embed"].description)                   # lane S: Lore is a standard skill
+                      kw["embed"].description)                   # Lore is a standard skill
         self.assertIn("The switch clears nothing", kw["embed"].description)
         _, _, kw = self.click(kw["view"]._confirm)
         self.assertEqual(self.inv(inv_id).ruleset, "coc7e")
@@ -411,7 +411,7 @@ class PulpDiscordTests(unittest.TestCase):
 
 
     def test_archetype_after_rolling_offers_to_reroll_just_the_core(self):
-        """Item 8 (lane B2 F3): characteristics filled first; choosing the archetype says so and re-rolls
+        """Characteristics filled first; choosing the archetype says so and re-rolls
         only the core: die 4 gives (4+13)x5 = 85 (docs/PULP.md 1.3)."""
         from apps.discord_bot import pulp_creation_views as P
         inv_id = self.pulp_hero()                                   # DEX 50, no archetype
@@ -433,7 +433,7 @@ class PulpDiscordTests(unittest.TestCase):
 
     # --- talents --------------------------------------------------------------------------------
     def test_talent_screen_tables_required_talent_and_random_roll(self):
-        """Item 2: four tables of ten (docs/PULP.md 1.8), Cold Blooded must take Hardened (1.9), random
+        """Four tables of ten (docs/PULP.md 1.8), Cold Blooded must take Hardened (1.9), random
         roll D4 then D10: (1,1) Keen Vision, (2,2) Resilient (talents.json), with a confirmation."""
         from apps.discord_bot import pulp_creation_views as P
         inv_id = self.pulp_hero(archetype="cold_blooded")
@@ -452,7 +452,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("At most 2 talents may be chosen", it.response.calls[0][1][0])
         with self.svc() as conn:
             self.assertEqual(P.creation_talents(conn, inv_id), ["keen_vision", "night_vision"])   # nothing saved
-        # random roll fills only the open places (fix round FX9): none open here, so clear first
+        # random roll fills only the open places: none open here, so clear first
         view = kw["view"]
         self.assertTrue(view.random_button.disabled)
         _, _, kw = self.click(view.save, [])
@@ -467,14 +467,14 @@ class PulpDiscordTests(unittest.TestCase):
 
     # --- review problems ----------------------------------------------------------------------
     def test_review_lists_every_pulp_problem(self):
-        """Item 3: missing archetype, talent count and Lore without its talent (docs/PULP.md 1.2, 1.8, 1.17)."""
+        """Missing archetype, talent count and Lore without its talent (docs/PULP.md 1.2, 1.8, 1.17)."""
         from cocbot.occupations.service import CreationService
         inv_id = self.pulp_hero()
         with self.svc() as conn:
             svc = CreationService(conn)
             svc.set_occupation(ALICE, inv_id, "pulp_archaeologist")
             svc.set_pick(ALICE, inv_id, 7, 0, "astronomy")
-            from cocbot.specializations import ensure       # lane S: the points go on a Lore specialization
+            from cocbot.specializations import ensure       # the points go on a Lore specialization
             svc.allocate(ALICE, inv_id, ensure(conn, "lore", "Dream"), interest_points=20)
         embed, review = self.step(inv_id, "review")
         d = embed.description
@@ -488,7 +488,7 @@ class PulpDiscordTests(unittest.TestCase):
 
     # --- Pulp-only skills ---------------------------------------------------------------------
     def test_pulp_only_skills_offered_to_pulp_heroes_only(self):
-        """Item 5: Lore and the psychic skills (docs/PULP.md 1.16) in /character skill and the pickers."""
+        """Lore and the psychic skills (docs/PULP.md 1.16) in /character skill and the pickers."""
         from cocbot.occupations.service import CreationService
         pulp_id = self.pulp_hero()
         it = fake_interaction(ALICE)
@@ -501,7 +501,7 @@ class PulpDiscordTests(unittest.TestCase):
         seven_id = kw["view"].inv.id
         it = fake_interaction(ALICE)
         it.namespace = SimpleNamespace(investigator=str(seven_id))
-        # lane S: Lore is an uncommon standard skill (migration 104), offered to everyone
+        # Lore is an uncommon standard skill (migration 104), offered to everyone
         self.assertIn("lore", [c.value for c in self.arun(self.cog.skill_autocomplete(it, "lore"))])
         self.assertNotIn("telekinesis", [c.value for c in self.arun(self.cog.skill_autocomplete(it, "tele"))])
         with self.svc() as conn:
@@ -516,7 +516,7 @@ class PulpDiscordTests(unittest.TestCase):
 
 
     def test_sheet_with_four_talents_an_insane_talent_and_many_skills_fits(self):
-        """Item 4: a hero holding four talents (docs/PULP.md 1.20 high pulp), an insane talent (3.3) and
+        """A hero holding four talents (docs/PULP.md 1.20 high pulp), an insane talent (3.3) and
         many skills stays inside the embed limits in every language."""
         from apps.discord_bot.views import render_panel
         from cocbot.characters.service import InvestigatorService
@@ -524,13 +524,13 @@ class PulpDiscordTests(unittest.TestCase):
         inv_id = self.pulp_hero(archetype="adventurer", core="DEX",
                                 talents=("keen_vision", "resilient", "hardened", "lucky"))
         with self.svc() as conn:
-            # seeded directly: since CX6 a draft gets no talent outside the Talents step, but the sheet must still fit
+            # seeded directly: a draft gets no talent outside the Talents step, but the sheet must still fit
             from cocbot.db import repo_investigators as repo
             repo.add_talent(conn, inv_id, "insane_strength", "insane", "insanity")
             conn.commit()
             svc = InvestigatorService(conn)
-            from cocbot.specializations import is_family       # lane F (F3): a family's own skill takes no value
-            from cocbot.occupations.service import gate_refusal    # batch 16, lane H: not the skills a draft is refused
+            from cocbot.specializations import is_family       # a family's own skill takes no value
+            from cocbot.occupations.service import gate_refusal    # not the skills a draft is refused
             hero = svc.get(ALICE, inv_id)
             for key in [r[0] for r in conn.execute("SELECT key FROM skill_defs ORDER BY key") if not is_family(r[0])
                         and gate_refusal(conn, hero, r[0]) is None][:70]:
@@ -547,7 +547,7 @@ class PulpDiscordTests(unittest.TestCase):
                 self.assertIn("5", talents.name)
 
     def test_cx15_talents_step_shows_a_required_talent_only_when_one_is_allowed(self):
-        """CX15: the screen and the creation check use one rule (rules.required_talents). Cold Blooded
+        """The screen and the creation check use one rule (rules.required_talents). Cold Blooded
         (Hardened required, docs/PULP.md 1.9) with 0 allowed shows no requirement; planted: set to 0 after
         holding 2; control: 1 allowed shows it."""
         from cocbot.characters.service import InvestigatorService

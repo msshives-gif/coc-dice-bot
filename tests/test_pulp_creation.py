@@ -1,4 +1,4 @@
-"""Lane B2: Pulp hero creation services (docs/PULP.md 1.2-1.20).
+"""Pulp hero creation services (docs/PULP.md 1.2-1.20).
 
 Expected values come from docs/PULP.md (book pages cited per test), data/pulp/*.json for
 the archetype and talent lists, and the existing standard 7e behaviour as the control.
@@ -26,7 +26,7 @@ from tests.helpers import SeqRandom, fresh_db
 ALICE, BOB = "1001", "1002"
 # Pulp: HP (55+65)/5 = 24; EDU 75 -> Author EDU x4 = 300; INT 80 -> interest 160
 FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 70, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}
-# the entries of the two bundled files (sweep O: read from them, so a corrected catalogue does not need a new count)
+# the entries of the two bundled files (read from them, so a corrected catalogue does not need a new count)
 STANDARD_COUNT, PULP_COUNT = (len(json.loads(p.read_text(encoding="utf-8"))["occupations"])
                               for p in (catalogue.CATALOGUE_PATH, catalogue.PULP_CATALOGUE_PATH))
 
@@ -52,7 +52,7 @@ class Base(unittest.TestCase):
         self.conn.close()
 
     def author(self, other_pick="climb"):
-        """Pulp Author (p. 26): slot 3 Natural World/Occult, slot 4 Language (Other), named since lane S
+        """Pulp Author (p. 26): slot 3 Natural World/Occult, slot 4 Language (Other), named
         (Latin here), slot 7 any one skill."""
         from cocbot.specializations import ensure
         self.svc.set_occupation(ALICE, self.hero.id, "pulp_author")
@@ -64,7 +64,7 @@ class Base(unittest.TestCase):
         return self.inv_svc.get(owner, inv_id).skills
 
 
-# --- item 1: catalogue ------------------------------------------------------------------------
+# --- catalogue ------------------------------------------------------------------------
 
 class CatalogueTests(Base):
     def active(self, pulp):
@@ -73,8 +73,7 @@ class CatalogueTests(Base):
                                  ).fetchone()[0]
 
     def test_neither_file_retires_the_other(self):
-        """Fail-before: sync_builtin retired every built-in key missing from the one file it was given
-        (lane A report, baseline gap)."""
+        """sync_builtin retired every built-in key missing from the one file it was given."""
         self.assertEqual((self.active(False), self.active(True)), (STANDARD_COUNT, PULP_COUNT))
         self.assertEqual(catalogue.sync_builtin(self.conn)["retired"], 0)                    # standard file alone
         self.assertEqual(catalogue.sync_builtin(self.conn, catalogue.PULP_CATALOGUE_PATH)["retired"], 0)
@@ -118,7 +117,7 @@ class CatalogueTests(Base):
         self.assertNotIn("pulp", [o.era for o in found[PULP_COUNT:]])
         moll = catalogue.find(self.conn, ALICE, "Gun Moll", ruleset="pulp")
         self.assertEqual((moll.key, moll.credit_min, moll.credit_max), ("pulp_gun_moll", 10, 80))     # p. 30
-        # sweep O: standard 7e finds the Handbook's own Gun Moll by its book name, not the Pulp entry
+        # standard 7e finds the Handbook's own Gun Moll by its book name, not the Pulp entry
         self.assertEqual(catalogue.find(self.conn, ALICE, "Gun Moll").key, "criminal_female_burglar_classic")
         self.assertIsNone(catalogue.find(self.conn, ALICE, str(moll.id), ruleset="coc7e"))
         self.assertEqual(catalogue.find(self.conn, ALICE, "accountant", ruleset="pulp").key, "accountant")
@@ -130,21 +129,21 @@ class CatalogueTests(Base):
         self.svc.set_occupation(BOB, self.std.id, "accountant")                                   # control
 
 
-# --- item 0: skill lists in creation follow the ruleset ------------------------------------------
+# --- skill lists in creation follow the ruleset ------------------------------------------
 
 class SkillListTests(Base):
     def test_slot_options_follow_the_hero_ruleset(self):
-        """Fail-before (lane B1 report A3): the slot lists used the standard 7e skill list for everyone."""
+        """The slot lists used the standard 7e skill list for everyone."""
         self.svc.set_occupation(ALICE, self.hero.id, "pulp_author")
         hero = self.inv_svc.get(ALICE, self.hero.id)
         opts = self.svc.pick_options(hero, 7, 0)
         for key in ("lore", "clairvoyance", "divination", "medium", "psychometry", "telekinesis"):   # PULP.md 1.16
             self.assertIn(key, opts)
-        # lane S: Lore is named (Lore (Dream)); the pick is the specialization
+        # Lore is named (Lore (Dream)); the pick is the specialization
         from cocbot.specializations import ensure
         self.svc.set_pick(ALICE, self.hero.id, 7, 0, ensure(self.svc.conn, "lore", "Dream"))
         self.svc.set_slot_picks(ALICE, self.hero.id, 7, ["telekinesis"])
-        # control: a standard 7e investigator never gets the psychic skills (Lore is standard since lane S)
+        # control: a standard 7e investigator never gets the psychic skills (Lore is standard)
         self.svc.set_occupation(BOB, self.std.id, "accountant")
         std = self.inv_svc.get(BOB, self.std.id)
         std_opts = self.svc.pick_options(std, 6, 0)
@@ -156,7 +155,7 @@ class SkillListTests(Base):
             self.svc.set_slot_picks(BOB, self.std.id, 6, ["telekinesis", "charm"])
 
 
-# --- item 2: archetype ------------------------------------------------------------------------
+# --- archetype ------------------------------------------------------------------------
 
 class ArchetypeTests(Base):
     def test_core_characteristic_rules(self):
@@ -193,7 +192,7 @@ class ArchetypeTests(Base):
         self.assertEqual(load_archetype_points(self.conn, self.hero.id), {})
 
 
-# --- item 3: talents ---------------------------------------------------------------------------
+# --- talents ---------------------------------------------------------------------------
 
 class TalentTests(Base):
     def test_creation_talent_set(self):
@@ -232,7 +231,7 @@ class TalentTests(Base):
         self.assertEqual(self.skills(self.hero.id).get("cthulhu_mythos"), 10)
         self.assertNotIn("mythos_no_raise", codes(self.svc.check(ALICE, self.hero.id).errors))
         self.assertNotIn("manual_mythos", codes(self.svc.check(ALICE, self.hero.id).errors))
-        # CX6: a draft's talents change only on the Talents step (set_creation_talents above undoes the skill)
+        # a draft's talents change only on the Talents step (set_creation_talents above undoes the skill)
         with self.assertRaises(InvalidState) as e:
             self.pulp.remove_talent(ALICE, self.hero.id, "mythos_knowledge")
         self.assertEqual(e.exception.args[0].code, "pulp_talent_draft")
@@ -264,7 +263,7 @@ class TalentTests(Base):
                          [(1, 1, "keen_vision"), (2, 2, "resilient")])
 
 
-# --- item 4: the third budget -------------------------------------------------------------------
+# --- the third budget -------------------------------------------------------------------
 
 class ArchetypePointTests(Base):
     def setUp(self):
@@ -314,9 +313,9 @@ class ArchetypePointTests(Base):
 
 
     def test_psychic_points_need_the_talent(self):
-        """docs/PULP.md 1.17 (batch 16, lane H; Pulp Cthulhu pp. 20, 25): points on a psychic skill are refused without
+        """docs/PULP.md 1.17 (Pulp Cthulhu pp. 20, 25): points on a psychic skill are refused without
         the Psychic Power talent, or off the power it names; a draft that holds them anyway is stopped at Finish. Lore
-        without its talent stays a warning (lane S: on a Lore specialization)."""
+        without its talent stays a warning (on a Lore specialization)."""
         from cocbot.characters.service import zero_stops
         from cocbot.specializations import ensure
         with self.assertRaises(BatchRejected) as e:
@@ -358,7 +357,7 @@ class FinalizeTests(Base):
         errors = e.exception.args[0].params["errors"]
         self.assertEqual(codes(errors), ["archetype_required", "talents_too_few"])
         self.pulp.set_archetype(ALICE, self.hero.id, "beefcake")
-        self.inv_svc.set_characteristics(ALICE, self.hero.id, {"STR": 80})   # FX1: a value a core roll can give
+        self.inv_svc.set_characteristics(ALICE, self.hero.id, {"STR": 80})   # a value a core roll can give
         self.pulp.set_creation_talents(ALICE, self.hero.id, ["keen_vision", "endurance"])
         self.svc.allocate_archetype(ALICE, self.hero.id, {"climb": 50, "listen": 40})
         with self.assertRaises(UnspentPulpPoints) as e:
@@ -372,7 +371,7 @@ class FinalizeTests(Base):
     def test_talent_number_in_force(self):
         self.spend_all()
         self.pulp.set_archetype(ALICE, self.hero.id, "beefcake")
-        self.inv_svc.set_characteristics(ALICE, self.hero.id, {"STR": 80})   # FX1: a value a core roll can give
+        self.inv_svc.set_characteristics(ALICE, self.hero.id, {"STR": 80})   # a value a core roll can give
         self.svc.allocate_archetype(ALICE, self.hero.id, {"climb": 50, "listen": 50})
         self.pulp.set_creation_talents(ALICE, self.hero.id, ["keen_vision"], allowed=1)
         with self.assertRaises(InvalidState):

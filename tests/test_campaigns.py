@@ -1,4 +1,4 @@
-"""Milestone 3A: campaigns, Keeper permissions, campaign state, audit and rules."""
+"""Campaigns, Keeper permissions, campaign state, audit and rules."""
 import os
 import sqlite3
 import tempfile
@@ -317,7 +317,7 @@ class HistoryAndRevertTests(Base):
         self.svc.adjust(KEEPER, self.camp.id, self.ada.id, {"hp": 6}, confirmed=True)
         with self.assertRaises(InvalidState) as cm:
             self.svc.revert(KEEPER, self.camp.id, first.id)
-        self.assertIn("newest first", str(cm.exception))                # fix run X: hit points newest first
+        self.assertIn("newest first", str(cm.exception))                # hit points newest first
         self.assertEqual(self.hp(), 6)                                   # nothing overwritten
 
     def test_revert_conditions(self):
@@ -399,7 +399,7 @@ class CampaignCheckTests(Base):
         from cocbot.rolls.service import RollService
         from tests.helpers import store_rules
         self.svc.set_rules(KEEPER, self.camp.id, critical_max=4)
-        store_rules(self.conn, self.camp.id, KEEPER, roll_visibility="private")    # lane Kv: as stored before
+        store_rules(self.conn, self.camp.id, KEEPER, roll_visibility="private")    # as stored before
         keeper = plan_check(self.conn, KEEPER, GUILD, CH_A, "60")
         self.assertEqual((keeper.rules.critical_max, keeper.private, keeper.context), (4, False, None))
         self.assertIn("critical 01-04", keeper.note)
@@ -451,7 +451,7 @@ class PersistenceTests(unittest.TestCase):
             ctx = svc2.context(ALICE, CH_A)
             self.assertEqual((ctx.investigator.hp, ctx.investigator.san, ctx.rules.critical_max, ctx.rules_version),
                              (5, 41, 3, 2))
-            # lane S3: the hit to 5 is a Major Wound in this standard 7e campaign, a condition the bot set
+            # the hit to 5 is a Major Wound in this standard 7e campaign, a condition the bot set
             self.assertEqual([c.label for c in svc2.conditions(camp.id, ada.id)], ["Major Wound", "Shaken"])
             self.assertEqual(svc2.role_of(camp.id, ASSIST), "assistant")
             kinds = [e.kind for e in svc2.history(ASSIST, camp.id, limit=50)]

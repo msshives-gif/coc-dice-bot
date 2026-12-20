@@ -1,4 +1,4 @@
-"""Milestone 2: occupation catalogue, skill choices and skill-point allocation."""
+"""Occupation catalogue, skill choices and skill-point allocation."""
 import json
 import os
 import sqlite3
@@ -59,7 +59,7 @@ class CatalogueTests(Base):
         self.assertEqual(len(catalogue.search(self.conn, ALICE, "", limit=25)), 25)
 
     def test_book_names_find_the_entries(self):
-        """sweep O (Handbook pp. 70-93): the books' names reach the entries; Private Investigator is its own entry,
+        """(Handbook pp. 70-93): the books' names reach the entries; Private Investigator is its own entry,
         not the Agency Detective (whose key is private_investigator)."""
         for name, key in (("Dilettante", "amateur_art_craft_enthusiast"), ("Author", "writer"),
                           ("Big Game Hunter", "hunter"), ("Laborer, Unskilled", "worker_unskilled_laborer"),
@@ -334,7 +334,7 @@ class PersistenceAndUpgradeTests(unittest.TestCase):
             conn2.close()
 
     def test_m1_database_upgrades_without_losing_investigators(self):
-        """A database at the Milestone 1 schema (001-008) gains M2 without data loss."""
+        """A database at schema 001-008 gains occupations without data loss."""
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "m1.sqlite3")
             raw = sqlite3.connect(path)
@@ -372,7 +372,7 @@ class PersistenceAndUpgradeTests(unittest.TestCase):
 
 
 class ManualSkillBypassRegressionTests(Base):
-    """Review finding: hand-entered skills must never reach creation_validated."""
+    """Hand-entered skills must never reach creation_validated."""
 
     def _finishable(self, inv_id):
         self.svc.set_occupation(ALICE, inv_id, "accountant")
@@ -381,7 +381,7 @@ class ManualSkillBypassRegressionTests(Base):
         self.svc.allocate(ALICE, inv_id, "credit_rating", occupation_points=40)
 
     def _manual_before_occupation(self, values):
-        """Hand-entered values made while the draft had no occupation (Milestone 1 behaviour)."""
+        """Hand-entered values made while the draft had no occupation."""
         for skill, value in values.items():
             self.inv_svc.set_skill(ALICE, self.inv.id, skill, value)
         self._finishable(self.inv.id)
@@ -522,7 +522,7 @@ class CatalogueReplaceabilityTests(unittest.TestCase):
         n, _, _ = self._bootstrap_with("")
         both = sum(len(json.loads(p.read_text(encoding="utf-8"))["occupations"])
                    for p in (catalogue.CATALOGUE_PATH, catalogue.PULP_CATALOGUE_PATH))
-        self.assertEqual(n, both)   # lane B2: both bundled files
+        self.assertEqual(n, both)   # both bundled files
 
     def test_missing_file_is_reported_not_fatal(self):
         n, logs, _ = self._bootstrap_with("/nonexistent/occupations.json")

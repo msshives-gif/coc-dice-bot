@@ -1,4 +1,4 @@
-"""Milestone 3B1 Discord layer: /check difficulty, the Spend Luck flow and /rolls (mocked interactions)."""
+"""Discord layer: /check difficulty, the Spend Luck flow and /rolls (mocked interactions)."""
 import asyncio
 import itertools
 import os
@@ -105,7 +105,7 @@ class RollDiscordTests(unittest.TestCase):
         desc = kw["embed"].description
         self.assertIn("Required: **Extreme**", desc)
         self.assertIn("❌ not met", desc)
-        self.assertIn("FAILURE", kw["embed"].title)                 # lane W, W4: headed by the required level
+        self.assertIn("FAILURE", kw["embed"].title)                 # headed by the required level
         self.assertIn("Rolled: **Hard success**", desc)               # the level rolled, underneath
         self.assertIn("Roll #1", kw["embed"].footer.text)
         self.assertIn("view", kw)                       # 13 Luck lowers 25 to 12: Extreme reachable
@@ -157,7 +157,7 @@ class RollDiscordTests(unittest.TestCase):
         self.assertIn("Spent 2 Luck", replay.response.calls[0][2]["content"])
         again = it(ALICE)
         self.arun(confirm.option_buttons[1].callback(again))
-        self.assertIn("Luck was already spent on roll #1", again.response.calls[0][1][0])   # fix run FX14L, FL-1
+        self.assertIn("Luck was already spent on roll #1", again.response.calls[0][1][0])
         self.assertEqual(self.luck(), 48)
 
     def test_stale_button_after_a_newer_roll(self):
@@ -173,7 +173,7 @@ class RollDiscordTests(unittest.TestCase):
                 self.assertNotIn("view", self.check(ALICE, text, natural))
 
     def test_private_campaign_roll_and_cancel(self):
-        """An old row (lane Kv): a participant's private roll stored before keeps its private Luck flow."""
+        """An old row: a participant's private roll stored before keeps its private Luck flow."""
         from apps.discord_bot.roll_views import LuckButtonView
         from cocbot.campaigns.service import CampaignService
         from tests.helpers import old_private_roll, roll_message

@@ -59,7 +59,7 @@ class CreationTextTests(unittest.TestCase):
         self.assertIn("1 of: Charm, Fast Talk, Intimidate, Persuade", fields["Occupation skills"])
 
     def test_balance_block_marks_pools_and_credit_rating(self):
-        """Lane U1: the balance block every creation screen shows (other screens call budget_line too): a pool
+        """The balance block every creation screen shows (other screens call budget_line too): a pool
         spent exactly is ticked, an overspent one warned, Credit Rating outside the occupation's range (accountant
         30-70) warned, and what it buys follows it (25: the 10-49 band of money_for)."""
         import dataclasses

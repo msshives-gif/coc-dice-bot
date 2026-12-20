@@ -1,4 +1,4 @@
-"""Lane B2: Pulp actions at the table (docs/PULP.md 2.2-2.6, 2.9, 2.15, 2.16, 3.x).
+"""Pulp actions at the table (docs/PULP.md 2.2-2.6, 2.9, 2.15, 2.16, 3.x).
 
 Expected values are the book's worked examples (pages cited; rules as listed in docs/PULP.md)
 and the formulas in docs/PULP.md; every action sits beside a control (a standard 7e hero,
@@ -18,7 +18,7 @@ GUILD, CH, CH_OUT = 42, 5001, 5999
 FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 70, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}
 
 
-# --- pure rules (item 5) --------------------------------------------------------------------------
+# --- pure rules --------------------------------------------------------------------------
 
 class RuleTests(unittest.TestCase):
     def test_p61_halving_sanity_loss(self):
@@ -64,7 +64,7 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(R.healing("natural", quick_healer=True, medicine_success=True).amount, 4)   # assumption
 
 
-# --- service (items 6, 7) ---------------------------------------------------------------------------
+# --- service ----------------------------------------------------------------------------------------
 
 class Base(unittest.TestCase):
     def setUp(self):
@@ -141,7 +141,7 @@ class PersonalActionTests(Base):
         """p. 61: loss 8 costs 16 and becomes 4; loss 20 costs 40, becomes 10, Resilient 5 more for 5."""
         r = self.svc.halve_sanity(ALICE, 8)
         self.assertEqual((r.luck_cost, r.sanity_loss, r.sanity_loss_after, r.halved), (16, 8, 4, True))
-        self.assertEqual(self.personal(ALICE, self.ada).san, 41)                  # lane Rs2: the remaining 4 subtracted
+        self.assertEqual(self.personal(ALICE, self.ada).san, 41)                  # the remaining 4 subtracted
         with self.assertRaises(InvalidState):
             self.svc.halve_sanity(ALICE, 20, use_resilient=5)                     # no Resilient talent
         carol = self.ready(CAROL, "Cora", "pulp", talents=["resilient", "keen_vision"])
@@ -179,7 +179,7 @@ class PersonalActionTests(Base):
         self.assertEqual(self.personal(ALICE, self.ada).luck, 24)
 
     def test_recover_luck_standard_7e(self):
-        """Lane Lk, Keeper Rulebook p. 99: above current Luck gains 1D10, equal or under nothing; never past 99."""
+        """Keeper Rulebook p. 99: above current Luck gains 1D10, equal or under nothing; never past 99."""
         cora = self.ready(CAROL, "Cora", "coc7e")
         self.inv.set_resources(CAROL, cora.id, luck=40)
         r = self.svc.recover_luck(CAROL, SeqRandom([41, 6]))
@@ -210,7 +210,7 @@ class CampaignActionTests(Base):
         self.assertEqual(sorted((e.kind, e.field, e.old_value, e.new_value, e.ref_id) for e in evs),
                          [("pulp_hp", "hp", "10", "15", r.event_id), ("pulp_scratch", "luck", "50", "30", r.event_id)])
         self.assertFalse(any(e.revertible for e in evs))
-        # outside the campaign channel a participant's values do not change (lane Un-a, U5)
+        # outside the campaign channel a participant's values do not change
         with self.assertRaises(InvalidState):
             self.svc.ignore_fumble(ALICE, guild_id=GUILD, channel_id=CH_OUT)
         self.assertEqual(self.personal(ALICE, self.ada).luck, 30)
@@ -254,7 +254,7 @@ class CampaignActionTests(Base):
         self.assertTrue(again.replayed)
         self.assertEqual([r.luck_after for r in again.results], [24, 65])
         self.assertEqual((self.campaign_values(self.ada)[0], self.campaign_values(carol)[0]), (24, 65))
-        self.assertEqual(len(self.events()), 3)       # two participants + the campaign-level request row (FX13)
+        self.assertEqual(len(self.events()), 3)       # two participants + the campaign-level request row
 
 
 if __name__ == "__main__":

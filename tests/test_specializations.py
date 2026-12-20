@@ -1,7 +1,7 @@
-"""Lane S: skill specializations (Language (French), Pilot (Aircraft), Survival (Arctic), Lore (Dream)) and
+"""Skill specializations (Language (French), Pilot (Aircraft), Survival (Arctic), Lore (Dream)) and
 Lore for standard 7e.
 
-Expected values come from the lane brief (D1-D12, invariants I1-I9), the book lists it names (Pilot:
+Expected values come from the book lists (Pilot:
 Aircraft, Boat, Dirigible, Balloon; Survival: Desert, Sea, Arctic; Lore: Dream, Necronomicon, UFO,
 Vampire, Werewolf, Yaddithian; Language: none) and the catalogues (data/occupations/occupations.json:
 Antiquarian has a fixed Language (Other) in slot 4 and "any one skill" in slot 7; data/pulp/archetypes.json:
@@ -68,7 +68,7 @@ class Base(unittest.TestCase):
         return self.inv.get(owner, inv_id)
 
 
-# --- I1 one definition per name, shared ------------------------------------------------------------
+# --- one definition per name, shared ------------------------------------------------------------
 
 class NamingTests(Base):
     def test_same_label_any_spelling_is_one_definition_two_labels_two(self):
@@ -106,7 +106,7 @@ class NamingTests(Base):
         self.assertEqual(self.get(b, BOB).skills[french], 31)
 
 
-# --- I7 labels ------------------------------------------------------------------------------------------
+# --- labels ------------------------------------------------------------------------------------------
 
 class LabelTests(Base):
     def test_refused_characters_line_breaks_and_length(self):
@@ -126,7 +126,7 @@ class LabelTests(Base):
         with self.assertRaises(ValidationError) as e:
             clean_label("x" * 25)
         self.assertEqual(e.exception.args[0].code, "spec_label_long")
-        self.assertEqual(clean_label("y" * 24), "y" * 24)            # the spelling as typed (lane G, G1b)
+        self.assertEqual(clean_label("y" * 24), "y" * 24)            # the spelling as typed
         self.assertEqual(clean_label("  old   norse "), "old norse")
         with self.assertRaises(ValidationError):                  # and nothing was written
             self.name("language_foreign", "Fr*nch")
@@ -134,7 +134,7 @@ class LabelTests(Base):
                          .fetchone()[0], 0)
 
 
-# --- I2 lists and totals; D12 /check --------------------------------------------------------------------
+# --- lists and totals; /check --------------------------------------------------------------------
 
 class ListTests(Base):
 
@@ -155,7 +155,7 @@ class ListTests(Base):
         self.assertEqual((t.key, t.value), ("language_foreign", 1))
 
 
-# --- I3 I4 I5 points and occupation choices -------------------------------------------------------------
+# --- points and occupation choices -------------------------------------------------------------
 
 class PointsTests(Base):
     def test_two_languages_each_from_the_right_budget(self):
@@ -163,7 +163,7 @@ class PointsTests(Base):
         a = self.seven()
         french = self.name("language_foreign", "French")
         self.svc.set_pick(ALICE, a, ANTIQUARIAN_LANGUAGE_SLOT, 0, french)
-        arabic = self.name("language_foreign", "Arabic")      # named with its use (lane F: F2)
+        arabic = self.name("language_foreign", "Arabic")      # named with its use
         self.svc.allocate_batch(ALICE, a, {french: (40, 5), arabic: (None, 20)})
         with self.assertRaises(BatchRejected) as e:
             self.svc.allocate_batch(ALICE, a, {arabic: (10, None)})
@@ -206,14 +206,14 @@ class PointsTests(Base):
         self.svc.set_pick(ALICE, a, ANTIQUARIAN_LANGUAGE_SLOT, 0, french)
         self.assertNotIn("picks_missing", codes(self.svc.check_for(self.get(a)).errors))
         self.svc.allocate_batch(ALICE, a, {french: (30, 10)})
-        german = self.name("language_foreign", "German")      # named with its use (lane F: F2)
+        german = self.name("language_foreign", "German")      # named with its use
         _, refunds = self.svc.preview_slot_picks(self.get(a), ANTIQUARIAN_LANGUAGE_SLOT, [german])
         self.assertEqual(refunds, [(french, 30)])
         self.svc.set_slot_picks(ALICE, a, ANTIQUARIAN_LANGUAGE_SLOT, [german])
         self.assertEqual(load_points(self.conn, a)[french], (0, 10))      # interest points stay
 
 
-# --- I6 archetype, talents, Lore ------------------------------------------------------------------------
+# --- archetype, talents, Lore ------------------------------------------------------------------------
 
 class PulpTests(Base):
     def test_archetype_points_only_where_the_archetype_lists_the_family(self):
@@ -235,7 +235,7 @@ class PulpTests(Base):
     def test_lore_specialization_warns_without_the_talent_and_is_uncommon_in_7e(self):
         from cocbot.pulp.service import PulpService
         h = self.pulp()
-        dream = self.name("lore", "Dream")                     # named with its use (lane F: F2)
+        dream = self.name("lore", "Dream")                     # named with its use
         self.svc.allocate(ALICE, h, dream, interest_points=10)
         warnings = self.svc.check_for(self.get(h)).warnings
         self.assertEqual([(w.code, w.params["skill"]) for w in warnings if w.code == "warn_needs_talent"],
@@ -253,7 +253,7 @@ class PulpTests(Base):
                       "Keeper's agreement.", warnings)
 
 
-# --- I8 migration 104 ---------------------------------------------------------------------------------------
+# --- migration 104 ---------------------------------------------------------------------------------------
 
 class MigrationTests(unittest.TestCase):
     def test_on_a_database_at_103_with_rows_twice_and_fresh(self):
@@ -314,10 +314,10 @@ class MigrationTests(unittest.TestCase):
             conn.close()
 
 
-# --- D11 the English table -------------------------------------------------------------------------------
+# --- the English table -------------------------------------------------------------------------------
 
 
-# --- the screens: D4, D7, I9, D12 autocomplete -----------------------------------------------------------
+# --- the screens and autocomplete -------------------------------------------------------------------------
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class ScreenTests(unittest.TestCase):
@@ -391,7 +391,7 @@ class ScreenTests(unittest.TestCase):
         with self.conn() as conn:
             return load_points(conn, inv_id), load_archetype_points(conn, inv_id)
 
-    # D7 (a) a fixed family group on the Choices step
+    # a fixed family group on the Choices step
     def test_choices_names_the_fixed_language_and_saves_it(self):
         from apps.discord_bot.choices_form import ChoicesFormView
         from apps.discord_bot.creation_views import ChoiceSpecView
@@ -408,14 +408,14 @@ class ScreenTests(unittest.TestCase):
         set_input(modal.name_input, "french")
         kind, _, kw = self.click(modal.on_submit)
         self.assertEqual(self.picks(a)[(ANTIQUARIAN_LANGUAGE_SLOT, 0)], "language_foreign__french")
-        self.assertIn("Saved: Language (french)", kw["content"])      # stored as typed (lane G, G1b)
-        self.assertIsInstance(kw["view"], ChoicesFormView)                 # back to every group (lane U3)
+        self.assertIn("Saved: Language (french)", kw["content"])      # stored as typed
+        self.assertIsInstance(kw["view"], ChoicesFormView)                 # back to every group
         # back on the group: the menu offers it first, then nothing else (no list for languages)
         _, view = self.step(a, "choices", group=1)
         self.assertEqual([(o.label, o.value, o.description) for o in view.spec_select.options],
-                         [("french 1 (base 1)", "french", "Yours")])       # lane U1: value first, base beside it
+                         [("french 1 (base 1)", "french", "Yours")])       # value first, base beside it
 
-    # D7 (a) ticking a family in an "any" group, and the refund rule
+    # ticking a family in an "any" group, and the refund rule
     def test_ticking_pilot_in_any_group_names_it_and_renaming_waits_when_points_return(self):
         from apps.discord_bot.creation_views import ChoiceSpecView
         from cocbot.occupations.service import CreationService
@@ -449,7 +449,7 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(self.picks(a)[(ANTIQUARIAN_ANY_SLOT, 0)], "pilot__boat")
         self.assertNotIn("pilot__aircraft", self.points(a)[0])
 
-    # D7 (b) the Interest picker
+    # the Interest picker
     def test_interest_picker_names_survival_then_points(self):
         from apps.discord_bot.creation_views import InterestPointsModal, InterestSpecView
         a = self.hero()
@@ -481,7 +481,7 @@ class ScreenTests(unittest.TestCase):
         self.assertNotIn("survival__mountain", view.picker.keys)
         self.assertNotIn("survival__arctic", view.picker.keys)
 
-    # D7 (c) the archetype points screen; D8
+    # the archetype points screen
     def test_archetype_screen_adds_a_specialization_and_gives_it_points(self):
         from apps.discord_bot import pulp_creation_views as P
         from apps.discord_bot.creation_views import ArchetypeSpecView
@@ -514,7 +514,7 @@ class ScreenTests(unittest.TestCase):
         _, ap = self.step(b, "allocation", screen="archetype", user=BOB)
         self.assertEqual([x.label for x in ap.add_buttons], ["Add a specialization…"])
 
-    # I2 / D12: panel, sheet and the /check autocomplete
+    # panel, sheet and the /check autocomplete
     def test_held_specialization_on_panel_sheet_and_check_autocomplete(self):
         from apps.discord_bot import creation_views
         from apps.discord_bot.views import render_panel

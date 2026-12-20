@@ -1,0 +1,296 @@
+"""Luck confirmations, history and ruleset-dependent skill values.
+
+Each group includes an additional case. Expected
+values: the book via docs/PULP.md (items cited: 2.2-2.6 costs, 2.5 halving rounded down and Resilient 1
+for 1, 2.9 recovery, 1.16 Computer Use base 00 in Pulp and 05 in standard 7e)
+and Discord's 1024-character embed field limit.
+"""
+import dataclasses
+import json
+import os
+import re
+import unittest
+from unittest import mock
+
+from cocbot.campaigns import checks as CK
+from cocbot.characters.check_target import CheckTarget, resolve_check_target
+from cocbot.characters.service import InvalidState
+from cocbot.db import repo_investigators as repo
+from cocbot.i18n import render
+from cocbot.pulp import data as pulp_data
+from cocbot.pulp import rules as R
+from cocbot.pulp.service import PulpService
+from cocbot.ui import keeper_text as K
+from cocbot.ui import pulp_text as T
+from tests.helpers import SeqRandom, store_rules
+from tests.test_pulp_ruleset_changes import ALICE, BOB, CAROL, CH, FULL, GUILD, KEEPER, Base
+
+LANGS = ("en", "zh", "both")
+LOUNGE = CH + 100                     # a channel with no campaign
+TALENTS = ("resilient", "tough_guy")  # Resilient (2.5) and a fixed-cost talent (Tough Guy 10, talents.json)
+
+
+def code(e):
+    return getattr(e.exception.args[0], "code", None)
+
+
+class PulpLuckConfirmationsBase(Base):
+    def hero(self, name="Ada", user=ALICE):
+        inv = self.ready(user, name, "pulp", talents=TALENTS)
+        self.inv.set_resources(user, inv.id, hp=10)           # below the Pulp maximum 24 ((55 + 65) / 5)
+        return self.inv.get(user, inv.id)
+
+    def select(self, inv, user=ALICE):
+        self.inv.select(user, inv.id, everywhere=True)
+
+    def counts(self):
+        return tuple(self.conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                     for t in ("pulp_events", "campaign_events"))
+
+    def seated(self, **rules):
+        ada = self.hero()
+        camp = self.campaign(**rules)
+        self.seat(camp, ALICE, ada)
+        self.conn.execute("UPDATE investigators SET hp_current=10, luck=60 WHERE investigator_id=?", (ada.id,))
+        self.conn.commit()
+        return ada, camp
+
+    def camp_luck(self, camp):
+        return self.conn.execute("SELECT luck FROM investigators WHERE investigator_id IN (SELECT investigator_id FROM campaign_investigators WHERE campaign_id=?)", (camp.id,)).fetchone()[0]
+
+
+# The six Luck spends: preview options and the action, with dice for the two that heal.
+SPENDS = {
+    "scratch": ({}, lambda s, **w: s.scratch(ALICE, SeqRandom([3]), **w)),
+    "avoid_death": ({}, lambda s, **w: s.avoid_death(ALICE, SeqRandom([3]), **w)),
+    "ignore_fumble": ({}, lambda s, **w: s.ignore_fumble(ALICE, **w)),
+    "halve_sanity": ({"loss": 4, "use_resilient": 1}, lambda s, **w: s.halve_sanity(ALICE, 4, 1, **w)),
+    "stay_conscious": ({"round_number": 2}, lambda s, **w: s.stay_conscious(ALICE, 2, **w)),
+    "talent_spend": ({"talent_key": "tough_guy"}, lambda s, **w: s.talent_spend(ALICE, "tough_guy", **w)),
+}
+
+
+# --- a confirmation executes what it displayed, or nothing ----------------------------------------
+
+class ExpectationTests(PulpLuckConfirmationsBase):
+    def preview(self, kind, channel=LOUNGE):
+        return self.pulp.preview(ALICE, kind, GUILD, channel, **SPENDS[kind][0])
+
+    def act(self, kind, p, channel=LOUNGE, request_id=None):
+        return SPENDS[kind][1](self.pulp, guild_id=GUILD, channel_id=channel, request_id=request_id,
+                               expect=p.expected())
+
+    def test_control_unchanged_prompt_runs_and_charges_what_it_showed(self):
+        ada = self.hero()
+        for kind in SPENDS:
+            with self.subTest(kind=kind):
+                self.inv.set_resources(ALICE, ada.id, luck=60, hp=10)
+                p = self.preview(kind)
+                res = self.act(kind, p)
+                self.assertEqual((res.investigator_id, res.luck_before, res.luck_cost), (ada.id, 60, p.cost))
+                self.assertEqual(self.inv.get(ALICE, ada.id).luck, 60 - p.cost)
+
+
+    def test_use_current_luck_for_fixed_and_all_luck_payments(self):
+        ada = self.hero()
+        p = self.preview("talent_spend")
+        self.inv.set_resources(ALICE, ada.id, luck=49)
+        self.assertEqual(self.act("talent_spend", p).luck_after, 39)
+        p = self.preview("avoid_death")
+        self.inv.set_resources(ALICE, ada.id, luck=55)
+        self.assertEqual(self.act("avoid_death", p).luck_cost, 55)
+
+    def test_campaign_cost_changed_fumble_10_to_25(self):
+        ada, camp = self.seated()
+        p = self.preview("ignore_fumble", CH)
+        self.assertEqual(p.cost, 10)
+        self.camps.set_rules(KEEPER, camp.id, pulp_fumble_cost=25)
+        with self.assertRaises(InvalidState) as e:
+            self.act("ignore_fumble", p, CH)
+        self.assertEqual(code(e), "con1c_fixed_price")
+        self.assertEqual(self.camp_luck(camp), 60)
+
+
+    def test_replay_answers_with_the_stored_result_before_comparing(self):
+        ada = self.hero()
+        p = self.preview("ignore_fumble")
+        first = self.act("ignore_fumble", p, request_id="dx1-replay")
+        again = self.act("ignore_fumble", p, request_id="dx1-replay")  # Luck is now 40, the prompt said 50
+        self.assertTrue(again.replayed)
+        self.assertEqual((again.event_id, again.luck_after), (first.event_id, 40))
+
+    def visibility(self, camp, vis):
+        """A private rule is stored by hand (set_rules refuses it); public through set_rules."""
+        if vis == "private":
+            store_rules(self.conn, camp.id, KEEPER, roll_visibility="private")
+        else:
+            self.camps.set_rules(KEEPER, camp.id, roll_visibility="public")
+
+
+# --- a private outcome reaches the Keeper ----------------------------------------------------------
+
+class HistoryDetailTests(PulpLuckConfirmationsBase):
+    def run_all(self, camp):
+        w = dict(guild_id=GUILD, channel_id=CH)
+        self.conn.execute("UPDATE investigators SET luck=99, hp_current=10 WHERE investigator_id IN (SELECT investigator_id FROM campaign_investigators WHERE campaign_id=?)", (camp.id,))
+        self.conn.commit()
+        self.pulp.halve_sanity(ALICE, 4, 2, **w)          # 4 -> 2 halved (8 Luck), -2 Resilient -> 0
+        self.pulp.halve_sanity(ALICE, 5, 0, **w)          # 5 -> 2 halved (10 Luck)
+        self.pulp.stay_conscious(ALICE, 3, **w)           # planted: round 3 costs 4
+        self.pulp.talent_spend(ALICE, "tough_guy", **w)
+        self.pulp.ignore_fumble(ALICE, **w)
+        self.pulp.scratch(ALICE, SeqRandom([4]), **w)     # 1D6 4: HP 10 -> 14
+        self.pulp.avoid_death(ALICE, SeqRandom([3]), **w)  # 1D6+1: 3 + 1, HP 14 -> 18
+        self.pulp.recover_luck_campaign(KEEPER, camp.id, SeqRandom([50, 4, 6]))   # planted: 50 > 0: 4 + 6 + 10
+        return {ev.id: ev for ev in self.camps.history(KEEPER, camp.id, limit=50)}
+
+    def lines(self, events, lang, kind):
+        return [K.event_line(ev, lang) for ev in sorted(events.values(), key=lambda e: e.id) if ev.kind == kind]
+
+
+    def test_also_in_a_public_campaign(self):
+        ada, camp = self.seated()
+        events = self.run_all(camp)
+        self.assertIn("· round 3", self.lines(events, "en", "pulp_stay_conscious")[0])
+
+
+# --- the Keep button settles the characteristic it names -------------------------------------------
+
+class KeepCoreTests(PulpLuckConfirmationsBase):
+    def pending(self, hero):
+        return bool(self.get(hero).core_pending)
+
+    def test_two_panels_adventurer_dex_then_app(self):
+        hero = self.draft(chars={**FULL, "DEX": 75, "APP": 45})
+        self.pulp.set_archetype(ALICE, hero.id, "adventurer", "DEX")    # panel 1 shows Keep DEX 75
+        self.pulp.set_archetype(ALICE, hero.id, "adventurer", "APP")    # panel 2
+        with self.assertRaises(InvalidState) as e:
+            self.inv.keep_core(ALICE, hero.id, core="DEX")
+        self.assertEqual(code(e), "core_keep_changed")
+        self.assertTrue(self.pending(hero))
+        self.inv.keep_core(ALICE, hero.id, core="APP")
+        self.assertFalse(self.pending(hero))
+
+
+# --- a skill's base follows the ruleset in force ---------------------------------------------------
+
+class SkillBaseTests(PulpLuckConfirmationsBase):
+    def target(self, user, ruleset=None):
+        return resolve_check_target(self.conn, user, GUILD, "computer use", ruleset=ruleset)
+
+    def test_computer_use_by_ruleset_with_and_without_a_sheet(self):
+        # 7e: byte-identical to before (the d6057d1 answer: base 05, "base — no active investigator")
+        self.assertEqual(self.target(CAROL, "coc7e"),
+                         CheckTarget(value=5, label="Computer Use", detail="base — no active investigator",
+                                     kind="skill", investigator=None, base_value=5, key="computer_use"))
+        self.ready(BOB, "Bo", "coc7e")
+        t = self.target(BOB)
+        self.assertEqual((t.value, t.base_value, t.detail), (5, 5, "base"))
+        # Pulp: 00 (docs/PULP.md 1.16) with and without a sheet
+        t = self.target(CAROL, "pulp")
+        self.assertEqual((t.value, t.base_value, t.detail), (0, 0, "base — no active investigator"))
+        self.ready(ALICE, "Ada", "pulp")
+        t = self.target(ALICE)
+        self.assertEqual((t.value, t.base_value, t.detail), (0, 0, "base"))
+
+    def test_keeper_without_a_sheet_in_a_pulp_campaign_channel(self):
+        self.campaign()
+        with mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": ""}):
+            plan = CK.plan_check(self.conn, KEEPER, GUILD, CH, "computer use")
+        self.assertEqual(plan.target.value, 0)
+
+
+# --- a confirmation does not promise a public post ---------------------------------------------------
+
+class ConfirmWordingTests(PulpLuckConfirmationsBase):
+    POSTED = {"en": "The result is posted in this channel.", "zh": "结果会发布在本频道。"}
+
+    def test_campaign_prompts_say_the_result_is_posted(self):
+        """In a campaign the result is posted in the channel, under a stored private rule too."""
+        ada, camp = self.seated()
+        store_rules(self.conn, camp.id, KEEPER, roll_visibility="private")
+        for kind in SPENDS:
+            p = self.pulp.preview(ALICE, kind, GUILD, CH, **SPENDS[kind][0])
+            for lang in ("en", "zh"):
+                with self.subTest(kind=kind, lang=lang):
+                    text = T.confirm_text(p, lang)
+                    self.assertIn(self.POSTED[lang], text)
+                    self.assertNotIn({"en": "shown only to you", "zh": "只显示给你"}[lang], text)
+
+
+    def test_keeper_recovery_prompt(self):
+        # the table is always posted (before, the prompt could not promise it)
+        self.assertIn("The results are posted as one table in this channel", render("pp_kp_recover_confirm", "en",
+                                                                                     campaign="N"))
+        self.assertIn("结果以一张表发布在本频道", render("pp_kp_recover_confirm", "zh", campaign="N"))
+        self.assertNotIn("private", render("pp_kp_recover_confirm", "en", campaign="N"))
+
+
+# --- English-only talent data once, never cut silently (Keeper Console field) ------------------------
+
+class KeeperFieldTests(PulpLuckConfirmationsBase):
+    def with_talents(self, keys):
+        ada = self.ready(ALICE, "Ada", "pulp")
+        for k in keys:
+            if k not in self.get(ada).talents:
+                repo.add_talent(self.conn, ada.id, k, "pulp" if pulp_data.talent(k) else "insane",
+                                "award" if pulp_data.talent(k) else "insanity")
+        self.conn.commit()
+        return self.get(ada)
+
+    def listed(self, value):
+        line = value.split("\n")[1]
+        body = line.split(": ", 1)[1] if ": " in line else line.split("：", 1)[1]
+        m = re.search(r"\s*(?:\(\+(\d+) more\)|（另有 (\d+) 个）)$", body)   # pp_kp_talents_more, en / zh
+        more = int(m.group(1) or m.group(2)) if m else 0
+        if m:
+            body = body[:m.start()]
+        names = [n for n in body.strip().split(", ") if n]
+        return names, more
+
+    def test_every_talent_shown_once_within_the_field(self):
+        inv = self.with_talents(list(pulp_data.talents()) + list(R.insane_talents()))   # all 59
+        names = [T.talent_display(k) for k in inv.talents]
+        self.assertEqual(len(names), 59)
+        for lang in LANGS:                                                # planted: zh
+            with self.subTest(lang=lang):
+                title, value = T.keeper_pulp_field(inv, lang)
+                self.assertLessEqual(len(value), 1024)
+                self.assertEqual(self.listed(value), (names, 0))          # all of them, each once, nothing cut
+                screen_value = dict(K.detail_screen(self.entry(inv), [], lang).fields)[title]
+                self.assertEqual(screen_value, value)
+
+
+    def entry(self, inv):
+        from cocbot.campaigns.service import RosterEntry
+        fields = {f.name for f in dataclasses.fields(RosterEntry)}
+        participant = type("P", (), {"user_id": ALICE})()
+        return RosterEntry(**{k: v for k, v in {"investigator": inv, "participant": participant,
+                                                  "conditions": ()}.items() if k in fields})
+
+    def test_small_list_shown_once_in_bilingual_mode(self):
+        inv = self.with_talents(["keen_vision", "lucky", "hardened"])
+        title, value = T.keeper_pulp_field(inv, "both")
+        for k in inv.talents:
+            self.assertEqual(value.count(T.talent_display(k)), 1, k)
+        self.assertNotIn("(+", value)
+
+
+# --- a maximum of 0 hit points is a polite refusal ----------------------------------------------------
+
+class ZeroMaximumTests(PulpLuckConfirmationsBase):
+    def test_con_1_siz_1(self):
+        ada = self.ready(ALICE, "Ada", "pulp")
+        self.inv.set_characteristics(ALICE, ada.id, {"CON": 1, "SIZ": 1})   # (1 + 1) / 5 = 0
+        inv = self.get(ada)
+        self.assertEqual(inv.derived().hp_max, 0)
+        with self.assertRaises(InvalidState) as e:
+            PulpService.hit_points(inv)
+        self.assertEqual(code(e), "pulp_hp_max_zero")
+
+
+# --- every name in a cocbot.pulp __all__ exists --------------------------------------------------------
+
+
+if __name__ == "__main__":
+    unittest.main()
