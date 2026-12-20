@@ -266,7 +266,7 @@ class AgeModal(announcer.Modal):
         except CharacterError as e:
             await reply_error(interaction, e, p.ctx)
             return
-        await p.show(interaction, "age", content=p.t("ag_age_saved"), rev=None)
+        await p.show(interaction, "age", content=p.t("ag_age_saved" if svc.sheet_changed else "sheet_unchanged"), rev=None)
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
         await self.parent.on_error(interaction, error, None)

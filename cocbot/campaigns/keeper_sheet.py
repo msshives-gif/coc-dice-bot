@@ -201,6 +201,8 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
         if power not in PulpService(conn).choice_options(TALENT, inv.id):
             raise ValidationError(Msg("hc_choice_not_offered", talent=Msg("fx17w_psychic")))
         old = chosen(inv.talents)
+        if old == power:
+            raise InvalidState(Msg("sheet_unchanged"))
         touch(conn, inv.id)
         repo.set_talent_note(conn, inv.id, TALENT, power)
 

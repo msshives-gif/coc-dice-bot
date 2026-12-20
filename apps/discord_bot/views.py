@@ -22,7 +22,7 @@ from cocbot.characters.service import (CharacterError, InvestigatorService, Stal
                                        GLOBAL_SCOPE)
 from cocbot.db.connection import get_conn, using_connection
 from cocbot.db.repo_skill_defs import skill_display_names
-from cocbot.i18n import render
+from cocbot.i18n import Msg, label, render
 from cocbot.mechanics import generation
 from cocbot.mechanics.generation import ROLL_FORMULAS  # noqa: F401  (kept for importers)
 from cocbot.ui.sheet_embed import build_list_embed, build_sheet_embed
@@ -302,7 +302,11 @@ class OwnedModal(announcer.Modal):
                     with using_connection(self.ctx.db_path, svc.conn):
                         embed, view = render_panel(self.ctx, inv.id)
                     notice = None
-                    if inv.status == "ready":
+                    if not svc.sheet_changed:
+                        notice = render("sheet_unchanged", self.ctx.lang)
+                        if question:
+                            svc.conn.receipt = "unchanged"
+                    elif inv.status == "ready":
                         follow = follow_lines(svc.conn, svc.sheet_follow, inv.name, self.ctx.lang)
                         notice = "\n".join([render("kp_applied", self.ctx.lang), *follow])
         except CharacterError as e:
@@ -337,20 +341,22 @@ class BioModal(OwnedModal):
     def __init__(self, ctx: Ctx, inv: Optional[Investigator] = None, from_panel: bool = True,
                  ruleset: Optional[str] = None, campaign_id: Optional[int] = None, campaign_choices: int = 0,
                  campaign_name: Optional[str] = None, ruleset_asked: Optional[str] = None):
-        from cocbot.i18n import label as _label45        # the title in the viewer's language
-        super().__init__(ctx, _label45("b16p1_new_inv_title", ctx.lang, 45) if inv is None
-                         else _label45("b16p1_bio_title", ctx.lang, 45, name=inv.name),
+        super().__init__(ctx, label("b16p1_new_inv_title", ctx.lang, 45) if inv is None
+                         else label("b16p1_bio_title", ctx.lang, 45, name=inv.name),
                          None if inv is None else inv.id, from_panel, None if inv is None else inv.rev)
         self.ruleset = ruleset      # new investigators only; None = default_ruleset()
         # new investigators only: the campaign /character create decided, and how many it could choose from
         self.campaign_id, self.campaign_choices = campaign_id, campaign_choices
         self.campaign_name, self.campaign_gone = campaign_name, False      # closed before the form came back
         self.ruleset_asked = ruleset_asked      # the ruleset option the campaign's replaced (None: none)
-        self.name_input = _text("Name", inv.name if inv else None, required=True, max_length=64)
-        self.occupation_input = _text("Occupation", inv.occupation if inv else None, placeholder="e.g. Antiquarian")
-        self.age_input = _text("Age", inv.age if inv else None, max_length=3, placeholder="15-89 is typical")
-        self.residence_input = _text("Residence", inv.residence if inv else None)
-        self.birthplace_input = _text("Birthplace", inv.birthplace if inv else None)
+        self.name_input = _text(label("con1d_name", ctx.lang, 45), inv.name if inv else None,
+                                required=True, max_length=64)
+        self.occupation_input = _text(label("con1d_occupation", ctx.lang, 45), inv.occupation if inv else None,
+                                      placeholder=label("bio_occupation_example", ctx.lang, 100))
+        self.age_input = _text(label("con1d_age", ctx.lang, 45), inv.age if inv else None, max_length=3,
+                               placeholder=label("bio_age_example", ctx.lang, 100))
+        self.residence_input = _text(label("con1d_residence", ctx.lang, 45), inv.residence if inv else None)
+        self.birthplace_input = _text(label("con1d_birthplace", ctx.lang, 45), inv.birthplace if inv else None)
         for item in (self.name_input, self.occupation_input, self.age_input, self.residence_input, self.birthplace_input):
             self.add_item(item)
 
@@ -416,18 +422,19 @@ class BioModal(OwnedModal):
 
 class CharacteristicsModal(Question, OwnedModal):
     def __init__(self, ctx: Ctx, inv: Investigator, keys: Tuple[str, ...]):
-        super().__init__(ctx, f"Characteristics — {inv.name}"[:45], inv.id, rev=inv.rev)
+        super().__init__(ctx, label("sheet_chars_title", ctx.lang, 45, name=inv.name), inv.id, rev=inv.rev)
         self.inputs = {}
         formulas = generation.formulas(inv.ruleset, inv.core_characteristic if inv.is_pulp else None)
         for key in keys:
             current = inv.luck if key == "LUCK" else inv.characteristics.get(key)
             if inv.is_pulp:      # Pulp dice and the quick-fire hint (docs/PULP.md 1.3, 1.5, 1.18)
                 from apps.discord_bot.pulp_creation_views import characteristic_input
-                label, placeholder = characteristic_input(inv, key, ctx.lang)
+                field, placeholder = characteristic_input(inv, key, ctx.lang)
             else:
-                label = f"{'Luck' if key == 'LUCK' else key} (RAW roll: {formulas[key]})"
+                field = label("sheet_char_roll", ctx.lang, 45, stat=Msg("res_luck") if key == "LUCK" else key,
+                              formula=formulas[key])
                 placeholder = generation.characteristic_range(inv, key)     # 0-200 for POW, SIZ
-            ti = _text(label, current, max_length=3, placeholder=placeholder)
+            ti = _text(field, current, max_length=3, placeholder=placeholder)
             self.inputs[key] = ti
             self.add_item(ti)
 
@@ -444,11 +451,10 @@ class CharacteristicsModal(Question, OwnedModal):
 
 class SkillModal(Question, OwnedModal):
     def __init__(self, ctx: Ctx, inv: Investigator):
-        super().__init__(ctx, f"Skill — {inv.name}"[:45], inv.id, rev=inv.rev)
-        from cocbot.i18n import label
+        super().__init__(ctx, label("sheet_skill_title", ctx.lang, 45, name=inv.name), inv.id, rev=inv.rev)
         self.skill_input = _text(label("picker_search_label", ctx.lang, 45), required=True, max_length=60,
                                  placeholder=label("picker_search_example", ctx.lang, 100))
-        self.value_input = _text("Value (blank = untrained, use base)", max_length=3, placeholder="0-200")
+        self.value_input = _text(label("sheet_skill_value", ctx.lang, 45), max_length=3, placeholder="0-200")
         self.base_input = _text(label("b2_base_label", ctx.lang, 45), max_length=2,
                                 placeholder=label("b2_base_form_ph", ctx.lang, 100))
         self.add_item(self.skill_input)
@@ -464,23 +470,21 @@ class SkillModal(Question, OwnedModal):
 
 class ResourcesModal(Question, OwnedModal):
     def __init__(self, ctx: Ctx, inv: Investigator):
-        super().__init__(ctx, f"Current values — {inv.name}"[:45], inv.id, rev=inv.rev)
+        super().__init__(ctx, label("sheet_resources_title", ctx.lang, 45, name=inv.name), inv.id, rev=inv.rev)
         d = inv.derived()
-        hp_label = f"HP (max {d.hp_max}; blank = full)" if d.hp_max is not None else "HP (set CON and SIZ first)"
-        mp_label = f"MP (max {d.mp_max}; blank = full)" if d.mp_max is not None else "MP (set POW first)"
+        hp_label = label("sheet_full" if d.hp_max is not None else "sheet_need_hp", ctx.lang, 45, stat="HP", max=d.hp_max)
+        mp_label = label("sheet_full" if d.mp_max is not None else "sheet_need_mp", ctx.lang, 45, stat="MP", max=d.mp_max)
         self.hp_input = _text(hp_label, inv.hp_current, max_length=3)
         self.mp_input = _text(mp_label, inv.mp_current, max_length=3)
         # a draft's blank SAN keeps following starting Sanity; a finished one's blank is POW now
         # (less an experience package's Sanity), as the writer restores it
-        from cocbot.characters.models import STATUS_DRAFT
-        from cocbot.i18n import label as _label
         if inv.status == STATUS_DRAFT or d.san_start is None:
-            san_label = _label("cs_p_san_blank_draft", ctx.lang, 45, max=d.san_max)
+            san_label = label("cs_p_san_blank_draft", ctx.lang, 45, max=d.san_max)
         else:
-            san_label = _label("cs_p_san_blank_ready", ctx.lang, 45, max=d.san_max,
+            san_label = label("cs_p_san_blank_ready", ctx.lang, 45, max=d.san_max,
                                value=max(0, min(d.san_start - inv.experience_san, d.san_max)))
         self.san_input = _text(san_label, inv.san_current, max_length=3)
-        self.luck_input = _text("Luck", inv.luck, required=True, max_length=3)
+        self.luck_input = _text(label("res_luck", ctx.lang, 45), inv.luck, required=True, max_length=3)
         for item in (self.hp_input, self.mp_input, self.san_input, self.luck_input):
             self.add_item(item)
 
@@ -773,7 +777,6 @@ class EditorView(Question, OwnedView):
         if self.confirm != "finish":
             # Both rulesets confirm first: a basic sheet skips the creation checks; say
             # which (Pulp), and how to get them.
-            from cocbot.i18n import render
             embed, _ = render_panel(self.ctx, fresh.id)
             view = EditorView(self.ctx, fresh, confirm="finish", in_campaign=self._in_campaign())
             if fresh.is_pulp:
@@ -806,16 +809,13 @@ class EditorView(Question, OwnedView):
                                expect_rev=self.rev)
             saved = svc.finish_copy
         if inv.creation_validated:
-            from apps.discord_bot.creation_views import CREATION_FINISHED_MESSAGE, creation_finished_text
-            from cocbot.i18n import render as _render                 # in the viewer's language
-            message = (creation_finished_text(inv.name, self.ctx.lang, True) if inv.is_pulp
-                       else _render("ag_creation_finished", self.ctx.lang, name=inv.name))
+            from apps.discord_bot.creation_views import creation_finished_text
+            message = creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp)
         else:
-            from cocbot.i18n import render as _render
-            message = _render("b16p1_finished_basic", self.ctx.lang, name=inv.name)
-        if inv.is_pulp and not inv.creation_validated:
-            from cocbot.i18n import render
-            message += "\n" + render("pc_basic_finished_unchecked", self.ctx.lang)
+            message = render("b16p1_finished_basic", self.ctx.lang, name=inv.name,
+                             age_note=Msg("basic_age_pulp" if inv.is_pulp else "basic_age_7e"))
+            if inv.is_pulp:
+                message += "\n" + render("pc_basic_finished_unchecked", self.ctx.lang)
         message += finish_copy_line(inv, saved, self.ctx.lang)
         await refresh_panel(interaction, self.ctx, inv.id, content=message)
         await offer_join(interaction, self.ctx, inv.id)

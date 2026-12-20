@@ -963,7 +963,7 @@ def characteristic_input(inv: Investigator, key: str, lang: str) -> Tuple[str, s
     """(label, placeholder) of a Pulp hero's characteristic field: the Pulp dice and the quick-fire hint."""
     core = inv.core_characteristic
     formula = generation.formulas(inv.ruleset, core)[key]
-    name = "Luck" if key == "LUCK" else key
+    name = Msg("res_luck") if key == "LUCK" else key
     if key == core:
         text = label("pc_char_core_label", lang, 45, key=name, formula=formula)
         if generation.investigator_max(inv, key) > generation.CHARACTERISTIC_MAX:      # a finished

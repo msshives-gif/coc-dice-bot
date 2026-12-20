@@ -176,11 +176,11 @@ class HiddenAndEnglishTests(unittest.TestCase):
 
 
     def test_forms_follow_the_users_language(self):
-        """The three forms that ask for a skill or occupation name: label and example in the user's language."""
+        """Editor and search forms use the player's language, including fields beyond the first."""
         from types import SimpleNamespace
         from apps.discord_bot.creation_views import SkillSearchModal
         from apps.discord_bot.occupation_views import OccupationSearchModal
-        from apps.discord_bot.views import Ctx, SkillModal
+        from apps.discord_bot.views import BioModal, CharacteristicsModal, Ctx, ResourcesModal, SkillModal
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             inv = InvestigatorService(c).get(ALICE, self.ada_id)
@@ -189,21 +189,23 @@ class HiddenAndEnglishTests(unittest.TestCase):
             ctx = Ctx(self.db, ALICE, GUILD, lang)
             async def make():
                 return [SkillModal(ctx, inv), SkillSearchModal(SimpleNamespace(ctx=ctx, picker=None)),
-                        OccupationSearchModal(SimpleNamespace(ctx=ctx, query=None))]
+                        OccupationSearchModal(SimpleNamespace(ctx=ctx, query=None)),
+                        BioModal(ctx, inv), CharacteristicsModal(ctx, inv, ("POW", "LUCK")), ResourcesModal(ctx, inv)]
             return self.arun(make())
 
-        def field(form):
-            return getattr(form, "skill_input", None) or form.query_input
-
-        self.assertEqual([field(f).placeholder for f in forms("en")], ["Spot Hidden", "Spot Hidden", "doctor"])
-        for form in forms("en"):
-            self.assertIsNone(CJK.search(field(form).label + field(form).placeholder))
-        for lang in ("zh", "both"):
-            for form in forms(lang):
+        for lang in ("en", "zh", "both"):
+            panels = forms(lang)
+            if lang == "en":
+                self.assertEqual([f.children[0].placeholder for f in panels[:3]], ["Spot Hidden", "Spot Hidden", "doctor"])
+            for form in panels:
                 with self.subTest(lang=lang, form=type(form).__name__):
-                    if lang == "zh":           # a bilingual label too long for the field falls back to English
-                        self.assertTrue(CJK.search(field(form).label))
-                    self.assertTrue(CJK.search(field(form).placeholder))
+                    for field in form.children:
+                        title = field.to_component_dict()["label"]
+                        self.assertLessEqual(len(title), 45)
+                        if lang != "both":     # long bilingual labels fall back to English
+                            self.assertEqual(bool(CJK.search(title)), lang == "zh", title)
+                        if field.placeholder and any(c.isalpha() for c in field.placeholder):
+                            self.assertEqual(bool(CJK.search(field.placeholder)), lang != "en", field.placeholder)
 
     def test_a_long_number_does_not_break_the_check_list(self):
         auto = self.bot.tree.get_command("check")._params["target_or_skill"].autocomplete

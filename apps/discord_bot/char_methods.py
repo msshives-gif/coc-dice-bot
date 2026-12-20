@@ -131,6 +131,8 @@ class MethodPreview(Question, OwnedView):
         lang = self.ctx.lang
         content = (render("sw_p_m_saved_left", lang, left=self.left, total=M.POINT_BUY_TOTAL) if self.left
                    else render("sw_p_m_saved", lang, method=method_name(self.method, lang)))
+        if not svc.sheet_changed:
+            content = render("sheet_unchanged", lang)
         await refresh_panel(interaction, self.ctx, self.inv.id, content=content)
 
     async def _edit(self, interaction: discord.Interaction) -> None:

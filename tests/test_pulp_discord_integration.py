@@ -440,6 +440,8 @@ class IntegrationTests(unittest.TestCase):
         _, _, kw = self.click(kw["view"].finish_button.callback)
         self.assertEqual(self.inv(iid).status, "ready")
         self.assertIn("archetype, talents and skill points", kw["content"])
+        self.assertIn("Pulp heroes take no age adjustments.", kw["content"])
+        self.assertNotIn("confirm them with your Keeper", kw["content"])
         # control: a standard 7e basic sheet confirms too (both rulesets), with no Pulp line
         seven = self.hero(BOB, "Bob", "coc7e", select=False)
         panel = self.build(lambda: render_panel(self.ctx(BOB), seven)[1])
@@ -450,6 +452,7 @@ class IntegrationTests(unittest.TestCase):
         _, _, kw = self.click(kw["view"].finish_button.callback, user=BOB)
         self.assertEqual(self.inv(seven).status, "ready")
         self.assertNotIn("Pulp", kw["content"])
+        self.assertIn("confirm them with your Keeper", kw["content"])
 
 
     # --- healing is a service action (docs/PULP.md 2.15) ---------------------------------------

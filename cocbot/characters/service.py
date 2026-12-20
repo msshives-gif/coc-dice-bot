@@ -92,9 +92,9 @@ def touch(conn: sqlite3.Connection, investigator_id: int, expect: Optional[int] 
     """The one place that decides whether a write to one investigator's own rows may go ahead.
 
     Adds one to ``investigators.rev`` in a single UPDATE (with ``AND rev = expect`` when ``expect`` is
-    given). Every writer calls it once per transaction, as its first statement after reading whose
-    investigator it is (InvestigatorService.writing), so the comparison comes before any check of the
-    investigator's present state and the comparison and the write that follows are one transaction. When
+    given). Writers compare first after reading whose investigator it is (InvestigatorService.writing).
+    Sheet edits compare under the write lock and increment only for a change (see _editing).
+    The comparison and the write that follows are one transaction. When
     ``expect`` is given and the stored revision is another one, the transaction is rolled back and
     StaleScreen is raised; ``expect`` None (a command typed fresh, or play) always goes ahead. An
     investigator that does not exist is NotFound.
@@ -338,6 +338,7 @@ class InvestigatorService:
         # what followed the last set_characteristics / set_skill in a campaign (a
         # keeper_sheet.SheetFollow), None otherwise
         self.sheet_follow: object = None
+        self.sheet_changed = False
 
     # --- reads -----------------------------------------------------------
     def get(self, actor_id: object, investigator_id: int, include_archived: bool = True) -> Investigator:
@@ -424,6 +425,32 @@ class InvestigatorService:
             self.conn.rollback()
             raise
 
+    @contextmanager
+    def _editing(self, actor_id: object, investigator_id: int, expect_rev: Optional[int]) -> Iterator[Investigator]:
+        """As writing, but hold the write lock while comparing normalized input with the sheet.
+        Check staleness first even on a no-op. Only a real change calls _start_change and writes."""
+        self.sheet_changed = False
+        self.sheet_follow = self.hp_receipt = None
+        started = not self.conn.in_transaction
+        if started:
+            self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            inv = self.get(actor_id, investigator_id)
+            check_current(self.conn, inv.id, expect_rev)
+            if inv.is_archived:
+                raise NotFound("That investigator is archived.")
+            yield inv
+            if started and not self.sheet_changed:
+                self.conn.commit()
+        except BaseException:
+            self.conn.rollback()
+            raise
+
+    def _start_change(self, inv: Investigator) -> None:
+        """Advance the revision once, before writing any sheet values."""
+        touch(self.conn, inv.id, inv.rev)
+        self.sheet_changed = True
+
     # --- create / edit ---------------------------------------------------------
     def create(self, actor_id: object, name: object, ruleset: Optional[object] = None, *,
                creation_campaign_id: Optional[int] = None, **bio: object) -> Investigator:
@@ -473,7 +500,7 @@ class InvestigatorService:
                    undo_age: bool = False, **fields: object) -> Investigator:
         """A draft's age moved out of the band its Age step applied is refused (AgeChangeAsks, saying
         what would be undone and done again) unless ``undo_age``: then the band's changes are undone with it."""
-        with self.writing(actor_id, investigator_id, expect_rev) as inv:
+        with self._editing(actor_id, investigator_id, expect_rev) as inv:
             changes: Dict[str, object] = {}
             if "name" in fields:
                 new_name = _clean_name(fields.pop("name"))
@@ -483,6 +510,9 @@ class InvestigatorService:
                     raise Conflict(f"You already have an investigator named {new_name!r}.")
                 changes["name"] = new_name
             changes.update(self._clean_bio(fields, inv.ruleset))
+            if all(getattr(inv, k) == v for k, v in changes.items()):
+                return inv
+            self._start_change(inv)
             from cocbot.characters import age as age_rules
             ask = age_rules.change_question(inv, changes["age"]) if "age" in changes else None
             if ask is not None:
@@ -572,7 +602,7 @@ class InvestigatorService:
         expect_rev: Optional[int] = None,
     ) -> Investigator:
         """Partial update. Keys: STR..EDU, LUCK. Blank values clear the field."""
-        with self.writing(actor_id, investigator_id, expect_rev) as inv:
+        with self._editing(actor_id, investigator_id, expect_rev) as inv:
             changes: Dict[str, object] = {}
             for key, raw in values.items():
                 k = key.upper()
@@ -585,8 +615,13 @@ class InvestigatorService:
                     raise ValidationError(f"Unknown characteristic {key!r}.")
             if inv.status == STATUS_READY and any(v is None for v in changes.values()):
                 raise ValidationError("A finished investigator cannot have blank characteristics.")
+            old = {col: inv.characteristics.get(k) for k, col in CHAR_COLUMNS.items()}
+            old["luck"] = inv.luck
+            if all(old[col] == value for col, value in changes.items()):
+                return inv
             if "luck" in changes and changes["luck"] != inv.luck:
                 refuse_if_playing(self.conn, inv)       # Luck changes in the campaign's channel while it plays
+            self._start_change(inv)
             core = inv.core_characteristic if inv.is_pulp else None
             if core and CHAR_COLUMNS[core] in changes and changes[CHAR_COLUMNS[core]] != inv.characteristics.get(core):
                 changes["core_pending"] = 0       # the core value written by entry (docs/PULP.md 1.3)
@@ -913,7 +948,7 @@ class InvestigatorService:
         "Language (Own) (English)" names the investigator's own language (stored per investigator, also during
         creation); with a value it also sets Language (Own), without one it changes only the name."""
         from cocbot import specializations as specs
-        with self.writing(actor_id, investigator_id, expect_rev) as inv:   # before a new specialization's definition
+        with self._editing(actor_id, investigator_id, expect_rev) as inv:
             own = specs.own_language_label(self.conn, skill)
             if own is not None:
                 from dataclasses import replace as _replace
@@ -923,12 +958,15 @@ class InvestigatorService:
                         "skill_key FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id, inv.id)))])
                 if twins:       # the own language is not also a foreign one
                     raise ValidationError(specs.own_twin_msg(self.conn, _replace(inv, own_language=own), twins[0], True))
-                repo.update(self.conn, inv.id, {"own_language": own})
                 if value is None or str(value).strip() == "":
-                    self.conn.commit()
-                    return self.get(actor_id, inv.id)
+                    if own == inv.own_language:
+                        return inv
+                    self._start_change(inv)
+                    return self._write(inv, {"own_language": own})
                 skill = specs.OWN_LANGUAGE
-            done = self._set_skill(inv, actor_id, skill, value, specs, base)
+            done = self._set_skill(inv, actor_id, skill, value, specs, base, own)
+            if not self.sheet_changed:
+                return inv
         return self._follow(actor_id, inv, done)
 
     def _restricted_raise(self, why: Msg) -> None:
@@ -936,7 +974,7 @@ class InvestigatorService:
         raise ValidationError(Msg("fx17a2_refused", why=why))
 
     def _set_skill(self, inv: Investigator, actor_id: object, skill: str, value: object, specs,
-                   base: object = None) -> Investigator:
+                   base: object = None, own: Optional[str] = None) -> Investigator:
         # A refusal names the skill in the viewer's language, not in the language it was typed in (sd.display_name):
         # the English names here, the others when the message is shown; a specialization by spec_name. The
         # value's own refusals too (_skill_value).
@@ -975,6 +1013,9 @@ class InvestigatorService:
                     if draft:
                         raise ValidationError(why)
                     self._restricted_raise(why)
+        rename = own is not None and own != inv.own_language
+        if not rename and inv.skills.get(sd.key) == n:
+            return inv
         if inv.status == STATUS_DRAFT and inv.occupation_id:
             # Occupation-based creation: every skill value must come from points, so
             # hand-entered values would bypass the rules. Progression edits resume
@@ -984,6 +1025,9 @@ class InvestigatorService:
         if sd.key == "cthulhu_mythos" and n is not None and n > 99:
             from cocbot.i18n import Msg
             raise ValidationError(Msg("skill_mythos_max", names, skill=sd.key))
+        self._start_change(inv)
+        if rename:
+            repo.update(self.conn, inv.id, {"own_language": own})
         from cocbot.campaigns.sheet_log import SHEET_SKILL, log_sheet_change     # in the history
         log_sheet_change(self.conn, inv.id, inv.status, actor_id, SHEET_SKILL, sd.key, inv.skills.get(sd.key), n)
         if n is None:
@@ -1003,12 +1047,16 @@ class InvestigatorService:
 
     def set_resources(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None,
                       **values: object) -> Investigator:
-        """Current HP / MP / SAN / Luck. Blank sets HP/MP to the maximum and SAN to POW (stored as numbers).
-        Refused while the investigator plays in a campaign (its channel's `/adjust` changes them there)."""
-        with self.writing(actor_id, investigator_id, expect_rev) as inv:
+        """Current HP / MP / SAN / Luck. Draft blanks follow the starting values. On a finished
+        sheet blanks restore them. Only the campaign can change a participant's current values."""
+        with self._editing(actor_id, investigator_id, expect_rev) as inv:
+            changes = self._set_resources(inv, values)
+            if all(getattr(inv, k) == v for k, v in changes.items()):
+                return inv
             refuse_if_playing(self.conn, inv)
             self._carried_gain_refusal(inv, values)
-            return self._set_resources(inv, values)
+            self._start_change(inv)
+            return self._write(inv, changes)
 
     def _carried_gain_refusal(self, inv: Investigator, values: Mapping[str, object]) -> None:
         """No Sanity gain while a carried Permanently insane mark holds (sanity_day.gain_refusal, which
@@ -1030,7 +1078,8 @@ class InvestigatorService:
         if why is not None:
             raise InvalidState(why)
 
-    def _set_resources(self, inv: Investigator, values: Mapping[str, object]) -> Investigator:
+    def _set_resources(self, inv: Investigator, values: Mapping[str, object]) -> Dict[str, object]:
+        """Normalize the submitted fields to their stored values before comparing or writing."""
         d = inv.derived()
         limits = {
             "hp": ("HP", "hp_current", d.hp_max),
@@ -1052,6 +1101,8 @@ class InvestigatorService:
                 raise ValidationError(f"Unknown resource {key!r}.")
             label, column, maximum = limits[key]
             if maximum is None:
+                if inv.status == STATUS_DRAFT and getattr(inv, column) is None and (raw is None or not str(raw).strip()):
+                    continue
                 raise InvalidState(f"Enter characteristics before tracking {label}.")
             if key == "mp" and inv.mp_current is not None:      # points above the maximum may be kept
                 maximum = max(maximum, int(inv.mp_current))
@@ -1062,7 +1113,7 @@ class InvestigatorService:
                 changes[column] = None
                 continue
             changes[column] = blank[key] if n is None else n
-        return self._write(inv, changes)
+        return changes
 
     def finalize(self, actor_id: object, investigator_id: int, confirm_unspent: bool = False,
                  talents_allowed: Optional[int] = None,

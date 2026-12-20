@@ -557,7 +557,8 @@ class ReviewBioModal(BioModal):
             await reply_error(interaction, e, self.ctx)
             return
         embed, view = self.redraw()
-        await interaction.response.edit_message(content=None, embed=embed, view=view)
+        notice = None if svc.sheet_changed else render("sheet_unchanged", self.ctx.lang)
+        await interaction.response.edit_message(content=notice, embed=embed, view=view)
 
 
 def review_gear_modal(ctx: Ctx, inv):

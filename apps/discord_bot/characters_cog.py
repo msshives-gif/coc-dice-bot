@@ -257,7 +257,8 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                 before = names_for(svc.conn, [sd.key], lang).get(sd.key) if sd is not None and own is None else None
                 inv = svc.set_skill(interaction.user.id, inv.id, skill, value, base=base)
                 from cocbot.campaigns.questions import withdraw_forms
-                withdraw_forms(svc.conn, "sheet.skill", interaction.user.id, inv.id)
+                if svc.sheet_changed:
+                    withdraw_forms(svc.conn, "sheet.skill", interaction.user.id, inv.id)
                 from cocbot.campaigns.keeper_sheet import follow_lines
                 follow = follow_lines(svc.conn, svc.sheet_follow, inv.name, lang)
                 sd = sd or resolve_skill(skill, conn=svc.conn)     # one defined by this save
@@ -269,7 +270,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx(interaction))
             return
-        if inv.status == "ready":
+        if not svc.sheet_changed:
+            text = render("sheet_unchanged", lang)
+        elif inv.status == "ready":
             text = render("kp_applied", lang)
         elif own is not None and value is None:          # only the own language's name changed
             text = render("b2_own_named", lang, name=inv.name, skill=shown)

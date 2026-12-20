@@ -553,6 +553,19 @@ class ScreenTests(spec_tests.ScreenTests):
         self.assertIsNone(self.rev(a))
 
     # --- /character skill clears; its number refusals name the skill in the viewer's language --------
+    def test_repeating_a_skill_value_keeps_an_open_form_valid(self):
+        self.current = a = self.hero(occupation=None)
+        self.svc().finalize(OWNER, a)
+        before = self.svc().set_skill(OWNER, a, "Spot Hidden", 60)
+        submit = self.form(lambda inv: self.V.SkillModal(self.ctx(), inv), skill_input="Spot Hidden", value_input="65")
+        it = fake_interaction(OWNER)
+        self.arun(self.cog.skill.callback(self.cog, it, "Spot Hidden", 60, str(a)))
+        self.assertIn("Nothing changed", it.response.calls[0][1][0])
+        self.assertFalse(it.followup.calls)
+        self.assertEqual(self.rev(a), before.rev)
+        self.use(submit, ())
+        self.assertEqual(self.get(a).skills["spot_hidden"], 65)
+
     def test_the_skill_command_value_is_optional_and_leaving_it_out_clears(self):
         """the command as Discord sees it, then a call without the value."""
         param = next(p for p in self.cog.skill.parameters if p.name == "value")

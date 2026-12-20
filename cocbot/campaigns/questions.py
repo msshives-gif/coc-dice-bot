@@ -277,9 +277,11 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
         else:
             tx.answering_id = key
             yield tx
-            finish(tx, key, "withdrawn" if withdrawn else "answered", actor, getattr(tx, "receipt", answer))
-            if not withdrawn and q["kind"] in ("keeper.adjust", "keeper.change", "keeper.condition",
-                                               "sheet.characteristics", "sheet.skill", "sheet.resources"):
+            result = getattr(tx, "receipt", answer)
+            finish(tx, key, "withdrawn" if withdrawn else "answered", actor, result)
+            if not withdrawn and (q["kind"] in ("keeper.adjust", "keeper.change", "keeper.condition") or
+                                  result != "unchanged" and q["kind"] in (
+                                      "sheet.characteristics", "sheet.skill", "sheet.resources")):
                 withdraw_forms(tx, q["kind"], q["user_id"], q["investigator_id"], key)
             if not withdrawn and (q["kind"] in ("sheet.finish", "sheet.roll") or
                                   q["kind"] == "sheet.step" and answer in ("finish", "roll")):
