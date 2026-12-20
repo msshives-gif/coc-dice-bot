@@ -505,6 +505,12 @@ class AdjustModal(KeeperModal):
             with campaigns(self.ctx) as svc:
                 refuse_if_changed(svc, actor, self.campaign_id, self.investigator_id, expected)
                 changes = svc.preview_adjust(actor, self.campaign_id, self.investigator_id, values)
+                if "mp" in losses:
+                    from apps.discord_bot.magic_views import ask_magic
+                    inv = svc.entry(actor, self.campaign_id, self.investigator_id).investigator
+                    if await ask_magic(interaction, self.ctx, self.campaign_id, inv, raw, reason,
+                                       keeper=True, console=True):
+                        return
                 zero = svc.zero_hit(actor, self.campaign_id, self.investigator_id, values, losses)
                 if not changes and not zero:
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "adjust_nothing"))
@@ -527,10 +533,14 @@ class AdjustModal(KeeperModal):
             return
 
         def action():
-            with campaigns(self.ctx) as svc:
-                done = svc.adjust(self.ctx.owner_id, self.campaign_id, self.investigator_id, values, reason,
-                                  confirmed=True, expected=expected, losses=losses)
-                post, view = self._post(svc, self.ctx.owner_id, done, reason, f"kp:{getattr(interaction, 'id', '')}")
+            from cocbot.pulp.one_tx import one_tx
+            with get_conn(self.ctx.db_path) as db:
+                with one_tx(db) as tx:
+                    svc = CampaignService(tx)
+                    done = svc.adjust(self.ctx.owner_id, self.campaign_id, self.investigator_id, values, reason,
+                                      confirmed=True, expected=expected, losses=losses)
+                    news = self._assess(svc, self.ctx.owner_id, done)
+                post, view = self._post(svc, self.ctx.owner_id, done, reason, f"kp:{getattr(interaction, 'id', '')}", news)
             return t(self.ctx, "kp_applied"), (self.campaign_id, post, view)
         lines = [t(self.ctx, "kp_confirm_changes", name=self.name), *change_lines(changes, self.ctx.lang)]
         if zero:
@@ -565,11 +575,11 @@ class AdjustModal(KeeperModal):
             svc = CampaignService(conn)
             done = svc.adjust(actor, self.campaign_id, self.investigator_id, now, reason, confirmed=True,
                               expected=seen, losses=lost)
-            return svc, done
+            return svc, done, self._assess(svc, actor, done)
 
         def ready(written):         # the post's text, read once the change is committed
-            svc, done = written
-            return self._post(svc, actor, done, reason, f"kp:{getattr(interaction, 'id', '')}")
+            svc, done, news = written
+            return self._post(svc, actor, done, reason, f"kp:{getattr(interaction, 'id', '')}", news)
 
         async def post(it: discord.Interaction, out, said: str) -> None:
             text, view = (said, None) if out is None else (f"{said}\n{out[0]}", out[1])
@@ -606,7 +616,14 @@ class AdjustModal(KeeperModal):
         return render("un_at_zero", lang, field=resource_name("hp", lang), value=0, max=self.maxima.get("hp"),
                       asked=f"-{zero}")
 
-    def _post(self, svc: CampaignService, actor: object, changes, reason: Optional[str], key: str = ""):
+    def _assess(self, svc, actor, changes):
+        from cocbot.campaigns.sanity_day import assess, latest_san_event
+        if any(c.field == "san" and c.old is not None and c.new < c.old for c in changes):
+            event = latest_san_event(svc.conn, self.campaign_id, self.investigator_id)
+            return assess(svc.conn, actor, self.campaign_id, self.investigator_id, event, self.ctx.lang)
+        return None
+
+    def _post(self, svc: CampaignService, actor: object, changes, reason: Optional[str], key: str = "", news=None):
         """lane Un-c, C3: the panel's change as one public line, as `/keeper adjust` posts it, with the states it set or
         removed (lane S1) and what a Sanity loss brings (lane S2); the view: the dying hero's buttons, the Sanity
         loss's, or both joined (pulp_next.join_views). ``key``: the dying buttons' request key."""
@@ -644,11 +661,10 @@ class AdjustModal(KeeperModal):
             con = con_view(self.ctx.db_path, self.campaign_id, self.investigator_id, hit, self.ctx.lang, key)
         # lane S2: a Sanity loss's post carries the day's total, any insanity, and Roll INT (sanity_day_views)
         from apps.discord_bot.sanity_day_views import follow
-        from cocbot.campaigns.sanity_day import latest_san_event
-        if not any(c.field == "san" and c.old is not None and c.new < c.old for c in changes):
+        if news is None:
             return post, join_views(dying, con)
         lines, view, _ = follow(self.ctx.db_path, actor, self.campaign_id, self.investigator_id,
-                                latest_san_event(svc.conn, self.campaign_id, self.investigator_id), self.ctx.lang)
+                                news.event_id, self.ctx.lang, assessed=news)
         return "\n".join([post, *lines]), join_views(dying, con, view)
 
 
@@ -657,6 +673,10 @@ def keeper_change_text(conn, res, keeper: object, lang: str) -> str:
     from cocbot.ui.quick_adjust_text import escape_markdown
 
     def one(code: str) -> str:
+        if res.kind == "belief":
+            from cocbot.campaigns.belief import status
+            return render("fx17c3_correct", code, keeper=mention(keeper), name=res.name,
+                          state=status(res.new, code)) + (f" — _{escape_markdown(res.reason)}_" if res.reason else "")
         if res.kind == "char":
             from cocbot.characters.check_target import STAT_LABELS
             what = STAT_LABELS[res.key][1 if code == "zh" else 0]
@@ -862,10 +882,12 @@ def _state_text(changes, lang: str) -> str:
 
 def _revert_what(ev, lang: str) -> str:
     """What a revert event set back, in words (lane Un-c, C3)."""
+    extra = (" · " + render("ev_resource", lang, field=resource_name("mp", lang), old=0, new=ev.mp_before)
+             if ev.mp_before is not None else "")
     if ev.field in RESOURCES:
-        return render("ev_resource", lang, field=resource_name(ev.field, lang), old=ev.old_value, new=ev.new_value)
+        return render("ev_resource", lang, field=resource_name(ev.field, lang), old=ev.old_value, new=ev.new_value) + extra
     if ev.field == "hit":                       # a hit on a hero at 0
-        return render("ev_hp_hit", lang, new=ev.old_value)
+        return render("ev_hp_hit", lang, new=ev.old_value) + extra
     if ev.cond_keys is not None:                # a condition the bot set, named in the reader's language
         from cocbot.pulp.states import condition_text
         name = condition_text(ev.cond_keys[0], ev.cond_keys[1], ev.new_value or ev.old_value or "", lang)

@@ -147,7 +147,7 @@ class SanityLossModal(discord.ui.Modal):
         SL.check_press(conn, user_id, self.roll_id)
 
     async def enter(self, interaction: discord.Interaction, said: Optional[str] = None,
-                    actor: Optional[object] = None) -> None:
+                    actor: Optional[object] = None, bout=None) -> None:
         """The loss written and posted, with all its buttons. said (fix FX13Z): the Keeper's answer to the bout
         question, its first line; the post then goes out as a follow-up (the answer itself closed the question).
         actor (batch 15 R): the Keeper who set the loss on a party roll prompt, when the press is the player's roll;
@@ -156,7 +156,7 @@ class SanityLossModal(discord.ui.Modal):
         who = interaction.user.id if actor is None else actor
         try:
             text, view = write_loss(self.db_path, who, self.roll_id, self.loss.value,
-                                    getattr(self.creature, "value", None) or None, lang)
+                                    getattr(self.creature, "value", None) or None, lang, bout=bout)
         except SL.AlreadyApplied as e:
             await _private(interaction, _already(e.loss, lang, self.db_path))
             return
@@ -164,6 +164,8 @@ class SanityLossModal(discord.ui.Modal):
             await reply_error(interaction, e, _ctx(self.db_path, interaction, lang))
             return
         from apps.discord_bot.sanity_day_views import send_parts, send_post
+        if bout is not None:
+            await bout._close(interaction, "fx13z_bout_over_closed")
         if said is None and actor is None:
             await send_post(interaction, text, view)
         elif said is None:
@@ -180,22 +182,29 @@ class SanityLossModal(discord.ui.Modal):
                 log.warning("Could not update the roll message after its Sanity loss")
 
 
-def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creature: Optional[str], lang: str):
+def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creature: Optional[str], lang: str, *, bout=None):
     """The form's writer without its post (fix FX15P): the loss written once, and what it brings (the day's total, an
     insanity: sanity_day_views.follow) judged and written too, before any Discord call. (the post's text, its view).
     Raises SL.AlreadyApplied or the refusal (CharacterError); nothing is written then."""
     from cocbot.campaigns.sanity_used import near_names
-    with get_conn(db_path) as conn:
+    from cocbot.campaigns.sanity_day import assess
+    from cocbot.pulp.one_tx import one_tx
+    with get_conn(db_path) as db, one_tx(db) as conn:
         roll = SL._roll(conn, roll_id)
         near = near_names(conn, roll.campaign_id, creature) if creature and roll is not None and roll.campaign_id else []
+        if bout is not None:
+            from cocbot.campaigns.sanity_bouts import end_bout
+            bout.modal.recheck(conn, actor)
+            end_bout(conn, actor, bout.campaign_id, bout._investigator(conn), bout.bout_event)
         rec = SL.apply_loss(conn, actor, roll_id, typed, creature=creature)
+        assessed = assess(conn, actor, rec.campaign_id, rec.investigator_id, rec.event_id, lang)
         pulp = CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset == PULP
         reducible = pulp and SL.offers_reduce(conn, rec)        # sweep S, S1: not after a success
     view = ReduceView(db_path, rec, lang) if reducible else None
     # lane S2: the day's total, any insanity, and Roll INT for the player (sanity_day_views)
     from apps.discord_bot.sanity_day_views import follow, with_lines
     lines, view, news = follow(db_path, actor, rec.campaign_id, rec.investigator_id,
-                               rec.event_id, lang, host=view, reducible=view is not None)
+                               rec.event_id, lang, host=view, reducible=view is not None, assessed=assessed)
     if near:                                    # lane IN: a new creature name close to one already used
         lines = [render("in_near" if rec.event_id is not None else "in_near_zero", lang, typed=rec.creature,
                         known=", ".join(near)), *lines]     # B10 fix, T5: a loss of 0 has nothing to revert
@@ -287,19 +296,7 @@ class BoutQuestionView(discord.ui.View):
         if isinstance(self.modal, TypedLoss):           # fix run FX14L: a typed change, written with the answer
             await answer_typed(self, interaction, True)
             return
-        from cocbot.campaigns.sanity_bouts import end_bout
-        try:
-            with get_conn(self.db_path) as conn:
-                self.modal.recheck(conn, interaction.user.id)       # still open, still not entered (the form's)
-                end_bout(conn, interaction.user.id, self.campaign_id, self._investigator(conn), self.bout_event)
-        except SL.AlreadyApplied as e:
-            await _private(interaction, _already(e.loss, self.lang, self.db_path))
-            return
-        except CharacterError as e:
-            await reply_error(interaction, e, _ctx(self.db_path, interaction, self.lang))
-            return
-        await self._close(interaction, "fx13z_bout_over_closed")
-        await self.modal.enter(interaction, said=render("fx13z_bout_over_said", self.lang, name=self.name))
+        await self.modal.enter(interaction, said=render("fx13z_bout_over_said", self.lang, name=self.name), bout=self)
 
     def _investigator(self, conn) -> int:
         r = conn.execute("SELECT investigator_id FROM campaign_events WHERE event_id=?", (self.bout_event,)).fetchone()
@@ -462,20 +459,22 @@ class ReduceView(discord.ui.View):
         async def confirm(it: discord.Interaction) -> None:
             _close(view)
             try:
-                with get_conn(self.db_path) as conn:
+                from cocbot.pulp.one_tx import one_tx
+                with get_conn(self.db_path) as db, one_tx(db) as conn:
                     self._own(SL.stored(conn, self.roll_id))
                     res = SL.reduce(conn, it.user.id, self.roll_id, guild, channel, resilient, expect=expect,
                                     halve=halve)
+                    if not res.replayed:
+                        text, news = self._rejudged(conn, it.user.id, rec, res)
             except CharacterError as e:
                 await reply_error(it, e, ctx)
                 return
-            text = loss_text(rec, self.lang, res)
-            if getattr(res, "replayed", False):
+            if res.replayed:
+                text = loss_text(rec, self.lang, res)
                 await it.response.edit_message(content=f"{render('rs3_reduce_done_already', lang)}\n{text}"[:2000],
                                                embed=None, view=None)
                 return
             await it.response.edit_message(content=render("rs3_reduce_done", lang), embed=None, view=None)
-            text, news = self._rejudged(it.user.id, rec, res)
             keep = self._after_reduce(news)
             if keep is None:
                 self.stop()
@@ -530,7 +529,7 @@ class ReduceView(discord.ui.View):
             except discord.HTTPException:       # pragma: no cover - channel gone
                 log.warning("Could not say that the first part of a reduced loss's post is out of date")
 
-    def _rejudged(self, actor_id: object, rec: SL.SanityLoss, res):
+    def _rejudged(self, conn, actor_id: object, rec: SL.SanityLoss, res):
         """lane S2: the loss judged again on what is left of it (sanity_day.rejudge): an insanity only the full loss
         brought is withdrawn (and a Mythos gain made for it), and the edited post shows the reduction, the day's line
         on the day the loss was made, what still stands, and what was withdrawn. (text, the fresh news or None)"""
@@ -538,12 +537,7 @@ class ReduceView(discord.ui.View):
         from cocbot.campaigns import sanity_day as SD
         news, withdrawn = None, None
         if rec.event_id is not None:
-            try:
-                with get_conn(self.db_path) as conn:
-                    withdrawn, news = SD.rejudge(conn, actor_id, rec.campaign_id, rec.investigator_id, rec.event_id,
-                                                 self.lang)
-            except Exception:                           # noqa: BLE001 - the reduction stands whatever happens here
-                log.warning("Could not judge the reduced loss again", exc_info=True)
+            withdrawn, news = SD.rejudge(conn, actor_id, rec.campaign_id, rec.investigator_id, rec.event_id, self.lang)
         sb = getattr(self, "sanity_buttons", None)
         int_live = (sb is not None and sb.int_button is not None and news is not None and news.int_roll
                     and news.san > 0)                   # closing sweep S, S-3: none at Sanity 0
@@ -561,6 +555,8 @@ class ReduceView(discord.ui.View):
         sb = getattr(self, "sanity_buttons", None)
         if sb is None:
             return None
+        if sb.belief_button is not None and (news is None or news.loss <= 0):
+            self.remove_item(sb.belief_button)
         if sb.int_button is not None and (news is None or not news.int_roll or news.san <= 0):
             self.remove_item(sb.int_button)
         standing = {i.event_id for i in (news.set_now if news is not None else ())}

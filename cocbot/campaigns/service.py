@@ -127,6 +127,8 @@ class Event:
     roll_detail: Optional[str] = None
     # a condition line's condition, when the bot set it: (state_key, bot_key), so it is named in the reader's language
     cond_keys: Optional[Tuple[Optional[str], Optional[str]]] = None
+    mp_before: Optional[int] = None
+    belief_source: Optional[int] = None
 
     @property
     def revertible(self) -> bool:
@@ -878,13 +880,13 @@ class CampaignService:
         r = self.conn.execute(
             "SELECT ce.event_id, ce.campaign_id, ce.investigator_id, ce.actor_user_id, ce.kind, ce.field, ce.old_value, "
             "ce.new_value, ce.reason, ce.ref_id, ce.reverts_event_id, ce.reverted_by_event_id, ce.created_at, "
-            "pe.detail_json FROM campaign_events ce "
+            "pe.detail_json, ce.mp_before, ce.belief_source FROM campaign_events ce "
             # DX2: a Pulp event's line shows its outcome, read from the pulp_events row it refers to
             "LEFT JOIN pulp_events pe ON pe.event_id = ce.ref_id AND substr(ce.kind, 1, 5) = 'pulp_' "
             "WHERE ce.campaign_id=? AND ce.event_id=?", (int(campaign_id), int(event_id))).fetchone()
         if not r:
             return None
-        ev = Event(*r)
+        ev = Event(*r[:-2], mp_before=r[-2], belief_source=r[-1])
         if ev.ref_id is not None and (ev.kind in ("condition_add", "condition_remove")
                                       or (ev.kind == "revert" and ev.field == "condition")):
             k = self.conn.execute("SELECT state_key, bot_key FROM campaign_conditions WHERE condition_id=?",
@@ -950,6 +952,19 @@ class CampaignService:
             return self.revert(actor_id, campaign_id, cause, reason)
         san_change = None
         with self._tx():
+            if ev.mp_before:
+                current_mp = self._participant(campaign_id, ev.investigator_id).mp
+                if current_mp != 0:
+                    raise InvalidState(Msg("changed_since", field="MP", current=current_mp, expected=0))
+                self._set_value(campaign_id, ev.investigator_id, "mp", ev.mp_before, actor_id)
+            if ev.belief_source is not None:
+                # Do not undo a subsequent correction of belief.
+                if not self.conn.execute("SELECT 1 FROM campaign_events WHERE investigator_id=? AND event_id>? "
+                                         "AND (kind='belief' OR belief_source IS NOT NULL)",
+                                         (ev.investigator_id, ev.id)).fetchone():
+                    from cocbot.characters.service import touch
+                    touch(self.conn, ev.investigator_id)
+                    self.conn.execute("UPDATE investigators SET believer=0 WHERE investigator_id=?", (ev.investigator_id,))
             if ev.kind in ("resource", RECOVERY_EVENT, SAN_OUTSIDE_DAY):      # lane Lk: a Luck recovery's gain too
                 p = self._participant(campaign_id, ev.investigator_id)
                 current = getattr(p, ev.field)
@@ -1010,6 +1025,8 @@ class CampaignService:
                                    ev.old_value, reason, ref_id=ev.ref_id, reverts=ev.id)
             self.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?",
                               (new_id, ev.id))
+            if ev.mp_before is not None:
+                self.conn.execute("UPDATE campaign_events SET mp_before=? WHERE event_id=?", (ev.mp_before, new_id))
             if san_change is not None:  # lane S2: the day's insanities after the revert (raised: a gain undone)
                 from cocbot.campaigns.sanity_day import settle_in_tx
                 self.last_withdrawn = settle_in_tx(self, actor_id, campaign_id, ev.investigator_id, ev.id,

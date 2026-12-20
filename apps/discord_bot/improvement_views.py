@@ -274,6 +274,7 @@ def self_help_text(res, lang: str) -> str:
         lines.append(render("sw_k_sh_gain", lang, die=f"1D{res.die}", gained=res.gained))
     else:
         lines.append(render("sw_k_sh_loss", lang))
+        lines.append(render("rs3_involuntary", lang))
         if getattr(res, "halved", False):       # fix FX16N, N-2 (Keeper Rulebook p. 169)
             lines.append(render("b16n_hardened_halved", lang, name=res.name, rolled=1,
                                 loss=res.san_before - res.san_after))

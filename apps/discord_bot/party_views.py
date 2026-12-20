@@ -97,6 +97,8 @@ def readout_text(ro: Readout, lang: str) -> str:
             line += f" · {r.label}"
         if r.marks:
             line += f" · {r.marks_text(lang)}"
+        if ro.sanity:
+            line += " · " + render("fx17c3_believer" if r.believer else "fx17c3_nonbeliever", lang)
         if r.value is None:
             line += f" · {render('b15r_tag_cannot', lang)}"
         elif r.down:
@@ -107,6 +109,7 @@ def readout_text(ro: Readout, lang: str) -> str:
     help_lines = [render("b15r_help", lang)]
     if ro.luck:
         help_lines.append(render("fx15p_help_group", lang))
+        help_lines.append(render("fx17c3_luck_help", lang))
     if ro.sanity:
         help_lines.append(render("b15r_help_san", lang))
         help_lines.append(render("b16n_help_award", lang))
@@ -213,12 +216,11 @@ class LossModal(discord.ui.Modal):
 
 
 class AwardModal(discord.ui.Modal):
-    """Batch 16 N-1: a Sanity award for the prompt (Keeper Rulebook p. 167: the same dice for everyone, each rolls their
-    own), as dice or a number in the notation one side of a loss takes (`1D6`, `2D10`, `3`)."""
+    """A Sanity or Luck award. Everyone uses the same expression and rolls separately."""
 
     def __init__(self, panel: "ReadoutView"):
         from cocbot.campaigns.sanity_loss import MAX_LOSS_TEXT
-        super().__init__(title=label("b16n_award_title", panel.ctx.lang, 45))
+        super().__init__(title=label("fx17c3_luck_title" if panel.ro.luck else "b16n_award_title", panel.ctx.lang, 45))
         self.panel = panel
         self.award = discord.ui.TextInput(label=label("b16n_award_field", panel.ctx.lang, 45), placeholder="1D6",
                                           max_length=MAX_LOSS_TEXT, default=panel.award or None)
@@ -236,7 +238,7 @@ class AwardModal(discord.ui.Modal):
             return
         dropped = self.panel.loss
         self.panel.award, self.panel.loss, self.panel.creature = side.text, None, None
-        text = render("b16n_award_set", lang, award=side.text)
+        text = render("fx17c3_luck_set" if self.panel.ro.luck else "b16n_award_set", lang, award=side.text)
         if dropped:
             text += "\n" + render("b16n_loss_dropped", lang, loss=dropped)
         await _private(interaction, text)
@@ -252,7 +254,7 @@ class ReadoutView(OwnedView):
         self.picked: List[int] = []
         self.difficulty, self.bp, self.loss = "regular", 0, None
         self.creature: Optional[str] = None             # batch 16 P1-1: the creature the loss is to (optional)
-        self.award: Optional[str] = None                # batch 16 N-1: a Sanity award instead of a Sanity roll
+        self.award: Optional[str] = None                # an award instead of a check
         lang = ctx.lang
         rows = ro.rows[:SELECT_MAX]
         self.pick = discord.ui.Select(placeholder=label("b15r_pick_ph", lang, 150), min_values=1,
@@ -280,6 +282,7 @@ class ReadoutView(OwnedView):
             self.group_button = self._button("b15r_btn_group", self._group, discord.ButtonStyle.success, "🍀")
         if ro.sanity:
             self.loss_button = self._button("b15r_btn_loss", self._set_loss, discord.ButtonStyle.secondary, "🧠")
+        if ro.sanity or ro.luck:
             self.award_button = self._button("b16n_btn_award", self._set_award, discord.ButtonStyle.success, "🎁")
 
     def _button(self, code: str, callback, style, emoji: str) -> discord.ui.Button:
@@ -447,7 +450,7 @@ class ReadoutView(OwnedView):
         difficulty = "regular" if ro.no_dice else self.difficulty
         bp = 0 if ro.no_dice else self.bp
         loss = self.loss if ro.sanity else None
-        if ro.sanity and self.award and not group:       # batch 16 N-1: each hero rolls their own award, no SAN roll
+        if (ro.sanity or ro.luck) and self.award and not group:
             view = AwardPromptView(self.bot, self.ctx.db_path, ro, interaction.user.id, rows, self.award, down,
                                    cannot, self.ctx.lang)
         else:
@@ -836,7 +839,8 @@ class AwardPromptView(PromptView):
     def text(self) -> str:
         lang = self.lang
         who = ", ".join(f"<@{r.user_id}> (**{r.name}**)" for r in self.prompted.values())
-        lines = [render("b16n_prompt", lang, keeper=mention(self.keeper_id), award=self.award, who=who)]
+        lines = [render("fx17c3_luck_prompt" if self.ro.luck else "b16n_prompt", lang,
+                        keeper=mention(self.keeper_id), award=self.award, who=who)]
         if self.down:
             lines.append(render("b15r_left_out", lang, people=_names(self.down, lang, marks=True)))
         if self.cannot:
@@ -898,8 +902,10 @@ class AwardPromptView(PromptView):
         row = self.prompted[uid]
         self.rolled[uid] = None                         # a second press while this one runs is refused
         try:
-            with get_conn(self.db_path) as conn:
-                got = award(conn, actor, int(self.ro.campaign_id), int(row.investigator_id), uid, self.award)
+            from cocbot.pulp.one_tx import one_tx
+            with get_conn(self.db_path) as db, one_tx(db) as conn:
+                got = award(conn, actor, int(self.ro.campaign_id), int(row.investigator_id), uid, self.award,
+                            luck=self.ro.luck)
         except CharacterError as e:
             del self.rolled[uid]
             reason = localize(e.args[0] if e.args else e, lang)
@@ -912,19 +918,19 @@ class AwardPromptView(PromptView):
         try:
             await interaction.response.send_message(text[:TEXT_MAX], allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:                   # written already: the post below still shows it
-            log.warning("campaign %s: could not post a Sanity award", self.ro.campaign_id)
+            log.warning("campaign %s: could not post a party award", self.ro.campaign_id)
         await self._redraw(prompt, interaction.followup.send)     # fix FX16N, N-4: a part past the post is sent too
 
 
 def award_line(got, lang: str, by: Optional[str] = None) -> str:
-    """Batch 16 N-1: one hero's award as the post shows it: what they rolled and the Sanity it gave, and, where the
-    maximum (99 less Cthulhu Mythos) cut it, how much was actually gained."""
+    """Show the roll and how much Sanity or Luck the hero gained after the cap."""
     rolled = "+".join(str(d) for d in got.dice) if len(got.dice) > 1 else ""
     shown = f"{got.total}" + (f" ({rolled})" if rolled else "")
-    line = render("b16n_award_line", lang, name=got.name, award=got.typed, rolled=shown, old=got.old, new=got.new,
+    line = render("fx17c3_luck_line" if got.luck else "b16n_award_line", lang,
+                  name=got.name, award=got.typed, rolled=shown, old=got.old, new=got.new,
                   max=got.maximum, gained=got.gained)
     if got.total > 0 and got.cut:
-        line += " " + render("b16n_award_cut", lang, gained=got.gained, max=got.maximum)
+        line += " " + render("fx17c3_luck_cut" if got.luck else "b16n_award_cut", lang, gained=got.gained, max=got.maximum)
     if by:
         line += " " + render("b16n_award_by", lang, keeper=by)
     return line

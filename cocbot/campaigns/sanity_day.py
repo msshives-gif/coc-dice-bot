@@ -343,14 +343,19 @@ def assess(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investi
         ruleset = svc.channel_rules(campaign_id)[1].ruleset
         found, st, left = _judge(svc, actor_id, campaign_id, investigator_id, int(event_id), old, new, lang)
         rolled = int_rolled(conn, campaign_id, investigator_id, event_id)
-        again, first = _bout_again(svc, actor_id, campaign_id, investigator_id, int(event_id), left,
-                                   log=not part_of_bout)
+        source = _encounter(conn, event_id)
+        if source:   # The first post already handled any pre-existing insanity.
+            again, first = None, False
+        else:
+            again, first = _bout_again(svc, actor_id, campaign_id, investigator_id, int(event_id), left,
+                                       log=not part_of_bout)
+        total = left + (loss_left(conn, source) if source else 0)
         typed = int_due(conn, campaign_id, investigator_id) == int(event_id)      # fix FX16 L-2
     except Exception:
         conn.rollback()
         raise
     conn.commit()
-    return News(int(campaign_id), int(investigator_id), inv.name, str(p.user_id), ruleset, int(event_id), left,
+    return News(int(campaign_id), int(investigator_id), inv.name, str(p.user_id), ruleset, int(event_id), total,
                 old - left, st, tuple(found), rolled, again, first, typed)
 
 
@@ -585,10 +590,29 @@ def rejudge(conn: sqlite3.Connection, actor_id: object, campaign_id: int, invest
     return out, assess(conn, actor_id, campaign_id, investigator_id, event_id, lang)
 
 
+def _encounter(conn, event_id: int) -> int:
+    row = conn.execute("SELECT belief_source FROM campaign_events WHERE event_id=?", (event_id,)).fetchone()
+    return int(row[0] or 0) if row else 0
+
+
+def shock_loss(conn, event_id: int) -> int:
+    """Two lines for first-hand belief count separately for the day, together for one INT roll."""
+    source = _encounter(conn, event_id)
+    return loss_left(conn, event_id) + (loss_left(conn, source) if source else 0)
+
+
+def shock_events(conn, event_id: int) -> Tuple[int, int]:
+    """The encounter and belief lines, or the same event twice. One horror has one set of buttons."""
+    first = _encounter(conn, event_id) or int(event_id)
+    row = conn.execute("SELECT event_id FROM campaign_events WHERE belief_source=? AND kind='resource' "
+                       "AND reverted_by_event_id IS NULL", (first,)).fetchone()
+    return first, int(row[0]) if row else first
+
+
 def int_rolled(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, event_id: int) -> bool:
     return conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND kind=? "
-                        "AND ref_id=?", (int(campaign_id), int(investigator_id), INT_ROLL,
-                                         int(event_id))).fetchone() is not None
+                        "AND ref_id IN (?,?)", (int(campaign_id), int(investigator_id), INT_ROLL,
+                                                *shock_events(conn, event_id))).fetchone() is not None
 
 
 def check_int(conn: sqlite3.Connection, user_id: object, news: News, keeper: bool = False) -> None:
@@ -603,7 +627,9 @@ def check_int(conn: sqlite3.Connection, user_id: object, news: News, keeper: boo
         raise InvalidState(Msg("s2_int_done", name=news.name))
     if _reverted(conn, news.event_id):
         raise InvalidState(Msg("s2_int_reverted", name=news.name))
-    left = loss_left(conn, news.event_id)
+    if shock_events(conn, news.event_id)[1] != news.event_id:
+        raise InvalidState(Msg("fx17c3_use_combined"))
+    left = shock_loss(conn, news.event_id)
     if left < INT_LOSS:
         raise InvalidState(Msg("s2_int_reduced", name=news.name, loss=left))
     p = CampaignService(conn)._participant(news.campaign_id, news.investigator_id)
@@ -704,7 +730,7 @@ def int_later(conn: sqlite3.Connection, roll) -> Optional[str]:
     if rec is None:
         return None
     ev, cid, iid, loss, _ = rec
-    if _reverted(conn, loss) or loss_left(conn, loss) < INT_LOSS:
+    if _reverted(conn, loss) or shock_loss(conn, loss) < INT_LOSS:
         return "b16s_int_later"
     return "b16s_int_later" if sanity_moved(conn, cid, iid, ev, loss) else None
 
@@ -763,7 +789,7 @@ def int_due(conn: sqlite3.Connection, campaign_id: int, investigator_id: int) ->
     ev = int(r[0])
     if ev <= current_day(conn, campaign_id)[0]:         # fix FX16C, FC-1: a game day began since the loss
         return None
-    if loss_left(conn, ev) < INT_LOSS or int_rolled(conn, campaign_id, investigator_id, ev):
+    if shock_loss(conn, ev) < INT_LOSS or int_rolled(conn, campaign_id, investigator_id, ev):
         return None
     if sanity_moved(conn, campaign_id, investigator_id, ev, ev):
         return None
@@ -887,8 +913,9 @@ def same_loss_gain(conn: sqlite3.Connection, insanity_event: int) -> bool:
         return False
     return conn.execute(
         "SELECT 1 FROM campaign_events m JOIN campaign_events i ON i.event_id = m.ref_id WHERE m.kind=? AND i.kind=? "
-        "AND i.ref_id=? AND i.event_id<>? AND NOT EXISTS (SELECT 1 FROM campaign_events b WHERE b.kind=? AND "
-        "b.ref_id=m.event_id)", (MYTHOS, INSANITY, int(r[0]), int(insanity_event), MYTHOS_BACK)).fetchone() is not None
+        "AND i.ref_id IN (?,?) AND i.event_id<>? AND NOT EXISTS (SELECT 1 FROM campaign_events b WHERE b.kind=? AND "
+        "b.ref_id=m.event_id)", (MYTHOS, INSANITY, *shock_events(conn, r[0]), int(insanity_event),
+                                 MYTHOS_BACK)).fetchone() is not None
 
 
 # --- fix run Y, Y1: a loss post's buttons die with their loss -----------------------------------------------------

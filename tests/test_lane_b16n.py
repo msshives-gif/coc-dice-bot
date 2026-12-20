@@ -13,6 +13,37 @@ from tests.test_lane_rs import ALICE, KEEPER, TABLE
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class LaneNTests(rs.RsBase):
+    def test_luck_awards_stop_at_99_and_a_keeper_can_claim_for_an_absent_player(self):
+        self.put(luck=97)
+        panel = self.keeper_cmd("party", play.it(KEEPER, TABLE), "Luck")[2]["view"]
+        from tests.test_discord_layer import set_input
+        click = play.it(KEEPER, TABLE)
+        self.arun(panel.award_button.callback(click))
+        modal = click.response.calls[0][1][0]
+        set_input(modal.award, "1D6")
+        self.arun(modal.on_submit(play.it(KEEPER, TABLE)))
+        prompt = play.it(KEEPER, TABLE)
+        self.arun(panel.all_button.callback(prompt))
+        post = prompt.response.calls[0][2]["view"]
+        for uid, die in ((ALICE, 5), (KEEPER, 3)):
+            play.feed(die)
+            self.arun(post.roll_button.callback(play.it(uid, TABLE, message=Message())))
+        self.assertEqual(self.q("SELECT actor_user_id, new_value FROM campaign_events WHERE field='luck' "
+                                "ORDER BY event_id"), [(str(ALICE), "99"), (str(KEEPER), "53")])
+
+    def test_mp_shortfall_is_one_revertible_wound(self):
+        from cocbot.campaigns.service import CampaignService
+        self.put(iid=self.bob_id, mp=2)
+        view = self.adjust(rs.BOB, rs.LAMP_CH, mp="-8")[2]["view"]
+        self.assertEqual(self.values(self.bob_id)[:2], (12, 2))
+        press = play.it(rs.BOB, rs.LAMP_CH, message=Message())
+        self.arun(view.pay.callback(press))
+        self.assertIn("Major Wound", play.text_of(press.response.calls[0]))
+        self.assertEqual(self.values(self.bob_id)[:2], (6, 0))
+        (event,) = self.q("SELECT event_id FROM campaign_events WHERE campaign_id=? AND kind='resource'", self.lamp)
+        CampaignService(self.reader).revert(KEEPER, self.lamp, event[0])
+        self.assertEqual(self.values(self.bob_id)[:2], (12, 2))
+
     def san(self, iid):
         return self.q("SELECT san_current FROM investigators WHERE investigator_id=?", iid)[0][0]
 

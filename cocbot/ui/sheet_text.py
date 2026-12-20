@@ -121,7 +121,10 @@ def build_sheet_text(
 ) -> SheetText:
     """Sheet layout. lang is used for the Pulp parts only; a standard 7e sheet is unchanged. occupation: the
     occupation as shown (sweep P: cocbot.ui.creation_text.occupation_title), else the Bio text."""
+    from cocbot.i18n import render
     d = inv.derived()
+    belief = "" if inv.status == STATUS_DRAFT else "\n" + render(
+        "fx17c3_believer" if inv.believer else "fx17c3_nonbeliever", lang)
     bio_bits = [b for b in (
         occupation or inv.occupation,
         f"age {inv.age}" if inv.age is not None else None,
@@ -142,7 +145,7 @@ def build_sheet_text(
             "Status",
             f"**HP** {_v(inv.hp)}/{_v(d.hp_max)} · **MP** {_v(inv.mp)}/{_v(d.mp_max)} · "
             f"**SAN** {_v(inv.san)}/{d.san_max} · **Luck** {_v(inv.luck)}" + _luck_started(inv, lang)
-            + ("\n" + _pulp_hp_line(inv, lang) if pulp else ""),
+            + belief + ("\n" + _pulp_hp_line(inv, lang) if pulp else ""),
             False,
         ),
         (

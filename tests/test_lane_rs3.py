@@ -37,6 +37,7 @@ class LaneRs3Tests(rs.RsBase):
         i = play.it(ALICE, TABLE)
         self.arun(self.bot.tree.get_command("check").callback(i, "SAN", 0, None, True, False, None))
         (call,) = i.response.calls
+        self.roll_text = play.text_of(call)
         return call[2].get("view")
 
     def press(self, view, uid=KEEPER):
@@ -66,7 +67,8 @@ class LaneRs3Tests(rs.RsBase):
         text = args[0]
         self.assertIn("🎲 1D6 → 4 = **4**", text)
         self.assertIn("SAN 45 → 41 of 99 (-4)", text)
-        self.assertIn(INVOLUNTARY, text)
+        self.assertIn(INVOLUNTARY, self.roll_text)
+        self.assertNotIn(INVOLUNTARY, text)
         self.assertNotIn("5 or more", text)
         self.assertEqual(self.values()[2], 41)
         self.assertEqual(self.events(last), [(str(KEEPER), "resource", "san", "45", "41")])
@@ -82,6 +84,21 @@ class LaneRs3Tests(rs.RsBase):
         self.assertEqual(self.values()[2], 41)
         self.assertEqual(len(self.events(last)), 1)
 
+    def test_belief_and_the_encounter_are_one_shock(self):
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Believer", "no")
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "4")
+        (_, _, kw), _, _ = self.enter(self.check(20), "1/1D6")  # even a success can cost Sanity
+        button = kw["view"].buttons.belief_button
+        press = play.it(KEEPER, TABLE, message=Message())
+        self.arun(button.callback(press))
+        self.assertIn("5 Sanity lost at once", play.text_of(press.response.calls[0]))
+        self.arun(button.callback(play.it(KEEPER, TABLE, message=Message())))
+        self.assertEqual(self.values()[2], 40)
+        self.assertTrue(self.inv().believer)
+        play.feed(1, 9)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), "INT", 0, None, True))
+        self.assertEqual(self.q("SELECT field FROM campaign_events WHERE kind='sanity_int'"), [("int",)])
+
     def test_success_takes_the_left_side_and_a_fumble_the_maximum(self):
         (_, args, _), _, _ = self.enter(self.check(20), "1/1D6")
         self.assertIn("Loss: **1**", args[0])
@@ -91,7 +108,7 @@ class LaneRs3Tests(rs.RsBase):
         self.assertIn("A fumble takes the most the dice can give: 1D6 = **6**", args[0])
         self.assertIn("SAN 44 → 38 of 99 (-6)", args[0])
         self.assertIn("6 Sanity lost at once (5 or more)", args[0])
-        self.assertIn(INVOLUNTARY, args[0])
+        self.assertIn(INVOLUNTARY, self.roll_text)
         self.assertEqual(self.values()[2], 38)
 
     def test_only_the_keepers_can_press_and_bad_input_is_refused(self):

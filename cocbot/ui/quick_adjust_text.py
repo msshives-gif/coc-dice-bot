@@ -74,9 +74,6 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True) -> List[str]
         if w is not None:
             from cocbot.ui.pulp_text import wound_line_code
             lines.append(render(wound_line_code(w), lang, max=w.max_hp))
-        if c.field == "mp" and c.asked is not None and c.asked < 0 and c.new == 0 and c.old + c.asked < 0:
-            # sweep W, W10 (Keeper Rulebook p. 176): magic points past 0 come off hit points; the Keeper's to take
-            lines.append(render("sw_w_mp_short", lang, short=-(c.old + c.asked), asked=-c.asked, paid=c.old))
         if c.field == "mp" and c.applied > 0 and c.new > c.maximum:     # batch 16 N-2 (Keeper Rulebook p. 176)
             lines.append(render("b16n_mp_above", lang, new=c.new, max=c.maximum))
         loss = sanity_loss(c)

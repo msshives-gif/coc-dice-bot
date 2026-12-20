@@ -37,6 +37,7 @@ class Row:
     down: Tuple[str, ...]                # the Unconscious / Dying / Dead keys held, worst first
     marks: Tuple[tuple, ...]             # (state_key, bot_key, label) of the marks shown beside the name
     label: str = ""                      # fix FX15P: what /check names the subject for this participant
+    believer: bool = True
 
     def marks_text(self, lang: str) -> str:
         return ", ".join(dict.fromkeys(condition_text(s, b, l, lang) for s, b, l in self.marks))
@@ -117,7 +118,7 @@ def readout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, what: 
         keys = keys_of(entry.conditions)
         rows.append(Row(inv.id, inv.name, str(entry.participant.user_id),
                         None if target is None else int(target.value), tuple(k for k in keys if k in DOWN),
-                        _marks(entry.conditions), "" if target is None else str(target.label)))
+                        _marks(entry.conditions), "" if target is None else str(target.label), inv.believer))
     if first is None:
         if error is not None:
             raise error
@@ -140,8 +141,9 @@ class Award:
     total: int                           # what was rolled (the award asked for)
     old: int
     new: int
-    maximum: int                         # 99 less Cthulhu Mythos, as the writer read it
-    event_id: Optional[int] = None       # the Sanity line in the campaign's History (None: nothing was written)
+    maximum: int
+    event_id: Optional[int] = None
+    luck: bool = False
 
     @property
     def gained(self) -> int:
@@ -164,15 +166,13 @@ def parse_award(text: object):
 
 
 def award(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, player_id: object,
-          typed: object) -> Award:
-    """The award for one prompted hero: their own roll of the award (no Sanity roll; Keeper Rulebook p. 167), added
-    through /adjust's writer (cocbot.campaigns.quick_adjust, relative `+N`): one transaction, the gain stopping at the
-    hero's maximum, refused while the hero is Permanently insane (sanity_day.gain_refusal), one `resource` line in the
-    History with actor_id as its actor. actor_id is the player of player_id's hero, or a Keeper or assistant of the
-    campaign (a Keeper's press for an absent player). The hero must still be player_id's active participant there."""
+          typed: object, *, luck: bool = False) -> Award:
+    """One hero rolls a Sanity or Luck award, capped by the usual adjustment writer. Permanent insanity
+    blocks only Sanity gains. A Keeper or assistant can claim for an absent player. Check the original
+    hero and player again before rolling and writing the History line."""
     from cocbot.campaigns.quick_adjust import quick_adjust
     from cocbot.campaigns.sanity_day import gain_refusal
-    from cocbot.campaigns.service import KEEPER_ROLES
+    from cocbot.campaigns.service import KEEPER_ROLES, resource_max, resource_value
     from cocbot.characters.service import InvalidState, NotFound
     from cocbot.i18n import render
     side = parse_award(typed)
@@ -190,20 +190,21 @@ def award(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investig
 
     svc = CampaignService(conn)
     camp, inv = resolve(svc)
-    why = gain_refusal(conn, camp.id, inv.id, inv.name)      # asked before the dice too; the writer asks again
+    field = "luck" if luck else "san"
+    why = None if luck else gain_refusal(conn, camp.id, inv.id, inv.name)
     if why is not None:
         raise InvalidState(why)
     dice, total = side.roll(False)
-    old, maximum = int(inv.san or 0), int(inv.derived().san_max or 0)
-    if total <= 0:
-        return Award(inv.name, side.text, dice, 0, old, old, maximum)
-    res = quick_adjust(conn, actor_id, resolve, {"san": f"+{total}"},
-                       reason=render("b16n_award_reason", "en", award=side.text))
-    c = next((x for x in res.changes if x.field == "san"), None)
-    if c is None:
-        return Award(inv.name, side.text, dice, total, old, old, maximum)
-    return Award(res.investigator.name, side.text, dice, total, c.old, c.new, c.maximum,
-                 res.san_event if c.applied else None)
+    old, maximum = int(resource_value(inv, field) or 0), int(resource_max(inv, field) or 0)
+    reason = render("fx17c3_luck_reason" if luck else "b16n_award_reason", "en", award=side.text)
+    # The largest award can exceed the three digits accepted by /adjust. Keep the roll for the post.
+    res = quick_adjust(conn, actor_id, resolve, {field: f"+{min(total, 999)}"}, reason=reason)
+    change = next(iter(res.changes), None)
+    event = res.luck_event if luck else res.san_event
+    if luck and not res.written:   # At 99 the award still counts as claimed. No resource change to undo.
+        event = svc._log(camp.id, actor_id, "luck_award", inv.id, field, old, old, reason)
+    return Award(res.investigator.name, side.text, dice, total, change.old if change else old,
+                 change.new if change else old, maximum, event, luck)
 
 
 __all__ = ["DOWN", "Award", "Readout", "Row", "award", "parse_award", "readout"]

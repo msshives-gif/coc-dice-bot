@@ -217,7 +217,8 @@ class SanityButtons:
     def __init__(self, db_path: str, lang: str, campaign_id: int, investigator_id: int, name: str,
                  news: Optional[SD.News] = None, int_button: bool = False, mythos_event: Optional[int] = None,
                  bouts: bool = False, insanity_event: Optional[int] = None, loss_event: Optional[int] = None,
-                 ruleset: Optional[str] = None, talent_event: Optional[int] = None):
+                 ruleset: Optional[str] = None, talent_event: Optional[int] = None, belief: bool = False,
+                 private_loss: bool = False):
         self.db_path, self.lang = db_path, lang
         # fix FX13S: the loss the bouts are for (news's own, or the change a revert set an insanity again for)
         self.loss_event = loss_event if loss_event is not None else (news.event_id if news is not None else None)
@@ -246,6 +247,18 @@ class SanityButtons:
         if talent_event is not None:
             self.talent_button = self._button(label("b16s_btn_talent", lang, 80), "✨", self._insane_talent,
                                               discord.ButtonStyle.secondary)
+
+        self.belief_button = None
+        self.private_loss = private_loss
+        if belief:
+            self.belief_button = self._button(label("fx17c3_firsthand", lang, 80), "📖", self._belief,
+                                              discord.ButtonStyle.danger)
+
+    async def _belief(self, interaction, button):
+        from apps.discord_bot.belief_views import convert
+        if await convert(interaction, self._ctx(interaction), self.investigator_id, encounter=self.news,
+                         private_loss=self.private_loss):
+            await self._spent(interaction, button)
 
     def _button(self, text: str, emoji: str, cb, style) -> discord.ui.Button:
         b = discord.ui.Button(label=text, emoji=emoji, style=style)
@@ -461,10 +474,15 @@ def buttons_for(db_path: str, news: Optional[SD.News], lang: str, public: bool =
     # lane IN: once per loss; sweep S, S4: also the bout that begins an indefinite insanity, in either ruleset
     bouts = public and not part_of_bout and news.loss > 0 and (news.again_first or onset is not None)
     talent = onset if public and onset is not None and talent_due(db_path, news) else None    # batch 16 S-7
-    if not int_button and key is None and not bouts and talent is None:
+    belief = False
+    if news.loss > 0 and not part_of_bout:
+        with get_conn(db_path) as conn:
+            belief = bool(conn.execute("SELECT 1 FROM investigators WHERE investigator_id=? AND believer=0",
+                                       (news.investigator_id,)).fetchone())
+    if not int_button and key is None and not bouts and talent is None and not belief:
         return None
     return SanityButtons(db_path, lang, news.campaign_id, news.investigator_id, news.name, news, int_button, key,
-                         bouts=bouts, insanity_event=onset, talent_event=talent)
+                         bouts=bouts, insanity_event=onset, talent_event=talent, belief=belief, private_loss=not public)
 
 
 def talent_due(db_path: str, news: SD.News) -> bool:

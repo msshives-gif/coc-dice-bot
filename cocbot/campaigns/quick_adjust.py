@@ -77,6 +77,7 @@ class QuickResult:
     hardened_set: bool = False
     # fix FX16N, N-2: a loss the bot rolled (rolled=True) that Mythos Hardened halved: (as rolled, as written)
     halved: Optional[Tuple[int, int]] = None
+    luck_event: Optional[int] = None
 
     @property
     def written(self) -> bool:
@@ -102,7 +103,8 @@ def _relative(text: Optional[str]) -> bool:
 
 def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                  raw: Mapping[str, Optional[str]], reason: Optional[str] = None, quiet: bool = False,
-                 after: Optional[After] = None, mp_over: bool = False, rolled: bool = False) -> QuickResult:
+                 after: Optional[After] = None, mp_over: bool = False, rolled: bool = False,
+                 magic_hit: bool = False) -> QuickResult:
     """The writer. ``raw`` maps hp/mp/san/luck to the text typed (None or blank: the field is left alone).
     ``after`` (lane Rs3) runs last inside the same transaction, with what was read and the changes written.
     ``mp_over`` (batch 16 N-2, a Keeper's change): magic points may go above the maximum, up to MP_CEILING (Keeper
@@ -132,6 +134,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         states: tuple = ()
         hp_event: Optional[int] = None
         san_event: Optional[int] = None
+        luck_event: Optional[int] = None
         for field, target in targets.items():
             maximum = resource_max(inv, field)
             if maximum is None:
@@ -163,7 +166,19 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
             if why is not None:
                 raise InvalidState(why)
         zero_hit: Optional[int] = None
+        if magic_hit and not (any(c.field == "hp" and c.loss for c in changes)
+                              and any(c.field == "mp" and c.new == 0 and c.stopped for c in changes)):
+            raise InvalidState(Msg("fx17c3_magic_changed"))
         for c in changes:
+            if magic_hit and c.field == "mp":
+                # HP precedes MP in RESOURCES. A hit at zero with no new mark logs an hp_hit too.
+                if hp_event is None:
+                    hp_event = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND "
+                                            "investigator_id=? AND kind='hp_hit'", (camp.id, inv.id)).fetchone()[0]
+                conn.execute("UPDATE campaign_events SET mp_before=? WHERE event_id=?", (c.old, hp_event))
+                if c.applied:
+                    svc._set_value(camp.id, inv.id, "mp", c.new, actor_id, source=hp_event)
+                continue
             if not c.applied:
                 if c.field == "hp" and c.old == 0 and c.loss > 0:      # a hit on someone already at 0 is judged
                     zero_hit = c.loss
@@ -188,6 +203,8 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                 states = after_hp(svc, camp.id, inv.id, c.old, c.new, c.maximum, actor_id, ev, c.loss or None)
             elif c.field == "san":              # lane S2
                 san_event = ev
+            elif c.field == "luck":
+                luck_event = ev
         lost = any(c.field == "san" and c.applied < 0 for c in changes)
         was_hardened = lost and not rolled and H.applies(conn, camp.id, inv.id)     # batch 16 N-4: a typed loss
         if after is not None:
@@ -198,7 +215,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         raise
     conn.commit()
     return QuickResult(camp, inv, tuple(changes), clean, ruleset, states, hp_event, san_event, zero_hit,
-                       was_hardened, hardened_set, halved)
+                       was_hardened, hardened_set, halved, luck_event)
 
 
 # --- who may act --------------------------------------------------------------------------------------------------

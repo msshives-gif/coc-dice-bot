@@ -2,8 +2,7 @@
 
 Both hand the change to the one writer, cocbot.campaigns.quick_adjust. A player's change is posted in the channel; a
 Keeper's is posted in a channel linked to that campaign unless `quiet` is set, and shown only to the Keeper anywhere
-else. Refusals are shown only to whoever ran the command. No confirmation step: the change is public, logged under
-whoever made it, and the Keeper can revert it from the Keeper Console's History.
+else. An MP shortfall or a possible bout asks before writing. The Keeper can revert changes from History.
 """
 from __future__ import annotations
 
@@ -14,11 +13,13 @@ import discord
 from discord import app_commands
 
 from apps.discord_bot.views import reply_error
+from apps.discord_bot.magic_views import ask_magic
 from cocbot.campaigns.quick_adjust import find_investigator, keeper_adjust, player_adjust
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
+from cocbot.pulp.one_tx import one_tx
 from cocbot.ui.quick_adjust_text import result_text
 
 log = logging.getLogger(__name__)
@@ -45,6 +46,8 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
         if here is not None:
             from cocbot.campaigns.sanity_bouts import typed_loss_bout
             found = typed_loss_bout(conn, here.campaign.id, here.investigator.id, san)
+    if here and await ask_magic(interaction, ctx, here.campaign.id, here.investigator, raw, reason):
+        return
     if found is not None:
         cid, iid = here.campaign.id, here.investigator.id
 
@@ -61,7 +64,7 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
                 if now is None or now.campaign.id != cid or now.investigator.id != iid:
                     raise InvalidState(Msg("fx14l_bout_moved", name=here.investigator.name))
                 return now.campaign, now.investigator
-            return quick_adjust(conn, user, resolve, values, reason)
+            return _assess(conn, user, quick_adjust(conn, user, resolve, values, reason), ctx.lang)
 
         async def post(it: discord.Interaction, out, said: str) -> None:
             res, followed = out if out is not None else (None, None)
@@ -81,8 +84,9 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
 async def _player_write(db_path: str, interaction: discord.Interaction, ctx, user: object, channel: object, raw,
                         reason: Optional[str], said: Optional[str]) -> None:
     try:
-        with get_conn(db_path) as conn:
+        with get_conn(db_path) as db, one_tx(db) as conn:
             res = player_adjust(conn, user, channel, raw, reason)
+            _, news = _assess(conn, user, res, ctx.lang)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
@@ -91,7 +95,7 @@ async def _player_write(db_path: str, interaction: discord.Interaction, ctx, use
         return
     # lane Un-c: a change fully stopped at a bound writes nothing; the result is shown to the caller only
     await _post(db_path, interaction, res, ctx.lang, public=res.posted or bool(res.states), actor=user,
-                said=said)      # a hit at 0, both rulesets
+                said=said, assessed=news)      # a hit at 0, both rulesets
 
 
 async def keeper_command(db_path: str, interaction: discord.Interaction, investigator: str, hp: Optional[str],
@@ -106,6 +110,10 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
             svc = CampaignService(conn)
             camp = resolve_campaign(svc, interaction.user.id, channel, campaign, KEEPER_ROLES)
             iid = find_investigator(svc, interaction.user.id, camp.id, investigator)
+            if (mp or "").strip().startswith("-"):
+                inv = svc.entry(interaction.user.id, camp.id, iid).investigator
+                if await ask_magic(interaction, ctx, camp.id, inv, raw, reason, keeper=True, quiet=quiet):
+                    return
             from cocbot.campaigns.sanity_bouts import typed_loss_bout      # batch 14 S-2: asked before writing
             found = typed_loss_bout(conn, camp.id, iid, san)
             entry = svc.entry(interaction.user.id, camp.id, iid) if found is not None else None
@@ -120,7 +128,9 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
 
         def write(conn, with_san: bool):
             values = _without_san(raw, with_san)
-            return None if values is None else keeper_adjust(conn, keeper, camp.id, iid, values, reason, quiet)
+            if values is None:
+                return None
+            return _assess(conn, keeper, keeper_adjust(conn, keeper, camp.id, iid, values, reason, quiet), ctx.lang)
 
         async def post(it: discord.Interaction, out, said: str) -> None:
             res, followed = out if out is not None else (None, None)
@@ -142,8 +152,9 @@ async def _keeper_write(db_path: str, interaction: discord.Interaction, ctx, kee
                         campaign_id: int, iid: int, raw, reason: Optional[str], quiet: bool,
                         said: Optional[str]) -> None:
     try:
-        with get_conn(db_path) as conn:
+        with get_conn(db_path) as db, one_tx(db) as conn:
             res = keeper_adjust(conn, keeper, campaign_id, iid, raw, reason, quiet)
+            _, news = _assess(conn, keeper, res, ctx.lang)
             here = CampaignService(conn).campaign_for_channel(channel)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
@@ -153,7 +164,7 @@ async def _keeper_write(db_path: str, interaction: discord.Interaction, ctx, kee
         return
     public = (here is not None and here.id == res.campaign.id and not quiet
               and (res.posted or bool(res.states)))           # a hit at 0 that set a state, both rulesets
-    await _post(db_path, interaction, res, ctx.lang, public=public, actor=keeper, said=said)
+    await _post(db_path, interaction, res, ctx.lang, public=public, actor=keeper, said=said, assessed=news)
 
 
 async def _say(interaction: discord.Interaction, text: str) -> None:
@@ -177,17 +188,24 @@ async def _said(interaction: discord.Interaction, text: str, public: bool) -> No
         log.warning("Could not say the bout question's answer")
 
 
+def _assess(conn, actor, res, lang):
+    """Include the day's consequences in the same write as the typed loss."""
+    from cocbot.campaigns.sanity_day import assess
+    return res, assess(conn, actor, res.campaign.id, res.investigator.id, res.san_event, lang)
+
+
 def _ready(db_path: str, lang: str, actor: object, public_of):
     """Fix run FX14X, X-1: what follows from a typed Sanity loss (the day's total, an insanity it sets) is worked out
     and written as soon as the answer's entry is committed, before any Discord call, as the Console's form does; a
     failed edit of the question then loses only the message."""
     from apps.discord_bot.sanity_day_views import follow
 
-    def ready(res):
+    def ready(written):
+        res, news = written
         if not res.changes:
             return res, None
         return res, follow(db_path, actor, res.campaign.id, res.investigator.id, res.san_event, lang,
-                           public=public_of(res))
+                           public=public_of(res), assessed=news)
     return ready
 
 
@@ -222,7 +240,7 @@ async def _ask_bout(db_path: str, interaction: discord.Interaction, ctx, campaig
 
 async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, public: bool,
                 actor: Optional[object] = None, said: Optional[str] = None, followed=None,
-                tough: bool = True) -> None:
+                tough: bool = True, console: bool = False, assessed=None) -> None:
     """The result. Lane S1: a public post that marks a hero dying carries that player's buttons. Lane S2: what a Sanity
     loss brings (the day's total, insanity, Roll INT on a public post). One change that does both carries both
     (pulp_next.join_views). Batch 14 S-2: after the bout question, said (the Keeper's answer) comes first and the post
@@ -232,7 +250,7 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
     from apps.discord_bot.sanity_day_views import follow, send_parts, send_post, with_lines
     actor = interaction.user.id if actor is None else actor
     lines, view, news = followed if followed is not None else follow(
-        db_path, actor, res.campaign.id, res.investigator.id, res.san_event, lang, public=public)
+        db_path, actor, res.campaign.id, res.investigator.id, res.san_event, lang, public=public, assessed=assessed)
     dying = dying_view(db_path, res.states, lang, str(interaction.id)) if public else None
     con = con_view(db_path, res.campaign.id, res.investigator.id, res.hp_event_id, lang, str(interaction.id)) \
         if public else None                 # a big hit above 0: the player's Roll CON (as /pulp wound's)
@@ -251,6 +269,12 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
         joined = join_views(dying, con, view, tg)
     except ValueError:                      # no room left: the post keeps its other buttons
         joined = join_views(dying, con, view)
+    if console:
+        from apps.discord_bot.keeper_views import announce
+        if not interaction.response.is_done():
+            await _say(interaction, render("kp_applied", lang))
+        await announce(interaction, db_path, res.campaign.id, f"{said}\n{text}", lang, joined)
+        return
     if said is not None and not interaction.response.is_done():      # batch 15, lane T: a press's own answer
         text, said = f"{said}\n{text}", None
     if said is not None or interaction.response.is_done():

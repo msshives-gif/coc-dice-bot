@@ -168,14 +168,22 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
         text = f"{render(code, lang, **params)}: {what}"
     elif ev.kind == "revert":
         text = render(code, lang, **params)
-    elif ev.kind == "resource":
-        text = render(code, lang, field=resource_name(ev.field or "", lang) if ev.field in RESOURCES else ev.field,
+    elif ev.kind == "belief":
+        from cocbot.campaigns.belief import status
+        text = status(ev.new_value == "1", lang) + (f" (#{ev.ref_id})" if ev.ref_id else "")
+    elif ev.kind in ("resource", "luck_award"):
+        text = render("ev_resource", lang, field=resource_name(ev.field or "", lang) if ev.field in RESOURCES else ev.field,
                       old=ev.old_value, new=ev.new_value)
     else:
         try:
             text = render(code, lang, skills, **params)
         except KeyError:
             text = render("ev_other", lang, kind=ev.kind)
+    if ev.mp_before is not None:
+        old, new = (0, ev.mp_before) if ev.kind == "revert" else (ev.mp_before, 0)
+        text += " · " + render("ev_resource", lang, field=resource_name("mp", lang), old=old, new=new)
+    if ev.belief_source is not None:
+        text += " · " + render("fx17c3_believer", lang) + (f" (#{ev.belief_source})" if ev.belief_source else "")
     if ev.pulp_detail and ev.field == "luck":
         # DX2: the Pulp outcome the Keeper acts on (or would have seen in the public post), from the stored event
         extra = pulp_event_detail(ev.kind, ev.pulp_detail, lang)

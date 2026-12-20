@@ -345,6 +345,10 @@ def check_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int,
         r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE event_id=?", (rec.event_id,)).fetchone()
         if r is None or r[0] is not None:               # the Keeper reverted the loss: nothing to reduce
             raise InvalidState(Msg("rs3_reduce_reverted"))
+        # A conversion at zero cost has no later Sanity loss to block reducing its trigger.
+        if conn.execute("SELECT 1 FROM campaign_events WHERE kind='belief' AND ref_id=?",
+                        (rec.event_id,)).fetchone():
+            raise InvalidState(Msg("fx17c3_converted_already"))
         from cocbot.campaigns.sanity_day import int_rolled
         if int_rolled(conn, rec.campaign_id, rec.investigator_id, rec.event_id):     # the INT roll came first
             raise InvalidState(Msg("rs3_reduce_int_done", name=rec.investigator_name))

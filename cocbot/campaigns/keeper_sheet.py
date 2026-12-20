@@ -155,6 +155,9 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
     entry = svc.entry(actor_id, campaign_id, investigator_id)        # Keeper roles; an active participant
     camp = svc.require_keeper(actor_id, campaign_id)
     clean = svc._clean_reason(reason)
+    if str(what).strip().casefold() in ("believer", "belief", "信徒", "神话信徒"):
+        from cocbot.campaigns.belief import correct
+        return correct(conn, actor_id, campaign_id, investigator_id, value, clean)
     inv = entry.investigator
     kind, key = _target(conn, what)
     relative, n = parse_value(value)

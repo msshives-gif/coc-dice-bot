@@ -42,6 +42,8 @@ def dodge_lines(roll: Roll, lang: str, *, typed_dodge: bool = False) -> List[str
 def result_lines(roll: Roll, lang: str) -> List[str]:
     """Lines added under the dice: Luck spent (if any) and whether the required difficulty was met."""
     lines: List[str] = []
+    if roll.subject_kind == "characteristic" and roll.subject_key == "SAN" and not roll.met:
+        lines.append(render("rs3_involuntary", lang))
     if roll.bonus_penalty and roll.subject_kind == "characteristic" and roll.subject_key == "LUCK":
         lines.append(render("roll_no_bp_dice", lang))
     if roll.headline != roll.effective_level and getattr(roll, "combined", None) is None:   # b16 R: its own lines

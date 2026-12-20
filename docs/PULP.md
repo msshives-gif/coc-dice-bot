@@ -1053,7 +1053,7 @@ mention them: offering them to Pulp heroes as well is **ours**.
 - **Mythos.** A form takes the Cthulhu Mythos agreed with the Keeper (1-99; blank rolls the book's suggestion,
   1D10+5) and whether the investigator is a believer. The bot sets Cthulhu Mythos (higher than a talent's starting
   value only when it is higher: **ours**), Maximum Sanity falls with it, and a believer loses as much current Sanity.
-  A Pulp Scholar is never a believer (p. 21): the form says so in place of the question (item 1.10). Review counts
+  A Pulp Scholar starts as a non-believer (p. 21). The form says so in place of the question (item 1.10). Review counts
   Cthulhu Mythos as Finish writes it: the package's (or a talent's) value with an Occultist's elective points on top.
   A total above 99 stops Finish at Review with its parts and the maximum Sanity it would leave (99 minus Mythos,
   never below 0; fixes FX12B).
@@ -1103,7 +1103,7 @@ mention them: offering them to Pulp heroes as well is **ours**.
 | 2.18 | Blaze of Glory: one final action with a bonus die, then the hero is dead | 69 | ref (every post that marks a Pulp hero Dead names it beside Avoid death, with its page; the bonus die is typed on the roll) |
 | 2.19 | Development phase: self-help success +1D10 SAN, failure -1 SAN; key connection gives a bonus die and ends indefinite insanity; rare award of a new talent | 69 | assist (talents are added or removed later with `/pulp talent_add` and `/pulp talent_remove`, on finished heroes only: a draft's talents belong to the Talents step. Each change is written to the history of every active campaign the hero plays in, and announced at the table when made in a campaign channel; the receipt says it was written to the history (lane Wn) |
 | 2.20 | Optional Luck limits: cap of 10 or 25 Luck per roll; fumble/malfunction avoidance off or 25 Luck; Sanity halving off; Avoiding Certain Death off | 70 | auto (campaign rules; the per-roll cap also works as a house rule in a standard 7e campaign) |
-| 2.21 | Optional: Keeper grants a flat 10, 20 or 30 Luck instead of the recovery roll; Luck awards during play | 70 | assist (Keeper adjust, existing) |
+| 2.21 | Optional flat Luck in place of recovery, or an award during play | 69-70, 98 | assist (`/keeper party Luck` → **Set an award**, number or dice, capped at 99. See docs/CAMPAIGNS.md) |
 | 2.22 | Optional: dual wielding (penalty die on every attack; fumble on 96-100 with a target of 50+, 90-100 below 50) | 71 | yes: `/check dual:True`, one hand per check (docs/ROLLS.md "Dual wielding") |
 | 2.23 | Optional Dodge outcomes | 71 | assist. In a Pulp campaign or for a standalone Pulp hero, a fumbled Dodge leaves the character poorly placed for their next action (one penalty die). A critical Dodge gives them an opening (one bonus die). The check and opposed comparison name the character and remind the Keeper to apply the die. This includes a Keeper rolling for an absent player and posting a concealed check. The bot never adds the die. |
 | 2.23a | Other options including the extra benefits of a critical success (p. 72), alcohol table, alternative NPC Luck, Mythos gain in development | 70-73 | none |
@@ -1330,6 +1330,36 @@ one answer.
 | 3.8 | Standard 7e bouts of madness: real time (1D10 rounds) and summary (often 1D10 hours) tables; phobia and mania lists rolled on 1D100 | Keeper Rulebook 156-161 | assist (sweep S: a standard 7e campaign's bout buttons roll these tables; `/pulp table` rolls them and the two lists; names and our own one-line summaries, in English and Chinese) |
 | 3.6 | Temporary insanity, a rule of the *Keeper Rulebook* (chapter 8) that Pulp does not change: losing 5 or more SAN from a single source calls for an INT roll; on a success the investigator is temporarily insane, for 1D10 hours; on a failure they are not. The book's other threshold: a fifth of SAN lost in one game day makes the investigator indefinitely insane (p. 156); the first insanity the Mythos causes adds 5 to Cthulhu Mythos, each later one 1 (p. 164) | Keeper Rulebook 155-156, 164 | assist in a campaign, both rulesets: the day's total, **Roll INT** and its reading, the conditions, **The Mythos caused it** ("Sanity over a day" below); outside a campaign the reminder line only |
 
+### Belief in the Mythos
+
+The sheet’s Status and `/keeper party SAN` show current belief. Finish keeps the Mythos experience answer.
+A Scholar starts as a non-believer even without that package (Pulp Cthulhu p. 21). For other characters
+without a recorded choice we assume belief. Migration 146 applies the same rule to existing sheets.
+The Keeper can correct the flag without changing Sanity with `/keeper change`, **Believer** set to
+`yes` or `no`, or with **Change sheet** in the Console.
+
+- **Books** (Keeper Rulebook pp. 173, 179). For a non-believer, enter the Mythos skill gain and skip the
+  tome’s Sanity cost. The maximum still falls with the skill. The bot has no tome command.
+- **First-hand experience** (Keeper Rulebook p. 179). Call for a Sanity roll. A loss of at least 1 to the
+  Mythos compels belief, even on a success. Only the Keeper knows the source. On the loss post press
+  **First-hand Mythos: now a believer** only for direct Mythos encounters. Leave it alone for mundane horrors.
+  A roll with zero loss offers no button. Enter the loss from the roll, a party prompt or a typed adjustment.
+  Settle any Luck reduction first. The button checks the remaining loss, current game day, participant and
+  Keeper again. A reverted loss cannot trigger belief. The conversion is public in a linked campaign
+  channel even when the Keeper entered the loss privately.
+- **Player choice.** On a finished sheet use `/character edit` → **Become a believer** and confirm the
+  displayed cost. Use a linked channel for a campaign investigator. A changed cost needs a fresh confirmation.
+- **Cost.** Keep the skill and deduct its current value from Sanity, stopping at zero. At skill 0 only belief
+  changes. Our reading of the optional Mythos Hardened rule (Keeper Rulebook p. 169) includes this deduction
+  because it covers all subsequent losses. With the option on and the mark already held, halve the deduction
+  once, rounding down. The encounter’s creature cap applies only to the encounter loss.
+- **Consequences** (Keeper Rulebook pp. 155–156). In a campaign, belief and its Sanity change share a History
+  line linked to the encounter when there was one. Each point counts once toward the day’s fifth. Combine
+  the two losses for a single INT roll at 5 or more, unless Sanity has reached 0. Use the belief post for
+  that roll. At 0 the bot marks permanent insanity. Revert the belief loss first to undo the deduction and
+  restore non-belief, unless the Keeper has since corrected the flag. Outside a campaign the sheet changes
+  privately and the player handles the consequences by hand.
+
 ### Sanity over a day
 
 Keeper Rulebook pp. 155-156 and 164; the Pulp book uses the same rules. For investigators playing in a campaign, in
@@ -1343,7 +1373,7 @@ and buttons); migration 118.
   `game_day` line in the campaign's history.
 - **The day's total.** The Sanity a participant has lost since the day began, read from the campaign's own record of
   Sanity changes, which every writer leaves: the Keeper's **Sanity loss** button, `/pulp sanity`, `/adjust`,
-  `/keeper adjust`, the Console's Adjust, a table's **Apply** and a bout's fixed loss. It is on every loss's post, on
+  `/keeper adjust`, the Console's Adjust, belief, a table's **Apply** and a bout's fixed loss. It is on every loss's post, on
   the Console's participant view, on the Keeper's sheet and on the player's own sheet in the campaign: "Sanity lost
   today 7 · indefinite insanity at 9 (a fifth of 45)".
 - **Indefinite insanity** (p. 156): the loss that takes the day's total to a fifth or more of the Sanity at the day's

@@ -537,6 +537,14 @@ class EditorView(OwnedView):
             return
         self._build(ctx, inv, confirm, draft)
         self._lay_out()
+        if not draft and not inv.believer:
+            self.belief_button = discord.ui.Button(label=_label("fx17c3_choose", ctx.lang, 80), row=3)
+            self.belief_button.callback = self._belief
+            self.add_item(self.belief_button)
+
+    async def _belief(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.belief_views import choose
+        await choose(interaction, self.ctx, self.inv.id)
 
     @staticmethod
     def _playing(ctx: Ctx, inv: Investigator) -> Optional[str]:

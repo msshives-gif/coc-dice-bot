@@ -413,6 +413,8 @@ def change_choices(db_path: str, interaction: discord.Interaction, current: str)
                         shown = en if lang == "en" else zh if lang == "zh" else f"{en} / {zh}"
                         out.append(app_commands.Choice(name=f"{shown} {'—' if value is None else value}"[:100],
                                                        value=en))
+                if not cur or cur in "believer" or cur in "信徒":
+                    out.append(app_commands.Choice(name=render("fx17c3_change", lang), value="Believer"))
                 by = skill_names_by_lang(conn)
                 values = dict(inv.skills)
                 spec_only = [k for k in held(conn, inv.id) if k not in values]

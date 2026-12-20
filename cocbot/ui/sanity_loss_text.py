@@ -73,8 +73,6 @@ def _lines(rec: SanityLoss, lang: str, reduced=None, insanity_line: bool = True)
         lines.append(render("qa_san_insanity", lang, loss=lost))
     if getattr(rec, "hardened_set", False):             # batch 16 N-4: said once, on the loss that set it
         lines.append(render("b16n_hardened_set", lang, name=rec.investigator_name))
-    if rec.failed:
-        lines.append(render("rs3_involuntary", lang))
     return lines
 
 
