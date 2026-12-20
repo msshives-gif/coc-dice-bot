@@ -1,5 +1,5 @@
 {
- "_about": "Sweep D: the weapons tables of the Keeper Rulebook (pp. 401-405) and Pulp Cthulhu (pp. 256-261) as names and numbers, for the weapon form's Pick from the list (cocbot/weapon_list.py; docs/ROLLS.md section 13). Each weapon: its name in English and Chinese (ours), its kind, the bot's skill key, damage, base range, attacks per round, ammunition (a magazine with several sizes: the first), malfunction (null: none), impales yes/no and the share of the damage bonus it adds, the book(s) and pages, the era (1920s: the Keeper Rulebook only; 1930s: Pulp Cthulhu only; 1920s-1930s: both) and rare where the Keeper Rulebook says so. Where both books list a weapon the values are Pulp Cthulhu's; k holds the Keeper Rulebook's where it differs, used for a standard 7e investigator. Impale marks follow each weapon table. Neither marks the bow. Our readings: each ruleset gets its own book's values where the two differ (fx13c: the double-barrelled 12-gauge is 1 under Pulp, P p. 259, and 1 or 2 in k, K p. 403), a flare does not impale, burn and stun are left to the Keeper. The modern-game switch offers era modern (K pp. 401-405), including modern versions of three Pulp weapons. Modern costs use the modern column for both rulesets. Magazine alternatives are in magazines, blast radii in blast_yards. The 1920s pipe bomb and blasting cap are omitted. single_use: true marks a weapon its table gives as one use (the shuriken), said on its card. aliases: a few other names a search finds (ours). fumble: double marks a chainsaw, whose fumble range is twice the usual (K p. 406, P p. 262). Batch 14, D-1: price_k is the Keeper Rulebook's 1920s price in dollars (its 20s/Modern column, the first figure; a cell with one figure only taken as it is; price_k_plus: the table adds a plus; fix run FX14L: price_k_era names the era the table gives a one-figure price for when it is not the 1920s, as the Garand's WWII and later at K p. 403), price_p Pulp Cthulhu's 1930s price; null where that book's table gives none (Rare, N/A, a dash) or does not list the weapon. Shown on the card for the sheet's ruleset; never written to a sheet.",
+ "_about": "Sweep D: the weapons tables of the Keeper Rulebook (pp. 401-405) and Pulp Cthulhu (pp. 256-261) as names and numbers, for the weapon form's Pick from the list (cocbot/weapon_list.py; docs/ROLLS.md section 13). Each weapon: its name in English and Chinese (ours), its kind, the bot's skill key, damage, base range, attacks per round, ammunition (a magazine with several sizes: the first), malfunction (null: none), impales yes/no and the share of the damage bonus it adds, the book(s) and pages, the era (1920s: the Keeper Rulebook only; 1930s: Pulp Cthulhu only; 1920s-1930s: both) and rare where the Keeper Rulebook says so. Where both books list a weapon the values are Pulp Cthulhu's; k holds the Keeper Rulebook's where it differs, used for a standard 7e investigator. Impale marks follow each weapon table. Neither marks the bow. Our readings: each ruleset gets its own book's values where the two differ (fx13c: the double-barrelled 12-gauge is 1 under Pulp, P p. 259, and 1 or 2 in k, K p. 403), burn and stun are left to the Keeper. The modern-game switch offers era modern (K pp. 401-405), including the modern price of Mace and modern versions of three Pulp weapons. Modern costs use the modern column for both rulesets. Magazine alternatives are in magazines, blast radii in blast_yards. The 1920s pipe bomb and blasting cap are omitted. single_use: true marks a weapon its table gives as one use (the shuriken), said on its card. aliases: a few other names a search finds (ours). fumble: double marks a chainsaw, whose fumble range is twice the usual (K p. 406, P p. 262). Batch 14, D-1: price_k is the Keeper Rulebook's 1920s price in dollars (its 20s/Modern column, the first figure; a cell with one figure only taken as it is; price_k_plus: the table adds a plus; fix run FX14L: price_k_era names the era the table gives a one-figure price for when it is not the 1920s, as the Garand's WWII and later at K p. 403), price_p Pulp Cthulhu's 1930s price; null where that book's table gives none (Rare, N/A, a dash) or does not list the weapon. Shown on the card for the sheet's ruleset; never written to a sheet.",
  "kinds": [
   "melee",
   "handgun",
@@ -1173,7 +1173,7 @@
   {
    "id": "g12_sawed_slug",
    "kind": "shotgun",
-   "en": "12-gauge sawed-off with slugs (2 barrels)",
+   "en": "12-gauge sawed-off slugs (2 barrels)",
    "zh": "12号短管霰弹枪（双管，独头弹）",
    "skill": "rifle_shotgun",
    "damage": "1D10+6",
@@ -1187,7 +1187,10 @@
    "pages": "K406 P262",
    "era": "1920s-1930s",
    "price_k": null,
-   "price_p": null
+   "price_p": null,
+   "aliases": [
+    "12-gauge sawed-off with slugs (2 barrels)"
+   ]
   },
   {
    "id": "g10",
@@ -1495,7 +1498,10 @@
    "price_p": null,
    "aliases": [
     "petrol bomb"
-   ]
+   ],
+   "k": {
+    "impales": "yes"
+   }
   },
   {
    "id": "flare_gun",
@@ -1504,7 +1510,7 @@
    "zh": "信号枪",
    "skill": "handgun",
    "damage": "1D10+1D3+burn",
-   "range": "10",
+   "range": "10 yards",
    "attacks": "1/2",
    "ammo": "1",
    "malfunction": 100,
@@ -1514,7 +1520,10 @@
    "pages": "K405 P260",
    "era": "1920s-1930s",
    "price_k": 15,
-   "price_p": 20
+   "price_p": 20,
+   "k": {
+    "impales": "yes"
+   }
   },
   {
    "id": "dynamite",
@@ -1533,7 +1542,10 @@
    "pages": "K405 P260",
    "era": "1920s-1930s",
    "price_k": 2,
-   "price_p": 2
+   "price_p": 2,
+   "k": {
+    "impales": "yes"
+   }
   },
   {
    "id": "grenade",
@@ -1552,7 +1564,10 @@
    "pages": "K405 P261",
    "era": "1920s-1930s",
    "price_k": null,
-   "price_p": null
+   "price_p": null,
+   "k": {
+    "impales": "yes"
+   }
   },
   {
    "id": "flamethrower",
@@ -1571,11 +1586,33 @@
    "pages": "K405 P261",
    "era": "1920s-1930s",
    "price_k": null,
+   "price_p": null,
+   "k": {
+    "impales": "yes"
+   }
+  },
+  {
+   "id": "modern_mace_spray",
+   "kind": "melee",
+   "en": "Mace spray",
+   "zh": "催泪喷雾",
+   "skill": "brawl",
+   "damage": "Stun",
+   "range": "6 feet",
+   "attacks": "1",
+   "ammo": "25",
+   "malfunction": null,
+   "impales": "no",
+   "db": "none",
+   "books": "K",
+   "pages": "K401",
+   "era": "modern",
+   "price_k": 10,
    "price_p": null
   },
   {
    "id": "modern_chainsaw",
-   "kind": "other",
+   "kind": "melee",
    "en": "Chainsaw",
    "zh": "电锯",
    "skill": "chainsaw",
@@ -1865,6 +1902,29 @@
    ]
   },
   {
+   "id": "modern_g12_pump_slug",
+   "kind": "shotgun",
+   "en": "12-gauge shotgun with slugs (pump)",
+   "zh": "12号霰弹枪（泵动，独头弹）",
+   "skill": "rifle_shotgun",
+   "damage": "1D10+6",
+   "range": "50 yards",
+   "attacks": "1",
+   "ammo": "5",
+   "malfunction": 100,
+   "impales": "yes",
+   "db": "none",
+   "books": "K",
+   "pages": "K403 K406",
+   "era": "modern",
+   "price_k": null,
+   "price_p": null,
+   "aliases": [
+    "pump shotgun slugs",
+    "12号泵动霰弹枪（独头弹）"
+   ]
+  },
+  {
    "id": "modern_g12_semi",
    "kind": "shotgun",
    "en": "12-gauge Shotgun (semi-auto)",
@@ -1885,6 +1945,29 @@
    "aliases": [
     "semi auto shotgun",
     "12g semi"
+   ]
+  },
+  {
+   "id": "modern_g12_semi_slug",
+   "kind": "shotgun",
+   "en": "12-gauge shotgun with slugs (semi-auto)",
+   "zh": "12号霰弹枪（半自动，独头弹）",
+   "skill": "rifle_shotgun",
+   "damage": "1D10+6",
+   "range": "50 yards",
+   "attacks": "1 (2)",
+   "ammo": "5",
+   "malfunction": 100,
+   "impales": "yes",
+   "db": "none",
+   "books": "K",
+   "pages": "K403 K406",
+   "era": "modern",
+   "price_k": null,
+   "price_p": null,
+   "aliases": [
+    "semi auto shotgun slugs",
+    "12号半自动霰弹枪（独头弹）"
    ]
   },
   {
@@ -1911,6 +1994,28 @@
    ]
   },
   {
+   "id": "benelli_m3_slug",
+   "kind": "shotgun",
+   "en": "12-gauge Benelli M3 with slugs",
+   "zh": "12号伯奈利M3霰弹枪（独头弹）",
+   "skill": "rifle_shotgun",
+   "damage": "1D10+6",
+   "range": "50 yards",
+   "attacks": "1 (2)",
+   "ammo": "7",
+   "malfunction": 100,
+   "impales": "yes",
+   "db": "none",
+   "books": "K",
+   "pages": "K403 K406",
+   "era": "modern",
+   "price_k": null,
+   "price_p": null,
+   "aliases": [
+    "M3 slugs"
+   ]
+  },
+  {
    "id": "spas",
    "kind": "shotgun",
    "en": "12-gauge SPAS (folding stock)",
@@ -1931,6 +2036,29 @@
    "aliases": [
     "SPAS-12",
     "spas12"
+   ]
+  },
+  {
+   "id": "spas_slug",
+   "kind": "shotgun",
+   "en": "12-gauge SPAS with slugs",
+   "zh": "12号SPAS霰弹枪（独头弹）",
+   "skill": "rifle_shotgun",
+   "damage": "1D10+6",
+   "range": "50 yards",
+   "attacks": "1",
+   "ammo": "8",
+   "malfunction": 98,
+   "impales": "yes",
+   "db": "none",
+   "books": "K",
+   "pages": "K403 K406",
+   "era": "modern",
+   "price_k": null,
+   "price_p": null,
+   "aliases": [
+    "SPAS-12 slugs",
+    "spas12 slugs"
    ]
   },
   {
@@ -2297,7 +2425,7 @@
    "zh": "M79榴弹发射器",
    "skill": "heavy_weapon",
    "damage": "3D10",
-   "range": "20",
+   "range": "20 yards",
    "attacks": "1/3",
    "ammo": "1",
    "malfunction": 99,

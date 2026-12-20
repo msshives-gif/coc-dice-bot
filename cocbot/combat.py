@@ -52,6 +52,10 @@ def _attacks_normal(text: str) -> str:
     t = unicodedata.normalize("NFKC", text or "")
     t = _DASHES.sub("-", t)
     t = re.sub(r"\s+", " ", t)
+    # Keep the size in both readers (the burst itself and the separate-shot limit).
+    if "点射" in t or "點射" in t or "连发" in t or "連發" in t:
+        t = t.translate(str.maketrans("二两兩三", "2223"))
+        t = re.sub(r"([23])\s*[连連](?:[发發]|[点點]射)", r"\1点射", t)
     return re.sub(r"(?<=[^\W\d_]) ?- ?(?=[^\W\d_])", "-", t)    # fix FX2: "semi - auto" is semi-auto (between words)
 UNARMED = "1D3+DB"
 MAX_ARMOUR = 99
@@ -523,9 +527,11 @@ MIN_VOLLEY = 3                  # Keeper Rulebook pp. 115, 410: the smallest ful
 _BURST_EN = re.compile(r"\bbursts?\b", re.IGNORECASE)
 # fix run FX16 A, FA-4: the burst's size wherever it stands beside the word: "burst 3", "burst of 3", "burst (3)",
 # "burst fire (3 rounds)", "3-round burst", "3 burst", "(3) burst"; in Chinese "点射3", "点射(3发)", "3发点射", "3点射"
+_BURST_UNIT = r"(?:rounds?|rds?|bullets?|shots?)"
 _BURST_N = re.compile(r"\bbursts?\b(?:[\s-]*(?:fire|mode|of))*[\s-]*[(\[]?\s*(\d+)"
-                      r"|(\d+)\s*[)\]]?[\s-]*(?:(?:rounds?|rds?|bullets?|shots?)[\s-]*)?(?:\)\s*)?bursts?\b", re.IGNORECASE)
-_BURST_N_ZH = re.compile(r"(?:点射|點射)[(\[]?(\d+)|(\d+)[)\]]?(?:发|發|轮|輪)?[)\]]?(?:的)?(?:点射|點射)")
+                      rf"(?:[\s-]*{_BURST_UNIT})?(?:\s*[)\]])?"
+                      rf"|[(\[]?(\d+)\s*[)\]]?[\s-]*(?:{_BURST_UNIT}[\s-]*)?(?:\)\s*)?bursts?\b", re.IGNORECASE)
+_BURST_N_ZH = re.compile(r"(?:点射|點射)[(\[]?(\d+)[发發轮輪]?[)\]]?|[(\[]?(\d+)[)\]]?[发發轮輪]?[)\]]?的?(?:点射|點射)")
 _FULL_EN = re.compile(r"(?<![\w-])(?<!semi )(?:full(?:y)?[\s-]*)?auto(?:matic)?\b(?![-\s]?load)", re.IGNORECASE)
 _FULL_ZH = re.compile(r"连发|連發|全自[动動]|(?<!半)自[动動](?!装填|裝填)")
 _BURST_ZH = re.compile(r"点射|點射")
@@ -643,7 +649,7 @@ BARREL_SKILL = "rifle_shotgun"
 def _single_attacks(attacks: Optional[str]) -> str:
     """Leave the separate-shot limits intact, removing numbers that size a burst instead."""
     t = _attacks_normal(attacks or "").strip().casefold()
-    t = _BURST_N.sub("burst", t)
+    t = _BURST_N.sub("burst ", t).strip()
     if _BURST_ZH.search(t):
         t = _BURST_N_ZH.sub("点射", re.sub(r"[\s-]+", "", t))
     return t.replace("或", " or ")
@@ -657,7 +663,8 @@ def _automatic_only(text: str) -> bool:
     zh = re.sub(r"[\s-]+", "", text)
     zh = re.sub(r"^(?:[仅僅只](?:限|能|可|有|支持)?|限)(?:使用|用|支持)?", "", zh)
     zh = re.sub(r"(?:射[击擊]|[扫掃]射|(?<=[动動])[连連][发發])?(?:模式)?(?:限定)?$", "", zh)
-    return bool(_FULL_EN.fullmatch(en) or _FULL_ZH.fullmatch(zh))
+    return (all(_FULL_EN.fullmatch(m) or _BURST_EN.fullmatch(m) for m in re.split(r"\s*(?:/|\bor\b)\s*", en))
+            or all(_FULL_ZH.fullmatch(m) or _BURST_ZH.fullmatch(m) for m in re.split(r"/|or", zh)))
 
 
 def max_shots(attacks: Optional[str], skill_key: Optional[str] = None) -> Tuple[int, bool]:
@@ -666,7 +673,7 @@ def max_shots(attacks: Optional[str], skill_key: Optional[str] = None) -> Tuple[
     attacks text. A number in brackets is the most, each shot with a penalty die ("1 (3)"); a plain number above 1
     ("2", Pulp's semi-automatic shotgun) is read the same way (ours: the books' rule for several single shots); "1 or 2"
     is two barrels: both at one target, no penalty die (the bot's shots post; at two targets the player fires them as
-    two /check rolls, the second with a penalty die). Full auto alone allows no singles. fx13y: "1 or 2"
+    two /check rolls, the second with a penalty die). Burst or full auto alone allows no singles. fx13y: "1 or 2"
     is two barrels only on a Rifle/Shotgun weapon (skill_key: the book's double-barrelled guns, its shotguns and its
     elephant gun, are all of that skill); on any other weapon it is read as "1 (2)", each shot with a penalty die
     (ours: Keeper Rulebook p. 113's rule for several single shots)."""

@@ -73,8 +73,9 @@ class LaneDTests(rs.RsBase):
 
     def test_a_burst_size_does_not_allow_separate_shots(self):
         from cocbot.characters.sheet_rest import SheetRestService
-        for attacks in ("burst (3)", "点射（３）"):
+        for attacks in ("burst (3) only", "3-round burst only", "仅限点射（３发）"):
             SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name=attacks, skill="Handgun", attacks=attacks)
+            self.assertIn("bullets:", self.check(ALICE, TABLE, "Handgun", weapon=attacks))
             self.assertIn("Nothing was rolled", self.check(ALICE, TABLE, "Handgun", shots=3, weapon=attacks))
         self.assertFalse(self.rolls())
 
@@ -82,6 +83,8 @@ class LaneDTests(rs.RsBase):
         from cocbot import weapon_list
         from cocbot.characters.sheet_rest import SheetRestService
         fields = weapon_list.sheet_fields(weapon_list.get("mace_spray"), "coc7e", "en")
+        modern, = weapon_list.available(weapon_list.search("Mace spray"), True, "coc7e")
+        self.assertEqual(weapon_list.price(modern, "coc7e"), "$10")
         SheetRestService(self.reader).add_weapon(BOB, self.bob_id, **dict(fields, ammo="1"))
         self.check(BOB, LAMP_CH, "Brawl", 2, 7, weapon="Mace spray")
         self.assertIn("is empty", self.check(BOB, LAMP_CH, "Brawl", weapon="list:mace_spray"))

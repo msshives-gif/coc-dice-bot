@@ -270,7 +270,8 @@ class CombatTests(rs.RsBase):
             press = play.it(KEEPER, TABLE)
             self.arun(post.response.calls[0][2]["view"].apply_button.callback(press))
             chooser = press.response.calls[0][2]["view"]
-            self.assertNotIn(str(self.erin_id), [o.value for o in chooser.select.options])   # not the attacker
+            last = chooser.select.options[-1]
+            self.assertEqual((last.value, last.description), (str(self.erin_id), "Attacker"))
             chooser.select._values = [str(self.ada_id)]
             self.arun(chooser.select.callback(play.it(KEEPER, TABLE)))
             return post.response.calls[0][2]["view"]
@@ -312,7 +313,7 @@ class CombatTests(rs.RsBase):
         refused = self.check("Rifle/Shotgun", 1, 1, weapon="M16")
         self.assertIn("not a modern game", play.text_of(refused.response.calls[0]))
 
-    def test_heavy_sword_impales_only_for_a_pulp_hero(self):
+    def test_impale_marks_follow_the_investigators_book(self):
         from cocbot import weapon_list as WL
         from cocbot.characters.sheet_rest import SheetRestService
         add = SheetRestService(self.reader).add_weapon
@@ -320,6 +321,12 @@ class CombatTests(rs.RsBase):
         hero = add(ALICE, self.ada_id, **WL.sheet_fields(sword, "pulp", "en"))
         standard = add(rs.BOB, self.bob_id, **WL.sheet_fields(sword, "coc7e", "en"))
         self.assertEqual((hero.impales, standard.impales), (1, 0))
+        # K 405 and I 254 mark the category. P 261 marks only the pipe bomb.
+        from cocbot.combat_pick import from_list
+        grenade = WL.get("grenade")
+        self.assertEqual(from_list(grenade, "coc7e", "en").impales, 1)
+        self.assertEqual(from_list(grenade, "pulp", "en").impales, 0)
+        self.assertEqual(from_list(WL.get("law"), "coc7e", "en").impales, 1)
 
     def test_a_weapon_from_the_list_fills_every_field(self):
         """Sweep D: weapons were typed by hand; the list writes the book's values (Pulp Cthulhu p. 258: .38 automatic
@@ -328,7 +335,12 @@ class CombatTests(rs.RsBase):
         from apps.discord_bot.views import Ctx
         from cocbot import weapon_list as WL
         from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_rest import SheetRestService, load_weapons
+        from cocbot.characters.sheet_rest import SheetRestService, WEAPON_NAME_MAX, load_weapons
+        for entry in WL.weapons():
+            for lang in ("en", "zh"):
+                self.assertLessEqual(len(entry[lang]), WEAPON_NAME_MAX, entry["id"])
+        self.assertTrue(WL.named(WL.get("g12_sawed_slug"), "12-gauge sawed-off with slugs (2 barrels)"))
+        self.assertEqual((WL.get("flare_gun")["range"], WL.get("m79")["range"]), ("10 yards", "20 yards"))
         _, view = render_weapons(Ctx(self.db, ALICE, None, "en"), self.ada_id)
         press = play.it(ALICE, TABLE)
         self.arun(view.list_button.callback(press))

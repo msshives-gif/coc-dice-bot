@@ -67,8 +67,14 @@ class WeaponQuestionTests(rs.RsBase):
         self.press(pick.select, ALICE, gun.value, 1, 1)
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='M3'"), [("4",)])
 
-    def test_modern_list_does_not_offer_the_period_pump_with_slugs(self):
+    def test_modern_shotguns_have_their_own_slug_loads(self):
+        from cocbot import weapon_list as wl
         from cocbot.campaigns.service import CampaignService
+        guns = wl.available(wl.of_kind("shotgun"), True, "pulp")
+        ids = {w["id"] for w in guns}
+        for gun in ("modern_g12_pump", "modern_g12_semi", "benelli_m3", "spas"):
+            self.assertIn(gun + "_slug", ids)
+        self.assertEqual(wl.get("modern_chainsaw")["kind"], "melee")
         CampaignService(self.reader).set_rules(KEEPER, self.cid, modern_game=True)
         pick = self.ask("Rifle/Shotgun")
         self.press(pick.select, value="list")

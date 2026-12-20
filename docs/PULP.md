@@ -2417,7 +2417,7 @@ Other limits:
   the player awaited on the prompt, and the award is rolled again from scratch once the mark is lifted; an award's
   Sanity line is an ordinary `resource` line, so it counts in the game day like any other gain.
 - the modern-game switch (batch 16, lane H; docs/CAMPAIGNS.md section 5): the occupations the Investigator Handbook
-  marks as modern (Computer Programmer, Hacker and others) stay in the occupation list in every game; with the switch
+  marks as modern (including Computer Programmer/Technician and Hacker on p. 74) stay in the occupation list in every game; with the switch
   off their fixed modern skills take no creation points. Pulp keeps Computer Use either way.
   A character imported from a sheet keeps a typed Computer Use or Electronics value, and so shows it. A typed
   `/check Computer Use` still rolls at the base (the skill is not offered, not forbidden). Which campaigns decide is

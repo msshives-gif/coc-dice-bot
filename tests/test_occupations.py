@@ -51,6 +51,8 @@ class Base(unittest.TestCase):
 
 class CatalogueTests(Base):
     def test_sync_and_search(self):
+        for name in ("Hacker", "Computer Programmer/Technician"):
+            self.assertEqual(catalogue.find(self.conn, ALICE, name, "coc7e").era, "modern")
         self.assertEqual(catalogue.search(self.conn, ALICE, "account")[0].key, "accountant")
         self.assertEqual(catalogue.search(self.conn, ALICE, "会计师")[0].key, "accountant")
         self.assertEqual(catalogue.find(self.conn, ALICE, "Accountant").credit_min, 30)

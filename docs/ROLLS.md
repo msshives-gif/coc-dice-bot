@@ -520,10 +520,10 @@ What decides what:
   skill's tens digit (at least 3). Batch 16, C2-9 (pp. 115, 410): a burst is one volley of the number the weapon's
   attacks give ("burst 3"; a "burst" with no number is 2 or 3: ours), whatever the skill (fix run FX16 A: the number
   is read wherever it stands beside the word, before or after, in brackets, with "round", "fire" or "of" between, in
-  English and Chinese, half or full width: "burst (3)", "3-round burst", "3 burst", "点射3", "3发点射"; the weapons
-  list's own attacks texts name no burst). The burst size never grants separate shots with `shots:`.
-  A weapon listing only full auto requires `bullets:` even for the first attack (Keeper Rulebook pp. 114, 404).
-  This includes entries such as `fully automatic fire`, `全自动射击` and `僅限全自動射擊`.
+  English and Chinese, half or full width, including "burst (3)", "3-round burst", "3 burst", "点射3" and "3发点射").
+  A weapon listing just burst fire or full auto requires `bullets:` even for the first attack (Keeper Rulebook
+  pp. 64–65, 114–115, 404). This includes `burst (3) only`, `仅限三发点射`, `fully automatic fire` and `全自动射击`.
+  An entry such as `1 (2) or burst 3` still permits up to two separate shots. The burst size never grants extra shots.
   The smallest full-automatic
   volley is 3 bullets, so a last volley that would be short takes bullets from the volleys before it, each keeping 3
   (ours: the book lets a volley be up to the tens digit); bullets that fit neither (more than a burst-only weapon's
@@ -603,7 +603,9 @@ What decides what:
   side that hits after picking **No weapon** gets one line saying no damage is offered. A successful dodge offers
   nothing.
 - **The applied post**: after several hits it carries the buttons of the states held after the last hit only, said
-  once at its end; a hit's own line does not point to a button. **Apply to…** does not list the attacker.
+  once at its end; a hit's own line does not point to a button. **Apply to…** lists an active attacker last,
+  marked **Attacker**, including on each page of a long roster. A self-hit uses the same armour and Tough Guy
+  as any other hit. The Keeper can use this for a blast or a stray shot (ours).
 - **Tough Guy and Apply** (Pulp Cthulhu p. 24; sweep C, batch 15 lane T, fix run FX15T): when the target's Tough Guy
   payment was made with `/pulp talent_luck` in the campaign at or after the attack roll and is not yet held or drawn on
   anywhere, or was paid or **Apply Tough Guy** pressed on this post before the Apply (a payment made on another post is
@@ -640,17 +642,19 @@ What decides what:
 - **The weapons list** (sweep D; Keeper Rulebook pp. 401-405, Pulp Cthulhu pp. 256-261): the weapon form's page has
   **Pick from list**: browse by kind (melee and thrown, handguns, rifles, shotguns, submachine guns, machine guns,
   explosives and other) or search by name (English or Chinese, any part), see a card of what will be filled in, and
-  **Add to sheet**. `data/combat_weapon_list.json` holds period weapons from both tables and slug loads for the
-  period shotguns. The pipe bomb and blasting cap are omitted. The Chinese names are ours.
+  **Add to sheet**. `data/combat_weapon_list.json` holds weapons from both tables and slug loads for every
+  listed shotgun. The pipe bomb and blasting cap are omitted. The Chinese names are ours.
   In a modern campaign the list, search, `/check weapon:`, Add and `/pulp reference` (Firearms) include the
   modern-only rows (Keeper Rulebook pp. 401–405, Investigator Handbook pp. 250–255). Both rulesets use the
   modern prices for those rows. The 1930s Pulp chainsaw and pump and semi-auto 12-gauge shotguns have separate
-  period entries. In either ruleset their names and aliases select the period entries with the switch off.
+  period entries. Both chainsaws are under melee. In either ruleset their names and aliases select the period entries with the switch off.
   The switch controls list picks and list additions. Sheet weapons stay available by name and in the question,
   even outside a campaign. Artillery and Demolitions get a question in modern games or when the sheet holds
-  a weapon for that skill. Blast radii are on the
-  cards. The sheet counts down the Minigun's 4,000 rounds. **Full** uses that list capacity when the size field
-  is blank (the field holds up to 999). Mace spray (Keeper Rulebook pp. 401, 406, Fighting (Brawl)) starts with 25 uses. Each attack spends one,
+  a weapon for that skill. Blast radii are on the cards. We read the two unitless base ranges on Keeper Rulebook
+  p. 405 as yards, 10 for the flare gun and 20 for the M79. The sheet counts down the Minigun's 4,000 rounds.
+  **Full** uses that list capacity when the size field
+  is blank (the field holds up to 999). Mace spray (Keeper Rulebook pp. 401, 406, Fighting (Brawl)) appears in
+  both eras, unpriced in the 1920s and $10 in a modern game. It starts with 25 uses. Each attack spends one,
   and at zero the bot offers **Reload**. The table handles stun and eye protection. The list also counts the
   single use of a Molotov cocktail, dynamite, a grenade, a shuriken or a Claymore mine. At zero, **Reload**
   restores one use (Keeper Rulebook pp. 401, 405, Pulp Cthulhu p. 257). Where both books list a
@@ -665,8 +669,13 @@ What decides what:
   magazine with several sizes is entered at the first (ours). For Pulp the heavy sword impales and the hatchet/sickle and wood axe
   do not (pp. 256–257). Standard 7e reverses those marks (Keeper Rulebook pp. 401–402). Both tables give the bow
   Firearms with no impale, the lance Fighting (Spear), and a thrown spear Throw. The weapon tables take precedence
-  over the skill headings on Pulp p. 36 here. Our readings where the tables leave it open: a
-  flare does not impale; a grenade's or dynamite's blast radius is in its name. "+burn" and "+stun" in a formula are
+  over the skill headings on Pulp p. 36 here. The Keeper Rulebook (p. 405) and Investigator Handbook (p. 254)
+  mark the whole explosives, heavy weapons and miscellaneous category as impaling. Pulp pp. 260–261 mark
+  only the pipe bomb. Thus a list Molotov, flare gun, dynamite, hand grenade or flamethrower impales in standard
+  7e only. Modern weapons taken solely from the standard tables keep those marks in both rulesets.
+  For hand-entered Artillery or Demolitions weapons, set impaling on the form. The skill alone does not grant
+  an impale, so the fallback can miss the standard table's category mark.
+  A grenade's or dynamite's blast radius is in its name. "+burn" and "+stun" in a formula are
   not dice: the bot rolls the rest and the post says the Keeper applies them. The weapon form's last box reads parts
   set apart by " / " as written, so a fraction ("1/2 / 1 / 96") keeps its slash.
   Batch 14, D-1: the card shows the weapon's price in the viewer's book: the Keeper Rulebook's 1920s price (its
@@ -806,12 +815,14 @@ What decides what:
   Throw, a bow, a plain skill), with no weapon, with `bullets:` (the page speaks of single and several shots; ours),
   with `also:`, or when the roll already has the most penalty dice. The Keeper decides which guns may be paired (the
   page leaves shotguns to the Keeper); the bot allows any.
-- **Shotgun slugs in the list** (batch 16, lane D; Keeper Rulebook p. 406, Pulp Cthulhu p. 262): for the period shotguns,
+- **Shotgun slugs in the list** (batch 16, lane D; Keeper Rulebook p. 406, Pulp Cthulhu p. 262): for each shotgun,
   the same gun loaded with slugs: 1D10 plus 7, 6, 5 or 4 (for the 10-, 12-, 16- and 20-gauge in that order), base range 50
   yards, impales yes, no price (no table gives one). Their names hold "slug", so they are asked the one-target question
   on two shots, and as one damage figure they follow the ordinary range rule. The sawed-off's slug load takes the same
   50 yards (ours: the line gives one range for every gauge). Each slug entry follows its parent shotgun's
-  ruleset and era in the list, search and typed picks. A slug gun already on a sheet stays usable.
+  ruleset and era in the list, search and typed picks. The modern pump, semi-auto, Benelli M3 and SPAS keep
+  their own attack rates and capacities with slugs. Search still accepts the sawed-off's longer name.
+  A slug gun already on a sheet stays usable.
 - **Firearms circumstances** (batch 16, lane D; Keeper Rulebook pp. 112-114, 119, 126-128; Pulp Cthulhu p. 65):
   `/pulp reference topic:Firearms circumstances`, for both rulesets, lists the dice or difficulty each circumstance
   gives (aiming, point-blank, cover and concealment, prone, a moving or small target, loading and firing in one round,

@@ -2090,7 +2090,7 @@
    "key": "programmer_electronic_engineer",
    "name_en": "Computer Programmer/Technician",
    "name_zh": "程序员、电子工程师",
-   "era": null,
+   "era": "modern",
    "rulebook_variant": false,
    "source_row": 24,
    "credit_rating": [
@@ -2174,7 +2174,7 @@
    "key": "hacker",
    "name_en": "Hacker",
    "name_zh": "黑客/骇客",
-   "era": null,
+   "era": "modern",
    "rulebook_variant": false,
    "source_row": 25,
    "credit_rating": [

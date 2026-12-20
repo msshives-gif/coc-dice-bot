@@ -1612,7 +1612,7 @@ class DamageView(discord.ui.View):
         await interaction.response.send_modal(ArmourModal(self, _lang(self.db_path, interaction), d.armour,
                                                           getattr(interaction, "message", None)))
 
-    async def _apply(self, interaction: discord.Interaction) -> None:
+    async def _apply(self, interaction: discord.Interaction, offset: int = 0) -> None:
         d = await self._keeper_only(interaction)
         if d is None:
             return
@@ -1629,16 +1629,18 @@ class DamageView(discord.ui.View):
             with get_conn(self.db_path) as conn:
                 roster = CampaignService(conn).roster(interaction.user.id, d.campaign_id)
                 from cocbot.characters.sheet_rest import load
-                people = [(e.investigator.id, e.investigator.name, load(conn, e.investigator.id).armour) for e in roster
-                          if e.investigator.id != d.investigator_id]          # sweep C: not the attacker
+                people = [(e.investigator.id, e.investigator.name, load(conn, e.investigator.id).armour) for e in roster]
         except CharacterError as e:
             await _say(interaction, _err(e, plang))
             return
         if not people:
             await _say(interaction, f"⚠️ {render('cb_apply_nobody', plang)}")
             return
-        await interaction.response.send_message(render("cb_apply_pick", plang), ephemeral=True,
-                                                view=ApplyPickView(self, people, plang))
+        view = ApplyPickView(self, people, plang, offset)
+        if offset:
+            await interaction.response.edit_message(content=render("cb_apply_pick", plang), view=view)
+        else:
+            await interaction.response.send_message(render("cb_apply_pick", plang), ephemeral=True, view=view)
 
     async def _tick(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.improvement_views import _tick, skill_name
@@ -1766,16 +1768,29 @@ def _armour_option(name: str, armour, lang: str, limit: int = 100) -> str:
 class ApplyPickView(discord.ui.View):
     """A Keeper picks the participant the damage goes to (private)."""
 
-    def __init__(self, parent: DamageView, people, lang: str):
+    def __init__(self, parent: DamageView, people, lang: str, offset: int = 0):
         super().__init__(timeout=DAMAGE_WINDOW)
         self.parent, self.lang, self.used, self.people = parent, lang, False, list(people)
         d = parent._damage()                            # fix run FX15L, L-2: the set as this menu was opened on
         self.expect = menu_expect(d) if d is not None else None
-        opts = [discord.SelectOption(label=_armour_option(name, a, lang) if a else name[:100], value=str(iid))
-                for iid, name, a in people[:25]]
+        attacker = d.investigator_id if d is not None else None
+        others = [p for p in self.people if p[0] != attacker]
+        own = [p for p in self.people if p[0] == attacker]
+        size = 25 - len(own)
+        if offset >= len(others):
+            offset = 0
+        opts = [discord.SelectOption(label=_armour_option(name, a, lang) if a else name[:100], value=str(iid),
+                                     description=label("fx18t_attacker", lang, 100) if iid == attacker else None)
+                for iid, name, a in others[offset:offset + size] + own]
         self.select = discord.ui.Select(placeholder=label("cb_apply_pick", lang, 150), options=opts, row=0)
         self.select.callback = self._picked  # type: ignore[assignment]
         self.add_item(self.select)
+        if len(others) > size:
+            async def more(interaction):
+                await parent._apply(interaction, offset + size)
+            button = discord.ui.Button(label=label("fx18t_more_targets", lang, 80), row=1)
+            button.callback = more
+            self.add_item(button)
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         values = getattr(self.select, "values", None) or []
@@ -1842,11 +1857,12 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
                          hit_numbers: Optional[Sequence[int]] = None, expect: Optional[dict] = None) -> None:
     """The Keeper's Apply: the hits applied (all, or hit_numbers), the applied post, the damage post drawn again."""
     from apps.discord_bot.sanity_day_views import send_parts
+    from cocbot.pulp.one_tx import one_tx
     parent, lang = picker.parent, picker.lang
     picker.used = True
     try:
-        with get_conn(parent.db_path) as conn:
-            outcome = apply_damage(conn, interaction.user.id, parent.damage_id, investigator_id, hit_numbers, expect)
+        with get_conn(parent.db_path) as conn, one_tx(conn) as tx:
+            outcome = apply_damage(tx, interaction.user.id, parent.damage_id, investigator_id, hit_numbers, expect)
     except CharacterError as e:
         picker.used = False
         if getattr(e.args[0] if e.args else None, "code", None) == "fx15l_hits_changed":

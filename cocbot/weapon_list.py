@@ -45,8 +45,8 @@ def get(weapon_id: str) -> Optional[dict]:
     return next((w for w in weapons() if w["id"] == weapon_id), None)
 
 
-# Three modern K rows have separate period versions in Pulp (pp. 256, 259).
-_PERIOD = {"chainsaw", "g12_pump", "g12_semi"}
+# K p. 401 gives Mace two eras but only a modern price. The other period rows are in P pp. 256, 259.
+_PERIOD = {"chainsaw", "mace_spray", "g12_pump", "g12_semi"}
 
 
 def offered(entry: dict, modern: bool, ruleset: Optional[str]) -> bool:
