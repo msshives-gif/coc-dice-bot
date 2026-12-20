@@ -12,9 +12,7 @@ states are held as Pulp's are (campaign_conditions.state_key / state_source), wi
 * unconscious_con: a Major Wound's CON roll failing above 0 (the Keeper's to remove);
 * stabilised: First Aid on a dying investigator (1 hit point), in place of Dying; Medicine ends it (and Unconscious).
 
-A hit on an investigator already at 0 (no hit points written) is judged too (hit_at_zero): more than the maximum is
-death, a Major Wound marks it and dying; regular damage does nothing more. One that sets a state gets a history line of
-its own, which the states are keyed to (as Pulp's). A gain that brings hit points to half the maximum
+At zero the Keeper rules on the hit. Either answer has its own history line. A gain that brings hit points to half the maximum
 or more removes the Major Wound. The heal kind of a gain (First Aid or Medicine) comes from healing(), held for the
 one write it wraps. Every writer here runs inside its caller's transaction.
 """
@@ -140,7 +138,7 @@ def after_hp(svc, campaign_id: int, investigator_id: int, old: Optional[int], ne
     if old is None or new is None:
         return ()
     hit = max(0, loss if loss is not None else old - new)
-    if new == old and not (new == 0 and hit > 0):
+    if new == old:
         return ()
     if maximum is None:
         maximum = _max_hp(svc, campaign_id, investigator_id)
@@ -171,32 +169,34 @@ def con_zero_dead(svc, campaign_id: int, investigator_id: int, actor_id: object)
     return _Writer(svc, campaign_id, investigator_id, actor_id, None).die()
 
 
-def at_zero(svc, campaign_id: int, investigator_id: int, maximum: Optional[int], actor_id: object,
-            loss: int) -> Tuple[StdChange, ...]:
-    """A hit on an investigator already at 0 hit points (nothing written; no source line, so the Keeper removes what it
-    sets): judged as any hit. () outside a standard 7e campaign."""
-    if S._pulp(svc, campaign_id) or not loss:
-        return ()
-    return after_hp(svc, campaign_id, investigator_id, 0, 0, maximum, actor_id, None, loss)
+@contextlib.contextmanager
+def rulings(conn, campaign_id, investigator_id, answers):
+    """Only this transaction can consume the answers, in the order and amounts shown."""
+    from cocbot.characters.service import InvalidState
+    from cocbot.i18n import Msg
+    conn.zero_rulings = (campaign_id, investigator_id, list(answers))
+    try:
+        yield
+        if conn.zero_rulings[2]:
+            raise InvalidState(Msg("pulp_changed"))
+    finally:
+        del conn.zero_rulings
 
 
-def hit_at_zero(svc, campaign_id: int, investigator_id: int, maximum: Optional[int], loss: int, actor_id: object,
-                reason: Optional[str] = None, ref_id: Optional[int] = None
-                ) -> Tuple[Tuple[StdChange, ...], Optional[int]]:
-    """A hit on an investigator already at 0 in a standard 7e campaign, logged as Pulp's is (states.hit_at_zero): when
-    it changes a state, a history line of its own (states.HIT_AT_ZERO) comes first and the states are keyed to it, so
-    reverting it takes them away and puts back what it removed (the Dying a killing hit replaced). Returns (the
-    changes, that line's event; None when nothing changed, though the line is written: fix run FX12A). () outside 7e."""
-    if S._pulp(svc, campaign_id) or not loss or int(loss) < 1:
-        return (), None
-    conn = svc.conn
-    conn.execute("SAVEPOINT s3_hit_at_zero")
-    ev = svc._log(campaign_id, actor_id, S.HIT_AT_ZERO, investigator_id, "hp", "0", str(int(loss)), reason,
-                  ref_id=ref_id)
-    out = after_hp(svc, campaign_id, investigator_id, 0, 0, maximum, actor_id, ev, int(loss))
-    # fix run FX12A, A-1: a hit that changes nothing keeps its line (a judged roll's Luck or push sees it)
-    conn.execute("RELEASE s3_hit_at_zero")
-    return (out, ev) if out else ((), None)
+def hit_at_zero(svc, campaign_id, investigator_id, maximum, loss, actor_id, reason=None, ref_id=None):
+    """K 120. The answer belongs to the Keeper even when the player typed the hit."""
+    from cocbot.characters.service import InvalidState
+    from cocbot.i18n import Msg
+    pending = getattr(svc.conn, "zero_rulings", None)
+    if not pending or pending[:2] != (campaign_id, investigator_id) or not pending[2]:
+        raise InvalidState(Msg("fx18w_need_answer"))
+    amount, kill, keeper = pending[2].pop(0)
+    if amount != loss or S._pulp(svc, campaign_id):
+        raise InvalidState(Msg("pulp_changed"))
+    svc.require_keeper(keeper, campaign_id)
+    ev = svc._log(campaign_id, keeper, S.HIT_AT_ZERO, investigator_id, "hp", "kill" if kill else "ignore",
+                  loss, reason, ref_id=ref_id)
+    return (_Writer(svc, campaign_id, investigator_id, keeper, ev).die() if kill else ()), ev
 
 
 def reconcile(svc, campaign_id: int, investigator_id: int, hp: Optional[int], actor_id: object
@@ -373,6 +373,6 @@ def is_std(changes: Sequence[StateChange]) -> bool:
     return any(getattr(c, "std", False) for c in changes or ())
 
 
-__all__ = ["FIRST_AID", "MEDICINE", "StdChange", "after_hp", "at_zero", "change_lines", "con_failed",
+__all__ = ["FIRST_AID", "MEDICINE", "StdChange", "after_hp", "rulings", "change_lines", "con_failed",
            "dying_failed", "fatal_stabilised", "half_of", "healing", "hit_at_zero", "is_std", "reconcile", "recovery_extreme",
            "stabilised_failed", "state_added"]

@@ -218,8 +218,10 @@ def _roll(r: sqlite3.Row, conn: Optional[sqlite3.Connection] = None) -> Roll:
                 opposed_of=None if r[29] is None else int(r[29]))
 
 
-def _stored_dice(dice, readings):
+def _stored_dice(dice, readings, capped=False):
     data = {"candidates": dice.candidates, "tens": dice.tens_candidates, "ones": dice.ones}
+    if capped:
+        data["capped"] = True
     natural = dice.chosen
     if readings:
         data["combined"] = readings
@@ -227,8 +229,10 @@ def _stored_dice(dice, readings):
     return json.dumps(data, sort_keys=True), natural
 
 
-def check_sanity_dice(target, asked) -> None:
-    """Only self-help adds dice to a Sanity roll. It rolls separately in campaigns.self_help."""
+def check_typed_dice(target, asked) -> None:
+    """Check the options before cancelling or adding any dice awarded by the rules."""
+    if asked and target.kind == "characteristic" and target.key == "LUCK":
+        raise InvalidState(Msg("fx18w_luck_dice"))
     if asked and target.kind == "characteristic" and target.key == "SAN":
         raise InvalidState(Msg("fx17d_san_dice"))
 
@@ -243,7 +247,7 @@ class RollService:
     def roll_check(self, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
                    channel_id: Optional[object] = None, bonus_penalty: int = 0,
                    difficulty: str = REGULAR, commit: bool = True, pick=None, rounds: bool = True,
-                   also=None) -> Roll:
+                   also=None, capped=False) -> Roll:
         """Roll the dice for ``plan`` and store the result permanently. ``commit=False``: the caller owns the
         transaction (a talent declared with the roll is paid and recorded in the same one, lane T2). Batch 15, lane W:
         ``pick`` is the weapon picked before the roll (cocbot.combat_pick), stored with it. Lane A: with ``rounds`` (a
@@ -252,7 +256,7 @@ class RollService:
         if difficulty not in DIFFICULTIES:
             raise ValidationError(Msg("difficulty_invalid", modes=", ".join(DIFFICULTIES)))
         target = plan.target
-        check_sanity_dice(target, bonus_penalty)
+        check_typed_dice(target, bonus_penalty)
         if also is not None:
             from cocbot.rolls import combined as CR
             dice, readings = CR.draw(bonus_penalty, also)
@@ -264,7 +268,7 @@ class RollService:
         from cocbot.combat import chainsaw_level        # closing sweep C, C-9: a chainsaw's doubled fumble range
         level = chainsaw_level(pick, dice.chosen, threshold(int(target.value), difficulty), check_rules, level)
         scope = luck_scope(plan)
-        dice_json, natural = _stored_dice(dice, readings)
+        dice_json, natural = _stored_dice(dice, readings, capped)
         values = (str(user_id), inv.id if inv else None, inv.name if inv else None,
                   plan.campaign.id if plan.campaign else None,
                   None if channel_id is None else str(channel_id), None if guild_id is None else str(guild_id),
@@ -552,5 +556,5 @@ class RollService:
         return SpendResult(self._get(roll.id), option, before, after, tick_withdrawn=withdrawn)  # type: ignore[arg-type]
 
 
-__all__ = ["LuckStatus", "Roll", "RollEvent", "RollService", "SpendResult", "check_sanity_dice", "luck_adjusted_level", "luck_scope",
+__all__ = ["LuckStatus", "Roll", "RollEvent", "RollService", "SpendResult", "check_typed_dice", "luck_adjusted_level", "luck_scope",
            "threshold"]

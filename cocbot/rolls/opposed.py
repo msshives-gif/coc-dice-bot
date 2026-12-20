@@ -254,8 +254,10 @@ def _begin(conn) -> None:
     conn.execute("BEGIN IMMEDIATE")
 
 
-def _refuse_kind(plan: CheckPlan) -> None:
+def _refuse_kind(plan: CheckPlan, bp: int) -> None:
     """Not a Sanity or Luck check: neither is opposed (and a Sanity check keeps the Keeper's loss button)."""
+    from cocbot.rolls.service import check_typed_dice
+    check_typed_dice(plan.target, bp)
     if plan.target.kind == "characteristic" and plan.target.key in ("SAN", "LUCK"):
         raise InvalidState(Msg("po_not_kind"))
 
@@ -278,7 +280,7 @@ def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonu
     starter's /check said talents:False (sweep C). Batch 16, lane T: a run talent's die (cocbot.pulp.runs), and
     ``open_run``, the one declared on this side (declared_run)."""
     from cocbot.pulp.roll_talents import RollTalentService
-    if open_run and plan.target.kind == "characteristic":
+    if open_run and open_run != "insane_appearance" and plan.target.kind == "characteristic":
         # Both sides already own a transaction. Nest the usual declaration,
         # including the die limit and the one failure draw, inside it.
         from cocbot.pulp.one_tx import Shared
@@ -294,19 +296,19 @@ def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonu
                                                                   talents_on=talents, pick=pick, open_run=open_run)
 
 
-def declared_run(conn, plan: CheckPlan, declare: Optional[str]) -> Optional[str]:
+def declared_run(conn, plan: CheckPlan, declare: Optional[str], keeper_picked=False) -> Optional[str]:
     """An opposed Dodge can open a run or augment a roll in a standing run."""
     if not (declare and str(declare).strip()):
         return None
     from cocbot.pulp.roll_talents import RollTalentService
     from cocbot.pulp.runs import run_key
-    held, effect = RollTalentService(conn).resolve_declare(plan, declare)
+    held, effect = RollTalentService(conn).resolve_declare(plan, declare, keeper_picked=keeper_picked)
     if (plan.target.kind == "characteristic" and held.talent.startswith("insane_")
             and effect == "bonus_die" and not held.part.luck):
         return held.talent
     if held.talent == "insane_constitution":
         raise InvalidState(Msg("fx18p_opposed_con"))
-    if not run_key(held.talent) and held.talent != "insane_skill_augmentation":
+    if not run_key(held.talent) and held.talent not in ("insane_skill_augmentation", "insane_appearance"):
         from cocbot.ui.pulp_text import talent_display
         raise InvalidState(Msg("fx18p_opposed", talent=talent_display(held.talent)))
     return held.talent
@@ -314,17 +316,17 @@ def declared_run(conn, plan: CheckPlan, declare: Optional[str]) -> Optional[str]
 
 def start(svc: RollService, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
           channel_id: Optional[object] = None, bonus_penalty: int = 0, talents: bool = True, pick=None,
-          declare: Optional[str] = None) -> Roll:
+          declare: Optional[str] = None, keeper_picked=False) -> Roll:
     """Roll and store the first side (regular difficulty, never private), marked as starting an opposed roll. Batch 15,
     lane W: ``pick``, the weapon picked before it (cocbot.combat_pick). Batch 16, lane T: ``declare`` (declared_run)."""
     if plan.private:
         raise InvalidState(Msg("b16t_po_options"))      # batch 16, lane T: a run talent may be declared now
-    _refuse_kind(plan)
+    _refuse_kind(plan, bonus_penalty)
     refuse_shot(svc.conn, plan)                     # fix run FX15W, W-1
     conn = svc.conn
     _begin(conn)
     try:
-        open_run = declared_run(conn, plan, declare)
+        open_run = declared_run(conn, plan, declare, keeper_picked)
         roll = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, talents, pick, open_run)
         conn.execute("UPDATE rolls SET opposed_of=roll_id WHERE roll_id=?", (roll.id,))
     except Exception:
@@ -343,7 +345,7 @@ def answered(svc: RollService, first_id: int) -> Optional[Opposed]:
 
 def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[[object], CheckPlan], *,
            guild_id: Optional[object] = None, channel_id: Optional[object] = None,
-           bonus_penalty: int = 0, pick=None, declare: Optional[str] = None) -> Opposed:
+           bonus_penalty: int = 0, pick=None, declare: Optional[str] = None, keeper_picked=False) -> Opposed:
     """Roll the other side for ``user_id`` with the plan ``plan_for(conn)`` makes (the presser's own investigator, or
     a typed number). Decided in one transaction from what is stored: an opposed roll already answered returns that
     result (``already``); the starter cannot answer; after the window nobody can. A number in a campaign's channel
@@ -366,14 +368,14 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
         from cocbot.campaigns.standing import require_roll  # closing sweep C, C-2: opened in a campaign since ended
         require_roll(conn, first)
         plan = plan_for(conn)
-        _refuse_kind(plan)
+        _refuse_kind(plan, bonus_penalty)
         refuse_shot(conn, plan)                     # fix run FX15W, W-1
         if plan.target.kind != "numeric" and plan.target.investigator is None:
             raise InvalidState(Msg("po_needs_investigator"))      # a name is the presser's own investigator's value
         if plan.target.kind == "numeric" and plan.campaign is not None and \
                 svc.campaigns.role_of(plan.campaign.id, user_id) not in KEEPER_ROLES:
             raise InvalidState(Msg("po_number_keeper"))
-        open_run = declared_run(conn, plan, declare)      # batch 16, lane T: Insanely hard to hit on the Dodge
+        open_run = declared_run(conn, plan, declare, keeper_picked)      # batch 16, lane T: Insanely hard to hit on the Dodge
         second = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, pick=pick, open_run=open_run)
         conn.execute("UPDATE rolls SET opposed_of=? WHERE roll_id=?", (first.id, second.id))
     except Exception:

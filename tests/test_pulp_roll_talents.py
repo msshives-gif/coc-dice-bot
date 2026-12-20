@@ -65,7 +65,7 @@ class DiceArithmeticTests(unittest.TestCase):
     # (net, effect) -> expected (tens, net) for tens dice [1, 2, 3][:|net| + 1] and an extra tens die 9; None = refused
     TABLE = {
         (-2, "bonus_die"): ([1, 2], -1), (-1, "bonus_die"): ([1], 0), (0, "bonus_die"): ([1, 9], 1),
-        (1, "bonus_die"): ([1, 2, 9], 2), (2, "bonus_die"): ([1, 2, 3, 9], 3),
+        (1, "bonus_die"): ([1, 2, 9], 2), (2, "bonus_die"): None,
         (-2, "drop_penalty"): ([1, 2], -1), (-1, "drop_penalty"): ([1], 0), (0, "drop_penalty"): None,
         (1, "drop_penalty"): None, (2, "drop_penalty"): None,
         (-2, "easier"): ([1, 2, 3], -2), (-1, "easier"): ([1, 2], -1), (0, "easier"): ([1], 0),
@@ -75,16 +75,16 @@ class DiceArithmeticTests(unittest.TestCase):
 
     def test_limits_and_difficulty_steps(self):
         from cocbot.pulp import rules as R
-        self.assertFalse(R.effect_possible("bonus_die", 5, "regular"))        # at the bot's limit
-        self.assertTrue(R.effect_possible("bonus_die", 4, "regular"))
+        self.assertFalse(R.effect_possible("bonus_die", 2, "regular"))        # at the bot's limit
+        self.assertTrue(R.effect_possible("bonus_die", 1, "regular"))
         with self.assertRaises(ValueError):
-            R.applied_tens([1] * 6, 5, "bonus_die", 9)
+            R.applied_tens([1] * 3, 2, "bonus_die", 9)
         self.assertEqual([R.effect_possible("easier", 0, d) for d in ("regular", "hard", "extreme")],
                          [False, True, True])
         self.assertEqual(R.with_effect("easier", 0, "extreme"), (0, "hard"))
         self.assertEqual(R.with_effect("easier", 0, "hard"), (0, "regular"))
         self.assertEqual(R.with_effect("drop_penalty", -1, "regular"), (0, "regular"))
-        self.assertEqual(R.with_effect("bonus_die", 4, "regular"), (5, "regular"))
+        self.assertEqual(R.with_effect("bonus_die", 1, "regular"), (2, "regular"))
 
     @staticmethod
     def _fresh(n):
@@ -335,17 +335,16 @@ class TalentRollTests(_Helpers):
         rid, bp = self.last_roll()[:2]
         self.assertEqual(bp, 2)                                                # one automatic, one declared
         self.assertEqual(sorted(r[3] for r in self.rows(rid)), ["auto", "declared"])
-        # typed 4 + declared: 5, the automatic die no longer fits and says so
-        i = self.roll("spot_hidden", (3,) + (7,) * 6 + (5,), bp=4, declare="insane_vision:die:bonus_die")
+        # typed 1 + declared: 2, the automatic die no longer fits and says so
+        i = self.roll("spot_hidden", (3, 7, 7, 7, 5), bp=1, declare="insane_vision:die:bonus_die")
         rid, bp = self.last_roll()[:2]
-        self.assertEqual(bp, 5)
+        self.assertEqual(bp, 2)
         self.assertIn(("keen_vision", "die", "auto", None), [r[1:5] for r in self.rows(rid)])
         self.assertIn("most bonus dice allowed", self.kw(i)["embed"].description)
-        # typed 5: the declared die is impossible; nothing written
-        before = self.counts()
-        i = self.roll("spot_hidden", (3,) + (7,) * 6, bp=5, declare="insane_vision:die:bonus_die")
-        self.assertIn("cannot give a bonus die", self.text(i))
-        self.assertEqual(self.counts(), before)
+        # A free declaration beyond the limit keeps two and explains why.
+        i = self.roll("spot_hidden", (3, 7, 2, 1), bp=2, declare="insane_vision:die:bonus_die")
+        self.assertEqual(self.last_roll()[1], 2)
+        self.assertIn("p. 91", self.kw(i)["embed"].description)
 
 
     # --- U4 / U5 / U6: applied after the roll -----------------------------------------------------------------

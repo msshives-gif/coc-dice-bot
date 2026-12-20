@@ -245,7 +245,7 @@ def first_aid_before(conn, campaign_id: int, investigator_id: int, skill: str = 
 def _hit_since(conn, campaign_id: int, investigator_id: int, after: int) -> bool:
     """Whether a hit that stands was logged on the investigator after event "after" (first_aid_before's test)."""
     return conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id > ? AND "
-                        "field='hp' AND reverted_by_event_id IS NULL AND (kind='hp_hit' OR (kind IN ('resource', "
+                        "field='hp' AND reverted_by_event_id IS NULL AND ((kind='hp_hit' AND old_value!='ignore') OR (kind IN ('resource', "
                         "'pulp_hp') AND CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER))) LIMIT 1",
                         (int(campaign_id), int(investigator_id), int(after))).fetchone() is not None
 
@@ -390,7 +390,8 @@ def stands_after(conn, after: int, campaign_id: int, investigator_id: int) -> bo
         "SELECT 1 FROM campaign_events e LEFT JOIN campaign_events o ON o.event_id = e.reverts_event_id "
         f"LEFT JOIN campaign_conditions c ON c.condition_id = COALESCE(o.ref_id, e.ref_id) AND COALESCE(o.kind, e.kind) "
         f"IN ({marks}) WHERE e.event_id > ? AND e.campaign_id=? AND e.investigator_id=? AND e.reverted_by_event_id IS "
-        "NULL AND (COALESCE(o.field, e.field) = 'hp' OR COALESCE(o.kind, e.kind) = 'hp_hit' OR c.state_key IS NOT NULL) "
+        "NULL AND NOT (COALESCE(o.kind, e.kind)='hp_hit' AND COALESCE(o.old_value, e.old_value, '')='ignore') "
+        "AND (COALESCE(o.field, e.field) = 'hp' OR COALESCE(o.kind, e.kind) = 'hp_hit' OR c.state_key IS NOT NULL) "
         "LIMIT 1", (*_MARK_KINDS, int(after), int(campaign_id), int(investigator_id))).fetchone()
     return later is not None
 

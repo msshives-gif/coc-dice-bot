@@ -315,7 +315,10 @@ class CommandTests(_Helpers):
             self.give(k, "insane", "insanity")
         i = play.it(ALICE)
         self.pulp_cmd("talents", i)
-        msgs = [i.response.calls[0][1][0]] + [a[0] for a, _ in i.followup.calls]
+        # Insane understanding has a separate question after the list.
+        from apps.discord_bot.pulp_cog import UnderstandingView
+        msgs = [i.response.calls[0][1][0]] + [a[0] for a, kw in i.followup.calls
+                                             if not isinstance(kw.get("view"), UnderstandingView)]
         self.assertGreater(len(msgs), 2)
         for m in msgs[1:]:
             self.assertTrue(m.startswith("• "), m[:60])

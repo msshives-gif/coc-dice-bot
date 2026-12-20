@@ -14,6 +14,7 @@ from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
+from apps.discord_bot.appearance import KeeperPicks, ask_appearance
 from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
 from cocbot.rolls.opposed import OPPOSED_WINDOW_SECONDS, Opposed, answer, answered, start
 from cocbot.rolls.service import Roll, RollService
@@ -54,6 +55,9 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
                          channel_id=channel_id, bonus_penalty=args.bonus_penalty,
                          talents=getattr(args, "talents", True) is not False, pick=pick,   # sweep C: talents:False
                          declare=args.declare)                                  # batch 16, lane T
+    except KeeperPicks as k:
+        await ask_appearance(db_path, interaction, args, lang, k)
+        return
     except CheckTargetError as e:
         await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
@@ -180,7 +184,7 @@ class OpposedModal(discord.ui.Modal):
         except ValueError:
             bp = None
         if bp is None or abs(bp) > MAX_BONUS_PENALTY_DICE:
-            await _reply(interaction, f"⚠️ {render('po_bp_invalid', lang, n=MAX_BONUS_PENALTY_DICE)}")
+            await _reply(interaction, f"⚠️ {render('fx18w_dice', lang)}")
             return
         # batch 15, lane W: fighting back with a weapon skill asks the weapon first (never Dodge)
         from apps.discord_bot.weapon_pick_views import picking
@@ -212,6 +216,9 @@ class OpposedModal(discord.ui.Modal):
                 out = answer(RollService(conn), p.roll_id, interaction.user.id, plan,
                              guild_id=interaction.guild_id, channel_id=channel_id, bonus_penalty=bp, pick=pick,
                              declare=args.declare)       # batch 16, lane T
+        except KeeperPicks as k:
+            await ask_appearance(p.db_path, interaction, args, lang, k, modal=self)
+            return
         except CheckTargetError as e:
             await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return
@@ -223,8 +230,12 @@ class OpposedModal(discord.ui.Modal):
         if out.already:
             await _already(interaction, "po_already", lang, p.text(out, lang))
             return
+        await self.post_answer(interaction, args, out, interaction.response.send_message)
+
+    async def post_answer(self, interaction, args, out, send):
+        p, lang = self.parent, self.lang
         p.names[out.second.id] = interaction.user.display_name
-        await post_outcome(p, interaction, out, interaction.response.send_message)
+        await post_outcome(p, interaction, out, send)
         if args.declare:
             from apps.discord_bot.pulp_next import after_augment
             await after_augment(p.db_path, interaction, out.second, lang)

@@ -270,7 +270,8 @@ def _after_commit(roll_id: int, read):
 class KeeperPicks(Exception):
     """Raised by resolve_declare when a Keeper picks the effect; RollTalentService.check turns it into its outcome."""
 
-    def __init__(self, ask: KeeperAsk) -> None:
+    def __init__(self, ask: KeeperAsk, plan=None) -> None:
+        self.plan = plan
         super().__init__(ask.talent_key)
         self.ask = ask
 
@@ -301,6 +302,15 @@ def _declarable(part: data.Part) -> bool:
     return part.mode == "manual" and bool(part.apply or part.declare)
 
 
+def _declarations(keys, kind, key, alias):
+    held = list(R.check_parts(keys, kind, key, alias)[1])
+    # P 77 gives examples. Keep the extra offer out of the automatic reminders and after-roll buttons.
+    if ("insane_appearance" in keys and kind in ("skill", "characteristic")
+            and key not in ("SAN", "LUCK") and not any(h.talent == "insane_appearance" for h in held)):
+        held.extend(R.HeldPart("insane_appearance", p) for p in R.talent_parts("insane_appearance"))
+    return held
+
+
 def declare_choices(talent_keys: Sequence[str], subject_kind: Optional[str] = None, subject_key: Optional[str] = None,
                     alias: str = "", *, can_pay: bool = True) -> List[Choice]:
     """What ``/check declare:`` offers: every held manual part with ``apply`` on this subject (declare-only parts
@@ -312,7 +322,7 @@ def declare_choices(talent_keys: Sequence[str], subject_kind: Optional[str] = No
         held = [R.HeldPart(k, p) for k in dict.fromkeys(talent_keys) for p in R.talent_parts(k)
                 if _declarable(p) and (p.subjects or data.ANY_SKILL_CHECK in p.on)]
     else:
-        held = [h for h in R.check_parts(talent_keys, subject_kind, subject_key, alias)[1] if _declarable(h.part)]
+        held = [h for h in _declarations(talent_keys, subject_kind, subject_key, alias) if _declarable(h.part)]
     return _choices([h for h in held if can_pay or not h.part.luck])
 
 
@@ -323,6 +333,15 @@ def combined_choices(talents, first, second, can_pay=True):
     for i, t in enumerate((first, second), 1):
         for choice in declare_choices(talents, t.kind, t.key, t.alias, can_pay=can_pay):
             if choice.effect == "bonus_die" and not run_key(choice.talent_key):
+                if choice.talent_key == "insane_appearance" and choice in choices:
+                    # Prefer the printed example if just one side names it. Otherwise use the first
+                    # subject for an open-ended request. Two printed examples remain ambiguous.
+                    if first.key in choice.part.subjects:
+                        if second.key in choice.part.subjects:
+                            choices[choice] = None
+                    elif second.key in choice.part.subjects:
+                        choices[choice] = 2
+                    continue
                 choices[choice] = i if choice not in choices else None
     return {choice: side for choice, side in choices.items() if side}
 
@@ -446,7 +465,7 @@ class RollTalentService:
         why = suspended(self.conn, inv.id, key)
         if why is not None:
             raise InvalidState(why)
-        held = [h for h in R.check_parts(held_keys, target.kind, target.key, target.alias)[1]
+        held = [h for h in _declarations(held_keys, target.kind, target.key, target.alias)
                 if h.talent == key and _declarable(h.part) and (not part_id or h.part.id == part_id)]
         if not held:
             raise InvalidState(Msg("rt_part_not_here", talent=name, subject=target.label))
@@ -459,6 +478,9 @@ class RollTalentService:
             raise InvalidState(Msg("rt_choose", talent=name,
                                    options=", ".join(f"``{c.value}``" for c in (options or _choices(held)))))
         c = options[0]
+        if (key == "insane_appearance" and target.key not in c.part.subjects
+                and plan.context is not None and not keeper_picked):
+            raise KeeperPicks(KeeperAsk(key, c.part_id, ("bonus_die",)), plan)
         return next(h for h in held if h.part.id == c.part_id), c.effect
 
     @staticmethod
@@ -538,10 +560,14 @@ class RollTalentService:
             if also is not None and effect != "bonus_die":
                 raise InvalidState(Msg("fx17d_declare"))
             if effect:                  # a declare part with no effect changes nothing on the dice (V4)
-                if not R.effect_possible(effect, net, difficulty):
+                if effect == "bonus_die" and not held.part.luck and not R.keeper_choice(held.part.apply):
+                    # A free die counts with the automatic modifiers. Never charge Luck for a die that cannot fit.
+                    net += 1
+                elif R.effect_possible(effect, net, difficulty):
+                    net, difficulty = R.with_effect(effect, net, difficulty)
+                else:
                     raise InvalidState(Msg("rt_impossible", talent=talent_display(held.talent),
                                            effect=Msg(f"pp_apply_{effect}")))
-                net, difficulty = R.with_effect(effect, net, difficulty)
         if declared is not None and declared[0].part.versus:
             # batch 16 S-6 (Pulp Cthulhu p. 77): a declared part with its own effective skill (Insane language: 75) is
             # the number the whole check is made against: its result, Push, the tick and the Luck price
@@ -580,9 +606,11 @@ class RollTalentService:
                                       die=run_open is None, combined=also is not None)     # fix FX16T, ZT-4
             if carried and declared and declared[0].talent == "insane_skill_augmentation" and not plan.context:
                 raise InvalidState(Msg("fx17b2_needs_keeper"))
-            net = _within(net)                          # fix FX16T, ZT-2: dice cancelled first, then the limit
+            capped = (net != _within(net) or (also is not None and other_net != _within(other_net))
+                      or bool(carried and not carried.added and not carried.member))
+            net = _within(net)
             roll = self.rolls.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=net,
-                                         difficulty=difficulty, commit=False, pick=pick, also=also)
+                                         difficulty=difficulty, commit=False, pick=pick, also=also, capped=capped)
             RUNS.record(self.conn, carried, roll.id, user_id, talent_row=run_open is None)
             for h in auto:
                 self._insert(roll.id, h.talent, h.part.id, "auto", "bonus_die" if added else None, 0, None, user_id,
@@ -616,17 +644,22 @@ class RollTalentService:
         FX16T, ZT-1: ``set_run``, the run a set's earlier rolls are part of (this roll joins its record). The bonus and
         penalty dice are counted together first, then held to the limit (ZT-2)."""
         self._refuse_suspended_power(plan)
-        net, auto, added = _auto_die(plan, int(bonus_penalty), talents_on, self.conn)
+        looks = open_run == "insane_appearance"
+        net, auto, added = _auto_die(plan, int(bonus_penalty) + int(looks), talents_on, self.conn)
         from cocbot.pulp import runs as RUNS
         from cocbot.pulp import augment
         aug = open_run == augment.TALENT
         net, carried = RUNS.carry(self.conn, plan, net, talents_on, user_id,
-                                  opening=None if aug else open_run, set_run=set_run)
+                                  opening=None if aug or looks else open_run, set_run=set_run)
         if aug and (not carried or not plan.context):
             raise InvalidState(Msg("fx17b2_needs_keeper"))
         roll = self.rolls.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=_within(net),
-                                     difficulty=difficulty, commit=False, pick=pick, rounds=rounds)
+                                     difficulty=difficulty, commit=False, pick=pick, rounds=rounds,
+                                     capped=net != _within(net) or bool(carried and not carried.added and not carried.member)
+                                     or bool(auto and not added and talents_on))
         RUNS.record(self.conn, carried, roll.id, user_id)
+        if looks:
+            self._insert(roll.id, "insane_appearance", "die", "declared", "bonus_die", 0, None, user_id, None)
         if aug:
             self._insert(roll.id, augment.TALENT, augment.PART, "declared", None, 0, None, user_id, None)
             self._settle_run(roll, user_id)
@@ -653,7 +686,7 @@ class RollTalentService:
         a run's die), nothing written: automatic fire counts them before a volley's penalty dice raise the difficulty."""
         from cocbot.pulp import runs as RUNS
         auto = 1 if _auto_die(plan, 0, talents_on, self.conn)[2] else 0
-        return auto + int(RUNS.ahead(self.conn, plan, talents_on,
+        return auto + int(open_run == "insane_appearance") + int(RUNS.ahead(self.conn, plan, talents_on,
                                      opening=open_run if RUNS.run_key(open_run) else None, set_run=set_run))
 
     def _refuse_suspended_power(self, plan: CheckPlan) -> None:

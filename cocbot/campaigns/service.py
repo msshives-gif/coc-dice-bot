@@ -134,7 +134,7 @@ class Event:
     def revertible(self) -> bool:
         conversion = self.kind == "belief" and self.belief_source is not None
         return ((conversion or self.kind in ("resource", "condition_add", "condition_remove", "hp_hit",
-                                             RECOVERY_EVENT, SAN_OUTSIDE_DAY, "fx18v_pow", "fx18z_talent"))
+                                             RECOVERY_EVENT, SAN_OUTSIDE_DAY, "fx18v_pow", "fx18z_talent", "fx18w_understanding"))
                 and self.reverted_by_event_id is None and self.reverts_event_id is None)
 
     @property
@@ -1032,7 +1032,9 @@ class CampaignService:
                     self.last_belief_restored = True
             if ev.kind == "fx18z_talent":
                 from cocbot.campaigns.keeper_talents import revert
-                new_id = revert(self, actor_id, ev, reason)
+                new_id = revert(self, actor_id, ev, reason)            elif ev.kind == "fx18w_understanding":
+                from cocbot.pulp.understanding import restore
+                new_id = restore(self, actor_id, ev, reason)
             elif ev.kind == "fx18v_pow":
                 from cocbot.rolls.luck_pow import revert
                 new_id = revert(self, actor_id, ev, reason)

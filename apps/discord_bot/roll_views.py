@@ -867,8 +867,8 @@ def combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang: str):
     from cocbot.rolls import combined as CR
     other = specialization_title(conn, plan_check(conn, user_id, guild_id, channel_id, str(args.also),
                                                   hidden=args.hidden), lang)
-    from cocbot.rolls.service import check_sanity_dice
-    check_sanity_dice(other.target, args.bonus_penalty)
+    from cocbot.rolls.service import check_typed_dice
+    check_typed_dice(other.target, args.bonus_penalty)
     with_ = CR.not_with(bullets=args.bullets, shots=args.shots > 1, range=args.range, weapon=args.weapon)
     if with_ is not None:
         raise InvalidState(Msg("b16r_not_with", option=with_))
@@ -883,6 +883,20 @@ def combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang: str):
     label = second.label
     mode = args.need if args.need in CR.MODES else CR.BOTH
     return plan, CR.Combined(second.kind, str(second.key), label, int(second.value), mode, alias=second.alias)
+
+
+def verify_request(conn, plan, pin, picker):
+    campaign_id, investigator_id = pin
+    if plan.campaign is None or plan.campaign.id != campaign_id:
+        raise RequestGone("tk_gone_campaign")
+    inv = plan.target.investigator
+    if plan.context is None or inv is None or inv.id != investigator_id:
+        raise RequestGone("tk_gone_hero")
+    if picker is not None:
+        try:
+            CampaignService(conn).require_keeper(picker, campaign_id)
+        except CharacterError:
+            raise PickWithdrawn() from None
 
 
 def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel_id: Optional[object],
@@ -908,20 +922,10 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
             conn = stack.enter_context(one_tx(conn))
             plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
         if pin is not None:
-            campaign_id, investigator_id = pin
-            if plan.campaign is None or plan.campaign.id != campaign_id:
-                raise RequestGone("tk_gone_campaign")
-            inv = plan.target.investigator
-            if plan.context is None or inv is None or inv.id != investigator_id:
-                raise RequestGone("tk_gone_hero")
-            if picker is not None:
-                try:
-                    CampaignService(conn).require_keeper(picker, campaign_id)
-                except CharacterError:
-                    raise PickWithdrawn() from None
+            verify_request(conn, plan, pin, picker)
         plan = specialization_title(conn, plan, lang)
-        from cocbot.rolls.service import check_sanity_dice
-        check_sanity_dice(plan.target, args.bonus_penalty)
+        from cocbot.rolls.service import check_typed_dice
+        check_typed_dice(plan.target, args.bonus_penalty)
         also = None
         if args.also and str(args.also).strip():    # batch 16 R: the second subject, read and checked before the dice
             plan, also = combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang)
@@ -1018,6 +1022,7 @@ class KeeperPickView(discord.ui.View):
         self.guild_id, self.channel_id, self.request_id, self.campaign_id = guild_id, channel_id, request_id, campaign_id
         self.investigator_id = investigator_id
         self.args, self.talent_key, self.part_id, self.effects = args, talent_key, part_id, tuple(effects)
+        self.resume = None  # opposed sides and sets have their own roll and post
         self.skill, self.typed = skill, typed
         self.who = f"{hero} · {display_name}" if hero else display_name
         self.pick: Optional[str] = None
@@ -1071,6 +1076,8 @@ class KeeperPickView(discord.ui.View):
         diff = {c: difficulty_name(self.args.difficulty, c) for c in ("en", "zh")}
         lines = [render("tk_request", self.lang, who=self.who, talent=self._talent(), skill=self.skill,
                         difficulty=diff)]
+        if self.talent_key == "insane_appearance":
+            lines.append(render("fx18w_looks_ask", self.lang))
         if self.args.bonus_penalty:                 # Z5: the dice the roller asked for
             lines.append(render("tk_request_bonus" if self.args.bonus_penalty > 0 else "tk_request_penalty",
                                 self.lang, n=abs(self.args.bonus_penalty)))
@@ -1229,10 +1236,17 @@ class KeeperPickView(discord.ui.View):
             declare = f"{self.talent_key}:{self.part_id}:{shown}" if with_talent else ""
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
             try:
-                _, out = run_check(self.db_path, interaction.user.id, self.guild_id, self.channel_id, self.args,
-                                   self.lang, self.request_id, declare=declare, keeper_picked=with_talent,
-                                   pin=(self.campaign_id, self.investigator_id),
-                                   picker=self.picked_by_id if with_talent else None)
+                if self.resume is not None:
+                    post = self.resume(self, interaction, declare)
+                    self._close()
+                    await post
+                    return
+                from cocbot.pulp.one_tx import one_tx
+                with get_conn(self.db_path) as db, one_tx(db) as tx:
+                    _, out = run_check(self.db_path, interaction.user.id, self.guild_id, self.channel_id, self.args,
+                                       self.lang, self.request_id, declare=declare, keeper_picked=with_talent,
+                                       pin=(self.campaign_id, self.investigator_id),
+                                       picker=self.picked_by_id if with_talent else None, tx=tx)
             except RequestGone as e:                                    # Z1: closed, nothing rolled
                 stated = True
                 await self._gone(interaction, e.code, lang)

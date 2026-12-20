@@ -19,7 +19,6 @@ from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, Campai
 from cocbot.characters.service import CharacterError, InvestigatorService, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, render
-from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import mention, role_name, rules_summary
 from cocbot.ui.pulp_text import notes_text, ruleset_name
@@ -840,8 +839,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @app_commands.choices(difficulty=CHECK_DIFFICULTIES)
     async def check(self, interaction: discord.Interaction, investigator: str, subject: str,
                     difficulty: Optional[app_commands.Choice[str]] = None,
-                    bonus: app_commands.Range[int, 0, MAX_BONUS_PENALTY_DICE] = 0,
-                    penalty: app_commands.Range[int, 0, MAX_BONUS_PENALTY_DICE] = 0,
+                    bonus: app_commands.Range[int, 0] = 0,
+                    penalty: app_commands.Range[int, 0] = 0,
                     campaign: Optional[str] = None) -> None:
         from apps.discord_bot.keeper_check import check_command
         await check_command(self.db_path, interaction, investigator, subject,

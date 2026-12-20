@@ -117,7 +117,8 @@ class MagicChoice(OwnedView):
                 private = self.quiet or not here or here.id != self.cid
                 if not bout:
                     offer = hit_choice(conn, ctx, interaction, self.cid, inv, self.raw,
-                                       lambda tx, v: self._write(tx, pay, True, v), post, private=private)
+                                       lambda tx, v: self._write(tx, pay, True, v), post, private=private,
+                                       short=self.short if pay else 0)
                     if not offer:
                         out = self._write(conn, pay, True)
         except CharacterError as exc:
@@ -128,7 +129,7 @@ class MagicChoice(OwnedView):
         if bout:
             await _ask_bout(ctx.db_path, interaction, ctx, self.cid, self.iid, inv.owner_user_id, inv.name, bout,
                             self.raw, lambda tx, yes, v=None: self._write(tx, pay, yes, v), post,
-                            public=not self.keeper, private_hit=private)
+                            public=not self.keeper, private_hit=private, short=self.short if pay else 0)
         elif offer:
             view, text = offer
             await interaction.response.send_message(text, view=view, ephemeral=private)

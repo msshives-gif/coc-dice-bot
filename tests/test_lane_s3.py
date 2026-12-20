@@ -47,9 +47,7 @@ class LaneS3Tests(rs.RsBase):
                  (3, ["-3"], ["unconscious_zero"]),
                  (12, ["-6", "-6"], ["dying", "major_wound", "unconscious_zero"]),
                  (12, ["-13"], ["dead"]),
-                 (12, ["-12"], ["dying", "major_wound", "unconscious_zero"]),
-                 (0, ["-6"], ["dying", "major_wound", "unconscious_zero"]),     # a hit on one already at 0 is judged
-                 (0, ["-13"], ["dead"])]
+                 (12, ["-12"], ["dying", "major_wound", "unconscious_zero"])]
         for hp, hits, expected in cases:
             self.fresh(hp)
             for typed in hits:
@@ -124,14 +122,17 @@ class LaneS3Tests(rs.RsBase):
         from apps.discord_bot.pulp_next import write_states
         self.fresh(12)
         self.hit("-12")
-        self.hit("-13")
+        pending = self.hit("-13")[2]["view"]
+        self.assertIn("dying", self.states())
+        self.arun(pending.kill.callback(play.it(KEEPER, LAMP_CH)))
+        self.assertIn("dead", self.states())
         first, second = (r[0] for r in self.q("SELECT event_id FROM campaign_events WHERE investigator_id=? AND "
                                               "kind IN ('resource', 'hp_hit') ORDER BY event_id", self.bob_id))
         with self.conn() as c:
             with self.assertRaises(InvalidState) as cm:
                 CampaignService(c).revert(KEEPER, self.lamp, first)
         self.assertIn(f"#{second} ", str(cm.exception))
-        self.assertIn("a hit of 13 at 0 HP", str(cm.exception))
+        self.assertIn("Killing blow at 0 HP (13 damage)", str(cm.exception))
         with self.conn() as c:
             CampaignService(c).revert(KEEPER, self.lamp, second)
             CampaignService(c).revert(KEEPER, self.lamp, first)
@@ -150,15 +151,18 @@ class LaneS3Tests(rs.RsBase):
                 CampaignService(c).revert(KEEPER, self.lamp, ev)
         self.assertEqual((self.values(self.bob_id)[0], self.states()), (12, []))
 
-    def test_the_consoles_hit_at_0_is_judged_in_7e(self):
-        """The Keeper Console's Adjust judged a hit at 0 in Pulp only: in 7e it said nothing was changed."""
-        from cocbot.campaigns.service import CampaignService
-        self.fresh(0)
-        with self.conn() as c:
-            svc = CampaignService(c)
-            self.assertEqual(svc.zero_hit(KEEPER, self.lamp, self.bob_id, {"hp": 0}, {"hp": 6}), 6)
-            svc.adjust(KEEPER, self.lamp, self.bob_id, {"hp": 0}, confirmed=True, losses={"hp": 6})
-        self.assertEqual(self.states(), ["dying", "major_wound", "unconscious_zero"])
+    def test_a_hit_at_zero_waits_for_the_keeper(self):
+        self.fresh(12)
+        for _ in range(3):
+            self.hit("-4")
+        before = self.last_event()
+        ask = self.adjust(BOB, LAMP_CH, hp="-6")[2]["view"]
+        self.arun(ask.kill.callback(play.it(BOB, LAMP_CH)))
+        self.assertEqual(self.last_event(), before)
+        self.arun(ask.ignore.callback(play.it(KEEPER, LAMP_CH)))
+        self.arun(ask.kill.callback(play.it(KEEPER, LAMP_CH)))
+        self.assertEqual(self.states(), ["unconscious_zero"])
+        self.assertEqual(self.q("SELECT old_value FROM campaign_events WHERE kind='hp_hit'"), [("ignore",)])
 
     def test_reverting_the_stabilising_first_aid_leaves_them_dying(self):
         """Reverting the First Aid that stabilised took Stabilised away and left no Dying: no roll could kill them."""
@@ -233,8 +237,8 @@ class LaneS3Tests(rs.RsBase):
     def test_dying_stabilised_treated(self):
         self.dying_patient_and_healer()
 
-        def heal(skill, die=None):
-            play.feed(0, 3)                                         # 30 against 60: a success
+        def heal(skill, die=None, tens=3):
+            play.feed(0, tens)
             roll = play.it(CY, LAMP_CH)
             self.arun(self.bot.tree.get_command("check").callback(roll, skill, 0, None, True, False, None))
             press = play.it(CY, LAMP_CH, message=Message())
@@ -262,6 +266,16 @@ class LaneS3Tests(rs.RsBase):
         heal("First Aid")
         heal("Medicine", 2)                                         # 1D3 = 2: treated, no longer stabilised
         self.assertEqual((self.values(self.bob_id)[0], self.states()), (3, ["major_wound"]))
+
+        # After another injury the day rolls over. A Regular success cannot heal it.
+        from cocbot.campaigns.sanity_day import begin_day
+        self.hit("-1")
+        begin_day(self.reader, KEEPER, self.lamp)
+        self.assertIn("one-hour", play.text_of(heal("First Aid").response.calls[0]))
+        self.assertIn("needs Hard", play.text_of(heal("Medicine", tens=4).response.calls[0]))
+        self.assertEqual(self.values(self.bob_id)[0], 2)
+        heal("Medicine", 3)
+        self.assertEqual((self.values(self.bob_id)[0], self.states()), (5, ["major_wound"]))
 
 
 if __name__ == "__main__":

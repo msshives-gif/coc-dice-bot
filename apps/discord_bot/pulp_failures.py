@@ -152,12 +152,11 @@ def result_line(conn, roll, lang):
         effect += " " + render("fx17d2_done", lang)
     return render("fx17d2_result", lang, talent=talent_display(f.key), effect=effect)
 def opposed_cost(conn, roll, lang):
-    if roll.subject_kind != "characteristic":
-        return []
     from cocbot.pulp.table_effects import bout_done
     from cocbot.ui.pulp_text import roll_talent_lines
     display = RollTalentService(conn).display(roll)
-    if not any(t.how == "declared" for t in display.rows):
+    if not any(t.how == "declared" and (roll.subject_kind == "characteristic" or t.talent_key == "insane_appearance")
+               for t in display.rows):
         return []
     lines = roll_talent_lines(display, roll, lang, bout_done=bout_done(conn, roll.id),
                               consequence_line=result_line(conn, roll, lang))

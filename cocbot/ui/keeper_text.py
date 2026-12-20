@@ -178,6 +178,13 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     elif ev.field == "talent" and ev.kind in ("fx18z_talent", "revert"):
         action = "ev_pulp_talent_add" if ev.new_value else "ev_pulp_talent_remove"
         text = (render("ev_revert", lang, **params) + " · " if ev.kind == "revert" else "") + render(action, lang, **params)
+    elif ev.kind == "hp_hit" and ev.old_value in ("kill", "ignore"):
+        text = render("fx18w_" + ev.old_value, lang, n=ev.new_value)
+    elif ev.kind == "fx18w_understanding":
+        text = render(ev.kind, lang)
+    elif ev.kind == "revert" and ev.field == "insane_understanding":
+        text = render(code, lang, **params) + " · " + render("fx18w_restored", lang)
+
     elif ev.kind == "fx18v_pow":
         text = render(ev.kind, lang, id=ev.ref_id, old=ev.old_value, new=ev.new_value)
     elif ev.kind == "revert" and ev.field == "pow":

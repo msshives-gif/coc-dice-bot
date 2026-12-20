@@ -43,18 +43,15 @@ class LaneWTests(tr.Base):
             self.assertIn("never earns one", improvement_line(r))
         self.assertTrue(self.check(ALICE, "Spot Hidden", 10).improvement_eligible)            # control
 
-    def test_w3_typed_dice_refused_before_sanity_but_luck_still_rolls(self):
+    def test_w3_typed_dice_refused_before_sanity_and_luck(self):
         from cocbot.characters.service import InvalidState
         dice.set_rng(SeqRandom([]))
         plan = plan_check(self.conn, ALICE, GUILD, LOUNGE, "Sanity")
         with self.assertRaisesRegex(InvalidState, "154.*self-help"):
             self.rolls.roll_check(plan, ALICE, bonus_penalty=-1)
-        dice.set_rng(SeqRandom([0, 1, 5]))
         plan = plan_check(self.conn, ALICE, GUILD, LOUNGE, "Luck")
-        roll = self.rolls.roll_check(plan, ALICE, bonus_penalty=1)
-        self.assertEqual(roll.natural, 10)
-        self.assertIn("Rolled as asked", result_lines(roll, "en")[0])
-        self.assertIn("第 220 页", result_lines(roll, "zh")[0])
+        with self.assertRaisesRegex(InvalidState, "220"):
+            self.rolls.roll_check(plan, ALICE, bonus_penalty=1)
         self.assertEqual(result_lines(self.check(ALICE, "SAN", 10), "en"), [])                  # no dice asked
 
     def test_w4_missed_required_level_is_headed_as_a_failure(self):

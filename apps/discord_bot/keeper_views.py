@@ -937,7 +937,8 @@ def _revert_what(ev, lang: str) -> str:
     """What a revert event set back, in words (lane Un-c, C3)."""
     if ev.field == "talent":
         return render("ev_pulp_talent_add" if ev.new_value else "ev_pulp_talent_remove", lang,
-                      old=ev.old_value, new=ev.new_value)
+                      old=ev.old_value, new=ev.new_value)    if ev.field == "insane_understanding":
+        return render("fx18w_restored", lang)
     if ev.field == "pow":
         return render("ev_pulp_pow", lang, old=ev.old_value, new=ev.new_value)
     if ev.field == "believer":

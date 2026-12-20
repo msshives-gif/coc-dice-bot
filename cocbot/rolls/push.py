@@ -166,6 +166,7 @@ def push(svc: RollService, user_id: object, roll_id: int, line: str) -> PushOutc
         if why is not None:
             raise InvalidState(why)
         suspended = _suspended_die(conn, first)
+        from cocbot.pulp.roll_talents import _within
         bp = first.bonus_penalty
         also = first.combined
         if also is not None:
@@ -174,9 +175,10 @@ def push(svc: RollService, user_id: object, roll_id: int, line: str) -> PushOutc
                 a, b = also.auto if "combined" in first.dice else (True, True)
                 bp -= a
                 also = replace(also, bp=also.bp - b, auto=(False, False))
+            bp, also = _within(bp), replace(also, bp=_within(also.bp))
             dice, readings = draw(bp, also)
         else:
-            bp -= suspended
+            bp = _within(bp - suspended)
             dice, readings = roll_d100_bonus_penalty_candidates(bp=bp), None
         new_id = svc.insert_replacement(first, dice, bp, first.difficulty, pushed_from=first.id, readings=readings)
         _psychic_line(svc, user_id, new_id)

@@ -382,6 +382,24 @@ def luck_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str = 
 
 # --- First Aid and Medicine (the Heal button's 7e case; apps.discord_bot.pulp_next.heal_other) -------------------
 
+def treatment_day(conn, roll, target_id):
+    """A day boundary is our proxy for late First Aid. Emergency stabilisation is separate (K 65)."""
+    day, number = current_day(conn, roll.campaign_id)
+    if number <= 1:
+        return
+    last = conn.execute(
+        "SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
+        "AND field='hp' AND kind='resource' AND reverted_by_event_id IS NULL "
+        "AND CAST(new_value AS INTEGER)<CAST(old_value AS INTEGER)", (roll.campaign_id, target_id)).fetchone()[0]
+    if not last or last >= day:
+        return
+    if roll.subject_key == "medicine":
+        if roll.effective_level not in (SuccessLevel.HARD, SuccessLevel.EXTREME, SuccessLevel.CRITICAL):
+            raise InvalidState(Msg("fx18w_late_med", hard=roll.target // 2))
+    elif S.DYING not in S.held(conn, roll.campaign_id, target_id):
+        raise InvalidState(Msg("fx18w_late_aid"))
+
+
 def std_healing(kind: str, rng):
     """First Aid 1; Medicine 1D3 (Keeper Rulebook p. 120), as cocbot.pulp.rules.Healing."""
     from cocbot.pulp import rules as R

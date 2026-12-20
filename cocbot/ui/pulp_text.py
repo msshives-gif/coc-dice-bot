@@ -212,6 +212,9 @@ def who_line(part, lang: str, campaign: bool) -> str:
 def _how(key, part, lang):
     if key == "iron_liver":
         return render("fx18z_drink", lang)
+    if key == "insane_understanding":
+        return render("fx18w_answered", lang)
+
     return render("fx18p_before", lang) if key == "insane_constitution" else part.how
 
 
@@ -373,6 +376,10 @@ def roll_talent_lines(display, roll, lang: str, bout_done: bool = False, consequ
                 subject = first_name(roll) if combined.declared == 1 else combined.label
                 name = f"{name} · {subject}"
             part = t.part
+            if t.talent_key == "insane_appearance" and not campaign:
+                key = combined.key if combined and combined.declared == 2 else roll.subject_key
+                if key not in part.subjects:
+                    lines.append(render("fx18w_looks", lang))
             if not t.effect:      # lane T3, V4: a declared part that changes nothing on the dice (recorded only)
                 lines.append(render("pp_rt_declared_none", dl, tag=tag("manual"), talent=name))
                 if part is not None:          # lane T4, W2: what the table still needs: the part's text and how

@@ -11,7 +11,7 @@ from cocbot.mechanics.checks import CheckResult, CheckRules, RAW_RULES, success_
 # bot to roll millions of dice.
 MAX_DICE_COUNT = 100
 MAX_DIE_SIDES = 1000
-MAX_BONUS_PENALTY_DICE = 5
+MAX_BONUS_PENALTY_DICE = 2  # Keeper Rulebook p. 91
 
 # Module-level RNG so tests can reseed or replace it in one place.
 _rng: random.Random = random.Random()

@@ -51,14 +51,11 @@ def after_pick(conn, plan, pick):
 
 def with_args(args, *, bullets: bool = False) -> Optional[str]:
     """The i18n key of the refusal of dual:True with the command's other options (None: allowed): automatic fire, a
-    combined roll, and a penalty die that cannot be added (already the most)."""
-    from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
+    combined roll."""
     if bullets:
         return "b16d_dual_no_auto"
     if getattr(args, "also", None):
         return "b16d_dual_no_combined"
-    if int(args.bonus_penalty) <= -MAX_BONUS_PENALTY_DICE:
-        return "b16d_dual_most_dice"
     return None
 
 

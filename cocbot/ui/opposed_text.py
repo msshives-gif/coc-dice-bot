@@ -43,6 +43,8 @@ def _comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence
         lines.append(render("po_side", lang, who=label[r.id], value=r.target,
                             subject=render("po_value", lang) if r.subject_kind == "numeric" else r.subject_label,
                             dice=_dice(r, lang), level=_level(out, r, lang), id=r.id))
+        if r.dice.get("capped"):
+            lines.append(render("fx18w_cap", lang))
         typed = r.subject_kind == "numeric" and out.combat == "dodge" and out.attacker_id != r.id
         lines.extend(dodge_lines(r, lang, typed_dodge=typed))
     if answer:

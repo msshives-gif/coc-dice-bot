@@ -207,6 +207,16 @@ class KeeperPickTests(_Helpers):
         self.assertIn("Only the player who asked", self.ephemeral(p))
         self.assertEqual(self.q("SELECT COUNT(*) FROM rolls")[0][0], 0)
 
+    def test_appearance_outside_the_examples_needs_the_keepers_agreement(self):
+        self.table()
+        self.give("insane_appearance", "insane", "insanity")
+        _, _, view = self.request(subject="Disguise", declare="insane_appearance", difficulty=None)
+        self.assertFalse(self.q("SELECT 1 FROM rolls"))
+        self.press(view.pick_buttons["bonus_die"], KEEPER)
+        result = self.press(view.roll_with_button, ALICE, dice=(7, 9, 8))
+        self.assertEqual(self.last()[1:4], (1, "regular", 87))
+        self.assertIn("social", self.shown(result)[2]["embed"].description)
+
     def test_i5_one_roll_and_then_the_request_is_closed(self):
         from apps.discord_bot.roll_views import run_check
         self.table()

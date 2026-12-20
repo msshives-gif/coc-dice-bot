@@ -24,9 +24,9 @@ KEEPER_CHOICE = {("scary", "intimidate"): "intimidate", ("shadow", "stealth"): "
                  ("handy", "repair"): "mechanical_repair"}
 # W1: the one effect such a part gives after the roll, by required difficulty and net dice (None: no button). Lane Tk,
 # K1 (the owner: "Those three should be before the roll"): none, on every row; the effect is named before the roll
-AFTER_ROLL = {("regular", -2): None, ("regular", 0): None, ("regular", 4): None,
-              ("regular", 5): None, ("hard", -2): None, ("hard", 0): None, ("hard", 5): None,
-              ("extreme", 0): None, ("extreme", 5): None}
+AFTER_ROLL = {("regular", -2): None, ("regular", 0): None, ("regular", 1): None,
+              ("regular", 2): None, ("hard", -2): None, ("hard", 0): None, ("hard", 2): None,
+              ("extreme", 0): None, ("extreme", 2): None}
 # W3: the talents with two parts a player chooses between, and their labels (our own words)
 LABELLED = {("night_vision", "spot"): "spotting in the dark", ("night_vision", "shoot"): "shooting in the dark",
             ("beady_eye", "small"): "small target", ("beady_eye", "melee"): "into a melee"}

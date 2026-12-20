@@ -22,11 +22,12 @@ from typing import List, Optional, Sequence, Tuple
 import discord
 
 from cocbot import combat as C
-from cocbot import weapon_list as WL
+from cocbot import weapon_list as WLfrom apps.discord_bot.appearance import KeeperPicks, ask_appearance
 from cocbot.characters.service import CharacterError, InvalidState, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.mechanics.checks import SuccessLevel
+from cocbot.rulesets import PULP
 
 log = logging.getLogger(__name__)
 
@@ -775,6 +776,8 @@ def _volley_line(v: dict, lang: str) -> str:
     head = render("cb_volley_head", lang, n=v["n"], bullets=v["bullets"], dice=dice_,
                   diff=(render("fx12b_diff_critical", lang, range=_crit_range(v)) if v.get("difficulty") == "critical" else
                         render(f"diff_{v['difficulty']}", lang)) if v.get("difficulty") else render("cb_diff_past", lang))
+    if v.get("limit"):
+        head += " " + render(v["limit"], lang)
     if v.get("not_rolled"):
         return head + " " + render("cb_volley_cannot", lang)
     cands = v.get("candidates") or []
@@ -804,6 +807,17 @@ def _target_hits(d: C.Damage, numbers: Sequence[int]) -> dict:
         groups.setdefault(targets[hits[n - 1]["volley"]], []).append(n)
     return groups
 
+def _looks_lines(det, lang):
+    if not det.get("appearance"):
+        return []
+    lines = [render("fx18w_looks_set", lang)]
+    if det["appearance"] == "personal":
+        lines.append(render("fx18w_looks", lang))
+    for row in det["volleys"]:
+        if row.get("roll_id") and not row.get("hits"):
+            lines.append(render("fx18w_looks_cost", lang, id=row["roll_id"]))
+    return lines
+
 
 def _auto_lines(d: C.Damage, lang: str) -> List[str]:
     det = d.detail
@@ -827,7 +841,8 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
                             own=(det.get("skill_from_names") or {}).get(lang) or det["skill_from"]))
     for v in det["volleys"]:
         prefix = render("fx18a_target", lang, n=v["target"]) + " " if multi else ""
-        lines.append(prefix + _volley_line(v, lang))
+        lines.append(prefix + _volley_line(v, lang))    lines += _looks_lines(det, lang)
+
     from cocbot.pulp.runs import set_text
     lines += set_text(det, lang, armed=bool(d.weapon_name))
     lines += _ignored_lines(d, lang)
@@ -882,7 +897,7 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
     return lines
 
 
-def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, request_id: object):
+def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, request_id: object, *, keeper_picked=False):
     """The volleys of /check bullets as recorded rolls, the damage of every bullet that hit and the ammo taken off, in
     one transaction keyed to the request (a replay returns what it stored). Returns (Damage, plan, new)."""
     from apps.discord_bot.main import specialization_title
@@ -901,7 +916,6 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     fam = C.family(conn, target.key) if target.kind == "skill" else None
     if inv is None or fam != C.FIREARM:
         raise InvalidState(Msg("cb_auto_not_firearm"))
-    run_open = _run_declared(conn, plan, args, "b16t_auto_no_declare")       # batch 16, lane T: Insane accuracy
     from apps.discord_bot.roll_views import args_pick
     pick = args_pick(conn, plan, args, lang)             # batch 15, lane W: the weapon picked before the volleys
     weapon = pick.weapon() if pick is not None else None
@@ -913,6 +927,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     from cocbot.combat_skill import AUTO, switched
     plan = switched(conn, plan, pick, AUTO, user_id, guild_id, channel_id, lang, args.hidden)
     target = plan.target
+    run_open = _run_declared(conn, plan, args, "b16t_auto_no_declare", keeper_picked)
     bullets = int(args.bullets)
     mode = C.auto_fire_mode(bullets, target.value, weapon.attacks if weapon else None,
                             weapon.skill_key if weapon else target.key, picked=weapon is not None)
@@ -955,7 +970,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         for v in plan_v:
             # fix FX16T, ZT-2 (Keeper Rulebook p. 116): the bonus dice the roll will get (a talent's, a run's) cancel
             # this volley's penalty dice before what is left past two raises the difficulty
-            opening = run_open if first_roll is None else None
+            opening = run_open if first_roll is None or run_open == "insane_appearance" else None
             extra = svc.extra_dice(plan, talents_on, opening, set_run)
             net, diff = C.volley_dice(v.number - 1, bp + extra, difficulty)
             v = dataclasses.replace(v, bonus_penalty=net, difficulty=diff)
@@ -966,7 +981,9 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                 crossed = (v.target - 1) * per_gap + min(v.target - 1, extra_yards)
                 row["gap"] = crossed - wasted
                 fired += row["gap"]
-                wasted = crossed
+                wasted = crossed            raw_net = bp + extra - (v.number - 1)
+            if raw_net != net:
+                row["limit"] = "fx18w_volley" if raw_net < 0 else "fx18w_cap"
             if v.difficulty is None:            # fired, but past Extreme it cannot hit
                 row["not_rolled"] = True
                 fired += v.bullets
@@ -1031,6 +1048,8 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             detail["ammo"] = [ammo, ammo - fired]
         else:
             detail["ammo"] = "list" if pick.source == "list" else "hand"    # lane A: a list gun keeps no count
+        if run_open == "insane_appearance":
+            detail["appearance"] = "campaign" if plan.context else "personal"
         _with_run(conn, detail)                          # batch 16, lane T: the run the volleys were part of
         dmg, new = C.store_damage(conn, key, first_roll, user_id, _plan_campaign(plan), inv.id,
                                   weapon.name if weapon else "", detail, commit=False)
@@ -1041,14 +1060,14 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     return dmg, plan, new
 
 
-def _run_declared(conn, plan, args, refusal: str) -> Optional[str]:
+def _run_declared(conn, plan, args, refusal: str, keeper_picked=False) -> Optional[str]:
     """Declare Accuracy or augment the first shot or volley in a run."""
     if not (args.declare and str(args.declare).strip()):
         return None
     from cocbot.pulp import runs as RUNS
     from cocbot.pulp.roll_talents import RollTalentService
-    held, _ = RollTalentService(conn).resolve_declare(plan, args.declare)
-    if not RUNS.run_key(held.talent) and held.talent != "insane_skill_augmentation":
+    held, _ = RollTalentService(conn).resolve_declare(plan, args.declare, keeper_picked=keeper_picked)
+    if not RUNS.run_key(held.talent) and held.talent not in ("insane_skill_augmentation", "insane_appearance"):
         raise InvalidState(Msg(refusal))
     return held.talent
 
@@ -1133,6 +1152,8 @@ def _shot_line(v: dict, lang: str) -> str:
         what = render("sw_d_shot_hit", lang)
     if v.get("vl"):
         what += " " + render("sw_d_shot_very_long", lang)
+    if v.get("capped"):
+        what += " " + render("fx18w_cap", lang)
     return render("sw_d_shot_line", lang, n=v["n"], roll=roll, what=what)
 
 
@@ -1168,6 +1189,7 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("fx13c_left_out", lang, talent=render("fx13c_rapid_name", lang),
                             why=render(f"fx13c_off_{det['rapid_off']}", lang)))
     lines += [_shot_line(v, lang) for v in det["volleys"]]
+    lines += _looks_lines(det, lang)
     from cocbot.pulp.runs import set_text
     lines += set_text(det, lang)                         # batch 16, lane T: Insane accuracy's die and its end
     lines += _ignored_lines(d, lang)
@@ -1261,7 +1283,7 @@ def _applied_hit_lines(det: dict, lang: str) -> List[str]:
     return [render("fx13c_applied_hits", lang, list=" · ".join(parts))]
 
 
-def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, request_id: object):
+def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, request_id: object, *, keeper_picked=False):
     """Sweep D: /check shots: several shots in one round with one weapon (Keeper Rulebook p. 113; the attacks value,
     pp. 405-406): each a recorded roll at the dice and difficulty asked (range first), with one penalty die each when
     the weapon's attacks give one (a number in brackets) and the hero has no Rapid Fire for a handgun; a malfunction
@@ -1283,7 +1305,6 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     fam = C.family(conn, target.key) if target.kind == "skill" else None
     if inv is None or fam not in C.RANGED:
         raise InvalidState(Msg("sw_d_shots_not_ranged"))
-    run_open = _run_declared(conn, plan, args, "b16t_shots_no_declare")      # batch 16, lane T: Insane accuracy
     n = int(args.shots)
     from apps.discord_bot.roll_views import args_pick
     pick = args_pick(conn, plan, args, lang)             # batch 15, lane W: the weapon picked before the shots
@@ -1313,6 +1334,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     two_shot = n == 2 and C.shotgun(weapon.skill_key, weapon.attacks, weapon.damage, weapon.name)   # B16 C2-6: by name
     if two_shot and same_target is None:
         raise TargetsNeeded()
+    run_open = _run_declared(conn, plan, args, "b16t_shots_no_declare", keeper_picked)
     second_penalty = False
     if two_shot:
         penalty, two_barrels, second_penalty = False, bool(same_target), not same_target
@@ -1348,13 +1370,15 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
             roll = svc.roll_auto(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=shot_bp,
                                  difficulty=difficulty, talents_on=args.talents is not False, pick=pick,
                                  rounds=False,        # lane A: the shots' rounds come off below, together
-                                 open_run=run_open if i == 1 else None, set_run=set_run)  # lane T; FX16T, ZT-1
+                                 open_run=run_open if i == 1 or run_open == "insane_appearance" else None, set_run=set_run)  # lane T; FX16T, ZT-1
             set_run = set_run if set_run is not None else RUNS.set_run_of(conn, roll.id)
             if args.range:
                 conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (roll.id, args.range))
             first_roll = first_roll if first_roll is not None else roll.id
             row = {"n": i, "roll_id": roll.id, "natural": roll.natural, "level": roll.effective_level.name,
                    "candidates": roll.dice.get("candidates") or [], "bp": roll.bonus_penalty, "hits": 0}
+            if roll.dice.get("capped"):
+                row["capped"] = True
             if C.jammed(fam, roll.natural, roll.natural_level, weapon.malfunction):     # batch 16, C2-4: any weapon
                 row["malfunction"] = True
                 rows.append(row)
@@ -1413,6 +1437,8 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                 detail["ammo"] = "list"
             elif lw is None or lw.ammo_capacity != 1:    # lane A: a magazine of 1 keeps none
                 detail["ammo"] = "hand"
+        if run_open == "insane_appearance":
+            detail["appearance"] = "campaign" if plan.context else "personal"
         _with_run(conn, detail)                          # batch 16, lane T: the run the shots were part of
         dmg, new = C.store_damage(conn, key, first_roll, user_id, _plan_campaign(plan), inv.id,
                                   weapon.name, detail, commit=False)
@@ -1453,6 +1479,9 @@ async def several_shots(db_path: str, interaction: discord.Interaction, args, la
         with get_conn(db_path) as conn:
             dmg, plan, new = shots_roll(conn, interaction.user.id, interaction.guild_id, channel, args, lang,
                                         getattr(interaction, "id", None))
+    except KeeperPicks as k:
+        await ask_appearance(db_path, interaction, args, lang, k)
+        return
     except TargetsNeeded:                                # batch 15, lane A: one target or two, asked first
         await ask_targets(db_path, interaction, args, lang)
         return
@@ -1498,6 +1527,9 @@ async def auto_fire(db_path: str, interaction: discord.Interaction, args, lang: 
         with get_conn(db_path) as db, one_tx(db) as conn:
             dmg, plan, new = auto_fire_roll(conn, interaction.user.id, interaction.guild_id, channel, args, lang,
                                             getattr(interaction, "id", None))
+    except KeeperPicks as k:
+        await ask_appearance(db_path, interaction, args, lang, k)
+        return
     except CheckTargetError as e:
         await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
@@ -1956,6 +1988,12 @@ class PendingHit(Exception):
         self.expect, self.amounts = menu_expect(damage, chosen), amounts
 
 
+class ZeroHits(PendingHit):
+    def __init__(self, inv, damage, chosen, amounts, hits, seen):
+        super().__init__(inv, damage, chosen, amounts)
+        self.hits, self.seen = hits, seen
+
+
 async def apply_and_post(picker, interaction: discord.Interaction, investigator_id: int,
                          hit_numbers: Optional[Sequence[int]] = None, expect: Optional[dict] = None) -> None:
     """The Keeper's Apply: the hits applied (all, or hit_numbers), the applied post, the damage post drawn again."""
@@ -1981,10 +2019,23 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
                              view, allowed_mentions=discord.AllowedMentions.none())
             await parent.redraw(parent.message, it.followup.send)
 
-        choice = HitChoice(parent.db_path, lang, pending.inv, pending.cid, interaction.id, write, post)
-        text = choice.prompt(" + ".join(map(str, pending.amounts)))
-        if len(pending.amounts) > 1:
-            text += "\n" + render("fx18p_many", lang)
+        if isinstance(pending, ZeroHits):
+            from apps.discord_bot.zero_hit import ZeroChoice
+            hits = [(render("fx18w_hit_id", lang, post=parent.damage_id, hit=n), loss)
+                    for n, loss in pending.hits]
+
+            def apply(tx, hit=pending):
+                return apply_damage(tx, actor, parent.damage_id, investigator_id, hit.chosen, hit.expect,
+                                    amounts=hit.amounts)
+
+            choice = ZeroChoice(parent.db_path, lang, pending.inv, pending.cid, interaction.id, hits, pending.seen,
+                                apply, post)
+            text = choice.prompt()
+        else:
+            choice = HitChoice(parent.db_path, lang, pending.inv, pending.cid, interaction.id, write, post)
+            text = choice.prompt(" + ".join(map(str, pending.amounts)))
+            if len(pending.amounts) > 1:
+                text += "\n" + render("fx18p_many", lang)
         await interaction.response.edit_message(content=render("pp_posted", lang), view=None)
         await interaction.followup.send(text, view=choice, allowed_mentions=discord.AllowedMentions.none())
         return
@@ -2189,7 +2240,6 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
         reserved = None
         if soak is not None:                              # closing sweep C, C-4: the receipt's own question
             from cocbot.pulp.amnesia import refusal as suspended
-            from cocbot.rulesets import PULP
             if svc.channel_rules(d.campaign_id)[1].ruleset != PULP:
                 soak = dict(soak, left_out=Msg("cs_c_soak_no_talents", name=entry.investigator.name))
             else:
@@ -2208,7 +2258,7 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
                 reserved = TG.record(conn, TG.USE, soak["payment"], investigator_id, actor_id, planned,
                                      damage_id=d.id)
             left = soak["left"]
-        if offer or reduce:
+        if offer or amounts is not None:
             from apps.discord_bot.pulp_failures import can_resist
             room, pending = left, []
             for n in chosen:
@@ -2216,8 +2266,20 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
                 off = min(room, amount)
                 pending.append(amount - off)
                 room -= off
-            if reduce and amounts != pending:
+            if amounts is not None and amounts != pending:
                 raise InvalidState(Msg("fx15l_hits_changed"))
+            if offer and any(pending) and svc.channel_rules(d.campaign_id)[1].ruleset != PULP:
+                from apps.discord_bot.zero_hit import stamp
+                hp = entry.investigator.hp
+                questions = []
+                for n, loss in zip(chosen, pending):
+                    if hp == 0 and loss > 0:
+                        questions.append((n, loss))
+                    if hp is not None:
+                        hp = max(0, hp - loss)
+                if questions:
+                    raise ZeroHits(entry.investigator, d, chosen, pending, questions,
+                                   stamp(conn, d.campaign_id, investigator_id))
             if offer and any(pending) and can_resist(conn, entry.investigator, d.campaign_id):
                 raise PendingHit(entry.investigator, d, chosen, pending)
     except Exception:

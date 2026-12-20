@@ -142,6 +142,31 @@ async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, 
     return True
 
 
+class UnderstandingView(discord.ui.View):
+    def __init__(self, ctx, hero, request):
+        super().__init__(timeout=900)
+        self.name = hero.inv.name
+        self.ctx, self.iid, self.rev = ctx, hero.inv.id, hero.inv.rev
+        self.cid = hero.ctx.campaign.id if hero.ctx else None
+        self.request = request
+        self.used.label = label("fx18w_use", ctx.lang, 80)
+
+    @discord.ui.button(style=discord.ButtonStyle.primary)
+    async def used(self, interaction, button):
+        from cocbot.pulp.one_tx import one_tx
+        from cocbot.pulp.understanding import use
+        ctx = self.ctx
+        try:
+            with get_conn(ctx.db_path) as db, one_tx(db) as tx:
+                use(tx, interaction.user.id, ctx.owner_id, self.iid, self.rev, self.cid, self.request)
+        except CharacterError as exc:
+            await reply_error(interaction, exc, ctx)
+            return
+        self.stop()
+        await interaction.response.edit_message(
+            content=f"**{self.name}** · {render('fx18w_understanding', ctx.lang)}", view=None)
+
+
 class PulpCog(commands.GroupCog, group_name="pulp",
               group_description="Pulp Cthulhu: Luck spends, healing, wounds, tables, talents"):
     def __init__(self, bot: commands.Bot, db_path: str) -> None:
@@ -466,6 +491,10 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             await self._send(interaction, "", parts=talents_messages(hero.inv, ctx.lang,
                                                                      campaign=keeper_applies(context=hero.ctx)),
                              view=view)
+            if "insane_understanding" in hero.inv.talents and hero.rules.ruleset == PULP:
+                await interaction.followup.send(render("fx18w_question", ctx.lang, name=hero.inv.name),
+                                                ephemeral=hero.ctx is None,
+                                                view=UnderstandingView(ctx, hero, interaction.id))
 
     @app_commands.command(name="talent_add", description="Add an awarded pulp talent or an insane talent")
     @app_commands.describe(talent="The talent", kind="Pulp talent (an award) or insane talent")

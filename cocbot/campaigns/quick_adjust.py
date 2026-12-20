@@ -193,7 +193,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                         from cocbot.pulp.states_std import hit_at_zero as std_hit_at_zero
                         zs, ze = std_hit_at_zero(svc, camp.id, inv.id, c.maximum, c.loss, actor_id, clean,
                                                  QUIET_REF if quiet else None)
-                        states, hp_event = (zs, ze) if zs else (states, hp_event)
+                        states, hp_event = zs, ze
                 continue
             from cocbot.pulp.states import TABLE_REF, is_table_result     # fix FX16C, FC-2: a table result's HP line
             ev = svc._log(camp.id, actor_id, "resource", inv.id, c.field, c.old, c.new, clean,

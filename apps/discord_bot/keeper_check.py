@@ -120,6 +120,10 @@ async def check_command(db_path: str, interaction: discord.Interaction, investig
                         difficulty: str, bonus: int, penalty: int, campaign: Optional[str]) -> None:
     from apps.discord_bot.main import specialization_title
     ctx = _ctx(db_path, interaction)
+    from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
+    if max(abs(bonus or 0), abs(penalty or 0)) > MAX_BONUS_PENALTY_DICE:
+        await interaction.response.send_message(render("fx18w_dice", ctx.lang), ephemeral=True)
+        return
     try:
         with get_conn(db_path) as conn:
             camp, iid = _resolve(conn, interaction, investigator, campaign)

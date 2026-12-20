@@ -1,0 +1,68 @@
+"""Pulp p. 77. Resume an opposed side or a shooting set after a Keeper approves the use of looks."""
+from dataclasses import replace
+from functools import partial
+
+import discord
+
+from cocbot.db.connection import get_conn
+from cocbot.i18n import render
+from cocbot.pulp.one_tx import one_tx
+from cocbot.pulp.roll_talents import KeeperPicks
+from cocbot.rolls.service import RollService
+
+
+async def ask_appearance(db_path, interaction, args, lang, pending: KeeperPicks, modal=None):
+    from apps.discord_bot.roll_views import keeper_request
+    text, view = keeper_request(db_path, pending.plan, pending.ask, args, roller=interaction.user.id,
+                                display_name=interaction.user.display_name, lang=lang, guild_id=interaction.guild_id,
+                                channel_id=interaction.channel_id, request_id=interaction.id)
+    view.resume = partial(_resume, modal)
+    await interaction.response.send_message(text, view=view)
+    view.sent()
+
+
+def _resume(modal, view, interaction, declare):
+    """Return the post to send once the transaction commits and the question closes."""
+    from apps.discord_bot.opposed_views import _plan
+    from apps.discord_bot.roll_views import args_pick, verify_request
+    from cocbot.rolls.opposed import answer, start
+    db, lang, uid = view.db_path, view.lang, interaction.user.id
+    guild, channel = view.guild_id, view.channel_id
+    args = replace(view.args, declare=declare)
+    with get_conn(db) as conn, one_tx(conn) as tx:
+        plan = _plan(uid, guild, channel, args.target_or_skill, lang)(tx)
+        verify_request(tx, plan, (view.campaign_id, view.investigator_id), view.picked_by_id if declare else None)
+        if args.bullets or args.shots > 1:
+            from apps.discord_bot.combat_views import auto_fire_roll, shots_roll
+            roll = auto_fire_roll if args.bullets else shots_roll
+            dmg, plan, new = roll(tx, uid, guild, channel, args, lang, view.request_id, keeper_picked=bool(declare))
+            return _post_set(db, interaction, dmg, plan, new, lang)
+        options = dict(guild_id=guild, channel_id=channel, bonus_penalty=args.bonus_penalty,
+                       pick=args_pick(tx, plan, args, lang), declare=declare, keeper_picked=bool(declare))
+        if modal is None:
+            first = start(RollService(tx), plan, uid, talents=args.talents, **options)
+            return _post_start(db, interaction, first, lang)
+        out = answer(RollService(tx), modal.parent.roll_id, uid, lambda _: plan, **options)
+        if out.already:
+            return interaction.edit_original_response(content=render("po_already", lang), view=None)
+        return modal.post_answer(interaction, args, out, partial(_edit, interaction))
+
+
+async def _edit(interaction, content, view=None, **kw):
+    return await interaction.edit_original_response(content=content, view=view, **kw)
+
+
+async def _post_start(db, interaction, first, lang):
+    from apps.discord_bot.opposed_views import OpposedView
+    from apps.discord_bot.pulp_next import hold
+    view = OpposedView(db, first, interaction.user.display_name, lang)
+    hold(view, await _edit(interaction, None, view, embed=view.embed(first, started=True)))
+
+
+async def _post_set(db, interaction, dmg, plan, new, lang):
+    from apps.discord_bot.combat_views import damage_text, damage_view, luck_on
+    from apps.discord_bot.sanity_day_views import send_parts
+    view = damage_view(db, dmg, lang, plan.private) if new else None
+    text = damage_text(dmg, lang, luck=new and luck_on(view))
+    await send_parts(partial(_edit, interaction), interaction.followup.send, text, view,
+                     allowed_mentions=discord.AllowedMentions.none())

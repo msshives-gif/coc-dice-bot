@@ -325,7 +325,10 @@ class ReadoutView(OwnedView):
         if not await self._gate(interaction):
             return
         try:
-            self.bp = max(-MAX_BONUS_PENALTY_DICE, min(MAX_BONUS_PENALTY_DICE, int(self.bp_select.values[0])))
+            bp = int(self.bp_select.values[0])
+            if abs(bp) > MAX_BONUS_PENALTY_DICE:
+                return await _private(interaction, render("fx18w_dice", self.ctx.lang))
+            self.bp = bp
         except (IndexError, ValueError):
             self.bp = 0
         await interaction.response.defer()
@@ -446,7 +449,7 @@ class ReadoutView(OwnedView):
         if len(self.picked) != 1:
             await _private(interaction, f"⚠️ {render('b15r_hidden_one', self.ctx.lang)}")
             return
-        bp = 0 if self.ro.no_dice else self.bp
+        bp = self.bp
         await check_command(self.ctx.db_path, interaction, str(self.picked[0]), self.ro.what,
                             "regular" if self.ro.no_dice else self.difficulty, max(bp, 0), max(-bp, 0),
                             str(self.ro.campaign_id))
@@ -456,7 +459,10 @@ class ReadoutView(OwnedView):
         """The one public post in the campaign's channel, naming and pinging the prompted players. confirmed: the
         press is the private question's Confirm, which closes the question and posts as a follow-up."""
         difficulty = "regular" if ro.no_dice else self.difficulty
-        bp = 0 if ro.no_dice else self.bp
+        bp = self.bp
+        if bp and (ro.no_dice or abs(bp) > MAX_BONUS_PENALTY_DICE):
+            code = ("fx18w_luck_dice" if ro.luck else "fx17d_san_dice") if ro.no_dice else "fx18w_dice"
+            return await _private(interaction, render(code, self.ctx.lang))
         loss = self.loss if ro.sanity else None
         if (ro.sanity or ro.luck) and self.award and not group:
             view = AwardPromptView(self.bot, self.ctx.db_path, ro, interaction.user.id, rows, self.award, down,

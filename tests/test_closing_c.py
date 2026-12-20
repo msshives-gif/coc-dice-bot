@@ -54,6 +54,30 @@ class ClosingCTests(rs.RsBase):
                                                               weapon=".38 revolver"))
         self.assertEqual(self.q("SELECT campaign_id FROM combat_damage ORDER BY damage_id DESC LIMIT 1"), [(None,)])
 
+    def test_luck_refuses_even_cancelling_keeper_dice(self):
+        call = self.keeper_cmd("check", play.it(KEEPER, TABLE), "Ada", "Luck", bonus=1, penalty=1)
+        self.assertIn("p. 220", play.text_of(call))
+        self.assertFalse(self.q("SELECT 1 FROM rolls"))
+
+    def test_a_third_typed_die_is_refused_before_firing(self):
+        i = self.check("Handgun", bonus_penalty=-3, shots=2)
+        self.assertIn("p. 91", play.text_of(i.response.calls[0]))
+        self.assertFalse(self.q("SELECT 1 FROM rolls"))
+
+    def test_understanding_use_is_once_and_revertible(self):
+        from cocbot.campaigns.service import CampaignService
+        play.PulpDiscordTests.give(self, "insane_understanding", "insane", "insanity")
+        i = play.it(ALICE, TABLE)
+        self.pulp_cmd("talents", i)
+        use = i.followup.calls[-1][1]["view"].used
+        self.press(use, KEEPER)
+        held = "SELECT 1 FROM investigator_talents WHERE talent_key='insane_understanding'"
+        self.assertFalse(self.q(held))
+        with self.conn() as c:
+            CampaignService(c).revert(KEEPER, self.cid, self.last_event())
+        self.press(use, ALICE)
+        self.assertTrue(self.q(held))
+
     def test_tough_guy_on_a_typed_hits_own_post(self):
         # batch 15, lane T (Pulp Cthulhu p. 24): the Keeper takes 3 off Ada (24 -> 21); Ada presses Tough Guy on that
         # post and confirms (Luck 50 -> 40): the hit is taken again with 3 off (24), 2 left. A hit of 6: the Keeper

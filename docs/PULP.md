@@ -530,11 +530,14 @@ for one message repeats its heading); the sheet marks each talent with the tags 
   in a campaign channel included. Every surface takes this from one decision.
 - Moments follow the book's uses (p. 25, pp. 26 and 77): Insane recall shows on EDU and Know rolls and on any
   skill roll (it is for remembering through any of them); Hardened shows on SAN rolls and at `/pulp sanity`,
-  where the loss is settled; Resourceful's find shows on Luck rolls too (it replaces one). Left as they were,
-  each a reading of ours: Iron Liver's and the other paid benefits stay at `/pulp talent_luck` (where they are
-  bought; Iron Liver spares the hero both the difficulty increase on skills and characteristics and the extra penalty die on all rolls at excessive intake, pp. 24, 73), Insane appearance stays
-  on APP, Charm and Fast Talk (the book's examples), Quick Study, Alert, Quick Draw and the other situational parts
-  have no moment (the bot does not know when a reading, an ambush or a combat order happens). Batch 15 J-3: Insane
+  where the loss is settled. Resourceful's find shows on Luck rolls too (it replaces one). Iron Liver and the
+  other paid benefits stay at `/pulp talent_luck` (Iron Liver spares the hero both the difficulty increase on skills and
+  characteristics and the extra penalty die on all rolls at excessive intake, pp. 24, 73); the Keeper sets the drink's
+  penalty on the affected roll.
+  Insane appearance works directly on APP, Charm and Fast Talk and by agreement on other rolls where looks matter
+  (p. 77). Quick Study, Alert, Quick Draw and the other situational parts have no moment (the bot does not know when a
+  reading, an ambush or a combat order happens). Batch 15 J-3: Insane
+
   skill augmentation's roll is declared on any skill roll (`/check declare:`); which skill the Keeper agreed is not
   kept (section 7).
 - Declare Insane constitution on CON, Insane language on the language skill, or Insane sense of direction on Luck
@@ -619,7 +622,7 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
   the subject typed, one entry per effect; Scary, Shadow and Handy follow their own rule, below). A part with a cost or a risk can only be used this way: Master of
   Disguise's die, bought with 10 Luck, and every insane talent's roll benefit. Free parts can be declared too.
   The bot pays the Luck the way `/pulp talent_luck` does (the hero's Luck, logged the same way),
-  applies the effect to the roll being made (a bonus die within the limit of five; a penalty die waived only
+  applies the effect to the roll being made (a bonus die within the limit of two; a penalty die waived only
   when the roll has one; one step easier only above Regular; for a part where the Keeper picks the effect, see
   below) and records it with the roll, all in one step. A refusal (the talent not held, the
   part not usable on this subject, the effect impossible on this roll, not enough Luck, a campaign not under
@@ -628,9 +631,10 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
   (`/pulp talent_luck`, `/pulp talent_add`, `/pulp talent_remove`). The list leaves out what `/check` would
   refuse for a reason it already knows: nothing where the rules in force are not Pulp, and no part that costs
   Luck for a hero with no Luck in that channel (a Keeper's or an outsider's own hero in a campaign channel); the
-  manual lines leave out their "declare it" hint in the same cases. Not enough Luck, and a bonus die at the limit
-  of five, are still offered and refused with their reason, since both change from roll to roll (except for Scary,
-  Shadow and Handy, whose entries follow the dice and the difficulty already filled in, below). Whether the
+  manual lines leave out their "declare it" hint in the same cases. A free bonus die counts with the other
+  modifiers before the roll is capped at two (Keeper Rulebook p. 91). A paid die that cannot fit or costs more
+  Luck than the hero has is refused before payment. Scary, Shadow and Handy follow the dice and difficulty
+  already filled in, below. Whether the
   talent is held and the part usable is decided again inside the step that writes the roll. A roll made with Master of Disguise's die earns no improvement
   check. When a roll made with a declared insane talent does not meet its required difficulty, its consequence
   appears on the post with any rolled cost. A success shows none.
@@ -652,8 +656,8 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
   refuses applying it then too), and the roll message says to name it in `declare` before the next roll. Named
   in `declare` (just the talent, `scary`, or talent and part, `scary:intimidate`; an effect may be added),
   it is settled before anything is rolled:
-  - neither effect possible on this roll (a Regular roll already at five bonus dice): refused;
-  - one possible (a Regular roll: only the bonus die; a roll already at five bonus dice: only easier): that
+  - neither effect possible on this roll (a Regular roll already at two bonus dice): refused;
+  - one possible (a Regular roll: only the bonus die; a roll already at two bonus dice: only easier): that
     effect, nobody is asked;
   - both possible: **the Keeper picks** when the roller plays in this channel's campaign, the campaign's rule
     says the Keeper picks (`/keeper rules talent_pick:`, `keeper` or `player`; `keeper` by default, also for
@@ -718,7 +722,7 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
   of ours; the buttons, the `declare` list and `/rolls` show it.
 
 Our reading: the automatic talent die stays at most one per roll; a declared or applied effect comes in
-addition to it, within the limit of five dice. A declared die is counted before the automatic one, so at the
+addition to it, within the limit of two dice. A declared die is counted before the automatic one, so at the
 limit it is the automatic die that is not added (the line says so).
 
 What is recorded: every talent part that acted on a roll, automatic, declared or applied (and an automatic
@@ -808,7 +812,7 @@ roll; the bot then adds no die, and the table applies it.
 | Insane dexterity (insane, p. 77) | Bonus die on one DEX roll. | manual | `/check` (DEX) | Declare for the die. On failure the Keeper chooses a broken object or the 1D4 injury rolled here. **Apply** takes the HP. |
 | Insane power (insane, p. 77) | Bonus die on one POW roll. | manual | `/check` (POW) | Declare for the die. On failure the Keeper chooses fainting or a dangerously amplified effect. |
 | Insane constitution (insane, p. 77) | When damage is taken, may roll CON to bear it: a success halves the damage. | manual | `/pulp wound`, `/check` (CON) | Choose **Roll CON** before a hit is saved. Failure leaves the full hit and rolls 1D3 rounds of incapacity. A wound preview has a separate **Apply**. |
-| Insane appearance (insane, p. 77) | For one scene or meeting, bonus die on APP rolls and on rolls looks can sway (Charm, Fast Talk...). | manual | `/check` (APP, charm, fast talk) | Declare for the die. Failure brings a social setback chosen by the Keeper. |
+| Insane appearance (insane, p. 77) | For one scene or meeting, bonus die on APP rolls and on rolls looks can sway (Charm, Fast Talk...). | manual | `/check` (skill or characteristic accepting dice) | Declare directly on APP, Charm or Fast Talk. Otherwise a campaign Keeper approves the die before the player rolls. On a personal roll the table judges whether looks matter. Failure brings a social setback chosen by the Keeper. |
 | Insane recall (insane, p. 77) | Bonus die on an EDU, Know or skill roll to remember something the hero could once have heard or seen. | manual | `/check` (EDU, any skill) | Declare for the die. On failure the Keeper's **Roll the bout** takes 1 SAN and resolves the bout, including temporary insanity if needed. |
 | Insane speed (insane, p. 77) | Bonus die on the CON roll that sets speed at the start of a chase: a success adds 1 to speed, an Extreme success 2. | manual | `/check` (CON) | Declare for the die. Failure rolls 1D3 as the minimum number of rounds without movement. |
 | Insane driver (insane, p. 77) | Bonus die on every Drive roll for one chase. | manual | `/check` (drive auto) | Declare for the die. On failure the Keeper describes how the driver loses control. |
@@ -817,7 +821,7 @@ roll; the bot then adds no die, and the table applies it.
 | Insanely intimidating (insane, p. 78) | Bonus die on Intimidate rolls. | manual | `/check` (intimidate) | Declare for the die. On failure the Keeper chooses a violent outburst or humiliation. |
 | Insanely hard to hit (insane, p. 78) | Bonus die on every Dodge roll this fight until one fails. | manual | `/check` (dodge; either side of an opposed roll) | Batch 16, lane T: declared before the roll (`/check declare:`, or the **Roll against** form's talent field), its die then carried by the bot onto each following Dodge of the hero until one fails; an attack that hit that failed Dodge has its damage rolled as an Extreme success ("Insane talents in a fight") |
 | Insane sense of direction (insane, p. 78) | The Keeper tells the hero which way leads to a place or thing the player names. | manual | `/check` (LUCK) | Declare on Luck. On failure the Keeper puts danger along the route. |
-| Insane understanding (insane, p. 78) | Once only: one specific question about the plot, answered honestly by the Keeper. | manual | - | No check or failure. Remove the talent after use with `/pulp talent_remove`. |
+| Insane understanding (insane, p. 78) | Once only: one specific question about the plot, answered honestly by the Keeper. | manual | - | On `/pulp talents`, after the Keeper answers at the table, the player or Keeper can use the button to remove the talent. A Keeper can revert the use in History. |
 | Insane vision (insane, p. 78) | Bonus die on one Spot Hidden roll; for it, even total darkness counts as twilight. | manual | `/check` (spot hidden) | Declare for the die. On failure the Keeper chooses the rolled 1D10 rounds of blindness or an hour of delusions. |
 | Insane hearing (insane, p. 78) | Bonus die on one Listen roll; the faintest sound can be picked out through any noise. | manual | `/check` (listen) | Declare for the die. On failure the Keeper chooses the rolled 1D10 minutes of deafness or an hour of auditory delusions. |
 | Insane stealth (insane, p. 78) | Bonus die on one Stealth roll; the hero may even try to hide in plain sight. | manual | `/check` (stealth) | Declare for the die. On failure something breaks or the hero makes a racket. |
@@ -865,13 +869,13 @@ was used on; roll outcomes follow Luck. Migration 143 records Keeper rulings and
   opposed:True`, or the **Roll against** form's third field (the talent's name or key). The roll's post says the run starts there. Declaring it while a run stands joins that run.
 - **Carrying on.** Every following roll of the hero that the part names (any Firearms skill; Dodge), made through
   `/check`, a set of shots or volleys, a side of an opposed roll, a Keeper's request or a concealed check, gets the
-  talent's bonus die from the bot, within the bot's limit of five dice, recorded as an automatic talent die; its post
+  talent's bonus die from the bot, within the bot's limit of two dice, recorded as an automatic talent die; its post
   says "on since roll #n", and a set's post lists the shots or volleys that took it. Except while a ruling is
   pending, `talents:False` leaves a roll out. A combined roll always stays out (ours: one roll against two
   subjects is no Dodge or shot of the run; it takes no die and ends nothing); either post says the run goes on and the
   roll took no part in it. On automatic fire the run's die, like any bonus die, takes away one of a later volley's
   penalty dice before the penalty dice past two raise the difficulty (Keeper Rulebook p. 116; fix FX16T); every die is
-  counted before the roll is held to the five-dice limit.
+  counted before the roll is held to the two-dice limit.
 - **A set's shots** (fix FX16T). Every shot or volley of a set after the first one in the run belongs to its record,
   whether it took the die or not, so that after Luck on the set the first shot that still misses ends the run (its
   post's **Stray shot damage** moves to it). An empty magazine ends the run at the shot or volley that emptied it.
@@ -1180,7 +1184,7 @@ condition, these and the insanities of "Sanity over a day", are described togeth
 - Each state set or removed is a condition line in the campaign history, under whoever made the change; the post
   that made it says so, and the sheets (the player's and the Keeper's), the Console's roster and detail show the
   states beside hit points.
-- A hit on a hero already at 0 hit points writes no hit points but is judged, by every route that applies a hit: at
+- In Pulp, a hit on a hero already at 0 hit points writes no hit points but is judged, by every route that applies a hit: at
   least the maximum marks Dead in place of Dying, at least half the maximum marks Dying, a smaller one changes nothing
   and the public post says so (it never adds Unconscious to a dead hero, nor calls a dying one "not dying"); it still
   leaves its history line, with nothing tied to it (ours: so a judged roll's Luck sees that a later hit stands). A change
@@ -1828,7 +1832,8 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   marked again if it moves back. When it moves to standard 7e, the reply names those marked Dying with no Major
   Wound (7e cannot produce that, Keeper Rulebook p. 120); the marks are kept for the Keeper to correct. The week's recovery knows no weeks: posted again within twelve hours it asks first,
   and after that it posts without asking. The hourly and the dying CON rolls are offered on each post, not tied to a clock;
-  First Aid's once and within-an-hour rules and Medicine's hour and Hard roll on a later day are said, not enforced;
+  the table tracks hours and attempts. In standard 7e an earlier game day in History requires Hard Medicine and
+  rules out ordinary First Aid, with emergency stabilisation still available. The table judges unknown injury dates.
 - **A day's rest** in a Pulp campaign gives the Pulp day's natural healing (2, or 3 with Quick Healer), without a
   daily Medicine roll's extra point; a hero whose day was already healed with `/pulp heal` is healed twice, and the
   Keeper reverts one (the rest's post says so);
@@ -2438,7 +2443,8 @@ Other limits:
   remaining miss in the set ends the run. A volley past Critical has no roll and ends nothing. As before, the stray shot's damage is rolled at any range as an Extreme impale, with the weapon's own damage bonus share.
 - combined rolls (batch 16 R; docs/ROLLS.md section 15): the readings past "one roll, two values, both or either" are
   the bot's own. Each subject reads the shared dice with its own talent dice. A declared bonus die must match one
-  subject unambiguously. Push repeats that method, Luck covers the shortfall needed for the verdict and ticks follow
+  subject unambiguously. Insane appearance prefers the one printed example if present, otherwise the first
+  of two unlisted subjects goes to the Keeper for approval in a campaign. Push repeats that method, Luck covers the shortfall needed for the verdict and ticks follow
   each skill's result and dice. A Keeper's party prompt cannot carry a second subject. Telekinesis with Throw is one roll against
   both (any combined roll with a psychic power needs both: `need:either` is refused, fix FX16 B-2), not pushed, its cost asked as for any Telekinesis roll; the target's Dodge against it and the thrown object's
   damage are the Keeper's (the bot does not compare a combined roll with an opposed one). A combined roll is never an

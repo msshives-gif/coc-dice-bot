@@ -212,7 +212,6 @@ def throw_band_dice(band: Optional[str], bonus_penalty: int, difficulty: str,
     point-blank bonus die is one of the firearm's modifiers (p. 113) it does not extend (ours)."""
     from cocbot.characters.service import InvalidState
     from cocbot.i18n import Msg
-    from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
     bp = int(bonus_penalty)
     if weapon:
         if band == "point_blank":
@@ -226,8 +225,6 @@ def throw_band_dice(band: Optional[str], bonus_penalty: int, difficulty: str,
     if band in ("very_long", "point_blank"):
         raise InvalidState(Msg("b16d_throw_band"))
     if band == "long":
-        if bp <= -MAX_BONUS_PENALTY_DICE:
-            raise InvalidState(Msg("fx16t_throw_most_dice"))      # fix FX16T, ZT-5c: what is true, not dual wielding
         bp -= 1
     return bp, difficulty
 

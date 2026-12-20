@@ -711,6 +711,12 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
     """The roll's healing given to one active participant of its campaign (the roller's own investigator or another),
     through the campaign's writer with the roller as actor: a history line for the HP and one that keys the healing to
     the roll, so a roll heals once. Returns (QuickResult, dice)."""
+    from cocbot.pulp.one_tx import one_tx
+    with one_tx(conn) as tx:
+        return _heal_other(tx, user_id, channel_id, roll_id, target_id, rng)
+
+
+def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
     from cocbot.campaigns.quick_adjust import quick_adjust
     from cocbot.characters.service import InvalidState, NotFound
     from cocbot.i18n import Msg
@@ -731,6 +737,8 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
     # Medicine's follow-up since their last hit is that day's +1 to natural healing, not another 1D4. Fix run FXCLS,
     # S-2: one count with `/pulp heal medicine` (cocbot.pulp.judged.medicine_point): once a game day, reverted heals not
     # counted; refused in words otherwise
+    if std:
+        wounds.treatment_day(conn, roll, target_id)
     day_point = None
     pulp_med = not std and roll.subject_key == "medicine"
     if pulp_med:
@@ -929,7 +937,7 @@ def wake_refusal(conn, campaign_id: int, investigator_id: int, since: int, name:
             or {DEAD, DYING, UNCONSCIOUS_ZERO} & set(held(conn, campaign_id, investigator_id))):
         return Msg("fx16c_wake_down", name=name)
     hit = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id>? AND "
-                       "field='hp' AND reverted_by_event_id IS NULL AND (kind='hp_hit' OR (kind='resource' AND "
+                       "field='hp' AND reverted_by_event_id IS NULL AND ((kind='hp_hit' AND old_value!='ignore') OR (kind='resource' AND "
                        "CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER))) LIMIT 1",
                        (int(campaign_id), int(investigator_id), int(since))).fetchone()
     return None if hit is None else Msg("fx16c_wake_hurt", name=name)
