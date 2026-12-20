@@ -1082,7 +1082,7 @@ async def post_check(interaction: discord.Interaction, db_path: str, subject: st
 
 async def post_check_roll(interaction: discord.Interaction, db_path: str, subject: str, lang: str,
 
-                          dying_roll: bool = True, judge=None, bare_line: Optional[str] = None, in_tx=None):
+                          dying_roll: bool = True, judge=None, bare_line: Optional[str] = None):
     """post_check, returning the roll posted (None: refused, nothing rolled). Lane S1's CON rolls and lane S2's Roll
     INT read its result. dying_roll False: the roll is never read as a dying hero's CON roll (a wound's Roll CON).
     Sweep W, W1/W9: judge, called with the roll before it is drawn, writes what the roll's result sets, so the roll's
@@ -1090,7 +1090,7 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
     from apps.discord_bot.roll_views import CheckArgs, run_check
     try:
         _, out = run_check(db_path, interaction.user.id, interaction.guild_id, getattr(interaction, "channel_id", None),
-                           CheckArgs(subject), lang, None, judge_dying=dying_roll, in_tx=in_tx)
+                           CheckArgs(subject), lang, None, judge_dying=dying_roll)
     except CheckTargetError as e:
         await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return None

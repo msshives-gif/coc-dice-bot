@@ -283,14 +283,12 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
         raise InvalidState(Msg("am_psy_done"))
     gain = 0
     change = {}
-
     got: List[Optional[Halved]] = [None]
     pulp: List[bool] = [True]
 
     def resolve(svc):
         nonlocal gain
         if treat_done(svc.conn, roll.id) and recorded_patient(svc.conn, roll) != int(patient_id):
-
             raise InvalidState(Msg("am_psy_done"))
         ctx = svc.context(user_id, channel_id)
         if ctx is None or ctx.campaign.id != roll.campaign_id or ctx.investigator.id != roll.investigator_id:
@@ -311,7 +309,6 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
             _monthly(svc, roll.campaign_id, view, anyway)
         gain = int(rng.randint(1, GAIN_DIE))
         change["san"] = f"+{gain}"
-
         return ctx.campaign, view
 
     def after(svc, camp, inv, changes) -> None:

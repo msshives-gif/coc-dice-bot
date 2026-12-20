@@ -945,8 +945,6 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
                     SD.assess(conn, user_id, out.roll.campaign_id, out.roll.investigator_id, ev, lang)
                 except Exception:                       # noqa: BLE001 - the roll and the point stand; logged
                     log.warning("Could not judge an augmented use's Sanity (roll %s)", out.roll.id, exc_info=True)
-        if in_tx is not None:        # the psychic cost and its CON roll must stand or fall together
-            in_tx(conn, out.roll)
     return plan, out
 
 
