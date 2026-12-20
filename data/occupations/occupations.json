@@ -173,7 +173,7 @@
   },
   {
    "key": "actor_theater_actor",
-   "name_en": "Actor-Theater Actor",
+   "name_en": "Actor-Stage Actor",
    "name_zh": "演员-戏剧演员",
    "era": null,
    "rulebook_variant": false,
@@ -266,13 +266,14 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Stage Actor",
-    "Actor"
+    "Actor",
+    "Actor-Theater Actor",
+    "Stage Actor"
    ]
   },
   {
    "key": "actor_film_actor",
-   "name_en": "Actor-Film Actor",
+   "name_en": "Actor-Film Star",
    "name_zh": "演员-电影演员",
    "era": null,
    "rulebook_variant": false,
@@ -351,7 +352,8 @@
    "issues": [],
    "aliases": [
     "Film Star",
-    "Film Actor"
+    "Film Actor",
+    "Actor-Film Actor"
    ]
   },
   {
@@ -464,7 +466,7 @@
   },
   {
    "key": "psychiatrist_classic",
-   "name_en": "Psychiatrist (Classic)",
+   "name_en": "Alienist (Classic)",
    "name_zh": "精神病医生（古典）",
    "era": "classic",
    "rulebook_variant": false,
@@ -551,7 +553,8 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Alienist"
+    "Alienist",
+    "Psychiatrist (Classic)"
    ]
   },
   {
@@ -1131,7 +1134,7 @@
   },
   {
    "key": "asylum_nurse",
-   "name_en": "Asylum Nurse",
+   "name_en": "Asylum Attendant",
    "name_zh": "精神病院护工",
    "era": null,
    "rulebook_variant": false,
@@ -1220,7 +1223,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Asylum Attendant"
+    "Asylum Nurse"
    ]
   },
   {
@@ -1322,7 +1325,7 @@
   },
   {
    "key": "writer",
-   "name_en": "Writer",
+   "name_en": "Author",
    "name_zh": "作家（原作向）",
    "era": null,
    "rulebook_variant": true,
@@ -1408,7 +1411,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Author"
+    "Writer"
    ]
   },
   {
@@ -1501,7 +1504,7 @@
   },
   {
    "key": "hunter",
-   "name_en": "Hunter",
+   "name_en": "Big Game Hunter",
    "name_zh": "猎人",
    "era": null,
    "rulebook_variant": false,
@@ -1605,12 +1608,12 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Big Game Hunter"
+    "Hunter"
    ]
   },
   {
    "key": "bookseller",
-   "name_en": "Bookseller",
+   "name_en": "Book Dealer",
    "name_zh": "书商",
    "era": null,
    "rulebook_variant": false,
@@ -1700,7 +1703,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Book Dealer"
+    "Bookseller"
    ]
   },
   {
@@ -1991,7 +1994,7 @@
   },
   {
    "key": "clergy",
-   "name_en": "Clergy",
+   "name_en": "Clergy, Member of the",
    "name_zh": "神职人员",
    "era": null,
    "rulebook_variant": false,
@@ -2080,12 +2083,12 @@
    "issues": [],
    "aliases": [
     "Member of the Clergy",
-    "Clergy, Member of the"
+    "Clergy"
    ]
   },
   {
    "key": "programmer_electronic_engineer",
-   "name_en": "Programmer/Electronic Engineer",
+   "name_en": "Computer Programmer/Technician",
    "name_zh": "程序员、电子工程师",
    "era": null,
    "rulebook_variant": false,
@@ -2163,7 +2166,8 @@
    "issues": [],
    "aliases": [
     "Computer Programmer",
-    "Computer Technician"
+    "Computer Technician",
+    "Programmer/Electronic Engineer"
    ]
   },
   {
@@ -2250,7 +2254,7 @@
   },
   {
    "key": "cowboy",
-   "name_en": "Cowboy",
+   "name_en": "Cowboy/girl",
    "name_zh": "牛仔",
    "era": null,
    "rulebook_variant": false,
@@ -2357,11 +2361,14 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Cowboy"
+   ]
   },
   {
    "key": "artisan",
-   "name_en": "Artisan",
+   "name_en": "Craftsperson",
    "name_zh": "工匠",
    "era": null,
    "rulebook_variant": false,
@@ -2443,7 +2450,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Craftsperson"
+    "Artisan"
    ]
   },
   {
@@ -2560,7 +2567,7 @@
   },
   {
    "key": "criminals_bank_robbers",
-   "name_en": "Criminals-Bank Robbers",
+   "name_en": "Criminal-Bank Robber",
    "name_zh": "罪犯-银行劫匪",
    "era": null,
    "rulebook_variant": false,
@@ -2666,12 +2673,13 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Bank Robber"
+    "Bank Robber",
+    "Criminals-Bank Robbers"
    ]
   },
   {
    "key": "criminals_thugs",
-   "name_en": "Criminals-Thugs",
+   "name_en": "Criminal-Bootlegger/Thug",
    "name_zh": "罪犯-打手、暴徒",
    "era": null,
    "rulebook_variant": false,
@@ -2773,12 +2781,13 @@
    "issues": [],
    "aliases": [
     "Bootlegger",
-    "Thug"
+    "Thug",
+    "Criminals-Thugs"
    ]
   },
   {
    "key": "criminal_thief",
-   "name_en": "Criminal-Thief",
+   "name_en": "Criminal-Burglar",
    "name_zh": "罪犯-窃贼",
    "era": null,
    "rulebook_variant": false,
@@ -2872,12 +2881,13 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Burglar"
+    "Burglar",
+    "Criminal-Thief"
    ]
   },
   {
    "key": "criminal_fraudster",
-   "name_en": "Criminal-Fraudster",
+   "name_en": "Criminal-Conman",
    "name_zh": "罪犯-欺诈师",
    "era": null,
    "rulebook_variant": false,
@@ -2966,12 +2976,13 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Conman"
+    "Conman",
+    "Criminal-Fraudster"
    ]
   },
   {
    "key": "criminals_lone_criminals",
-   "name_en": "Criminals - Lone Criminals",
+   "name_en": "Criminal (freelance/solo)",
    "name_zh": "罪犯-独行罪犯",
    "era": null,
    "rulebook_variant": false,
@@ -3083,13 +3094,13 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Criminal (freelance/solo)",
-    "Freelance Criminal"
+    "Freelance Criminal",
+    "Criminals - Lone Criminals"
    ]
   },
   {
    "key": "criminal_female_burglar_classic",
-   "name_en": "Criminal-Female Burglar (Classic)",
+   "name_en": "Criminal-Gun Moll (Classic)",
    "name_zh": "罪犯-女飞贼（古典）",
    "era": "classic",
    "rulebook_variant": false,
@@ -3183,12 +3194,13 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Gun Moll"
+    "Gun Moll",
+    "Criminal-Female Burglar (Classic)"
    ]
   },
   {
    "key": "criminal_stolen_goods_dealer",
-   "name_en": "Criminal-Stolen Goods Dealer",
+   "name_en": "Criminal-Fence",
    "name_zh": "罪犯-赃物贩子",
    "era": null,
    "rulebook_variant": false,
@@ -3282,12 +3294,13 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Fence"
+    "Fence",
+    "Criminal-Stolen Goods Dealer"
    ]
   },
   {
    "key": "criminal_forger",
-   "name_en": "Criminal-Forger",
+   "name_en": "Criminal-Forger/Counterfeiter",
    "name_zh": "罪犯-赝造者",
    "era": null,
    "rulebook_variant": false,
@@ -3373,7 +3386,8 @@
    "issues": [],
    "aliases": [
     "Forger",
-    "Counterfeiter"
+    "Counterfeiter",
+    "Criminal-Forger"
    ]
   },
   {
@@ -3492,7 +3506,7 @@
   },
   {
    "key": "criminal_gangster",
-   "name_en": "Criminal-Gangster",
+   "name_en": "Criminal-Street Punk",
    "name_zh": "罪犯-混混",
    "era": null,
    "rulebook_variant": false,
@@ -3602,7 +3616,8 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Street Punk"
+    "Street Punk",
+    "Criminal-Gangster"
    ]
   },
   {
@@ -3687,7 +3702,7 @@
   },
   {
    "key": "disenchanter_modern",
-   "name_en": "Disenchanter (Modern)",
+   "name_en": "Deprogrammer (Modern)",
    "name_zh": "除魅师（现代）",
    "era": "modern",
    "rulebook_variant": false,
@@ -3776,7 +3791,8 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Deprogrammer"
+    "Deprogrammer",
+    "Disenchanter (Modern)"
    ]
   },
   {
@@ -3876,7 +3892,7 @@
   },
   {
    "key": "amateur_art_craft_enthusiast",
-   "name_en": "Amateur Art/Craft Enthusiast",
+   "name_en": "Dilettante",
    "name_zh": "业余技艺爱好者（原作向）",
    "era": null,
    "rulebook_variant": true,
@@ -3967,7 +3983,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Dilettante"
+    "Amateur Art/Craft Enthusiast"
    ]
   },
   {
@@ -4069,7 +4085,7 @@
   },
   {
    "key": "doctor",
-   "name_en": "Doctor",
+   "name_en": "Doctor of Medicine",
    "name_zh": "医生（原作向）",
    "era": null,
    "rulebook_variant": true,
@@ -4153,12 +4169,12 @@
     "approximation: restriction to academic/study skills is not enforced; agree with your Keeper"
    ],
    "aliases": [
-    "Doctor of Medicine"
+    "Doctor"
    ]
   },
   {
    "key": "wanderer",
-   "name_en": "Wanderer",
+   "name_en": "Drifter",
    "name_zh": "流浪者",
    "era": null,
    "rulebook_variant": false,
@@ -4246,12 +4262,12 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Drifter"
+    "Wanderer"
    ]
   },
   {
    "key": "driver_private_driver",
-   "name_en": "Driver-Private Driver",
+   "name_en": "Driver-Chauffeur",
    "name_zh": "司机-私人司机",
    "era": null,
    "rulebook_variant": false,
@@ -4337,7 +4353,8 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Chauffeur"
+    "Chauffeur",
+    "Driver-Private Driver"
    ]
   },
   {
@@ -4617,7 +4634,7 @@
   },
   {
    "key": "government_officials",
-   "name_en": "Government Officials",
+   "name_en": "Elected Official",
    "name_zh": "政府官员",
    "era": null,
    "rulebook_variant": false,
@@ -4710,7 +4727,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Elected Official"
+    "Government Officials"
    ]
   },
   {
@@ -5116,7 +5133,7 @@
   },
   {
    "key": "judicial_officer",
-   "name_en": "Judicial Officer",
+   "name_en": "Federal Agent",
    "name_zh": "司法人员",
    "era": null,
    "rulebook_variant": false,
@@ -5207,7 +5224,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Federal Agent"
+    "Judicial Officer"
    ]
   },
   {
@@ -5390,7 +5407,7 @@
   },
   {
    "key": "forensic_doctor",
-   "name_en": "Forensic Doctor",
+   "name_en": "Forensic Surgeon",
    "name_zh": "法医",
    "era": null,
    "rulebook_variant": false,
@@ -5481,7 +5498,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Forensic Surgeon"
+    "Forensic Doctor"
    ]
   },
   {
@@ -5683,7 +5700,7 @@
   },
   {
    "key": "gangster_henchman",
-   "name_en": "Gangster-Henchman",
+   "name_en": "Gangster Underling",
    "name_zh": "黑帮-马仔",
    "era": null,
    "rulebook_variant": false,
@@ -5775,8 +5792,8 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Gangster Underling",
-    "Underling"
+    "Underling",
+    "Gangster-Henchman"
    ]
   },
   {
@@ -5883,7 +5900,7 @@
   },
   {
    "key": "vagrant",
-   "name_en": "Vagrant",
+   "name_en": "Hobo",
    "name_zh": "游民",
    "era": null,
    "rulebook_variant": false,
@@ -5983,12 +6000,12 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Hobo"
+    "Vagrant"
    ]
   },
   {
    "key": "handyman",
-   "name_en": "Handyman",
+   "name_en": "Hospital Orderly",
    "name_zh": "勤杂护工",
    "era": null,
    "rulebook_variant": false,
@@ -6084,12 +6101,12 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Hospital Orderly"
+    "Handyman"
    ]
   },
   {
    "key": "reporter_investigative_reporter",
-   "name_en": "Reporter-Investigative Reporter",
+   "name_en": "Investigative Journalist",
    "name_zh": "记者(原作向)-调查记者",
    "era": null,
    "rulebook_variant": true,
@@ -6173,13 +6190,13 @@
     "approximation: 技艺（技艺或摄影）: 'Art' approximated as Fine Art"
    ],
    "aliases": [
-    "Investigative Journalist",
-    "Journalist"
+    "Journalist",
+    "Reporter-Investigative Reporter"
    ]
   },
   {
    "key": "reporter_correspondent",
-   "name_en": "Reporter-Correspondent",
+   "name_en": "Reporter",
    "name_zh": "记者(原作向)-通讯记者",
    "era": null,
    "rulebook_variant": true,
@@ -6267,7 +6284,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Reporter-Correspondent"
+   ]
   },
   {
    "key": "judge",
@@ -6890,7 +6910,7 @@
   },
   {
    "key": "technician",
-   "name_en": "Technician",
+   "name_en": "Mechanic (and Skilled Trades)",
    "name_zh": "技师",
    "era": null,
    "rulebook_variant": false,
@@ -6977,7 +6997,8 @@
     "approximation: 技艺（木工、焊接、管道工等）: specialization '木工、焊接、管道工等' not in the skill catalogue; any Art/Craft offered"
    ],
    "aliases": [
-    "Mechanic"
+    "Mechanic",
+    "Technician"
    ]
   },
   {
@@ -7175,7 +7196,7 @@
   },
   {
    "key": "mountaineer",
-   "name_en": "Mountaineer",
+   "name_en": "Mountain Climber",
    "name_zh": "登山家",
    "era": null,
    "rulebook_variant": false,
@@ -7270,12 +7291,12 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Mountain Climber"
+    "Mountaineer"
    ]
   },
   {
    "key": "museum_administrator",
-   "name_en": "Museum Administrator",
+   "name_en": "Museum Curator",
    "name_zh": "博物馆管理员",
    "era": null,
    "rulebook_variant": false,
@@ -7362,7 +7383,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Museum Curator"
+    "Museum Administrator"
    ]
   },
   {
@@ -7385,8 +7406,8 @@
     },
     {
      "stats": [
-      "DEX",
-      "POW"
+      "APP",
+      "DEX"
      ],
      "mult": 2
     }
@@ -7445,7 +7466,7 @@
    "keeper_note_zh": null,
    "verified": false,
    "issues": [
-    "formula conflict: workbook 教育×2＋意志或敏捷×2 vs career.xlsx EDU*2+DEX/APP*2; workbook used",
+    "formula conflict: workbook 教育×2＋意志或敏捷×2 vs career.xlsx EDU*2+DEX/APP*2; the Investigator Handbook p. 85 (APP or DEX) used",
     "approximation: 技艺（乐器）: specialization '乐器' not in the skill catalogue; any Art/Craft offered"
    ]
   },
@@ -7634,7 +7655,7 @@
   },
   {
    "key": "traveler",
-   "name_en": "Traveler",
+   "name_en": "Outdoorsman/woman",
    "name_zh": "旅行家",
    "era": null,
    "rulebook_variant": false,
@@ -7735,7 +7756,8 @@
    "issues": [],
    "aliases": [
     "Outdoorsman",
-    "Outdoorswoman"
+    "Outdoorswoman",
+    "Traveler"
    ]
   },
   {
@@ -8176,7 +8198,7 @@
   },
   {
    "key": "aerobatic_pilot_classic",
-   "name_en": "Aerobatic Pilot (Classic)",
+   "name_en": "Aviator (Classic)",
    "name_zh": "飞行员-特技飞行员（古典）",
    "era": "classic",
    "rulebook_variant": false,
@@ -8265,7 +8287,8 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Aviator"
+    "Aviator",
+    "Aerobatic Pilot (Classic)"
    ]
   },
   {
@@ -8377,7 +8400,7 @@
   },
   {
    "key": "police_patrol",
-   "name_en": "Police-Patrol",
+   "name_en": "Uniformed Police Officer",
    "name_zh": "警方(原作向)-巡警",
    "era": null,
    "rulebook_variant": true,
@@ -8481,8 +8504,8 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Uniformed Police Officer",
-    "Police Officer"
+    "Police Officer",
+    "Police-Patrol"
    ]
   },
   {
@@ -8653,7 +8676,7 @@
   },
   {
    "key": "gold_digger",
-   "name_en": "Gold Digger",
+   "name_en": "Prospector",
    "name_zh": "淘金客",
    "era": null,
    "rulebook_variant": false,
@@ -8745,12 +8768,12 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Prospector"
+    "Gold Digger"
    ]
   },
   {
    "key": "sex_worker",
-   "name_en": "Sex Worker",
+   "name_en": "Prostitute",
    "name_zh": "性工作者",
    "era": null,
    "rulebook_variant": false,
@@ -8843,7 +8866,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Prostitute"
+    "Sex Worker"
    ]
   },
   {
@@ -9096,7 +9119,7 @@
   },
   {
    "key": "seafarers_warship_seafarers",
-   "name_en": "Seafarers-Warship Seafarers",
+   "name_en": "Sailor, Naval",
    "name_zh": "海员-军舰海员",
    "era": null,
    "rulebook_variant": false,
@@ -9214,12 +9237,12 @@
    "aliases": [
     "Naval Sailor",
     "Sailor",
-    "Sailor, Naval"
+    "Seafarers-Warship Seafarers"
    ]
   },
   {
    "key": "seafarers_civilian_ship_seafarers",
-   "name_en": "Seafarers-Civilian Ship Seafarers",
+   "name_en": "Sailor, Commercial",
    "name_zh": "海员-民船海员",
    "era": null,
    "rulebook_variant": false,
@@ -9322,12 +9345,12 @@
    "aliases": [
     "Commercial Sailor",
     "Sailor",
-    "Sailor, Commercial"
+    "Seafarers-Civilian Ship Seafarers"
    ]
   },
   {
    "key": "salesman",
-   "name_en": "Salesman",
+   "name_en": "Salesperson",
    "name_zh": "推销员",
    "era": null,
    "rulebook_variant": false,
@@ -9414,7 +9437,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Salesperson"
+    "Salesman"
    ]
   },
   {
@@ -9610,7 +9633,7 @@
   },
   {
    "key": "shop_owner",
-   "name_en": "Shop Owner",
+   "name_en": "Shopkeeper",
    "name_zh": "店老板",
    "era": null,
    "rulebook_variant": false,
@@ -9699,7 +9722,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Shopkeeper"
+    "Shop Owner"
    ]
   },
   {
@@ -10198,7 +10221,7 @@
   },
   {
    "key": "mortician",
-   "name_en": "Mortician",
+   "name_en": "Undertaker",
    "name_zh": "殡葬师",
    "era": null,
    "rulebook_variant": false,
@@ -10288,12 +10311,12 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Undertaker"
+    "Mortician"
    ]
   },
   {
    "key": "trade_union_activist",
-   "name_en": "Trade Union Activist",
+   "name_en": "Union Activist",
    "name_zh": "工会活动家",
    "era": null,
    "rulebook_variant": false,
@@ -10375,12 +10398,12 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Union Activist"
+    "Trade Union Activist"
    ]
   },
   {
    "key": "waiter",
-   "name_en": "Waiter",
+   "name_en": "Waitress/Waiter",
    "name_zh": "服务生",
    "era": null,
    "rulebook_variant": false,
@@ -10474,12 +10497,13 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Waitress"
+    "Waitress",
+    "Waiter"
    ]
   },
   {
    "key": "white_collar_workers_clerks_supervisors",
-   "name_en": "White Collar Workers-Clerks/Supervisors",
+   "name_en": "White Collar Worker-Clerk/Executive",
    "name_zh": "白领工人-职员、主管",
    "era": null,
    "rulebook_variant": false,
@@ -10565,12 +10589,13 @@
    ],
    "aliases": [
     "White-Collar Worker",
-    "Clerk"
+    "Clerk",
+    "White Collar Workers-Clerks/Supervisors"
    ]
   },
   {
    "key": "white_collar_workers_middle_and_senior_management_personnel",
-   "name_en": "White Collar Workers - Middle and Senior Management Personnel",
+   "name_en": "White Collar Worker-Middle/Senior Manager",
    "name_zh": "白领工人-中高层管理人员",
    "era": null,
    "rulebook_variant": false,
@@ -10643,7 +10668,8 @@
    "issues": [],
    "aliases": [
     "Middle Manager",
-    "Senior Manager"
+    "Senior Manager",
+    "White Collar Workers - Middle and Senior Management Personnel"
    ]
   },
   {

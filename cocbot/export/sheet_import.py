@@ -96,12 +96,12 @@ class ImportWarnings(InvalidState):
 
 # --- reading the file -------------------------------------------------------------------------------------------
 
-def _plain(value: object) -> str:
+def _plain(value: object, keep: int = VALUE_MAX) -> str:
     if value is None:
         return ""
     if isinstance(value, (list, tuple)):
         value = value[0] if value else ""
-    return str(value)[:VALUE_MAX]
+    return str(value)[:keep]
 
 
 def fields_from_pdf(data: bytes) -> Dict[str, str]:
@@ -130,7 +130,7 @@ def fields_from_pdf(data: bytes) -> Dict[str, str]:
     out: Dict[str, str] = {}
     for name, f in raw.items():
         value = f.get("/V") if hasattr(f, "get") else None
-        out[str(name)[:200]] = _plain(value)
+        out[str(name)[:200]] = _plain(value, VALUE_MAX + 1)     # lane B16 P2: one more, so a cut value is said
     return out
 
 
@@ -170,6 +170,12 @@ class SheetRead:
     story_marks: List[str] = field(default_factory=list)  # FX15I, I-4: the marks lines the export wrote in the story
     package: str = ""                                    # the bot's own experience package line found in the story
     unreadable: List[Tuple[str, str]] = field(default_factory=list)     # (where, text) not a number
+    # lane B16 P2: what the bot changed or did not read, each said (fields longer than VALUE_MAX, weapon rows filled
+    # but unnamed, the fellow investigators' boxes, the spending level as typed)
+    cut: List[str] = field(default_factory=list)
+    weapons_unnamed: List[Tuple[int, str]] = field(default_factory=list)
+    fellows: List[str] = field(default_factory=list)
+    spending: str = ""
     arithmetic: List[str] = field(default_factory=list)  # halves and fifths that do not follow their value
 
 
@@ -209,8 +215,18 @@ def _join_flow(fields: Mapping[str, object], names: Sequence[str]) -> str:
     parts = [p for p in parts if p]
     if len(parts) < 2:
         return parts[0] if parts else ""
-    sep = " " if any(" " in p or "\n" in p for p in parts) else ""
-    return sep.join(parts)
+    # lane B16 P2: the export cuts between characters only in text without spaces (Chinese); text a player typed into
+    # each box is joined with a space, never run together
+    out = parts[0]
+    for p in parts[1:]:
+        out += "" if _cjk(out[-1]) and _cjk(p[0]) else " "
+        out += p
+    return out
+
+
+def _cjk(ch: str) -> bool:
+    n = ord(ch)
+    return 0x2E80 <= n <= 0x9FFF or 0xF900 <= n <= 0xFAFF or 0xFF00 <= n <= 0xFFEF
 
 
 def read_fields(fields: Mapping[str, object]) -> SheetRead:
@@ -220,6 +236,7 @@ def read_fields(fields: Mapping[str, object]) -> SheetRead:
     if kind is None:
         raise ImportRefused("b16i_not_sheet")
     r = SheetRead(kind)
+    r.cut = [place(str(k)) for k, v in fields.items() if isinstance(v, str) and len(v) > VALUE_MAX]
 
     def num(name: str) -> Optional[int]:
         raw = _text(fields, name)
@@ -283,7 +300,10 @@ def read_fields(fields: Mapping[str, object]) -> SheetRead:
     for i in range(1, sp.WEAPON_ROWS + 1):
         p = f"weapon_{i}"
         name = _text(fields, f"{p}_name")
-        if not name:
+        if not name:                        # lane B16 P2: a filled row without a name is said, naming the row
+            filled = [_text(fields, f) for f in (p, *(f"{p}_{s}" for s, _ in WEAPON_PARTS))]
+            if any(filled):
+                r.weapons_unnamed.append((i, _short(" / ".join(x for x in filled if x))))
             continue
         w: Dict[str, object] = {"row": i, "name": name, "value": num(p)}
         for suffix, key in WEAPON_PARTS:
@@ -304,10 +324,28 @@ def read_fields(fields: Mapping[str, object]) -> SheetRead:
     r.cash, r.assets = _text(fields, "resources_cash"), _text(fields, "resources_assets")
     if kind == "pulp":
         r.archetype = _text(fields, "investigator_archetype")
-        talents = _para(fields, "investigator_talents")
-        r.talents = [t for t in (" ".join(x.split()) for x in re.split(r"[\n;,]+", talents)) if t]
+        r.talents = talent_texts(_para(fields, "investigator_talents"))
+    # lane B16 P2: boxes the import does not read, said when filled
+    r.fellows = [n for n in (_text(fields, f"associates_{who}_{i}_name") for who in ("character", "player")
+                             for i in range(1, sp.FELLOW_ROWS + 1)) if n]
+    r.spending = _text(fields, "resources_spending_level")
     r.marks = [code for fld, code in MARK_FIELDS if is_on(fields.get(fld))]
     return r
+
+
+def talent_texts(box: str) -> List[str]:
+    """Lane B16 P2: the Talents box as one text per talent. The export writes one a line ("Gadget: Jet Pack, Lucky");
+    on a line, commas and semicolons separate talents only before a choice's colon: what follows the colon is that
+    talent's choice, whole (a choice that may hold another talent's name is warned of: _talents)."""
+    out: List[str] = []
+    for line in box.splitlines():
+        line = " ".join(line.split())
+        head, colon, choice = line.partition(":")
+        parts = [p.strip() for p in re.split(r"[;,]", head)]
+        if colon:
+            parts[-1] = f"{parts[-1]}: {choice.strip()}"
+        out += [p for p in parts if p]
+    return out
 
 
 def _prefix(code: str) -> str:
@@ -433,6 +471,17 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
 
     for where, text in read.unreadable:
         note(None, "b16i_n_value", where=where, text=text)
+    # lane B16 P2: a value the bot keeps shorter than the sheet has it is said
+    if len(" ".join(read.name.split())) > NAME_MAX:
+        note(GO_BIO, "b16p2_n_cut", where="name", n=len(" ".join(read.name.split())), max=NAME_MAX,
+             text=_short(wanted))
+    for where in read.cut:
+        if where != "name":
+            note(None, "b16p2_n_cut", where=where, n=f"{VALUE_MAX}+", max=VALUE_MAX, text="…")
+    for row, text in read.weapons_unnamed:
+        note(GO_WEAPONS, "b16p2_n_weapon_unnamed", row=row, text=text)
+    if read.fellows:
+        note(None, "b16p2_n_fellows", text=_short(", ".join(read.fellows)))
 
     # the archetype first (Pulp)
     if read.kind == "pulp" and read.archetype:
@@ -566,6 +615,10 @@ def _talents(conn, actor_id, iid, texts, note, attempt) -> None:
     for text in texts:
         head, _, choice = text.partition(":")       # the export writes a made choice as "Talent: choice" (lane Hc)
         key = pulp_rules.talent_key_for(text, known) or pulp_rules.talent_key_for(head, known)
+        others = [k for k in (pulp_rules.talent_key_for(p, known) for p in re.split(r"[;,]", choice)) if k]
+        if key is not None and others:  # lane B16 P2: "Gadget: Jet Pack, Lucky": kept whole as the choice, and said
+            note(GO_TALENTS, "b16p2_n_talent_choice", talent=known[key].name, text=_short(choice.strip()),
+                 other=", ".join(known[k].name for k in others))
         if key is None:
             insane = pulp_rules.talent_key_for(text, pulp_rules.insane_talents()) or \
                 pulp_rules.talent_key_for(head, pulp_rules.insane_talents())
@@ -617,11 +670,21 @@ def _skills(conn, svc, actor_id, iid, read: SheetRead, note, attempt) -> Tuple[L
         if not line.name:
             note(GO_ALLOC, "b16i_n_unnamed", where=where, value=line.value if line.value is not None else "—")
             continue
-        candidates = [line.name]
+        text = line.name
         family = SLOT_FAMILY.get(line.group)
-        if resolve_skill(line.name, conn=conn) is None and specs.parse_name(conn, line.name) is None and family:
-            candidates = [f"{specs.family_name(family)} ({line.name})"]
-        text = candidates[0]
+        bare = resolve_skill(line.name, conn=conn)
+        whole = f"{specs.family_name(family)} ({line.name})" if family else None
+        if whole is not None:
+            # lane B16 P2: a name on a family's line is read whole first ("Psychology" on a Science line is Science
+            # (Psychology), as the export writes it); the bare name only when the whole one is no skill and the bare
+            # one is that line's own (a full "Language (Latin)" typed on the line)
+            if resolve_skill(whole, conn=conn) is not None:
+                text = whole
+            elif bare is None and specs.parse_name(conn, line.name) is None:
+                text = whole
+            elif bare is not None and _slot_of(conn, bare.key) != line.group and \
+                    specs.parse_name(conn, whole) is not None:
+                text = whole
         if resolve_skill(text, conn=conn) is None and specs.parse_name(conn, text) is None:
             note(GO_ALLOC, "fx15x_n_skill_ticked" if line.ticked else "b16i_n_skill", text=_short(line.name),
                  where=where, value=line.value if line.value is not None else "—")
@@ -646,6 +709,11 @@ def _skills(conn, svc, actor_id, iid, read: SheetRead, note, attempt) -> Tuple[L
         if line.ticked:
             ticks.append(sd.key)
     return list(dict.fromkeys(ticks)), list(dict.fromkeys(unheld))
+
+
+def _slot_of(conn, key: str) -> str:
+    row = conn.execute("SELECT category_key FROM skill_defs WHERE key = ?", (key,)).fetchone()
+    return sp.slot_group(key, row[0] if row else None)
 
 
 def _would_define(conn, text: str) -> bool:
@@ -789,8 +857,13 @@ def _rest(conn, actor_id, iid, read: SheetRead, note, attempt) -> None:
     assets = read.assets if read.assets and read.assets != money.assets else None
     if cash or assets:                  # what Credit Rating gives is left to follow it
         attempt(GO_STORY, "cash and assets", rest.set_money, actor_id, iid, cash, assets)
+    if read.spending and " ".join(read.spending.split()).casefold() != " ".join(str(money.spending).split()).casefold():
+        note(None, "b16p2_n_spending", text=_short(read.spending), bot=money.spending)     # lane B16 P2
+    held = len(sr.load(conn, iid).weapons)
     for w in read.weapons:
         _weapon(conn, rest, actor_id, iid, inv, w, note, attempt)
+    if len(sr.load(conn, iid).weapons) > held:      # lane B16 P2: once, what the sheet has no box for
+        note(GO_WEAPONS, "b16p2_n_combat_settings")
 
 
 def _weapon(conn, rest, actor_id, iid, inv, w, note, attempt) -> None:

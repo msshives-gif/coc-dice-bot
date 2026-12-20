@@ -630,9 +630,12 @@ class CreationService:
             if QS.applies(inv, self.conn):
                 self._quick_batch(occ, inv, result, names)
             return result
-        return evaluate_batch(occ, load_picks(self.conn, inv.id), current, proposals,
-                              skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names, cap=cap,
-                              archetype_points=_extra_points(self.conn, inv))    # lane X: package points count
+        result = evaluate_batch(occ, load_picks(self.conn, inv.id), current, proposals,
+                                skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names, cap=cap,
+                                archetype_points=_extra_points(self.conn, inv))    # lane X: package points count
+        if QS.applies(inv, self.conn):      # lane B16 P2: a standard quick-fire draft, as a Pulp one
+            self._quick_batch(occ, inv, result, names)
+        return result
 
     def allocate_batch(self, actor_id: object, investigator_id: int,
                        proposals: Dict[str, Tuple[Optional[int], Optional[int]]],
@@ -724,6 +727,7 @@ class CreationService:
                                cap=self.creation_cap(inv), package_points=pkg_points)
             mythos_ceiling(c)                                   # fx12b
             experience.check(self.conn, inv, c, pkg_points, names)
+            self._quick_check(inv, occ, c, points, names)       # lane B16 P2: the standard quick-fire skill step
             from cocbot.characters import age as age_rules      # lane AG: the age line in place of warn_age
             note = age_rules.review_note(self.conn, inv)
             c.warnings = [note if getattr(w, "code", None) == "warn_age" else w for w in c.warnings if note
@@ -983,7 +987,7 @@ class CreationService:
         """The (occupation, interest) totals the ordinary writers judge against. A quick-fire hero's occupation points
         are its quick-fire values (as many as it holds now: none to add here) and its interest the five +20s."""
         if QS.applies(inv, self.conn):
-            return sum(o for o, _ in points.values()), QS.INTEREST_BUDGET
+            return sum(o for o, _ in points.values()), QS.method(inv).interest_budget
         return (occupation_budget(occ, inv.characteristics, inv.skill_point_stat).total,
                 interest_budget(inv.characteristics).total)
 
@@ -992,11 +996,11 @@ class CreationService:
         form), and the +20s are judged as Review judges them."""
         if any(ch.new[0] != ch.old[0] for ch in result.changes):
             result.errors[:] = [e for e in result.errors if getattr(e, "code", None) != "batch_occ_over"]
-            result.errors.insert(0, Msg("b15c_occ_by_form"))
+            result.errors.insert(0, Msg("b15c_occ_by_form", **QS.method(inv).params()))
         occ_keys = set(occupation_skills(occ, load_picks(self.conn, inv.id)))
         rows = [SimpleNamespace(key=ch.key, interest_points=ch.new[1], is_occupation_skill=ch.key in occ_keys)
                 for ch in result.changes if ch.new[1] != ch.old[1]]
-        result.errors.extend(QS.other_problems(rows, names))
+        result.errors.extend(QS.other_problems(rows, names, QS.method(inv)))
 
     def _quick_check(self, inv: Investigator, occ: Occupation, c: CreationCheck, points: Dict[str, Tuple[int, int]],
                      names: Dict[str, str]) -> None:
@@ -1008,14 +1012,15 @@ class CreationService:
         c.errors = [e for e in c.errors if getattr(e, "code", None) not in drop]
         c.warnings = [w for w in c.warnings if getattr(w, "code", None) not in drop]
         c.occupation_budget = Budget(c.occupation_spent)
-        c.interest_budget = Budget(QS.INTEREST_BUDGET)
-        if c.interest_spent > QS.INTEREST_BUDGET:
-            c.errors.append(Msg("int_overspent", n=c.interest_spent - QS.INTEREST_BUDGET))
+        m = QS.method(inv)                  # lane B16 P2: the draft's book's numbers
+        c.interest_budget = Budget(m.interest_budget)
+        if c.interest_spent > m.interest_budget:
+            c.errors.append(Msg("int_overspent", n=c.interest_spent - m.interest_budget))
         elif c.interest_remaining:
-            c.warnings.append(Msg("b15c_warn_others", n=-(-c.interest_remaining // QS.OTHER_BOOST)))
-        f = QS.fit(QS.values_now(self.conn, inv, occ), occ.credit_max)
+            c.warnings.append(Msg("b15c_warn_others", n=-(-c.interest_remaining // m.boost), **m.params()))
+        f = QS.fit(QS.values_now(self.conn, inv, occ), occ.credit_max, m)
         c.errors += QS.problems(f, complete=True)
-        c.errors += QS.other_problems(c.rows, names)
+        c.errors += QS.other_problems(c.rows, names, m)
         import dataclasses
         c.quick = dataclasses.replace(f, others=sum(1 for r in c.rows if r.interest_points and not r.is_occupation_skill))
 
@@ -1033,6 +1038,7 @@ class CreationService:
         errors: List[Msg] = []
         changes: List[Tuple[str, int, int]] = []
         at_base: List[str] = []
+        below: Dict[str, int] = {}          # lane B16 P2: a value given to a skill that starts above it
         final = dict(current)
         for key, value in values.items():
             v = int(value)
@@ -1049,23 +1055,25 @@ class CreationService:
             if base is None:
                 errors.append(Msg("base_unknown", names, skill=key))
                 continue
-            if v and v < int(base):            # fx15c: a value equal to the base is a placement that adds nothing
-                errors.append(Msg("fx15c_err_below", names, skill=key, value=v, base=base))
-                continue
+            if v and v < int(base):
+                # lane B16 P2 (Pulp Cthulhu p. 41 sets the values directly and does not say what a base above the
+                # value does; the bot's reading): the value is given and used up, and the skill keeps its higher base
+                below[key] = v
             if v and key == QS.CREDIT_RATING and not occ.credit_min <= v <= occ.credit_max:
                 errors.append(Msg("credit_range", value=v, min=occ.credit_min, max=occ.credit_max))   # fx15c: as Review
                 continue
-            if v and v == int(base):
+            if v and v == int(base):        # fx15c: a value equal to the base is a placement that adds nothing
                 at_base.append(key)
             if key in manual:
                 errors.append(Msg("reconcile_first", names, skill=key, value=manual[key]))
                 continue
             old_o, old_i = current.get(key, (0, 0))
-            new_o = v - int(base) if v else 0
+            new_o = max(0, v - int(base)) if v else 0
             if new_o != old_o:
                 changes.append((key, old_o, new_o))
                 final[key] = (new_o, old_i)
-        f = QS.fit(QS.assigned_values(final, bases, occ.credit_max, occ_keys, at_base), occ.credit_max)
+        m = QS.method(inv)
+        f = QS.fit(QS.assigned_values(final, bases, occ.credit_max, occ_keys, at_base, below, m), occ.credit_max, m)
         errors += QS.problems(f, complete=False)
         return SimpleNamespace(changes=changes, errors=errors, fit=f)
 

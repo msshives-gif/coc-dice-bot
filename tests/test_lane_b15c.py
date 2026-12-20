@@ -62,12 +62,13 @@ class QuickFireSkillsTests(unittest.TestCase):
         self.assertFalse(any(o for o, _ in load_points(self.conn, i).values()))
 
     def test_a_value_at_the_base_counts_and_a_draft_holding_points_keeps_the_budgets(self):
-        """Fix FX15C (Pulp Cthulhu p. 41). Professor, EDU 80: Language (Own) already at 80 takes the 80, so the other
-        eight values finish the step; 70 there is refused. Gangster Boss (Credit Rating 60-95): 40 refused at the step.
+        """Fix FX15C, lane B16 P2 (Pulp Cthulhu p. 41). Professor, EDU 90: Language (Own), starting above the 80,
+        takes it and keeps its 90 (the bot's reading), so the other eight values finish the step. Gangster Boss (Credit
+        Rating 60-95): 40 refused at the step.
         A draft on the array holding formula points keeps the budgets until its player switches."""
         i = self.inv.create(ALICE, "Prof", "pulp").id
-        PulpService(self.conn).set_archetype(ALICE, i, "adventurer", "DEX")
-        self.inv.set_characteristics(ALICE, i, dict(QUICK, EDU="80", STR="40"))
+        PulpService(self.conn).set_archetype(ALICE, i, "scholar")
+        self.inv.set_characteristics(ALICE, i, dict(QUICK, EDU="90", DEX="40", STR="80"))
         self.svc.set_occupation(ALICE, i, "pulp_professor")
         self.svc.set_pick(ALICE, i, 1, 0, specs.ensure(self.conn, "language_foreign", "French"))
         for p, k in enumerate(("accounting", "acting", "anthropology", "appraise")):
@@ -77,9 +78,10 @@ class QuickFireSkillsTests(unittest.TestCase):
                                              "credit_rating": 40})
         c = self.review(i)
         self.assertEqual(([x for x in codes(c.errors) if x and x.startswith("b15c")], c.quick.missing), ([], ()))
-        with self.assertRaises(QuickRejected) as refused:
-            self.svc.set_quick_skills(ALICE, i, {"language_own": 70})
-        self.assertEqual(codes(refused.exception.result.errors), ["fx15c_err_below"])
+        self.svc.set_quick_skills(ALICE, i, {"language_own": 80})             # given, not refused
+        from cocbot.characters.sheet_rest import skill_values
+        self.assertEqual((skill_values(self.conn, self.inv.get(ALICE, i), ["language_own"]), self.review(i).quick.missing),
+                         ({"language_own": 90}, ()))
         g, _ = self.hero("pulp_gangster_boss")
         with self.assertRaises(QuickRejected) as refused:
             self.svc.set_quick_skills(ALICE, g, {"credit_rating": 40})
@@ -95,6 +97,29 @@ class QuickFireSkillsTests(unittest.TestCase):
         self.assertIsNone(self.review(a).quick)
         self.svc.switch_to_quick(ALICE, a)
         self.assertEqual((load_points(self.conn, a), self.review(a).quick is not None), ({}, True))
+
+    def test_a_standard_quick_fire_draft_takes_its_own_books_values_after_age(self):
+        """Lane B16 P2 (Keeper Rulebook p. 48): a standard 7e draft on the standard array, judged as it was before
+        the Age step, takes 70, 60, 60, 50, 50, 50, 40, 40, 40 and four +20s; a second 70 is refused."""
+        from cocbot.pulp import quick_skills as QS
+        i = self.inv.create(ALICE, "Ann", "coc7e", age=30).id
+        self.inv.set_characteristics(ALICE, i, {"STR": "80", "CON": "70", "SIZ": "60", "DEX": "60", "APP": "50",
+                                                "INT": "50", "POW": "50", "EDU": "40", "LUCK": "50"})
+        self.inv.update_bio(ALICE, i, age=30)
+        self.svc.set_occupation(ALICE, i, "accountant")
+        self.assertIs(QS.method(self.inv.get(ALICE, i)), QS.STANDARD)
+        occ = self.svc.occupation_of(self.inv.get(ALICE, i))
+        for s, p in pick_positions(occ):
+            opts = self.svc.pick_options(self.inv.get(ALICE, i), s, p)
+            self.svc.set_pick(ALICE, i, s, p, next(o for o in opts if not specs.is_family(o)))
+        eight = [k for k in occupation_skills(occ, load_picks(self.conn, i)) if k != "credit_rating"]
+        with self.assertRaises(QuickRejected) as refused:
+            self.svc.set_quick_skills(ALICE, i, {eight[0]: 70, eight[1]: 70})
+        self.assertEqual(codes(refused.exception.result.errors), ["b15c_err_unfit"])
+        self.svc.set_quick_skills(ALICE, i, dict(zip(eight, (70, 60, 60, 50, 50, 50, 40, 40)), credit_rating=40))
+        self.svc.allocate_batch(ALICE, i, {k: (None, 20) for k in ("climb", "swim", "jump", "stealth")})
+        c = self.review(i)
+        self.assertEqual(([x for x in codes(c.errors) if x], c.quick.missing, c.unspent), ([], (), (0, 0)))
 
     def test_a_credit_rating_below_forty_shares_the_rest(self):
         """Hobo (Credit Rating 0-5): Credit Rating sits in its range and what it leaves of 40 goes on the eight."""

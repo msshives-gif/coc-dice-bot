@@ -170,6 +170,27 @@ class ImportTests(unittest.TestCase):
             with self.assertRaises(si.ImportRefused):
                 si.read_fields(si.fields_from_pdf(data))
 
+    def test_specializations_a_choice_with_a_comma_and_an_unnamed_weapon_row_come_back_or_are_said(self):
+        """Lane B16 P2: the export's own specialization lines come back as themselves (not as the bare skill), a talent
+        choice holding a comma stays whole (said), and a filled weapons row with no name is said, naming the row."""
+        inv = self.pulp_hero()
+        for skill, value in (("Science (Psychology)", 69), ("Psychology", 32), ("Art/Craft (Disguise)", 70)):
+            self.svc.set_skill(ALICE, inv.id, skill, value)
+        pulp = PulpService(self.conn)
+        pulp.add_talent(ALICE, inv.id, "gadget", "pulp", "award")
+        pulp.set_talent_choice(ALICE, inv.id, "gadget", "Jet Pack, Lucky")
+        inv = self.svc.get(ALICE, inv.id)
+        fields = as_fields(self.conn, inv)
+        fields.update(weapon_2="78", weapon_2_damage="2D8")
+        result = si.import_sheet(self.conn, ALICE, si.read_fields(fields))
+        new = result.investigator
+        self.assertEqual(dict(new.skills), dict(inv.skills))
+        self.assertEqual((new.talents, sp.sheet_values(self.conn, new).text["investigator_talents"]),
+                         (inv.talents, sp.sheet_values(self.conn, inv).text["investigator_talents"]))
+        codes = [m.code for m in result.notes]
+        self.assertIn("b16p2_n_talent_choice", codes)
+        self.assertIn(("b16p2_n_weapon_unnamed", 2), [(m.code, m.params.get("row")) for m in result.notes])
+
 
 def _pdf(fields):
     """A minimal PDF whose form holds these fields (a value starting with "/" is a check box's state)."""

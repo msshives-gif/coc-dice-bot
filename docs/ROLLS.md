@@ -712,8 +712,14 @@ any other method.
   p. 60); a Pulp hero puts 90 in the core characteristic and 80, 70, 60, 60, 50, 50, 40 in the other seven (Pulp
   Cthulhu p. 41), so the archetype comes first. The numbers must be the array, each used once. A Pulp draft whose
   characteristics are that array takes the book's quick-fire skills on the Skill points step (batch fifteen C;
-  docs/PULP.md item 1.18): **Quick-fire values** in place of occupation points, five +20s as interest. Standard 7e
-  drafts keep the point budgets (that skill step is the Pulp book's).
+  docs/PULP.md item 1.18): **Quick-fire values** in place of occupation points, five +20s as interest. Lane B16 P2: a standard 7e
+  draft whose characteristics, as they were before the Age step (read back from that step's own record: the book
+  applies age after the array), are the standard array takes the same step with that book's numbers (Keeper Rulebook
+  p. 48, Investigator Handbook p. 60): 70, 60, 60, 50, 50, 50, 40, 40, 40 over eight occupation skills and Credit
+  Rating, set as the skill's value, the same Credit Rating rule below 40, and four other skills at +20 as interest.
+  The same readings as the Pulp step hold (**ours**): a value below a skill's base is given and the skill keeps its
+  base; a free value counts on an occupation skill already at or above it; the step is the draft's stored choice,
+  with the same switch for a draft holding points.
 - A campaign cannot yet limit which methods its drafts use (it would be a new campaign rule with its own checks on
   every creation screen).
 

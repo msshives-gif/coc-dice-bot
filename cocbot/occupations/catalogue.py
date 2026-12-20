@@ -329,7 +329,7 @@ def find(conn: sqlite3.Connection, user_id: object, ref: str, ruleset: Optional[
         if s.lower() in (occ.key, occ.name_en.lower()) or s == (occ.name_zh or ""):
             return occ
     # sweep O: then the books' other names; closing sweep K, K-11: then a part of an entry's name ("Explorer" for
-    # "Explorer (Classic)", "Gangster" for "Gangster-Henchman"). Two entries or more at a step: the player is asked
+    # "Explorer (Classic)", "Gangster" for "Gangster-Gangster Underling"). Two entries or more at a step: the player is asked
     # which (by full name), unless a Pulp hero's Pulp-era entries are fewer (they come first, as in search)
     for matches in ([o for o in every if s.lower() in (a.lower() for a in o.aliases)],
                     [o for o in every if s.lower() in _name_parts(o.name_en)]):
@@ -339,7 +339,7 @@ def find(conn: sqlite3.Connection, user_id: object, ref: str, ruleset: Optional[
             return matches[0]
         if matches:
             from cocbot.characters.service import NotFound
-            raise NotFound(Msg("cs_k_occ_which", ref=s[:60], options=", ".join(f"**{o.name_en}**" for o in matches[:10])))
+            raise NotFound(Msg("cs_k_occ_which", ref=s[:60], options=", ".join(f"**{o.name_en}**" for o in matches[:15])))   # lane B16 P2: the 11 criminals
     return None
 
 

@@ -127,9 +127,12 @@ def box_text(r: R, check, pool: str) -> str:
     lines = [f"{names.get(k, k)}: {have.get(k, 0)}" for k in box_keys(r, check, pool)]
     if pool == "quick":             # batch fifteen C
         from cocbot.pulp import quick_skills
-        lines.append(render("b15c_note_box", lg, array=", ".join(map(str, quick_skills.VALUES))))
+        lines.append(render("b15c_note_box", lg, array=quick_skills.method(r.inv).array))
         occ = r.svc.occupation_of(r.inv)
-        if occ is not None and quick_skills.low_credit(occ.credit_max):
+        if occ is not None:                 # lane B16 P2
+            lines += [render("b16p2_quick_kept", lg, skill=names.get(k, k), value=v, base=b)
+                      for k, v, b in quick_skills.kept_above(r.svc.conn, r.inv, occ)]
+        if occ is not None and quick_skills.low_credit(occ.credit_max, quick_skills.method(r.inv).values):
             lines.append(render("b15c_note_low", lg, lo=occ.credit_min, hi=occ.credit_max))
         return "\n".join(lines)[:BOX_MAX]
     lines.append(render("pts_note_kept", lg))
@@ -642,12 +645,18 @@ def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
     e.add_field(name=r.t("alloc_how_field")[:256], value=(r.t("pts_how") + "\n" + common)[:1024], inline=False)
     if getattr(check, "quick", None) is not None:      # batch fifteen C: the quick-fire skill step
         from cocbot.pulp import quick_skills
-        e.add_field(name=r.t("b15c_how_field")[:256], inline=False,
-                    value=r.t("b15c_how_text", array=", ".join(map(str, quick_skills.VALUES)))[:1024])
+        m = quick_skills.method(r.inv)      # lane B16 P2: the draft's book's numbers
+        how = [r.t("b15c_how_text", array=m.array, **m.params())]
+        if m.archetype:
+            how.append(r.t("b16p2_qf_archetype"))
+        if occ is not None:                 # lane B16 P2: a value given to a skill that starts above it
+            how += [r.t("b16p2_quick_kept", skill=r.names.get(k, k), value=v, base=b)
+                    for k, v, b in quick_skills.kept_above(r.svc.conn, r.inv, occ)]
+        e.add_field(name=r.t("b15c_how_field")[:256], inline=False, value="\n".join(how)[:1024])
     from cocbot.pulp import quick_skills as _qs
     switch = getattr(check, "quick", None) is None and _qs.array(r.inv)    # fx15c: points held keep the budgets
     if switch:
-        e.add_field(name=r.t("fx15c_switch_field")[:256], inline=False, value=r.t("fx15c_switch_text")[:1024])
+        e.add_field(name=r.t("fx15c_switch_field")[:256], inline=False, value=r.t("fx15c_switch_text", **_qs.method(r.inv).params())[:1024])
     alts = alternative_stats(occ) if getattr(check, "quick", None) is None else ()    # b15c: no formula to choose
     stat_options = []
     if alts:

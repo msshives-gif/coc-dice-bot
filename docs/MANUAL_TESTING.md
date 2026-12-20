@@ -486,7 +486,7 @@ tester with another active investigator gets the stated result.
    (A campaign closed while its form is open cannot be arranged from Discord, which has no command to archive or
    delete a campaign; the suite covers it.)
 
-### The cap (A, on Cal: occupation Government Officials, picked from the list)
+### The cap (A, on Cal: occupation Elected Official, picked from the list)
 
 1. `/character creation investigator:Cal`: the skill-point step's footer reads "Made for campaign Alpha · starting
    skills capped at 80" and the help says "Max 80 per skill with points". The Choices step's footer ends with the same
@@ -843,9 +843,9 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] The chooser does not list Ada. The first applied post says Tough Guy took up to 5 off; the second hit goes in whole. Repeat with B using the receipt's **Enter the damage** first (5 off): K's Apply takes nothing more off (batch 15, lane T: the payment is used).
 ### Sweep O: occupation data and creation rules (A the player and K the Keeper, two accounts; Masks a Pulp campaign at #table C, and a channel not linked to one)
 1. A, a standard 7e draft: on the Occupation step search `Dilettante`, then `Author`, `Big Game Hunter`, `Laborer` and `Private Investigator`.
-   - [ ] Each finds its entry (Amateur Art/Craft Enthusiast, Writer, Hunter, Unskilled Laborer); the card shows "Also known as". `Laborer, Unskilled`, `Unskilled` and `Sailor, Naval` find Unskilled Laborer and Seafarers-Warship Seafarers. A hero made earlier as the entry then named Private Investigator (key `private_investigator`) shows Agency Detective on the sheet and the PDF after a restart, unless the player had typed their own occupation. `Private Investigator` lists Private Investigator (Credit Rating 9–30) first and Agency Detective (20–45) second.
-2. A: take Cult Leader (EDU 75, APP 55), then Seafarers-Warship Seafarers (DEX 65, STR 55).
-   - [ ] Points show EDU×2 + APP×2 = 260; for the sailor EDU×2 + (DEX or STR)×2, 280 with DEX. Trade Union Activist's card shows Credit Rating 5–30.
+   - [ ] Each finds its entry (Dilettante, Author, Big Game Hunter, Unskilled Laborer), shown under the Handbook's name (lane B16 P2); the card shows "Also known as". `Laborer, Unskilled` and `Unskilled` find Unskilled Laborer; the entries' former names (`Amateur Art/Craft Enthusiast`, `Writer`, `Seafarers-Warship Seafarers`) still find them, and `/character occupation Criminal` lists all eleven criminal entries. A hero made earlier as the entry then named Private Investigator (key `private_investigator`) shows Agency Detective on the sheet and the PDF after a restart, unless the player had typed their own occupation. `Private Investigator` lists Private Investigator (Credit Rating 9–30) first and Agency Detective (20–45) second.
+2. A: take Cult Leader (EDU 75, APP 55), then Sailor, Naval (DEX 65, STR 55).
+   - [ ] Points show EDU×2 + APP×2 = 260; for the sailor EDU×2 + (DEX or STR)×2, 280 with DEX. Union Activist's card shows Credit Rating 5–30.
 3. A: take Pilot; on its Pilot slot name **Boat**; finish the other choices and open Review.
    - [ ] The card's slot says "the occupation names: Aircraft"; Review shows "Pilot asks for Pilot (Aircraft); this hero has Pilot (Boat). A note for the Keeper." and Finish is not stopped; after Finish the sheet's Keeper notes keep that line.
 4. A: take Occultist; in its "any one skill" group pick **Cthulhu Mythos**; give it 12 occupation points, then 10.

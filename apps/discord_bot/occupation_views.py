@@ -164,7 +164,8 @@ def quick_fire(r: R) -> bool:
 def points_text(r: R, occ: Occupation) -> str:
     if quick_fire(r):                   # batch fifteen C: no occupation points, the quick-fire values
         from cocbot.pulp import quick_skills
-        return r.t("b15c_ou_points", array=", ".join(map(str, quick_skills.VALUES)))
+        m = quick_skills.method(r.inv)          # lane B16 P2
+        return r.t("b15c_ou_points", array=m.array, **m.params())
     chars = r.inv.characteristics
     formula = occ.formula_text()
     alts = alternative_stats(occ)
@@ -304,6 +305,9 @@ def occupation_card(r: R, occ: Occupation, back: dict, pending: Optional[tuple] 
     notes = [v for n, v in detail if n == render("f_notes", r.lang)]
     if notes:
         e.add_field(name=render("f_notes", r.lang)[:256], value=_clip(notes[0]), inline=False)
+    from cocbot.i18n import CATALOG
+    if occ.source == "builtin" and f"b16p2_krb_{occ.key}" in CATALOG:    # lane B16 P2: where the books differ
+        e.add_field(name=r.t("b16p2_krb_title")[:256], value=_clip(r.t(f"b16p2_krb_{occ.key}")), inline=False)
     points, picks, text = returned(r, occ)
     if text:
         e.add_field(name=r.t("ou_f_returned")[:256], value=text, inline=False)

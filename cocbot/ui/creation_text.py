@@ -222,7 +222,8 @@ def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
     how = f"{budget_explanation(check.occupation_budget, lang)}; {budget_explanation(check.interest_budget, lang)}"
     if quick is not None:
         from cocbot.pulp import quick_skills
-        how = render("b15c_how", lang, array=", ".join(map(str, quick_skills.VALUES)))
+        m = quick.method or quick_skills.PULP_METHOD        # lane B16 P2: the draft's book's numbers
+        how = render("b15c_how", lang, array=m.array, **m.params())
     if pulp:       # the archetype's name is English-only data: in both languages, said once (lane U1)
         arch_lang = "en" if lang == "both" else lang
         how += "; " + (render("pc_budget_arch_none", arch_lang) if check.archetype_budget is None else
@@ -239,8 +240,8 @@ def quick_line(quick, lang: str) -> str:
                    left=", ".join(map(str, quick.missing))) if quick.missing
             else render("b15c_pool_quick_done", lang))
     if quick.spare:
-        from cocbot.pulp.quick_skills import VALUES
-        text += " · " + render("b15c_pool_spare", lang, cr=min(VALUES) - quick.spare, extra=quick.extra,
+        from cocbot.pulp.quick_skills import PULP_METHOD
+        text += " · " + render("b15c_pool_spare", lang, cr=min((quick.method or PULP_METHOD).values) - quick.spare, extra=quick.extra,
                                spare=quick.spare)
     return text
 

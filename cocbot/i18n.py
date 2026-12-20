@@ -5234,32 +5234,32 @@ CATALOG: Dict[str, tuple] = {
     "lang_current": ("Your display language is **{name}**. Change it with `/language`.",
                      "你的显示语言为 **{name}**。可用 `/language` 更改。"),
     # --- batch fifteen C: the quick-fire skill step (cocbot.pulp.quick_skills; Pulp Cthulhu p. 41) -------------------
-    "b15c_err_unfit": ("Quick-fire values {values}: not among the values still free ({left}). The nine values are {array}, each used once (Pulp Cthulhu p. 41).",
-                       "速攻数值 {values}：不在尚未使用的数值中（{left}）。九个数值为 {array}，每个只用一次（《Pulp Cthulhu》第 41 页）。"),
+    "b15c_err_unfit": ("Quick-fire values {values}: not among the values still free ({left}). The nine values are {array}, each used once ({book}).",
+                       "速攻数值 {values}：不在尚未使用的数值中（{left}）。九个数值为 {array}，每个只用一次（{book}）。"),
     "b15c_err_extra": ("The occupation skills sit {extra} points above their quick-fire values, but Credit Rating leaves only {spare} of its 40 to share out.",
                        "职业技能比其速攻数值共高出 {extra} 点，但信用评级的 40 只余下 {spare} 点可分配。"),
-    "b15c_err_unassigned": ("Quick-fire values not given yet: {values}. Each of {array} goes once to an occupation skill or Credit Rating (Pulp Cthulhu p. 41).",
-                            "尚未给出的速攻数值：{values}。{array} 每个只用一次，给职业技能或信用评级（《Pulp Cthulhu》第 41 页）。"),
+    "b15c_err_unassigned": ("Quick-fire values not given yet: {values}. Each of {array} goes once to an occupation skill or Credit Rating ({book}).",
+                            "尚未给出的速攻数值：{values}。{array} 每个只用一次，给职业技能或信用评级（{book}）。"),
     "b15c_err_spare": ("Credit Rating leaves {spare} of its 40 to share among the occupation skills; {extra} are shared so far.",
                        "信用评级的 40 余下 {spare} 点须分给职业技能；目前已分 {extra} 点。"),
-    "b15c_err_other_occ": ("{skill} is an occupation skill: a quick-fire hero's +20s go to five skills outside the occupation.",
-                           "{skill}是职业技能：速攻英雄的 +20 应给五项非职业技能。"),
-    "b15c_err_other_boost": ("{skill} has +{n}: a quick-fire hero gives each of five other skills exactly +{boost}.",
-                             "{skill}获得 +{n}：速攻英雄给五项其他技能各恰好 +{boost}。"),
+    "b15c_err_other_occ": ("{skill} is an occupation skill: a quick-fire hero's +20s go to {others} skills outside the occupation.",
+                           "{skill}是职业技能：速攻英雄的 +20 应给 {others} 项非职业技能。"),
+    "b15c_err_other_boost": ("{skill} has +{n}: a quick-fire hero gives each of {others} other skills exactly +{boost}.",
+                             "{skill}获得 +{n}：速攻英雄给 {others} 项其他技能各恰好 +{boost}。"),
     "b15c_err_not_occ": ("{skill} is not one of this occupation's skills: the quick-fire values go to its skills and Credit Rating.",
                          "{skill}不是该职业的技能：速攻数值只给职业技能和信用评级。"),
-    "b15c_occ_by_form": ("This hero's characteristics are the quick-fire array, so the occupation skills take the quick-fire values (Pulp Cthulhu p. 41): set them with **Quick-fire values**, not occupation points.",
-                         "该英雄的属性是速攻数组，因此职业技能使用速攻数值（《Pulp Cthulhu》第 41 页）：请用**速攻数值**设置，而不是职业点数。"),
-    "b15c_not_quick": ("Only a Pulp draft whose characteristics are the quick-fire array (core 90, the others 80, 70, 60, 60, 50, 50, 40) takes the quick-fire skill values.",
-                       "只有属性为速攻数组（核心属性 90，其余 80、70、60、60、50、50、40）的低俗草稿才使用速攻技能数值。"),
-    "b15c_warn_others": ("{n} of the five +20s not given yet (personal interest, Pulp Cthulhu p. 41).",
-                         "五个 +20 中还有 {n} 个未给出（兴趣技能，《Pulp Cthulhu》第 41 页）。"),
+    "b15c_occ_by_form": ("This hero's characteristics are the quick-fire array, so the occupation skills take the quick-fire values ({book}): set them with **Quick-fire values**, not occupation points.",
+                         "该英雄的属性是速攻数组，因此职业技能使用速攻数值（{book}）：请用**速攻数值**设置，而不是职业点数。"),
+    "b15c_not_quick": ("Only a draft whose characteristics are its book's quick-fire array (Pulp: core 90, the others 80, 70, 60, 60, 50, 50, 40; standard 7e, before age: 80, 70, 60, 60, 50, 50, 50, 40) takes the quick-fire skill values.",
+                       "只有属性为其规则书速攻数组的草稿（低俗：核心属性 90，其余 80、70、60、60、50、50、40；标准第七版，年龄调整前：80、70、60、60、50、50、50、40）才使用速攻技能数值。"),
+    "b15c_warn_others": ("{n} of the {others} +{boost}s not given yet (personal interest, {book}).",
+                         "{others} 个 +{boost} 中还有 {n} 个未给出（兴趣技能，{book}）。"),
     "b15c_pool_quick": ("**Quick-fire values** given: {given} · still to give: {left}", "**速攻数值** 已给：{given} · 尚未给出：{left}"),
     "b15c_pool_quick_done": ("**Quick-fire values** all nine given ✓", "**速攻数值** 九个均已给出 ✓"),
     "b15c_pool_spare": ("Credit Rating {cr}: {extra} of the {spare} it leaves shared out", "信用评级 {cr}：其余下的 {spare} 点已分 {extra} 点"),
-    "b15c_budget_other": ("Five other skills at +20", "五项其他技能 +20"),
-    "b15c_how": ("quick-fire skills (Pulp Cthulhu p. 41): {array} over eight occupation skills and Credit Rating, set as the skill's value; +20 to five other skills",
-                 "速攻技能（《Pulp Cthulhu》第 41 页）：{array} 分给八项职业技能和信用评级，直接作为技能值；五项其他技能各 +20"),
+    "b15c_budget_other": ("Other skills at +20", "其他技能 +20"),
+    "b15c_how": ("quick-fire skills ({book}): {array} over eight occupation skills and Credit Rating, set as the skill's value; +{boost} to {others} other skills",
+                 "速攻技能（{book}）：{array} 分给八项职业技能和信用评级，直接作为技能值；{others} 项其他技能各 +{boost}"),
     "b15c_btn_quick": ("Quick-fire values", "速攻数值"),
     "b15c_title_quick": ("Quick-fire values", "速攻数值"),
     "b15c_label_quick": ("Quick-fire values", "速攻数值"),
@@ -5269,12 +5269,12 @@ CATALOG: Dict[str, tuple] = {
     "b15c_note_low": ("# Credit Rating stays within {lo}-{hi}: give it a value there; what it leaves of its 40 goes on top of the other values.",
                       "# 信用评级须在 {lo}-{hi} 内：在此范围给值；其 40 余下的点数加到其他数值上。"),
     "b15c_how_field": ("Quick-fire skills", "速攻技能"),
-    "b15c_how_text": ("This hero's characteristics are the quick-fire array, so its skills follow the quick-fire steps (Pulp Cthulhu p. 41): **Quick-fire values** sets {array}, each once, on eight occupation skills and Credit Rating; **Type interest points** gives five other skills +20 each; archetype points as usual.",
-                      "该英雄的属性是速攻数组，因此技能按速攻步骤（《Pulp Cthulhu》第 41 页）：**速攻数值**把 {array} 各一次设给八项职业技能和信用评级；**输入兴趣点数**给五项其他技能各 +20；原型点数照常。"),
+    "b15c_how_text": ("This hero's characteristics are the quick-fire array, so its skills follow the quick-fire steps ({book}): **Quick-fire values** sets {array}, each once, on eight occupation skills and Credit Rating; **Type interest points** gives {others} other skills +{boost} each.",
+                      "该英雄的属性是速攻数组，因此技能按速攻步骤（{book}）：**速攻数值**把 {array} 各一次设给八项职业技能和信用评级；**输入兴趣点数**给 {others} 项其他技能各 +{boost}。"),
     "b15c_return_quick": ("Quick-fire values cleared: {each}", "将清除的速攻数值：{each}"),
     "b15c_btn_take_clear": ("Take {name} and clear the quick-fire values", "选取{name}并清除速攻数值"),
-    "b15c_ou_points": ("A quick-fire hero has no occupation points: the values {array} go to eight of its skills and Credit Rating (Pulp Cthulhu p. 41).",
-                       "速攻英雄没有职业点数：数值 {array} 分给其中八项技能和信用评级（《Pulp Cthulhu》第 41 页）。"),
+    "b15c_ou_points": ("A quick-fire hero has no occupation points: the values {array} go to eight of its skills and Credit Rating ({book}).",
+                       "速攻英雄没有职业点数：数值 {array} 分给其中八项技能和信用评级（{book}）。"),
     # --- BEGIN b15t: batch 15, lane T (Tough Guy on the hit's own post; apps/discord_bot/pulp_tough_guy.py) ---
     "b15t_btn_pay": ("Tough Guy ({cost} Luck)", "硬汉（{cost} 幸运）"),
     "b15t_btn_apply": ("Apply Tough Guy ({left} left)", "使用硬汉（剩 {left}）"),
@@ -5386,12 +5386,10 @@ CATALOG: Dict[str, tuple] = {
                          "**团队幸运检定**：在你所选的名字（在场者）中幸运最低者掷骰；未选名字时，在所有未被排除者中取最低。"),
     # --- END fx15p --------------------------------------------------------------------------------------------------
     # --- fx15c: quick-fire values at a skill's base; drafts holding points; augmented rolls --------------------------
-    "fx15c_err_below": ("{value} is below {skill}, which starts at {base}: give it a value of at least {base}, or this value to another skill (the bot's reading).",
-        "{value} 低于{skill}的初始值 {base}：请给它不低于 {base} 的数值，或把这个数值给另一项技能（本机器人的解读）。"),
     "fx15c_switch_field": ("Quick-fire characteristics, point budgets",
         "速攻属性，点数预算"),
-    "fx15c_switch_text": ("This hero's characteristics are the quick-fire array, but it already holds occupation or interest points, so its skills keep the point budgets. **Use the quick-fire values** clears those points (archetype points stay) and sets the skills the quick-fire way instead (Pulp Cthulhu p. 41).",
-        "此英雄的属性是速攻数组，但已分配了本职或兴趣点数，因此技能仍按点数预算。**改用速攻数值**会清除这些点数（原型点数保留），改为按速攻方式设定技能（《Pulp克苏鲁》第41页）。"),
+    "fx15c_switch_text": ("This hero's characteristics are the quick-fire array, but it already holds occupation or interest points, so its skills keep the point budgets. **Use the quick-fire values** clears those points (archetype and package points stay) and sets the skills the quick-fire way instead ({book}).",
+        "此英雄的属性是速攻数组，但已分配了本职或兴趣点数，因此技能仍按点数预算。**改用速攻数值**会清除这些点数（原型和经历背景点数保留），改为按速攻方式设定技能（{book}）。"),
     "fx15c_btn_switch": ("Use the quick-fire values: clears the points placed",
         "改用速攻数值：清除已分配点数"),
     "fx15c_switched": ("Occupation and interest points cleared: this hero now takes the quick-fire values.",
@@ -5430,8 +5428,8 @@ CATALOG: Dict[str, tuple] = {
         "技能“{text}”（{where}，{value}，已勾选成长）与机器人已知的技能都不匹配：未导入。如在完成前于技能点数中以完全相同的名称添加，完成时也会为它勾选成长。"),
     "fx15x_n_new_skill_ticked": ("\"{text}\" ({where}, {value}, ticked for improvement) is a skill the bot does not hold yet: not imported, as a new skill would be offered to every player before this draft is finished. Add it in Skill points under exactly that name before Finish, and Finish sets its tick too.",
         "“{text}”（{where}，{value}，已勾选成长）是机器人尚无的技能：未导入，因为新技能会在此草稿完成前就提供给所有玩家。如在完成前于技能点数中以完全相同的名称添加，完成时也会为它勾选成长。"),
-    "fx15x_w_quick_unchecked": ("Quick-fire hero: the skill values were taken as the sheet has them and were not checked against the quick-fire values or the five +20s (a sheet does not say which points came from where).",
-        "快速创建英雄：技能数值按角色卡上的数值导入，未对照快速创建的数值或五个 +20 进行检查（角色卡不会注明各点数的来源）。"),
+    "fx15x_w_quick_unchecked": ("Quick-fire hero: the skill values were taken as the sheet has them and were not checked against the quick-fire values or the +20s (a sheet does not say which points came from where).",
+        "快速创建英雄：技能数值按角色卡上的数值导入，未对照快速创建的数值或 +20 进行检查（角色卡不会注明各点数的来源）。"),
     "fx15x_failed_after": ("⚠️ **{name}** was made as a new draft, but showing it stopped on an error. It is kept: open it with `/character select` and `/character edit`. Tell whoever runs the bot if it happens again.",
         "⚠️ 已生成新草稿 **{name}**，但显示时因错误中止。草稿已保留：请用 `/character select` 和 `/character edit` 打开。如再次发生，请告知机器人的管理者。"),
     # --- END fx15x ---------------------------------------------------------------------------------------------------
@@ -5638,6 +5636,38 @@ CATALOG: Dict[str, tuple] = {
     "b16s_keeper_rolled_int": ("🎲 {keeper} rolled this INT roll for **{name}** (a Keeper pressing the player's **Roll INT**). It is still {name}'s own roll: their player ({player}) may spend Luck on it or push it; a Keeper cannot.",
         "🎲 {keeper} 为 **{name}** 进行了这次智力检定（守秘人代按玩家的**智力检定**）。这仍是 {name} 自己的检定：其玩家（{player}）可以花幸运或孤注一掷；守秘人不能。"),
     # --- END b16s ----------------------------------------------------------------------------------------------------
+    # --- batch 16, lane P2: PDF import, quick fire, occupation names ------------------------------------------------
+    "b16p2_n_cut": ("The {where} box on the sheet is {n} characters long; the bot keeps {max}, so it was cut: \"{text}\". Change it in the editor if needed.",
+        "角色卡上的 {where} 栏有 {n} 个字符；机器人只保留 {max} 个，因此已截断：\"{text}\"。如有需要，请在编辑器中修改。"),
+    "b16p2_n_weapon_unnamed": ("Weapon row {row} on the sheet has values ({text}) but no weapon name: not imported. Add it under Weapons.",
+        "角色卡上的武器第 {row} 行有数值（{text}）但没有武器名称：未导入。请在“武器”中添加。"),
+    "b16p2_n_talent_choice": ("{talent}'s choice on the sheet is \"{text}\": it was kept whole as that choice, though it also names the talent {other}. If {other} is a talent of its own, add it on the Talents step and shorten the choice.",
+        "角色卡上 {talent} 的选择为\"{text}\"：已整体保留为该选择，但其中也出现了天赋 {other}。如果 {other} 是另一项天赋，请在“天赋”步骤中添加并缩短该选择。"),
+    "b16p2_n_fellows": ("Fellow investigators on the sheet ({text}): not imported. The bot lists the fellow investigators of a campaign itself once this investigator joins one.",
+        "角色卡上的同伴调查员（{text}）：未导入。调查员加入战役后，机器人会自行列出该战役的同伴调查员。"),
+    "b16p2_n_spending": ("The spending level on the sheet is \"{text}\": not imported. The bot's follows Credit Rating ({bot} now); set cash and assets in the editor if they differ.",
+        "角色卡上的消费水平为\"{text}\"：未导入。机器人的消费水平随信誉而定（当前 {bot}）；如现金和资产不同，请在编辑器中设置。"),
+    "b16p2_n_combat_settings": ("The sheet has no box for armour, a weapon's magazine size or whether it impales: they were not imported (a weapon named as in the weapons list takes the list's). Set them again in the editor's Weapons page (its Armour button for armour).",
+        "角色卡上没有护甲、武器弹匣容量或是否贯穿的栏位：这些未导入（与武器列表同名的武器采用列表中的设定）。请在编辑器的“武器”页面中重新设置（护甲用其“护甲”按钮）。"),
+    "b16p2_quick_kept": ("{skill} takes the {value} and keeps its higher starting value {base} (Pulp Cthulhu p. 41 sets the values straight and does not say what a higher base does: the bot's reading).",
+        "{skill}使用了 {value}，并保留其更高的起始值 {base}（《Pulp Cthulhu》第 41 页直接设定数值，未说明基础值更高时如何处理：此为机器人的解读）。"),
+    "b16p2_qf_book_pulp": ("Pulp Cthulhu p. 41", "《Pulp Cthulhu》第 41 页"),
+    "b16p2_qf_book_7e": ("Keeper Rulebook p. 48, Investigator Handbook p. 60", "《守秘人规则书》第 48 页，《调查员手册》第 60 页"),
+    "b16p2_qf_archetype": ("Archetype points as usual.", "原型点数照常。"),
+    "b16p2_krb_title": ("Keeper Rulebook's sample", "《守秘人规则书》的示例"),
+    "b16p2_krb_musician": ("The bot follows the Investigator Handbook (p. 85: APP or DEX); the Keeper Rulebook's sample (p. 41) takes DEX or POW with EDU.",
+        "机器人采用《调查员手册》（第 85 页：外貌或敏捷）；《守秘人规则书》的示例（第 41 页）为教育加敏捷或意志。"),
+    "b16p2_krb_criminals_lone_criminals": ("The bot follows the Investigator Handbook (p. 76); the Keeper Rulebook's generic Criminal (p. 40) takes DEX or STR with EDU, adds Persuade to the interpersonal choice, and picks four from a wider list that includes Sleight of Hand.",
+        "机器人采用《调查员手册》（第 76 页）；《守秘人规则书》的通用罪犯（第 40 页）为教育加敏捷或力量，社交技能可选说服，并从包含妙手的更大范围中选四项。"),
+    "b16p2_krb_entertainer": ("The bot follows the Investigator Handbook (p. 79: any Art/Craft); the Keeper Rulebook's sample (p. 40) names Art/Craft (Acting).",
+        "机器人采用《调查员手册》（第 79 页：任意技艺）；《守秘人规则书》的示例（第 40 页）指定技艺（表演）。"),
+    "b16p2_krb_reporter_investigative_reporter": ("The bot follows the Investigator Handbook (p. 82: Art/Craft, art or photography); the Keeper Rulebook's Journalist (p. 41) names Art/Craft (Photography) only.",
+        "机器人采用《调查员手册》（第 82 页：技艺，美术或摄影）；《守秘人规则书》的记者（第 41 页）只指定技艺（摄影）。"),
+    "b16p2_krb_officer_military": ("The bot follows the Investigator Handbook (p. 84: First Aid); the Keeper Rulebook's sample (p. 41) has Survival in its place.",
+        "机器人采用《调查员手册》（第 84 页：急救）；《守秘人规则书》的示例（第 41 页）以生存代替。"),
+    "b16p2_krb_missionary": ("The bot follows the Investigator Handbook (p. 84: EDU × 2 + APP × 2); the Keeper Rulebook's sample (p. 41) takes EDU × 4.",
+        "机器人采用《调查员手册》（第 84 页：教育 × 2 + 外貌 × 2）；《守秘人规则书》的示例（第 41 页）为教育 × 4。"),
+    # --- END b16p2 ---------------------------------------------------------------------------------------------------
 }
 
 # Params holding canonical skill keys, localized at render time.
@@ -5649,7 +5679,16 @@ def fallback_name(key: str) -> str:
     return key.replace("_", " ").title()
 
 
+# lane B16 P2: the quick-fire strings that now name their book; a Msg stored before (a finished Pulp hero's notes)
+# renders with the Pulp book's numbers it was made with
+_QUICK_DEFAULTS = {"book": {"en": "Pulp Cthulhu p. 41", "zh": "《Pulp Cthulhu》第 41 页"}, "others": 5, "boost": 20}
+_PARAM_DEFAULTS = {c: _QUICK_DEFAULTS for c in ("b15c_err_unfit", "b15c_err_unassigned", "b15c_err_other_occ",
+                                                "b15c_err_other_boost", "b15c_occ_by_form", "b15c_warn_others",
+                                                "b15c_how", "b15c_how_text", "b15c_ou_points", "fx15c_switch_text")}
+
+
 def _render_one(code: str, lang: str, params: Mapping[str, Any], names: Optional[NamesByLang]) -> str:
+    params = {**_PARAM_DEFAULTS.get(code, {}), **params}
     en, zh = CATALOG[code]
     template = zh if lang == "zh" else en
     names_l = (names or {}).get(lang) or {}
