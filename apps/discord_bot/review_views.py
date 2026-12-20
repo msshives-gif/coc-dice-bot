@@ -1,5 +1,5 @@
 """Review: who the investigator is, what stops Finish, what is only worth knowing, and a button to the screen
-that fixes each (lane U5). Every rule is the services': the list is read from CreationService.check_for, the Pulp
+that fixes each. Every rule is the services': the list is read from CreationService.check_for, the Pulp
 talent problems inside it, the talent choices not made yet (HeldTalent notes) and the experience package's
 backstory reminder (cocbot.characters.experience). Presentation only.
 
@@ -48,7 +48,7 @@ class Findings:
     optional: List[Fix] = field(default_factory=list)    # optional and not done
     keeper_notes: int = 0                                # the check's warnings: notes for the Keeper
     finish_ok: bool = False                              # Finish would accept it now (nothing in stops)
-    imported: Optional[int] = None                       # batch 16, lane I: an imported draft's warnings (None: not one)
+    imported: Optional[int] = None                       # an imported draft's warnings (None: not one)
 
 
 def _step(step: str, **state) -> tuple:
@@ -151,9 +151,9 @@ def _error_fix(r: R, m) -> Optional[Fix]:
         return Fix(line, _btn(r, "u5_fix_drop_pkg"), PACKAGE, 7)
     if code in ("xp_age_unset", "xp_age_low"):
         return Fix(line, _btn(r, "u5_fix_age", min=p.get("min"), package=p.get("package")), ("bio",), 8, True)
-    if code == "sw_p_own_twin":                     # sweep P: the points go to Language (Own)
+    if code == "sw_p_own_twin":                     # the points go to Language (Own)
         return Fix(line, _btn(r, "u5_fix_points"), ALLOC, 5)
-    if code is not None and code.startswith("b15c_err_"):    # batch fifteen C: the quick-fire values and +20s
+    if code is not None and code.startswith("b15c_err_"):    # the quick-fire values and +20s
         return Fix(line, _btn(r, "u5_fix_points"), ALLOC, 5)
     if code is not None and (code.startswith("over_max") or code in ("pulp_over_limit", "not_occ_skill_has_points",
                                                                      "mythos_no_raise", "ha_over_cap_review")):
@@ -175,13 +175,13 @@ def _warning_fix(r: R, m) -> Fix:
     if code == "xp_warn_unspent":
         return Fix(line, _btn(r, "u5_fix_spend_pkg", n=p.get("n")), PACKAGE, 7)
     if code in ("ag_line_pending", "ag_line_unset", "ag_line_stale", "ag_line_applied", "ag_line_skipped"):
-        # lane AG: a note with a button to the Age step (B10 fix, T4: also once done, to look again or undo)
+        # a note with a button to the Age step (also once done, to look again or undo)
         return Fix(line, _btn(r, "ag_fix_enter_age" if code == "ag_line_unset" else "ag_fix_age"), _step("age"), 0)
     return Fix(line)
 
 
 def _choice_fixes(r: R) -> List[Fix]:
-    """Lane Hc: a held talent whose choice is not made yet (Fast Load's firearm, Psychic Power's power)."""
+    """A held talent whose choice is not made yet (Fast Load's firearm, Psychic Power's power)."""
     if not r.inv.is_pulp:
         return []
     from apps.discord_bot.pulp_talent_choice import choice_kind, needs_choice
@@ -221,7 +221,7 @@ def _story_fixes(r: R) -> Tuple[List[Fix], List[Fix]]:
         optional.append(Fix("• " + r.t("u5_opt_package"), _btn(r, "u5_fix_take_pkg"), PACKAGE, 7))
     if not rest.backstory_filled:
         optional.append(Fix("• " + r.t("u5_opt_backstory"), _btn(r, "u5_fix_backstory"), ("page", "backstory"), 8))
-    if rest.key_connection is None:          # sweep P: a note, once (Keeper Rulebook p. 45)
+    if rest.key_connection is None:          # a note, once (Keeper Rulebook p. 45)
         reminders.append(Fix("⭐ " + r.t("sw_p_key_unset"), _btn(r, "sw_p_fix_key"), ("page", "backstory"), 8))
     if not rest.weapons:
         optional.append(Fix("• " + r.t("u5_opt_weapons"), _btn(r, "u5_fix_weapons"), ("weapons",), 8))
@@ -231,7 +231,7 @@ def _story_fixes(r: R) -> Tuple[List[Fix], List[Fix]]:
 
 
 def _low_hp_notes(r: R) -> List[Fix]:
-    """sweep P: the hit points the campaign the draft is made for gives it at Finish (Pulp Cthulhu p. 42)."""
+    """The hit points the campaign the draft is made for gives it at Finish (Pulp Cthulhu p. 42)."""
     from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
     low = low_hp_in_force(r.svc.conn, r.inv)
     if low is None or (not low and not r.inv.low_pulp_hp):
@@ -260,12 +260,12 @@ def finish_errors(r: R, check) -> list:
     if not r.inv.is_complete:          # finalize's first refusal, which the creation check does not make
         errors = [e for e in errors if getattr(e, "code", None) != "enter_characteristics"]
         errors.insert(0, Msg("enter_characteristics", stats=", ".join(r.inv.missing_characteristics)))
-    from cocbot.characters.service import zero_stops          # sweep P: CON 0 or starting Sanity 0
+    from cocbot.characters.service import zero_stops          # CON 0 or starting Sanity 0
     return [*zero_stops(r.inv), *errors]
 
 
-# batch 16, lane I: where an imported draft's warnings are fixed (cocbot.export.sheet_import GO_*): (go, button, returns)
-IMPORT_GO = {"alloc": (("imported_alloc",), "b16i_fix_points", False),        # FX15I, I-8: ReviewFixView._imported_alloc
+# where an imported draft's warnings are fixed (cocbot.export.sheet_import GO_*): (go, button, returns)
+IMPORT_GO = {"alloc": (("imported_alloc",), "b16i_fix_points", False),        # ReviewFixView._imported_alloc
              "credit": (("imported_alloc", "credit_rating"), "b16i_fix_credit", False),
              "occupation": (_step("occupation"), "b16i_fix_occupation", False),
              "archetype": (_step("archetype"), "b16i_fix_archetype", False),
@@ -275,7 +275,7 @@ IMPORT_GO = {"alloc": (("imported_alloc",), "b16i_fix_points", False),        # 
 
 
 def _import_fixes(r: R, warned) -> List[Fix]:
-    """batch 16, lane I: an imported draft's warnings (sheet_import.finish_warnings), each with the screen that fixes
+    """An imported draft's warnings (sheet_import.finish_warnings), each with the screen that fixes
     it, one button per screen; one of Review's own errors keeps its own button, shown as a warning."""
     out: List[Fix] = []
     shown = set()
@@ -283,7 +283,7 @@ def _import_fixes(r: R, warned) -> List[Fix]:
         if go == "check":
             fx = _error_fix(r, m) or Fix("❌ " + localize(m, r.lang, r.nbl))
             fx = Fix("⚠️ " + fx.line.removeprefix("❌ "), fx.button, fx.go, fx.order, fx.returns)
-        elif go == "chars":           # FX15I, I-6: where the characteristics are entered, as CON 0's own button
+        elif go == "chars":           # where the characteristics are entered, as CON 0's own button
             fx = Fix("⚠️ " + localize(m, r.lang, r.nbl), _btn(r, "fx15i_fix_chars"),
                      _step("archetype") if r.inv.is_pulp else ("editor",), 5)
         elif go in IMPORT_GO and not (go in ("archetype", "talents") and not r.inv.is_pulp):
@@ -305,7 +305,7 @@ def findings(r: R, check) -> Findings:
     f = Findings()
     errors = finish_errors(r, check)
     warned = []
-    if r.inv.imported_sheet:          # batch 16, lane I: only what stops every draft stops it; the rest are warnings
+    if r.inv.imported_sheet:          # only what stops every draft stops it; the rest are warnings
         from cocbot.export import sheet_import as si
         hard = si.finish_stops(r.svc.conn, r.inv)
         warned = [w for w in si.finish_warnings(r.svc.conn, r.inv)     # a stop is listed once, with the stops
@@ -330,8 +330,8 @@ def findings(r: R, check) -> Findings:
         for extra in power[1:]:
             extra.button = None
     f.notes = [x for x in warnings if x.go] + choices + reminders + [x for x in warnings if not x.go]
-    f.notes += _low_hp_notes(r)                                     # sweep P
-    f.notes = _import_fixes(r, warned) + f.notes                    # batch 16, lane I
+    f.notes += _low_hp_notes(r)
+    f.notes = _import_fixes(r, warned) + f.notes
     f.keeper_notes = len(check.warnings) + len(warned)
     return f
 
@@ -343,7 +343,7 @@ def summary_lines(r: R, check) -> List[str]:
     balance block (the budgets, Credit Rating and the money it gives, once)."""
     from cocbot.characters import experience as xp
     occ = r.svc.occupation_of(r.inv)
-    from cocbot.ui.creation_text import occupation_title          # sweep P: the Bio title with the rules' occupation
+    from cocbot.ui.creation_text import occupation_title          # the Bio title with the rules' occupation
     lines = [r.t("u5_sum_name", name=r.inv.name, occupation=occupation_title(r.svc.conn, r.inv, r.lang) or "—")]
     if r.inv.is_pulp:
         from apps.discord_bot.pulp_creation_views import creation_talents
@@ -415,7 +415,7 @@ def review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, "ReviewFixV
     room = min(DESCRIPTION, EMBED_ROOM - len(e) - sum(len(x["name"]) + len(x["value"]) for x in fields)
                - len(first) - SKILLS_ROOM)
     summary = "\n".join(summary_lines(r, check))
-    if f.imported is not None:          # batch 16, lane I: Review says the draft was imported
+    if f.imported is not None:          # Review says the draft was imported
         from cocbot.export.sheet_import import kind_label
         kind = {c: localize(kind_label(r.inv), c) for c in ("en", "zh")}
         summary = (r.t("b16i_review_line", kind=kind, n=f.imported) if f.imported
@@ -433,9 +433,9 @@ def review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, "ReviewFixV
     unspent = check.unspent if f.finish_ok else (0, 0)
     if r.inv.is_pulp and f.finish_ok:
         unspent = (*check.unspent, check.archetype_unspent)      # three budgets (docs/PULP.md 1.13)
-    if f.finish_ok and check.package_budget is not None:           # lane X: the experience package's points
+    if f.finish_ok and check.package_budget is not None:           # the experience package's points
         unspent = (*unspent, check.package_unspent)
-    if f.imported is not None:          # batch 16, lane I: Finish confirms the warnings once, by their number
+    if f.imported is not None:          # Finish confirms the warnings once, by their number
         unspent = (f.imported,) if f.finish_ok else (0,)
     view = ReviewFixView(r.ctx, r.inv.id, f.finish_ok, unspent, confirm,
                          [(k, r.names.get(k, k), v) for k, v in sorted(manual.items())],
@@ -505,7 +505,7 @@ class ReviewFixView(ReviewStepView):
                 ephemeral=True)
 
     async def _imported_alloc(self, interaction: discord.Interaction, convert: Optional[str]) -> None:
-        """FX15I, I-8: an imported draft's points warning opens Skill points, which shows points; the values typed on
+        """An imported draft's points warning opens Skill points, which shows points; the values typed on
         the sheet are hand-entered values it does not show, so it opens with them listed. The Credit Rating button
         first holds Credit Rating's typed value as points (Review's own Convert), so Skill points shows it and its
         form changes it; a refusal says why, and nothing changes."""
@@ -547,7 +547,7 @@ class ReviewBioModal(BioModal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.compare_first()
-        from apps.discord_bot.age_views import asks_first      # lane AG: an age change that undoes a band asks
+        from apps.discord_bot.age_views import asks_first      # an age change that undoes a band asks
         if await asks_first(interaction, self.ctx, self.investigator_id, self.rev, self.bio_values(), self.redraw):
             return
         try:
@@ -561,7 +561,7 @@ class ReviewBioModal(BioModal):
 
 
 def review_gear_modal(ctx: Ctx, inv):
-    """The gear form (lane B1's TextModal) opened from Review, drawing Review again after saving."""
+    """The gear form (TextModal) opened from Review, drawing Review again after saving."""
     from apps.discord_bot.sheet_rest_views import TextModal
 
     class _Modal(TextModal):

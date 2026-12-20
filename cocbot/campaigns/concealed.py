@@ -1,4 +1,4 @@
-"""Lane Ks: a check the Keeper rolls for a participant out of the player's sight (docs/CAMPAIGNS.md, "The Keeper's
+"""A check the Keeper rolls for a participant out of the player's sight (docs/CAMPAIGNS.md, "The Keeper's
 concealed check").
 
 A concealed check is an ordinary ``rolls`` row: the Keeper (or an assistant) is its roller (``user_id``), the
@@ -46,7 +46,7 @@ def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int
         if target.investigator is None:                                 # a plain number is not their value
             raise ValidationError(Msg("ks_subject_needed", name=inv.name))
         plan = CheckPlan(target, rules, camp, version, None, hidden=True, concealed=True)
-        from cocbot.rolls.rules import NO_DICE_SUBJECTS     # fix FX13S: SAN and Luck at Regular only, as /check rolls them
+        from cocbot.rolls.rules import NO_DICE_SUBJECTS     # SAN and Luck at Regular only, as /check rolls them
         if getattr(target, "kind", None) == "characteristic" and str(getattr(target, "key", "")).upper() in NO_DICE_SUBJECTS:
             difficulty = "regular"
         if title is not None:

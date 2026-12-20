@@ -1,4 +1,4 @@
-"""Batch 15 J-3: Insane skill augmentation on a roll (Pulp Cthulhu pp. 78-79; docs/PULP.md "Talents in play").
+"""Insane skill augmentation on a roll (Pulp Cthulhu pp. 78-79; docs/PULP.md "Talents in play").
 
 A hero holding the insane talent declares an augmented use with `/check declare:` (the talent's "roll" part, on the
 skill the player and the Keeper agreed). The one roll is compared with a fifth of the skill and with the hero's Cthulhu
@@ -74,7 +74,7 @@ def reading(conn, roll) -> Optional[Reading]:
     return Reading(number, fifth, mythos, number <= fifth, mythos > 0 and number <= mythos)
 
 
-# fix FX15C, C-5: Luck on an augmented use buys the roll down to the fifth of the skill, the Cthulhu Mythos, or the lower
+# Luck on an augmented use buys the roll down to the fifth of the skill, the Cthulhu Mythos, or the lower
 # of the two (both met); the option's key in place of a difficulty
 LUCK_FIFTH, LUCK_MYTHOS, LUCK_BOTH = "aug_fifth", "aug_mythos", "aug_both"
 LUCK_KEYS = (LUCK_FIFTH, LUCK_MYTHOS, LUCK_BOTH)
@@ -140,11 +140,11 @@ def settle(conn, roll, actor_id: object):
 
     def after(svc, camp, inv, changes) -> None:
         c = next((c for c in changes if c.field == "san"), None)
-        now = inv.san if c is None else None    # fix FX16N, N-2: Mythos Hardened halved the point to nothing
+        now = inv.san if c is None else None    # Mythos Hardened halved the point to nothing
         svc._log(cid, actor_id, SAN_EVENT, iid, "san", now if c is None else c.old, now if c is None else c.new,
                  ref_id=int(roll.id))
 
-    return quick_adjust(conn, actor_id, resolve, {"san": "-1"},      # fix FX16N, N-2: the bot's own loss (halvable)
+    return quick_adjust(conn, actor_id, resolve, {"san": "-1"},      # the bot's own loss (halvable)
                         reason=render("b15j_aug_reason", "en", id=int(roll.id))[:200], after=after, rolled=True)
 
 
@@ -154,7 +154,7 @@ def san_line(conn, roll) -> Optional[int]:
         return None
     ev = conn.execute("SELECT event_id, old_value, new_value FROM campaign_events WHERE kind=? AND ref_id=? AND "
                       "new_value IS NOT ? ORDER BY event_id LIMIT 1", (SAN_EVENT, int(roll.id), INSANE)).fetchone()
-    if ev is None or ev[1] is None or ev[1] == ev[2]:    # fix FX16N, N-2: nothing written (halved to nothing)
+    if ev is None or ev[1] is None or ev[1] == ev[2]:    # nothing written (halved to nothing)
         return None
     r = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='san' AND "
                      "investigator_id=? AND event_id < ?", (int(roll.investigator_id), int(ev[0]))).fetchone()
@@ -175,7 +175,7 @@ def lines(conn, roll, lang: str) -> List[str]:
     s = settled(conn, first_id(roll))
     if s is not None and s[2] == INSANE:
         out.append(render("b15j_aug_san_insane", lang, name=name))
-    elif s is not None and s[0] is not None and str(s[0]) == str(s[1]):     # fix FX16N, N-2: halved to nothing
+    elif s is not None and s[0] is not None and str(s[0]) == str(s[1]):     # halved to nothing
         out.append(render("b16n_hardened_halved", lang, name=name, rolled=1, loss=0))
     elif s is not None:
         out.append(render("b15j_aug_san_lost", lang, name=name, old=s[0], new=s[1]))

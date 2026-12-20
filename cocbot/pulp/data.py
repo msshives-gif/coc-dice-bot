@@ -25,7 +25,7 @@ GROUP_TOKENS: Dict[str, str] = {
     "@psychic": "psychic",
 }
 EFFECT_KEYS = ("healing_per_day", "luck_recovery_bonus", "starting_skill", "unlocks", "psychic_costs", "damage_reduction")
-# lane Np: a psychic power's magic-point cost (Psychic Power's "psychic_costs"): dice like 1D6+1, a number, or "varies"
+# a psychic power's magic-point cost (Psychic Power's "psychic_costs"): dice like 1D6+1, a number, or "varies"
 # (the amount depends on the task: the player enters it); "push": the extra cost of a pushed roll, when one is given.
 PSYCHIC_COST_RE = r"^(?:[1-9]D[1-9][0-9]*(?:\+[1-9][0-9]?)?|[1-9][0-9]?|varies)$"
 # Talent parts (docs/PULP.md "Talents in play"): one object per separately taggable effect.
@@ -38,13 +38,13 @@ CHECK_EXTRA_SUBJECTS = ("SAN", "LUCK")           # besides skill keys and the ei
 PART_APPLY = ("bonus_die", "easier", "drop_penalty")
 PART_FIELDS = ("id", "mode", "text", "on", "apply", "declare", "luck", "on_fail", "no_improvement", "how", "except",
                "resource", "label", "versus", "fail_san", "fail_bout", "chosen")
-# Lane Hc: what a talent asks for when it is taken (talents.json "choice"), stored in investigator_talents.note:
+# what a talent asks for when it is taken (talents.json "choice"), stored in investigator_talents.note:
 # "skill" one skill key of its "from" tokens; "lore" a Lore specialization's name; "text" a short free text.
 CHOICE_KINDS = ("skill", "lore", "text")
-# A manual part whose "how" has someone change one of the hero's resources names it (lane T3, V7): the line then
+# A manual part whose "how" has someone change one of the hero's resources names it: the line then
 # says who changes it, the Keeper for a hero in a campaign, the player outside one.
 PART_RESOURCES = ("hp", "mp", "san", "luck")
-LABEL_MAX = 40                                    # lane T5, Y6: a part's label fits a button beside the talent's name
+LABEL_MAX = 40                                    # a part's label fits a button beside the talent's name
 # Named rolls on a characteristic that /check tells apart from the characteristic itself (CheckTarget.alias):
 # a part's "except" lists the ones it does not cover (Sharp Witted: INT, but not Idea).
 NAMED_ROLLS: Dict[str, str] = {"idea": "INT", "know": "EDU"}
@@ -74,8 +74,8 @@ class Archetype:
     suggested_occupations: Tuple[str, ...]
     special: Optional[str]
     issues: Tuple[str, ...]
-    traits: Tuple[str, ...] = ()            # sweep O: the suggested traits, names only (book pp. 15-22)
-    non_believer: bool = False              # sweep O: always starts as a non-believer (Scholar, p. 21)
+    traits: Tuple[str, ...] = ()            # the suggested traits, names only (book pp. 15-22)
+    non_believer: bool = False              # always starts as a non-believer (Scholar, p. 21)
 
 
 @dataclass(frozen=True)
@@ -89,9 +89,9 @@ class Part:
     failed roll) and ``no_improvement`` (a success through it earns no improvement check, p. 62).
     ``how``: what the player does by hand when there is no ``apply``. ``except_aliases`` (data key "except"):
     named rolls (NAMED_ROLLS) its check moments do not cover, e.g. an INT part that is not for Idea rolls.
-    ``resource``: the hero resource (PART_RESOURCES) its ``how`` has someone change. ``label`` (lane T4, W3): a short name
+    ``resource``: the hero resource (PART_RESOURCES) its ``how`` has someone change. ``label``: a short name
     in our own words for the part, required when the talent has two or more parts a player can declare or apply.
-    ``versus`` (W2): for a declared part, the number its roll is judged against by hand (Insane language: 75); the
+    ``versus``: for a declared part, the number its roll is judged against by hand (Insane language: 75); the
     consequence line follows the roll's number against it at the required difficulty. A declared part with no
     ``apply`` changes nothing on the dice: declaring it records it, so its ``on_fail`` is shown on a failure."""
     id: str
@@ -106,11 +106,11 @@ class Part:
     how: Optional[str] = None
     except_aliases: Tuple[str, ...] = ()
     resource: Optional[str] = None
-    label: Optional[str] = None       # lane T4, W3: tells two parts of one talent apart wherever a player chooses
-    versus: Optional[int] = None      # lane T4, W2: the number a declared part's roll is judged against by hand
-    fail_san: Optional[int] = None    # lane Nt, T6: the fixed Sanity its failure costs (applied with the bout)
-    fail_bout: bool = False           # lane Nt, T6: its failure calls for a bout of madness
-    chosen: bool = False              # lane Hc: on a check only of the skill the talent's choice names, once chosen
+    label: Optional[str] = None       # tells two parts of one talent apart wherever a player chooses
+    versus: Optional[int] = None      # the number a declared part's roll is judged against by hand
+    fail_san: Optional[int] = None    # the fixed Sanity its failure costs (applied with the bout)
+    fail_bout: bool = False           # its failure calls for a bout of madness
+    chosen: bool = False              # on a check only of the skill the talent's choice names, once chosen
 
     @property
     def subjects(self) -> Tuple[str, ...]:
@@ -149,7 +149,7 @@ class Talent:
     effects: Dict[str, Any] = field(compare=False, hash=False)
     issues: Tuple[str, ...] = ()
     parts: Tuple[Part, ...] = ()
-    choice: Optional[Dict[str, Any]] = field(default=None, compare=False, hash=False)   # lane Hc (CHOICE_KINDS)
+    choice: Optional[Dict[str, Any]] = field(default=None, compare=False, hash=False)   # (CHOICE_KINDS)
 
     # Derived from the parts (the one source): the check subjects of its automatic parts (the bonus die
     # the bot adds) and of its manual parts (shown, never applied).
@@ -162,7 +162,7 @@ class Talent:
         return _subjects(self.parts, "manual")
 
 
-# Lane Nt: what a table entry sets in motion, as data (docs/PULP.md "Table results carried through").
+# what a table entry sets in motion, as data (docs/PULP.md "Table results carried through").
 TABLE_DICE_UNITS = ("rounds", "minutes", "hours", "days", "years", "hp", "san", "pow")
 TABLE_CHANGE_FIELDS = ("hp", "mp", "san", "pow")
 TABLE_PICKS = ("phobia", "mania")
@@ -204,7 +204,7 @@ class TableEntry:
     dice: Tuple[TableDice, ...] = ()
     changes: Tuple[TableChange, ...] = ()
     condition: Optional[TableCondition] = None
-    luck_roll: bool = False               # batch 16 S-7: the result names a Luck roll (Robbed): its press is offered
+    luck_roll: bool = False               # the result names a Luck roll (Robbed): its press is offered
 
 
 @dataclass(frozen=True)
@@ -384,14 +384,14 @@ def validate(conn: sqlite3.Connection) -> List[str]:
                 problems.append(f"{where}: unknown talent '{t}'")
 
     def check_parts(where: str, parts: Any) -> None:
-        """T1: the closed lists for parts (modes, moments, apply, check subjects) and their shape."""
+        """The closed lists for parts (modes, moments, apply, check subjects) and their shape."""
         if not parts:
             problems.append(f"{where}: no parts")
             return
         for k in _dupes([str(p.get("id", "")) for p in parts]):
             problems.append(f"{where}: duplicate part '{k}'")
         choosable = [p for p in parts if p.get("mode") == "manual" and (p.get("apply") or p.get("declare"))]
-        if len(choosable) >= 2:             # lane T4, W3: two parts a player chooses between are told apart
+        if len(choosable) >= 2:             # two parts a player chooses between are told apart
             for p in choosable:
                 if not str(p.get("label") or "").strip():
                     problems.append(f"{where} part {p.get('id', '?')}: no label (the talent has two parts to choose)")
@@ -424,7 +424,7 @@ def validate(conn: sqlite3.Connection) -> List[str]:
             vs = p.get("versus")
             if vs is not None and (isinstance(vs, bool) or not isinstance(vs, int) or not 1 <= vs <= 100
                                    or p.get("mode") != "manual" or not p.get("declare") or p.get("apply")):
-                # lane T5, Y6: never beside an effect the bot applies (the bot's dice would not be what is judged)
+                # never beside an effect the bot applies (the bot's dice would not be what is judged)
                 problems.append(f"{pw}: versus '{vs}' needs a whole number 1-100 on a manual declare part with no "
                                 f"effect the bot applies")
             lab = p.get("label")
@@ -449,7 +449,7 @@ def validate(conn: sqlite3.Connection) -> List[str]:
         by_table.setdefault(t["table"], []).append(int(t["roll"]))
         check_parts(where, t.get("parts"))
         ch = t.get("choice")
-        if ch is not None:                  # lane Hc
+        if ch is not None:
             if not isinstance(ch, dict) or ch.get("kind") not in CHOICE_KINDS:
                 problems.append(f"{where}: bad choice {ch}")
             elif ch["kind"] == "skill":
@@ -471,7 +471,7 @@ def validate(conn: sqlite3.Connection) -> List[str]:
         if "damage_reduction" in eff and (isinstance(eff["damage_reduction"], bool)
                                           or not isinstance(eff["damage_reduction"], int) or eff["damage_reduction"] < 1):
             problems.append(f"{where}: bad damage_reduction")
-        for skill, c in eff.get("psychic_costs", {}).items():       # lane Np
+        for skill, c in eff.get("psychic_costs", {}).items():
             check_skill(where, skill)
             push = c.get("push")
             if (not re.match(PSYCHIC_COST_RE, str(c.get("cost", ""))) or set(c) - {"cost", "push"}
@@ -490,7 +490,7 @@ def validate(conn: sqlite3.Connection) -> List[str]:
         if key == "insane_talents":
             for e in t["entries"]:
                 check_parts(f"insane talent {e['name']}", e.get("parts"))
-        for e in t["entries"]:          # lane Nt: dice, changes and a condition refer to each other by id
+        for e in t["entries"]:          # dice, changes and a condition refer to each other by id
             where = f"table {key} {e['name']}"
             ids = [str(d.get("id")) for d in e.get("dice", ())]
             for d in e.get("dice", ()):

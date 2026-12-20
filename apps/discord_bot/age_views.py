@@ -1,4 +1,4 @@
-"""Lane AG: the Age step of a standard 7e investigator's creation, and the question asked before an age change undoes
+"""The Age step of a standard 7e investigator's creation, and the question asked before an age change undoes
 an applied band. Presentation only: the rules are cocbot.characters.age, the writes InvestigatorService's
 (apply_age, skip_age, undo_age, update_bio).
 
@@ -90,7 +90,7 @@ def _applied_lines(r: R, rec: Mapping[str, object]) -> list:
         lines.append(r.t("ag_luck_result", first=luck[0], second=luck[1], kept=luck[2]))     # type: ignore[index]
     if band is not None and band.mov:
         mov = r.inv.derived().mov
-        lines.append(r.t("ag_mov_now", n=band.mov, mov="—" if mov is None else mov))     # fix Z: a blank SIZ/STR/DEX
+        lines.append(r.t("ag_mov_now", n=band.mov, mov="—" if mov is None else mov))     # a blank SIZ/STR/DEX
     lines.append(r.t("ag_applied_once"))
     return lines
 
@@ -121,7 +121,7 @@ def age_step(r: R, ag_split: Optional[Sequence[Tuple[str, int]]] = None,
         lines = [r.t("ag_unset_body")]
     elif s == age_rules.OUTSIDE:
         lines = [r.t("ag_outside_body", age=inv.age)]
-    elif blank:                                              # fix Z: a band cannot be judged on a blank number
+    elif blank:                                              # a band cannot be judged on a blank number
         lines = [r.t("fx_z_age_blank", age=inv.age, band=band.key, keys=", ".join(blank))]   # type: ignore[union-attr]
         band, split = None, {}
     else:

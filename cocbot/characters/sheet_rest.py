@@ -1,4 +1,4 @@
-"""Lane B1: the rest of the paper sheet (migration 112): the ten backstory boxes, the player's story, gear and
+"""The rest of the paper sheet (migration 112): the ten backstory boxes, the player's story, gear and
 possessions, weapons, a portrait (an image URL, never downloaded), and the money that follows from Credit Rating.
 
 Every writer goes through InvestigatorService.writing (ownership, then the screen's revision). None of these is a
@@ -45,9 +45,9 @@ class Weapon:
     range: Optional[str] = None
     ammo: Optional[str] = None
     malfunction: Optional[int] = None
-    impales: Optional[int] = None          # lane CB: 1 / 0 as the player set it; None: from its skill and name
-    db_share: Optional[str] = None         # sweep D: full / half / none from the weapons list; None: name and family
-    ammo_capacity: Optional[int] = None    # batch 15, lane A: the magazine's size (None: not given yet)
+    impales: Optional[int] = None          # 1 / 0 as the player set it; None: from its skill and name
+    db_share: Optional[str] = None         # full / half / none from the weapons list; None: name and family
+    ammo_capacity: Optional[int] = None    # the magazine's size (None: not given yet)
 
 
 @dataclass(frozen=True)
@@ -59,8 +59,8 @@ class SheetRest:
     cash: Optional[str] = None           # None: from Credit Rating
     assets: Optional[str] = None         # None: from Credit Rating
     weapons: Tuple[Weapon, ...] = ()
-    armour: Optional[int] = None         # lane CB: the investigator's own armour points (None: none given)
-    key_connection: Optional[str] = None  # sweep P: the backstory box marked as the key connection (a filled one)
+    armour: Optional[int] = None         # the investigator's own armour points (None: none given)
+    key_connection: Optional[str] = None  # the backstory box marked as the key connection (a filled one)
 
     @property
     def backstory_filled(self) -> int:
@@ -125,7 +125,7 @@ def load(conn: sqlite3.Connection, investigator_id: int) -> SheetRest:
     except ValueError:
         boxes = {}
     boxes = {k: str(v) for k, v in boxes.items() if k in BACKSTORY_KEYS and v} if isinstance(boxes, dict) else {}
-    key = r[7] if r[7] in boxes else None          # sweep P: a mark on a box emptied since is no mark
+    key = r[7] if r[7] in boxes else None          # a mark on a box emptied since is no mark
     return SheetRest(boxes, r[1], r[2], r[3], r[4], r[5], tuple(load_weapons(conn, investigator_id)), r[6], key)
 
 
@@ -198,7 +198,7 @@ KEEP = object()          # a set_look argument not given
 
 
 def clean_luck(value: object) -> Optional[int]:
-    """Starting Luck as typed (lane P2): a whole number 0-99; blank is None."""
+    """Starting Luck as typed: a whole number 0-99; blank is None."""
     s = str(value if value is not None else "").strip()
     if not s:
         return None
@@ -212,7 +212,7 @@ def clean_luck(value: object) -> Optional[int]:
 
 
 def _malfunction(value: object) -> Optional[int]:
-    """A malfunction number, 1-100; blank is None; "00" is 100 (the tables' way of writing it; sweep P)."""
+    """A malfunction number, 1-100; blank is None; "00" is 100 (the tables' way of writing it)."""
     s = str(value if value is not None else "").strip()
     if not s:
         return None
@@ -235,7 +235,7 @@ def one_use(value: object) -> bool:
 
 
 def clean_capacity(value: object) -> Optional[int]:
-    """Batch 15, lane A: a magazine's size, 1-999 rounds; blank is None."""
+    """A magazine's size, 1-999 rounds; blank is None."""
     s = str(value if value is not None else "").strip()
     if not s:
         return None
@@ -252,7 +252,7 @@ _TAIL_SLASH = re.compile(r"\s+/\s*|\s*/\s+")
 
 
 def _tail_parts(text: Optional[object], most: int) -> List[Optional[str]]:
-    """sweep P: the weapon form's packed box. Parts are separated by ";" (also "；" and "|"), or else by a slash with
+    """The weapon form's packed box. Parts are separated by ";" (also "；" and "|"), or else by a slash with
     a space on at least one side ("1 / 6 / 100", as before); a slash with no space beside it belongs to the value
     ("1/2" attacks, "20/30" a magazine), as the weapon tables write them. With neither separator, the box is one
     part, except that unspaced slashes making three or more pieces ("1/6/100") are refused as unclear."""
@@ -274,7 +274,7 @@ def _tail_parts(text: Optional[object], most: int) -> List[Optional[str]]:
 
 
 def tail_text(*values: object) -> str:
-    """sweep P: the packed box as the weapon form shows it again: " / " between the parts, or " ; " when a part holds
+    """The packed box as the weapon form shows it again: " / " between the parts, or " ; " when a part holds
     a slash with a space beside it; trailing blank parts left out."""
     shown = ["" if v is None else str(v) for v in values]
     while shown and not shown[-1]:
@@ -290,14 +290,14 @@ def split_weapon_tail(text: Optional[object]) -> Tuple[Optional[str], Optional[s
 
 
 def split_weapon_tail4(text: Optional[object]) -> Tuple[Optional[str], Optional[str], Optional[str], Optional[str]]:
-    """Lane CB: "attacks / ammo / malfunction / impales" (the weapon form's last box; _tail_parts); missing parts are
+    """"attacks / ammo / malfunction / impales" (the weapon form's last box; _tail_parts); missing parts are
     None."""
     a, b, c, d = _tail_parts(text, 4)
     return a, b, c, d
 
 
 def split_weapon_tail5(text: Optional[object]) -> Tuple[Optional[str], ...]:
-    """Batch 15, lane A: "attacks / ammo / malfunction / impales / magazine" (the weapon form's last box)."""
+    """"attacks / ammo / malfunction / impales / magazine" (the weapon form's last box)."""
     return tuple(_tail_parts(text, 5))
 
 
@@ -306,7 +306,7 @@ _NO = ("n", "no", "0", "false", "否", "不", "不会", "不能")
 
 
 def clean_impales(value: object) -> Optional[int]:
-    """Lane CB: a weapon's impale yes/no as typed (yes/no, y/n, 是/否); blank is None (decided from skill and name)."""
+    """A weapon's impale yes/no as typed (yes/no, y/n, 是/否); blank is None (decided from skill and name)."""
     s = str(value if value is not None else "").strip().casefold()
     if not s:
         return None
@@ -318,7 +318,7 @@ def clean_impales(value: object) -> Optional[int]:
 
 
 def clean_armour(value: object) -> Optional[int]:
-    """Lane CB: an investigator's armour points, 0-99; blank is None."""
+    """An investigator's armour points, 0-99; blank is None."""
     s = str(value if value is not None else "").strip()
     if not s:
         return None
@@ -353,7 +353,7 @@ class SheetRestService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
         self.investigators = InvestigatorService(conn)
-        self.key_emptied: Optional[str] = None     # closing sweep P, P-6: the marked box set_backstory emptied
+        self.key_emptied: Optional[str] = None     # the marked box set_backstory emptied
 
     def _write_columns(self, actor_id: object, investigator_id: int, expect_rev: Optional[int],
                        changes: Mapping[str, object]) -> Investigator:
@@ -387,7 +387,7 @@ class SheetRestService:
             stored = json.dumps({k: boxes[k] for k in BACKSTORY_KEYS if k in boxes}, ensure_ascii=False) if boxes else None
             changes: Dict[str, object] = {"backstory": stored}
             if marked and (shown is None or not boxes.get(marked)):
-                # closing sweep P, P-6: a mark on a box emptied (now, or before: then it was shown nowhere) is cleared,
+                # a mark on a box emptied (now, or before: then it was shown nowhere) is cleared,
                 # so new text there is not the key connection until it is chosen again; said when it was shown
                 changes["key_connection"] = None
                 self.key_emptied = shown
@@ -396,7 +396,7 @@ class SheetRestService:
 
     def set_key_connection(self, actor_id: object, investigator_id: int, box: Optional[str],
                            expect_rev: Optional[int] = None) -> Investigator:
-        """sweep P: mark one filled backstory box as the key connection (Keeper Rulebook p. 45); None: no mark."""
+        """Mark one filled backstory box as the key connection (Keeper Rulebook p. 45); None: no mark."""
         if box is not None and box not in BACKSTORY_KEYS:
             raise ValidationError(f"Unknown backstory box {box!r}.")
         svc = self.investigators
@@ -420,7 +420,7 @@ class SheetRestService:
     def set_look(self, actor_id: object, investigator_id: int, portrait_url: object, pronouns: object,
                  expect_rev: Optional[int] = None, luck_starting: object = KEEP) -> Investigator:
         """The portrait (an http(s) image URL; the bot neither downloads nor keeps the image) and the pronouns;
-        lane P2: starting Luck of a finished investigator (0-99; blank clears it; KEEP: not given)."""
+        starting Luck of a finished investigator (0-99; blank clears it; KEEP: not given)."""
         changes = {"portrait_url": clean_url(portrait_url), "pronouns": _short(pronouns, "b1_pronouns", PRONOUNS_MAX)}
         if luck_starting is not KEEP:
             changes["luck_starting"] = clean_luck(luck_starting)
@@ -428,7 +428,7 @@ class SheetRestService:
 
     def set_armour(self, actor_id: object, investigator_id: int, armour: object,
                    expect_rev: Optional[int] = None) -> Investigator:
-        """Lane CB: the investigator's own armour points (blank: none)."""
+        """The investigator's own armour points (blank: none)."""
         return self._write_columns(actor_id, investigator_id, expect_rev, {"armour": clean_armour(armour)})
 
     def set_money(self, actor_id: object, investigator_id: int, cash: object, assets: object,
@@ -473,8 +473,8 @@ class SheetRestService:
             fields = self._weapon_fields(inv, name, skill, damage, attacks, weapon_range, ammo, malfunction, impales,
                                          ammo_capacity)
             if fields["ammo"] is None and fields["ammo_capacity"] is not None:
-                fields["ammo"] = str(fields["ammo_capacity"])      # lane A (ours): a new gun with no count starts full
-            if db_share in ("full", "half", "none"):      # sweep D: a weapon taken from the weapons list
+                fields["ammo"] = str(fields["ammo_capacity"])      # (ours): a new gun with no count starts full
+            if db_share in ("full", "half", "none"):      # a weapon taken from the weapons list
                 fields["db_share"] = db_share
             if len(load_weapons(self.conn, inv.id)) >= WEAPONS_MAX:
                 raise ValidationError(Msg("b1_weapons_full", max=WEAPONS_MAX))

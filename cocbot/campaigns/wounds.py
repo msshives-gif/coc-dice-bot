@@ -1,4 +1,4 @@
-"""Lane S3: healing over time for standard 7e investigators in a campaign (Keeper Rulebook pp. 120-121; docs/CAMPAIGNS.md
+"""Healing over time for standard 7e investigators in a campaign (Keeper Rulebook pp. 120-121; docs/CAMPAIGNS.md
 "Conditions the bot sets").
 
 * A day's rest (day_rest): the Keeper's button on /keeper day's post. Each active participant below the maximum with
@@ -49,7 +49,7 @@ class RestRow:
     old: Optional[int] = None
     new: Optional[int] = None
     maximum: Optional[int] = None
-    quick_off: bool = False     # B10 fix, T6: Quick Healer held, not counted (talents suspended by Amnesia)
+    quick_off: bool = False     # Quick Healer held, not counted (talents suspended by Amnesia)
 
 
 @dataclass(frozen=True)
@@ -237,7 +237,7 @@ def check_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int,
     h = S.held(conn, campaign_id, investigator_id)
     if S.MAJOR_WOUND not in h:
         raise InvalidState(Msg("s3_rec_no_major"))
-    why = S.con_zero_refusal(svc, campaign_id, investigator_id)     # fix run FXCLP, P-1: CON 0 is death
+    why = S.con_zero_refusal(svc, campaign_id, investigator_id)     # CON 0 is death
     if why is not None:
         raise InvalidState(why)
     why = not_due(h)
@@ -248,7 +248,7 @@ def check_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int,
 def roll_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int, post_event: int,
                   investigator_id: int, bp: int, lang: str = "en", roll=None) -> Recovery:
     """One week's CON roll for one investigator with a Major Wound, once per post (lang: the history reason's, the
-    presser's). B14 L-2: roll, the stored CON check made for it (the investigator's own roll, Luck offered on it as on
+    presser's). roll, the stored CON check made for it (the investigator's own roll, Luck offered on it as on
     any CON check): its result is settled here, and luck_resettle follows a Luck spend on it. None: the dice are drawn
     here, with nothing stored to spend Luck on."""
     svc = CampaignService(conn)
@@ -290,7 +290,7 @@ _HEALS = {SuccessLevel.SUCCESS: 1, SuccessLevel.HARD: 1, SuccessLevel.EXTREME: 2
 
 def _recovery_dice(before: Optional[SuccessLevel], after: SuccessLevel) -> Tuple[int, ...]:
     """The D3s a result earns (p. 121: success 1D3, Extreme 2D3), less those an earlier result of the same roll already
-    earned (before; B14 L-2: Luck raises a result, and 2D3 is 1D3 and one more D3, so only the missing dice are rolled)."""
+    earned (before; Luck raises a result, and 2D3 is 1D3 and one more D3, so only the missing dice are rolled)."""
     n = _HEALS.get(after, 0) - (_HEALS.get(before, 0) if before is not None else 0)
     return tuple(dice.roll_dice(n, 3)) if n > 0 else ()
 
@@ -309,11 +309,11 @@ def _heal(svc: CampaignService, actor_id: object, campaign_id: int, investigator
         states += receipt.marks
     if extreme:
         from cocbot.pulp.states_std import recovery_extreme
-        states += recovery_extreme(svc, campaign_id, investigator_id, actor_id, ev)     # fix run X: back with its revert
+        states += recovery_extreme(svc, campaign_id, investigator_id, actor_id, ev)     # back with its revert
     return hp, new, states
 
 
-RECOVERY_LUCK = "wound_recovery_luck"   # B14 L-2: ref_id the recovery's line; old_value: the level before; new_value: after
+RECOVERY_LUCK = "wound_recovery_luck"   # ref_id the recovery's line; old_value: the level before; new_value: after
 
 
 def _recovery_line(conn: sqlite3.Connection, roll_id: int):
@@ -322,7 +322,7 @@ def _recovery_line(conn: sqlite3.Connection, roll_id: int):
 
 
 def luck_refusal(conn: sqlite3.Connection, roll) -> Optional[str]:
-    """B14 L-2: why Luck can no longer change a week's recovery roll (a message code; None: nothing here stops it): a
+    """Why Luck can no longer change a week's recovery roll (a message code; None: nothing here stops it): a
     later change to that investigator's hit points or wound marks stands (the judged rolls' rule, cocbot.pulp.judged)."""
     if roll is None or getattr(roll, "subject_key", None) != "CON":
         return None

@@ -1,4 +1,4 @@
-"""Batch 15, lane A: ammunition on Discord (cocbot.combat_ammo; docs/ROLLS.md "Ammunition").
+"""Ammunition on Discord (cocbot.combat_ammo; docs/ROLLS.md "Ammunition").
 
 An empty gun's refusal and the weapons page share Reload. Ask for a missing size, then how much to load,
 and save both together. A shotgun's two shots (/check shots:2) first ask whether they
@@ -35,15 +35,15 @@ async def _send(interaction, text: str, view=None) -> None:
 
 async def empty_reply(db_path: str, interaction, e: Exception, lang: str, *, player: object = None,
                       campaign_id: Optional[int] = None) -> bool:
-    """When ``e`` is an empty gun's refusal: the refusal in words with Reload, privately; True. False otherwise. Fix run
-    FX15W, W-6: ``player`` and ``campaign_id``, a Keeper's roll for that player's investigator: the Keeper's Reload
+    """When ``e`` is an empty gun's refusal: the refusal in words with Reload, privately; True. False otherwise.
+    ``player`` and ``campaign_id``, a Keeper's roll for that player's investigator: the Keeper's Reload
     reloads it (the sheet's writer acting for the player, the Keeper's role read again at the press)."""
     from cocbot.combat_ammo import EmptyGun, ShortGun
     if not isinstance(e, EmptyGun):
         return False
     view = ReloadView(db_path, interaction.user.id, e.investigator_id, e.weapon_id, e.name, lang, player=player,
                       campaign_id=campaign_id, uses=e.uses)
-    # batch 16, lane C1: too few rounds for the shots asked says what can be fired, and offers Reload too
+    # too few rounds for the shots asked says what can be fired, and offers Reload too
     key = "fx17b_empty_uses" if e.uses else "b15a_empty_ask"
     text = localize(e.args[0], lang) if isinstance(e, ShortGun) else render(key, lang, weapon=e.name)
     if e.listed:                                # picked from the list by the name of the sheet's own gun
@@ -63,7 +63,7 @@ class ReloadView(announcer.View):
         self.offered = None
         self.db_path, self.owner, self.investigator_id, self.weapon_id, self.name, self.lang = \
             db_path, str(owner), int(investigator_id), int(weapon_id), name, lang
-        self.player, self.campaign_id = player, campaign_id       # fix run FX15W, W-6: a Keeper's Reload
+        self.player, self.campaign_id = player, campaign_id       # a Keeper's Reload
         self.reload_button = discord.ui.Button(label=label("b15a_btn_reload", lang, 80, weapon=name[:50]), emoji="🔄",
                                                style=discord.ButtonStyle.primary)
         self.reload_button.callback = self.ask  # type: ignore[assignment]
@@ -187,7 +187,7 @@ class SizeModal(announcer.Modal):
 async def ask_targets(db_path: str, interaction, args, lang: str) -> None:
     from apps.discord_bot.weapon_pick_views import _latest_roll, pinned
     view = TargetView(db_path, interaction, args, lang, _latest_roll(db_path, interaction.user.id))
-    view.pin = pinned(db_path, interaction.user.id, interaction, args.target_or_skill)     # batch 16, lane C1
+    view.pin = pinned(db_path, interaction.user.id, interaction, args.target_or_skill)
     await _send(interaction, render("b15a_targets_ask", lang), view)
 
 
@@ -199,7 +199,7 @@ class TargetView(announcer.View):
         super().__init__(timeout=WINDOW)
         self.db_path, self.original, self.args, self.lang, self.before = db_path, original, args, lang, before
         self.owner = str(original.user.id)
-        self.pin: Optional[tuple] = None        # batch 16, lane C1: (campaign, investigator) the shots were asked for
+        self.pin: Optional[tuple] = None        # (campaign, investigator) the shots were asked for
         self.used = False
         self.same_button = discord.ui.Button(label=label("b15a_btn_same", lang, 80), emoji="🎯",
                                              style=discord.ButtonStyle.primary)
@@ -231,11 +231,11 @@ class TargetView(announcer.View):
         from apps.discord_bot.combat_views import several_shots
         from apps.discord_bot.weapon_pick_views import PickedInteraction, _latest_roll, offer_add, pinned
         if self.pin is not None and pinned(self.db_path, self.owner, self.original, self.args.target_or_skill) != self.pin:
-            await interaction.response.edit_message(       # batch 16, lane C1: changed since asked: nothing rolled
+            await interaction.response.edit_message(       # changed since asked: nothing rolled
                 content=f"⚠️ {render('b16c1_ask_gone', self.lang)}", view=None)
             return
         proxy = PickedInteraction(interaction, self.original, self.lang)
-        before = _latest_roll(self.db_path, interaction.user.id)    # batch 16, lane C1: the shots this press makes
+        before = _latest_roll(self.db_path, interaction.user.id)    # the shots this press makes
         await several_shots(self.db_path, proxy, dataclasses.replace(self.args, same_target=same), self.lang)
         await offer_add(self.db_path, proxy, before, self.lang)
 

@@ -1,4 +1,4 @@
-"""The Skill points overview and its boxes (lane U4): one text box per pool of points, filled in with that
+"""The Skill points overview and its boxes: one text box per pool of points, filled in with that
 pool's skills one a line ("Listen: 40"), read generously, and shown as a preview before anything is saved.
 
 The pools are the investigator's occupation and interest points, a Pulp hero's archetype points and an
@@ -54,7 +54,7 @@ def _lg(lang: str) -> str:
 def pools_for(inv, check) -> List[str]:
     """The pools this investigator has: occupation and interest always; archetype for a Pulp hero with an
     archetype; package when an experience package with points is taken."""
-    out = ["quick" if getattr(check, "quick", None) is not None else "occupation", "interest"]   # b15c
+    out = ["quick" if getattr(check, "quick", None) is not None else "occupation", "interest"]
     if inv.is_pulp and check.archetype_budget is not None:
         out.append("archetype")
     if check.package_budget is not None:
@@ -63,13 +63,13 @@ def pools_for(inv, check) -> List[str]:
 
 
 def pool_code(kind: str, pool: str) -> str:
-    """The i18n code of a pool's button, title, label or word (batch fifteen C: the quick-fire values' own)."""
+    """The i18n code of a pool's button, title, label or word (the quick-fire values' own)."""
     return f"b15c_{kind}_quick" if pool == "quick" else f"pts_{kind}_{pool}"
 
 
 def pool_left(check, pool: str) -> Optional[int]:
     if pool == "quick":
-        return len(check.quick.owed)           # fix FX16 D: values that may stay (skills left out) are not owed
+        return len(check.quick.owed)           # values that may stay (skills left out) are not owed
     if pool == "occupation":
         return check.occupation_remaining
     if pool == "interest":
@@ -81,7 +81,7 @@ def pool_left(check, pool: str) -> Optional[int]:
 
 def pool_points(conn, inv, pool: str) -> Dict[str, int]:
     """skill key -> the points it has from this pool (only skills holding some)."""
-    if pool == "quick":             # batch fifteen C: the value each skill was given (base + its occupation points)
+    if pool == "quick":             # the value each skill was given (base + its occupation points)
         from cocbot.occupations import catalogue
         from cocbot.pulp.quick_skills import values_now
         occ = catalogue.get(conn, inv.occupation_id) if inv.occupation_id else None
@@ -129,7 +129,7 @@ def box_text(r: R, check, pool: str) -> str:
     names = skill_names(r.svc.conn, lg)
     have = pool_points(r.svc.conn, r.inv, pool)
     lines = [f"{names.get(k, k)}: {have.get(k, 0)}" for k in box_keys(r, check, pool)]
-    if pool == "quick":             # batch fifteen C
+    if pool == "quick":
         from cocbot.pulp import quick_skills
         lines.append(render("b15c_note_box", lg, array=quick_skills.method(r.inv).array))
         occ = r.svc.occupation_of(r.inv)
@@ -233,7 +233,7 @@ class Change:
     old_total: Optional[int]
     new_total: Optional[int]
     deltas: List[Tuple[str, int]]        # (pool, points added or removed)
-    given: Optional[Tuple[Optional[int], Optional[int]]] = None   # fx16d: a quick-fire value held without points (before, after)
+    given: Optional[Tuple[Optional[int], Optional[int]]] = None   # a quick-fire value held without points (before, after)
 
 
 @dataclass
@@ -245,7 +245,7 @@ class Outcome:
     balances: List[Tuple[str, int, int, int]] = field(default_factory=list)    # (pool, budget, before, after)
     errors: List[object] = field(default_factory=list)
     expect: Dict[str, Tuple[Optional[int], Optional[int]]] = field(default_factory=dict)
-    notes: List[object] = field(default_factory=list)                 # fx16d: what the preview explains (not refusals)
+    notes: List[object] = field(default_factory=list)                 # what the preview explains (not refusals)
 
 
 def _proposals(pool: str, entries: Dict[str, object]) -> dict:
@@ -253,7 +253,7 @@ def _proposals(pool: str, entries: Dict[str, object]) -> dict:
         return {k: (v, None) for k, v in entries.items()}
     if pool == "interest":
         return {k: (None, v) for k, v in entries.items()}
-    return dict(entries)          # archetype, package and quick (batch fifteen C: the values): one number;          # archetype and package: one number; BOTH: (occupation, interest) already
+    return dict(entries)          # archetype, package and quick (the values): one number;          # archetype and package: one number; BOTH: (occupation, interest) already
 
 
 def _totals(conn, inv):
@@ -283,13 +283,13 @@ def evaluate(svc, inv, pool: str, proposals: dict, pending: Sequence[tuple] = ()
     try:
         specs.ensure_all(conn, pending)
         total = _totals(conn, inv)
-        if pool == "quick":           # batch fifteen C: the quick-fire values
+        if pool == "quick":           # the quick-fire values
             res = svc.preview_quick(inv, proposals)
             for key, old, new in res.changes:
                 t = total(key)
                 out.changes.append(Change(key, t, None if t is None else t + new - old, [("quick", new - old)]))
             done = {ch.key for ch in out.changes}
-            for key, before, after in res.moved:        # fx16d: a value taken by a skill that keeps its base
+            for key, before, after in res.moved:        # a value taken by a skill that keeps its base
                 if key not in done:
                     t = total(key)
                     out.changes.append(Change(key, t, t, [], (before, after)))
@@ -361,7 +361,7 @@ def change_lines(lang: str, names: Dict[str, str], changes: Sequence[Change]) ->
     out = []
     for ch in changes:
         total = "?" if ch.old_total is None else ch.old_total
-        if ch.given is not None and not ch.deltas:      # fx16d: a value held without points
+        if ch.given is not None and not ch.deltas:      # a value held without points
             before, after = ch.given
             out.append("• " + (render("fx16d_change_held", lang, skill=names.get(ch.key, ch.key), total=total, value=after)
                                if after else
@@ -389,7 +389,7 @@ def preview_text(r: R, outcome: Outcome, unread: Sequence[Tuple[int, str, object
     parts = [r.t("pts_preview_head", pool=pool_name)]
     lines = change_lines(r.lang, r.names, outcome.changes)
     parts.append("\n".join(lines) if lines else r.t("pts_no_change"))
-    if outcome.notes:                   # fx16d: said here, where the box's help is, not inside the box
+    if outcome.notes:                   # said here, where the box's help is, not inside the box
         parts.append("\n".join(f"ℹ️ {localize(n, r.lang, nbl)}" for n in outcome.notes))
     if outcome.balances:
         parts.append("\n".join(balance_lines(r.lang, outcome)))
@@ -571,7 +571,7 @@ class PointsBoxModal(announcer.Modal):
         self.add_item(self.box)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        self.parent.compare_first()                       # out of date before what was typed is judged (Z2)
+        self.parent.compare_first()                       # out of date before what was typed is judged
         await self.parent.open_preview(interaction, self.pool, self.box.value or "")
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
@@ -635,7 +635,7 @@ def overview_lines(r: R, check, occ, full: bool) -> List[str]:
         lines += [r.t("pts_head_other")] + [_row_line(r, row, bases, credit) for row in others]
     if full:
         listed = shown | {row.key for row in others}
-        from cocbot.campaigns import modern      # batch 16, lane H: modern-only skills not offered (switch off)
+        from cocbot.campaigns import modern      # modern-only skills not offered (switch off)
         rest = [k for k in dict.fromkeys(modern.offered(r.svc.conn, r.inv, all_skill_keys(r.svc.conn, r.inv.ruleset))
                                          + specs.held(r.svc.conn, r.inv.id))
                 if k not in listed]
@@ -661,14 +661,14 @@ def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
     e = _base_embed(r, "allocation", "pts_footer_overview")
     pulp = r.inv.is_pulp
     occ = r.svc.occupation_of(r.inv)
-    cap = r.svc.creation_cap(r.inv)     # lane Ha: the campaign's cap in force says itself (7e: within 99)
+    cap = r.svc.creation_cap(r.inv)     # the campaign's cap in force says itself (7e: within 99)
     common = (r.t("ha_alloc_how_common_cap", cap=cap.value, campaign=cap.campaign)
               if cap is not None and (pulp or cap.value < 99)
               else r.t("alloc_how_common_pulp" if pulp else "alloc_how_common"))
     e.add_field(name=r.t("alloc_how_field")[:256], value=(r.t("pts_how") + "\n" + common)[:1024], inline=False)
-    if getattr(check, "quick", None) is not None:      # batch fifteen C: the quick-fire skill step
+    if getattr(check, "quick", None) is not None:      # the quick-fire skill step
         from cocbot.pulp import quick_skills
-        m = quick_skills.method(r.inv)      # lane B16 P2: the draft's book's numbers
+        m = quick_skills.method(r.inv)      # the draft's book's numbers
         how = [r.t("b15c_how_text", array=m.array, **m.params())]
         if m.archetype:
             how.append(r.t("b16p2_qf_archetype"))
@@ -680,10 +680,10 @@ def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
         how += [localize(w, r.lang, r.nbl) for w in check.warnings if getattr(w, "code", None) == "fx17a3_move"]
         e.add_field(name=r.t("b15c_how_field")[:256], inline=False, value="\n".join(how)[:1024])
     from cocbot.pulp import quick_skills as _qs
-    switch = getattr(check, "quick", None) is None and _qs.array(r.inv)    # fx15c: points held keep the budgets
+    switch = getattr(check, "quick", None) is None and _qs.array(r.inv)    # points held keep the budgets
     if switch:
         e.add_field(name=r.t("fx15c_switch_field")[:256], inline=False, value=r.t("fx15c_switch_text", **_qs.method(r.inv).params())[:1024])
-    alts = alternative_stats(occ) if getattr(check, "quick", None) is None else ()    # b15c: no formula to choose
+    alts = alternative_stats(occ) if getattr(check, "quick", None) is None else ()    # no formula to choose
     stat_options = []
     if alts:
         suggested = suggested_stat(occ, r.inv.characteristics)
@@ -743,7 +743,7 @@ class AllocationStepView(StepView):
             b.callback = self._open(pool)  # type: ignore[assignment]
             self.box_buttons[pool] = b
             self.add_item(b)
-        if switch:                          # fx15c: the quick-fire step, by the player's press only
+        if switch:                          # the quick-fire step, by the player's press only
             sw = discord.ui.Button(label=label("fx15c_btn_switch", lang, 80), emoji="⚡", row=0,
                                    style=discord.ButtonStyle.danger)
             sw.callback = self._switch_quick  # type: ignore[assignment]
@@ -762,7 +762,7 @@ class AllocationStepView(StepView):
                                      style=discord.ButtonStyle.secondary)
             arch.callback = self._archetype_points  # type: ignore[assignment]
             self.add_item(arch)
-        package = discord.ui.Button(label=label("xp_btn", lang, 80), emoji="🎖️", row=1,      # lane X
+        package = discord.ui.Button(label=label("xp_btn", lang, 80), emoji="🎖️", row=1,
                                     style=discord.ButtonStyle.secondary)
         package.callback = self._package  # type: ignore[assignment]
         self.add_item(package)

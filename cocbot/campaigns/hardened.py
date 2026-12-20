@@ -1,4 +1,4 @@
-"""Batch 16 N-4: Mythos Hardened, a campaign option off by default (Keeper Rulebook p. 169; Pulp Cthulhu's development
+"""Mythos Hardened, a campaign option off by default (Keeper Rulebook p. 169; Pulp Cthulhu's development
 phase points there too). docs/CAMPAIGNS.md "Mythos Hardened".
 
 With the option on, a participant whose Cthulhu Mythos is above their current Sanity becomes hardened: a mark the bot
@@ -99,7 +99,7 @@ def check(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id
 
 def after_change(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object,
                  source: Optional[int] = None) -> None:
-    """Fix FX16N, N-2: run by the one writer of a participant's Sanity (CampaignService._set_value), so every change of
+    """Run by the one writer of a participant's Sanity (CampaignService._set_value), so every change of
     Sanity, whoever makes it, sets the mark when the condition holds (Cthulhu Mythos changes: keeper_sheet.follow_change,
     keeper_talents, PulpService and sanity_day; a join: CampaignService._activate)."""
     if _mark(svc, campaign_id, investigator_id, actor_id, source):
@@ -176,7 +176,7 @@ def held_before(conn, campaign_id, investigator_id, event_id):
 
 def halved_loss(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_id: int,
                 loss: int, *, before: Optional[int] = None) -> Tuple[int, bool]:
-    """(the loss to write, whether Mythos Hardened halved it). Fix FX16N, N-2: the one place a loss the BOT rolled is
+    """(the loss to write, whether Mythos Hardened halved it). The one place a loss the BOT rolled is
     halved: the Sanity loss form and the party prompt (sanity_loss.apply_loss), and through quick_adjust's rolled flag
     a table result, a Psychoanalysis fumble; a failed self-help (self_help)."""
     if loss > 0 and applies(conn, campaign_id, investigator_id, before=before):

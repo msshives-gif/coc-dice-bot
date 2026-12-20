@@ -1,4 +1,4 @@
-"""Lane Am: a hero's pulp talents suspended by a bout of madness's Amnesia (Pulp Cthulhu pp. 75-76; docs/PULP.md
+"""A hero's pulp talents suspended by a bout of madness's Amnesia (Pulp Cthulhu pp. 75-76; docs/PULP.md
 "Talents in play", "Talents suspended").
 
 The bot holds the suspension as a campaign condition of its own (campaign_conditions.bot_key = KEY, migration 118's
@@ -7,7 +7,7 @@ removed by "Talents return" (real-time bout), a successful "Crisis: Luck roll" (
 other condition. The label is stored in English ("Talents suspended (7 rounds)" or "Talents suspended (until a
 crisis)") and named in the reader's language from its key (cocbot.pulp.states.condition_name).
 
-While it is held, every reader of a hero's talents that this lane reached asks here: ``in_force`` leaves the pulp
+While it is held, readers of a hero's talents ask here: ``in_force`` leaves the pulp
 talents out (insane talents stay: ours), and ``refusal`` is the words an active use is refused with. A roll made while
 it was held says so on its message (``held_at``, read from the condition's added and removed times).
 """
@@ -45,7 +45,7 @@ def is_amnesia(table_key: str, entry) -> bool:
 
 
 def applies(conn, campaign_id: Optional[int], inv) -> bool:
-    """B10 fix, T6: whether a bout's Amnesia suspends talents for this investigator: a Pulp hero in a Pulp campaign.
+    """Whether a bout's Amnesia suspends talents for this investigator: a Pulp hero in a Pulp campaign.
     Anyone else (a standard 7e investigator, any investigator in a standard 7e campaign) has no pulp talents to lose:
     the bot sets nothing, and the bout keeps its plain "Add as condition"."""
     if campaign_id is None or inv is None or not getattr(inv, "is_pulp", False):

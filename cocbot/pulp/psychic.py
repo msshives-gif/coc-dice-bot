@@ -1,14 +1,14 @@
-"""Lane Np: a psychic power's magic-point cost, paid from the check's "Pay the cost" button (docs/PULP.md 4.4).
+"""A psychic power's magic-point cost, paid from the check's "Pay the cost" button (docs/PULP.md 4.4).
 
 The costs are data beside the Psychic Power talent (data/pulp/talents.json, effects.psychic_costs): dice (1D6+1), or
 "varies" where the amount depends on the task (the player enters it). Only checks of the power named by the
 talent, success or failure, offer the button to the roller for 30 minutes. The
 bot rolls the cost and lowers magic points: in a campaign through /adjust's writer (cocbot.campaigns.quick_adjust,
 the player as actor, posted and logged in the history), otherwise on the sheet. A cost larger than the magic points
-left takes nothing yet (lane Ps, p. 83): the hero rolls CON (cocbot.pulp.psychic.settle). On a success magic points go
+left takes nothing yet (p. 83): the hero rolls CON (cocbot.pulp.psychic.settle). On a success magic points go
 to 0 and the rest comes off hit points, through the same writer in one transaction (so it sets the wound states any hit
 sets); on a failure the hero is marked Unconscious (in a Pulp campaign), the power fails and magic points go to 0. A
-failed skill roll still costs (p. 83). Payments stored before lane Ps may record a part still owed.
+failed skill roll still costs (p. 83). Older payments may record a part still owed.
 
 A pushed roll's button charges the extra cost the reference gives for pushing that power (Clairvoyance); a power with
 no such extra gets no button on its pushed roll (the use was paid from the first roll). Our reading.
@@ -39,7 +39,7 @@ from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rulesets import PULP
 
 TALENT = "psychic_power"
-PENDING, PASSED, FAILED = "pending", "passed", "failed"           # lane Ps: Payment.con
+PENDING, PASSED, FAILED = "pending", "passed", "failed"           # Payment.con
 CLOSED = "closed_dead"
 VARIES = "varies"
 AMOUNT_MAX = 99                     # an entered amount: more than any hero's magic points
@@ -88,7 +88,7 @@ class Payment:
     new: int
     at: str
     replayed: bool = False
-    # lane Ps: a cost above the magic points left goes to a CON roll ("pending" until it is rolled, then "passed" or
+    # a cost above the magic points left goes to a CON roll ("pending" until it is rolled, then "passed" or
     # "failed"); hp_part is provisional until settlement, then fixed for a CON retry.
     con: str = ""
     hp_part: int = 0
@@ -103,7 +103,7 @@ class Payment:
 
     @property
     def owed(self) -> int:
-        """What a payment stored before lane Ps left unpaid (a CON-roll payment owes nothing)."""
+        """What an older payment left unpaid (a CON-roll payment owes nothing)."""
         return 0 if self.con else max(0, self.cost - self.spent)
 
     @property
@@ -164,7 +164,7 @@ def held_power(conn: sqlite3.Connection, investigator_id: int) -> Optional[str]:
 
 def suspended_use(conn: sqlite3.Connection, investigator_id: Optional[int], subject_key: Optional[str],
                   ruleset: str) -> Optional[Msg]:
-    """B10 fix, T6: the refusal of a psychic power's check or cost while the hero holding Psychic Power has its talents
+    """The refusal of a psychic power's check or cost while the hero holding Psychic Power has its talents
     suspended by Amnesia (amnesia.refusal's words); None: allowed (a hero without the talent is never refused here)."""
     if investigator_id is None or ruleset != PULP or subject_key not in costs():
         return None
@@ -195,7 +195,7 @@ def _expired(conn: sqlite3.Connection, roll) -> bool:
     return (RollService(conn).clock() - _parse_ts(roll.created_at)).total_seconds() > LUCK_WINDOW_SECONDS
 
 
-CON = "con"                         # lane Ps: what offer() gives while the cost waits for its CON roll
+CON = "con"                         # what offer() gives while the cost waits for its CON roll
 
 
 def offer(conn: sqlite3.Connection, roll) -> Optional[str]:
@@ -211,7 +211,7 @@ def offer(conn: sqlite3.Connection, roll) -> Optional[str]:
             return None
         return CON if done.hp_part else str(done.cost)
     if suspended_use(conn, roll.investigator_id, roll.subject_key, PULP) is not None:
-        return None                 # B10 fix, T6: talents suspended: no Pay the cost offered
+        return None                 # talents suspended: no Pay the cost offered
     if roll.luck_scope == "personal" and playing_campaign(conn, roll.investigator_id):
         return None                 # a participant's MP change only in the campaign's channels
     return None if _expired(conn, roll) else charge(roll)
@@ -235,7 +235,7 @@ def _gate(conn: sqlite3.Connection, user_id: object, roll) -> str:
     if _expired(conn, roll):
         raise InvalidState(Msg("np_expired"))
     why = suspended_use(conn, roll.investigator_id, roll.subject_key, roll.rules.ruleset)
-    if why is not None:                 # B10 fix, T6: talents suspended by Amnesia
+    if why is not None:                 # talents suspended by Amnesia
         raise InvalidState(why)
     return charge(roll)  # type: ignore[return-value]
 
@@ -290,7 +290,7 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
     out: List[Payment] = []
 
     def record(inv, campaign_id, old: int, new: int) -> None:
-        short = cost > old                  # lane Ps: nothing taken; the CON roll decides
+        short = cost > old                  # nothing taken; the CON roll decides
         p = Payment(roll.id, str(user_id), int(inv.id), inv.name, campaign_id, roll.subject_label, expr, rolled, mod,
                     cost, old, old if short else new, stamp, con=PENDING if short else "",
                     hp_part=cost - old if short else 0, power_failed=power_failed(conn, roll_id))
@@ -343,7 +343,7 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
         old, top = resource_value(inv, "mp"), resource_max(inv, "mp")
         if old is None or top is None:
             raise InvalidState(Msg("resource_unknown_max", field="MP"))
-        old = int(old)                                  # batch 16 N-2: points above the maximum are spent too
+        old = int(old)                                  # points above the maximum are spent too
         new = old if cost > old or dead(conn, None, inv.id) else old - cost
         if new != old:
             touch(conn, inv.id)
@@ -391,7 +391,7 @@ def close_pending(conn, cid, iid, actor):
 
 
 def _replace(conn: sqlite3.Connection, p: Payment, was: str = PENDING) -> None:
-    """Lane Ps: the settled payment in place of the one waiting for its CON roll (only that one). B14 L-3: was FAILED,
+    """The settled payment in place of the one waiting for its CON roll (only that one). Was FAILED,
     a failure Luck has made a success."""
     d = dict(p.__dict__)
     d.pop("replayed")
@@ -404,7 +404,7 @@ def _replace(conn: sqlite3.Connection, p: Payment, was: str = PENDING) -> None:
 
 @dataclass(frozen=True)
 class Settled:
-    """Lane Ps: the CON roll's outcome as written: the payment, the campaign writer's result (None on a personal
+    """The CON roll's outcome as written: the payment, the campaign writer's result (None on a personal
     sheet) and the states the failure set (Unconscious)."""
     payment: Payment
     result: object = None
@@ -412,7 +412,7 @@ class Settled:
 
 
 def pending_gate(conn: sqlite3.Connection, user_id: object, roll_id: int) -> Payment:
-    """Lane Ps: the payment waiting for this player's CON roll on this roll; AlreadyPaid once it is settled."""
+    """The payment waiting for this player's CON roll on this roll; AlreadyPaid once it is settled."""
     p = stored(conn, roll_id)
     if p is None:
         raise NotFound(Msg("roll_not_found"))
@@ -422,7 +422,7 @@ def pending_gate(conn: sqlite3.Connection, user_id: object, roll_id: int) -> Pay
         raise AlreadyPaid(dataclasses.replace(p, replayed=True))
     if p.investigator_id is None:
         raise InvalidState(Msg("nb_other_hero"))
-    skill = _roll(conn, roll_id)        # fix run Y, Y6: a power used while suspended pays nothing, as its use is refused;
+    skill = _roll(conn, roll_id)        # a power used while suspended pays nothing, as its use is refused;
     from cocbot.campaigns.standing import require_pulp
     require_pulp(conn, p.campaign_id)
     if skill is None or held_power(conn, p.investigator_id) != skill.subject_key:
@@ -541,7 +541,7 @@ def _paid_by_con(conn: sqlite3.Connection, con_roll_id: int) -> Optional[Payment
 
 
 def luck_refusal(conn: sqlite3.Connection, roll) -> Optional[str]:
-    """Fix run FX14L, FL-5: why Luck can no longer change a failed cost CON roll (a message code; None: nothing here
+    """Why Luck can no longer change a failed cost CON roll (a message code; None: nothing here
     stops it): the magic points its failure took (to p.new) are not what the sheet holds now (the line reverted, or
     changed since), so a settlement from it would start from a state that is gone. Hit points and marks are the
     judged rolls' rule (cocbot.pulp.judged.later_change). Asked before anything is spent."""

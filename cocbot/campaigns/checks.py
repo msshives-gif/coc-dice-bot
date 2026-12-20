@@ -12,9 +12,9 @@ Outside campaign channels nothing changes: personal investigator, RAW rules,
 public result. The standalone profile carries the rolling investigator's
 ruleset (standard 7e when no investigator is involved).
 
-A roll asked for with ``hidden`` (``/check hidden:True``) is private: only the roller sees it. Lane Kv: a
+A roll asked for with ``hidden`` (``/check hidden:True``) is private: only the roller sees it. A
 campaign participant's is refused (the Keeper sees every roll in a campaign's channels; a player's private channel
-with the Keeper is linked to the campaign instead), and the campaign's stored ``roll_visibility`` is no longer read. Lane Kv3:
+with the Keeper is linked to the campaign instead), and the campaign's stored ``roll_visibility`` is no longer read.
 ``/roll hidden:True`` by the same people in the same channels is refused by the same decision (``_refuse_hidden``).
 """
 from __future__ import annotations
@@ -44,7 +44,7 @@ class CheckPlan:
 
     @property
     def private(self) -> bool:
-        return self.hidden          # lane Kv: the campaign's roll_visibility is no longer read
+        return self.hidden          # the campaign's roll_visibility is no longer read
 
     @property
     def note(self) -> Optional[str]:
@@ -56,8 +56,8 @@ class CheckPlan:
 
 def rules_note(campaign_name: str, version: Optional[int], rules: CampaignRules, luck: bool = True,
                lang: str = "en") -> str:
-    """``luck``: whether the roll this note is for can take Luck ("Luck spending on" is named only then). ``lang``
-    (batch 16 P1-6): the viewer's language."""
+    """``luck``: whether the roll this note is for can take Luck ("Luck spending on" is named only then). ``lang``:
+    the viewer's language."""
     from cocbot.i18n import render
     parts = [f"{campaign_name} · {render('b16p1_note_version', lang, v=version)}"]
     extras = [render("b16p1_note_pulp", lang)] if rules.ruleset == PULP else []
@@ -97,7 +97,7 @@ def _scope(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object]
 
 def check_ruleset(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
                   channel_id: Optional[object]) -> str:
-    """The ruleset /check resolves skill names under here (CX10), for every reader of skill names on the
+    """The ruleset /check resolves skill names under here, for every reader of skill names on the
     /check path (the resolver and the autocomplete): the rolling investigator's; with none, the
     campaign's in an active campaign channel, otherwise the default ruleset."""
     camp, _, inv, _, rules = _scope(conn, user_id, guild_id, channel_id)
@@ -109,21 +109,21 @@ def check_ruleset(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
 def _refuse_hidden(camp: Optional[Campaign], ctx: Optional[CampaignContext], hidden: bool) -> None:
     """The one decision, for /check (plan_check) and /roll (refuse_hidden_roll): a hidden roll by a participant (a
     player with an active investigator in this channel's active campaign, _scope's context) is refused; the Keeper sees
-    every roll in a campaign's channels (lane Kv; lane Kv3 for /roll). Nothing is rolled."""
+    every roll in a campaign's channels (including /roll). Nothing is rolled."""
     if hidden and ctx is not None:
         raise InvalidState(Msg("kv_hidden_refused", campaign=camp.name))
 
 
 def refuse_hidden_roll(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
                        channel_id: Optional[object]) -> None:
-    """Lane Kv3: /roll hidden:true is refused exactly where /check hidden:true is (InvalidState); otherwise returns."""
+    """/roll hidden:true is refused exactly where /check hidden:true is (InvalidState); otherwise returns."""
     camp, ctx, _, _, _ = _scope(conn, user_id, guild_id, channel_id)
     _refuse_hidden(camp, ctx, True)
 
 
 def roller_investigator(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
                         channel_id: Optional[object]) -> Optional[Investigator]:
-    """Lane Rd: the investigator /check would roll with here (the campaign's for a participant), for /roll's `db`."""
+    """The investigator /check would roll with here (the campaign's for a participant), for /roll's `db`."""
     return _scope(conn, user_id, guild_id, channel_id)[2]
 
 

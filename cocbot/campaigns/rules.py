@@ -21,18 +21,18 @@ VISIBILITY_MODES = ("public", "private")
 LUCK_CAPS = (0, 10, 25)                 # 0 = no limit on Luck spent per roll
 PULP_TALENTS_RANGE = (0, 4)
 PULP_FUMBLE_COSTS = (0, 10, 25)         # 0 = not allowed
-# lane Ha: the optional cap on starting skill values (Keeper Rulebook p. 48; the default 80 is the owner's choice)
+# the optional cap on starting skill values (Keeper Rulebook p. 48; the default 80 is the owner's choice)
 SKILL_CAP_RANGE = (30, 200)             # or 0 = no cap
-# lane Tk: who picks the effect of a part with two effects (Scary, Shadow, Handy) declared before a roll
+# who picks the effect of a part with two effects (Scary, Shadow, Handy) declared before a roll
 TALENT_PICK_MODES = ("keeper", "player")
-# lane B3: which skill rolls offer an improvement tick: successes (the book, KRB p. 94) or failures (a house rule)
+# which skill rolls offer an improvement tick: successes (the book, KRB p. 94) or failures (a house rule)
 IMPROVEMENT_MODES = ("success", "failure")
 _FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending", "ruleset", "luck_cap", "pulp_talents",
            "pulp_avoid_death", "pulp_halve_san", "pulp_fumble_cost", "allow_other_ruleset", "skill_cap", "talent_pick",
            "improvement_on",
            "experience_packages", "age_modifiers", "pulp_low_hp",
            "mythos_hardened",
-           "modern_game")          # batch 16, lane H: the modern-game switch (cocbot/campaigns/modern.py)
+           "modern_game")          # the modern-game switch (cocbot/campaigns/modern.py)
 # The four fields upstream's profile has (28dc1fe). The fork's fields are left out of the stored JSON
 # while they hold their defaults, so a standard 7e profile stays readable by upstream code.
 _UPSTREAM_FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending")
@@ -56,14 +56,14 @@ class CampaignRules:
     pulp_fumble_cost: int = 10     # Pulp: Luck to ignore a fumble/malfunction (0 = not allowed)
     allow_other_ruleset: bool = False   # investigators of the other ruleset may join (sheet numbers follow
                                         # the hero; roll and Luck rules follow the campaign)
-    skill_cap: int = 80            # lane Ha: highest starting skill value at creation (0 = no cap; docs/PULP.md)
-    talent_pick: str = "keeper"    # lane Tk: "keeper" or "player" picks a two-effect part's effect (docs/PULP.md)
-    improvement_on: str = "success"   # lane B3: "success" (the book) or "failure" (house rule) rolls offer a tick
-    experience_packages: bool = True   # lane X: investigators may take an experience package (docs/CAMPAIGNS.md)
-    age_modifiers: bool = True         # lane AG: standard 7e drafts take the age table at creation (docs/ROLLS.md)
-    pulp_low_hp: bool = False          # sweep P: Pulp drafts made for it finish with (CON+SIZ)/10 hit points (P p. 42)
-    mythos_hardened: bool = False      # batch 16 N-4: Mythos Hardened, both rulesets (Keeper Rulebook p. 169)
-    modern_game: bool = False          # batch 16, lane H: modern-only skills offered (Keeper Rulebook p. 56; off: 1920s/1930s)
+    skill_cap: int = 80            # highest starting skill value at creation (0 = no cap; docs/PULP.md)
+    talent_pick: str = "keeper"    # "keeper" or "player" picks a two-effect part's effect (docs/PULP.md)
+    improvement_on: str = "success"   # "success" (the book) or "failure" (house rule) rolls offer a tick
+    experience_packages: bool = True   # investigators may take an experience package (docs/CAMPAIGNS.md)
+    age_modifiers: bool = True         # standard 7e drafts take the age table at creation (docs/ROLLS.md)
+    pulp_low_hp: bool = False          # Pulp drafts made for it finish with (CON+SIZ)/10 hit points (P p. 42)
+    mythos_hardened: bool = False      # Mythos Hardened, both rulesets (Keeper Rulebook p. 169)
+    modern_game: bool = False          # modern-only skills offered (Keeper Rulebook p. 56; off: 1920s/1930s)
 
     def to_check_rules(self) -> CheckRules:
         return CheckRules(
@@ -120,7 +120,7 @@ def validate(values: Mapping[str, Any]) -> CampaignRules:
                  "pulp_low_hp", "mythos_hardened"):
         if not isinstance(getattr(rules, name), bool):
             raise RulesError(Msg("rules_flag", name=name))
-    if not isinstance(rules.modern_game, bool):          # batch 16, lane H
+    if not isinstance(rules.modern_game, bool):
         raise RulesError(Msg("rules_flag", name="modern_game"))
     if not _is_int(rules.pulp_fumble_cost) or rules.pulp_fumble_cost not in PULP_FUMBLE_COSTS:
         raise RulesError(Msg("rules_fumble_cost", modes=", ".join(map(str, PULP_FUMBLE_COSTS))))

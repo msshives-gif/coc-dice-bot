@@ -154,7 +154,7 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
     raw = {"hp": hp, "mp": mp, "san": san, "luck": luck}
     user, channel = interaction.user.id, getattr(interaction, "channel_id", None)
     found = None
-    with get_conn(db_path) as conn:             # batch 14 S-2: a Sanity loss during a bout asks first
+    with get_conn(db_path) as conn:             # a Sanity loss during a bout asks first
         here = CampaignService(conn).context(user, channel)
         if here is not None:
             from cocbot.campaigns.sanity_bouts import typed_loss_bout
@@ -227,7 +227,7 @@ async def _player_write(db_path: str, interaction: discord.Interaction, ctx, use
     if not res.changes:
         await _say(interaction, render("qa_nothing", ctx.lang))
         return
-    # lane Un-c: a change fully stopped at a bound writes nothing; the result is shown to the caller only
+    # a change fully stopped at a bound writes nothing; the result is shown to the caller only
     await _post(db_path, interaction, res, ctx.lang, public=res.posted or bool(res.states), actor=user,
                 said=said, assessed=news)      # a hit at 0, both rulesets
 
@@ -248,7 +248,7 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
                 inv = svc.entry(interaction.user.id, camp.id, iid).investigator
                 if await ask_magic(interaction, ctx, camp.id, inv, raw, reason, keeper=True, quiet=quiet):
                     return
-            from cocbot.campaigns.sanity_bouts import typed_loss_bout      # batch 14 S-2: asked before writing
+            from cocbot.campaigns.sanity_bouts import typed_loss_bout      # asked before writing
             found = typed_loss_bout(conn, camp.id, iid, san)
             entry = svc.entry(interaction.user.id, camp.id, iid) if found is not None else None
             if hp and not found:
@@ -315,7 +315,7 @@ async def _say(interaction: discord.Interaction, text: str) -> None:
 
 
 def _without_san(raw, with_san: bool):
-    """Fix run FX14L, FL-4: the values typed, without the Sanity loss on "Still in the bout" (None: nothing else)."""
+    """The values typed, without the Sanity loss on "Still in the bout" (None: nothing else)."""
     values = dict(raw) if with_san else {**raw, "san": None}
     return values if any((v or "").strip() for v in values.values()) else None
 
@@ -335,7 +335,7 @@ def _assess(conn, actor, res, lang):
 
 
 def _ready(db_path: str, lang: str, actor: object, public_of):
-    """Fix run FX14X, X-1: what follows from a typed Sanity loss (the day's total, an insanity it sets) is worked out
+    """What follows from a typed Sanity loss (the day's total, an insanity it sets) is worked out
     and written as soon as the answer's entry is committed, before any Discord call, as the Console's form does; a
     failed edit of the question then loses only the message."""
     from apps.discord_bot.sanity_day_views import follow

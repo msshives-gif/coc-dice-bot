@@ -1,4 +1,4 @@
-"""Sweep K: self-help in the development phase (Keeper Rulebook p. 169, its pages 95 and 167 point there; Pulp Cthulhu
+"""Self-help in the development phase (Keeper Rulebook p. 169, its pages 95 and 167 point there; Pulp Cthulhu
 p. 69; docs/PULP.md "Self-help").
 
 Once per development phase (the `/keeper development` run logged as sanity_used.DEVELOPMENT_PHASE), each participant may
@@ -6,14 +6,14 @@ spend time with a backstory entry: a Sanity roll (1D100 against current Sanity, 
 bonus die when the time is spent with the key connection. A success gives 1D6 Sanity in standard 7e and 1D10 in Pulp,
 never above the maximum (99 less Cthulhu Mythos); a failure costs 1 Sanity, and the table revises that backstory entry.
 With the key connection a success also ends an indefinite insanity, and a failure means the investigator no longer has a
-key connection. Fix run FX13K, K-5: where the sheet marks a key connection (sweep P: investigators.key_connection, a
+key connection. Where the sheet marks a key connection (investigators.key_connection, a
 filled backstory box), the offer names it and a failure with it clears the mark; where none is marked the player says
 whether the time was spent with one. The backstory text is not changed. A skip is logged too, so the offer is gone for
-that phase. K-3: a permanently insane investigator is refused (both rulesets).
+that phase. A permanently insane investigator is refused (both rulesets).
 
-Fix run FX13K, K-4: self-help is downtime (Keeper Rulebook p. 169), so its Sanity is written as service.SAN_OUTSIDE_DAY
+self-help is downtime (Keeper Rulebook p. 169), so its Sanity is written as service.SAN_OUTSIDE_DAY
 (logged, revertible from History like a resource line) and counts toward no game day: it brings no insanity, except
-that Sanity 0 is Permanently insane (K-2). An ended insanity is a condition removal (revertible too).
+that Sanity 0 is Permanently insane. An ended insanity is a condition removal (revertible too).
 """
 from __future__ import annotations
 
@@ -50,11 +50,11 @@ class SelfHelp:
     maximum: Optional[int] = None
     san_event: Optional[int] = None         # the resource event, when Sanity changed
     insanity_ended: Optional[str] = None    # the indefinite insanity's condition label, when one ended
-    key_box: Optional[str] = None           # FX13K, K-5: the backstory box marked as the key connection, when used
+    key_box: Optional[str] = None           # the backstory box marked as the key connection, when used
     key_cleared: bool = False               # its mark was removed (a failure with it)
-    permanent: bool = False                 # FX13K, K-2: Sanity reached 0 and Permanently insane was set
-    halved: bool = False                    # fix FX16N, N-2: Mythos Hardened halved the failure's point (to 0)
-    hardened_set: bool = False              # fix FX16N, N-2: the point lost set Mythos Hardened
+    permanent: bool = False                 # Sanity reached 0 and Permanently insane was set
+    halved: bool = False                    # Mythos Hardened halved the failure's point (to 0)
+    hardened_set: bool = False              # the point lost set Mythos Hardened
 
 
 def phase_event(conn: sqlite3.Connection, campaign_id: int) -> Optional[int]:
@@ -66,7 +66,7 @@ def phase_event(conn: sqlite3.Connection, campaign_id: int) -> Optional[int]:
 
 
 def marked_key(conn: sqlite3.Connection, investigator_id: int) -> Optional[str]:
-    """Fix run FX13K, K-5: the backstory box the sheet marks as the key connection (a filled one), or None."""
+    """The backstory box the sheet marks as the key connection (a filled one), or None."""
     from cocbot.characters.sheet_rest import load
     rest = load(conn, int(investigator_id))
     box = rest.key_connection
@@ -74,7 +74,7 @@ def marked_key(conn: sqlite3.Connection, investigator_id: int) -> Optional[str]:
 
 
 def key_text(conn: sqlite3.Connection, investigator_id: int) -> Optional[str]:
-    """Fix run FXCLS, S-3: the text of the box marked as the key connection (None: none marked)."""
+    """The text of the box marked as the key connection (None: none marked)."""
     from cocbot.characters.sheet_rest import load
     rest = load(conn, int(investigator_id))
     box = rest.key_connection
@@ -108,9 +108,9 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
               skip: bool = False, offered_box: object = _ANY, offered_text: object = _ANY, *,
               offered_phase: Optional[int] = None, extra_for: Optional[int] = None) -> SelfHelp:
     """The roll (or the skip), written in one transaction that takes the write lock first. For the participant's
-    player or a Keeper of the campaign, once per phase. offered_box (closing sweep P, P-5): the key connection the
+    player or a Keeper of the campaign, once per phase. offered_box: the key connection the
     button offered (a box, or None for none marked then); with the key connection, a different mark now is refused
-    in words, nothing rolled. offered_text (fix run FXCLS, S-3): that box's text when the button was offered; text
+    in words, nothing rolled. offered_text: that box's text when the button was offered; text
     replaced in the same box since (and starred again) is another connection, refused the same way."""
     from cocbot.campaigns.sanity_day import INDEFINITE
     from cocbot.db import repo_investigators as repo
@@ -122,7 +122,7 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
     try:
         camp = svc._campaign(campaign_id)
         p = svc._participant(campaign_id, investigator_id)
-        if camp is not None and camp.status != "active":            # fix run FX13K, K-1
+        if camp is not None and camp.status != "active":
             raise InvalidState(Msg("fx13k_ended", campaign=camp.name))
         if camp is None or p is None or p.status != "active":
             raise NotFound(Msg("not_in_campaign"))
@@ -142,7 +142,7 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
             raise InvalidState(Msg("sw_k_sh_used", name=inv.name))
         from cocbot.pulp.psychoanalysis import permanently_insane
         if not skip and (permanently_insane(conn, campaign_id, investigator_id) or int(inv.san or 0) <= 0):
-            # fix run FX13K, K-3: permanently insane (the mark, or Sanity 0 itself: Keeper Rulebook pp. 156, 164)
+            # permanently insane (the mark, or Sanity 0 itself: Keeper Rulebook pp. 156, 164)
             raise InvalidState(Msg("fx13k_sh_permanent", name=inv.name))
         if key and not skip and offered_box is not _ANY and marked_key(conn, investigator_id) != offered_box:
             raise InvalidState(Msg("cs_p_sh_key_changed", name=inv.name))
@@ -160,7 +160,7 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
         check, candidates = d100_check_details(san, bonus, rules.to_check_rules())
         success = outcome(check).passed
         gained = roll_dice(1, die)[0] if success else None
-        from cocbot.campaigns import hardened as H      # fix FX16N, N-2: the failure's point is a loss the bot takes
+        from cocbot.campaigns import hardened as H      # the failure's point is a loss the bot takes
         lost, was_halved = (0, False) if success else H.halved_loss(conn, campaign_id, investigator_id, 1)
         new = min(maximum if maximum is not None else 99, san + gained) if success else max(0, san - lost)
         ev = None
@@ -173,11 +173,11 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
                           render("fx13k_sh_reason", "en"))
             svc._set_value(campaign_id, investigator_id, "san", new, actor_id, source=ev)
             hardened_set = H.check(svc, campaign_id, investigator_id, actor_id)
-            if new <= 0:                    # fix run FX13K, K-2: Sanity 0 is permanent, whoever wrote it
+            if new <= 0:                    # Sanity 0 is permanent, whoever wrote it
                 from cocbot.campaigns import sanity_day
                 permanent = not sanity_day._set(svc, actor_id, campaign_id, investigator_id, sanity_day.PERMANENT,
                                                 render("s2_cond_permanent", "en"), ev, True).held
-        if key and not success and box is not None:     # fix run FX13K, K-5: the lost key connection's mark goes
+        if key and not success and box is not None:     # the lost key connection's mark goes
             from cocbot.characters.service import touch
             touch(conn, int(investigator_id))
             repo.update(conn, int(investigator_id), {"key_connection": None})

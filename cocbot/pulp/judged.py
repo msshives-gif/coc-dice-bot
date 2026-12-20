@@ -1,4 +1,4 @@
-"""Sweep W, W1: a roll the bot judges follows its final result (docs/PULP.md "Rolls the bot judges").
+"""A roll the bot judges follows its final result (docs/PULP.md "Rolls the bot judges").
 
 The bot judges these CON rolls the moment they are made, and writes what a failure sets: the dying roll (both rulesets:
 Dead in place of Dying), the Pulp wound's CON roll to stay conscious and the 7e Major Wound's CON roll (Unconscious),
@@ -9,11 +9,11 @@ own, as the Keeper's Revert would) and records UNDONE; the roll's own text and a
 cannot be taken back because the sheet changed since (a mark held again, a mark that no longer fits, hit points
 changed) is left, and the post asks the Keeper to look.
 
-B14 L-3: the psychic cost's CON roll (cocbot.pulp.psychic.settle) is judged too (kind PSYCHIC, in a campaign): Luck
+the psychic cost's CON roll (cocbot.pulp.psychic.settle) is judged too (kind PSYCHIC, in a campaign): Luck
 that makes its failure a success takes back the Unconscious it set, as above, and cocbot.pulp.psychic.luck_resettle
 then takes the rest of the cost from hit points, as a success would have.
 
-Batch 15 J-1: each of these rolls may be pushed (push_refusal says when not, under the conditions Luck is): a
+each of these rolls may be pushed (push_refusal says when not, under the conditions Luck is): a
 successful push takes back what the failure set and applies the success, as Luck does, in the push's one transaction
 (apps/discord_bot/roll_views.PushModal); a failed push stands. Push or Luck, never both on one roll.
 
@@ -29,7 +29,7 @@ from typing import Callable, Optional, Tuple
 JUDGED = "judged_roll"      # ref_id: the roll; field: the kind; old_value: JSON list of the lines written; new_value: failed | held
 UNDONE = "judged_undone"    # ref_id: the judged roll; field: the kind; old_value: how; new_value: the roll that succeeded
 DYING, CON, MAJOR_CON, HOURLY = "dying", "con", "major_con", "hourly"
-PSYCHIC = "psychic"         # B14 L-3: the psychic cost's CON roll (cocbot.pulp.psychic.settle; not in KINDS: no state of its own)
+PSYCHIC = "psychic"         # the psychic cost's CON roll (cocbot.pulp.psychic.settle; not in KINDS: no state of its own)
 KINDS = (DYING, CON, MAJOR_CON, HOURLY)
 LUCK, PUSH, TALENT = "luck", "push", "talent"
 FAILED, HELD = "failed", "held"
@@ -223,7 +223,7 @@ def undo(svc, roll, actor_id: object, how: str) -> Optional[Undone]:
 
 
 def heal_refusal(conn, roll) -> Optional[str]:
-    """Sweep W, W7: why Luck cannot change a First Aid or Medicine roll now (a message code; None: nothing here stops
+    """Why Luck cannot change a First Aid or Medicine roll now (a message code; None: nothing here stops
     it): its Heal was already given from this result, as Luck after a roll's damage is refused."""
     if roll is None or roll.subject_kind != "skill" or roll.subject_key not in ("first_aid", "medicine"):
         return None
@@ -234,10 +234,10 @@ def heal_refusal(conn, roll) -> Optional[str]:
 
 
 def first_aid_before(conn, campaign_id: int, investigator_id: int, skill: str = "first_aid") -> Optional[Tuple[int, str]]:
-    """Sweep W, W7 (Keeper Rulebook p. 120): (roll, healer) of the First Aid heal the investigator was given since the
+    """(Keeper Rulebook p. 120): (roll, healer) of the First Aid heal the investigator was given since the
     last hit that still stands, or None: a second First Aid on the same injuries is warned before it is given.
-    Closing sweep S, S-2: skill "medicine" finds the Medicine heal the same way (Keeper Rulebook p. 65). Fix run FXCLS,
-    S-2: a heal whose hit points the Keeper reverted is not counted."""
+    skill "medicine" finds the Medicine heal the same way (Keeper Rulebook p. 65).
+    A heal whose hit points the Keeper reverted is not counted."""
     from cocbot.campaigns.wounds import last_injury
     from cocbot.pulp.states import DYING, held
     if skill == "first_aid" and DYING in held(conn, campaign_id, investigator_id):
@@ -255,7 +255,7 @@ def first_aid_before(conn, campaign_id: int, investigator_id: int, skill: str = 
 
 
 def _button_heal_stands(conn, heal_event: int, investigator_id: int) -> bool:
-    """Fix run FXCLS, S-2: whether a Heal button's healing still stands: the hit-point gain written with it (the
+    """Whether a Heal button's healing still stands: the hit-point gain written with it (the
     investigator's latest 'resource' gain before its pulp_heal line, in the same transaction) is not reverted."""
     r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE investigator_id=? AND event_id < ? AND "
                      "kind='resource' AND field='hp' AND CAST(new_value AS INTEGER) > CAST(old_value AS INTEGER) "
@@ -276,7 +276,7 @@ class MedicineHeal:
 
 
 def medicine_heals(conn, campaign_id: int, investigator_id: int) -> Tuple[MedicineHeal, ...]:
-    """Fix run FXCLS, S-2: the Medicine healings the investigator was given since the last hit that stands, oldest
+    """The Medicine healings the investigator was given since the last hit that stands, oldest
     first, from both ways in: a Medicine success's Heal button and `/pulp heal medicine` in the campaign. A healing whose
     hit points were reverted does not count."""
     cid, iid = int(campaign_id), int(investigator_id)
@@ -340,7 +340,7 @@ def medicine_status(conn, campaign_id: int, investigator_id: int):
 
 
 def medicine_point(conn, campaign_id: int, investigator_id: int, name: str) -> Optional[MedicineHeal]:
-    """Fix run FXCLS, S-2 (Pulp Cthulhu pp. 66-67): what a Pulp Medicine success gives now. None: the treatment, 1D4
+    """(Pulp Cthulhu pp. 66-67): what a Pulp Medicine success gives now. None: the treatment, 1D4
     (no Medicine healing since the last hit). Otherwise the treatment that stands, and the success is that game day's
     Medicine point (+1 to the day's natural healing). Refused in words (InvalidState): on the treatment's own game
     day (the bot's reading: the book's daily point follows in the days after the treatment), and a second point in
@@ -357,15 +357,15 @@ def medicine_point(conn, campaign_id: int, investigator_id: int, name: str) -> O
     return first
 
 
-# fix run FX12C, R1: the condition lines that can change a wound mark the bot holds (a condition with a state_key)
+# the condition lines that can change a wound mark the bot holds (a condition with a state_key)
 _MARK_KINDS = ("condition_add", "condition_remove", "conscious_lift", "conscious_fall")
 
 
 def later_change(conn, roll) -> Optional[str]:
-    """Fix run FX12A, A-1: why Luck, a push or an after-roll talent can no longer change the failed judged roll this
+    """Why Luck, a push or an after-roll talent can no longer change the failed judged roll this
     roll stands for (a message code; None: nothing stops it). Like History's newest first: once anything
     later stands on that investigator's hit points or wound marks, or a line the failure wrote is gone, the failure
-    stands. Fix run FX12C, R1: only a line not reverted counts, on hit points or a mark with a state_key (a revert counts
+    stands. Only a line not reverted counts, on hit points or a mark with a state_key (a revert counts
     by the line it reverts); a typed condition, Sanity, Luck or magic points do not. Asked before anything is spent."""
     if roll is None:
         return None
@@ -387,7 +387,7 @@ def later_change(conn, roll) -> Optional[str]:
 def stands_after(conn, after: int, campaign_id: int, investigator_id: int) -> bool:
     """Whether a line after event "after" that is not itself reverted changes the investigator's hit points or a wound
     mark the bot holds (a revert counts by the line it reverts): later_change's test, shared with the week's recovery
-    roll (B14 L-2)."""
+    roll."""
     marks = ",".join("?" * len(_MARK_KINDS))
     later = conn.execute(
         "SELECT 1 FROM campaign_events e LEFT JOIN campaign_events o ON o.event_id = e.reverts_event_id "
@@ -400,14 +400,14 @@ def stands_after(conn, after: int, campaign_id: int, investigator_id: int) -> bo
 
 
 def first_of(roll) -> int:
-    """Batch 15 J-1: the roll a pushed roll pushes; any other roll: itself. The week's recovery roll and the psychic
+    """The roll a pushed roll pushes; any other roll: itself. The week's recovery roll and the psychic
     cost's CON roll are found by their first roll, so a successful push settles them as Luck does."""
     parent = getattr(roll, "parent_roll_id", None)
     return int(parent) if getattr(roll, "attempt", None) == "pushed" and parent is not None else int(roll.id)
 
 
 def push_refusal(conn, roll) -> Optional[str]:
-    """Batch 15 J-1 (Keeper Rulebook pp. 84-85: a CON roll is a characteristic roll, which may be pushed): why Push is
+    """(Keeper Rulebook pp. 84-85: a CON roll is a characteristic roll, which may be pushed): why Push is
     not offered on a failed roll the bot judges or settles (a message code; None: nothing here stops it), under the
     conditions Luck is: a later change to the hit points or wound marks stands (later_change; a week's recovery roll,
     stands_after), or a psychic cost's magic points changed since. Asked before anything is written."""

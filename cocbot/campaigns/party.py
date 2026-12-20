@@ -1,4 +1,4 @@
-"""Batch 15 R: the Keeper's party readout (`/keeper party`, docs/CAMPAIGNS.md "The party readout").
+"""The Keeper's party readout (`/keeper party`, docs/CAMPAIGNS.md "The party readout").
 
 What every active participant of a campaign would roll against for one skill or characteristic, Luck or Sanity, read the
 way /check reads it for that participant (cocbot.characters.check_target.resolve_check_target with the participant's
@@ -8,7 +8,7 @@ the Keeper needs beside each name. Nothing here writes: the roll prompt is the p
 
 Left out: a participant marked Unconscious, Dying or Dead (cocbot.pulp.states) is left out of "everyone" and of the group
 Luck roll; the lowest Luck is read among the others (Keeper Rulebook p. 90; the bot does not know who is in the scene,
-so it reads every active participant who is not left out, or (fix FX15P) the names the Keeper picked: the bot's own
+so it reads every active participant who is not left out, or the names the Keeper picked: the bot's own
 reading).
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ class Row:
     value: Optional[int]                 # None: /check could not resolve the subject for this participant
     down: Tuple[str, ...]                # the Unconscious / Dying / Dead keys held, worst first
     marks: Tuple[tuple, ...]             # (state_key, bot_key, label) of the marks shown beside the name
-    label: str = ""                      # fix FX15P: what /check names the subject for this participant
+    label: str = ""                      # what /check names the subject for this participant
     believer: bool = True
 
     def marks_text(self, lang: str) -> str:
@@ -68,14 +68,14 @@ class Readout:
 
     @property
     def mixed(self) -> bool:
-        """Fix FX15P: the subject is not the same skill for everyone (one's own language is another's learned one):
+        """The subject is not the same skill for everyone (one's own language is another's learned one):
         each participant is then labelled with their own."""
         return len({r.label for r in self.rows if r.value is not None}) > 1
 
     def lowest(self, among=None) -> Optional[Row]:
         """The group Luck roller: the lowest Luck among the participants not left out (Keeper Rulebook p. 90); a tie
         goes to the first in the readout's order (the bot's reading). None when this is not Luck or nobody is left.
-        among (fix FX15P): only those rows (the names the Keeper picked as present)."""
+        among: only those rows (the names the Keeper picked as present)."""
         if not self.luck:
             return None
         able = [r for r in (self.rows if among is None else among) if not r.down and r.value is not None]
@@ -85,7 +85,7 @@ class Readout:
 def _marks(conditions) -> Tuple[tuple, ...]:
     out = []
     for c in conditions:
-        if c.state_key in KEYS or c.bot_key in INSANITIES or c.bot_key == "mythos_hardened":   # batch 16 N-4
+        if c.state_key in KEYS or c.bot_key in INSANITIES or c.bot_key == "mythos_hardened":
             out.append((c.state_key, c.bot_key, c.label))
     rank = {k: n for n, k in enumerate((DEAD, DYING, UNCONSCIOUS_ZERO, UNCONSCIOUS_CON))}
     return tuple(sorted(out, key=lambda m: rank.get(m[0], len(rank))))
@@ -126,11 +126,11 @@ def readout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, what: 
     if conn.in_transaction:          # resolving an untrained specialization may define it; nothing is kept
         conn.rollback()
     rows.sort(key=lambda r: (r.value is None, -(r.value or 0), r.name.casefold()))
-    shown = first.label if len({r.label for r in rows if r.value is not None}) <= 1 else raw   # fix FX15P: as typed
+    shown = first.label if len({r.label for r in rows if r.value is not None}) <= 1 else raw   # as typed
     return Readout(camp.id, camp.name, raw, shown, first.kind, str(first.key or ""), tuple(rows))
 
 
-# --- batch 16 N-1: a Sanity award through the party prompt (Keeper Rulebook p. 167) --------------------------------
+# --- a Sanity award through the party prompt (Keeper Rulebook p. 167) --------------------------------
 
 @dataclass(frozen=True)
 class Award:

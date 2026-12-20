@@ -1,13 +1,13 @@
-"""Lane Nb: the next step the rules attach to a result, offered on the result as a button that works once.
+"""The next step the rules attach to a result, offered on the result as a button that works once.
 
 * A fumbled melee or firearms check of a Pulp hero: "Ignore the fumble", the /pulp shrug_fumble action keyed to the roll
   (request id ``nb_fumble:<roll>``), after which the roll's message says it was ignored.
 * A successful First Aid or Medicine check of a Pulp hero: "Heal", the /pulp heal healing for that kind with Extreme
-  taken from the roll (request id ``nb_heal:<roll>``), for the roller's own investigator. Lane S3: a standard 7e
+  taken from the roll (request id ``nb_heal:<roll>``), for the roller's own investigator. A standard 7e
   participant's success in its campaign offers it too, with the 7e amounts (First Aid 1, Medicine 1D3) and states.
 * An applied /pulp wound that calls for a CON roll: "Roll CON" (an ordinary check) and "Stay conscious (Luck)".
 * Avoiding Certain Death: "Roll Sanity" (an ordinary check; in a campaign the Keeper's "Sanity loss" button follows).
-* Lane Np: a psychic-skill check of a hero with Psychic Power: "Pay the cost" (cocbot.pulp.psychic), the power's magic
+* a psychic-skill check of a hero with Psychic Power: "Pay the cost" (cocbot.pulp.psychic), the power's magic
   points rolled and taken once, posted with MP old -> new; a cost that varies asks for the amount in a one-line form.
 
 Presentation only: every rule and number comes from PulpService and the roll services. Rules: docs/PULP.md.
@@ -80,8 +80,8 @@ def _melee_or_firearm(conn, roll) -> bool:
 
 def _ours(conn, roll, sides: bool = False) -> bool:
     """A Pulp hero's own roll whose Luck is the hero's (not a Keeper's or an outsider's roll in a campaign channel, nor
-    a campaign participant's roll outside the campaign's channels, where its numbers cannot change). ``sides`` (batch
-    15, lane L): a side of an opposed roll counts too."""
+    a campaign participant's roll outside the campaign's channels, where its numbers cannot change). ``sides``:
+    a side of an opposed roll counts too."""
     from cocbot.characters.service import playing_campaign
     return (roll.rules.ruleset == PULP and roll.investigator_id is not None and roll.luck_scope != "none"
             and roll.replaced_by is None and (sides or roll.opposed_of is None)
@@ -101,13 +101,13 @@ def offer_fumble(conn, roll) -> bool:
 
 
 def _std_campaign_roll(roll) -> bool:
-    """Lane S3: a standard 7e participant's own roll in its campaign (the Heal button's 7e case)."""
+    """A standard 7e participant's own roll in its campaign (the Heal button's 7e case)."""
     return (roll.rules.ruleset != PULP and roll.luck_scope == "campaign" and roll.investigator_id is not None
             and roll.campaign_id is not None and roll.replaced_by is None and roll.opposed_of is None)
 
 
 def heal_roll(roll):
-    """Fix FX16 B-1: the roll as its healing reads it: its First Aid or Medicine, in either position of a combined roll,
+    """The roll as its healing reads it: its First Aid or Medicine, in either position of a combined roll,
     at the lower of that skill's level and the verdict's (cocbot.rolls.combined.as_skill); None: none to heal with."""
     from cocbot.rolls.combined import as_skill
     return as_skill(roll, HEAL_SKILLS)
@@ -135,16 +135,16 @@ def heal_candidates(conn, roll):
         if hp is not None and top is not None and hp < top:
             out.append(inv)
     from cocbot.pulp.states import DEAD, DYING, STABILISED, held
-    out = [i for i in out if DEAD not in held(conn, roll.campaign_id, i.id)]     # sweep W, W3: Dead heals nothing
-    # lane S1, H2: the dying first (lane S3: and the stabilised)
+    out = [i for i in out if DEAD not in held(conn, roll.campaign_id, i.id)]     # Dead heals nothing
+    # the dying first (and the stabilised)
     dying = {i.id for i in out if {DYING, STABILISED} & set(held(conn, roll.campaign_id, i.id))}
     out.sort(key=lambda i: (i.id not in dying, i.id != roll.investigator_id))
     return out
 
 
 def self_heal_refusal(conn, roll, target_id: int):
-    """Batch 14 S-4: why the roller's own investigator is not this roll's patient: marked Unconscious or Dying in the
-    campaign (another participant may still heal them). None: they may be. Fix run FX14M: outside a campaign the marks
+    """Why the roller's own investigator is not this roll's patient: marked Unconscious or Dying in the
+    campaign (another participant may still heal them). None: they may be. Outside a campaign the marks
     it carries are the ones in force (carried.in_force), and a Keeper lifts them in a campaign."""
     if roll.investigator_id is None or int(target_id) != int(roll.investigator_id):
         return None
@@ -163,13 +163,13 @@ def self_heal_refusal(conn, roll, target_id: int):
 
 
 def dying_ids(conn, campaign_id, people) -> set:
-    """Lane S1: which of ``people`` the bot holds as dying in the campaign."""
+    """Which of ``people`` the bot holds as dying in the campaign."""
     from cocbot.pulp.states import DYING, held
     return {i.id for i in people if DYING in held(conn, campaign_id, i.id)}
 
 
 def _int_note(conn, roll) -> str:
-    """Fix FX16C, FC-4: the INT roll's line on a failure, by the buttons roll_view gives its post (Luck, Push)."""
+    """The INT roll's line on a failure, by the buttons roll_view gives its post (Luck, Push)."""
     from cocbot.combat_luck import on_a_post
     from cocbot.rolls.push import can_push
     from cocbot.rolls.service import RollService
@@ -187,27 +187,27 @@ def result_lines(conn, roll, lang: str):
     """Lines the roll's message adds once a next step was taken on it."""
     out = [render("nb_fumble_ignored", lang)] if _done(conn, fumble_chain_key(conn, roll.id)) else []
     from cocbot.pulp.states import dying_roll_outcome, held_keys, names_text
-    keys = held_keys(conn, roll.campaign_id, roll.investigator_id)       # lane S1, H4: informs; never refuses
+    keys = held_keys(conn, roll.campaign_id, roll.investigator_id)       # informs; never refuses
     dying = dying_roll_outcome(conn, roll.id) if roll.campaign_id is not None else None
-    judged = judged_lines(conn, roll, lang)     # sweep W, W1/W9: a judged roll's outcome, as it now stands
-    if dying == "stale":        # fix run X: the Dying mark no longer fitted; removed, nothing judged
+    judged = judged_lines(conn, roll, lang)     # a judged roll's outcome, as it now stands
+    if dying == "stale":        # the Dying mark no longer fitted; removed, nothing judged
         hp = conn.execute("SELECT old_value FROM campaign_events WHERE kind='dying_roll' AND ref_id=?",
                           (int(roll.id),)).fetchone()
         out.append(render("fx_x_dying_roll_stale", lang, name=roll.investigator_name or "?",
                           hp=hp[0] if hp else "?"))
     elif judged is not None:
         out += judged
-    elif dying is not None:     # lane S1: a dying hero's ordinary CON check was the dying roll
+    elif dying is not None:     # a dying hero's ordinary CON check was the dying roll
         out.append(render(f"s1_dying_roll_{dying}", lang, name=roll.investigator_name or "?"))
     elif keys and not _std_state_roll(roll, keys):
         out.append(render("s1_roll_line", lang, name=roll.investigator_name or "?", states=names_text(keys, lang)))
     from apps.discord_bot.pulp_psychic import roll_lines
-    out += roll_lines(conn, roll, lang)     # lane Np, Ps: the cost as it stands (or still owed after a failed roll)
-    from cocbot.campaigns.sanity_day import int_record      # batch 16 S-10: the loss's INT roll, said before any Luck
+    out += roll_lines(conn, roll, lang)     # the cost as it stands (or still owed after a failed roll)
+    from cocbot.campaigns.sanity_day import int_record      # the loss's INT roll, said before any Luck
     rec = int_record(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
     if rec is not None or (roll.subject_key == "CON" and (judged is not None or dying in ("held", "died"))):
         out.append(render("fx18v_regular", lang, target=roll.target))
-    if rec is not None:             # fix FX16C, FC-4: a failure's line names only the Luck and Push its post carries
+    if rec is not None:             # a failure's line names only the Luck and Push its post carries
         code = "b16s_int_note_insane" if rec[4] else _int_note(conn, roll)
         out.append(render(code, lang, name=roll.investigator_name or "?"))
     if roll.subject_key == "telekinesis" and not outcome(roll).passed:     # armour is not pushed (P p. 85)
@@ -217,7 +217,7 @@ def result_lines(conn, roll, lang: str):
             out.append(render("fx14l_tk_no_push", lang))
     out += fatal_lines(conn, roll, lang)
     out += psychic_warnings(conn, roll, lang)
-    from cocbot.pulp.amnesia import held_at     # lane Am: rolled while the hero's talents were suspended
+    from cocbot.pulp.amnesia import held_at     # rolled while the hero's talents were suspended
     if roll.rules.ruleset == PULP and held_at(conn, roll.investigator_id, roll.created_at) is not None:
         out.append(render("am_roll_line", lang, name=roll.investigator_name or "?"))
     return out
@@ -233,7 +233,7 @@ def psychic_warnings(conn, roll, lang: str):
         payment = paid(conn, roll)
         if payment is None or payment.con != FAILED:
             out.append(render(f"fx18v_{roll.subject_key}", lang))
-    if psychic_untalented(conn, roll):      # lane Wn, W4: informs (the campaign history has it too); refuses nothing
+    if psychic_untalented(conn, roll):      # informs (the campaign history has it too); refuses nothing
         from cocbot.pulp.psychic import held_power
         power = held_power(conn, roll.investigator_id)
         if power == "":
@@ -252,10 +252,10 @@ def psychic_warnings(conn, roll, lang: str):
 
 
 def judged_lines(conn, roll, lang: str):
-    """Sweep W, W1/W9: the lines a judged CON roll (cocbot.pulp.judged), its push or its replacement carries: its
+    """The lines a judged CON roll (cocbot.pulp.judged), its push or its replacement carries: its
     outcome as it now stands (held, failed, or a failure undone by Luck, a push or a talent). None: none of these (the
     other lines apply; the psychic cost's CON roll is said by its cost's lines); a Pulp dying roll that was not undone
-    keeps its own line (s1_dying_roll_*). Batch 15 J-1: these rolls may be pushed, so no line says otherwise."""
+    keeps its own line (s1_dying_roll_*). These rolls may be pushed, so no line says otherwise."""
     from cocbot.pulp import judged as J
     if roll.campaign_id is None:
         return None
@@ -282,7 +282,7 @@ def judged_lines(conn, roll, lang: str):
 
 
 def _std_state_roll(roll, keys) -> bool:
-    """Lane S3: a public CON check by a dying or stabilised 7e investigator in its campaign, which the bot reads as that
+    """A public CON check by a dying or stabilised 7e investigator in its campaign, which the bot reads as that
     state's roll (wound_views.after_check, or the state's own button): no "the Keeper's call" line on it."""
     from cocbot.pulp.states import DYING, STABILISED
     return (roll.rules.ruleset != PULP and not roll.private and roll.luck_scope == "campaign"
@@ -290,11 +290,11 @@ def _std_state_roll(roll, keys) -> bool:
             and bool({DYING, STABILISED} & set(keys)))
 
 
-FATAL_EVENT = "first_aid_fatal"     # sweep W, W3: a fumbled or failed pushed First Aid applied to a dying patient
+FATAL_EVENT = "first_aid_fatal"     # a fumbled or failed pushed First Aid applied to a dying patient
 
 
 def first_aid_roll(roll):
-    """Fix FX16 B-1b: the roll as the fatal choice reads it: First Aid's own fumble first, else First Aid and the verdict
+    """The roll as the fatal choice reads it: First Aid's own fumble first, else First Aid and the verdict
     agreeing (cocbot.rolls.combined.as_skill)."""
     from cocbot.rolls.combined import as_skill
     fumbled = as_skill(roll, ("first_aid",), fumble=True)
@@ -553,7 +553,7 @@ class FatalChoiceView(QuestionView):
 
 
 def offer_psychic(conn, roll) -> Optional[str]:
-    """Lane Np: what the roll's "Pay the cost" button charges now ("1D6+1", "5", "varies"), or None."""
+    """What the roll's "Pay the cost" button charges now ("1D6+1", "5", "varies"), or None."""
     from cocbot.pulp.psychic import offer
     return offer(conn, roll)
 
@@ -562,7 +562,7 @@ def psychic_label(charge: str, lang: str) -> str:
     from cocbot.pulp.psychic import CON, VARIES
     if charge == VARIES:
         return label("np_btn_pay_varies", lang, 80)
-    if charge == CON:                   # lane Ps: the cost waits for its CON roll
+    if charge == CON:                   # the cost waits for its CON roll
         return label("ps_btn_con", lang, 80)
     return label("np_btn_pay", lang, 80, cost=charge)
 
@@ -576,14 +576,14 @@ def payment_text(p, lang: str, hp_now: Optional[int] = None, hp_max: Optional[in
         how = f"{p.expr}: " + " + ".join(str(d) for d in p.dice) + (f" + {p.mod}" if p.mod else "")
     else:
         how = render("np_how_push", lang)
-    if p.con:                           # lane Ps: more than the magic points left: the CON roll
+    if p.con:                           # more than the magic points left: the CON roll
         from apps.discord_bot.pulp_psychic import con_text
         return con_text(p, how, lang, hp_now, hp_max)
     lines = [render("np_paid", lang, name=p.investigator_name, skill=p.skill, how=how, cost=p.cost, old=p.old,
                     new=p.new)]
     if p.owed:
         lines.append(render("np_owed", lang, spent=p.spent, owed=p.owed))
-    if p.power_failed:                  # lane Ps: a failed skill roll still costs (p. 83)
+    if p.power_failed:                  # a failed skill roll still costs (p. 83)
         lines.append(render("ps_power_failed", lang))
     return "\n".join(lines)
 
@@ -638,7 +638,7 @@ async def _redraw_roll(parent, message) -> None:
 
 
 async def press_fumble(parent, interaction: discord.Interaction, lang: str) -> None:
-    """N1: the roller's /pulp shrug_fumble for this roll: the usual private confirmation, keyed to the roll so it is
+    """The roller's /pulp shrug_fumble for this roll: the usual private confirmation, keyed to the roll so it is
     charged once; once confirmed the roll's message says the fumble was ignored."""
     from apps.discord_bot.pulp_views import start_spend
     from cocbot.rolls.service import RollService
@@ -664,7 +664,7 @@ async def press_fumble(parent, interaction: discord.Interaction, lang: str) -> N
 
 
 async def press_heal(parent, interaction: discord.Interaction, lang: str) -> None:
-    """N2: the roller's investigator is healed as /pulp heal heals for this roll's skill, Extreme from the roll; in a
+    """The roller's investigator is healed as /pulp heal heals for this roll's skill, Extreme from the roll; in a
     campaign posted in the channel (and in its history), otherwise shown to the roller. Once per roll."""
     from apps.discord_bot.pulp_views import rng
     from cocbot.pulp.service import PulpService
@@ -676,7 +676,7 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
     if why is not None:
         await _say(interaction, f"⚠️ {render(why, lang)}")
         return
-    roll = heal_roll(roll)                      # fix FX16 B-1: the healing skill's own result and level
+    roll = heal_roll(roll)                      # the healing skill's own result and level
     if roll is None or not outcome(roll).passed:
         await _say(interaction, f"⚠️ {render('b16s_not_success', lang)}")
         return
@@ -686,7 +686,7 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
             done = heal_done(conn, roll.id)
             people = [] if done else heal_candidates(conn, roll)
             own = None if done or roll.investigator_id is None else self_heal_refusal(conn, roll, roll.investigator_id)
-        if own is not None:                     # batch 14 S-4: not the roller's own patient while marked
+        if own is not None:                     # not the roller's own patient while marked
             people = [i for i in people if i.id != roll.investigator_id]
         if done:
             await _say(interaction, f"⚠️ {render('nb_heal_done', lang)}")
@@ -701,7 +701,7 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
                                                 view=HealPickView(parent, roll, people, lang,
                                                                   getattr(interaction, "message", None)))
         return
-    if roll.investigator_id is not None:        # fix run FX14M: outside a campaign, the carried marks hold
+    if roll.investigator_id is not None:        # outside a campaign, the carried marks hold
         with get_conn(parent.db_path) as conn:
             own = self_heal_refusal(conn, roll, roll.investigator_id)
         if own is not None:
@@ -746,18 +746,18 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
     roll = RollService(conn)._get(int(roll_id))
     if roll is None or roll.luck_scope != "campaign" or str(roll.user_id) != str(user_id):
         raise NotFound(Msg("roll_not_found"))
-    roll = heal_roll(roll)                      # fix FX16 B-1: the healing skill's own result and level
+    roll = heal_roll(roll)                      # the healing skill's own result and level
     if roll is None:
         raise InvalidState(Msg("b16s_not_success"))
     extreme = outcome(roll).extreme
-    # lane S3: the 7e amounts and states (cocbot.campaigns.wounds), by the campaign's ruleset now, whatever it was when
+    # the 7e amounts and states (cocbot.campaigns.wounds), by the campaign's ruleset now, whatever it was when
     # the skill was rolled
     from cocbot.campaigns.service import CampaignService
     std = CampaignService(conn).channel_rules(roll.campaign_id)[1].ruleset != PULP
     from cocbot.campaigns import wounds
-    # closing sweep S, S-2 (Pulp Cthulhu p. 67, Keeper Rulebook p. 65): in Pulp, a Medicine success for a hero who had
-    # Medicine's follow-up since their last hit is that day's +1 to natural healing, not another 1D4. Fix run FXCLS,
-    # S-2: one count with `/pulp heal medicine` (cocbot.pulp.judged.medicine_point): once a game day, reverted heals not
+    # (Pulp Cthulhu p. 67, Keeper Rulebook p. 65): in Pulp, a Medicine success for a hero who had
+    # Medicine's follow-up since their last hit is that day's +1 to natural healing, not another 1D4.
+    # One count with `/pulp heal medicine` (cocbot.pulp.judged.medicine_point): once a game day, reverted heals not
     # counted; refused in words otherwise
     day_point = None
     pulp_med = not std and roll.subject_key == "medicine"
@@ -776,7 +776,7 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
     def resolve(svc):
         if heal_done(svc.conn, roll.id):
             raise InvalidState(Msg("nb_heal_done"))
-        now = heal_roll(RollService(svc.conn)._get(roll.id))      # fix FX16 B-1: read again under the write lock
+        now = heal_roll(RollService(svc.conn)._get(roll.id))      # read again under the write lock
         if now is None or not outcome(now).passed:
             raise InvalidState(Msg("b16s_not_success"))
         ctx = svc.context(user_id, channel_id)
@@ -788,16 +788,16 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
         view = svc._view(p)
         if (svc.channel_rules(roll.campaign_id)[1].ruleset != PULP) != std:     # changed in between: press again
             raise InvalidState(Msg("s3_ruleset_moved"))
-        from cocbot.pulp.states import DEAD, DYING, held        # sweep W, W3 (pp. 66-67)
+        from cocbot.pulp.states import DEAD, DYING, held        # (pp. 66-67)
         marks = held(svc.conn, roll.campaign_id, view.id)
         if DEAD in marks:
             raise InvalidState(Msg("sw_w_heal_dead", name=view.name))
-        own = self_heal_refusal(svc.conn, roll, view.id)        # batch 14 S-4: read again under the write lock
+        own = self_heal_refusal(svc.conn, roll, view.id)        # read again under the write lock
         if own is not None:
             raise InvalidState(own)
         if not std and roll.subject_key == "medicine" and DYING in marks:
             raise InvalidState(Msg("sw_w_heal_dying_medicine", name=view.name))
-        if pulp_med:                                    # fix run FXCLS, S-2: read again under the write lock
+        if pulp_med:                                    # read again under the write lock
             from cocbot.pulp.judged import medicine_point
             if (medicine_point(svc.conn, roll.campaign_id, view.id, view.name) is None) != (day_point is None):
                 raise InvalidState(Msg("fxcls_med_changed", name=view.name))
@@ -816,7 +816,7 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
 
 
 class HealPickView(Question, OwnedView):
-    """N2 in a campaign: the roller picks whom the roll heals; the healing is posted in the channel."""
+    """In a campaign: the roller picks whom the roll heals; the healing is posted in the channel."""
 
     def __init__(self, parent, roll, people, lang: str, roll_message=None):
         super().__init__(Ctx(db_path=parent.db_path, owner_id=int(roll.user_id), guild_id=roll.guild_id, lang=lang,
@@ -824,13 +824,13 @@ class HealPickView(Question, OwnedView):
         from cocbot.campaigns.service import resource_max, resource_value
         self.parent, self.roll_id, self.lang, self.roll_message = parent, roll.id, lang, roll_message
         self.healer, self.skill = roll.investigator_name or "?", roll.subject_label
-        self.parent_skill = roll.subject_key            # lane S3: first_aid / medicine
+        self.parent_skill = roll.subject_key            # first_aid / medicine
         self.used = False
         with get_conn(parent.db_path) as conn:
             dying = dying_ids(conn, roll.campaign_id, people)
         with get_conn(parent.db_path) as conn:
             from cocbot.pulp.states import STABILISED, held
-            stab = {i.id for i in people if STABILISED in held(conn, roll.campaign_id, i.id)}     # lane S3
+            stab = {i.id for i in people if STABILISED in held(conn, roll.campaign_id, i.id)}
         options = [discord.SelectOption(label=render("s1_heal_option" if i.id in dying else
                                                      "s3_heal_option_stab" if i.id in stab else "nb_heal_option", lang,
                                                      name=i.name, hp=resource_value(i, "hp"),
@@ -852,14 +852,14 @@ class HealPickView(Question, OwnedView):
         values = getattr(self.select, "values", None) or []
         if not values:
             return
-        std_med = False                                 # closing sweep S, S-2: a 7e Medicine is asked as First Aid is
+        std_med = False                                 # a 7e Medicine is asked as First Aid is
         if self.parent_skill == "medicine":
             from cocbot.campaigns.service import CampaignService
             from cocbot.rolls.service import RollService
             with get_conn(self.parent.db_path) as conn:
                 roll = RollService(conn)._get(self.roll_id)
                 std_med = roll is not None and CampaignService(conn).channel_rules(roll.campaign_id)[1].ruleset != PULP
-        if self.parent_skill == "first_aid" or std_med:     # sweep W, W7: the same injuries again: warned, not refused
+        if self.parent_skill == "first_aid" or std_med:     # the same injuries again: warned, not refused
             from cocbot.pulp.judged import first_aid_before
             from cocbot.rolls.service import RollService
             with get_conn(self.parent.db_path) as conn:
@@ -893,10 +893,10 @@ class HealPickView(Question, OwnedView):
             await reply_error(interaction, e, ctx_for(self.parent.db_path, interaction, self.lang))
             return
         self.stop()
-        how = " + ".join(str(d) for d in dice) if dice else render("sw_w_how_max", self.lang)    # sweep W: no "()"
-        if day_point is not None:               # closing sweep S, S-2: the day's Medicine point (Pulp Cthulhu p. 67)
+        how = " + ".join(str(d) for d in dice) if dice else render("sw_w_how_max", self.lang)    # no "()"
+        if day_point is not None:               # the day's Medicine point (Pulp Cthulhu p. 67)
             how = render("cs_s_how_day_point", self.lang)
-        std = res.ruleset != PULP               # lane S3: the 7e amounts, the rules said, the stabilised's button
+        std = res.ruleset != PULP               # the 7e amounts, the rules said, the stabilised's button
         if std:
             from apps.discord_bot.wound_views import heal_how
             how = heal_how(dice, self.lang)
@@ -912,14 +912,14 @@ class HealPickView(Question, OwnedView):
                                     source=day_point)] if day_point is not None else []))
         view = dying_view(self.parent.db_path, res.states, self.lang, f"heal:{self.roll_id}") if std else None
         saved = [] if std else dying_removed(res.states)
-        if saved:               # sweep W, W8 (pp. 66-67): back from the edge of death, a Sanity roll (0/1) follows
+        if saved:               # (pp. 66-67): back from the edge of death, a Sanity roll (0/1) follows
             c = saved[0]
             text += "\n" + render("sw_w_saved_san", self.lang, name=c.name)
             if c.user_id:
                 view = SanityRollView(Ctx(db_path=self.parent.db_path, owner_id=int(c.user_id), guild_id=None,
                                           lang=self.lang), (c.investigator_id, c.name))
         wake = wake_view(self.parent.db_path, res.campaign.id, res.investigator.id, res.investigator.name, self.lang)
-        if wake is not None:    # batch 16 S-8 (K pp. 65, 69): the mark a failed CON roll set stays; the Keeper's press
+        if wake is not None:    # (K pp. 65, 69): the mark a failed CON roll set stays; the Keeper's press
             text += "\n" + render("b16s_heal_unconscious", self.lang, name=res.investigator.name)
             view = wake if view is None else join_views(view, wake)
         await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
@@ -933,14 +933,14 @@ class HealPickView(Question, OwnedView):
 
 
 def wake_view(db_path: str, campaign_id: Optional[int], investigator_id: int, name: str, lang: str):
-    """Batch 16 S-8: a WakeView when the healed participant still holds the Unconscious a failed CON roll set (a heal
+    """A WakeView when the healed participant still holds the Unconscious a failed CON roll set (a heal
     changes no mark by itself: the bot's reading of K pp. 65, 69, where a success can rouse them); None otherwise."""
     if campaign_id is None:
         return None
     from cocbot.pulp.states import UNCONSCIOUS_CON, held
     with get_conn(db_path) as conn:
         h = held(conn, campaign_id, investigator_id).get(UNCONSCIOUS_CON)
-        since = _hp_line(conn, campaign_id, investigator_id)      # fix FX16C, FC-6: the heal that draws the press
+        since = _hp_line(conn, campaign_id, investigator_id)      # the heal that draws the press
     return None if h is None else WakeView(db_path, lang, campaign_id, investigator_id, name, h.condition_id, since)
 
 
@@ -952,7 +952,7 @@ def _hp_line(conn, campaign_id: int, investigator_id: int) -> int:
 
 
 def wake_refusal(conn, campaign_id: int, investigator_id: int, since: int, name: str) -> Optional[Msg]:
-    """Fix FX16C, FC-6: why an old Wakes up no longer applies, read at the press: the patient at 0 hit points, Dying,
+    """Why an old Wakes up no longer applies, read at the press: the patient at 0 hit points, Dying,
     Dead or Unconscious from 0 now, or hit since the heal its post was for (a later loss of hit points that stands)."""
     from cocbot.campaigns.service import CampaignService
     from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_ZERO, held
@@ -968,7 +968,7 @@ def wake_refusal(conn, campaign_id: int, investigator_id: int, since: int, name:
 
 
 class WakeView(QuestionView):
-    """Batch 16 S-8: on a heal's post, "Wakes up" for the campaign's Keepers: removes the Unconscious mark the post
+    """On a heal's post, "Wakes up" for the campaign's Keepers: removes the Unconscious mark the post
     named (by its id, through the Keeper panel's own writer), once; refused in words when it is no longer held."""
 
     def __init__(self, db_path: str, lang: str, campaign_id: int, investigator_id: int, name: str, condition_id: int,
@@ -977,7 +977,7 @@ class WakeView(QuestionView):
         super().__init__(timeout=PANEL_TIMEOUT)
         self.db_path, self.lang, self.campaign_id, self.investigator_id = db_path, lang, campaign_id, investigator_id
         self.name, self.condition_id, self.message = name, int(condition_id), None
-        self.since = int(since)         # fix FX16C, FC-6: the heal's hit point line; a hit after it ends the press
+        self.since = int(since)         # the heal's hit point line; a hit after it ends the press
         self.wake_button = discord.ui.Button(label=label("b16s_btn_wake", lang, 80), emoji="☀️",
                                              style=discord.ButtonStyle.primary)
         self.wake_button.callback = self._wake  # type: ignore[assignment]
@@ -995,7 +995,7 @@ class WakeView(QuestionView):
             keeper = CampaignService(conn).role_of(self.campaign_id, interaction.user.id) in KEEPER_ROLES
             here = conn.execute("SELECT 1 FROM campaign_conditions WHERE condition_id=? AND investigator_id=? AND "
                                 "removed_at IS NULL", (self.condition_id, int(self.investigator_id))).fetchone()
-            why = wake_refusal(conn, self.campaign_id, self.investigator_id, self.since, self.name)    # fix FX16C, FC-6
+            why = wake_refusal(conn, self.campaign_id, self.investigator_id, self.since, self.name)
         if not keeper:
             await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
             return
@@ -1028,7 +1028,7 @@ class WakeView(QuestionView):
 
 
 class _AgainView(Question, OwnedView):
-    """Sweep W, W7: a second First Aid on the same injuries: "Heal anyway" or Cancel, for the roller."""
+    """A second First Aid on the same injuries: "Heal anyway" or Cancel, for the roller."""
 
     def __init__(self, pick: "HealPickView", target_id: int):
         super().__init__(pick.ctx)
@@ -1075,7 +1075,7 @@ async def _psychic_pay(parent, interaction: discord.Interaction, lang: str, amou
         ctx = ctx_for(parent.db_path, interaction, lang)
         await reply_error(interaction, e, ctx)
         return
-    if p.pending:                       # lane Ps: more than the magic points left: nothing taken, "Roll CON"
+    if p.pending:                       # more than the magic points left: nothing taken, "Roll CON"
         from apps.discord_bot.pulp_psychic import show_pending
         await show_pending(parent, interaction, p, lang, bool(roll.private))
     else:
@@ -1085,7 +1085,7 @@ async def _psychic_pay(parent, interaction: discord.Interaction, lang: str, amou
 
 
 async def _already(parent, interaction: discord.Interaction, p, lang: str) -> None:
-    """The cost was paid, or (lane Ps) waits for its CON roll: then its post again, with "Roll CON", to the roller."""
+    """The cost was paid, or waits for its CON roll: then its post again, with "Roll CON", to the roller."""
     if p.pending:
         from apps.discord_bot.pulp_psychic import show_pending
         await show_pending(parent, interaction, p, lang, True)
@@ -1099,7 +1099,7 @@ def parent_message(parent, interaction: discord.Interaction):
 
 
 class PsychicAmountModal(QuestionModal):
-    """Lane Np: the amount of a cost that varies (Telekinesis), in one line."""
+    """The amount of a cost that varies (Telekinesis), in one line."""
 
     def __init__(self, parent, lang: str):
         from cocbot.pulp.psychic import AMOUNT_MAX
@@ -1119,7 +1119,7 @@ class PsychicAmountModal(QuestionModal):
 
 
 async def press_psychic(parent, interaction: discord.Interaction, lang: str) -> None:
-    """Lane Np: the roller pays the power's cost: rolled now, or, for a cost that varies, the amount the form asks."""
+    """The roller pays the power's cost: rolled now, or, for a cost that varies, the amount the form asks."""
     from cocbot.pulp.psychic import AlreadyPaid, needs_amount
     try:
         with get_conn(parent.db_path) as conn:
@@ -1146,9 +1146,9 @@ async def post_check(interaction: discord.Interaction, db_path: str, subject: st
 async def post_check_roll(interaction: discord.Interaction, db_path: str, subject: str, lang: str,
 
                           dying_roll: bool = True, judge=None, bare_line: Optional[str] = None, question=None):
-    """post_check, returning the roll posted (None: refused, nothing rolled). Lane S1's CON rolls and lane S2's Roll
+    """post_check, returning the roll posted (None: refused, nothing rolled). CON rolls and Roll
     INT read its result. dying_roll False: the roll is never read as a dying hero's CON roll (a wound's Roll CON).
-    Sweep W, W1/W9: judge, called with the roll before it is drawn, writes what the roll's result sets, so the roll's
+    judge, called with the roll before it is drawn, writes what the roll's result sets, so the roll's
     own text and buttons already show the judgement (it must not raise)."""
     from apps.discord_bot.roll_views import CheckArgs, run_check
     try:
@@ -1173,7 +1173,7 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
 async def post_stored_check(interaction, db_path, roll, lang, bare_line=None):
     """Draw the stored roll after its judgement commits."""
     from apps.discord_bot.roll_views import roll_embed, roll_view
-    if bare_line is not None:       # sweep S, S12: a roll posted without Luck or Push, the line saying why
+    if bare_line is not None:       # a roll posted without Luck or Push, the line saying why
         kwargs = {"embed": roll_embed(db_path, roll, interaction.user.display_name, lang, extra_lines=[bare_line],
                                       buttons=False)}
         if roll.private:
@@ -1230,16 +1230,16 @@ async def drop_buttons(view) -> None:
 
 
 def shown_view(view):
-    """Lane MS: the view a message shows for ``view``: the JoinedView it is part of, else itself (a press that
+    """The view a message shows for ``view``: the JoinedView it is part of, else itself (a press that
     disables its own buttons redraws the message with this, so the other part's buttons stay)."""
     return getattr(view, "joined", None) or view
 
 
 class JoinedView(announcer.View):
-    """Lane MS: two views' buttons on one message (a change that marks a hero dying and loses Sanity at once). Each
+    """Two views' buttons on one message (a change that marks a hero dying and loses Sanity at once). Each
     button keeps its own view's interaction_check (run before its callback), callback and on_error, and a press that
-    closes its own view redraws the message with this whole view (shown_view). Each part keeps its own life (B10 fix,
-    T6): a part whose timeout is shorter than the post's loses its buttons when its own time is up (counted from the
+    closes its own view redraws the message with this whole view (shown_view). Each part keeps its own life:
+    a part whose timeout is shorter than the post's loses its buttons when its own time is up (counted from the
     post, not from the last press), and a part that lives until a restart (timeout None) keeps the post's buttons
     alive that long. Each part's buttons go on a row of their own, in the order given."""
 
@@ -1300,7 +1300,7 @@ class JoinedView(announcer.View):
 
 
 def join_views(*views):
-    """Lane MS: one view for one post from the views given (None ones left out): None when there is none, the view
+    """One view for one post from the views given (None ones left out): None when there is none, the view
     itself when there is one, else a JoinedView of them, in the order given. Raises ValueError when their buttons
     cannot fit one message (25 items, five rows): never one view silently in place of the other."""
     parts = [v for v in views if v is not None]
@@ -1323,13 +1323,13 @@ class _OnceView(Question, OwnedView):
         self.used = False
         self.about = about
         self.message = None
-        self.keeper_campaign: Optional[int] = None     # sweep W, W4: a Keeper of this campaign may press for the player
+        self.keeper_campaign: Optional[int] = None     # a Keeper of this campaign may press for the player
 
     async def on_timeout(self) -> None:
         await drop_buttons(self)
 
     def by_keeper(self, interaction: discord.Interaction) -> bool:
-        """Sweep W, W4: the presser is not the player but a Keeper or assistant of the campaign the buttons allow."""
+        """The presser is not the player but a Keeper or assistant of the campaign the buttons allow."""
         if self.keeper_campaign is None or str(interaction.user.id) == str(self.ctx.owner_id):
             return False
         from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
@@ -1382,19 +1382,19 @@ class _OnceView(Question, OwnedView):
         async def run(interaction: discord.Interaction) -> None:
             keeper = self.by_keeper(interaction)
             if (self.keeper_campaign is not None and not keeper
-                    and str(interaction.user.id) != str(self.ctx.owner_id)):     # sweep W, W4: in plain words
+                    and str(interaction.user.id) != str(self.ctx.owner_id)):     # in plain words
                 await _say(interaction, f"⚠️ {render('sw_w_not_yours_keeper', self.ctx.lang)}")
                 return
             if self.used:
                 await _say(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
                 return
-            from apps.discord_bot.post_gate import refused     # fix run FX13X, X-1: an ended campaign, a hero gone
+            from apps.discord_bot.post_gate import refused     # an ended campaign, a hero gone
             closed = refused(self.ctx.db_path, interaction, lambda: (
                 getattr(self, "campaign_id", None) or self.keeper_campaign, self.about[0] if self.about else None))
             if closed is not None:
                 await _say(interaction, closed)
                 return
-            why = self.precheck()               # lane S1: the reason for the button, read now
+            why = self.precheck()               # the reason for the button, read now
             pinned_roll = getattr(self, "roll_subject", None) and b is getattr(self, "con_button", None)
             if why is None and not keeper and not pinned_roll:
                 why = self._switched(interaction)
@@ -1414,7 +1414,7 @@ class _OnceView(Question, OwnedView):
             self.stop()
             if message is not None:
                 try:
-                    await message.edit(view=shown_view(self))      # lane MS: the whole joined view, if any
+                    await message.edit(view=shown_view(self))      # the whole joined view, if any
                 except discord.HTTPException:
                     log.warning("Could not disable a next-step button")
         b.callback = run  # type: ignore[assignment]
@@ -1422,7 +1422,7 @@ class _OnceView(Question, OwnedView):
         return b
 
 
-# fix FX16C, FC-4: the Keeper-rolled line by the buttons its post carries: (Luck, Push) -> its code
+# the Keeper-rolled line by the buttons its post carries: (Luck, Push) -> its code
 _KEEPER_LINES = {
     "party": {(True, True): "b15j_keeper_rolled", (True, False): "b16p1_keeper_rolled_luck",
               (False, True): "b16p1_keeper_rolled_push", (False, False): "b16p1_keeper_rolled_none"},
@@ -1435,12 +1435,12 @@ _KEEPER_LINES = {
 
 async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campaign_id: int, investigator_id: int,
                           lang: str, judge=None, dying_roll: bool = False, args=None, line_code: Optional[str] = None, question=None):
-    """Sweep W, W4: a Keeper or assistant presses a participant's CON button for them. B14 L-4: it is the investigator's
+    """A Keeper or assistant presses a participant's CON button for them. It is the investigator's
     own CON check (its roller is the participant's player, Keeper Rulebook p. 99 "own rolls"; the bot's reading), rolled
     at the Keeper's press with the participant's values in the campaign, judged as the player's would be (judge, before
     it is drawn; dying_roll: read as the dying roll) and posted at once with the roll's own buttons, so the player may
     spend Luck on it afterwards (the Keeper never can: the Luck button answers its roller only). Returns the roll (None:
-    refused, said). Batch 15 J-4: args, another check made the same way (a party prompt's roll for an absent player);
+    refused, said). args, another check made the same way (a party prompt's roll for an absent player);
     a weapon-skill roll with no weapon picked raises PickNeeded, rolling nothing (weapon_pick_views.picking asks)."""
     from apps.discord_bot.roll_views import CheckArgs, RequestGone, roll_embed, roll_view, run_check
     from cocbot.ui.keeper_text import mention
@@ -1470,14 +1470,14 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
         await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return None
     except CharacterError as e:
-        from apps.discord_bot.ammo_views import empty_reply     # fix run FX15W, W-6: Reload for the Keeper too
+        from apps.discord_bot.ammo_views import empty_reply     # Reload for the Keeper too
         if not await empty_reply(db_path, interaction, e, lang, player=r[0], campaign_id=int(campaign_id)):
             await reply_error(interaction, e, ctx_for(db_path, interaction, lang))
         return None
     roll = out.roll
     view = roll_view(db_path, roll, interaction.user.display_name, lang)
-    # batch 16 P1-6; fix FX16C, FC-4: every line names only the Luck and Push buttons this post carries (the party
-    # prompt's, the CON buttons', and batch 16 S-10's line of the caller's own for the INT roll)
+    # every line names only the Luck and Push buttons this post carries (the party
+    # prompt's, the CON buttons', and the line of the caller's own for the INT roll)
     kids = list(getattr(view, "children", None) or [])
     luck = getattr(view, "luck_button", None) in kids if kids else False
     push = getattr(view, "push_button", None) in kids if kids else False
@@ -1493,7 +1493,7 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
     changes.attach(embed)
     hold(view, await interaction.response.send_message(**kwargs))
     changes.claim()
-    if args is not None:            # fix run FX15W, W-6: a list weapon not on the player's sheet: asked of the Keeper
+    if args is not None:            # a list weapon not on the player's sheet: asked of the Keeper
         from apps.discord_bot.weapon_pick_views import offer_add_for
         await offer_add_for(db_path, interaction, roll, lang, player=r[0], campaign_id=int(campaign_id))
     return roll
@@ -1501,8 +1501,8 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
 
 async def con_roll_for(view, interaction: discord.Interaction, campaign_id: Optional[int],
                        investigator_id: Optional[int], judge=None, dying_roll: bool = False):
-    """Sweep W, W4: a state's CON button: the player's ordinary check (post_check_roll), or, pressed by a Keeper of the
-    campaign, the same check rolled for them (keeper_con_roll; B14 L-4: still the player's roll, Luck theirs)."""
+    """A state's CON button: the player's ordinary check (post_check_roll), or, pressed by a Keeper of the
+    campaign, the same check rolled for them (keeper_con_roll; still the player's roll, Luck theirs)."""
     if campaign_id is not None and investigator_id is not None and view.by_keeper(interaction):
         return await keeper_con_roll(interaction, view.ctx.db_path, campaign_id, investigator_id, view.ctx.lang, judge,
                                      dying_roll=dying_roll, question=view)
@@ -1511,7 +1511,7 @@ async def con_roll_for(view, interaction: discord.Interaction, campaign_id: Opti
 
 
 async def after_con(db_path: str, interaction: discord.Interaction, roll, lang: str) -> None:
-    """Batch 16 S-2: a typed CON check that was read as the CON roll to stay conscious (cocbot.pulp.states.
+    """A typed CON check that was read as the CON roll to stay conscious (cocbot.pulp.states.
     judge_con_roll) and failed: its follow-up carries Stay conscious (Luck), as the wound's Roll CON does on a failure.
     Nothing otherwise; a failure here leaves the roll and the mark as they stand."""
     try:
@@ -1535,7 +1535,7 @@ async def after_con(db_path: str, interaction: discord.Interaction, roll, lang: 
 
 
 async def after_read(db_path: str, interaction: discord.Interaction, roll, lang: str) -> None:
-    """Fix FX16C, FC-3: the one follow-up of an ordinary check the bot read as a roll it judges (run_check, judge_dying):
+    """The one follow-up of an ordinary check the bot read as a roll it judges (run_check, judge_dying):
     the CON roll to stay conscious (after_con) and the Sanity loss's INT roll (sanity_day_views.after_int). Called by
     every path that posts such a check: a typed /check (also a party prompt's player press), a Keeper's press on a party
     prompt, a Keeper's talent pick request. Nothing when the roll was not read."""
@@ -1548,7 +1548,7 @@ async def after_read(db_path: str, interaction: discord.Interaction, roll, lang:
 
 
 async def after_augment(db_path: str, interaction: discord.Interaction, roll, lang: str) -> None:
-    """Batch 15 J-3: the Sanity an augmented use cost (cocbot.pulp.augment.settle, written with the roll) read as any
+    """The Sanity an augmented use cost (cocbot.pulp.augment.settle, written with the roll) read as any
     loss is (the day's total, an insanity it brings, sanity_day_views.follow), posted under the roll when there is
     news. Nothing otherwise; a failure here leaves the roll and the loss as they stand."""
     try:
@@ -1594,7 +1594,7 @@ class SoakModal(QuestionModal):
 
 
 def _soak_suspended(db_path: str, interaction: discord.Interaction):
-    """Lane Am: the refusal of taking damage off with a talent (Tough Guy) while the presser's hero has its talents
+    """The refusal of taking damage off with a talent (Tough Guy) while the presser's hero has its talents
     suspended (None: allowed, or no hero here: the wound's own reading answers)."""
     from cocbot.pulp import data
     from cocbot.pulp.amnesia import refusal as suspended
@@ -1627,7 +1627,7 @@ class SoakView(Question, OwnedView):
     def __init__(self, ctx: Ctx, allowance: int, key: str, event_id: Optional[int] = None):
         super().__init__(ctx)
         self.allowance, self.key, self.used = int(allowance), key, False
-        self.event_id = event_id            # sweep D: the spend, so a Keeper's Apply that took it off is seen
+        self.event_id = event_id            # the spend, so a Keeper's Apply that took it off is seen
         self.message = None
         self.soak_button = discord.ui.Button(label=label("tg_btn_damage", ctx.lang, 80), emoji="🛡️",
                                              style=discord.ButtonStyle.primary)
@@ -1646,7 +1646,7 @@ class SoakView(Question, OwnedView):
             await _say(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
             return
         self.message = getattr(interaction, "message", None)
-        if self.event_id is not None:   # batch 15, lane T: what is left of the payment (the hit's post may draw on it)
+        if self.event_id is not None:   # what is left of the payment (the hit's post may draw on it)
             left = self._left(interaction)
             if left is not None and left <= 0:
                 await _say(interaction, f"⚠️ {render('b15t_receipt_used', self.ctx.lang)}")
@@ -1656,7 +1656,7 @@ class SoakView(Question, OwnedView):
         await interaction.response.send_modal(SoakModal(self))
 
     def _left(self, interaction) -> Optional[int]:
-        """Batch 15, lane T: the points left of this receipt's payment (0: used, ended or no longer the newest; None: no
+        """The points left of this receipt's payment (0: used, ended or no longer the newest; None: no
         hero to read)."""
         from cocbot.pulp import tough_guy as TG
         from cocbot.pulp.service import PulpService
@@ -1739,14 +1739,14 @@ class SoakView(Question, OwnedView):
 
 
 class WoundNextView(_OnceView):
-    """N3: after an applied /pulp wound that calls for a CON roll: "Roll CON". Sweep W, W2: staying conscious with
+    """After an applied /pulp wound that calls for a CON roll: "Roll CON". Staying conscious with
     Luck answers a failed roll (p. 61), so it is offered on the failure's post (ConsciousView), not before the roll."""
 
     def __init__(self, ctx: Ctx, key: str, about: Optional[tuple] = None, hit: Optional[tuple] = None):
         super().__init__(ctx, about)
         self.key = key
         self.hit = hit
-        self.keeper_campaign = hit[0] if hit is not None else None     # sweep W, W4
+        self.keeper_campaign = hit[0] if hit is not None else None
         self.con_button = self.button("nb_btn_con", "🎲", self._con)
         self.ask(ctx.db_path, "con.wound", "either", user=ctx.owner_id, channel=ctx.channel_id,
                  campaign=self.keeper_campaign, investigator=about[0] if about else None, event=hit[2] if hit else None,
@@ -1762,8 +1762,8 @@ class WoundNextView(_OnceView):
             raise InvalidState(why)
 
     def _gone(self) -> Optional[str]:
-        """Lane S1: why the hit's CON roll no longer applies (None: it does): also once the hero is at 0 or marked
-        Unconscious, Dying or Dead (a later hit took them there). Fix run X: on the personal sheet, at 0 hit points."""
+        """Why the hit's CON roll no longer applies (None: it does): also once the hero is at 0 or marked
+        Unconscious, Dying or Dead (a later hit took them there). On the personal sheet, at 0 hit points."""
         with get_conn(self.ctx.db_path) as conn:
             why = self._still(conn)
         return None if why is None else localize(why, self.ctx.lang)
@@ -1778,7 +1778,7 @@ class WoundNextView(_OnceView):
         cid, iid, ev = self.hit
         why = reason_gone_in(conn, cid, iid, self._name(), ev, up=True, switch=True)
         if why is None:
-            from cocbot.pulp.states import con_owed     # batch 16 S-2: a typed CON check may have made this roll
+            from cocbot.pulp.states import con_owed     # a typed CON check may have made this roll
             if con_owed(conn, cid, iid) != int(ev):
                 return Msg("b16s_con_rolled", name=self._name())
         return why
@@ -1813,19 +1813,19 @@ class WoundNextView(_OnceView):
         if self.hit is not None and not outcome(roll).regular_passed:
             from cocbot.ui.pulp_text import state_lines
             text = state_lines(box.get("changes") or (), self.ctx.lang).lstrip("\n")
-            if text:                                    # fx12c, R5: the two Luck answers are either/or
+            if text:                                    # the two Luck answers are either/or
                 text += "\n" + render("fx12c_conscious_or_luck", self.ctx.lang)
                 await post_followup(interaction, text, self.after_failure())
         return True
 
     def after_failure(self):
-        """Sweep W, W2: the failed roll's post carries Stay conscious (Luck) for round 1."""
+        """The failed roll's post carries Stay conscious (Luck) for round 1."""
         cid, iid = (self.hit[0], self.hit[1]) if self.hit is not None else (None, self.about[0] if self.about else None)
         return ConsciousView(self.ctx, f"nb_conscious:{self.key}", cid, iid, self._name())
 
 
 class ConsciousView(_OnceView):
-    """Sweep W, W2 (p. 61): after a failed CON roll to stay conscious, or being knocked out, "Stay conscious (Luck)"
+    """(p. 61): after a failed CON roll to stay conscious, or being knocked out, "Stay conscious (Luck)"
     for that player: the /pulp conscious action for round 1, keyed so it is charged once. In a campaign it lifts the
     Unconscious mark (cocbot.pulp.conscious); the receipt offers the next round and Falls unconscious."""
 
@@ -1875,7 +1875,7 @@ class ConsciousView(_OnceView):
 
 def reason_gone(db_path: str, campaign_id: int, investigator_id: int, name: str, hit: Optional[int] = None,
                 want: tuple = (), up: bool = False) -> Optional[str]:
-    """Lane S1: why a state's button no longer applies, read now (None: it still does): the hero left the campaign,
+    """Why a state's button no longer applies, read now (None: it still does): the hero left the campaign,
     the campaign is no longer Pulp, the hit it belongs to was reverted, (want: the states one of which must be
     held) the hero no longer holds them, or (up: a hit's CON roll above 0) the hero is at 0 or marked Dying or Dead.
     A Msg: the caller renders it in the reader's language."""
@@ -1900,7 +1900,7 @@ def reason_gone_in(conn, campaign_id: int, investigator_id: int, name: str, hit:
             return Msg("s1_hit_reverted", name=name)
     h = held(conn, campaign_id, investigator_id) if (want or up) else {}
     if up and ((p.hp is not None and int(p.hp) <= 0) or {DYING, DEAD, UNCONSCIOUS_ZERO, UNCONSCIOUS_CON} & set(h)):
-        return Msg("fx_x_wound_gone", name=name)        # fix run X: Unconscious too
+        return Msg("fx_x_wound_gone", name=name)        # Unconscious too
     if want and not any(k in h for k in want):
         if DYING in want and DEAD not in want and DEAD in h:
             return Msg("s1_dead_now", name=name)
@@ -1910,7 +1910,7 @@ def reason_gone_in(conn, campaign_id: int, investigator_id: int, name: str, hit:
 
 def conscious_gone_in(conn, campaign_id: Optional[int], investigator_id: Optional[int], name: str):
     """Why a Stay conscious (Luck) button no longer applies for the hero now (a Msg; None: it does), read at the press
-    and again at Confirm. Sweep W, W2 (p. 61): the spend answers a failed CON roll or being knocked out, so in a
+    and again at Confirm. (p. 61): the spend answers a failed CON roll or being knocked out, so in a
     campaign it applies while the hero holds an Unconscious mark or is kept awake by an earlier round
     (cocbot.pulp.conscious), and not once they left the campaign or are marked Dead. On the personal sheet the bot
     holds no marks: it always applies."""
@@ -1950,7 +1950,7 @@ async def drop_stale(interaction, view):
 
 
 def write_states(db_path: str, fn):
-    """Lane S1: one state writer (cocbot.pulp.states) in its own transaction; returns its changes."""
+    """One state writer (cocbot.pulp.states) in its own transaction; returns its changes."""
     from cocbot.campaigns.service import CampaignService
     with get_conn(db_path) as conn:
         if conn.in_transaction:
@@ -1966,7 +1966,7 @@ def write_states(db_path: str, fn):
 
 
 async def post_followup(interaction: discord.Interaction, text: str, view=None) -> None:
-    """Lane S1: a public line after a button's own answer (its view held, so its buttons go when it times out)."""
+    """A public line after a button's own answer (its view held, so its buttons go when it times out)."""
     extra = {"view": view} if view is not None else {}
     try:
         await announcer.post(interaction, text, view)
@@ -1993,7 +1993,7 @@ async def dying_followup(interaction, ctx, roll):
 
 
 class DyingView(_OnceView):
-    """Lane S1, H2: on the post for a dying hero, for that player: "Roll CON (dying)" (an ordinary CON check: a
+    """On the post for a dying hero, for that player: "Roll CON (dying)" (an ordinary CON check: a
     success holds on for the round and posts the button again, a failure marks Dead in place of Dying) and "Avoid
     death (all Luck)" (the /pulp cheat_death action, offered when the hero has the Luck for it and the campaign
     allows it)."""
@@ -2006,7 +2006,7 @@ class DyingView(_OnceView):
         with get_conn(ctx.db_path) as conn:
             self.mark = mark or held(conn, campaign_id, investigator_id).get(DEAD if dead else DYING)
         self.hit = hit          # the hit the state came from (a press after it was reverted changes nothing)
-        self.keeper_campaign = campaign_id      # sweep W, W4: a Keeper may make the dying roll for the player
+        self.keeper_campaign = campaign_id      # a Keeper may make the dying roll for the player
         if not dead:            # a dead hero's post carries Avoid death only
             self.con_button = self.button("s1_btn_con_dying", "🩸", self._con)
         if _avoid_offered(ctx.db_path, campaign_id, investigator_id):
@@ -2018,12 +2018,12 @@ class DyingView(_OnceView):
                      data=dict(name=name, key=key, hit=hit, dead=dead))
 
     def precheck(self) -> Optional[str]:
-        if self._standard_now():                # batch 14 S-5: Roll CON follows 7e; Avoid death refuses (_gone)
+        if self._standard_now():                # Roll CON follows 7e; Avoid death refuses (_gone)
             return None
         return self._gone(())
 
     def _standard_now(self) -> bool:
-        """Batch 14 S-5: the campaign plays standard 7e now (switched from Pulp since this post)."""
+        """The campaign plays standard 7e now (switched from Pulp since this post)."""
         from cocbot.campaigns.service import CampaignService
         with get_conn(self.ctx.db_path) as conn:
             return CampaignService(conn).channel_rules(self.campaign_id)[1].ruleset != PULP
@@ -2042,7 +2042,7 @@ class DyingView(_OnceView):
 
     async def _con(self, interaction: discord.Interaction) -> bool:
         from cocbot.pulp.states import DYING
-        if self._standard_now():                # batch 14 S-5: the dying roll by the campaign's rules now (7e), as
+        if self._standard_now():                # the dying roll by the campaign's rules now (7e), as
             from apps.discord_bot.wound_views import std_dying_con      # a plain /check CON is read
             return await std_dying_con(self, interaction)
         why = self._gone((DYING,))
@@ -2050,7 +2050,7 @@ class DyingView(_OnceView):
             await _say(interaction, f"⚠️ {why}")
             return False
         if await drop_stale(interaction, self):
-            return True                                 # fix run X: Dying no longer fitted; nothing rolled
+            return True                                 # Dying no longer fitted; nothing rolled
         roll = await con_roll_for(self, interaction, self.campaign_id, self.investigator_id, dying_roll=True)
         if roll is None:
             return False
@@ -2060,7 +2060,7 @@ class DyingView(_OnceView):
     async def _avoid(self, interaction: discord.Interaction) -> bool:
         from apps.discord_bot.pulp_views import start_spend
         from cocbot.pulp.states import DEAD, DYING
-        if self.by_keeper(interaction):                 # sweep W, W4: the player's Luck, the player's choice
+        if self.by_keeper(interaction):                 # the player's Luck, the player's choice
             await _say(interaction, f"⚠️ {render('sw_w_luck_player_only', self.ctx.lang, name=self.name)}")
             return False
         why = self._gone((DYING, DEAD))
@@ -2068,8 +2068,8 @@ class DyingView(_OnceView):
             await _say(interaction, f"⚠️ {why}")
             return False
         if await drop_stale(interaction, self):
-            return True                                 # fix run X: the Dying it was for no longer fitted; no Luck
-        # used up only once confirmed: Cancel leaves both buttons live; Confirm reads the reason again (F2)
+            return True                                 # the Dying it was for no longer fitted; no Luck
+        # used up only once confirmed: Cancel leaves both buttons live; Confirm reads the reason again
         await start_spend(interaction, ctx_for(self.ctx.db_path, interaction, self.ctx.lang), "avoid_death",
                           request_key=f"s1_avoid:{self.key}", then=self.close_on(getattr(interaction, "message", None)),
                           still=lambda conn: self._still(conn, (DYING, DEAD)), source=dict(parent=self.question_id))
@@ -2085,9 +2085,9 @@ def _avoid_offered(db_path: str, campaign_id: int, investigator_id: int) -> bool
 
 
 def dying_view(db_path: str, changes, lang: str, key: str) -> Optional["DyingView"]:
-    """Lane S1: the buttons for the hero a change has just marked dying (Roll CON (dying), Avoid death) or dead
+    """The buttons for the hero a change has just marked dying (Roll CON (dying), Avoid death) or dead
     (Avoid death, where it is offered) (None: nobody, or nothing to offer)."""
-    if any(getattr(x, "std", False) for x in changes or ()):     # lane S3: a standard 7e campaign's own buttons
+    if any(getattr(x, "std", False) for x in changes or ()):     # a standard 7e campaign's own buttons
         from apps.discord_bot.wound_views import std_view
         return std_view(db_path, changes, lang, key)
     from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_ZERO, dead_added, dying_added, held
@@ -2095,7 +2095,7 @@ def dying_view(db_path: str, changes, lang: str, key: str) -> Optional["DyingVie
     dead = False
     if c is None:
         c, dead = dead_added(changes or ()), True
-    if c is None:               # sweep W, W2: knocked out at 0 (not dying): Stay conscious (Luck), p. 61
+    if c is None:               # knocked out at 0 (not dying): Stay conscious (Luck), p. 61
         z = next((x for x in changes or () if x.added and x.key == UNCONSCIOUS_ZERO and x.user_id), None)
         if z is None:
             return None
@@ -2112,7 +2112,7 @@ def dying_view(db_path: str, changes, lang: str, key: str) -> Optional["DyingVie
 
 def con_view(db_path: str, campaign_id: Optional[int], investigator_id: Optional[int], hit: Optional[int], lang: str,
              key: str) -> Optional["WoundNextView"]:
-    """Lane S1: a written hit of at least half the maximum that leaves a Pulp hero above 0 (any writer: /adjust,
+    """A written hit of at least half the maximum that leaves a Pulp hero above 0 (any writer: /adjust,
     /keeper adjust, the Console, a table's Apply) carries that player's Roll CON and Stay conscious (Luck), as
     /pulp wound's post does. None: the hit calls for no CON roll."""
     from cocbot.campaigns.service import CampaignService
@@ -2135,7 +2135,7 @@ def con_view(db_path: str, campaign_id: Optional[int], investigator_id: Optional
 
 
 class SanityRollView(_OnceView):
-    """N4: after Avoiding Certain Death, "Roll Sanity" for that player (an ordinary SAN check)."""
+    """After Avoiding Certain Death, "Roll Sanity" for that player (an ordinary SAN check)."""
 
     def __init__(self, ctx: Ctx, about: Optional[tuple] = None):
         super().__init__(ctx, about)
@@ -2152,7 +2152,7 @@ def _undone_code(kind: str) -> str:
 
 
 def undone_text(u, lang: str) -> str:
-    """Sweep W, W1: the public line for a judged failure undone (cocbot.pulp.judged.Undone)."""
+    """The public line for a judged failure undone (cocbot.pulp.judged.Undone)."""
     text = render(_undone_code(u.kind), lang, name=u.name, how=render(f"sw_w_how_{u.how}", lang))
     if u.partial:
         text += "\n" + render("sw_w_undo_partial", lang, name=u.name)
@@ -2160,7 +2160,7 @@ def undone_text(u, lang: str) -> str:
 
 
 async def post_undone(interaction: discord.Interaction, db_path: str, u, lang: str, private: bool = False) -> None:
-    """Sweep W, W1: a judged failure undone, said in public (privately for a private roll), with the buttons the state
+    """A judged failure undone, said in public (privately for a private roll), with the buttons the state
     it puts back calls for: Roll CON (dying) for a dying hero, Roll CON (hourly) for a stabilised 7e investigator."""
     if u is None:
         return
@@ -2194,7 +2194,7 @@ async def post_undone(interaction: discord.Interaction, db_path: str, u, lang: s
 
 
 async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lang: str) -> None:
-    """N6: the public roll message could not be edited after Luck changed the roll: a short correction in the channel;
+    """The public roll message could not be edited after Luck changed the roll: a short correction in the channel;
     when that fails too, the player is told the table did not get it."""
     from cocbot.rolls.combined import shown_numbers, title
     text = render("nb_luck_correction", lang, who=who, id=roll.id,
@@ -2212,7 +2212,7 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
         log.warning("Could not tell the player the Luck correction was not posted")
 
 
-# --- lane Am: Psychoanalysis (cocbot.pulp.psychoanalysis; docs/PULP.md "Psychoanalysis") -----------------------------
+# --- Psychoanalysis (cocbot.pulp.psychoanalysis; docs/PULP.md "Psychoanalysis") -----------------------------
 
 def offer_treat(conn, roll) -> bool:
     from cocbot.pulp.psychoanalysis import offer_treat as offer
@@ -2317,7 +2317,7 @@ def treat_text(t, lang: str, db_path: str = "") -> str:
     if t.ruleset != _PULP:
         from cocbot.pulp.psychoanalysis import MONTH_DAYS, days_kept
         kept = False
-        if db_path:                             # batch 16 S-9: counted where the campaign keeps game days
+        if db_path:                             # counted where the campaign keeps game days
             with get_conn(db_path) as conn:
                 kept = days_kept(conn, t.result.campaign.id)
         lines += [render("b16s_psy_month_counted", lang, days=MONTH_DAYS) if kept else render("am_psy_std_month", lang),
@@ -2326,7 +2326,7 @@ def treat_text(t, lang: str, db_path: str = "") -> str:
 
 
 class PatientPickView(Question, OwnedView):
-    """Lane Am: the patient of a Psychoanalysis roll, picked once: "treat" (the roller) or "fumble" (a Keeper)."""
+    """The patient of a Psychoanalysis roll, picked once: "treat" (the roller) or "fumble" (a Keeper)."""
 
     def __init__(self, parent, roll, options, lang: str, what: str, roll_message=None, owner=None):
         super().__init__(Ctx(db_path=parent.db_path, owner_id=int(owner if owner is not None else roll.user_id),
@@ -2382,7 +2382,7 @@ class PatientPickView(Question, OwnedView):
             prompt = BoutQuestionView(self, self.campaign_id, e.event, e.name, answer=settle)
             await prompt.present(interaction, localize(e.args[0], self.lang), edit=True)
             return
-        except PA.TreatAgain as e:          # batch 16 S-9: treated less than a game month ago: asked first
+        except PA.TreatAgain as e:          # treated less than a game month ago: asked first
             await interaction.response.edit_message(content=localize(e.args[0], self.lang),
                                                     view=_TreatAgainView(self, patient_id, e.event))
             return
@@ -2425,7 +2425,7 @@ class PatientPickView(Question, OwnedView):
 
 
 class _TreatAgainView(Question, OwnedView):
-    """Batch 16 S-9: "Treat anyway" or Cancel, for the roller, after a patient treated less than a game month ago."""
+    """"Treat anyway" or Cancel, for the roller, after a patient treated less than a game month ago."""
 
     def __init__(self, pick: "PatientPickView", patient_id: int, event: int):
         super().__init__(pick.ctx)

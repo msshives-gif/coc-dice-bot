@@ -1,4 +1,4 @@
-"""Talents on a roll (lane T2; docs/PULP.md "Talents in play"): declared before it, applied after it, and the
+"""Talents on a roll (docs/PULP.md "Talents in play"): declared before it, applied after it, and the
 record of both.
 
 A roll row never changes after its one Luck update, so what a talent did to a roll is kept in its own
@@ -78,7 +78,7 @@ def replaced_by(conn: sqlite3.Connection, roll_id: int) -> Optional[int]:
 
 
 def chain(conn: sqlite3.Connection, roll_id: int) -> List[int]:
-    """The roll and the rolls it replaces, oldest first. Lane Pp: a pushed roll continues the first roll's chain (it is
+    """The roll and the rolls it replaces, oldest first. A pushed roll continues the first roll's chain (it is
     rolled with that roll's dice, talents included, so the talents shown and used there are this roll's too)."""
     ids = [int(roll_id)]
     while True:
@@ -109,7 +109,7 @@ def talent_facts(conn: sqlite3.Connection, roll_id: int) -> Dict[str, object]:
 
 
 def luck_versus(conn: sqlite3.Connection, roll_id: int) -> Optional[int]:
-    """B14 L-6 (Pulp Cthulhu p. 77): the number a part declared on this roll stands at (Insane language: the language
+    """(Pulp Cthulhu p. 77): the number a part declared on this roll stands at (Insane language: the language
     at 75), which Luck on the roll is priced against; None: no such part."""
     return next((int(t.part.versus) for t in rows(conn, roll_id)
                  if t.how == "declared" and t.part is not None and t.part.versus), None)
@@ -124,7 +124,7 @@ def consequence(part: data.Part, roll) -> Tuple[bool, Optional[int], int]:
 
 
 def keeper_record(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
-    """Lane T4, W10; lane T5, Y1: what the Keeper's record of a private roll adds, as JSON for
+    """What the Keeper's record of a private roll adds, as JSON for
     pulp_text.roll_event_detail, worked out when the history is drawn: each part declared or applied on it and, for a
     replacement, the roll it replaces. A roll that was replaced names the roll that replaced it and carries no
     consequence; otherwise every part declared on the roll's chain is judged by ``consequence`` on the roll as it
@@ -157,7 +157,7 @@ class Choice:
     talent_key: str
     part_id: str
     effect: str
-    keeper: bool = False          # lane Tk: the Keeper picks this part's effect (no effect in the value)
+    keeper: bool = False          # the Keeper picks this part's effect (no effect in the value)
 
     @property
     def value(self) -> str:
@@ -171,7 +171,7 @@ class Choice:
         return next((p for p in R.talent_parts(self.talent_key) if p.id == self.part_id), None)
 
 
-ECHO_MAX = 60                  # lane T4, W6: a typed value echoed in a refusal is cut to this many characters
+ECHO_MAX = 60                  # a typed value echoed in a refusal is cut to this many characters
 
 
 def echo(text: object) -> str:
@@ -188,15 +188,15 @@ def parse_choice(text: str) -> Tuple[str, str, str]:
 
 
 def _choices(held: Sequence[R.HeldPart]) -> List[Choice]:
-    """One choice per effect of each manual part; a declare part with no effect (lane T3, V4: the bot records it and
+    """One choice per effect of each manual part; a declare part with no effect (the bot records it and
     changes nothing on the dice) is one choice with an empty effect."""
     return [Choice(h.talent, h.part.id, e) for h in held if h.part.mode == "manual"
             for e in (h.part.apply or (("",) if h.part.declare else ()))]
 
 
 def after_roll_choices(held: Sequence[R.HeldPart], roll) -> List[Choice]:
-    """Lane T4, W1: at most one choice per part after the roll, the effect "rules.after_roll_effect" fixes from the
-    roll's net dice and required difficulty; lane Tk, K1: none for a part with two effects (rules.keeper_choice)."""
+    """At most one choice per part after the roll, the effect "rules.after_roll_effect" fixes from the
+    roll's net dice and required difficulty; none for a part with two effects (rules.keeper_choice)."""
     out = []
     for h in held:
         effect = R.after_roll_effect(h.part.apply, roll.bonus_penalty, roll.difficulty)
@@ -205,7 +205,7 @@ def after_roll_choices(held: Sequence[R.HeldPart], roll) -> List[Choice]:
     return out
 
 
-# --- lane Tk, K3: who settles the effect of a part with two effects -------------------------------------------
+# --- who settles the effect of a part with two effects -------------------------------------------
 
 SETTLE_IMPOSSIBLE, SETTLE_ONE, SETTLE_KEEPER, SETTLE_PLAYER = "impossible", "one", "keeper", "player"
 
@@ -217,11 +217,11 @@ class Settling:
 
 
 def settle(plan: CheckPlan, part: data.Part, net: int, difficulty: str) -> Settling:
-    """Lane Tk, K3: the one decision, for a /check about to be made with a part of two effects (rules.keeper_choice)
+    """The one decision, for a /check about to be made with a part of two effects (rules.keeper_choice)
     declared, of how its effect is settled. ``net`` and ``difficulty``: the roll as asked, before any talent acts on
     it. No effect possible: refused. One possible: that one, nobody is asked. Two: the Keeper, when the roller plays
     in this channel's campaign (the plan has a campaign context) and that campaign's rule says so (talent_pick
-    "keeper"); otherwise the player names it. Lane Kv: a participant cannot hide a roll, so hidden plays no part."""
+    "keeper"); otherwise the player names it. A participant cannot hide a roll, so hidden plays no part."""
     effects = tuple(e for e in part.apply if R.effect_possible(e, net, difficulty))
     if not effects:
         return Settling(SETTLE_IMPOSSIBLE, ())
@@ -233,7 +233,7 @@ def settle(plan: CheckPlan, part: data.Part, net: int, difficulty: str) -> Settl
 
 @dataclass(frozen=True)
 class KeeperAsk:
-    """Lane Tk, K5: a /check that waits for a Keeper to pick the effect of a declared part (nothing was rolled)."""
+    """A /check that waits for a Keeper to pick the effect of a declared part (nothing was rolled)."""
     talent_key: str
     part_id: str
     effects: Tuple[str, ...]
@@ -242,14 +242,14 @@ class KeeperAsk:
 
 
 class RollStored(Exception):
-    """Lane Kv, V8: something failed after a roll's transaction was committed, so the roll is stored. Never a
+    """Something failed after a roll's transaction was committed, so the roll is stored. Never a
     refusal: a caller reads a CharacterError or a CheckTargetError as a refusal with nothing written (a Keeper's
     request stays open on one), which is false once the commit is made. Callers answer it with the /rolls warning."""
 
 
 def _after_commit(roll_id: int, read):
-    """The read after a commit: every Exception raised there leaves as RollStored, whatever its class (lane Kv, V8;
-    lane Kv2, Z1: no list of classes). A cancellation (a BaseException that is not an Exception) passes as it is."""
+    """The read after a commit: every Exception raised there leaves as RollStored, whatever its class
+    (no list of classes). A cancellation (a BaseException that is not an Exception) passes as it is."""
     try:
         return read()
     except Exception as e:
@@ -266,7 +266,7 @@ class KeeperPicks(Exception):
 
 
 def settle_choices(choices: Sequence[Choice], plan: CheckPlan, net: int, difficulty: str) -> List[Choice]:
-    """Lane Tk, K4: the ``/check declare:`` entries after settle: for a part with two effects, one entry saying the
+    """The ``/check declare:`` entries after settle: for a part with two effects, one entry saying the
     Keeper picks (value without an effect) where the Keeper settles it, its two entries where the player does, the one
     possible effect where only one is, none where none is. Other parts pass unchanged."""
     out: List[Choice] = []
@@ -303,8 +303,8 @@ def _declarations(keys, kind, key, alias):
 def declare_choices(talent_keys: Sequence[str], subject_kind: Optional[str] = None, subject_key: Optional[str] = None,
                     alias: str = "", *, can_pay: bool = True) -> List[Choice]:
     """What ``/check declare:`` offers: every held manual part with ``apply`` on this subject (declare-only parts
-    and free ones), one choice per effect, and every declare part with no effect (lane T3, V4); with no subject,
-    every such part the hero holds that has a check moment. Lane T4, W5: ``can_pay`` False (the hero has no Luck
+    and free ones), one choice per effect, and every declare part with no effect; with no subject,
+    every such part the hero holds that has a check moment. ``can_pay`` False (the hero has no Luck
     scope in this channel) leaves out the parts that cost Luck, which /check would refuse there. The caller offers
     nothing at all where the rules in force are not Pulp."""
     if subject_kind is None:
@@ -351,7 +351,7 @@ class TalentDisplay:
 class CheckOutcome:
     roll: object                  # cocbot.rolls.service.Roll (None when a Keeper is asked first: ``ask``)
     replayed: bool = False
-    ask: Optional[KeeperAsk] = None   # lane Tk, K5: nothing rolled; a Keeper picks the declared part's effect
+    ask: Optional[KeeperAsk] = None   # nothing rolled; a Keeper picks the declared part's effect
     wound: Optional[tuple] = None     # standard CON follow-up, settled with the roll
 
 
@@ -360,12 +360,12 @@ class ApplyOutcome:
     roll: object                  # the new roll
     replaced: int                 # the roll it replaces
     replayed: bool = False
-    tick_withdrawn: Optional[str] = None    # lane B3: the skill whose tick the replaced roll had set, taken back
+    tick_withdrawn: Optional[str] = None    # the skill whose tick the replaced roll had set, taken back
 
 
 def _auto_die(plan: CheckPlan, net: int, talents_on: bool, conn=None) -> Tuple[int, Tuple[R.HeldPart, ...], bool]:
     """(net dice, the automatic parts on the subject, whether their one bonus die was added): /check's automatic
-    talent die, for a Pulp hero within the dice limit. Lane Am: a hero whose talents are suspended gets none (the
+    talent die, for a Pulp hero within the dice limit. A hero whose talents are suspended gets none (the
     roll's message says why: apps/discord_bot/pulp_next.result_lines)."""
     inv = plan.target.investigator
     auto: Tuple[R.HeldPart, ...] = ()
@@ -380,7 +380,7 @@ def _auto_die(plan: CheckPlan, net: int, talents_on: bool, conn=None) -> Tuple[i
 
 
 def _within(net: int) -> int:
-    """Fix FX16T, ZT-2: the net dice held to the roll's limit, once every bonus and penalty die has been counted (a
+    """The net dice held to the roll's limit, once every bonus and penalty die has been counted (a
     bonus die cancels a penalty die before any is dropped)."""
     from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE as M
     return max(-M, min(M, int(net)))
@@ -428,14 +428,14 @@ class RollTalentService:
             self.conn.commit()
         self.conn.execute("BEGIN IMMEDIATE")
 
-    # --- U3: declared before the roll -----------------------------------------------------------------------
+    # --- declared before the roll -----------------------------------------------------------------------
     def resolve_declare(self, plan: CheckPlan, text: str, talents: Optional[Sequence[str]] = None, *,
                         net: Optional[int] = None, difficulty: str = "regular", keeper_picked: bool = False
                         ) -> Tuple[R.HeldPart, str]:
         """The held part and effect ``/check declare:`` names for this roll, or the refusal. ``talents``: the hero's
-        talents as read now (lane T4, W12: the check runs again inside the roll's transaction); default the plan's.
-        The talent may be typed by its key or its name (W7); a typed value echoed in a refusal is cut short (W6).
-        Lane Tk: with the roll as asked (``net``, ``difficulty``), a part with two effects is settled by ``settle``;
+        talents as read now (the check runs again inside the roll's transaction); default the plan's.
+        The talent may be typed by its key or its name; a typed value echoed in a refusal is cut short.
+        with the roll as asked (``net``, ``difficulty``), a part with two effects is settled by ``settle``;
         where a Keeper settles it, KeeperPicks is raised, unless ``keeper_picked`` (the value carries the Keeper's
         pick, from the request's "Roll with it")."""
         from cocbot.ui.pulp_text import talent_display
@@ -451,7 +451,7 @@ class RollTalentService:
             raise InvalidState(Msg("rt_part_not_here", talent=name, subject=target.label))
         if key not in held_keys:
             raise InvalidState(Msg("talent_not_held", key=name))
-        from cocbot.pulp.amnesia import refusal as suspended         # lane Am: talents suspended by Amnesia
+        from cocbot.pulp.amnesia import refusal as suspended         # talents suspended by Amnesia
         why = suspended(self.conn, inv.id, key)
         if why is not None:
             raise InvalidState(why)
@@ -476,7 +476,7 @@ class RollTalentService:
     @staticmethod
     def _settled(plan: CheckPlan, held: R.HeldPart, name: str, effect: str, net: int, difficulty: str,
                  keeper_picked: bool) -> str:
-        """Lane Tk, K3/K4: the effect of a declared part with two effects, as settle decides, or the refusal."""
+        """The effect of a declared part with two effects, as settle decides, or the refusal."""
         part = held.part
         s = settle(plan, part, net, difficulty)
 
@@ -511,14 +511,14 @@ class RollTalentService:
         before (at most one, within the limit), then the roll is made; Luck paid, roll and talent rows are written
         in one transaction. A replayed interaction returns the roll it made. A part paid from the personal sheet's
         Luck moves the investigator's revision (docs/PULP.md "Out-of-date screens"); ``expect_rev`` is compared
-        then, as for the other Luck actions (play passes none). Lane Tk: a declared part whose effect a Keeper picks
+        then, as for the other Luck actions (play passes none). A declared part whose effect a Keeper picks
         rolls nothing and returns the question (``ask``); ``keeper_picked`` is set only by the request's "Roll with it",
-        whose value carries the Keeper's pick. Batch 15, lane W: ``pick``, the weapon picked before the roll, is stored
+        whose value carries the Keeper's pick. ``pick``, the weapon picked before the roll, is stored
         with it (cocbot.combat_pick)."""
         from cocbot.ui.pulp_text import talent_display
         declared: Optional[Tuple[R.HeldPart, str]] = None
         net = int(bonus_penalty)
-        asked = (net, difficulty)                  # the roll as asked: what settle reads (lane Tk, K3)
+        asked = (net, difficulty)                  # the roll as asked: what settle reads
         declare_plan = plan
         if also is not None:
             other_plan = replace(plan, target=replace(plan.target, kind=also.kind, key=also.key, label=also.label,
@@ -549,7 +549,7 @@ class RollTalentService:
             held, effect = declared
             if also is not None and effect != "bonus_die":
                 raise InvalidState(Msg("fx17d_declare"))
-            if effect:                  # a declare part with no effect changes nothing on the dice (V4)
+            if effect:                  # a declare part with no effect changes nothing on the dice
                 if effect == "bonus_die" and not held.part.luck and not R.keeper_choice(held.part.apply):
                     # A free die counts with the automatic modifiers. Never charge Luck for a die that cannot fit.
                     net += 1
@@ -559,7 +559,7 @@ class RollTalentService:
                     raise InvalidState(Msg("rt_impossible", talent=talent_display(held.talent),
                                            effect=Msg(f"pp_apply_{effect}")))
         if declared is not None and declared[0].part.versus:
-            # batch 16 S-6 (Pulp Cthulhu p. 77): a declared part with its own effective skill (Insane language: 75) is
+            # (Pulp Cthulhu p. 77): a declared part with its own effective skill (Insane language: 75) is
             # the number the whole check is made against: its result, Push, the tick and the Luck price
             import dataclasses
             plan = dataclasses.replace(plan, target=dataclasses.replace(plan.target, value=int(declared[0].part.versus)))
@@ -575,12 +575,12 @@ class RollTalentService:
         if also is not None:
             also = replace(also, bp=_within(other_net), auto=(added, other_added),
                            auto_keys=(tuple(h.talent for h in auto), tuple(h.talent for h in second_auto)))
-        from cocbot.pulp import runs as RUNS            # batch 16, lane T: a talent whose die lasts across rolls
+        from cocbot.pulp import runs as RUNS            # a talent whose die lasts across rolls
         run_open = declared[0].talent if declared is not None and RUNS.run_key(declared[0].talent) else None
         self._begin()
         try:
             if declared is not None:
-                # lane T4, W12: held and usable, decided again on the talents as they stand inside the transaction
+                # held and usable, decided again on the talents as they stand inside the transaction
                 try:
                     again = self.resolve_declare(declare_plan, declare, self._talents(inv.id if inv is not None else None),
                                                  net=asked[0], difficulty=asked[1], keeper_picked=keeper_picked)
@@ -593,7 +593,7 @@ class RollTalentService:
             if declared is not None and declared[0].part.luck:
                 luck = self._pay(user_id, guild_id, channel_id, inv, declared[0].talent, request_id, expect_rev)
             net, carried = RUNS.carry(self.conn, plan, net, talents_on, user_id, opening=run_open,
-                                      die=run_open is None, combined=also is not None)     # fix FX16T, ZT-4
+                                      die=run_open is None, combined=also is not None)
             if carried and declared and declared[0].talent == "insane_skill_augmentation" and not plan.context:
                 raise InvalidState(Msg("fx17b2_needs_keeper"))
             capped = (net != _within(net) or (also is not None and other_net != _within(other_net))
@@ -621,18 +621,18 @@ class RollTalentService:
             self.conn.rollback()
             raise
         self.conn.commit()
-        return _after_commit(roll.id, lambda: CheckOutcome(self.rolls._get(roll.id)))       # lane Kv, V8
+        return _after_commit(roll.id, lambda: CheckOutcome(self.rolls._get(roll.id)))
 
     def roll_auto(self, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
                   channel_id: Optional[object] = None, bonus_penalty: int = 0, difficulty: str = "regular",
                   talents_on: bool = True, pick=None, rounds: bool = True, open_run: Optional[str] = None,
                   set_run: Optional[int] = None):
         """The roll /check makes with the automatic talent die and nothing else (no declared part, no Luck), inside
-        the caller's transaction: a concealed check and both sides of an opposed roll. talents_on=False (sweep C: an
-        opposed check's talents:False): no automatic die. Batch 15, lane W: ``pick``, the weapon picked before it. Batch
-        16, lane T: the die of a run standing (cocbot.pulp.runs); ``open_run``, the run talent declared on this roll; fix
-        FX16T, ZT-1: ``set_run``, the run a set's earlier rolls are part of (this roll joins its record). The bonus and
-        penalty dice are counted together first, then held to the limit (ZT-2)."""
+        the caller's transaction: a concealed check and both sides of an opposed roll. talents_on=False (an
+        opposed check's talents:False): no automatic die. ``pick``, the weapon picked before it.
+        the die of a run standing (cocbot.pulp.runs); ``open_run``, the run talent declared on this roll;
+        ``set_run``, the run a set's earlier rolls are part of (this roll joins its record). The bonus and
+        penalty dice are counted together first, then held to the limit."""
         self._refuse_suspended_power(plan)
         looks = open_run == "insane_appearance"
         net, auto, added = _auto_die(plan, int(bonus_penalty) + int(looks), talents_on, self.conn)
@@ -656,7 +656,7 @@ class RollTalentService:
             roll = self.rolls._get(roll.id)
         for h in auto:
             self._insert(roll.id, h.talent, h.part.id, "auto", "bonus_die" if added else None, 0, None, user_id, None)
-        self._psychic_line(roll, user_id)           # B10 fix, T8: concealed and opposed checks too
+        self._psychic_line(roll, user_id)           # concealed and opposed checks too
         return roll
 
     def _settle_run(self, roll, user_id):
@@ -673,7 +673,7 @@ class RollTalentService:
 
     def extra_dice(self, plan: CheckPlan, talents_on: bool = True, open_run: Optional[str] = None,
                    set_run: Optional[int] = None) -> int:
-        """Fix FX16T, ZT-2: the bonus dice roll_auto will add to the roll about to be made (the automatic talent die and
+        """The bonus dice roll_auto will add to the roll about to be made (the automatic talent die and
         a run's die), nothing written: automatic fire counts them before a volley's penalty dice raise the difficulty."""
         from cocbot.pulp import runs as RUNS
         auto = 1 if _auto_die(plan, 0, talents_on, self.conn)[2] else 0
@@ -681,7 +681,7 @@ class RollTalentService:
                                      opening=open_run if RUNS.run_key(open_run) else None, set_run=set_run))
 
     def _refuse_suspended_power(self, plan: CheckPlan) -> None:
-        """B10 fix, T6: a psychic power's check by a hero holding Psychic Power whose talents Amnesia suspended is
+        """A psychic power's check by a hero holding Psychic Power whose talents Amnesia suspended is
         refused (nothing rolled), in the words of the other talents' refusals."""
         from cocbot.pulp.psychic import suspended_use
         inv = plan.target.investigator
@@ -692,7 +692,7 @@ class RollTalentService:
             raise InvalidState(why)
 
     def _psychic_line(self, roll, user_id: object) -> None:
-        """Lane Wn, W4: a campaign roll of a psychic skill without the talent writes a line the Keeper sees (inside
+        """A campaign roll of a psychic skill without the talent writes a line the Keeper sees (inside
         the roll's transaction); nothing is refused."""
         if roll.campaign_id is None:
             return
@@ -723,7 +723,7 @@ class RollTalentService:
         ps._apply(user_id, hero, "talent_spend", request_id, ps._outcome(terms, "talent_key"), expect_rev=expect_rev)
         return int(terms["cost"])  # type: ignore[call-overload]
 
-    # --- U4: applied after the roll -------------------------------------------------------------------------
+    # --- applied after the roll -------------------------------------------------------------------------
     def refusal(self, roll, talent_key: str, part_id: str, effect: str,
                 talents: Optional[Sequence[str]] = None) -> Optional[Msg]:
         """Why this part cannot be applied to this roll now (None: it can). The one decision point for the
@@ -735,7 +735,7 @@ class RollTalentService:
         if roll.rules.ruleset != PULP or roll.investigator_id is None:
             return Msg("rt_not_pulp") if roll.rules.ruleset != PULP else \
                 Msg("rt_part_not_here", talent=name, subject=roll.subject_label)
-        if getattr(roll, "combined", None) is not None:      # batch 16 R: no talent changes a combined roll after it
+        if getattr(roll, "combined", None) is not None:      # no talent changes a combined roll after it
             return Msg("b16r_no_talent_after")
         from cocbot.campaigns.standing import pulp_changed
         if pulp_changed(self.conn, roll.campaign_id):
@@ -759,17 +759,17 @@ class RollTalentService:
         if self.conn.execute("SELECT 1 FROM talent_run_choices WHERE roll_id=?",
                              (chain(self.conn, roll.id)[0],)).fetchone():
             return Msg("fx17b2_decided")
-        from cocbot.pulp.judged import later_change     # fix run FX12A, A-1: a judged roll, something later stands
+        from cocbot.pulp.judged import later_change     # a judged roll, something later stands
         later = later_change(self.conn, roll)
         if later is not None:
             return Msg(later)
-        from cocbot.combat import damage_rolled              # fix Z: one attack, one damage roll
+        from cocbot.combat import damage_rolled              # one attack, one damage roll
         if damage_rolled(self.conn, roll.id):
             return Msg("fx_z_talent_after_damage", talent=name)
         held = tuple(talents) if talents is not None else self._talents(roll.investigator_id)
         if talent_key not in held:
             return Msg("talent_not_held", key=name)
-        from cocbot.pulp.amnesia import refusal as suspended         # lane Am: talents suspended by Amnesia
+        from cocbot.pulp.amnesia import refusal as suspended         # talents suspended by Amnesia
         why = suspended(self.conn, roll.investigator_id, talent_key)
         if why is not None:
             return why
@@ -778,7 +778,7 @@ class RollTalentService:
         if part is None or not part.apply or part.declare or effect not in part.apply:
             return Msg("rt_part_not_here", talent=name, subject=roll.subject_label)
         if R.keeper_choice(part.apply):
-            # lane Tk, K1: a part with two effects is named before the roll (/check declare:), never after it
+            # a part with two effects is named before the roll (/check declare:), never after it
             return Msg("tk_apply_before_roll", talent=name)
         if any(t.talent_key == talent_key and t.part_id == part_id for t in chain_rows(self.conn, roll.id)):
             return Msg("rt_apply_used", talent=name)
@@ -799,7 +799,7 @@ class RollTalentService:
                     raise InvalidState(Msg("roll_changed"))
                 return ApplyOutcome(self.rolls._get(prior.roll_id), int(roll_id), replayed=True)
             old = self.rolls.get(user_id, roll_id)
-            from cocbot.campaigns.standing import require_roll      # fix run FX13X, X-1: ended, or the hero gone
+            from cocbot.campaigns.standing import require_roll      # ended, or the hero gone
             require_roll(self.conn, old)
             why = self.refusal(old, talent_key, part_id, effect)
             if why is not None:
@@ -814,7 +814,7 @@ class RollTalentService:
             dice = D.bp_candidates_from(int(old.dice["ones"]), tens, net)
             new_id = self.rolls.insert_replacement(old, dice, net, difficulty, raw_bp=raw)
             self._insert(new_id, talent_key, part_id, "applied", effect, 0, old.id, user_id, request_id)
-            from cocbot.rolls.improvement import withdraw_unearned      # lane B3: the replaced roll's tick
+            from cocbot.rolls.improvement import withdraw_unearned      # the replaced roll's tick
             withdrawn = withdraw_unearned(self.conn, old.id)
         except Exception:
             if self.conn.in_transaction:
@@ -822,9 +822,9 @@ class RollTalentService:
             raise
         self.conn.commit()
         return _after_commit(new_id, lambda: ApplyOutcome(self.rolls._get(new_id), old.id,
-                                                          tick_withdrawn=withdrawn))  # lane Kv, V8
+                                                          tick_withdrawn=withdrawn))
 
-    # --- U2 / U5: what the message shows --------------------------------------------------------------------
+    # --- what the message shows --------------------------------------------------------------------
     def display(self, roll, *, luck_eligible: bool = False, room: int = MAX_COMPONENTS) -> TalentDisplay:
         """The talent rows of the roll's chain, the held manual parts on its subject not used in the chain, and
         which of them get a button (the parts ``refusal`` allows, in order, as many as fit beside the Luck button)."""
@@ -833,8 +833,8 @@ class RollTalentService:
         dice_ = {rid: (roll.bonus_penalty if rid == roll.id else self.rolls._get(rid).bonus_penalty) for rid in ch}
         if roll.rules.ruleset != PULP or roll.investigator_id is None or getattr(roll, "opposed_of", None) \
                 or getattr(roll, "combined", None) is not None:
-            return TalentDisplay(rows_, dice_)          # lane Po: no after-roll talents on an opposed roll (b16 R: combined)
-        from cocbot.pulp.amnesia import in_force            # lane Am: a suspended hero's pulp talents offer nothing
+            return TalentDisplay(rows_, dice_)          # no after-roll talents on an opposed roll (combined)
+        from cocbot.pulp.amnesia import in_force            # a suspended hero's pulp talents offer nothing
         held = in_force(self.conn, roll.investigator_id, self._talents(roll.investigator_id))
         used = {(t.talent_key, t.part_id) for t in rows_}
         # A shot recorded during a pending ruling received no talent die.
@@ -842,7 +842,7 @@ class RollTalentService:
         from cocbot.pulp.runs import PART
         used.update((key, PART) for key, in self.conn.execute(
             "SELECT talent_key FROM talent_runs JOIN talent_run_rolls USING(run_id) WHERE roll_id=?", (ch[0],)))
-        from cocbot.pulp.runs import left_out       # fix FX16T, ZT-3: a run it was left out of says so in its own line
+        from cocbot.pulp.runs import left_out       # a run it was left out of says so in its own line
         left = {r.talent_key for r, _ in left_out(self.conn, roll)}
         manual = tuple(h for h in R.check_parts(held, roll.subject_kind, roll.subject_key)[1]
                        if (h.talent, h.part.id) not in used and h.talent not in left)

@@ -1,4 +1,4 @@
-"""Batch 16, lane R: combined rolls (Keeper Rulebook pp. 55, 92, 407; Investigator Handbook p. 97; docs/ROLLS.md
+"""Combined rolls (Keeper Rulebook pp. 55, 92, 407; Investigator Handbook p. 97; docs/ROLLS.md
 "Combined rolls").
 
 `/check also:` names a second skill or characteristic of the same investigator and `need:` whether both must succeed
@@ -177,7 +177,7 @@ def subject_rolls(roll):
 
 
 def psychic_either(first, second, mode: str) -> bool:
-    """Fix FX16 B-2 (Pulp Cthulhu p. 85: Telekinesis with Throw succeeds only under both; the bot's reading: any combined
+    """(Pulp Cthulhu p. 85: Telekinesis with Throw succeeds only under both; the bot's reading: any combined
     roll with a psychic power): "either is enough" asked for a roll that includes a psychic power skill."""
     from cocbot.pulp.psychic import costs
     return mode == EITHER and any(t.kind == "skill" and t.key in costs() for t in (first, second))
@@ -227,7 +227,7 @@ def not_with(**given) -> Optional[str]:
     return None
 
 
-RESULT_SKILLS = ("first_aid", "medicine", "psychoanalysis")     # fix FX16 L-1: never part of a combined roll
+RESULT_SKILLS = ("first_aid", "medicine", "psychoanalysis")     # never part of a combined roll
 
 
 def plan_refusal(conn: sqlite3.Connection, first, second) -> Optional[str]:
@@ -248,7 +248,7 @@ def plan_refusal(conn: sqlite3.Connection, first, second) -> Optional[str]:
     for t in (first, second):
         if t.kind == "skill" and t.key != "throw" and C.family(conn, t.key) is not None:
             return "b16r_not_attack"
-    for t in (first, second):       # fix FX16 L-1: a roll the bot turns into hit points, Sanity or a death is made alone
+    for t in (first, second):       # a roll the bot turns into hit points, Sanity or a death is made alone
         if t.kind == "skill" and t.key in RESULT_SKILLS:
             return "fx16l_not_healing"
     return None

@@ -1,4 +1,4 @@
-"""Batch 16, lane T: an insane talent whose bonus die lasts across rolls (Pulp Cthulhu pp. 77-78; docs/PULP.md "Insane
+"""An insane talent whose bonus die lasts across rolls (Pulp Cthulhu pp. 77-78; docs/PULP.md "Insane
 talents in a fight").
 
 * Insane accuracy: declared on a Firearms roll (one shot, several shots, automatic fire), a bonus die on that roll and
@@ -15,7 +15,7 @@ lets the run go on. Ours: a jammed shot is not a miss (the gun did not fire); a 
 last roll (the bot does not know when a scene ends); declaring the talent while a run stands joins that run; a roll
 with talents:False normally sits out. During a pending ruling every later shot or Dodge is recorded without a die.
 A combined roll takes no die and ends none.
-Fix FX16T, ZT-1: every shot or volley of a set after the first that was part of a run joins the run's record, with or
+every shot or volley of a set after the first that was part of a run joins the run's record, with or
 without the die, so that after Luck on the set the first shot that still misses (or the one that empties the gun)
 ends it.
 """
@@ -242,7 +242,7 @@ def _campaign(plan):
 
 def _find(conn: sqlite3.Connection, plan, talents_on: bool, opening: Optional[str], set_run: Optional[int]):
     """The run a roll about to be made is part of: (talent key, run id or None for a new run, the run stands, declared
-    on this roll), or None. set_run: the run the set's earlier rolls are part of (fix FX16T, ZT-1): every later roll
+    on this roll), or None. set_run: the run the set's earlier rolls are part of: every later roll
     of the set joins its record, standing or not."""
     from cocbot.pulp import rules as R
     from cocbot.rulesets import PULP
@@ -276,14 +276,14 @@ def _find(conn: sqlite3.Connection, plan, talents_on: bool, opening: Optional[st
 
 def ahead(conn: sqlite3.Connection, plan, talents_on: bool, *, opening: Optional[str] = None,
           set_run: Optional[int] = None) -> bool:
-    """Fix FX16T, ZT-2: whether carry would put the run's die on the roll about to be made (nothing written), so that
+    """Whether carry would put the run's die on the roll about to be made (nothing written), so that
     a volley's dice can be settled with it counted before the limit on penalty dice raises the difficulty."""
     got = _find(conn, plan, talents_on, opening, set_run)
     return got is not None and got[2]
 
 
 def set_run_of(conn: sqlite3.Connection, roll_id: int) -> Optional[int]:
-    """The run a roll joined (fix FX16T, ZT-1: the run a set's later rolls join), else None."""
+    """The run a roll joined (the run a set's later rolls join), else None."""
     r = conn.execute("SELECT run_id FROM talent_run_rolls WHERE roll_id=?", (int(roll_id),)).fetchone()
     return None if r is None else int(r[0])
 
@@ -295,7 +295,7 @@ def carry(conn: sqlite3.Connection, plan, net: int, talents_on: bool, user_id: o
     None). opening: the run talent declared on this roll (a run is started, or the one standing is joined); die
     False: the declaration itself put the die on (RollTalentService.check), so the run adds none. Only for a Pulp hero
     holding the talent (in force) on a subject its part names; talents:False leaves a roll out of any run, and so does
-    a combined roll (combined; fix FX16T, ZT-4). Pending rulings still record shots and Dodges with talents off.
+    a combined roll (combined). Pending rulings still record shots and Dodges with talents off.
     set_run: a later roll of a set (_find)."""
     from cocbot.pulp import rules as R
     if combined:
@@ -416,7 +416,7 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
     if set_of(conn, _root(conn, roll.id)) is not None:
         return []
     run = of_roll(conn, roll.id)
-    if run is None:                                     # fix FX16T, ZT-3/ZT-4: a run it took no part in goes on
+    if run is None:                                     # a run it took no part in goes on
         return [render("fx17b2_skipped", lang, id=r.end_roll) if why == WAIT else
                 render(f"fx16t_{'acc' if r.talent_key == ACCURACY else 'htth'}_left_{why}", lang, id=r.first,
                        hero=_hero(conn, r.investigator_id)) for r, why in left_out(conn, roll)]
@@ -453,7 +453,7 @@ def _most() -> int:
 
 
 def left_out(conn: sqlite3.Connection, roll) -> List[Tuple[Run, str]]:
-    """Fix FX16T, ZT-3 and ZT-4: the runs this roll took no part in although they stood when it was made and their
+    """The runs this roll took no part in although they stood when it was made and their
     talent goes with its subject (either subject of a combined roll): (run, "combined" or "off", the roll made with
     talents:False). Empty for a roll in a run, or with no run standing."""
     from cocbot.pulp import rules as R
@@ -535,7 +535,7 @@ def set_text(det: dict, lang: str, *, armed: bool = True) -> List[str]:
     end = run.get("end")
     if run.get("waiting"):
         return [render("fx17b2_skipped", lang, id=run["waiting"])]
-    if run.get("left"):                                 # fix FX16T, ZT-3: the set was made with talents:False
+    if run.get("left"):                                 # the set was made with talents:False
         return [render(f"fx16t_set_left_{what}", lang, id=run.get("first") or "?", hero=run.get("hero") or "?")]
     if end and end["why"] == WAIT:
         if end["n"] is None:

@@ -1,4 +1,4 @@
-"""Lane Rs3: the "Sanity loss" button of a participant's Sanity check, its form, and the Pulp "Reduce with Luck" button.
+"""The "Sanity loss" button of a participant's Sanity check, its form, and the Pulp "Reduce with Luck" button.
 
 Presentation only: cocbot.campaigns.sanity_loss decides and writes (once, in the transaction that writes), and
 cocbot.ui.sanity_loss_text words the post. The button sits on the roll's own view (apps.discord_bot.roll_views
@@ -48,13 +48,13 @@ async def _private(interaction: discord.Interaction, text: str) -> None:
 
 def _already(rec: SL.SanityLoss, lang: str, db_path: Optional[str] = None) -> str:
     """The press on a roll whose loss stands: the loss as it stands now, and (one that can be reverted) how to enter it
-    again. Fix run Y, Y5: one reduced with Luck is shown reduced, and the route named is /keeper adjust (the button
+    again. One reduced with Luck is shown reduced, and the route named is /keeper adjust (the button
     cannot take a reduced loss again)."""
     done, given_back_reverted, san_now = None, False, None
     if db_path is not None:
         with get_conn(db_path) as conn:
             done = SL.reduction(conn, rec.roll_id)
-            if done is not None and rec.event_id is not None:     # fix FX2: its give-back reverted: the full loss
+            if done is not None and rec.event_id is not None:     # its give-back reverted: the full loss
                 from cocbot.campaigns.sanity_day import reduced_to
                 from cocbot.campaigns.service import CampaignService
                 given_back_reverted = reduced_to(conn, rec.event_id) is None
@@ -78,9 +78,9 @@ async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: in
     try:
         with get_conn(db_path) as conn:
             roll = SL.check_press(conn, interaction.user.id, roll_id)
-            from cocbot.campaigns.sanity_used import known_names      # lane IN: the box suggests them
+            from cocbot.campaigns.sanity_used import known_names      # the box suggests them
             known = known_names(conn, roll.campaign_id)
-            spared = package_reminder(conn, roll.investigator_id, lang)     # sweep K: what the package spares
+            spared = package_reminder(conn, roll.investigator_id, lang)     # what the package spares
     except SL.AlreadyApplied as e:
         await _private(interaction, _already(e.loss, lang, db_path))
         return
@@ -93,7 +93,7 @@ async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: in
 
 
 def package_reminder(conn, investigator_id: Optional[int], lang: str) -> Optional[str]:
-    """Sweep K: the one line the Sanity-loss form shows when the investigator's experience package spares some
+    """The one line the Sanity-loss form shows when the investigator's experience package spares some
     Sanity losses (Investigator Handbook pp. 61-62); None without one. The Keeper decides whether it applies."""
     if investigator_id is None:
         return None
@@ -103,7 +103,7 @@ def package_reminder(conn, investigator_id: Optional[int], lang: str) -> Optiona
     t = experience.taken(conn, inv) if inv is not None else None
     if t is None or not t.package.note:
         return None
-    if lang == "both":                          # fix FX13S: each language its own package name and note, once
+    if lang == "both":                          # each language its own package name and note, once
         return render("sw_k_loss_protection", lang, package={c: t.label[c] for c in ("en", "zh")},
                       note={c: t.package.note[c] for c in ("en", "zh")})
     code = "zh" if lang == "zh" else "en"
@@ -116,12 +116,12 @@ class SanityLossModal(QuestionModal):
         super().__init__(title=label("rs3_modal_title", lang, 45, name=name))
         self.db_path, self.roll_id, self.lang, self.investigator_name = db_path, int(roll_id), lang, name
         self.roll_message, self.refresh = roll_message, refresh
-        if spared:                                  # sweep K: a line of text above the boxes
+        if spared:                                  # a line of text above the boxes
             self.add_item(discord.ui.TextDisplay(spared[:4000]))
         self.loss = discord.ui.TextInput(label=label("rs3_field", lang, 45), placeholder="0/1D6",
                                          max_length=SL.MAX_LOSS_TEXT)
         self.add_item(self.loss)
-        # lane IN: optional; blank, everything as before. A modal box cannot offer a list: the names already used in
+        # optional; blank, everything as before. A modal box cannot offer a list: the names already used in
         # the campaign are its placeholder, and the post names them on a typo-looking near match.
         from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT
         hint = ", ".join(known) if known else label("in_field_creature_hint", lang, 100)
@@ -136,7 +136,7 @@ class SanityLossModal(QuestionModal):
                      investigator=roll.investigator_id, data=dict(name=name, known=known, spared=spared))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        """Fix FX13Z: while a bout rolled for the investigator may still be running, nothing is written yet: the Keeper is
+        """While a bout rolled for the investigator may still be running, nothing is written yet: the Keeper is
         asked privately first (BoutQuestionView); else the loss is entered at once (enter)."""
         try:
             found = bout_running(self.db_path, interaction.user.id, self.roll_id, self.loss.value)
@@ -157,9 +157,9 @@ class SanityLossModal(QuestionModal):
 
     async def enter(self, interaction: discord.Interaction, said: Optional[str] = None,
                     actor: Optional[object] = None, bout=None) -> None:
-        """The loss written and posted, with all its buttons. said (fix FX13Z): the Keeper's answer to the bout
+        """The loss written and posted, with all its buttons. said: the Keeper's answer to the bout
         question, its first line; the post then goes out as a follow-up (the answer itself closed the question).
-        actor (batch 15 R): the Keeper who set the loss on a party roll prompt, when the press is the player's roll;
+        actor: the Keeper who set the loss on a party roll prompt, when the press is the player's roll;
         the post then goes out as a follow-up to it."""
         lang = self.lang
         who = interaction.user.id if actor is None else actor
@@ -189,7 +189,7 @@ class SanityLossModal(QuestionModal):
 
 
 def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creature: Optional[str], lang: str, *, bout=None, question=None, interaction=None):
-    """The form's writer without its post (fix FX15P): the loss written once, and what it brings (the day's total, an
+    """The form's writer without its post: the loss written once, and what it brings (the day's total, an
     insanity: sanity_day_views.follow) judged and written too, before any Discord call. (the post's text, its view).
     Raises SL.AlreadyApplied or the refusal (CharacterError); nothing is written then."""
     from cocbot.campaigns.sanity_used import near_names
@@ -206,20 +206,20 @@ def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creatur
         rec = SL.apply_loss(conn, actor, roll_id, typed, creature=creature)
         assessed = assess(conn, actor, rec.campaign_id, rec.investigator_id, rec.event_id, lang)
         pulp = CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset == PULP
-        reducible = pulp and SL.offers_reduce(conn, rec)        # sweep S, S1: not after a success
+        reducible = pulp and SL.offers_reduce(conn, rec)        # not after a success
     view = ReduceView(db_path, rec, lang) if reducible else None
-    # lane S2: the day's total, any insanity, and Roll INT for the player (sanity_day_views)
+    # the day's total, any insanity, and Roll INT for the player (sanity_day_views)
     from apps.discord_bot.sanity_day_views import follow, with_lines
     lines, view, news = follow(db_path, actor, rec.campaign_id, rec.investigator_id,
                                rec.event_id, lang, host=view, reducible=view is not None, assessed=assessed)
-    if near:                                    # lane IN: a new creature name close to one already used
+    if near:                                    # a new creature name close to one already used
         lines = [render("in_near" if rec.event_id is not None else "in_near_zero", lang, typed=rec.creature,
-                        known=", ".join(near)), *lines]     # B10 fix, T5: a loss of 0 has nothing to revert
+                        known=", ".join(near)), *lines]     # a loss of 0 has nothing to revert
     return with_lines(loss_text(rec, lang, insanity_line=news is None), lines), view
 
 
 def bout_running(db_path: str, keeper_id: object, roll_id: int, typed: object):
-    """Sweep S, S6; fix FX13Z: (campaign, bout event, what) of a bout rolled for the investigator this game day that
+    """(campaign, bout event, what) of a bout rolled for the investigator this game day that
     may still be running, read before the loss is written; None: none, or a loss that can only be 0. The form's
     refusals (bad notation, not a Keeper, the loss in already) come first, as apply_loss's."""
     from cocbot.campaigns.sanity_bouts import open_bout
@@ -234,7 +234,7 @@ def bout_running(db_path: str, keeper_id: object, roll_id: int, typed: object):
 
 
 async def ask_bout(interaction: discord.Interaction, modal: "SanityLossModal", found) -> None:
-    """Sweep S, S6; fix FX13Z: the Keeper's private question (no Sanity is lost during a bout, Keeper Rulebook p. 156;
+    """The Keeper's private question (no Sanity is lost during a bout, Keeper Rulebook p. 156;
     the bot keeps no round clock), asked before anything is written."""
     name = modal.investigator_name
     view = BoutQuestionView(modal, found[0], found[1], name)
@@ -244,7 +244,7 @@ async def ask_bout(interaction: discord.Interaction, modal: "SanityLossModal", f
 
 
 class BoutQuestionView(QuestionView):
-    """Sweep S, S6; fix FX13Z: the private question, before the loss is written. "The bout is over" marks the bout over
+    """The private question, before the loss is written. "The bout is over" marks the bout over
     and enters the loss as the form would have (one post, all its buttons); "Still in the bout: no loss" writes nothing
     and says so in one line in the channel. An expired control reopens the same decision."""
 
@@ -299,7 +299,7 @@ class BoutQuestionView(QuestionView):
             return
         if self.answer is not None:
             return await self.answer(interaction, self, True)
-        if isinstance(self.modal, TypedLoss):           # fix run FX14L: a typed change, written with the answer
+        if isinstance(self.modal, TypedLoss):           # a typed change, written with the answer
             await answer_typed(self, interaction, True)
             return
         await self.modal.enter(interaction, said=render("fx13z_bout_over_said", self.lang, name=self.name), bout=self)
@@ -313,7 +313,7 @@ class BoutQuestionView(QuestionView):
             return
         if self.answer is not None:
             return await self.answer(interaction, self, False)
-        if isinstance(self.modal, TypedLoss):           # fix run FX14L: the rest of a typed change, written
+        if isinstance(self.modal, TypedLoss):           # the rest of a typed change, written
             await answer_typed(self, interaction, False)
             return
         try:
@@ -330,17 +330,17 @@ class BoutQuestionView(QuestionView):
 
 
 class TypedLoss:
-    """Batch 14 S-2: a Sanity loss typed with `/adjust`, `/keeper adjust` or the Keeper Console's Adjust form, held
+    """A Sanity loss typed with `/adjust`, `/keeper adjust` or the Keeper Console's Adjust form, held
     behind the Sanity loss form's own question (BoutQuestionView) while a bout may still be running: nothing is written
     until a Keeper answers.
 
-    Fix run FX14L: the question keeps the campaign, the investigator and that investigator's player it was asked for
-    (FL-2); at either answer recheck() refuses in words, writing nothing, unless that investigator is still that
+    the question keeps the campaign, the investigator and that investigator's player it was asked for;
+    at either answer recheck() refuses in words, writing nothing, unless that investigator is still that
     player's active participant there. write(conn, with_san) writes the entry in the answer's own transaction (with
     the bout's end on "The bout is over"), so the whole entry is checked before the question closes or anything is
-    said (FL-4); "Still in the bout: no loss" writes the other values typed (hit points, Luck, magic points) without
+    said; "Still in the bout: no loss" writes the other values typed (hit points, Luck, magic points) without
     the Sanity loss, and None when there are none. post(interaction, result, said) says it where the command would
-    have (FL-3: a quiet Keeper's change stays private)."""
+    have (a quiet Keeper's change stays private)."""
 
     def __init__(self, db_path: str, lang: str, name: str, write, post, *, campaign_id: int, investigator_id: int,
                  player_id: object, san: str = "", ready=None, expected_bout=None, details=None):
@@ -367,8 +367,8 @@ class TypedLoss:
 
 async def ask_typed_bout(interaction: discord.Interaction, entry: TypedLoss, campaign_id: int, found, typed: str,
                          public: bool = False, rest: str = "") -> None:
-    """Batch 14 S-2: the question of ask_bout for a typed loss. A Keeper's is private, as the form's; a player's
-    `/adjust` asks in the channel, where a Keeper can answer it (the bot's own reading). Fix run FX14L, FL-4: rest,
+    """The question of ask_bout for a typed loss. A Keeper's is private, as the form's; a player's
+    `/adjust` asks in the channel, where a Keeper can answer it (the bot's own reading). rest,
     the other values typed, which "Still in the bout" enters without the Sanity loss."""
     view = BoutQuestionView(entry, campaign_id, found[0], entry.investigator_name)
     code = "fx14l_bout_question_rest" if rest else "fx13z_bout_question"
@@ -378,7 +378,7 @@ async def ask_typed_bout(interaction: discord.Interaction, entry: TypedLoss, cam
 
 
 async def answer_typed(view: "BoutQuestionView", interaction: discord.Interaction, over: bool) -> None:
-    """Fix run FX14L: a Keeper's answer to a typed loss's bout question (TypedLoss): checked and written in one
+    """A Keeper's answer to a typed loss's bout question (TypedLoss): checked and written in one
     transaction (the bout's end, then the entry: all of it, or all but the Sanity loss), then the question closes and
     the result is said."""
     from cocbot.campaigns.sanity_bouts import end_bout
@@ -415,7 +415,7 @@ class ReduceView(QuestionView):
     def __init__(self, db_path: str, rec: SL.SanityLoss, lang: str):
         super().__init__(timeout=SL.WINDOW_SECONDS)
         self.db_path, self.roll_id, self.lang = db_path, rec.roll_id, lang
-        self.event_id, self.loss = rec.event_id, rec.lost     # fix run Y, Y1: this post's own loss, never a newer one
+        self.event_id, self.loss = rec.event_id, rec.lost     # this post's own loss, never a newer one
         self.reduce_button = discord.ui.Button(label=label("rs3_btn_reduce", lang, 80), emoji="🍀",
                                                style=discord.ButtonStyle.success)
         self.reduce_button.callback = self._press  # type: ignore[assignment]
@@ -423,7 +423,7 @@ class ReduceView(QuestionView):
         self.message = None
 
     async def on_timeout(self) -> None:
-        """lane S2: the Sanity buttons it may carry (and its own, expired too) leave the post when time is up."""
+        """The Sanity buttons it may carry (and its own, expired too) leave the post when time is up."""
         from apps.discord_bot.pulp_next import drop_buttons
         await drop_buttons(self)
 
@@ -444,7 +444,7 @@ class ReduceView(QuestionView):
         if done is not None:
             await _private(interaction, f"{render('rs3_reduce_done_already', lang)}\n{loss_text(rec, lang, done)}")
             return
-        if not rec.failed:                       # sweep S, S1: after a success only Resilient reduces (p. 25)
+        if not rec.failed:                       # after a success only Resilient reduces (p. 25)
             if "resilient" not in hero.inv.talents:
                 await _private(interaction, f"⚠️ {render('sw_s_halve_success', lang, name=rec.investigator_name)}")
                 return
@@ -453,7 +453,7 @@ class ReduceView(QuestionView):
         if "resilient" in hero.inv.talents:
             await interaction.response.send_modal(ResilientModal(self, rec, lang, message,
                                                                  bool(hero.rules.pulp_halve_san)
-                                                                 and rec.halved_from is None))    # batch 16 N-4
+                                                                 and rec.halved_from is None))
             return
         await self.prompt(interaction, rec, lang, 0, message)
 
@@ -509,7 +509,7 @@ class ReduceView(QuestionView):
                 try:
                     await message.edit(content=parts[0], view=keep if len(parts) == 1 else None,
                                        allowed_mentions=discord.AllowedMentions.none())
-                    for n, part in enumerate(parts[1:], start=1):     # lane S2: a long post goes on in more messages
+                    for n, part in enumerate(parts[1:], start=1):     # a long post goes on in more messages
                         sent = await it.followup.send(part, **({"view": keep} if keep is not None and
                                                                 n == len(parts) - 1 else {}))
                         if keep is not None and n == len(parts) - 1:
@@ -533,7 +533,7 @@ class ReduceView(QuestionView):
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
     def _own(self, rec: Optional[SL.SanityLoss]) -> None:
-        """Fix run Y, Y1: the roll's stored loss is this post's (a loss reverted and entered again is on its own post,
+        """The roll's stored loss is this post's (a loss reverted and entered again is on its own post,
         with its own button): else refused, nothing spent."""
         if rec is None or rec.event_id != self.event_id:
             from cocbot.characters.service import InvalidState
@@ -541,7 +541,7 @@ class ReduceView(QuestionView):
             raise InvalidState(Msg("fx_y_reduce_stale", loss=self.loss))
 
     async def _strike_earlier(self, it: discord.Interaction) -> None:
-        """lane S2: a loss posted as more than one message: each earlier message, which still states the old loss, is
+        """A loss posted as more than one message: each earlier message, which still states the old loss, is
         replaced by a line saying it was reduced; one that cannot be edited is said in the channel instead."""
         earlier = getattr(self, "earlier_messages", None) or []
         failed = False
@@ -560,7 +560,7 @@ class ReduceView(QuestionView):
                 log.warning("Could not say that the first part of a reduced loss's post is out of date")
 
     def _rejudged(self, conn, actor_id: object, rec: SL.SanityLoss, res):
-        """lane S2: the loss judged again on what is left of it (sanity_day.rejudge): an insanity only the full loss
+        """The loss judged again on what is left of it (sanity_day.rejudge): an insanity only the full loss
         brought is withdrawn (and a Mythos gain made for it), and the edited post shows the reduction, the day's line
         on the day the loss was made, what still stands, and what was withdrawn. (text, the fresh news or None)"""
         from apps.discord_bot.sanity_day_views import news_lines, withdrawn_lines
@@ -572,15 +572,15 @@ class ReduceView(QuestionView):
                 rec = SL.stored(conn, self.roll_id)
         sb = getattr(self, "sanity_buttons", None)
         int_live = (sb is not None and sb.int_button is not None and news is not None and news.int_roll
-                    and news.san > 0)                   # closing sweep S, S-3: none at Sanity 0
-        earlier = withdrawn is not None and withdrawn.earlier is not None       # fix FX2: nothing announced for it
+                    and news.san > 0)                   # none at Sanity 0
+        earlier = withdrawn is not None and withdrawn.earlier is not None       # nothing announced for it
         lines = news_lines(news, self.lang, button=int_live, earlier=earlier) if news is not None else []
         lines += withdrawn_lines(withdrawn, self.lang)
         text = loss_text(rec, self.lang, res, insanity_line=news is None)
         return "\n".join([text, *lines]), news
 
     def _after_reduce(self, news) -> Optional[discord.ui.View]:
-        """lane S2: after the reduction, the post keeps its Sanity buttons (sanity_day_views) that still apply: Roll INT
+        """After the reduction, the post keeps its Sanity buttons (sanity_day_views) that still apply: Roll INT
         while what is left of the loss is still 5 or more, the Mythos while the insanity it counts for stands; the
         spent Reduce button shown disabled. None: nothing left to press."""
         self.reduce_button.disabled = True
@@ -595,7 +595,7 @@ class ReduceView(QuestionView):
         if sb.mythos_button is not None and sb.mythos_event not in standing:
             self.remove_item(sb.mythos_button)
         from apps.discord_bot.sanity_day_views import onset_event
-        # lane IN: nothing left of the loss, no extra bout; fix FX13S: nor when the insanity it began was withdrawn
+        # nothing left of the loss, no extra bout; nor when the insanity it began was withdrawn
         if sb.bout_buttons and (news is None or news.loss <= 0 or (news.again is None and onset_event(news) is None)):
             for b in sb.bout_buttons:
                 self.remove_item(b)

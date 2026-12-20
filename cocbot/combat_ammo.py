@@ -1,4 +1,4 @@
-"""Batch 15, lane A: ammunition (docs/ROLLS.md "Ammunition").
+"""Ammunition (docs/ROLLS.md "Ammunition").
 
 A single attack (a /check of a weapon skill, either side of an opposed roll) made with a gun or bow picked from the sheet
 (cocbot.combat_pick) takes its round off the sheet weapon's count at the roll, hit or miss, inside the roll's own
@@ -28,12 +28,12 @@ class EmptyGun(InvalidState):
         super().__init__(msg or Msg("b15a_empty", weapon=name))
         self.investigator_id, self.weapon_id, self.name, self.capacity = \
             int(investigator_id), int(weapon_id), name, capacity
-        self.listed = bool(listed)              # batch 16, lane C1: picked through the list's entry of its name
+        self.listed = bool(listed)              # picked through the list's entry of its name
         self.uses = uses
 
 
 class ShortGun(EmptyGun):
-    """Batch 16, lane C1: more shots asked than the picked sheet gun has rounds: nothing is rolled; the refusal says how
+    """More shots asked than the picked sheet gun has rounds: nothing is rolled; the refusal says how
     many can be fired and offers Reload, as an empty gun's does."""
 
     def __init__(self, investigator_id: int, weapon_id: int, name: str, capacity: Optional[int], ammo: int, n: int,
@@ -181,7 +181,7 @@ def replaced_round(conn: sqlite3.Connection, old, natural: int) -> Optional[Tupl
 
 
 def sheet_pick(conn: sqlite3.Connection, investigator_id: Optional[int], pick):
-    """Fix run FX16 A: the sheet weapon a pick stands for now: a sheet pick itself; a list pick whose weapon the sheet
+    """The sheet weapon a pick stands for now: a sheet pick itself; a list pick whose weapon the sheet
     holds now (cocbot.combat_pick.from_list_or_sheet's name test); else None."""
     from cocbot import combat_pick as P
     from cocbot import weapon_list as WL
@@ -199,7 +199,7 @@ def sheet_pick(conn: sqlite3.Connection, investigator_id: Optional[int], pick):
 
 
 def newest(conn: sqlite3.Connection, roll_id: int) -> int:
-    """Fix run FX16 A, FA-2: the roll that stands for this one now: the end of its chain going forward (a talent's
+    """The roll that stands for this one now: the end of its chain going forward (a talent's
     replacement, a pushed roll)."""
     from cocbot.pulp.roll_talents import replaced_by
     seen = [int(roll_id)]
@@ -215,7 +215,7 @@ def newest(conn: sqlite3.Connection, roll_id: int) -> int:
 
 
 def round_counted(conn: sqlite3.Connection, roll_id: int) -> bool:
-    """Fix run FX16 A, FA-3: the attack of this roll's chain already took its rounds off a sheet gun (recorded on the
+    """The attack of this roll's chain already took its rounds off a sheet gun (recorded on the
     first roll's pick)."""
     from cocbot.pulp.roll_talents import chain
     r = conn.execute("SELECT ammo_before FROM combat_picks WHERE roll_id=?", (chain(conn, int(roll_id))[0],)).fetchone()
@@ -223,7 +223,7 @@ def round_counted(conn: sqlite3.Connection, roll_id: int) -> bool:
 
 
 def take_fired(conn: sqlite3.Connection, roll_id: int, live, fired: int) -> Tuple[int, int]:
-    """Fix run FX16 A, FA-3: inside the caller's transaction, the rounds an attack made with a gun from the list fired
+    """Inside the caller's transaction, the rounds an attack made with a gun from the list fired
     taken off the sheet gun of that name (never below 0), recorded on the attack's first roll as take_round records a
     round. (before, after)."""
     before = _available(live)
@@ -239,7 +239,7 @@ def take_fired(conn: sqlite3.Connection, roll_id: int, live, fired: int) -> Tupl
 
 
 def record_fired(conn: sqlite3.Connection, roll_id: int, before: int, after: int) -> None:
-    """Fix run FX16 A: the rounds an attack fired, counted now on a sheet gun, recorded on its first roll's pick (so a
+    """The rounds an attack fired, counted now on a sheet gun, recorded on its first roll's pick (so a
     second offer or a later replacement does not count them again)."""
     from cocbot.pulp.roll_talents import chain
     conn.execute("UPDATE combat_picks SET ammo_before=?, ammo_after=? WHERE roll_id=?",
@@ -250,7 +250,7 @@ def rounds_fired(conn: sqlite3.Connection, roll_id: int) -> int:
     """Use the set's count or count one round if any attempt fired."""
     import json
     from cocbot.pulp.roll_talents import chain
-    ids = chain(conn, newest(conn, int(roll_id)))        # fix run FX16 A, FA-2: the roll as it finally stands
+    ids = chain(conn, newest(conn, int(roll_id)))        # the roll as it finally stands
     root = int(ids[0])
     for like in ("shots:%", "auto:%"):
         r = conn.execute("SELECT detail_json FROM combat_damage WHERE request_key LIKE ? AND roll_id<=? "
@@ -285,7 +285,7 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
     if r is None:
         return []
     uses = C.family(conn, roll.subject_key) not in (C.FIREARM, C.BOW)
-    if r[2] is not None:                    # fix run FX15W, W-3: on the roll that fired (a malfunction's replacement)
+    if r[2] is not None:                    # on the roll that fired (a malfunction's replacement)
         if _first_fired(conn, chain(conn, roll.id)) != roll.id:
             return []
         out = []

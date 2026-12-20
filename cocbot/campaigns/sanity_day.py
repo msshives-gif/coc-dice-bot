@@ -1,4 +1,4 @@
-"""Lane S2: Sanity over a game day (docs/PULP.md "Sanity over a day"; Keeper Rulebook pp. 155-156, 164).
+"""Sanity over a game day (docs/PULP.md "Sanity over a day"; Keeper Rulebook pp. 155-156, 164).
 
 Everything here is read from, or written to, the campaign's own record (campaign_events) and its conditions:
 
@@ -40,7 +40,7 @@ MYTHOS, MYTHOS_SAN = "sanity_mythos", "sanity_mythos_san"
 # key; old_value: its label); and the Mythos gain made for it, given back (ref_id: the sanity_mythos event; old/new:
 # Cthulhu Mythos)
 WITHDRAWN, MYTHOS_BACK = "sanity_withdrawn", "sanity_mythos_back"
-# lane IN: a loss while the participant already holds an insanity the bot set brings another bout (Keeper Rulebook
+# a loss while the participant already holds an insanity the bot set brings another bout (Keeper Rulebook
 # pp. 156-158): logged once per loss (ref_id: the loss event; field: the insanity's key; new_value: its label)
 BOUT_AGAIN = "sanity_bout_again"
 INDEFINITE, TEMPORARY, PERMANENT = "indefinite", "temporary", "permanent"
@@ -273,9 +273,9 @@ class News:
     state: DayState
     set_now: Tuple[Insanity, ...]
     int_rolled: bool              # its INT roll was made already
-    again: Optional[Tuple[str, str]] = None     # lane IN: (key, label) of an insanity held before this loss
-    again_first: bool = False     # lane IN: this reading logged the extra bout (offered once per loss)
-    int_typed: bool = True        # fix FX16 L-2: a typed /check INT would be read as its INT roll now (int_due)
+    again: Optional[Tuple[str, str]] = None     # (key, label) of an insanity held before this loss
+    again_first: bool = False     # this reading logged the extra bout (offered once per loss)
+    int_typed: bool = True        # a typed /check INT would be read as its INT roll now (int_due)
     restored: Optional[Insanity] = None
     bout_rolled: bool = False
 
@@ -294,14 +294,14 @@ class News:
 
 _NOT_WITHDRAWN = (" AND NOT EXISTS (SELECT 1 FROM campaign_events w WHERE w.kind='sanity_withdrawn' "
                   "AND w.ref_id = campaign_events.event_id)")
-# fix run FX14M: an insanity that arrived with a join (campaign_conditions.carried) is not today's
+# an insanity that arrived with a join (campaign_conditions.carried) is not today's
 _NOT_ARRIVED = (" AND NOT EXISTS (SELECT 1 FROM campaign_conditions a WHERE a.carried IS NOT NULL "
                 "AND a.condition_id = CAST(campaign_events.old_value AS INTEGER))")
 
 
 def _insanity_event(conn, campaign_id: int, investigator_id: int, key: str, ref: Optional[int] = None,
                     after: Optional[int] = None, before: Optional[int] = None) -> Optional[Tuple[int, int, str, bool]]:
-    """(event, its loss event, label, held already) of the first insanity of this key not withdrawn. Fix run FX14M: one
+    """(event, its loss event, label, held already) of the first insanity of this key not withdrawn. One
     that arrived with a join (carried from another campaign) is not one this campaign's losses set, so never found."""
     sql = ("SELECT event_id, ref_id, new_value, old_value FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
            "AND kind=? AND field=?" + _NOT_WITHDRAWN + _NOT_ARRIVED)
@@ -341,7 +341,7 @@ def assess(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investi
     """After a writer logged a SAN change (event_id: its resource event): None unless it is a loss. Sets what the loss
     brings, once: indefinite insanity when it takes the day's total to a fifth of the day's starting Sanity (once a
     day), permanent insanity at 0 (once per loss). Asked again for the same loss, it finds what it set then.
-    actor_id: who made the change (the conditions and events are under their name). part_of_bout (fix FX13S): the loss is
+    actor_id: who made the change (the conditions and events are under their name). part_of_bout: the loss is
     part of a bout just rolled (Insane recall's point): no "another bout" line is logged for it."""
     if event_id is None:
         return None
@@ -369,7 +369,7 @@ def assess(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investi
             again, first = _bout_again(svc, actor_id, campaign_id, investigator_id, int(event_id), left,
                                        log=not part_of_bout)
         total = left + (loss_left(conn, source) if source else 0)
-        typed = int_due(conn, campaign_id, investigator_id) == int(event_id)      # fix FX16 L-2
+        typed = int_due(conn, campaign_id, investigator_id) == int(event_id)
     except Exception:
         conn.rollback()
         raise
@@ -380,7 +380,7 @@ def assess(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investi
 
 def _bout_again(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int, event_id: int,
                 left: int, log: bool = True) -> Tuple[Optional[Tuple[str, str]], bool]:
-    """lane IN: the insanity (key, label) the participant held before this loss, a bot condition still active (a
+    """The insanity (key, label) the participant held before this loss, a bot condition still active (a
     Keeper's own free-text condition does not count), and whether this reading is the first (it logs the extra bout,
     once per loss). (None, False): sane before it, or nothing is left of the loss."""
     conn = svc.conn
@@ -464,8 +464,8 @@ class Settled:
     held: Tuple[StillHeld, ...]
     set_now: Tuple[Insanity, ...]       # set by a revert that raised the day's total to the threshold, or at SAN 0
     state: DayState                     # the participant's day now
-    earlier: Optional[int] = None       # fix run Y, Y3: the change was of this earlier game day: nothing judged for it
-    san_zero: bool = False              # fix FX2: Sanity is 0 now (Permanently insane holds, whichever day it was)
+    earlier: Optional[int] = None       # the change was of this earlier game day: nothing judged for it
+    san_zero: bool = False              # Sanity is 0 now (Permanently insane holds, whichever day it was)
     pulp: bool = False
 
 
@@ -516,10 +516,10 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
     * a loss made today, reverted or reduced: an INT onset needs five points left across the encounter. An indefinite insanity
       set today goes when today's total is now under today's threshold, a permanent one set today when Sanity is
       above 0 again (whichever of today's losses was touched); a condition the Keeper already removed is left as it is;
-    * a change of an earlier day (fix run Y, Y3: for a reduction's give-back, the day of its loss) changes no insanity
+    * a change of an earlier day (for a reduction's give-back, the day of its loss) changes no insanity
       and announces none: earlier is that day's number, for the post to say the Keeper corrects those marks;
     * raised (a gain reverted): the crossing a loss makes is judged again, on the day the total rose;
-    * fix run Y, Y2: whatever was withdrawn on the way, Sanity left at 0 holds Permanently insane (set when not held).
+    * whatever was withdrawn on the way, Sanity left at 0 holds Permanently insane (set when not held).
     Every bot insanity the hero still holds is listed (held), for the post to say so."""
     conn = svc.conn
     today = _start_point(conn, campaign_id, investigator_id)
@@ -538,7 +538,7 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
             if o is not None and n is not None and n < o and not _reverted(conn, loss):
                 last = conn.execute("SELECT MAX(event_id) FROM campaign_events").fetchone()[0] or 0
                 found, _, _ = _judge(svc, actor_id, campaign_id, investigator_id, loss, o, n, "en")
-                # only what this judging set: an insanity found again is held already, not news (fix run Y)
+                # only what this judging set: an insanity found again is held already, not news
                 set_now += [i for i in found if not i.held and i.key in (INDEFINITE, PERMANENT) and i.event_id > last]
         elif int(event_id) <= today:
             earlier = _window(conn, campaign_id, investigator_id, int(event_id))[2]
@@ -558,7 +558,7 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
             "SELECT e.event_id, e.field, e.new_value, e.old_value, e.ref_id FROM campaign_events e JOIN "
             "campaign_conditions c ON c.condition_id = CAST(e.old_value AS INTEGER) WHERE e.campaign_id=? AND "
             "e.investigator_id=? AND e.kind=? AND e.old_value IS NOT NULL AND c.removed_at IS NULL AND e.event_id>? "
-            "AND c.carried IS NULL"     # fix run FX14M: an insanity that arrived with the join is not today's
+            "AND c.carried IS NULL"     # an insanity that arrived with the join is not today's
             + _NOT_WITHDRAWN.replace("campaign_events.event_id", "e.event_id") + " ORDER BY e.event_id",
             (int(campaign_id), int(investigator_id), INSANITY, today)).fetchall()
         for ins, key, label, cond, ref in rows:
@@ -580,7 +580,7 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
             conn.execute("SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND bot_key=? AND "
                          "removed_at IS NULL", (int(campaign_id), int(investigator_id), PERMANENT)).fetchone() is None:
         set_now.append(_set(svc, actor_id, campaign_id, investigator_id, PERMANENT, render("s2_cond_permanent", "en"),
-                            int(event_id), True))           # fix run Y, Y2: Sanity 0 means permanent
+                            int(event_id), True))           # Sanity 0 means permanent
     held = []
     for cond, key, label in conn.execute("SELECT condition_id, bot_key, label FROM campaign_conditions WHERE "
                                          "campaign_id=? AND investigator_id=? AND bot_key IN ('indefinite', "
@@ -666,11 +666,11 @@ def restore_temporary(svc, actor, news: News) -> Optional[Insanity]:
 
 def check_int(conn: sqlite3.Connection, user_id: object, news: News, keeper: bool = False) -> None:
     """Refusals of "Roll INT" before anything is rolled: the loss's player only, once per loss, while they play.
-    keeper (batch 14 S-3): a Keeper or assistant of the campaign presses it for the player (the caller checked
+    keeper: a Keeper or assistant of the campaign presses it for the player (the caller checked
     the role; the roll is still the investigator's)."""
     if not keeper and str(user_id) != news.user_id:
         raise InvalidState(Msg("s2_int_not_yours", name=news.name))
-    from cocbot.campaigns.standing import require       # fix run FX13X, X-1: an ended campaign, a hero gone
+    from cocbot.campaigns.standing import require       # an ended campaign, a hero gone
     require(conn, news.campaign_id, news.investigator_id)
     if int_rolled(conn, news.campaign_id, news.investigator_id, news.event_id):
         raise InvalidState(Msg("s2_int_done", name=news.name))
@@ -684,7 +684,7 @@ def check_int(conn: sqlite3.Connection, user_id: object, news: News, keeper: boo
     p = CampaignService(conn)._participant(news.campaign_id, news.investigator_id)
     if p is None or p.status != "active":
         raise InvalidState(Msg("rs3_left", name=news.name))
-    from cocbot.campaigns.service import resource_value      # closing sweep S, S-3: Sanity 0 now: no INT roll
+    from cocbot.campaigns.service import resource_value      # Sanity 0 now: no INT roll
     san = resource_value(CampaignService(conn)._view(p), "san")
     if san is not None and int(san) <= 0:
         raise InvalidState(Msg("cs_s_int_at_zero_now", name=news.name))
@@ -722,7 +722,7 @@ def int_result(conn: sqlite3.Connection, user_id: object, news: News, roll_id: i
     return IntResult(bool(success), int(roll_id), hours, insanity)
 
 
-# --- batch 16 S-10: the INT roll follows its final result ------------------------------------------------------
+# --- the INT roll follows its final result ------------------------------------------------------
 INT_LUCK = "sanity_int_after"   # ref_id: the INT_ROLL line; new_value: "#<roll> success" (Luck or a push made it one)
 
 
@@ -743,12 +743,12 @@ def int_record(conn: sqlite3.Connection, roll) -> Optional[Tuple[int, int, int, 
 
 def sanity_moved(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, after_event: int,
                  loss_event: int) -> bool:
-    """Fix FX16C (FC-1, FC-5): whether the investigator's Sanity or insanity changed after after_event otherwise than by
+    """Whether the investigator's Sanity or insanity changed after after_event otherwise than by
     the loss loss_event itself: any later line on Sanity (a change, a revert, a Mythos gain's), an insanity set for
     another loss or taken back, a Mythos gain, or a Keeper adding or removing an insanity the bot names. The insanity
     this loss set (its day's, its INT roll's) does not count."""
     keys = (INDEFINITE, TEMPORARY, PERMANENT)
-    # fix FX16 L-2: not the loss itself: a line that changed no number (a note such as a fumble's or an augmentation's,
+    # not the loss itself: a line that changed no number (a note such as a fumble's or an augmentation's,
     # or a loss halved to nothing), a line repeating the loss's own numbers, the Sanity a Luck reduction of this loss
     # gave back, and the withdrawal of an insanity this loss set (the caller already refuses once what is left is
     # under 5)
@@ -771,9 +771,9 @@ def sanity_moved(conn: sqlite3.Connection, campaign_id: int, investigator_id: in
 
 
 def int_later(conn: sqlite3.Connection, roll) -> Optional[str]:
-    """Batch 16 S-10: why Luck or a push can no longer change an INT roll of a loss (a message code; None: nothing
+    """Why Luck or a push can no longer change an INT roll of a loss (a message code; None: nothing
     here stops it), as for the other rolls the bot judges: once its loss was reverted or reduced below 5, or a later
-    change to that investigator's Sanity or insanity stands (sanity_moved), its result stands. Fix FX16C, FC-5: a
+    change to that investigator's Sanity or insanity stands (sanity_moved), its result stands. A
     success too (its temporary insanity may have been taken back with the loss)."""
     rec = int_record(conn, roll)
     if rec is None:
@@ -785,7 +785,7 @@ def int_later(conn: sqlite3.Connection, roll) -> Optional[str]:
 
 
 def int_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str) -> Optional[Tuple[int, IntResult]]:
-    """Batch 16 S-10: Luck or a push made the loss's failed INT roll a success: temporarily insane for 1D10 hours, as
+    """Luck or a push made the loss's failed INT roll a success: temporarily insane for 1D10 hours, as
     a success at once would have been, once (INT_LUCK). Inside the caller's transaction. Returns (the loss event, the
     reading); None: nothing to settle."""
     if roll is None or not outcome(roll).regular_passed:
@@ -803,7 +803,7 @@ def int_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str) ->
 
 
 def int_reading(conn: sqlite3.Connection, roll) -> Optional[Tuple[int, IntResult]]:
-    """Batch 16 S-10: (the loss event, the reading) of the loss's INT roll this roll was read as, rebuilt from what
+    """(the loss event, the reading) of the loss's INT roll this roll was read as, rebuilt from what
     was written (for the post of a typed INT check); None: not such a roll."""
     import re as _re
     rec = int_record(conn, roll)
@@ -823,20 +823,20 @@ def int_reading(conn: sqlite3.Connection, roll) -> Optional[Tuple[int, IntResult
 
 
 def int_due(conn: sqlite3.Connection, campaign_id: int, investigator_id: int) -> Optional[int]:
-    """Batch 16 S-10: the loss whose INT roll is due now, for a typed INT check: the investigator's newest Sanity line
+    """The loss whose INT roll is due now, for a typed INT check: the investigator's newest Sanity line
     in the campaign, not reverted, a loss of 5 or more (what is left of it) whose INT roll was not made, with Sanity
-    above 0. Fix FX16C, FC-1: only on the game day of the loss (no /keeper day since), and with no later change to
-    that investigator's Sanity or insanity (sanity_moved). Fix FX16 L-2: the Sanity a Luck reduction gave back is not
+    above 0. Only on the game day of the loss (no /keeper day since), and with no later change to
+    that investigator's Sanity or insanity (sanity_moved). The Sanity a Luck reduction gave back is not
     the newest line (it belongs to its loss). None: none."""
     rows = conn.execute("SELECT event_id, ref_id FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
                         "AND kind='resource' AND field='san' AND reverted_by_event_id IS NULL ORDER BY event_id DESC",
                         (int(campaign_id), int(investigator_id))).fetchall()
-    # fix FX16 L-2: the Sanity a Luck reduction gave back belongs to its loss, so it is not the newest line
+    # the Sanity a Luck reduction gave back belongs to its loss, so it is not the newest line
     r = next((x for x in rows if not _reduction_gain(conn, x[1])), None)
     if r is None:
         return None
     ev = int(r[0])
-    if ev <= current_day(conn, campaign_id)[0]:         # fix FX16C, FC-1: a game day began since the loss
+    if ev <= current_day(conn, campaign_id)[0]:         # a game day began since the loss
         return None
     if shock_loss(conn, ev) < INT_LOSS or int_rolled(conn, campaign_id, investigator_id, ev):
         return None
@@ -846,7 +846,7 @@ def int_due(conn: sqlite3.Connection, campaign_id: int, investigator_id: int) ->
 
 
 def typed_as_int(typed: Optional[str]) -> bool:
-    """Fix FX16C, FC-1: the check was typed as INT itself (`INT`, `intelligence`, `智力`), not as a named roll on it
+    """The check was typed as INT itself (`INT`, `intelligence`, `智力`), not as a named roll on it
     (Idea, Keeper Rulebook pp. 90, 199-200) or anything else."""
     from cocbot.characters.check_target import named_roll_for
     text = str(typed or "").strip()
@@ -854,9 +854,9 @@ def typed_as_int(typed: Optional[str]) -> bool:
 
 
 def judge_typed_int(conn: sqlite3.Connection, roll, lang: str, typed: Optional[str] = None) -> Optional["News"]:
-    """Batch 16 S-10: an ordinary INT check (`/check INT`) by a participant whose loss's INT roll is due (int_due) is
-    that roll, read once as Roll INT reads it (int_result). Returns the loss's News when it was read. Fix FX16C, FC-1:
-    only a check typed as INT itself (typed_as_int: never Idea), never a combined roll; the caller leaves out a party
+    """An ordinary INT check (`/check INT`) by a participant whose loss's INT roll is due (int_due) is
+    that roll, read once as Roll INT reads it (int_result). Returns the loss's News when it was read.
+    Only a check typed as INT itself (typed_as_int: never Idea), never a combined roll; the caller leaves out a party
     prompt's roll (never read: its post says so)."""
     if (getattr(roll, "subject_kind", None) != "characteristic" or (getattr(roll, "subject_key", None) or "").upper()
             != "INT" or getattr(roll, "luck_scope", None) != "campaign" or roll.campaign_id is None
@@ -889,7 +889,7 @@ class MythosResult:
     max_new: int
     san_old: Optional[int]
     san_new: Optional[int]
-    permanent: bool = False       # fix FX2: the lowered maximum took Sanity to 0, and Permanently insane was set
+    permanent: bool = False       # the lowered maximum took Sanity to 0, and Permanently insane was set
     pulp: bool = False
 
 
@@ -908,7 +908,7 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
         if r is None:
             raise NotFound(Msg("event_not_found"))
         iid = int(r[0])
-        from cocbot.campaigns.standing import require   # fix run FX13X, X-1: an ended campaign, a hero gone
+        from cocbot.campaigns.standing import require   # an ended campaign, a hero gone
         require(conn, campaign_id, iid)
         inv = svc.entry(actor_id, campaign_id, iid).investigator      # still an active participant
         if conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
@@ -917,10 +917,10 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
         if conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
                         (MYTHOS, int(insanity_event))).fetchone() is not None:
             raise InvalidState(Msg("s2_mythos_done", name=inv.name))
-        why = insanity_refusal(conn, int(insanity_event), inv.name)     # fix run Y, Y1: its loss and its insanity stand
+        why = insanity_refusal(conn, int(insanity_event), inv.name)     # its loss and its insanity stand
         if why is not None:
             raise InvalidState(why)
-        if same_loss_gain(conn, int(insanity_event)):       # sweep S, S3: one horror, one Mythos gain
+        if same_loss_gain(conn, int(insanity_event)):       # one horror, one Mythos gain
             raise InvalidState(Msg("sw_s_mythos_same_loss", name=inv.name))
         before = conn.execute("SELECT COUNT(*) FROM campaign_events m WHERE m.kind=? AND m.investigator_id=? AND NOT "
                               "EXISTS (SELECT 1 FROM campaign_events b WHERE b.kind=? AND b.ref_id=m.event_id)",
@@ -940,10 +940,10 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
             lowered = svc._log(campaign_id, actor_id, MYTHOS_SAN, iid, "san", fresh.san_current, max_new,
                                ref_id=int(insanity_event))
             fresh = repo.get(conn, iid)
-            if fresh.san is not None and int(fresh.san) <= 0:        # fix FX2: Sanity 0 means permanent here too
+            if fresh.san is not None and int(fresh.san) <= 0:        # Sanity 0 means permanent here too
                 permanent = not _set(svc, actor_id, campaign_id, iid, PERMANENT, render("s2_cond_permanent", "en"),
                                      int(lowered), True).held
-        from cocbot.campaigns import hardened as H          # batch 16 N-4: Cthulhu Mythos now above Sanity
+        from cocbot.campaigns import hardened as H          # Cthulhu Mythos now above Sanity
         H.check(svc, campaign_id, iid, actor_id, source=gain_event)
     except Exception:
         conn.rollback()
@@ -954,7 +954,7 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
 
 
 def same_loss_gain(conn: sqlite3.Connection, insanity_event: int) -> bool:
-    """Sweep S, S3: a Mythos gain (not given back) was made already for another insanity the same loss brought (the
+    """A Mythos gain (not given back) was made already for another insanity the same loss brought (the
     indefinite insanity and the INT roll's temporary one of one loss): one horror is one episode (Keeper Rulebook
     p. 164), so pressing either button settles both."""
     r = conn.execute("SELECT ref_id FROM campaign_events WHERE event_id=? AND kind=?",
@@ -969,7 +969,7 @@ def same_loss_gain(conn: sqlite3.Connection, insanity_event: int) -> bool:
              back=MYTHOS_BACK)).fetchone() is not None
 
 
-# --- fix run Y, Y1: a loss post's buttons die with their loss -----------------------------------------------------
+# --- a loss post's buttons die with their loss -----------------------------------------------------
 
 def can_restore(conn, cid, iid, condition):
     """An ended mark was absent when a loss was corrected. Check its own
@@ -1013,7 +1013,7 @@ def insanity_refusal(conn: sqlite3.Connection, insanity_event: int, name: str) -
 
 
 def mythos_zero(conn: sqlite3.Connection, investigator_id: int, line: int = 0) -> bool:
-    """Fix FX3: whether a Mythos gain from History line "line" on (or that line's own Permanently insane) lowered Maximum Sanity so that Sanity reached 0 and the
+    """Whether a Mythos gain from History line "line" on (or that line's own Permanently insane) lowered Maximum Sanity so that Sanity reached 0 and the
     Permanently insane it set is still held (no revert undoes that gain: the way out is by hand)."""
     return conn.execute(
         "SELECT 1 FROM campaign_events p JOIN campaign_events s ON s.event_id = p.ref_id AND s.kind=? "
@@ -1030,11 +1030,11 @@ def bout_refusal(conn: sqlite3.Connection, news: "News", insanity_event: Optiona
 def loss_bout_refusal(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, loss_event: int, name: str,
                       insanity_event: Optional[int] = None) -> Optional[Msg]:
     """Why a bout button kept for one loss (or for the reverted change that set an insanity again) no longer acts, read
-    from the present state (fix FX13S): the loss was reverted or nothing is left of it; a bout was rolled for it already
+    from the present state: the loss was reverted or nothing is left of it; a bout was rolled for it already
     (one horror, one bout, whichever post carried the buttons); or the hero holds no insanity from that loss at the
     press, nor one held before it (the "already insane" bout). None: they act."""
     from cocbot.campaigns.sanity_bouts import bout_rolled
-    from cocbot.campaigns.standing import refusal       # fix run FX13X, X-1: an ended campaign, a hero gone
+    from cocbot.campaigns.standing import refusal       # an ended campaign, a hero gone
     closed = refusal(conn, campaign_id, investigator_id)
     if closed is not None:
         return closed
@@ -1054,11 +1054,11 @@ def loss_bout_refusal(conn: sqlite3.Connection, campaign_id: int, investigator_i
 
 
 def gain_refusal(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_id: int, name: str) -> Optional[Msg]:
-    """Batch 14 S-1: why no Sanity gain is written for a participant: they hold the bot's Permanently insane mark (both
+    """Why no Sanity gain is written for a participant: they hold the bot's Permanently insane mark (both
     rulesets: incurable, Keeper Rulebook pp. 156, 164, 167; Pulp Cthulhu p. 74 leaves a return to the Keeper). The one
     question every writer that raises current Sanity asks. A Keeper brings the hero back by removing the mark on the
     Console; gains work again then. A revert of a loss and Pulp's Reduce with Luck are corrections, not gains: they do
-    not ask. None: the gain may be written. Fix run FX14M: campaign_id None, an investigator in no campaign: the marks it
+    not ask. None: the gain may be written. campaign_id None, an investigator in no campaign: the marks it
     carries are the ones in force (carried.in_force); a Keeper lifts the mark in a campaign."""
     if campaign_id is None:
         from cocbot.campaigns.carried import in_force

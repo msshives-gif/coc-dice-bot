@@ -1,4 +1,4 @@
-"""Batch 15, lane W: the weapon picked for a weapon-skill roll, before the dice (docs/ROLLS.md "Combat").
+"""The weapon picked for a weapon-skill roll, before the dice (docs/ROLLS.md "Combat").
 
 A participant's or a personal investigator's roll of a weapon skill (a Fighting or Firearms skill, Bow, Throw: a skill
 cocbot.combat.family names; never Dodge or an ordinary skill) is asked first which weapon: one of the sheet's weapons
@@ -41,8 +41,8 @@ class Pick:
     malfunction: Optional[int] = None
     impales: Optional[int] = None
     db_share: Optional[str] = None
-    listed: bool = False        # batch 16, lane C1: a sheet weapon reached through the list's entry of its name
-    dual: bool = False          # batch 16, lane D: made under the dual-wielding option (Pulp Cthulhu p. 71)
+    listed: bool = False        # a sheet weapon reached through the list's entry of its name
+    dual: bool = False          # made under the dual-wielding option (Pulp Cthulhu p. 71)
     long_weapon: bool = False   # K p. 127. Older rolls gave the die to every weapon.
 
     @property
@@ -71,7 +71,7 @@ def check_era(plan, pick) -> None:
 
 
 def needs(conn: sqlite3.Connection, plan) -> bool:
-    """W-1: the plan is a weapon-skill roll by an investigator, so the weapon is asked before the dice."""
+    """The plan is a weapon-skill roll by an investigator, so the weapon is asked before the dice."""
     from cocbot import combat as C
     t = plan.target
     if t.kind != "skill" or t.investigator is None:
@@ -169,7 +169,7 @@ def resolve(conn: sqlite3.Connection, plan, value: str, lang: str = "en") -> Pic
 
 def from_list_or_sheet(conn: sqlite3.Connection, investigator_id: Optional[int], entry: dict, ruleset: Optional[str],
                        lang: str) -> Pick:
-    """Batch 16, lane C1 (the bot's own reading): a list weapon the sheet already holds IS the sheet's weapon: a sheet
+    """(the bot's own reading): a list weapon the sheet already holds IS the sheet's weapon: a sheet
     weapon for the entry's skill whose name is the entry's English or Chinese name or blast alias (no list id; the
     same test as the add-to-sheet offer's) is picked as that sheet weapon (its count, its refusal when empty), marked
     listed. Otherwise the list weapon."""
@@ -251,13 +251,13 @@ def _what(p: Pick) -> tuple:
 
 
 def same_weapon(pick: Pick, live) -> bool:
-    """Fix run FX15W, W-2: the sheet weapon ``live`` is still the weapon ``pick`` was drawn from (every value but its
+    """The sheet weapon ``live`` is still the weapon ``pick`` was drawn from (every value but its
     ammunition count, which play changes)."""
     return live is not None and _what(from_sheet(live)) == _what(pick)
 
 
 def check_live(conn: sqlite3.Connection, investigator_id: Optional[int], pick: Optional[Pick]) -> None:
-    """Fix run FX15W, W-2: before a roll is made with a sheet pick, its row is read again: gone, or edited since it was
+    """Before a roll is made with a sheet pick, its row is read again: gone, or edited since it was
     picked, the roll is refused in words (InvalidState) and nothing is written."""
     if pick is None or pick.source != SHEET or investigator_id is None or pick.weapon_id is None:
         return
@@ -266,7 +266,7 @@ def check_live(conn: sqlite3.Connection, investigator_id: Optional[int], pick: O
 
 
 def check_replaced(conn: sqlite3.Connection, investigator_id: Optional[int], pick: Optional[Pick]) -> None:
-    """Fix run FX15Y, Y-2: before a talent's replacement of a roll made with a sheet pick, the pick's row is read again:
+    """Before a talent's replacement of a roll made with a sheet pick, the pick's row is read again:
     gone, or no longer the weapon the pick stored (its name and skill), the replacement is refused in words
     (InvalidState) and nothing is written."""
     if pick is None or pick.source != SHEET or investigator_id is None or pick.weapon_id is None:
@@ -277,7 +277,7 @@ def check_replaced(conn: sqlite3.Connection, investigator_id: Optional[int], pic
 
 
 def on_sheet(conn: sqlite3.Connection, investigator_id: int, pick: Pick) -> bool:
-    """W-4: a weapon of that name for that skill is on the sheet."""
+    """A weapon of that name for that skill is on the sheet."""
     from cocbot import weapon_list as WL
     entry = WL.get(pick.list_id or "")
     ws = sheet_weapons(conn, investigator_id, pick.skill or "")

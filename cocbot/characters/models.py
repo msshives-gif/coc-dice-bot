@@ -17,7 +17,7 @@ BIO_FIELDS = ("name", "occupation", "age", "pronouns", "residence", "birthplace"
 
 
 class HeldTalent(str):
-    """A talent key as the hero holds it (lane Hc): equal to, and used as, the plain key everywhere, and carrying
+    """A talent key as the hero holds it: equal to, and used as, the plain key everywhere, and carrying
     the choice made when it was taken (investigator_talents.note; None: none made) and how that choice is shown
     (``shown``: a skill's English name for a skill key, else the note itself)."""
     note: Optional[str]
@@ -65,15 +65,15 @@ class Investigator:
     creation_notes: Optional[str] = None          # Review notes kept at Finish (JSON; cocbot.i18n.encode_msgs)
     talents: Tuple[str, ...] = ()                 # pulp and insane talent keys, in insertion order
     rev: int = 0                                  # revision: +1 with every write (characters.service.touch)
-    creation_campaign_id: Optional[int] = None    # lane Ha: the campaign it is made for (cocbot.campaigns.creation)
+    creation_campaign_id: Optional[int] = None    # the campaign it is made for (cocbot.campaigns.creation)
     own_language: Optional[str] = None            # the own language's name, shown with Language (Own) (migration 113)
-    experience_package: Optional[str] = None      # lane X: experienced-investigator package key (characters.experience)
-    experience_san: int = 0                       # lane X: starting Sanity the package takes away
-    luck_starting: Optional[int] = None           # lane P2: Luck when creation finished (migration 119); None: unknown
-    san_starting: Optional[int] = None            # sweep K: starting Sanity kept at Finish (migration 127); None: unknown
-    age_band: Optional[str] = None                # lane AG: what the Age step did (JSON; cocbot.characters.age)
-    imported_sheet: Optional[str] = None          # batch 16, lane I: made by /character import (JSON; migration 133)
-    quick_skills: Optional[bool] = None           # fx15x: the skill step chosen (True quick-fire; None: not yet; 134)
+    experience_package: Optional[str] = None      # experienced-investigator package key (characters.experience)
+    experience_san: int = 0                       # starting Sanity the package takes away
+    luck_starting: Optional[int] = None           # Luck when creation finished (migration 119); None: unknown
+    san_starting: Optional[int] = None            # starting Sanity kept at Finish (migration 127); None: unknown
+    age_band: Optional[str] = None                # what the Age step did (JSON; cocbot.characters.age)
+    imported_sheet: Optional[str] = None          # made by /character import (JSON; migration 133)
+    quick_skills: Optional[bool] = None           # the skill step chosen (True quick-fire; None: not yet; 134)
     believer: bool = True                        # current belief, separate from the creation answer
 
     # --- derived ---------------------------------------------------------
@@ -115,7 +115,7 @@ class Investigator:
 
     @property
     def mp(self) -> Optional[int]:
-        """Batch 16 N-2: magic points as stored, even above the maximum (Keeper Rulebook p. 176: points gained from
+        """Magic points as stored, even above the maximum (Keeper Rulebook p. 176: points gained from
         outside may sit above a fifth of POW until spent); NULL means "at maximum"."""
         if self.mp_current is not None:
             return int(self.mp_current)
@@ -132,14 +132,14 @@ class Investigator:
         d = self.derived()
         value = self.san_current if self.san_current is not None else d.san_start
         if value is not None and self.san_current is None:
-            value -= int(self.experience_san or 0)      # lane X: an experience package lowers starting Sanity
+            value -= int(self.experience_san or 0)      # an experience package lowers starting Sanity
         if value is None:
             return None
         return max(0, min(int(value), d.san_max))
 
     @property
     def starting_luck(self) -> Optional[int]:
-        """Starting Luck (lane P2): the value kept at Finish (or corrected since); a draft's is its Luck now."""
+        """Starting Luck: the value kept at Finish (or corrected since); a draft's is its Luck now."""
         return self.luck if self.status == STATUS_DRAFT else self.luck_starting
 
     def stat(self, key: str) -> Optional[int]:

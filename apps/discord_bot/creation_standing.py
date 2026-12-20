@@ -1,4 +1,4 @@
-"""Lane U1: where a player stands on the creation screens. Presentation only: every rule stays in the services.
+"""Where a player stands on the creation screens. Presentation only: every rule stays in the services.
 
 * step_heading: "Step 3 of 6: Talents", from the step lists the code has (cocbot.occupations.service.STEPS for a
   standard investigator, pulp_creation_views.NAV_STEPS for a Pulp hero);
@@ -22,7 +22,7 @@ Value = Tuple[Optional[int], Optional[int]]          # (what the player would ro
 
 
 def step_heading(step: str, lang: str, pulp: bool, age: bool = True) -> str:
-    """This step's name with its place among the investigator's steps. age False (B10 fix, T4): the campaign has the
+    """This step's name with its place among the investigator's steps. age False: the campaign has the
     Age step switched off, so it is not counted."""
     if pulp:
         from apps.discord_bot.pulp_creation_views import NAV_STEPS as steps

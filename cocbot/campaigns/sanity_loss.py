@@ -1,4 +1,4 @@
-"""Lane Rs3: the loss of a participant's Sanity roll, entered by the Keeper from the roll's "Sanity loss" button.
+"""The loss of a participant's Sanity roll, entered by the Keeper from the roll's "Sanity loss" button.
 
 The Keeper types the loss for this result (`3`, `1d6`, `1d4+1`) or the scenario's notation `success/failure`
 (`0/1D6`): the left side on a success, the right side on a failure. A fumbled roll takes the maximum of the dice
@@ -8,7 +8,7 @@ the Keeper as actor, so it is logged as a ``resource`` event the panel can rever
 Once: the outcome is stored on the roll (``rolls.sanity_loss_json``, migration 109) in the transaction that writes the
 loss, and that transaction refuses a roll whose stored loss is already there (or whose chain of talent replacements
 already carries one). The button works for 30 minutes after the roll, and only while the investigator still plays.
-Once the Keeper reverts that loss's Sanity line, the roll takes a loss again (its record replaced; B10 fix, T5), unless
+Once the Keeper reverts that loss's Sanity line, the roll takes a loss again (its record replaced), unless
 the reverted loss was reduced with Luck.
 
 In a Pulp campaign the player may then reduce the loss with Luck (``reduce``): PulpService.halve_sanity prices and
@@ -111,13 +111,13 @@ class SanityLoss:
     at: str
     event_id: Optional[int] = None    # the campaign event that took the Sanity (None for a loss of 0)
     replayed: bool = False
-    # lane IN (cocbot.campaigns.sanity_used): the creature the loss is to (None: none named), the most it costs in one
+    # (cocbot.campaigns.sanity_used): the creature the loss is to (None: none named), the most it costs in one
     # encounter, what was lost to it before this loss, and the loss rolled before it was cut to fit under that cap
     creature: Optional[str] = None
     cap: Optional[int] = None
     had: Optional[int] = None
     uncut: Optional[int] = None
-    # batch 16 N-4 (cocbot.campaigns.hardened): the loss as rolled when Mythos Hardened halved it (None: not halved), and
+    # (cocbot.campaigns.hardened): the loss as rolled when Mythos Hardened halved it (None: not halved), and
     # whether this loss set the mark
     halved_from: Optional[int] = None
     hardened_set: bool = False
@@ -190,7 +190,7 @@ def chain_loss(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
 
 
 def is_standing(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
-    """B10 fix, T5: whether a stored loss still stands: a loss of 0 (no event: nothing to revert) always does; any other
+    """Whether a stored loss still stands: a loss of 0 (no event: nothing to revert) always does; any other
     until the Keeper reverts its Sanity line."""
     if rec.event_id is None:
         return True
@@ -206,14 +206,14 @@ def standing_loss(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss
 
 def can_offer(conn: sqlite3.Connection, roll) -> bool:
     """Whether the roll's message carries the "Sanity loss" button now: no loss yet, or one the Keeper can still
-    revert and enter again (B10 fix, T5: the button stays on the roll for that; pressed while the loss stands it says
+    revert and enter again (the button stays on the roll for that; pressed while the loss stands it says
     so). A loss of 0 cannot be reverted, so its button goes; so does that of a reverted loss already reduced with Luck."""
     if not is_sanity_roll(roll) or roll.replaced_by is not None:
         return False
     rec = chain_loss(conn, roll.id)
     if rec is None:
         return True
-    if is_standing(conn, rec):      # fix run Y, Y5: a loss reduced with Luck is corrected with /keeper adjust only
+    if is_standing(conn, rec):      # a loss reduced with Luck is corrected with /keeper adjust only
         return rec.event_id is not None and reduction(conn, rec.roll_id) is None
     return reduction(conn, rec.roll_id) is None
 
@@ -228,7 +228,7 @@ def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime) -> None:
     if done is not None and is_standing(svc.conn, done):
         raise AlreadyApplied(done)
     if done is not None and reduction(svc.conn, done.roll_id) is not None:
-        # B10 fix, T5: the reverted loss was reduced with Luck: a second loss on this roll would meet that reduction's
+        # the reverted loss was reduced with Luck: a second loss on this roll would meet that reduction's
         # request id; the Keeper enters the corrected loss by hand
         raise InvalidState(Msg("rs3_reopen_reduced"))
     if roll.replaced_by is not None:
@@ -246,7 +246,7 @@ def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime) -> None:
 def check_press(conn: sqlite3.Connection, keeper_id: object, roll_id: int, now: Optional[datetime] = None):
     """The button press, before the form opens: the roll, or the refusal the writer would give."""
     roll = _roll(conn, roll_id)
-    from cocbot.campaigns.standing import require_roll      # fix run FX13X, X-1: an ended campaign, a hero gone
+    from cocbot.campaigns.standing import require_roll      # an ended campaign, a hero gone
     require_roll(conn, roll)
     _gate(CampaignService(conn), keeper_id, roll, now or _now())
     return roll
@@ -255,7 +255,7 @@ def check_press(conn: sqlite3.Connection, keeper_id: object, roll_id: int, now: 
 def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed: object,
                now: Optional[datetime] = None, creature: object = None) -> SanityLoss:
     """The form: decide the loss for the roll's result, roll its dice, write it once through /adjust's writer.
-    creature (lane IN, optional): the loss is to that creature and is cut to what is left under its cap (the maximum of
+    creature (optional): the loss is to that creature and is cut to what is left under its cap (the maximum of
     the failure side, or of the one side typed), the dice still rolled and shown."""
     from cocbot.campaigns import sanity_used as SU
     now = now or _now()
@@ -266,7 +266,7 @@ def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed:
     failed = not result.passed
     side = failure if failure is not None and failed else success
     rolled, loss = side.roll(fumble)
-    from cocbot.campaigns import hardened as H              # batch 16 N-4: halved once, before the creature's cap
+    from cocbot.campaigns import hardened as H              # halved once, before the creature's cap
     rolled_loss = loss
     loss, was_halved = H.halved_loss(conn, roll.campaign_id, roll.investigator_id, loss)
     halved_from = rolled_loss if was_halved else None
@@ -299,17 +299,17 @@ def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed:
                          str(typed).strip()[:MAX_LOSS_TEXT], side.text, rolled, fumble, failed, loss, old, new,
                          int(maximum), _stamp(now), event_id=event_id, creature=tag, cap=cap, had=had, uncut=uncut,
                          halved_from=halved_from,
-                         hardened_set=bool(new < old) and H.check(svc, camp.id, inv.id, keeper_id))   # batch 16 N-4
+                         hardened_set=bool(new < old) and H.check(svc, camp.id, inv.id, keeper_id))
         d = dict(rec.__dict__)
         d.pop("replayed")
         d.pop("hardened_withdrawn")
-        for k in ("creature", "cap", "had", "uncut", "halved_from"):   # lane IN: a loss with no creature is stored
-            if d[k] is None:                                           # as before (batch 16 N-4: nor a halving)
+        for k in ("creature", "cap", "had", "uncut", "halved_from"):   # a loss with no creature is stored
+            if d[k] is None:                                           # as before (nor a halving)
                 d.pop(k)
         if not d["hardened_set"]:
             d.pop("hardened_set")
         d["dice"] = list(rec.dice)
-        # B10 fix, T5: a loss entered again after the Keeper reverted the first one replaces that record (the reverted
+        # a loss entered again after the Keeper reverted the first one replaces that record (the reverted
         # Sanity line stays in the history); _gate decided under this lock that the stored one no longer stands
         prior = svc.conn.execute("SELECT sanity_loss_json FROM rolls WHERE roll_id=?", (roll.id,)).fetchone()[0]
         if prior is not None and is_standing(svc.conn, stored(svc.conn, roll.id)):
@@ -347,7 +347,7 @@ def check_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int,
         raise NotFound(Msg("roll_not_found"))
     if str(player_id) != rec.player_id:
         raise InvalidState(Msg("rs3_reduce_not_yours", name=rec.investigator_name))
-    from cocbot.campaigns.standing import require       # fix run FX13X, X-1: an ended campaign, a hero gone
+    from cocbot.campaigns.standing import require       # an ended campaign, a hero gone
     require(conn, rec.campaign_id, rec.investigator_id)
     if (now or _now()) - _parse(rec.at) > timedelta(seconds=WINDOW_SECONDS):
         raise InvalidState(Msg("rs3_reduce_expired"))
@@ -369,11 +369,11 @@ def check_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int,
 
 
 def later_loss_stands(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
-    """Closing sweep S, S-1 (the bot's own rule, docs/PULP.md): a reduction gives back Sanity to SAN as it stands now,
+    """(the bot's own rule, docs/PULP.md): a reduction gives back Sanity to SAN as it stands now,
     which is only right while no later loss of the investigator's stands: a later loss stopped at 0 (permanent
     insanity) would otherwise be partly undone. Later: a Sanity line logged after this loss's own that lowered SAN and
     is not reverted (a Keeper's revert is not a loss), or a loss entered later on another Sanity roll that still
-    stands (one stopped at 0 logs no line). Fix run FXCLS, S-1: every writer of a participant's current Sanity logs
+    stands (one stopped at 0 logs no line). Every writer of a participant's current Sanity logs
     a campaign line with field 'san' and the old and new values (/adjust and /keeper adjust, a loss post, a Pulp table
     result and psychoanalysis's fumble: 'resource'; self-help and a sheet change followed by keeper_sheet.follow_change,
     a Keeper's /keeper change or the player's own edit: service.SAN_OUTSIDE_DAY; a Cthulhu Mythos gain capping Sanity:
@@ -397,19 +397,19 @@ def later_loss_stands(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
 
 
 def _still_lost(rec: SanityLoss, san) -> int:
-    """Sweep S, S2: the loss as it was made (what it took off the Sanity). The reduction gives back the difference
+    """The loss as it was made (what it took off the Sanity). The reduction gives back the difference
     between that and the loss as reduced, added to SAN as it stands now, whatever changed it in between (never above
     the maximum: PulpService). The san argument is kept for the callers."""
     return rec.lost
 
 
 def offers_reduce(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
-    """Sweep S, S1: whether the loss's post carries "Reduce with Luck": a loss that took Sanity, after a failed Sanity
+    """Whether the loss's post carries "Reduce with Luck": a loss that took Sanity, after a failed Sanity
     roll (Pulp Cthulhu p. 61), or after a success for a hero holding the Resilient talent, whose own reduction is not
     tied to a failure (p. 25)."""
     if rec.lost <= 0:
         return False
-    if rec.failed and _halving_on(conn, rec):       # fix FX13S: with the campaign's halving off, Resilient only
+    if rec.failed and _halving_on(conn, rec):       # with the campaign's halving off, Resilient only
         return True
     from cocbot.db import repo_investigators as repo
     return "resilient" in repo._talent_keys(conn, int(rec.investigator_id))
@@ -418,7 +418,7 @@ def offers_reduce(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
 def _halving_on(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
     """Whether the loss's campaign allows halving a Sanity loss with Luck (its rule; on where it cannot be read)."""
     from cocbot.campaigns.service import CampaignService
-    if getattr(rec, "halved_from", None) is not None:   # batch 16 N-4: Mythos Hardened halved it; never twice (ours)
+    if getattr(rec, "halved_from", None) is not None:   # Mythos Hardened halved it; never twice (ours)
         return False
     try:
         return bool(CampaignService(conn).channel_rules(rec.campaign_id)[1].pulp_halve_san)
@@ -427,10 +427,10 @@ def _halving_on(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
 
 
 def _halving_refusal(rec: SanityLoss, halve: bool) -> None:
-    """Sweep S, S1: halving is for a failed Sanity roll only (Pulp Cthulhu p. 61)."""
+    """Halving is for a failed Sanity roll only (Pulp Cthulhu p. 61)."""
     if halve and not rec.failed:
         raise InvalidState(Msg("sw_s_halve_success", name=rec.investigator_name))
-    if halve and getattr(rec, "halved_from", None) is not None:     # batch 16 N-4: halved once already (ours)
+    if halve and getattr(rec, "halved_from", None) is not None:     # halved once already (ours)
         raise InvalidState(Msg("b16n_reduce_hardened", name=rec.investigator_name))
 
 

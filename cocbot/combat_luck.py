@@ -1,4 +1,4 @@
-"""Batch 15, lane L: Luck on one roll of a set of several shots in a round or of a volley of automatic fire (docs/ROLLS.md
+"""Luck on one roll of a set of several shots in a round or of a volley of automatic fire (docs/ROLLS.md
 "Luck in combat"). The Luck itself is spent as on any roll (RollService.spend_luck); what follows from the roll's new
 result is settled here, in the spend's own transaction (apps/discord_bot/roll_views.LuckConfirmView, one_tx):
 
@@ -150,13 +150,13 @@ def rejudge(conn: sqlite3.Connection, roll, *, ruling=False) -> Optional[dict]:
 
 
 def on_a_post(conn: sqlite3.Connection, roll) -> bool:
-    """Fix run FX15L, L-1: a side of an opposed roll or a roll of a set of shots or volleys: its Luck is spent from the
+    """A side of an opposed roll or a roll of a set of shots or volleys: its Luck is spent from the
     post it is in (that post judged or settled again), and its damage comes from that post only."""
     return roll is not None and (roll.opposed_of is not None or set_of(conn, roll.id) is not None)
 
 
 def special_refusal(conn: sqlite3.Connection, roll) -> Optional[str]:
-    """Fix run FX15L, L-4: why a Pulp Luck spend of its own on a combat roll (the tie of two Extremes bought down to 01,
+    """Why a Pulp Luck spend of its own on a combat roll (the tie of two Extremes bought down to 01,
     the 10 Luck to ignore a fumble or a jam) is refused now, by the limits ordinary Luck has (a message code; None: it
     may go ahead): the roll is the hero's latest (or of the newest set), within the window, no hit of its set applied
     and no damage rolled from its comparison."""

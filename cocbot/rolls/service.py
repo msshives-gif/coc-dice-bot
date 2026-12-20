@@ -93,9 +93,9 @@ class Roll:
     replaces: Optional[int] = None                  # the roll this one replaced (a talent applied after that roll)
     replaced_by: Optional[int] = None               # the roll that replaced this one
     pushed_by: Optional[int] = None                 # the pushed roll made from this one (cocbot/rolls/push.py)
-    opposed_of: Optional[int] = None                # lane Po: the opposed roll this belongs to (its own id: it started it)
-    opposed_by: Optional[int] = None                # lane Po: the roll that answered this opposed roll
-    combined: Optional[object] = None               # batch 16 R: a combined roll's second subject (cocbot.rolls.combined)
+    opposed_of: Optional[int] = None                # the opposed roll this belongs to (its own id: it started it)
+    opposed_by: Optional[int] = None                # the roll that answered this opposed roll
+    combined: Optional[object] = None               # a combined roll's second subject (cocbot.rolls.combined)
 
     context: Context = Context()
 
@@ -150,8 +150,8 @@ class LuckStatus:
     reason: Optional[str]            # i18n code when Luck cannot be spent
     options: Tuple[LuckOption, ...]
     current_luck: Optional[int]
-    versus: Optional[int] = None     # fix run FX14L, FL-7: the number Luck is priced against when not the target
-    augmented: Optional[Tuple[int, int]] = None     # fix FX15C, C-5: (a fifth of the skill, Cthulhu Mythos) priced against
+    versus: Optional[int] = None     # the number Luck is priced against when not the target
+    augmented: Optional[Tuple[int, int]] = None     # (a fifth of the skill, Cthulhu Mythos) priced against
     combined: Optional[object] = None
 
     @property
@@ -166,11 +166,11 @@ class SpendResult:
     luck_before: int
     luck_after: int
     replayed: bool = False           # the same request had already been applied
-    tick_withdrawn: Optional[str] = None     # lane B3: the skill whose tick this roll had set, taken back
+    tick_withdrawn: Optional[str] = None     # the skill whose tick this roll had set, taken back
 
 
 def luck_scope(plan: CheckPlan, investigator: Optional[object] = None) -> str:
-    """Whose Luck a roll planned here can take (lane T4, W5: the one decision, for the roll row and for what /check
+    """Whose Luck a roll planned here can take (the one decision, for the roll row and for what /check
     offers to declare): "campaign" for a participant, "personal" for a hero outside any active campaign channel,
     "none" for a number or a non-participant (a Keeper's or an outsider's own hero) in a campaign channel."""
     if plan.context is not None:
@@ -251,10 +251,10 @@ class RollService:
                    difficulty: str = REGULAR, commit: bool = True, pick=None, rounds: bool = True,
                    also=None, capped=False, raw_bp=None, other_bp=None) -> Roll:
         """Roll the dice for ``plan`` and store the result permanently. ``commit=False``: the caller owns the
-        transaction (a talent declared with the roll is paid and recorded in the same one, lane T2). Batch 15, lane W:
-        ``pick`` is the weapon picked before the roll (cocbot.combat_pick), stored with it. Lane A: with ``rounds`` (a
-        single attack) its round comes off a sheet gun's count here (cocbot.combat_ammo.take_round; 0 refuses). Batch 16
-        R: ``also``, a combined roll's second subject (cocbot.rolls.combined.Combined), stored with the roll."""
+        transaction (a talent declared with the roll is paid and recorded in the same one).
+        ``pick`` is the weapon picked before the roll (cocbot.combat_pick), stored with it. With ``rounds`` (a
+        single attack) its round comes off a sheet gun's count here (cocbot.combat_ammo.take_round; 0 refuses).
+        ``also``, a combined roll's second subject (cocbot.rolls.combined.Combined), stored with the roll."""
         if difficulty not in DIFFICULTIES:
             raise ValidationError(Msg("difficulty_invalid", modes=", ".join(DIFFICULTIES)))
         target = plan.target
@@ -267,7 +267,7 @@ class RollService:
         check_rules = plan.rules.to_check_rules()
         level = roll_level(dice.chosen, target.value, difficulty, check_rules)
         inv = target.investigator
-        from cocbot.combat import chainsaw_level        # closing sweep C, C-9: a chainsaw's doubled fumble range
+        from cocbot.combat import chainsaw_level        # a chainsaw's doubled fumble range
         level = chainsaw_level(pick, dice.chosen, threshold(int(target.value), difficulty), check_rules, level)
         scope = luck_scope(plan)
         dice_json, natural = _stored_dice(dice, readings, capped, raw_bp, other_bp)
@@ -286,13 +286,13 @@ class RollService:
                 "bonus_penalty, dice_json, natural, natural_level, rules_json, rules_version, visibility, "
                 "effective, effective_level) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", values)
             roll_id = int(cur.lastrowid)
-            if also is not None:                        # batch 16 R: the second subject, with the roll
+            if also is not None:                        # the second subject, with the roll
                 CR.store(self.conn, roll_id, also)
-            if pick is not None:                        # batch 15, lane W: the weapon, with the roll
+            if pick is not None:                        # the weapon, with the roll
                 from cocbot.combat_pick import check_live, store
-                check_live(self.conn, inv.id if inv else None, pick)    # fix run FX15W, W-2: edited or gone: refused
+                check_live(self.conn, inv.id if inv else None, pick)    # edited or gone: refused
                 store(self.conn, roll_id, pick)
-                if rounds:                              # batch 15, lane A: the round, hit or miss, at the roll
+                if rounds:                              # the round, hit or miss, at the roll
                     from cocbot.combat_ammo import take_round
                     take_round(self.conn, roll_id, inv.id if inv else None, pick, target.key, dice.chosen)
             if plan.private and plan.context is not None:
@@ -311,16 +311,16 @@ class RollService:
                            pushed_from: Optional[int] = None, readings=None, raw_bp=None, other_bp=None) -> int:
         """A NEW roll row copied from ``old`` (same roller, hero, subject, target, rules snapshot, visibility,
         campaign and Luck scope) with other dice or another required difficulty: a talent applied after the
-        roll (lane T2, U4; the roll row itself never changes). Result and level follow from the dice as for a
+        roll (the roll row itself never changes). Result and level follow from the dice as for a
         fresh roll. A private campaign roll gets the Keeper record a fresh one gets. The caller owns the
-        transaction and records the talent row naming ``old``. Lane Pp: a replacement of a pushed roll is pushed
+        transaction and records the talent row naming ``old``. A replacement of a pushed roll is pushed
         from the same first roll; ``pushed_from`` writes the pushed roll itself (cocbot/rolls/push.py)."""
         if difficulty not in DIFFICULTIES:
             raise ValidationError(Msg("difficulty_invalid", modes=", ".join(DIFFICULTIES)))
         level = roll_level(dice.chosen, old.target, difficulty, old.rules.to_check_rules())
-        from cocbot.combat import chainsaw_level        # closing sweep C, C-9
-        from cocbot.combat_pick import of_roll          # batch 15, lane W: the chain's weapon
-        if pushed_from is None:                         # fix run FX15Y, Y-2: the pick's weapon edited or gone
+        from cocbot.combat import chainsaw_level
+        from cocbot.combat_pick import of_roll          # the chain's weapon
+        if pushed_from is None:                         # the pick's weapon edited or gone
             from cocbot.combat_pick import check_replaced
             check_replaced(self.conn, old.investigator_id, of_roll(self.conn, old.id))
         level = chainsaw_level(of_roll(self.conn, old.id), dice.chosen, threshold(int(old.target), difficulty),
@@ -339,10 +339,10 @@ class RollService:
              old.rules_version, old.visibility, natural, level.name, "original" if parent is None else "pushed",
              parent))
         roll_id = int(cur.lastrowid)
-        from cocbot.combat_ammo import replaced_round   # fix run FX15W, W-3: a malfunction replaced by a shot fired
+        from cocbot.combat_ammo import replaced_round   # a malfunction replaced by a shot fired
         replaced_round(self.conn, old, dice.chosen)
         if old.private and old.luck_scope == "campaign" and old.campaign_id is not None:
-            # lane T4, W10: the same subject label as the record of the roll it replaces (the talent part and the
+            # the same subject label as the record of the roll it replaces (the talent part and the
             # roll it replaces are shown from roll_talents when the Keeper reads the history)
             from cocbot.rolls.combined import history
             summary = (history(self._get(roll_id)) if old.combined else
@@ -413,7 +413,7 @@ class RollService:
                               (roll.user_id, roll.investigator_id, roll.id)).fetchone()
         if r is None:
             return True
-        from cocbot.combat_luck import in_newest_set     # batch 15, lane L: every roll of the newest set of shots
+        from cocbot.combat_luck import in_newest_set     # every roll of the newest set of shots
         return in_newest_set(self.conn, roll)
 
     def _status(self, roll: Roll) -> LuckStatus:
@@ -427,13 +427,13 @@ class RollService:
             return LuckStatus(roll, settled, (), luck)
         age = (self.clock() - _parse_ts(roll.created_at)).total_seconds()
         facts = roll.facts()
-        from cocbot.pulp.roll_talents import luck_versus     # B14 L-6: a declared part's own number (Insane language)
+        from cocbot.pulp.roll_talents import luck_versus     # a declared part's own number (Insane language)
         versus = luck_versus(self.conn, roll.id)
         if versus is not None:
             from cocbot.rolls.rules import roll_level
             facts = dataclasses.replace(facts, target=versus,
                                         natural_level=roll_level(roll.natural, versus, roll.difficulty, facts.rules))
-        from cocbot.pulp.augment import luck_numbers    # fix FX15C, C-5: an augmented use prices against its two numbers
+        from cocbot.pulp.augment import luck_numbers    # an augmented use prices against its two numbers
         augmented = luck_numbers(self.conn, roll)
         if augmented is not None:
             from cocbot.rolls.rules import augmented_luck
@@ -448,26 +448,26 @@ class RollService:
                                                is_latest=self._is_latest(roll), age_seconds=age)
         if reason is None and roll.luck_scope == "personal" and playing_campaign(self.conn, roll.investigator_id):
             reason, options = "un_luck_in_campaign", []     # its Luck changes in the campaign's channels only
-        if reason is None:                                   # lane CB: damage rolled from it, or a volley
+        if reason is None:                                   # damage rolled from it, or a volley
             from cocbot.combat import luck_refusal
             why = luck_refusal(self.conn, roll.id)
             if why is None and (roll.subject_key == "psychoanalysis" or
                                 (roll.combined and roll.combined.key == "psychoanalysis")):
                 from cocbot.pulp.psychoanalysis import luck_refusal as therapy_refusal
                 why = therapy_refusal(self.conn, roll)
-            if why is None:                                  # sweep W, W7: its Heal was given from this result
+            if why is None:                                  # its Heal was given from this result
                 from cocbot.pulp.judged import heal_refusal
                 why = heal_refusal(self.conn, roll)
-            if why is None:                                  # fix run FX12A, A-1: a judged roll, something later stands
+            if why is None:                                  # a judged roll, something later stands
                 from cocbot.pulp.judged import later_change
                 why = later_change(self.conn, roll)
-            if why is None and roll.campaign_id is not None:     # B14 L-2: a week's recovery roll, something later stands
+            if why is None and roll.campaign_id is not None:     # a week's recovery roll, something later stands
                 from cocbot.campaigns.wounds import luck_refusal as recovery_refusal
                 why = recovery_refusal(self.conn, roll)
-            if why is None:                                  # fix run FX14L, FL-5: a psychic cost's MP changed since
+            if why is None:                                  # a psychic cost's MP changed since
                 from cocbot.pulp.psychic import luck_refusal as psychic_refusal
                 why = psychic_refusal(self.conn, roll)
-            if why is None and roll.campaign_id is not None:     # batch 16 S-10: the loss's INT roll, something later
+            if why is None and roll.campaign_id is not None:     # the loss's INT roll, something later
                 from cocbot.campaigns.sanity_day import int_later
                 why = int_later(self.conn, roll)
             if why is not None:
@@ -522,7 +522,7 @@ class RollService:
         before = int(status.current_luck)  # type: ignore[arg-type]
         shown, reason = (roll.effective_level.name, option.level.name), None
         stored, first_level = option.effective, option.level
-        if roll.combined is not None:       # fix FX16 B-4: the change is recorded, and told the History, as the verdict
+        if roll.combined is not None:       # the change is recorded, and told the History, as the verdict
             from cocbot.rolls.combined import levels, natural_numbers, summary
             from cocbot.i18n import render
             stored = max(natural_numbers(roll)) - option.cost

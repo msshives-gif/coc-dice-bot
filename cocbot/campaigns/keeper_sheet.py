@@ -1,4 +1,4 @@
-"""Sweep K: a Keeper changes one skill or characteristic of a participant (`/keeper change`, the Console's Change sheet).
+"""A Keeper changes one skill or characteristic of a participant (`/keeper change`, the Console's Change sheet).
 
 The change goes through the very writers the player's own sheet edit uses (InvestigatorService.set_characteristics and
 set_skill), so everything that follows a value follows it the same way: hit points and magic points stay within a
@@ -9,7 +9,7 @@ the Keeper's (its own kind, the reason kept). Talent changes are reversible. For
 again with the old value corrects it (said in the post).
 
 `value`: `60` sets, `+5` / `-3` change. A result outside the allowed range is refused in words, nothing written:
-characteristics 0 to 99 (POW and SIZ to 200: batch 16 N-3), skills 0 to 200, Cthulhu Mythos 0 to 99 (the sheet's own
+characteristics 0 to 99 (POW and SIZ to 200), skills 0 to 200, Cthulhu Mythos 0 to 99 (the sheet's own
 limits).
 """
 from __future__ import annotations
@@ -59,20 +59,20 @@ class KeeperChange:
     asked: Optional[int]            # the signed change typed (+5), None for a value set
     reason: Optional[str]
     follows: Tuple[Tuple[str, object, object], ...] = field(default_factory=tuple)   # (what, before, after)
-    # fix run FX13K, K-6: the current HP, MP and SAN the change lowered, each written as its own history line
-    # (field, history event id); K-2: the change left Sanity at 0 and Permanently insane was set now
+    # the current HP, MP and SAN the change lowered, each written as its own history line
+    # (field, history event id); the change left Sanity at 0 and Permanently insane was set now
     lines: Tuple[Tuple[str, int], ...] = field(default_factory=tuple)
     permanent: bool = False
-    # closing sweep P, P-2: the change left CON at 0 (dead, Keeper Rulebook p. 37); the Dead mark was set now
+    # the change left CON at 0 (dead, Keeper Rulebook p. 37); the Dead mark was set now
     con_zero: bool = False
     dead_set: bool = False
-    hardened: bool = False          # batch 16 N-4: the change made the hero Mythos Hardened (cocbot.campaigns.hardened)
+    hardened: bool = False          # the change made the hero Mythos Hardened (cocbot.campaigns.hardened)
     skill_warning: Optional[Msg] = None
 
 
 @dataclass(frozen=True)
 class SheetFollow:
-    """Closing sweep P, P-1: what followed one sheet change of an investigator playing in a campaign, whoever made it
+    """What followed one sheet change of an investigator playing in a campaign, whoever made it
     (the player's own writers, or a Keeper's change): a trained Dodge or Language (Own) raised to its new base, each
     current HP, MP or SAN the change lowered (with its own history line), Permanently insane at Sanity 0, and Dead at
     CON 0."""
@@ -82,7 +82,7 @@ class SheetFollow:
     permanent: bool = False
     con_zero: bool = False
     dead_set: bool = False
-    hardened: bool = False          # batch 16 N-4: Mythos Hardened set now (Cthulhu Mythos above Sanity)
+    hardened: bool = False          # Mythos Hardened set now (Cthulhu Mythos above Sanity)
 
     @property
     def empty(self) -> bool:
@@ -220,7 +220,7 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
             raise InvalidState(Msg("sw_k_kc_blank", what=key))
         lo, hi = CHAR_RANGE
         from cocbot.mechanics.generation import characteristic_max
-        hi = characteristic_max(key, True)      # batch 16 N-3: POW and SIZ above 99 (Keeper Rulebook p. 37)
+        hi = characteristic_max(key, True)      # POW and SIZ above 99 (Keeper Rulebook p. 37)
         shown = key
     else:
         from cocbot.characters.service import SKILL_MAX, SKILL_MIN
@@ -263,7 +263,7 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
                             render("fx13k_kc_reason", "en", what=what_en, old=old, new=new)[:200])
     after = repo.get(conn, inv.id)
     raised = [(f"fx13k_f_{s}", a, b) for s, a, b in fol.raised]
-    if fol.con_zero:                        # closing sweep P, P-2: said in the post's follow lines
+    if fol.con_zero:                        # said in the post's follow lines
         raised.append(("cs_p_dead_set" if fol.dead_set else "cs_p_dead_held", "—", "💀"))
     return KeeperChange(campaign_id, camp.name, inv.id, inv.name, kind, key, old, new, n if relative else None,
                         clean, tuple(_follows(conn, before, after)) + tuple(raised),
@@ -273,9 +273,9 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
 
 def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, writer: InvestigatorService,
                   before: Investigator, reason: str) -> SheetFollow:
-    """Closing sweep P, P-1: after a sheet writer changed `before` (a finished investigator playing in campaign_id),
-    write what follows it. FX13K, K-7: a trained Dodge or Language (Own) below the base a higher DEX or EDU gives rises
-    to it, so the sheet and a check use the same value (ours). K-6 and K-2: _write_follows. P-2: CON brought to 0 is
+    """After a sheet writer changed `before` (a finished investigator playing in campaign_id),
+    write what follows it. A trained Dodge or Language (Own) below the base a higher DEX or EDU gives rises
+    to it, so the sheet and a check use the same value (ours). _write_follows. CON brought to 0 is
     death (Keeper Rulebook p. 37): the participant holds the Dead mark the wound rules use (set once; the Keeper
     removes it on the Console when the change was a mistake, ours)."""
     from cocbot.campaigns.sheet_log import followed
@@ -305,15 +305,15 @@ def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
     if now is not None and int(now) <= 0 and (was is None or int(was) > 0):
         from cocbot.pulp import states as S
         con_zero = True
-        with svc._tx():                     # fix run FXCLP, P-1: the killing hit's writer (Dead in place of Dying)
+        with svc._tx():                     # the killing hit's writer (Dead in place of Dying)
             dead_set = S.dead_added(S.con_zero_dead(svc, campaign_id, before.id, actor_id)) is not None
-    from cocbot.campaigns import hardened as H      # batch 16 N-4: a Mythos gain, or Sanity lowered with the maximum
+    from cocbot.campaigns import hardened as H      # a Mythos gain, or Sanity lowered with the maximum
     hard = H.check_tx(conn, campaign_id, before.id, actor_id)
     return SheetFollow(int(campaign_id), tuple(raised), lowered, permanent, con_zero, dead_set, hard)
 
 
 def follow_lines(conn: sqlite3.Connection, fol: Optional[SheetFollow], name: str, lang: str) -> List[str]:
-    """Closing sweep P, P-1: the lines a player's own sheet edit adds to its reply (nothing when nothing followed)."""
+    """The lines a player's own sheet edit adds to its reply (nothing when nothing followed)."""
     from cocbot.i18n import render
     if fol is None or fol.empty:
         return []
@@ -329,7 +329,7 @@ def follow_lines(conn: sqlite3.Connection, fol: Optional[SheetFollow], name: str
             out.append(render("fx18z_blaze", lang))
     if fol.con_zero:
         out.append(render("cs_p_dead_said" if fol.dead_set else "cs_p_dead_held_said", lang, name=name))
-    if fol.hardened:                        # batch 16 N-4
+    if fol.hardened:
         out.append(render("b16n_hardened_set", lang, name=name))
     if fol.lowered:
         out.append(render("cs_p_follow_hint", lang))
@@ -340,7 +340,7 @@ _BASE_OF = {"DEX": "dodge", "EDU": "language_own"}
 
 
 def _new_spec_base(conn: sqlite3.Connection, what: object, key: str) -> int:
-    """Fix run FX13K, K-9: the base a specialization not defined yet would get (its family's, or the fixed base of a
+    """The base a specialization not defined yet would get (its family's, or the fixed base of a
     custom skill), as the writer defines it (specializations.ensure); 0 when it has none."""
     from cocbot import specializations as specs
     parsed = specs.parse_name(conn, " ".join(str(what or "").split()))
@@ -358,9 +358,9 @@ def _new_spec_base(conn: sqlite3.Connection, what: object, key: str) -> int:
 
 def _write_follows(svc: CampaignService, actor_id: object, campaign_id: int, before: Investigator,
                    after: Investigator, reason: str) -> Tuple[Tuple[Tuple[str, int], ...], bool]:
-    """Fix run FX13K, K-6: each stored current HP, MP or SAN the change lowered (to a lower maximum) is an ordinary
-    history line of the campaign with the change as its reason (the Keeper's, or the player's own: closing sweep P), so History reverts it like any other (HP and
-    MP: a resource line; SAN: service.SAN_OUTSIDE_DAY, not a loss of the game day: no horror lowered it, ours). K-2:
+    """Each stored current HP, MP or SAN the change lowered (to a lower maximum) is an ordinary
+    history line of the campaign with the change as its reason (the Keeper's, or the player's own), so History reverts it like any other (HP and
+    MP: a resource line; SAN: service.SAN_OUTSIDE_DAY, not a loss of the game day: no horror lowered it, ours).
     Sanity left at 0 holds Permanently insane (Keeper Rulebook p. 156), set here once."""
     from cocbot.campaigns.service import SAN_OUTSIDE_DAY
     from cocbot.i18n import render

@@ -1,4 +1,4 @@
-"""Sweep P: point buy and quick fire on the characteristics step (cocbot.mechanics.methods; docs/ROLLS.md).
+"""Point buy and quick fire on the characteristics step (cocbot.mechanics.methods; docs/ROLLS.md).
 
 The sheet editor of a draft offers them beside Roll and the typing forms: one form with all eight characteristics
 in one box, then a preview (each value, the points left, what is refused) with Save, Change and Back. Nothing is

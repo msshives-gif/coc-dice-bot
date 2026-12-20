@@ -1,4 +1,4 @@
-"""Lane X: the optional experienced-investigator packages (Investigator Handbook pp. 61-62; docs/PULP.md
+"""The optional experienced-investigator packages (Investigator Handbook pp. 61-62; docs/PULP.md
 "Experience packages"). Offered in both rulesets (for Pulp heroes it is this bot's choice).
 
 A package changes five things: the age it needs, starting Sanity (one roll, kept), what the backstory should hold (a
@@ -33,7 +33,7 @@ MYTHOS = "mythos"
 CTHULHU_MYTHOS = "cthulhu_mythos"
 MYTHOS_SUGGESTED = "1D10+5"
 SAN_DIE = 10
-# backstory box -> the lane B1 backstory form that holds it (cocbot.characters.sheet_rest.BACKSTORY_FORMS)
+# backstory box -> the backstory form that holds it (cocbot.characters.sheet_rest.BACKSTORY_FORMS)
 BOX_FORMS = {"injuries": 2, "phobias": 2, "encounters": 3, "tomes": 3}
 
 
@@ -190,7 +190,7 @@ def allowed_keys(conn: sqlite3.Connection, inv: Investigator, named: Sequence[st
     t = taken(conn, inv)
     if t is None:
         return []
-    from cocbot.campaigns import modern          # batch 16, lane H: not the modern-only skills (switch off)
+    from cocbot.campaigns import modern          # not the modern-only skills (switch off)
     offered = set(all_skill_keys(conn, inv.ruleset)) - modern.hidden(conn, inv)
     mine = list(dict.fromkeys([*specs.held(conn, inv.id), *named]))
     tokens: List[str] = []
@@ -267,7 +267,7 @@ def check(conn: sqlite3.Connection, inv: Investigator, c, points: Mapping[str, i
     age = age_problem(inv, t.package)
     if age is not None:
         c.errors.append(age)
-    if t.believer and never_believer(inv):         # sweep O: a believer taken before the archetype was the Scholar
+    if t.believer and never_believer(inv):         # a believer taken before the archetype was the Scholar
         c.errors.append(Msg("sw_o_scholar_believer_taken"))
     if not t.package.points:
         return
@@ -296,7 +296,7 @@ def belief_at_finish(conn, inv: Investigator) -> bool:
 
 
 def never_believer(inv: Investigator) -> bool:
-    """sweep O: a Pulp hero whose archetype always starts as a non-believer (the Scholar, Pulp Cthulhu p. 21): the
+    """A Pulp hero whose archetype always starts as a non-believer (the Scholar, Pulp Cthulhu p. 21): the
     Mythos package's believer answer is not offered, and current Sanity is not lowered for it."""
     if not getattr(inv, "is_pulp", False) or not getattr(inv, "archetype_key", None):
         return False
@@ -306,7 +306,7 @@ def never_believer(inv: Investigator) -> bool:
 
 
 def backstory_asks(t: Taken) -> List[int]:
-    """The lane B1 backstory forms the package's reminder points to, in order."""
+    """The backstory forms the package's reminder points to, in order."""
     forms = [BOX_FORMS[b] for b in t.package.backstory_of if b in BOX_FORMS]
     if t.package.how_known:
         forms.append(BOX_FORMS["tomes"])
@@ -329,8 +329,8 @@ class ExperienceService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
         self.investigators = InvestigatorService(conn)
-        self.restore: Optional[Dict[str, int]] = None     # sweep P: hand-entered values to put back (_undo)
-        self.restored: Dict[str, int] = {}                # sweep P: what the last write put back
+        self.restore: Optional[Dict[str, int]] = None     # hand-entered values to put back (_undo)
+        self.restored: Dict[str, int] = {}                # what the last write put back
 
     def _gate(self, inv: Investigator) -> None:
         if inv.status != STATUS_DRAFT:
@@ -350,11 +350,11 @@ class ExperienceService:
         taken_from = state.pop("san_taken", None)
         if san is not None and taken_from:
             san = min(99, int(san) + int(taken_from))
-        # sweep P: never above the starting Sanity with no package (POW), a hand-typed Sanity in between or not
+        # never above the starting Sanity with no package (POW), a hand-typed Sanity in between or not
         start = inv.derived().san_start
         if san is not None and start is not None:
             san = min(int(san), int(start))
-        # sweep P: a Cthulhu Mythos typed by hand that the Mythos package replaced comes back once it goes
+        # a Cthulhu Mythos typed by hand that the Mythos package replaced comes back once it goes
         self.restore = state.pop("kept_manual", None) if inv.experience_package == MYTHOS else None
         return san
 
@@ -393,7 +393,7 @@ class ExperienceService:
                 self._write(inv, changes)
             self.restored = {}
             if self.restore and changes.get("experience_package") != MYTHOS:
-                for key, value in self.restore.items():     # sweep P: the hand-entered value, as it was typed
+                for key, value in self.restore.items():     # the hand-entered value, as it was typed
                     self.conn.execute(
                         "INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value, source) "
                         "VALUES (?, ?, '', ?, 'manual') ON CONFLICT(investigator_id, skill_key, specialization) DO "
@@ -461,13 +461,13 @@ class ExperienceService:
                     n = 0
                 if not 1 <= n <= 99:
                     raise ValidationError(Msg("xp_mythos_range", text=text))
-            if believer and never_believer(inv):      # sweep O: the Scholar is never a believer
+            if believer and never_believer(inv):      # the Scholar is never a believer
                 raise ValidationError(Msg("sw_o_scholar_believer"))
             row = self.conn.execute("SELECT value FROM investigator_skills WHERE investigator_id=? AND skill_key=? AND "
                                     "specialization='' AND source='manual'", (inv.id, CTHULHU_MYTHOS)).fetchone()
             san = self._undo(inv, state)
             kept = self.restore or ({CTHULHU_MYTHOS: int(row[0])} if row is not None and int(row[0]) < n else None)
-            if kept:                 # sweep P: the package replaces a lower hand-entered value; kept to put back
+            if kept:                 # the package replaces a lower hand-entered value; kept to put back
                 state["kept_manual"] = kept
                 self.restore = None
             loss = n if believer else 0
@@ -524,7 +524,7 @@ class ExperienceService:
                          for e in result.errors]
         if result.changes:
             result.errors += group_problems(self.conn, t, result.final_points, names)
-        creation._gate_batch(inv, result, names)                 # batch 16, lane H
+        creation._gate_batch(inv, result, names)
         return result
 
     def allocate(self, actor_id: object, investigator_id: int, proposals: Mapping[str, Optional[int]],

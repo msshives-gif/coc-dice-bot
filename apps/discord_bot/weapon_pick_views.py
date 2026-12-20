@@ -1,4 +1,4 @@
-"""Batch 15, lane W: the weapon pick before a weapon-skill roll (cocbot.combat_pick; docs/ROLLS.md "Combat").
+"""The weapon pick before a weapon-skill roll (cocbot.combat_pick; docs/ROLLS.md "Combat").
 
 Every start of a participant's or a personal investigator's weapon-skill roll (/check, an opposed roll's start and its
 answer, several shots, automatic fire; a Keeper's request rolls with the pick made at /check) runs through picking():
@@ -74,7 +74,7 @@ class PickedInteraction:
 
 
 def pinned(db_path: str, roller: object, original, subject: str) -> tuple:
-    """Batch 16, lane C1: (campaign id or None, investigator id or None) the roller's roll of ``subject`` would be made
+    """(campaign id or None, investigator id or None) the roller's roll of ``subject`` would be made
     for here now (the plan /check makes); (None, None) when it cannot be made."""
     from cocbot.campaigns.checks import plan_check
     try:
@@ -101,9 +101,9 @@ def _latest_roll(db_path: str, user_id: object) -> int:
 
 
 async def picking(db_path: str, interaction, args, lang: str, go: Go) -> Optional["PickView"]:
-    """W-1: go(interaction, args) makes and posts the roll; a weapon-skill roll with no weapon picked or named raises
-    PickNeeded there (nothing rolled), and the question is asked first, go running again with the pick. Then W-4.
-    Returns the question when one was asked (fix FX15P: a party prompt holds it), else None."""
+    """go(interaction, args) makes and posts the roll; a weapon-skill roll with no weapon picked or named raises
+    PickNeeded there (nothing rolled), and the question is asked first, go running again with the pick.
+    Returns the question when one was asked (a party prompt holds it), else None."""
     from apps.discord_bot.roll_views import PickNeeded
     before = _latest_roll(db_path, interaction.user.id)
     try:
@@ -122,7 +122,7 @@ def _skill_name(conn, key: str, lang: str) -> str:
 
 
 class PickView(announcer.View):
-    """The private question (W-1): one select (the sheet's weapons, Unarmed, From the full list…, No weapon); the
+    """The private question: one select (the sheet's weapons, Unarmed, From the full list…, No weapon); the
     list (a select of the weapons for the skill, or of a search, with Search and Back); No weapon's warning (Roll
     without a weapon, Back). Each answer is taken once."""
 
@@ -134,7 +134,7 @@ class PickView(announcer.View):
         self.owner = str(interaction.user.id)
         self.skill, self.skill_label, self.hero = plan.target.key, plan.target.label, inv.name
         self.investigator_id, self.ruleset = inv.id, getattr(inv, "ruleset", None)
-        # batch 16, lane C1: the roll this question was opened for (that investigator, in that campaign or none)
+        # the roll this question was opened for (that investigator, in that campaign or none)
         self.roller = inv.owner_user_id
         self.pin = _pin_of(plan)
         self.used = False
@@ -248,10 +248,10 @@ class PickView(announcer.View):
             with get_conn(self.db_path) as conn:
                 WL.require(entry, weapons_on(conn, self.pin[0], self.investigator_id), self.ruleset)
             P.check_list_skill(entry, self.ruleset, self.skill)
-        except CharacterError as e:                     # W-1: refused in words naming the skill to roll
+        except CharacterError as e:                     # refused in words naming the skill to roll
             await interaction.response.send_message(f"⚠️ {localize(e.args[0], self.lang)}", ephemeral=True)
             return
-        with get_conn(self.db_path) as conn:            # batch 16, lane C1: a list weapon the sheet holds is the sheet's
+        with get_conn(self.db_path) as conn:            # a list weapon the sheet holds is the sheet's
             pick = P.from_list_or_sheet(conn, self.investigator_id, entry, self.ruleset, self.lang)
         await self._picked(interaction, pick)
 
@@ -269,13 +269,13 @@ class PickView(announcer.View):
             await interaction.response.send_message(render("nb_used", self.lang), ephemeral=True)
             return
         if pinned(self.db_path, self.roller, self.original, self.args.target_or_skill) != self.pin:
-            # batch 16, lane C1: the investigator or the campaign changed since the question was asked: nothing rolled
+            # the investigator or the campaign changed since the question was asked: nothing rolled
             self.used = True
             self.stop()
             await interaction.response.edit_message(
                 content=f"⚠️ {render('b16c1_pick_gone', self.lang, hero=self.hero)}", view=None)
             return
-        if pick.source == P.SHEET:                      # fix run FX15W, W-2: the row as it is now, before anything
+        if pick.source == P.SHEET:                      # the row as it is now, before anything
             with get_conn(self.db_path) as conn:
                 self.sheet = P.sheet_weapons(conn, self.investigator_id, self.skill)
             live = next((w for w in self.sheet if w.id == pick.weapon_id), None)
@@ -288,7 +288,7 @@ class PickView(announcer.View):
         self.used = True
         self.stop()
         proxy = PickedInteraction(interaction, self.original, self.lang)
-        before = _latest_roll(self.db_path, interaction.user.id)    # batch 16, lane C1: the roll this answer makes
+        before = _latest_roll(self.db_path, interaction.user.id)    # the roll this answer makes
         await self.go(proxy, dataclasses.replace(self.args, pick=pick))
         await offer_add(self.db_path, proxy, before, self.lang)
 
@@ -308,7 +308,7 @@ class PickSearchModal(announcer.Modal):
 
 
 def acting_for(conn, presser: object, investigator_id: int) -> object:
-    """Batch 16, lane C1: whom a press that writes to this investigator's sheet acts as, read at the press: the presser
+    """Whom a press that writes to this investigator's sheet acts as, read at the press: the presser
     when they own it; its owner when the presser is a Keeper (or assistant) of a campaign it is active in now. Anyone
     else is refused in words (InvalidState) and nothing is written."""
     from cocbot.campaigns.service import CampaignService
@@ -330,7 +330,7 @@ def acting_for(conn, presser: object, investigator_id: int) -> object:
     raise InvalidState(Msg("b16c1_not_now", hero=inv.name if inv is not None else "?"))
 
 
-# --- W-4: a list weapon not on the sheet ---------------------------------------------------------------------
+# --- a list weapon not on the sheet ---------------------------------------------------------------------
 
 async def offer_add(db_path: str, interaction, before: int, lang: str) -> None:
     """After the roll is posted: when the roller's first roll since ``before`` was made with a list weapon for an
@@ -350,7 +350,7 @@ async def offer_add(db_path: str, interaction, before: int, lang: str) -> None:
 
 async def offer_add_for(db_path: str, interaction, roll, lang: str, *, player: object = None,
                         campaign_id: Optional[int] = None) -> None:
-    """W-4's question for one roll. Fix run FX15W, W-6: with player and campaign_id, a Keeper's roll for that player's
+    """Question for one roll. With player and campaign_id, a Keeper's roll for that player's
     investigator: asked of the Keeper, whose Add writes to the player's sheet (the Keeper's role read again)."""
     from cocbot.db import repo_investigators
     owner = str(player) if player is not None else str(interaction.user.id)
@@ -362,7 +362,7 @@ async def offer_add_for(db_path: str, interaction, roll, lang: str, *, player: o
             if pick is None or pick.source != P.LIST or WL.get(pick.list_id or "") is None:
                 return
             inv = repo_investigators.get(conn, int(roll.investigator_id))
-            from cocbot.combat_ammo import sheet_pick       # fix run FX16 A, FA-3: the name test the pick uses
+            from cocbot.combat_ammo import sheet_pick       # the name test the pick uses
             if inv is None or str(inv.owner_user_id) != owner or P.on_sheet(conn, inv.id, pick) \
                     or sheet_pick(conn, inv.id, pick) is not None:
                 return
@@ -379,16 +379,16 @@ async def offer_add_for(db_path: str, interaction, roll, lang: str, *, player: o
 
 
 class AddView(announcer.View):
-    """W-4: Add to the sheet (the weapons list's own writer: SheetRestService.add_weapon with weapon_list.sheet_fields)
+    """Add to the sheet (the weapons list's own writer: SheetRestService.add_weapon with weapon_list.sheet_fields)
     or Not now; answered once."""
 
     def __init__(self, db_path: str, user_id: object, investigator_id: int, hero: str, pick: P.Pick, lang: str, *,
                  player: object = None, campaign_id: Optional[int] = None, roll_id: Optional[int] = None):
         super().__init__(timeout=PICK_WINDOW)
-        self.roll_id = roll_id                  # batch 16, lane C1: the attack the offer follows (its rounds fired)
+        self.roll_id = roll_id                  # the attack the offer follows (its rounds fired)
         self.db_path, self.owner, self.investigator_id, self.hero, self.pick, self.lang = \
             db_path, str(user_id), investigator_id, hero, pick, lang
-        self.player, self.campaign_id = player, campaign_id       # fix run FX15W, W-6: a Keeper's Add
+        self.player, self.campaign_id = player, campaign_id       # a Keeper's Add
         self.used = False
         self.yes_button = discord.ui.Button(label=label("b15w_btn_add", lang, 80), emoji="✅",
                                             style=discord.ButtonStyle.success)
@@ -417,7 +417,7 @@ class AddView(announcer.View):
         from cocbot.pulp.one_tx import one_tx
         entry = WL.get(self.pick.list_id or "")
         try:
-            with get_conn(self.db_path) as conn, one_tx(conn) as tx:     # batch 16, lane C1: read and write as one
+            with get_conn(self.db_path) as conn, one_tx(conn) as tx:     # read and write as one
                 actor = acting_for(tx, interaction.user.id, self.investigator_id)   # who may act, read at the press
                 inv = repo_investigators.get(tx, self.investigator_id)
                 from cocbot.rolls.service import RollService
@@ -430,12 +430,12 @@ class AddView(announcer.View):
                 family = C.family(tx, self.pick.skill)
                 left = None
                 fired = 0
-                there = A.sheet_pick(tx, self.investigator_id, self.pick)       # FX16 A, FA-3: read the sheet again
+                there = A.sheet_pick(tx, self.investigator_id, self.pick)       # read the sheet again
                 # A sheet count entered since the roll can exist even when the list gives no capacity.
                 got = A.counted(tx, self.investigator_id, there)
                 new_count = there is None and size is not None and A.keeps_count(family, size, self.pick.skill)
                 if self.roll_id is not None and (got or new_count) and not A.round_counted(tx, int(self.roll_id)):
-                    fired = A.rounds_fired(tx, int(self.roll_id))   # FX16 A, FA-2: counted at the press
+                    fired = A.rounds_fired(tx, int(self.roll_id))   # counted at the press
                 if there is not None:
                     live = got[0] if got is not None else P.live_weapon(tx, self.investigator_id, there)
                     if got is not None and fired and got[1] > 0:

@@ -1,4 +1,4 @@
-"""Lane Ks: `/keeper sheet` and `/keeper check`, and the Keeper Console's Sheet button.
+"""`/keeper sheet` and `/keeper check`, and the Keeper Console's Sheet button.
 
 The sheet is the participant's whole sheet as their own sheet view draws it (the campaign's values), shown only to the
 Keeper. The concealed check is cocbot.campaigns.concealed: its result is shown only to the Keeper, with no Luck, Push
@@ -38,21 +38,21 @@ def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id
     shown = with_own_language(entry.investigator)
     names = skill_display_names(conn, shown.skills.keys())
     names.update(names_for(conn, list(shown.skills), lang, investigator=shown))
-    ticks = mark_ticks(conn, shown.id, names, lang)          # lane B3: as the player's own sheet shows them
-    from cocbot.ui.creation_text import occupation_title           # sweep P: as on the player's own sheet
+    ticks = mark_ticks(conn, shown.id, names, lang)          # as the player's own sheet shows them
+    from cocbot.ui.creation_text import occupation_title           # as on the player's own sheet
     embed = build_sheet_embed(shown, names, active_here=False, lang=lang, occupation=occupation_title(conn, shown, lang))
-    from cocbot.campaigns.sanity_day import day_line             # lane S2: Sanity lost today
+    from cocbot.campaigns.sanity_day import day_line             # Sanity lost today
     from cocbot.i18n import label as _label
-    from cocbot.campaigns.sanity_used import tally_line             # lane IN: getting used to a horror
+    from cocbot.campaigns.sanity_used import tally_line             # getting used to a horror
     used = tally_line(conn, campaign_id, investigator_id, lang)
     today = (_label("s2_field_today", lang, 256),
              (day_line(conn, campaign_id, investigator_id, lang) + (f"\n{used}" if used else ""))[:1024])
     for field in (ticks, creation_notes_field(conn, shown, lang), made_for_field(conn, shown, lang), today):
         if field is not None:
             embed.add_field(name=field[0], value=field[1], inline=False)
-    from cocbot.pulp.states import keys_of, mark_sheet          # lane S1, H4: the states beside HP
+    from cocbot.pulp.states import keys_of, mark_sheet          # the states beside HP
     mark_sheet(embed, keys_of(entry.conditions), lang)
-    from apps.discord_bot.sheet_rest_views import add_main_parts      # lane B1: money, weapons, fellows, portrait
+    from apps.discord_bot.sheet_rest_views import add_main_parts      # money, weapons, fellows, portrait
     return add_main_parts(conn, embed, shown, lang)
 
 
@@ -80,7 +80,7 @@ async def sheet_command(db_path: str, interaction: discord.Interaction, investig
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
-    from apps.discord_bot.sheet_rest_views import SheetPagesView, keeper_loader     # lane B1: the sheet's pages
+    from apps.discord_bot.sheet_rest_views import SheetPagesView, keeper_loader     # the sheet's pages
     view = SheetPagesView(interaction.user.id, ctx.lang, keeper_loader(db_path, interaction.user.id, camp.id, iid,
                                                                       ctx.lang))
     await interaction.response.send_message(render("ks_sheet_private", ctx.lang), embed=embed, view=view,
@@ -88,7 +88,7 @@ async def sheet_command(db_path: str, interaction: discord.Interaction, investig
 
 
 def concealed_notes(db_path: str, roll, lang: str) -> list:
-    """Sweep W, W4: what a concealed check is not. A CON check for a participant marked Dying (or Stabilised, 7e) is
+    """What a concealed check is not. A CON check for a participant marked Dying (or Stabilised, 7e) is
     not their dying (or hourly) roll: the open roll is, made with that state's button by the player or a Keeper for
     them. A success earns no improvement tick here: none is offered on a roll the player did not make."""
     from cocbot.pulp.states import DYING, STABILISED, held
@@ -116,7 +116,7 @@ def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: o
     from apps.discord_bot.roll_views import difficulty_dropped_line, roll_embed
     from types import SimpleNamespace
     line = render(code, lang, name=roll.investigator_name or "?", keeper=mention(keeper))
-    dropped = difficulty_dropped_line(SimpleNamespace(difficulty=asked or "regular"), roll, lang)   # fix FX13S
+    dropped = difficulty_dropped_line(SimpleNamespace(difficulty=asked or "regular"), roll, lang)
     return roll_embed(db_path, roll, keeper_name, lang,
                       extra_lines=[line] + dropped + concealed_notes(db_path, roll, lang), buttons=False,
                       show_conditions=code == "ks_concealed_line")

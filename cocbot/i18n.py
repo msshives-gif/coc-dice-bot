@@ -460,7 +460,7 @@ CATALOG: Dict[str, tuple] = {
                     "{name} 正在参与团（{campaigns}）。请先退出该团。"),
     "un_join_other_campaign": ("{name} already plays in **{campaign}**. Leave that campaign first.",
                                "{name} 已在 **{campaign}** 中游玩。请先退出该团。"),
-    # lane Un-b: copies of an investigator, and joining offered at Finish
+    # copies of an investigator, and joining offered at Finish
     "un_copy_saved": ("📎 A copy of **{name}** as created was saved as **{copy}** with your archived investigators. "
                       "Bring it back with `/character restore`.",
                       "📎 已将 **{name}** 创建完成时的副本保存为 **{copy}**，放在你已归档的调查员中。"
@@ -663,7 +663,7 @@ CATALOG: Dict[str, tuple] = {
     "kp_channel_linked": ("This channel is now linked to **{campaign}**.", "本频道已关联 **{campaign}**。"),
     "kp_channel_unlinked": ("This channel is no longer linked to **{campaign}**.", "本频道已取消关联 **{campaign}**。"),
     "kp_rules_now": ("Rules for **{campaign}** — v{version}: {rules}", "**{campaign}** 的规则 — v{version}：{rules}"),
-    # --- Pulp creation and actions (lane B2; docs/PULP.md) -----------------------------------
+    # --- Pulp creation and actions (docs/PULP.md) -----------------------------------
     "pulp_over_limit": ("{skill} would be {total}; the bot stores skills up to {max} (a technical limit, "
                         "not a Pulp rule).",
                         "{skill} 将达到 {total}；本机器人最多记录到 {max}（技术限制，不是低俗规则）。"),
@@ -731,7 +731,7 @@ CATALOG: Dict[str, tuple] = {
     "ev_pulp_talent_spend": ("used a talent: Luck {old} → {new}", "使用天赋：幸运 {old} → {new}"),
     "ev_pulp_recover_luck": ("Luck recovery: Luck {old} → {new}", "幸运恢复：幸运 {old} → {new}"),
     "ev_pulp_hp": ("Pulp healing: HP {old} → {new}", "低俗治疗：HP {old} → {new}"),
-    # --- Pulp creation UI (lane C1; docs/PULP.md section 1) ---------------------------------
+    # --- Pulp creation UI (docs/PULP.md section 1) ---------------------------------
     "pc_rules_pulp": ("Pulp Cthulhu", "低俗克苏鲁"),
     "pc_rules_coc7e": ("Call of Cthulhu 7e", "克苏鲁的呼唤第七版"),
     "pc_created_rules": ("Rules: **{rules}**.", "规则：**{rules}**。"),
@@ -912,8 +912,7 @@ CATALOG: Dict[str, tuple] = {
     "pc_sheet_insane": ("🌀 **{name}**{marks} (insane talent): {summary}", "🌀 **{name}**{marks}（疯狂天赋）：{summary}"),
     "pc_sheet_footer": ("Hero #{id} · Pulp Cthulhu", "英雄 #{id} · 低俗克苏鲁"),
     "pc_tag_pulp": ("Pulp", "低俗"),
-    # --- end of lane C1 block ----------------------------------------------------------------
-    # --- BEGIN lane C2: Pulp at the table (pp_ keys; docs/PULP.md) ---------------------------
+    # --- Pulp at the table (pp_ keys; docs/PULP.md) ---------------------------
     "pp_luck_no_check": ("Spending any Luck on this roll forfeits its improvement (experience) check, even if the dice alone succeeded (Keeper Rulebook p. 99; Pulp Cthulhu p. 62).",
         "在本次检定上花费任何幸运，都会失去本次的成长（经验）检定，即使骰子本身已成功（守秘人规则书第 99 页；低俗克苏鲁第 62 页）。"),
     "pp_luck_cap": ("Luck limit per roll here: at most {cap} Luck on one roll.",
@@ -1126,8 +1125,6 @@ CATALOG: Dict[str, tuple] = {
         "• 角色卡根据信用评级计算消费水平、初始现金和资产。Pulp 规则书的 1930 年代表格（第 42 页）与守秘人规则书的 1920 年代一栏（第 47 页）相同。机器人未提供现代一栏。\n• 现金和资产可以随游戏进展手动修改。角色卡只显示金额。守秘人根据信用评级判断英雄的生活水平（Pulp 第 35 页）。"),
     "pp_ref_sanity": ("• A bout of madness can be played in real time or summarised: roll it with `/pulp table`.\n• A hero who goes insane may gain an insane talent (1D20 table) at the Keeper's discretion and keeps it afterwards; add it with `/pulp talent_add kind:insane`.\n• Augmented skills: one roll is compared with a fifth of the skill and with Cthulhu Mythos; a sane user loses 1 SAN each use.\n• At 0 SAN the hero is permanently insane.",
         "• 疯狂发作可以即时进行或以总结方式处理：用 `/pulp table` 掷骰。\n• 陷入疯狂的英雄可能由守秘人决定获得一项疯狂天赋（1D20 表），之后一直保留；用 `/pulp talent_add kind:insane` 添加。\n• 增强技能：一次掷骰同时对比技能的五分之一和克苏鲁神话；神智清醒的使用者每次使用损失 1 点理智。\n• 理智降到 0 时，英雄永久疯狂。"),
-    # --- END lane C2 ------------------------------------------------------------------------
-    # --- BEGIN lane FIX2 (closing fix round) --------------------------------------------------
     "core_pending": ("{stat} ({value}) was filled in before {stat} became the core characteristic, so it was not "
                      "rolled as the core. On the Archetype step, re-roll it on the core dice or keep it, or enter "
                      "a new value for it.",
@@ -1150,8 +1147,6 @@ CATALOG: Dict[str, tuple] = {
                        "⚠️ 更改已完成，但 Discord 不允许机器人在频道中发布结果。结果如下："),
     "pp_table_random_fewer": ("Only {n} of the {wanted} talents could be rolled: the hero already holds the others.",
                               "只掷出了 {wanted} 项天赋中的 {n} 项：其余天赋该英雄已拥有。"),
-    # --- END lane FIX2 --------------------------------------------------------------------------
-    # --- BEGIN lane FIX3 (fix round 3) ----------------------------------------------------------
     "pulp_changed": ("This changed since the prompt (the hero, the campaign, its Luck or the cost), so nothing "
                      "was done. Run the command again.",
                      "自提示以来情况已有变化（英雄、团、幸运或花费），因此未作任何操作。请重新运行该命令。"),
@@ -1170,8 +1165,6 @@ CATALOG: Dict[str, tuple] = {
     "ev_pulp_detail_resilient": ("{tag} · Resilient {points}", "{tag} · 坚韧 {points}"),
     "ev_pulp_detail_stay_conscious": ("round {round}", "第 {round} 轮"),
     "ev_pulp_detail_recover_luck": ("1D100 {roll}: +{gain}", "1D100 {roll}：+{gain}"),
-    # --- END lane FIX3 --------------------------------------------------------------------------
-    # --- BEGIN lane FIX1 (service fix round 1) ---------------------------------------------
     "core_previous_invalid": ("{stat} is not a characteristic that can be re-rolled.",
                               "{stat} 不是可以重掷的属性。"),
     "skill_not_in_ruleset": ("{skill} is a Pulp Cthulhu skill; standard Call of Cthulhu 7e investigators do not "
@@ -1220,8 +1213,6 @@ CATALOG: Dict[str, tuple] = {
                        "低俗英雄的年龄须在 {lo} 到 {hi} 之间（当前为 {age}）。请在“简介”中输入该范围内的年龄。"),
     "pulp_campaign_inactive": ("This campaign is not active, so Luck recovery cannot run.",
                                "本团未处于进行状态，无法进行幸运恢复。"),
-    # --- END lane FIX1 -----------------------------------------------------------------------
-    # --- BEGIN lane INT (integration pass: fix round 1 on screen) ----------------------------
     "pp_readonly_campaign_channel": ("You are not playing in this channel's campaign. {command} shows your own hero and "
                                      "changes nothing; use it in a channel outside the campaign, or join the campaign "
                                      "with /campaign join.",
@@ -1233,7 +1224,7 @@ CATALOG: Dict[str, tuple] = {
                           "你没有在本频道的团中游玩，因此 `/pulp wound` 在此处不起作用。在团以外的频道，它会扣除你自己英雄的生命值；"
                           "加上 `apply:False` 则只查询一次伤害的后果。也可用 /campaign join 加入本团。"),
     "pp_btn_next_round": ("Next round ({round}): {cost} Luck", "下一轮（第 {round} 轮）：{cost} 点幸运"),
-    # lane Nb: the next step offered on a result (apps/discord_bot/pulp_next.py)
+    # the next step offered on a result (apps/discord_bot/pulp_next.py)
     "nb_btn_fumble": ("Ignore the fumble ({cost} Luck)", "无视大失败（{cost} 点幸运）"),
     "nb_btn_heal": ("Heal", "治疗"),
     "nb_btn_con": ("Roll CON", "进行体质检定"),
@@ -1297,7 +1288,7 @@ CATALOG: Dict[str, tuple] = {
                            "🍀 更正：**{who}** 在检定 #{id}（{subject}）上消耗了幸运：{natural} → {effective}，现为**{level}**。"),
     "nb_luck_correction_failed": ("⚠️ The Luck was spent, but the table did not get it: the roll's message could not be updated and no correction could be posted. Tell the table the new result.",
                                   "⚠️ 幸运已消耗，但其他人看不到：检定消息无法更新，也无法发布更正。请告诉大家新的结果。"),
-    # lane Np: a psychic power's magic-point cost, paid from the check (cocbot/pulp/psychic.py)
+    # a psychic power's magic-point cost, paid from the check (cocbot/pulp/psychic.py)
     "np_btn_pay": ("Pay the cost ({cost} MP)", "支付消耗（{cost} 魔法值）"),
     "np_btn_pay_varies": ("Pay the cost (enter MP)", "支付消耗（输入魔法值）"),
     "np_paid": ("🔮 **{name}** uses {skill} ({how}) for **{cost}** magic points.", "🔮 **{name}** 使用{skill}（{how}），消耗 **{cost}** 点魔法值。"),
@@ -1327,7 +1318,7 @@ CATALOG: Dict[str, tuple] = {
     "np_modal_field": ("Magic points this use costs (1-{max})", "本次使用消耗的魔法值（1-{max}）"),
     "np_amount_invalid": ("Enter a whole number of magic points from 1 to {max}.", "请输入 1 到 {max} 之间的整数魔法值。"),
     "np_reason": ("{skill}: psychic power's cost (roll #{id})", "{skill}：超能力消耗（检定 #{id}）"),
-    # lane Ps: a psychic power's cost above the magic points left: the CON roll (apps/discord_bot/pulp_psychic.py)
+    # a psychic power's cost above the magic points left: the CON roll (apps/discord_bot/pulp_psychic.py)
     "ps_btn_con": ("Roll CON (psychic cost)", "进行体质检定（超能力消耗）"),
     "ps_head": ("🔮 **{name}** uses {skill} ({how}): it costs **{cost}** magic points, and only **{mp}** are left.",
                 "🔮 **{name}** 使用{skill}（{how}）：消耗 **{cost}** 点魔法值，但只剩 **{mp}** 点。"),
@@ -1391,7 +1382,7 @@ CATALOG: Dict[str, tuple] = {
                          "{skill}：超能力消耗（检定 #{id}），体质检定成功：其余从生命值扣除"),
     "ps_reason_failed": ("{skill}: psychic power's cost (roll #{id}), CON failed: passed out",
                          "{skill}：超能力消耗（检定 #{id}），体质检定失败：陷入昏迷"),
-    # lane Nt: a /pulp table result carried through (apps/discord_bot/pulp_table_next.py)
+    # a /pulp table result carried through (apps/discord_bot/pulp_table_next.py)
     "nt_about": ("🎯 About **{name}**.", "🎯 对象：**{name}**。"),
     "nt_dice": ("🎲 {dice}: **{what}**", "🎲 {dice}：**{what}**"),
     "nt_unit_rounds": ("{n} rounds", "{n} 轮"),
@@ -1493,7 +1484,6 @@ CATALOG: Dict[str, tuple] = {
                                 "如需检查，请使用“职业与技能”并按步骤进行到“检查”。再次点击仍以基础角色卡完成。"),
     "pc_basic_finished_unchecked": ("This basic sheet skips the full review of archetype, talents and skill points.",
                                     "该基础角色卡未全面检查原型、天赋和技能点。"),
-    # --- END lane INT ------------------------------------------------------------------------
     # --- the skills panel of the creation screens (cocbot.ui.skills_panel) ------------------------
     "sp_show_all": ("Show all skills", "显示全部技能"),
     "sp_show_fewer": ("Show fewer skills", "显示较少技能"),
@@ -1563,7 +1553,7 @@ CATALOG: Dict[str, tuple] = {
     "arr_refused": ("That arrangement is not allowed: a number would come to characteristics rolled on weaker "
                     "dice without one at least as high going back in exchange.",
                     "不允许这样分配：较弱骰子的属性换入了较强骰子的数值，却没有换出一个不低于它的数值。"),
-    # --- BEGIN lane S: skill specializations (cocbot.specializations; docs/PULP.md "Specializations") ----
+    # --- skill specializations (cocbot.specializations; docs/PULP.md "Specializations") ----
     "spec_label_newline": ("A specialization name is one line.", "专精名称只能是一行。"),
     "spec_label_empty": ("Type a name for the specialization.", "请输入专精名称。"),
     "spec_label_chars": ("A specialization name cannot contain these characters: {chars}",
@@ -1612,8 +1602,7 @@ CATALOG: Dict[str, tuple] = {
     "spec_btn_add_family": ("Add {skill}…", "添加{skill}……"),
     "spec_ap_entry": ("{skill}: name a specialization with the button below to give it points.",
                       "{skill}：用下方按钮指定专精后才能分配点数。"),
-    # --- END lane S ----------------------------------------------------------------------------
-    # --- BEGIN lane F: fix round for specializations and the creation screens ------------------
+    # --- specializations and the creation screens ------------------
     "spec_label_invisible": ("A specialization name cannot contain invisible or control characters "
                              "(zero-width spaces, direction marks).",
                              "专精名称不能包含不可见字符或控制字符（零宽空格、文字方向标记）。"),
@@ -1634,16 +1623,14 @@ CATALOG: Dict[str, tuple] = {
                              "**Occupation & skills** for the checked route.",
                              "不检查直接完成会跳过职业和技能点检查，角色卡按现状完成。仍要完成请按**确认：不检查完成**，"
                              "或使用**职业与技能**走检查流程。"),
-    # --- END lane F ----------------------------------------------------------------------------
-    # --- BEGIN lane G: second fix round for specializations and the creation screens -----------
+    # --- specializations and the creation screens -----------
     "points_stale": ("These points changed after this screen was shown (another panel?). Nothing was saved: "
                      "check the numbers below and confirm again.",
                      "此页面显示之后这些点数已有变动（另一个面板？）。未保存任何内容：请查看下方的数字后再确认。"),
     "finish_stale": ("The unspent points changed after this screen was shown (another panel?). Nothing was "
                      "saved: check the number on the button and confirm again.",
                      "此页面显示之后未分配点数已有变动（另一个面板？）。未保存任何内容：请查看按钮上的数字后再确认。"),
-    # --- END lane G ----------------------------------------------------------------------------
-    # --- BEGIN lane T1: talent parts and the two tags (docs/PULP.md "Talents in play") ------------
+    # --- talent parts and the two tags (docs/PULP.md "Talents in play") ------------
     "pp_tag_auto": ("🤖 Auto", "🤖 自动"),
     "pp_tag_manual": ("✋ Manual", "✋ 手动"),
     "pp_tag_creation": ("Creation", "创建时"),
@@ -1685,14 +1672,13 @@ CATALOG: Dict[str, tuple] = {
     "pp_talent_part": ("{tag}: {text}{cmd}", "{tag}：{text}{cmd}"),
     "pp_talent_part_cmd": (" · uses {cmd}", " · 使用 {cmd}"),
     "pc_sheet_tal_line": ("**{name}**{marks}: {summary}", "**{name}**{marks}：{summary}"),
-    # --- END lane T1 ----------------------------------------------------------------------------
-    # --- lane R: out-of-date screens (docs/PULP.md "Out-of-date screens") -------------------------
+    # --- out-of-date screens (docs/PULP.md "Out-of-date screens") -------------------------
     "screen_stale": ("⚠️ This screen was out of date: the investigator was changed from another panel or "
                      "command after it was drawn. Nothing was saved. This is the screen as it is now; "
                      "check it and try again.",
                      "⚠️ 此界面已过期：绘制后，调查员已在其他面板或指令中被修改。未保存任何内容。"
                      "以下为当前的界面；请核对后重试。"),
-    # lane R2: skill refusals in the viewer's language, a cleared skill, the deletion confirmation
+    # skill refusals in the viewer's language, a cleared skill, the deletion confirmation
     "skill_value_whole": ("{skill} must be a whole number (got '{text}').", "{skill} 必须为整数（输入为 '{text}'）。"),
     "skill_value_range": ("{skill} must be between {lo} and {hi} (got {n}).",
                           "{skill} 必须在 {lo} 到 {hi} 之间（输入为 {n}）。"),
@@ -1702,8 +1688,7 @@ CATALOG: Dict[str, tuple] = {
                       "📚 **{name}**：{skill} 已清除（恢复为基础值）。"),
     "delete_confirm": ("Permanently delete **{name}** and all their skills? This cannot be undone.",
                        "永久删除 **{name}** 及其全部技能？此操作无法撤销。"),
-    # --- END lane R -----------------------------------------------------------------------------
-    # --- BEGIN lane U5: Review lists what stops Finish, with a button to each fix (apps/discord_bot/review_views.py) ---
+    # --- Review lists what stops Finish, with a button to each fix (apps/discord_bot/review_views.py) ---
     "u5_fix_name": ("Name your {skill}", "命名你的{skill}"),
     "u5_fix_pick": ("Pick {n} more in: {what}", "再选 {n} 项：{what}"),
     "u5_slot_of": ("{n} of {options}", "从 {options} 中选 {n}"),
@@ -1763,8 +1748,7 @@ CATALOG: Dict[str, tuple] = {
     "u5_why_review": ("➡️ Nothing stops Finish: check your investigator and finish.",
                       "➡️ 没有阻止完成的问题：检查调查员后即可完成。"),
     "u5_why_next": ("➡️ Next: {what}", "➡️ 下一步：{what}"),
-    # --- END lane U5 ----------------------------------------------------------------------------
-    # --- BEGIN lane U1: where the player stands on the creation screens ---------------------------------
+    # --- where the player stands on the creation screens ---------------------------------
     "u1_step_of": ("Step {i} of {n}: {step}", "第 {i}/{n} 步：{step}"),
     "u1_step_characteristics": ("Characteristics", "属性"),
     "u1_step_occupation": ("Occupation", "职业"),
@@ -1801,8 +1785,7 @@ CATALOG: Dict[str, tuple] = {
     "u1_random_none_1": ("The 1 talent is chosen, so there is nothing to roll. Clear it first to roll again.",
                          "已选满 1 项天赋，没有可掷的天赋。请先取消一项再掷骰。"),
     "u1_talents_too_few_1": ("{have} of 1 pulp talent chosen.", "已选择 {have}/1 项低俗天赋。"),
-    # --- END lane U1 ----------------------------------------------------------------------------------
-    # --- BEGIN lane T2: talents declared before a roll, applied after it (docs/PULP.md "Talents in play") ------
+    # --- talents declared before a roll, applied after it (docs/PULP.md "Talents in play") ------
     "pp_part_press": ("Not applied by the bot: press its button below if it applies.",
         "机器人未应用：如适用，请按下方它的按钮。"),
     "pp_part_no_room": ("No room for its button on this message: declare it with `/check declare:` next time.",
@@ -1856,8 +1839,7 @@ CATALOG: Dict[str, tuple] = {
     "rt_improvement_talent": ("no: {tag} · {talent} was used on this roll", "否：{tag} · 本次掷骰使用了 {talent}"),
     "rolls_replaced_tag": ("replaced by #{id}", "已被 #{id} 取代"),
     "rolls_replaces_tag": ("replaces #{id}", "取代 #{id}"),
-    # --- END lane T2 ----------------------------------------------------------------------------
-    # --- BEGIN lane T3: talent fix round (docs/PULP.md "Talents in play") ----------------------------------------
+    # --- talents (docs/PULP.md "Talents in play") ----------------------------------------
     "pp_part_who_keeper": ("In a campaign, change {res} with `/adjust` (posted for the Keeper).",
                            "在团中请用 `/adjust` 修改{res}（会公布给守秘人）。"),
     "pp_part_who_resilient_keeper": ("In a campaign the Keeper enters the loss with the roll's **Sanity loss** button; "
@@ -1872,8 +1854,7 @@ CATALOG: Dict[str, tuple] = {
     "rt_effect_declared_none": ("no change to the dice", "不改变骰子"),
     "pp_table_head": ("🎲 **{table}** ({die}): rolled {roll} → **{entry}**", "🎲 **{table}**（{die}）：掷出 {roll} → **{entry}**"),
     "ev_pulp_detail_talent": ("{tag} · {talent}: the bot took the Luck", "{tag} · {talent}：由机器人扣除幸运"),
-    # --- END lane T3 ----------------------------------------------------------------------------
-    # --- BEGIN lane T4: talent fix round 2 (docs/PULP.md "Talents in play") -------------------------------------
+    # --- talents (docs/PULP.md "Talents in play") -------------------------------------
     "pp_rt_failed_versus": ("{tag} · **{talent}**: ⚠️ **Judged against {versus}, not the skill: {number} does not meet {difficulty}. For the Keeper to apply: {text}**",
         "{tag} · **{talent}**：⚠️ **以 {versus} 而非技能判定：{number} 未达到{difficulty}。由守秘人执行：{text}**"),
     "pp_rt_met_versus": ("{tag} · **{talent}**: judged against {versus}, not the skill: {number} meets {difficulty}, so no consequence.",
@@ -1884,14 +1865,12 @@ CATALOG: Dict[str, tuple] = {
         "{tag} · {talent}：本次掷骰未达到所需难度{against}；由守秘人执行：{text}"),
     "ev_rt_applied": ("{tag} · {talent}: {effect}, applied after the roll; this roll replaces roll #{old}",
         "{tag} · {talent}：{effect}，掷骰后应用；本次掷骰取代第 {old} 号掷骰"),
-    # --- END lane T4 ----------------------------------------------------------------------------
-    # --- BEGIN lane T5: last talent fixes (docs/PULP.md "Talents in play") ------------------------------------
+    # --- talents (docs/PULP.md "Talents in play") ------------------------------------
     "ev_rt_replaced_by": ("{tag} · replaced by roll #{new}, which stands in its place; nothing on this roll is for the Keeper to apply",
         "{tag} · 已被第 {new} 号掷骰取代，以该掷骰为准；本次掷骰没有需要守秘人执行的事项"),
     "pp_part_failed_versus": ("{tag} · **{talent}**: ⚠️ **Judged against {versus}, not the skill: {number} does not meet {difficulty}. If you invoked {talent} and that stands: {text}**",
         "{tag} · **{talent}**：⚠️ **以 {versus} 而非技能判定：{number} 未达到{difficulty}。若你使用了 {talent} 且此结果成立：{text}**"),
-    # --- END lane T5 ----------------------------------------------------------------------------
-    # --- BEGIN lane Ha: a campaign chosen at creation; the cap on starting skills (docs/PULP.md "Making a character for a campaign") ---
+    # --- a campaign chosen at creation; the cap on starting skills (docs/PULP.md "Making a character for a campaign") ---
     "ha_rules_skill_cap": ("The cap on starting skills is 0 (no cap) or a whole number from {lo} to {hi}.",
         "起始技能上限为 0（无上限）或 {lo} 到 {hi} 之间的整数。"),
     "ha_rules_cap_on": ("starting skills capped at {cap}", "起始技能上限 {cap}"),
@@ -1902,7 +1881,7 @@ CATALOG: Dict[str, tuple] = {
     "ha_over_cap_review": ("Over {cap}, the cap on starting skills of campaign **{campaign}**: {skills}. Lower their "
                            "points.",
         "超过 **{campaign}** 团的起始技能上限 {cap}：{skills}。请降低其点数。"),
-    # lane Ha2: a list of skills over a cap (cocbot.occupations.rules.over_cap_list): at most 8 named, then a count
+    # a list of skills over a cap (cocbot.occupations.rules.over_cap_list): at most 8 named, then a count
     "ha_list_item": ("{skill} {total}", "{skill} {total}"),
     "ha_list_join": ("{first}, {next}", "{first}、{next}"),
     "ha_list_more": ("{items} and {n} more", "{items}，另有 {n} 项"),
@@ -1919,7 +1898,7 @@ CATALOG: Dict[str, tuple] = {
     "ha_knacks_4": ("four special knacks", "四项特殊本领"),
     "ha_talent_rule_0": ("This hero takes no talents.", "该英雄不选天赋。"),
     "ha_talent_rule_1": ("Choose 1 talent.", "选择 1 项天赋。"),
-    # lane Ha3: a number of one in the singular (English; the Chinese is the same as the plural entry's), the Talents
+    # a number of one in the singular (English; the Chinese is the same as the plural entry's), the Talents
     # step at number 0, and the refusal to add a talent while holding more than the number
     "ha_talent_too_many_1": ("At most {n} talent may be chosen.", "最多只能选择 {n} 项天赋。"),
     "ha_warn_talents_over_1": ("{have} pulp talent chosen; the usual number is {n}. Check with your Keeper.",
@@ -1967,7 +1946,7 @@ CATALOG: Dict[str, tuple] = {
     "ha_created_several": ("No campaign was chosen, and there are {n} campaigns you could make it for here: choose "
                            "one with **Campaign** on the sheet editor (or in Pulp options).",
         "未选择团，而此处有 {n} 个团可选：请用角色卡编辑器（或低俗选项）中的“团”选择一个。"),
-    # lane Hr: /character create was given a ruleset the campaign does not take; the campaign's ruleset replaced it
+    # /character create was given a ruleset the campaign does not take; the campaign's ruleset replaced it
     "hr_created_override": ("Campaign **{campaign}** plays {rules} and takes no investigator of another ruleset, so "
                             "this investigator uses {rules}, not {asked} as asked. For a {asked} investigator, use "
                             "`/character create` with `campaign:` No campaign, or a campaign that takes {asked}.",
@@ -2014,8 +1993,7 @@ CATALOG: Dict[str, tuple] = {
     "ha_sheet_title": ("Made for", "创建所属"),
     "ha_sheet_value": ("Campaign **{campaign}**", "**{campaign}** 团"),
     "ha_sheet_value_draft": ("Campaign **{campaign}** · {cap}", "**{campaign}** 团 · {cap}"),
-    # --- END lane Ha ----------------------------------------------------------------------------
-    # --- BEGIN lane Tk: the Keeper picks the effect of Scary, Shadow and Handy before the roll (docs/PULP.md "Talents in play") ---
+    # --- the Keeper picks the effect of Scary, Shadow and Handy before the roll (docs/PULP.md "Talents in play") ---
     "tk_rules_talent_pick": ("Who picks the effect of a talent with two effects must be one of: {modes}.",
         "双效果天赋的效果由谁选择，须为以下之一：{modes}。"),
     "tk_rules_pulp": ("{pulp} · {pick}", "{pulp} · {pick}"),
@@ -2045,8 +2023,8 @@ CATALOG: Dict[str, tuple] = {
     "tk_closed": ("This request is closed.", "此请求已结束。"),
     "tk_cancelled": ("{who} withdrew the request to use **{talent}** on **{skill}**. Nothing was rolled.",
         "{who} 撤回了在 **{skill}** 上使用 **{talent}** 的请求。未进行掷骰。"),
-    # lane Tk2: a request pinned to its campaign and investigator (Z1), one press at a time (Z2), its window (Z3), the
-    # dice asked (Z5)
+    # a request pinned to its campaign and investigator, one press at a time, its window, the
+    # dice asked
     "tk_request_bonus": ("Bonus dice asked for: {n}.", "要求的奖励骰：{n} 个。"),
     "tk_request_penalty": ("Penalty dice asked for: {n}.", "要求的惩罚骰：{n} 个。"),
     "tk_gone": ("{who}'s request to use **{talent}** on **{skill}** no longer applies. Nothing was rolled; a new `/check` starts afresh.",
@@ -2063,11 +2041,10 @@ CATALOG: Dict[str, tuple] = {
         "此请求已结束：它自发布起持续 {minutes} 分钟。未进行掷骰；请重新使用 `/check`。"),
     "tk_failed": ("Something failed during the roll, and the roll may have been recorded: look at `/rolls`, and start a new `/check` if needed. This request is closed.",
         "掷骰时出现故障，这次检定可能已被记录：请查看 `/rolls`，如有需要请重新使用 `/check`。此请求已结束。"),
-    # lane Tk5, R3: a redraw of the request failed
+    # a redraw of the request failed
     "tk_redraw_failed": ("The request could not be updated, so it is closed: nothing was rolled. Start a new `/check` if needed.",
         "请求无法更新，因此已结束：未进行掷骰。如有需要请重新使用 `/check`。"),
-    # --- END lane Tk ----------------------------------------------------------------------------
-    # --- BEGIN lane Kv: the Keeper sees every roll in a campaign's channels (docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels") ---
+    # --- the Keeper sees every roll in a campaign's channels (docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels") ---
     "kv_hidden_refused": ("Rolls in **{campaign}**'s channels are open to the Keeper, so nothing was rolled. Roll again "
                           "without `hidden`; for a roll the table should not see, use your private channel with the Keeper.",
         "**{campaign}** 的频道中的掷骰对守秘人公开，因此未进行掷骰。请不带 `hidden` 重新掷骰；若不想让其他玩家看到，"
@@ -2077,11 +2054,10 @@ CATALOG: Dict[str, tuple] = {
                                  "channel with you and link it with `/keeper channel link:True`.",
         "“暗骰”已不再是团的设置：守秘人能看到团内各频道中的所有检定。若有不想让其他玩家看到的检定，请为每位玩家建立一个与你"
         "共享的私人频道，并用 `/keeper channel link:True` 将其关联到本团。"),
-    # lane Kv2, Z2: a /check or an after-roll talent whose roll was stored, then reading it back failed
+    # a /check or an after-roll talent whose roll was stored, then reading it back failed
     "kv_roll_stored": ("The roll was made and stored, but showing it failed: look at `/rolls` to see it.",
         "这次检定已掷出并记录，但显示时出现故障：请用 `/rolls` 查看。"),
-    # --- END lane Kv ----------------------------------------------------------------------------
-    # --- BEGIN lane Rs1: /adjust and /keeper adjust (cocbot.campaigns.quick_adjust; docs/CAMPAIGNS.md) -------------
+    # --- /adjust and /keeper adjust (cocbot.campaigns.quick_adjust; docs/CAMPAIGNS.md) -------------
     "qa_head": ("📝 **{name}** ({campaign}):", "📝 **{name}**（{campaign}）："),
     "qa_line": ("{field} {old} → {new} of {max} ({diff})", "{field} {old} → {new}，上限 {max}（{diff}）"),
     "qa_stopped": (" · {asked} asked, stopped at {limit}", " · 要求 {asked}，止于 {limit}"),
@@ -2105,8 +2081,7 @@ CATALOG: Dict[str, tuple] = {
                            "然后使用 `/campaign join`。"),
     "qa_no_such_investigator": ("No investigator called \"{name}\" is playing in this campaign. Pick one from the list.",
                                 "本团中没有名为“{name}”的正在参与的调查员。请从列表中选择。"),
-    # --- END lane Rs1 ---------------------------------------------------------------------------
-    # --- BEGIN lane Un-c: campaign membership told to both sides; small fixes -------------------------------
+    # --- campaign membership told to both sides -------------------------------
     "un_check_outsider": ("ℹ️ **{name}** is not in **{campaign}**, so this is not a campaign roll. To play in it, use "
                           "`/campaign join`.",
                           "ℹ️ **{name}** 不在 **{campaign}** 中，因此这不是团内检定。想参与的话，请使用 `/campaign join`。"),
@@ -2150,8 +2125,7 @@ CATALOG: Dict[str, tuple] = {
     "un_name_shared": ("Several investigators called \"{name}\" play in this campaign: {list}. Pick one from the list.",
                        "本团中有多名名为“{name}”的调查员：{list}。请从列表中选择。"),
     "un_no_investigator_named": ("You have no investigator named \"{name}\".", "你没有名为“{name}”的调查员。"),
-    # --- END lane Un-c ---------------------------------------------------------------------------
-    # --- BEGIN lane Rs3: a Sanity roll's loss from the Keeper (cocbot.campaigns.sanity_loss; docs/ROLLS.md) ---------
+    # --- a Sanity roll's loss from the Keeper (cocbot.campaigns.sanity_loss; docs/ROLLS.md) ---------
     "rs3_btn_loss": ("Sanity loss", "理智损失"),
     "rs3_btn_reduce": ("Reduce with Luck", "用幸运减少"),
     "rs3_keeper_only": ("Only this campaign's Keepers can enter a Sanity loss.",
@@ -2202,8 +2176,7 @@ CATALOG: Dict[str, tuple] = {
     "rs3_resilient_field_halve": ("Resilient points (0-{half} halved, 0-{max} not)", "坚韧点数（减半时 0-{half}，不减半 0-{max}）"),
     "rs3_halve_field": ("Halve the loss first? yes or no", "先将损失减半？是 或 否"),
     "rs3_halve_yes": ("yes", "是"),
-    # --- END lane Rs3 ----------------------------------------------------------------------------
-    # --- lane Rd: /roll's sums of terms --------------------------------------------------------
+    # --- /roll's sums of terms --------------------------------------------------------
     "rd_invalid": ("Invalid dice expression. Join dice, whole numbers and `db` with + or -, like `d20`, `2d6+1`, "
                    "`1d3+1d4` or `1d8+db`.",
                    "无效的骰子表达式。请用 + 或 - 连接骰子、整数和 `db`，例如 `d20`、`2d6+1`、`1d3+1d4` 或 `1d8+db`。"),
@@ -2217,8 +2190,7 @@ CATALOG: Dict[str, tuple] = {
                       "**{name}** 尚未填写力量或体型，没有可掷的伤害加值，因此未进行掷骰。"),
     "rd_db": ("DB", "伤害加值"),
     "rd_result": ("🎲 `{expr}` → {terms} = **{total}**", "🎲 `{expr}` → {terms} = **{total}**"),
-    # --- END lane Rd -----------------------------------------------------------------------------
-    # --- BEGIN lane Pp: pushing a failed roll (cocbot/rolls/push.py; docs/ROLLS.md "Pushed rolls") -------------------
+    # --- pushing a failed roll (cocbot/rolls/push.py; docs/ROLLS.md "Pushed rolls") -------------------
     "push_button": ("Push", "孤注一掷"),
     "push_modal_title": ("Push roll #{id}", "孤注一掷：第 #{id} 号检定"),
     "push_field": ("What does the investigator do to push it?", "调查员做了什么来孤注一掷？"),
@@ -2245,8 +2217,7 @@ CATALOG: Dict[str, tuple] = {
     "push_first_line": ("💪 Pushed: the second attempt is roll #{id}.", "💪 已孤注一掷：第二次尝试是第 #{id} 号检定。"),
     "rolls_pushed_tag": ("pushed from #{id}", "由 #{id} 孤注一掷"),
     "rolls_pushed_by_tag": ("pushed as #{id}", "已孤注一掷为 #{id}"),
-    # --- END lane Pp ---------------------------------------------------------------------------------------------
-    # --- lane Po: opposed rolls (docs/ROLLS.md, "Opposed rolls") ---------------------------------------------------
+    # --- opposed rolls (docs/ROLLS.md, "Opposed rolls") ---------------------------------------------------
     "po_button": ("Roll against", "对抗"),
     "po_started": ("⚔️ Opposed roll: anyone else can press **Roll against** within 30 minutes to roll the other side.",
                    "⚔️ 对抗检定：其他任何人可在 30 分钟内按 **对抗** 掷另一方。"),
@@ -2290,8 +2261,7 @@ CATALOG: Dict[str, tuple] = {
     "rolls_opposed_tag": ("opposed, not answered", "对抗，未应对"),
     "rolls_opposed_by_tag": ("opposed, answered by #{id}", "对抗，由 #{id} 应对"),
     "rolls_opposes_tag": ("opposes #{id}", "对抗 #{id}"),
-    # --- END lane Po -----------------------------------------------------------------------------------------------
-    # --- lane B1: the rest of the sheet (story, gear, weapons, money; cocbot.characters.sheet_rest) ---------------
+    # --- the rest of the sheet (story, gear, weapons, money; cocbot.characters.sheet_rest) ---------------
     "b1_too_long": ("{what} must be at most {max} characters.", "{what}最多 {max} 个字符。"),
     "b1_bad_url": ("The portrait must be a link to an image starting with https:// (at most {max} characters, no spaces). "
                    "The bot keeps only the link, never the image.",
@@ -2388,8 +2358,7 @@ CATALOG: Dict[str, tuple] = {
     "b1_w_damage_ph": ("e.g. 1D10 or 1D3+DB", "例如 1D10 或 1D3+DB"),
     "b1_w_tail_label": ("Attacks / ammo / malfunction", "次数 / 弹药 / 故障值"),
     "b1_w_tail_ph": ("e.g. 1 / 6 / 100", "例如 1 / 6 / 100"),
-    # --- END lane B1 -----------------------------------------------------------------------------------------------
-    # --- lane Ks: the Keeper sees a participant's sheet and rolls a concealed check ----------------------------------
+    # --- the Keeper sees a participant's sheet and rolls a concealed check ----------------------------------
     "kp_btn_sheet": ("Sheet", "角色卡"),
     "ks_sheet_private": ("Only you see this sheet; it cannot be changed from here.",
                          "只有你能看到这张角色卡；此处不能修改。"),
@@ -2414,8 +2383,7 @@ CATALOG: Dict[str, tuple] = {
     "sheet_skills_more": ("Trained skills (continued)", "已训练技能（续）"),
     "ev_concealed_roll": ("concealed check: {new}", "暗中检定：{new}"),
     "ev_concealed_post": ("concealed check posted: {new}", "暗中检定已公开：{new}"),
-    # --- END lane Ks -----------------------------------------------------------------------------------------------
-    # --- lane Hc: a talent asks for what it needs when it is taken (docs/PULP.md "Talent choices") ------------------
+    # --- a talent asks for what it needs when it is taken (docs/PULP.md "Talent choices") ------------------
     "hc_no_choice": ("**{talent}** takes no choice.", "**{talent}** 无需选择。"),
     "hc_choice_not_offered": ("That is not one of the choices **{talent}** offers.", "这不是 **{talent}** 可选的选项。"),
     "hc_choice_text_bad": ("Write the choice on one line, at most {n} characters, without backticks.",
@@ -2436,8 +2404,7 @@ CATALOG: Dict[str, tuple] = {
     "hc_opt_current": ("Now: {value}", "当前：{value}"),
     "hc_missing_mark": ("choice not made yet", "尚未选择"),
     "hc_btn_choices": ("Talent choices…", "天赋选项…"),
-    # --- END lane Hc -----------------------------------------------------------------------------------------------
-    # --- lane B3: improvement ticks, the development phase, sheet edits in the history --------------------------------
+    # --- improvement ticks, the development phase, sheet edits in the history --------------------------------
     "b3_rules_improvement": ("Which rolls offer an improvement tick must be one of: {modes}.",
                              "提供成长标记的检定必须是以下之一：{modes}。"),
     "b3_rules_failure": ("improvement ticks on failed skill rolls (house rule)", "技能检定失败时获得成长标记（房规）"),
@@ -2495,8 +2462,7 @@ CATALOG: Dict[str, tuple] = {
     "ev_b3_sheet_skill": ("sheet edit: {skill} {old} → {new}", "角色卡修改：{skill} {old} → {new}"),
     "ev_b3_sheet_char": ("sheet edit: {field} {old} → {new}", "角色卡修改：{field} {old} → {new}"),
     "ev_b3_develop": ("development: {skill} {old} → {new}", "成长：{skill} {old} → {new}"),
-    # --- END lane B3 -----------------------------------------------------------------------------------------------
-    # --- lane B2: skills the player names (docs/PULP.md "Specializations") ------------------------------------------
+    # --- skills the player names (docs/PULP.md "Specializations") ------------------------------------------
     "own_lang_name": ("{own}: {name}", "{own}：{name}"),
     "b2_own_named": ("📚 **{name}**: {skill}.", "📚 **{name}**：{skill}。"),
     "b2_unknown_skill": ("Unknown skill {text}. To add a skill of your own, write it as Custom skill ({text}).",
@@ -2513,8 +2479,7 @@ CATALOG: Dict[str, tuple] = {
     "b2_example_fighting": ("e.g. Bayonet, Club", "例如：刺刀、棍棒"),
     "b2_example_firearms": ("e.g. Crossbow, Blowgun", "例如：弩、吹箭"),
     "b2_example_custom_skill": ("e.g. Etiquette, Radio Operator", "例如：礼仪、无线电操作"),
-    # --- END lane B2 -----------------------------------------------------------------------------------------------
-    # --- lane X: experienced-investigator packages (cocbot.characters.experience; Investigator Handbook pp. 61-62) ---
+    # --- experienced-investigator packages (cocbot.characters.experience; Investigator Handbook pp. 61-62) ---
     "xp_join_refused": ("**{name}** has an experience package ({package}), and this campaign does not allow them. "
                         "The Keeper can allow them with `/keeper rules packages:True`.",
                         "**{name}** 带有经历背景（{package}），而本团不允许经历背景。守秘人可用 `/keeper rules packages:True` 允许。"),
@@ -2607,8 +2572,7 @@ CATALOG: Dict[str, tuple] = {
     "xp_sheet_mythos_believer": ("Cthulhu Mythos {n} at creation; a believer (Sanity −{n})",
                                  "创建时克苏鲁神话 {n}；信徒（理智 −{n}）"),
     "xp_rules_off": ("experience packages: not allowed", "经历背景：不允许"),
-    # --- END lane X -------------------------------------------------------------------------------------------------
-    # --- lane P: the sheet as a filled PDF (/character pdf, /keeper pdf; cocbot.export.sheet_pdf) -------------------
+    # --- the sheet as a filled PDF (/character pdf, /keeper pdf; cocbot.export.sheet_pdf) -------------------
     "sp_ready": ("📄 **{name}**: the official sheet, filled in. Open it in a PDF viewer that shows form fields (a quick preview may show it empty).",
                  "📄 **{name}**：已填好的官方角色卡。请用能显示表单栏位的 PDF 阅读器打开（快速预览可能显示为空白）。"),
     "sp_note_skills": ("No line left on the sheet for: {skills}", "角色卡上没有空行留给：{skills}"),
@@ -2636,8 +2600,7 @@ CATALOG: Dict[str, tuple] = {
     "sp_failed": ("Could not fill the sheet: `{file}` may be damaged or a different sheet. The person running the bot can "
                   "check the file (the bot's log has the details).",
                   "无法填写角色卡：`{file}` 可能已损坏或不是这张角色卡。运行机器人的人可检查该文件（详情见机器人的日志）。"),
-    # --- END lane P ------------------------------------------------------------------------------------------------
-    # --- lane U2: the Occupation step: find, look at the card, take (apps/discord_bot/occupation_views.py) ---------
+    # --- the Occupation step: find, look at the card, take (apps/discord_bot/occupation_views.py) ---------
     "ou_intro": ("Find an occupation: browse by letter, search by name, or make a custom one. Choosing one shows its "
                  "card first; nothing changes until you take it.",
                  "查找职业：按字母浏览、按名称搜索，或自定义一个。选中后先显示职业卡，确认选取前不会更改任何内容。"),
@@ -2698,8 +2661,7 @@ CATALOG: Dict[str, tuple] = {
     "ou_next_choices": ("Next: pick its skills.", "下一步：选择本职技能。"),
     "ou_next_points": ("Next: spend your skill points.", "下一步：分配技能点数。"),
     "ou_next_review": ("Next: check and finish.", "下一步：检查并完成。"),
-    # --- END lane U2 ------------------------------------------------------------------------------
-    # --- BEGIN lane U4: one box per pool of points, a preview before saving (apps/discord_bot/points_views.py) ---
+    # --- one box per pool of points, a preview before saving (apps/discord_bot/points_views.py) ---
     "pts_btn_occupation": ("Type occupation points", "输入职业点数"),
     "pts_btn_interest": ("Type interest points", "输入兴趣点数"),
     "pts_btn_archetype": ("Type archetype points", "输入原型点数"),
@@ -2772,8 +2734,7 @@ CATALOG: Dict[str, tuple] = {
                 "gives interest points to any skill; **Interest skills** lists the ones that have some.",
                 "**输入……点数** 会打开一个文本框，每行一项该类点数的技能：修改数字后提交，保存前会先显示结果。"
                 "**编辑单项技能** 修改一项技能。**其他技能** 为任意技能分配兴趣点数；**兴趣技能** 列出已有兴趣点数的技能。"),
-    # --- END lane U4 -------------------------------------------------------------------------------------------------
-    # --- BEGIN lane P2: starting Luck; the PDF reply names the identity boxes it left blank ------------------------
+    # --- starting Luck; the PDF reply names the identity boxes it left blank ------------------------
     "lp2_luck_label": ("Starting Luck (blank: not known)", "初始幸运（留空：未知）"),
     "lp2_luck_ph": ("Luck when the investigator was finished; Luck now: {luck}", "完成创建时的幸运；当前幸运：{luck}"),
     "lp2_luck_bad": ("Starting Luck must be a whole number from 0 to 99 (`{text}` given).",
@@ -2791,8 +2752,7 @@ CATALOG: Dict[str, tuple] = {
     "lp2_where_look": ("{boxes} (`/character edit`, Story & gear, then Story & gear again at the top of the page it "
                        "opens, then Portrait & pronouns)",
                        "{boxes}（`/character edit`，故事与装备，再在打开的页面顶部点“故事与装备”，然后点肖像与代词）"),
-    # --- END lane P2 -----------------------------------------------------------------------------------------------
-    # --- BEGIN lane S1: the states a wound leaves (cocbot.pulp.states; docs/PULP.md "States the bot holds") ---------
+    # --- the states a wound leaves (cocbot.pulp.states; docs/PULP.md "States the bot holds") ---------
     "s1_state_dying": ("Dying", "濒死"),
     "s1_state_dead": ("Dead", "死亡"),
     "s1_state_unconscious": ("Unconscious", "昏迷"),
@@ -2856,8 +2816,7 @@ CATALOG: Dict[str, tuple] = {
     "s1_ev_dying_died": ("fails: Dead", "失败：死亡"),
     "ev_dying_roll": ("dying CON roll: {new}", "濒死体质检定：{new}"),
     "ev_hp_hit": ("a hit of {new} at 0 HP", "生命值为 0 时受到 {new} 点伤害"),
-    # --- END lane S1 ----------------------------------------------------------------------------------------------
-    # --- BEGIN lane S3: standard 7e wounds and healing (cocbot.pulp.states, cocbot.campaigns.wounds) ---------------
+    # --- standard 7e wounds and healing (cocbot.pulp.states, cocbot.campaigns.wounds) ---------------
     "s3_state_major_wound": ("Major Wound", "重伤"),
     "s3_state_stabilised": ("Stabilised", "已稳定"),
     "s3_major": ("🩸 **{name}** takes a **Major Wound** (one hit of {half} or more, half their maximum): they fall prone, and roll CON now (Roll CON below) or fall unconscious.",
@@ -2995,8 +2954,7 @@ CATALOG: Dict[str, tuple] = {
     "ev_rest_day": ("A day's rest given (day {new})", "发放了休息一天（第 {new} 天）"),
     "ev_wound_recovery_post": ("A week's recovery posted ({new} with a Major Wound)", "发布了一周恢复（{new} 人带有重伤）"),
     "ev_wound_recovery": ("Recovery roll: CON {old}, rolled {new}", "恢复检定：体质 {old}，掷出 {new}"),
-    # --- END lane S3 ----------------------------------------------------------------------------------------------
-    # --- BEGIN lane S2: Sanity over a game day (cocbot/campaigns/sanity_day.py; docs/PULP.md "Sanity over a day") ----
+    # --- Sanity over a game day (cocbot/campaigns/sanity_day.py; docs/PULP.md "Sanity over a day") ----
     "s2_day_line": ("🧠 Day {day}: Sanity lost today {lost} · indefinite insanity at {at} (a fifth of {start})",
                     "🧠 第 {day} 天：今日已失去理智 {lost} · 达到 {at} 即陷入不定期疯狂（{start} 的五分之一）"),
     "s2_day_line_none": ("🧠 Day {day}: Sanity lost today {lost}", "🧠 第 {day} 天：今日已失去理智 {lost}"),
@@ -3114,8 +3072,7 @@ CATALOG: Dict[str, tuple] = {
     "ev_sanity_int": ("INT roll {new}", "智力检定 {new}"),
     "ev_sanity_mythos": ("The Mythos caused it: Cthulhu Mythos {old} → {new}", "由神话导致：克苏鲁神话 {old} → {new}"),
     "ev_sanity_mythos_san": ("SAN {old} → {new} (Maximum Sanity fell)", "理智 {old} → {new}（理智上限降低）"),
-    # --- END lane S2 ------------------------------------------------------------------------------
-    # --- BEGIN lane U3: the Choices step as one form (apps/discord_bot/choices_form.py) -----------------------
+    # --- the Choices step as one form (apps/discord_bot/choices_form.py) -----------------------
     "cf_footer": ("Nothing is saved until a form is sent · resume any time from the sheet editor",
                   "表单提交后才会保存 · 可随时从角色卡编辑器继续"),
     "cf_btn_fill": ("Fill in choices", "填写选择"),
@@ -3147,8 +3104,7 @@ CATALOG: Dict[str, tuple] = {
     "cf_cancelled": ("Nothing was saved.", "未保存任何内容。"),
     "cf_needs_naming": ("{skill} needs naming.", "{skill}需要填写名称。"),
     "cf_next_choices": ("Next: fill in its choices.", "下一步：填写本职技能选择。"),
-    # --- END lane U3 ------------------------------------------------------------------------------
-    # --- lane Lk: Luck recovery for standard 7e, and a recovery run twice asks first ----------------------------
+    # --- Luck recovery for standard 7e, and a recovery run twice asks first ----------------------------
     "lk_recover_off": ("Standard 7e Luck recovery belongs to the optional rule for spending Luck (Keeper Rulebook p. 99), "
                        "which is off in this campaign, so nothing was rolled. The Keeper can turn it on with "
                        "`/keeper rules luck_spending:True`.",
@@ -3190,8 +3146,7 @@ CATALOG: Dict[str, tuple] = {
                        "此提示针对 **{name}**，而你现在使用的是 **{other}**：未掷任何骰子。如需为 {other} 掷骰，请再次使用 `/pulp recover`。"),
     "lk_rules_recovery": ("Luck recovery after each session: `/keeper luck_recovery` (Keeper Rulebook p. 99)",
                           "每次游戏结束后的幸运恢复：`/keeper luck_recovery`（守秘人规则书第 99 页）"),
-    # --- END lane Lk ------------------------------------------------------------------------------
-    # --- lane IN: another bout while insane, getting used to a horror (docs/PULP.md "Sanity over a day") ----------
+    # --- another bout while insane, getting used to a horror (docs/PULP.md "Sanity over a day") ----------
     "in_again": ("🌀 **{name}** is already insane (*{label}*): this loss brings another bout of madness (Keeper "
                  "Rulebook pp. 156-158).",
                  "🌀 **{name}** 已处于疯狂状态（*{label}*）：这次理智损失会引发又一次疯狂发作（守秘人规则书第 156-158 页）。"),
@@ -3237,8 +3192,7 @@ CATALOG: Dict[str, tuple] = {
     "in_dev_again": ("🧟 A development phase was counted in the last 12 hours: the tallies of horrors did not fall "
                      "again.", "🧟 过去 12 小时内已计入过一次成长阶段：对恐怖的累计没有再次减少。"),
     "ev_development_phase": ("Development phase (tallies of horrors −1)", "成长阶段（对恐怖的累计 −1）"),
-    # --- END lane IN ------------------------------------------------------------------------------
-    # --- BEGIN lane AG: age at creation for a standard 7e investigator (cocbot.characters.age; docs/ROLLS.md "Age at creation") ---
+    # --- age at creation for a standard 7e investigator (cocbot.characters.age; docs/ROLLS.md "Age at creation") ---
     "u1_step_age": ("Age", "年龄"),
     "ag_head": ("**Age {age}**: the {band} band of the age table (Keeper Rulebook p. 32). For this investigator:",
                 "**年龄 {age}**：年龄表的 {band} 档（守密人规则书第 32 页）。对这位调查员："),
@@ -3383,8 +3337,7 @@ CATALOG: Dict[str, tuple] = {
     "ag_creation_finished": ("✅ **{name}** is created: occupation, skill choices and skill points meet the rules the "
                              "bot checks.", "✅ **{name}** 创建完成：职业、技能选择和技能点数符合机器人检查的规则。"),
     "ag_rules_off": ("no age modifiers at creation", "创建时不作年龄调整"),
-    # --- END lane AG ------------------------------------------------------------------------------------------------
-    # --- BEGIN lane Wn: say so before Luck or a heal is spent for nothing (cocbot/pulp/spend_warnings.py) -----------
+    # --- say so before Luck or a heal is spent for nothing (cocbot/pulp/spend_warnings.py) -----------
     "wn_fumble_no_roll": ("⚠️ The bot finds no roll by **{name}** in the last {minutes} minutes. Confirming spends {cost} Luck for no effect on any roll the bot knows of (ignoring a fumble answers the roll just made).",
                           "⚠️ 机器人在最近 {minutes} 分钟内找不到 **{name}** 的检定。确认会花费 {cost} 点幸运，而对机器人所知的任何检定都没有作用（抵消大失败针对的是刚刚进行的检定）。"),
     "wn_fumble_not": ("⚠️ **{name}**'s last roll, #{id} {subject} ({natural}, {level}), was not a fumble. Confirming spends {cost} Luck for no effect on it.",
@@ -3438,8 +3391,7 @@ CATALOG: Dict[str, tuple] = {
     "wn_talent_history": ("ℹ️ Written to the campaign's history, for the Keeper.", "ℹ️ 已写入团的记录，供守秘人查看。"),
     "wn_talent_history_n": ("ℹ️ Written to the history of the {n} campaigns the hero plays in, for the Keepers.",
                             "ℹ️ 已写入该英雄参与的 {n} 个团的记录，供守秘人查看。"),
-    # --- END lane Wn ------------------------------------------------------------------------------
-    # --- BEGIN lane Am: Amnesia suspends a hero's talents; Psychoanalysis in a campaign (docs/PULP.md) -----------
+    # --- Amnesia suspends a hero's talents; Psychoanalysis in a campaign (docs/PULP.md) -----------
     "am_cond_rounds": ("Talents suspended ({rounds} rounds)", "天赋暂失（{rounds} 轮）"),
     "am_cond_crisis": ("Talents suspended (until a crisis)", "天赋暂失（直到危机）"),
     "am_ends_rounds": ("They return after the {rounds} rounds the bout rolled (**Talents return** on the bout's post, "
@@ -3527,8 +3479,7 @@ CATALOG: Dict[str, tuple] = {
     "ev_psy_fumble": ("{new} fumbled", "{new}大失败"),
     "ev_psy_barred": ("can no longer be treated by {old}", "再也不能由 {old} 治疗"),
     "ev_psy_halved": ("temporary insanity halved: {old} → {new} hours", "临时性疯狂减半：{old} → {new} 小时"),
-    # --- END lane Am ----------------------------------------------------------------------------------------------
-    # --- BEGIN lane CB: weapon damage, armour, range and automatic fire (cocbot.combat; docs/ROLLS.md "Combat") -----
+    # --- weapon damage, armour, range and automatic fire (cocbot.combat; docs/ROLLS.md "Combat") -----
     "cb_unarmed": ("Unarmed", "徒手"),
     "cb_band_normal": ("normal range", "常规射程"),
     "cb_band_long": ("long range (Hard)", "远距离（困难）"),
@@ -3697,8 +3648,7 @@ CATALOG: Dict[str, tuple] = {
     "cb_sheet_armour_line": ("🛡️ Armour: {armour}", "🛡️ 护甲：{armour}"),
     "cb_sheet_armour_title": ("Armour", "护甲"),
     "cb_sheet_armour_value": ("{armour}, taken off each hit it covers", "{armour} 点，从其覆盖的每次命中中减去"),
-    # --- END lane CB ------------------------------------------------------------------------------------------------
-    # --- BEGIN fix run X: hit points reverted newest first; a wound mark never judged stale (docs/PULP.md section 7) ---
+    # --- hit points reverted newest first; a wound mark never judged stale (docs/PULP.md section 7) ---
     "fx_x_newest_first": ("Not reverted: a later change to **{name}**'s hit points or wound marks still stands:\n{lines}\nRevert those first, newest first, or set the hit points with `/keeper adjust` and correct the marks on the Console.",
                           "未撤销：之后对 **{name}** 的生命值或伤势标记所做的更改仍然有效：\n{lines}\n请先撤销这些更改（从最新的开始），或用 `/keeper adjust` 直接设定生命值，并在控制台上修正标记。"),
     "fx_x_newest_more": ("- and {n} more", "- 另有 {n} 条"),
@@ -3729,8 +3679,7 @@ CATALOG: Dict[str, tuple] = {
                            "⚠️ 超能力未生效。无论体质检定结果如何，仍须支付代价（第 83 页）。"),
     "fx_x_marks_removed": ("🏷️ Pulp has no rules for Major Wound or Stabilised: those marks were removed from these investigators (Dead, Dying and Unconscious stay):",
                            "🏷️ Pulp 没有重伤或稳定的规则：已从以下调查员身上移除这些标记（死亡、濒死与昏迷保留）："),
-    # --- END fix run X ------------------------------------------------------------------------------------------------
-    # --- BEGIN fx_y: fix run Y (Sanity buttons, Sanity 0, an earlier day, Amnesia, spend warnings) ---------------
+    # --- Sanity buttons, Sanity 0, an earlier day, Amnesia, spend warnings ---------------
     "fx_y_bout_reverted": ("The loss this bout was for, {name}'s, has been reverted (or nothing is left of it): no bout "
                            "is rolled. Nothing was changed.",
                            "这次发作所对应的 {name} 的损失已被撤销（或已不剩任何损失）：不进行发作。没有任何更改。"),
@@ -3772,8 +3721,7 @@ CATALOG: Dict[str, tuple] = {
                                       "在陌生的地方醒来，不记得自己是谁；何时以及如何恢复记忆由守秘人决定。"),
     "fx_y_dev_item_over": ("{name}: {creature} {before} → {after} (more than the latest encounter's most, {cap})",
                            "{name}：{creature} {before} → {after}（超过最近一次遭遇的上限 {cap}）"),
-    # --- END fx_y ------------------------------------------------------------------------------------------------
-    # --- BEGIN fx_z: fix run Z (choices form, age, combat damage and automatic fire) ---------------------------------
+    # --- choices form, age, combat damage and automatic fire ---------------------------------
     "fx_z_age_blank": ("**Age {age}** (the {band} band): {keys} is blank. Fill in every characteristic on the "
                        "Characteristics step first; the band is then worked out from those numbers.",
                        "**年龄 {age}**（{band} 年龄段）：{keys} 为空。请先在属性步骤填好所有属性；之后按这些数值计算年龄段。"),
@@ -3781,8 +3729,7 @@ CATALOG: Dict[str, tuple] = {
                                  "**{talent}** 现在不能改变这次检定：这次攻击的伤害已经掷过了。"),
     "fx_z_opp_damage": ("💥 **{name}** wins: roll the damage with the button below.",
                         "💥 **{name}** 获胜：请用下方按钮掷伤害。"),
-    # --- END fx_z ---------------------------------------------------------------------------------------------------
-    # --- BEGIN fx2: fix run FX2 (choices queue, History pages, newest-first refusal, Sanity 0, semi-automatic) ------
+    # --- choices queue, History pages, newest-first refusal, Sanity 0, semi-automatic ------
     "fx2_group_kept": ("✅ Kept as saved: {skills}.", "✅ 保持已保存的选择：{skills}。"),
     "fx2_btn_older": ("Older", "更早"),
     "fx2_btn_newer": ("Newer", "更新"),
@@ -3808,8 +3755,7 @@ CATALOG: Dict[str, tuple] = {
                         "🧠 第 {day} 天：当天已失去理智 {lost} · 达到 {at} 即陷入不定期疯狂（{start} 的五分之一）"),
     "fx3_s2_day_line_none": ("🧠 Day {day}: Sanity lost that day {lost}", "🧠 第 {day} 天：当天已失去理智 {lost}"),
     "fx3_refused_way": ("{refusal}\n{way}", "{refusal}\n{way}"),
-    # --- END fx2 ----------------------------------------------------------------------------------------------------
-    # --- BEGIN sw_w: sweep batch W (wounds, dying and healing) -------------------------------------------------
+    # --- wounds, dying and healing -------------------------------------------------
     "sw_w_how_luck": ("Luck spent on it",
                      "在其上花费了幸运"),
     "sw_w_how_push": ("The push succeeded",
@@ -3977,8 +3923,7 @@ CATALOG: Dict[str, tuple] = {
                           "大失败或孤注一掷失败的急救作用于濒死患者：{new} 死亡"),
     "sw_w_wn_conscious_personal": ("ℹ️ Outside a campaign the bot keeps no wound marks: confirming takes the Luck and records the round, and nothing else on the sheet changes. The table keeps track of **{name}**'s rounds and of when they fall unconscious.",
                                    "ℹ️ 团外机器人不记录伤势标记：确认后只扣除幸运并记录轮次，角色卡上其他内容不变。由桌上自行记录 **{name}** 的轮次以及何时陷入昏迷。"),
-    # --- END sw_w --------------------------------------------------------------------------------------------------
-    # --- BEGIN sw_c: sweep C (combat: opposed attacks, one damage per attack, weapon defaults, malfunction, ammo) ----
+    # --- combat: opposed attacks, one damage per attack, weapon defaults, malfunction, ammo ----
     "sw_c_luck_malf": ("Luck cannot change this roll: it is a malfunction of the weapon, and Luck buys no hit off a "
                        "malfunction (Keeper Rulebook p. 99). In Pulp, `/pulp shrug_fumble` stops the jam; the shot "
                        "still misses.",
@@ -4055,8 +4000,7 @@ CATALOG: Dict[str, tuple] = {
                         "Pulp Cthulhu p. 24). Its receipt's **Enter the damage** is not for this hit.",
                         "🛡️ 硬汉（已支付 {cost} 幸运）：从这次攻击中减去 {taken}（本轮最多 {most}；Pulp 克苏鲁第 24 页）。"
                         "它收据上的 **输入伤害** 不再用于这次命中。"),
-    # --- END sw_c ---------------------------------------------------------------------------------------------------
-    # --- BEGIN sw_o: sweep O (occupation data, required specializations, the Occultist's Mythos, talents) ---------
+    # --- occupation data, required specializations, the Occultist's Mythos, talents ---------
     "sw_o_or": (" or ",
                " 或 "),
     "sw_o_slot_spec": (" — the occupation names: {labels}",
@@ -4081,15 +4025,14 @@ CATALOG: Dict[str, tuple] = {
                        "理智不会降低；此栏留空"),
     "sw_o_talents_over": ("Talents chosen: {have} ({talents}); this campaign allows {n}: drop {drop} on the Talents step.",
                          "已选择的天赋：{have} 个（{talents}）；本战役允许 {n} 个：请在天赋步骤中去掉 {drop} 个。"),
-    # b15c: no longer said (every campaign number is exact); kept so notes stored at an earlier Finish still render
+    # no longer said (every campaign number is exact); kept so notes stored at an earlier Finish still render
     "sw_o_talents_fewer": ("{have} of up to {n} talents chosen: at this campaign's number the book lets a hero take fewer (Pulp Cthulhu pp. 8, 42).",
                           "已选择 {have} 个天赋（最多 {n} 个）：按本战役的数量，规则书允许少选（《Pulp Cthulhu》第 8、42 页）。"),
     "sw_o_talents_heroes_over": ("These finished heroes hold more creation talents than the new number ({n}); the bot removes none, that is the Keeper's call:",
                                 "以下已完成的英雄持有的创建天赋多于新数量（{n}）；机器人不会移除，由守秘人决定："),
     "sw_o_f_traits": ("Suggested traits",
                      "建议特质"),
-    # --- END sw_o ---------------------------------------------------------------------------------------------------
-    # --- BEGIN fx12a: fix run FX12A (a judged roll changed only while nothing later stands; no Push on it; staying conscious) ---
+    # --- a judged roll changed only while nothing later stands; no Push on it; staying conscious ---
     "fx12a_judged_later": ("Luck, a push or a talent can no longer change this roll: the bot judged it, and something has changed this hero's hit points or marks since (a hit, a heal, a revert or a mark). The failure stands; the Keeper corrects the sheet if the table rules otherwise. Nothing was spent.",
         "幸运、孤注一掷或天赋都不能再改变这次检定：机器人已对它作出判定，而此后该英雄的生命值或标记又有了变化（一次命中、治疗、撤销或标记）。失败结果保持不变；如本桌另有裁定，由守秘人修改角色卡。没有花费任何东西。"),
     "fx12a_judged_gone": ("Luck, a push or a talent can no longer change this roll: what its failure set has been taken back since. The failure stands as it is; the Keeper corrects the sheet if needed. Nothing was spent.",
@@ -4104,8 +4047,7 @@ CATALOG: Dict[str, tuple] = {
         "😵 **{name}** 付不起保持清醒的第 {round} 轮：需要 {cost} 点幸运，而其只有 {luck} 点。"),
     "fx12a_fell_already": ("😵 **{name}**'s **Unconscious** is already back: an earlier **Falls unconscious** put it back. Nothing was changed.",
         "😵 **{name}** 的 **昏迷** 已经恢复：之前的一次 **陷入昏迷** 已将其放回。没有任何更改。"),
-    # --- END fx12a --------------------------------------------------------------------------------------------------
-    # --- fx12b: combat, occupations and creation (fix run B12 B) ---------------------------------------------------
+    # --- combat, occupations and creation ---------------------------------------------------
     "fx12b_mythos_over": ("Cthulhu Mythos would start at {total} ({start} from the experience package or a talent, {points} from points): it cannot start above 99, and maximum Sanity would be {san_max}. Lower the points or the package's value.",
                           "克苏鲁神话起始将为 {total}（经历包或天赋给 {start}，技能点给 {points}）：起始不能超过 99，且理智上限将为 {san_max}。请减少技能点或经历包的数值。"),
     "fx12b_opp_firearm": ("🔫 **{attacker}** shoots: a firearm attack is not an opposed roll, and it cannot be dodged or fought back (Keeper Rulebook p. 113). No winner is named here and no damage comes from this post: the shooter rolls their own `/check` at the difficulty the range sets, and its damage button follows that roll. A target who sees it coming may dive for cover instead: a Dodge roll that, if it succeeds, gives the shot one penalty die, and the diver gives up their next attack.",
@@ -4130,8 +4072,6 @@ CATALOG: Dict[str, tuple] = {
     "fx12b_rolls_critical_miss": ("Miss: a Critical was needed (dice: {level})", "未命中：需要大成功（骰面：{level}）"),
     "fx12b_ammo_taken": ("No round taken off the sheet: this attack's round already came off the {weapon} with roll #{id}, which this roll replaces.",
                          "角色卡上不再扣除弹药：这次攻击的子弹已随第 {id} 次掷骰从 {weapon} 扣除，本次掷骰取代了那次。"),
-    # --- END fx12b -------------------------------------------------------------------------------------------------
-    # --- fx12c: the light review of fix run FX12 ---------------------------------------------------------------------
     "fx12c_not_winner": ("This side no longer wins the opposed roll (a Keeper said the other side attacked), so no damage is rolled from it.",
                          "这一方已不再赢得这次对抗检定（守秘人指出攻击的是另一方），因此不从这里掷伤害。"),
     "fx12c_round_gone": ("**{name}** was marked as falling unconscious after this prompt opened, so this round is no longer on offer. Nothing was spent.",
@@ -4140,8 +4080,7 @@ CATALOG: Dict[str, tuple] = {
                                 "_二选一：花幸运保持清醒后，就不能再花幸运让这次检定成功，反之亦然。_"),
     "fx12c_revert_heal": ("This also reverts the hit-point change that removed the mark: hit points go from {new} back to {old}.",
                           "这也会撤销移除该标记的生命值变化：生命值从 {new} 回到 {old}。"),
-    # --- END fx12c -------------------------------------------------------------------------------------------------
-    # --- BEGIN sw_k: sweep K (Keeper changes a sheet, self-help, campaign end and rename, rules announced, PDF) ---
+    # --- Keeper changes a sheet, self-help, campaign end and rename, rules announced, PDF ---
     "sw_k_pdf_package": ("Experience package: {package}.",
                         "经历背景：{package}。"),
     "sw_k_pdf_package_note": ("Experience package: {package}. {note}",
@@ -4332,8 +4271,7 @@ CATALOG: Dict[str, tuple] = {
                             "守秘人修改：{skill} {old} → {new}"),
     "sw_k_kc_not_here": ("(Made outside the campaign's channel, so only you see this post; the change is in the campaign history.)",
                         "（在团频道之外进行，因此只有你能看到这条消息；这项更改已记入团的记录。）"),
-    # --- END sw_k ---------------------------------------------------------------------------------------------------
-    # --- BEGIN sw_s: sweep batch S (Sanity, insanity and bouts of madness; docs/PULP.md) -----------------------
+    # --- Sanity, insanity and bouts of madness; docs/PULP.md -----------------------
     "sw_s_halve_success": ("Halving a Sanity loss with Luck is only for a failed Sanity roll (Pulp Cthulhu p. 61), and **{name}**'s roll succeeded. A hero with the Resilient talent can still buy off points one for one (p. 25).",
         "用幸运减半理智损失只适用于理智检定失败（《Pulp克苏鲁》第 61 页），而 **{name}** 的检定成功了。拥有“坚韧”天赋的英雄仍可一比一地用幸运抵消损失（第 25 页）。"),
     "sw_s_mythos_same_loss": ("The Mythos gain for this horror was made already, on the other button of the same Sanity loss: one horror brings one gain (Keeper Rulebook p. 164). **{name}**'s Cthulhu Mythos is unchanged.",
@@ -4434,8 +4372,7 @@ CATALOG: Dict[str, tuple] = {
         "ℹ️ **{name}** 的“超能力”天赋给予的是{power}，而不是{what}（《Pulp 克苏鲁》第 25 页）：此检定视为未持有该天赋，机器人不为其收取消耗。此事已记入战役历史供守秘人查看。"),
     "sw_s_warn_psychic_other": ("Points are on {skill}, but the Psychic Power talent names {power}: the talent gives that one power (Pulp Cthulhu p. 25). In play, {skill} is rolled as by a hero without the talent; change the talent's power or move the points.",
         "{skill} 上分配了点数，但“超能力”天赋所选的能力是 {power}：该天赋只给予这一种能力（《Pulp 克苏鲁》第 25 页）。游戏中 {skill} 将按未持有该天赋来检定；请更改天赋所选能力或移走点数。"),
-    # --- END sw_s ----------------------------------------------------------------------------------------------
-    # --- BEGIN sw_d: sweep D (weapons list, several shots, Heavy Hitter and Insane brutality, tie Luck) ------------
+    # --- weapons list, several shots, Heavy Hitter and Insane brutality, tie Luck ------------
     "sw_d_btn_list": ("Pick from list",
         "从列表选择"),
     "sw_d_list_title": ("Weapons list · {name}",
@@ -4584,8 +4521,7 @@ CATALOG: Dict[str, tuple] = {
         "🍀 **{who}** 花费 {luck} 点幸运降到 01，打破双方极难成功的平局：**{defender}** 反击并命中 **{attacker}**（Pulp 克苏鲁第 62 页）。"),
     "sw_d_not_winner": ("This side no longer wins the opposed roll (the tie was broken with Luck): there is no damage to roll here.",
         "这一方已不再赢得这次对抗检定（平局已被幸运打破）：这里没有伤害可掷。"),
-    # --- END sw_d ---------------------------------------------------------------------------------------------------
-    # --- BEGIN fx13c: fix run FX13 C (combat: several shots, Heavy Hitter, the tie-break, the weapons list) --------
+    # --- combat: several shots, Heavy Hitter, the tie-break, the weapons list --------
     "fx13c_off_rules": ("the roll's campaign plays standard 7e rules, which have no pulp talents",
         "该检定所在团使用标准 7 版规则，没有 Pulp 天赋"),
     "fx13c_off_suspended": ("the hero's pulp talents are suspended (Amnesia; Pulp Cthulhu p. 75)",
@@ -4634,8 +4570,7 @@ CATALOG: Dict[str, tuple] = {
         "两本书对这件武器的数值不同：{rules}采用{book}的数值（如上所示）；另一本是{other}。"),
     "fx13c_improvement_malf": ("not earned: the weapon malfunctioned and did not fire",
         "未获得：武器故障，没有开火"),
-    # --- END fx13c --------------------------------------------------------------------------------------------------
-    # --- BEGIN sw_p: sweep P (the rest of character creation) -------------------------------------------------
+    # --- the rest of character creation -------------------------------------------------
     "sw_p_san_zero": ("Starting Sanity is {san}: the investigator would begin play permanently insane (Keeper Rulebook p. 156; Pulp Cthulhu p. 74). Raise POW, or change what lowers Sanity (a typed Sanity, the experience package), before Finish.",
                      "起始理智为 {san}：调查员将以永久疯狂的状态开始游戏（《守秘人规则书》第 156 页；《Pulp Cthulhu》第 74 页）。完成前请提高意志，或修改降低理智的项目（手动填写的理智、经历背景）。"),
     "sw_p_con_zero": ("CON is 0: an investigator with no Constitution is dead (Keeper Rulebook p. 37). Enter CON of at least 1 before Finish.",
@@ -4772,8 +4707,7 @@ CATALOG: Dict[str, tuple] = {
                       "点数购买"),
     "sw_p_m_name_qf": ("quick fire",
                       "快速创建"),
-    # --- END sw_p ---------------------------------------------------------------------------------------------------
-    # --- BEGIN fx13k: fix run FX13K (an ended campaign is closed, Sanity 0 by every writer, self-help, a Keeper's change) ---
+    # --- an ended campaign is closed, Sanity 0 by every writer, self-help, a Keeper's change ---
     "fx13k_ended": ("**{campaign}** has ended: nothing in it can be changed any more (its history stays readable).",
                     "**{campaign}** 已结束：其中的任何内容都不能再更改（其记录仍可查看）。"),
     "fx13k_end_reason": ("the campaign ended",
@@ -4814,8 +4748,7 @@ CATALOG: Dict[str, tuple] = {
                        "🕯️ **{name}** 的自我疗愈（本成长阶段尚未进行或跳过）："),
     "sw_k_rule_pulp_low_hp": ("low-pulp hit points",
                               "低 Pulp 等级的生命值"),
-    # --- END fx13k --------------------------------------------------------------------------------------------------
-    # --- BEGIN fx13s: fix run FX13S (Sanity, bouts, the concealed check) -------------------------------------------
+    # --- Sanity, bouts, the concealed check -------------------------------------------
     "fx13s_bout_rolled": ("A bout of madness was rolled already for this horror of **{name}**'s: one horror, one bout. Nothing was rolled.",
         "这次恐怖已经为 **{name}** 掷过一次疯狂发作：一次恐怖，一次发作。没有掷骰。"),
     "fx13s_bout_rolled_line": ("The bout of madness for this horror was rolled already for **{name}**: one horror, one bout.",
@@ -4828,8 +4761,7 @@ CATALOG: Dict[str, tuple] = {
         "🧠 智力检定（#{roll}）失败：**{name}** 未能理解所见之物，因此这次检定不会带来临时性疯狂。已标记的疯狂仍然有效：*{label}*。"),
     "fx13s_pick_rolled": ("Keeper: **Add as condition** below records it on **{name}** (named without the bout's length: it outlasts the bout); you may still name another with the bout's own button (Keeper Rulebook pp. 160-161).",
         "守秘人：按下方的 **添加为状态** 即可将其记录到 **{name}** 身上（不带发作时长：它在发作结束后仍然存在）；也仍可用疯狂发作消息上的按钮自行填写另一种（《守秘人规则书》第 160-161 页）。"),
-    # --- END fx13s --------------------------------------------------------------------------------------------------
-    # --- BEGIN fx13p: fix run FX13P (creation, the own language, low-pulp hit points) ----------------------------
+    # --- creation, the own language, low-pulp hit points ----------------------------
     "fx13p_notes_title": ("Keeper notes", "守秘人备注"),
     "fx13p_own_dup": ("{name} is a second entry for this investigator's own language ({own}). The bot rolls, ticks and develops only Language (Own) for it; this entry is never used. The Keeper may remove it: clear its value with `/character skill`.",
                       "{name} 是该调查员母语（{own}）的第二个条目。机器人对这门语言只掷骰、勾选和成长“母语”；此条目不会被使用。守秘人可以将其删除：用 `/character skill` 清空它的数值。"),
@@ -4843,8 +4775,7 @@ CATALOG: Dict[str, tuple] = {
                                    "**生命值由 {campaign} 决定：**该战役使用常规 Pulp 生命值，因此无论英雄自己的开关如何，完成时最大生命值都设为 {hp}，即 (体质+体型)/5。此草稿的开关已关闭；战役的守秘人可用 `/keeper rules` 修改规则。"),
     "fx13p_low_hp_decided": ("This draft is made for {campaign}, whose rule sets its hit points at Finish: the hero's own low-pulp switch is not used.",
                              "此草稿是为 {campaign} 制作的，其规则会在完成时决定生命值：英雄自己的低 Pulp 开关不起作用。"),
-    # --- END fx13p ---------------------------------------------------------------------------------------------------
-    # --- BEGIN fx13x: fix run FX13X (an ended campaign's old posts, a revert that lifts Sanity above 0) ------------
+    # --- an ended campaign's old posts, a revert that lifts Sanity above 0 ------------
     "fx13x_ended": ("**{campaign}** has ended: the buttons on its old posts no longer change anything. Nothing was changed.",
                     "**{campaign}** 已结束：其旧消息上的按钮不再改变任何内容。未作任何更改。"),
     "fx13x_left": ("**{name}** no longer plays in **{campaign}**: the buttons on that campaign's old posts no longer change anything for them. Nothing was changed.",
@@ -4853,8 +4784,7 @@ CATALOG: Dict[str, tuple] = {
                             "🌀 理智为 0：**{name}** 永久疯狂（机器人已设置 *永久疯狂*；守秘人规则书第 156 页）。"),
     "fx13x_sh_downtime_zero": ("Downtime: this point counts toward no game day's Sanity loss.",
                                "休整期：这一点不计入任何游戏日的理智损失。"),
-    # --- END fx13x ---------------------------------------------------------------------------------------------------
-    # --- fix run FX13Y: Apply checks each hit, both barrels to one target, Heavy Hitter's Luck given back ------------
+    # --- Apply checks each hit, both barrels to one target, Heavy Hitter's Luck given back ------------
     "fx13y_hits_taken": ("Already applied: hit {hits} (to {who}). Nothing was changed.",
                          "已经结算过：第 {hits} 处命中（给了 {who}）。没有做任何更改。"),
     "fx13y_barrels_one_target": ("Both barrels went at one target (no penalty die), so both hits go to one participant, in one Apply. Nothing was changed.",
@@ -4865,8 +4795,7 @@ CATALOG: Dict[str, tuple] = {
                              "⚠️ **{name}** 不再命中，但为“重击手”支付的 {cost} 点幸运无法退还（英雄的幸运已变动，或其已不在此处游戏）：请守秘人用 `/keeper adjust` 补回。"),
     "ev_pulp_hh_back": ("Heavy Hitter's Luck given back (its hit was taken away): Luck {old} → {new}",
                         "退还“重击手”幸运（其命中被取消）：幸运 {old} → {new}"),
-    # --- END fx13y ---------------------------------------------------------------------------------------------------
-    # --- BEGIN fx13z: fix run FX13Z (the bout question before the loss, one bout per horror) -------------------------
+    # --- the bout question before the loss, one bout per horror -------------------------
     "fx13z_bout_question": ("🌀 A bout of madness was rolled for **{name}** earlier this game day ({bout}), and no Sanity is lost during a bout (Keeper Rulebook p. 156). The bot keeps no round clock: Keeper, is the bout over? Nothing is entered until you answer: **The bout is over** enters the loss ({typed}); **Still in the bout: no loss** enters none.",
         "🌀 本游戏日早些时候已为 **{name}** 掷出一次疯狂发作（{bout}），而发作期间不会损失理智（《守秘人规则书》第 156 页）。机器人不计轮数：守秘人，这次发作结束了吗？回答之前不会记录任何损失：**发作已结束** 记录这次损失（{typed}）；**仍在发作中：不损失** 则不记录。"),
     "fx13z_bout_over_closed": ("✅ Answered: **{name}**'s bout is over; the loss is posted in the channel.",
@@ -4879,8 +4808,7 @@ CATALOG: Dict[str, tuple] = {
         "🌀 **{name}** 仍在疯狂发作中：不损失理智，也没有记录任何内容（《守秘人规则书》第 156 页）。"),
     "fx13z_bout_unanswered": ("The bout question went unanswered: no loss was entered. Press the roll's **Sanity loss** again to enter it.",
         "疯狂发作的问题未获回答：没有记录损失。如需记录，请再次按下该检定的 **理智损失**。"),
-    # --- END fx13z ---------------------------------------------------------------------------------------------------
-    # --- BEGIN cs_k: closing sweep K (campaign and Keeper screens) ---------------------------------------------------
+    # --- campaign and Keeper screens ---------------------------------------------------
     "cs_k_join_low_hp": ("**{name}** keeps the usual pulp hit points (maximum {hp}): **{campaign}** uses low-pulp hit points, (CON+SIZ)/10 (Pulp Cthulhu p. 42). Nothing is changed automatically: the Keeper applies it with `/keeper low_hp`.",
         "**{name}** 仍使用常规 Pulp 生命值（最大 {hp}）：**{campaign}** 使用低 Pulp 等级的生命值，即 (体质+体型)/10（《Pulp Cthulhu》第 42 页）。机器人不会自动更改：由守秘人用 `/keeper low_hp` 应用。"),
     "cs_k_roster_ended": ("🏁 **{campaign}** has ended (archived): no one can join it and nothing in it can be changed. Its history stays readable with **Campaign history** below.",
@@ -4915,8 +4843,7 @@ CATALOG: Dict[str, tuple] = {
         "**{campaign}** 使用低 Pulp 等级的生命值（《Pulp Cthulhu》第 42 页）：该英雄的最大生命值为 (体质+体型)/10，在完成时设定；角色卡从一开始就按此显示。"),
     "cs_k_occ_which": ("`{ref}` names more than one occupation: {options}. Choose one by its full name.",
         "`{ref}` 对应多个职业：{options}。请用完整名称选择其中一个。"),
-    # --- END cs_k ----------------------------------------------------------------------------------------------------
-    # --- BEGIN cs_p: closing sweep P (sheet writers follow the Keeper's, CON 0, creation) ------------------------
+    # --- sheet writers follow the Keeper's, CON 0, creation ------------------------
     "cs_p_reason": ("follows the player's sheet change {what}",
                     "随玩家修改角色卡 {what} 而变"),
     "cs_p_follow_head": ("In the campaign this also changed **{name}**'s sheet:",
@@ -4963,8 +4890,7 @@ CATALOG: Dict[str, tuple] = {
                             "原型 {n}"),
     "cs_p_switch_package_kept": ("The experience package itself stays taken (and its Sanity with it); only its points go.",
                                  "经历包本身仍保留（其理智损失也保留）；只清除其点数。"),
-    # --- END cs_p ---------------------------------------------------------------------------------------------------
-    # --- BEGIN cs_c: closing sweep C (combat) ---
+    # --- combat ---
     "cs_c_soak_no_talents": ("this campaign does not play Pulp Cthulhu, so **{name}** has no talents in it.",
                              "本团不使用《Pulp 克苏鲁》规则，因此 **{name}** 在其中没有天赋。"),
     "cs_c_soak_left_out": ("🛡️ Tough Guy ({cost} Luck paid) was left out of this hit: {why} The whole hit is applied.",
@@ -4977,10 +4903,8 @@ CATALOG: Dict[str, tuple] = {
                         "🪚 **{weapon} 大失败**：本次检定中电锯在 {low}-100 即为大失败，是平常几率的两倍（《守秘人规则书》第 406 页，《Pulp 克苏鲁》第 262 页）。电锯反伤 **{name}**：对其造成 2D8 伤害，电锯造成的重伤会切断一条随机肢体。由守秘人结算。目标不受伤害。"),
     "cs_c_push_not_combat": ("A combat roll (Fighting, Firearms, Artillery, Dodge) cannot be pushed (Keeper Rulebook pp. 59, 85).",
                              "战斗检定（格斗、射击、炮术、闪避）不能孤注一掷（《守秘人规则书》第 59、85 页）。"),
-    # --- END cs_c ---
-    # --- BEGIN fxclc: fix run FXCLC (Tough Guy after a hit, the chainsaw's warning before Luck) ---
-    # --- END fxclc ---
-    # --- BEGIN cs_s: closing sweep S (Sanity and healing) -------------------------------------------------------------
+    # --- Tough Guy after a hit, the chainsaw's warning before Luck ---
+    # --- Sanity and healing -------------------------------------------------------------
     "cs_s_reduce_later_loss": ("A later Sanity loss of **{name}** stands, so this earlier loss can no longer be reduced with Luck: giving Sanity back now could undo what that later loss did (an insanity it caused, or Sanity 0). Nothing was spent. The bot's own rule; the Keeper corrects by hand with `/keeper adjust` if the table agrees.",
                                "**{name}** 之后又有一次理智损失仍然有效，所以这次较早的损失不能再用幸运减免：现在返还理智可能抵消那次之后的损失造成的结果（它引发的疯狂，或理智归零）。未花费任何幸运。这是本机器人的规则；如果全桌同意，由守秘人用 `/keeper adjust` 手动修正。"),
     "cs_s_medicine_again": ("⚠️ **{name}** already had Medicine from {healer} (roll #{id}) and has taken no hit since. An investigator gets one successful Medicine treatment until they are hurt again (Keeper Rulebook p. 65). Heal anyway?",
@@ -5039,8 +4963,7 @@ CATALOG: Dict[str, tuple] = {
                          "ℹ️ **{name}** 清醒时，恐惧症只是一项角色扮演特质。疯狂时（包括潜在疯狂），靠近其对象会引发恐慌：除战斗或逃跑外的任何行动都承受一颗惩罚骰（理智检定和现实检定除外）。由守秘人执行（守秘人规则书第 159 页）。"),
     "cs_s_mania_note": ("ℹ️ While **{name}** is sane a mania is only a trait to play. While insane (underlying insanity too), once the Keeper calls for behaviour that fits it: one penalty die on every roll until it is indulged or its subject is left behind. The Keeper applies it (Keeper Rulebook pp. 159, 162).",
                         "ℹ️ **{name}** 清醒时，躁狂症只是一项角色扮演特质。疯狂时（包括潜在疯狂），一旦守秘人要求符合它的行为：所有检定都承受一颗惩罚骰，直到满足了这种冲动或远离其对象。由守秘人执行（守秘人规则书第 159、162 页）。"),
-    # --- END cs_s ---------------------------------------------------------------------------------------------------
-    # --- BEGIN b14s: batch 14 lane S (Sanity and wound decisions) --------------------------------------------------
+    # --- Sanity and wound decisions --------------------------------------------------
     "b14s_gain_refused": ("🌀 **{name}** holds *Permanently insane*: while that mark stands, no Sanity gain is written, in either ruleset (Keeper Rulebook pp. 156, 164; Pulp Cthulhu p. 74). Nothing was changed. To bring the hero back into play, a Keeper first removes *Permanently insane* on the Keeper Console; Sanity gains work again after that.",
                          "🌀 **{name}** 带有 *永久疯狂*：该标记存在期间，两种规则下都不会写入任何理智回复（守秘人规则书第 156、164 页；《Pulp Cthulhu》第 74 页）。没有任何更改。若要让该英雄重返游戏，守秘人须先在守秘人控制台移除 *永久疯狂*；之后理智回复即可恢复。"),
     "b14s_dev_san_held": ("🌀 The {rolled} Sanity for reaching 90 was not written: **{name}** holds *Permanently insane*, so Sanity stays {san} (Keeper Rulebook pp. 156, 164; Pulp Cthulhu p. 74). A Keeper who brings the hero back removes the mark on the Keeper Console first, and may then give it with `/keeper adjust`.",
@@ -5051,8 +4974,7 @@ CATALOG: Dict[str, tuple] = {
                               "🎲 {keeper} 为 **{name}** 进行了这次智力检定（守秘人代玩家按下 **进行智力检定**）：使用该调查员自己的智力，结果也算作该调查员的。"),
     "b14s_heal_self_marked": ("**{name}** is marked Unconscious or Dying, so they cannot treat themselves with this roll: pick someone else, or another investigator heals them. Nothing was healed.",
                              "**{name}** 带有昏迷或濒死标记，因此不能用这次检定治疗自己：请选择其他人，或由另一名调查员为其治疗。没有恢复任何生命值。"),
-    # --- END b14s ---------------------------------------------------------------------------------------------------
-    # --- BEGIN fxcls: fix run FXCLS (Sanity and healing) -----------------------------------------------------------
+    # --- Sanity and healing -----------------------------------------------------------
     "fxcls_med_treated_today": ("**{name}** had their Medicine treatment today ({source}). After the treatment, a Medicine success adds 1 to one game day's natural healing, from the next game day on (Pulp Cthulhu p. 67; the bot's reading: not on the treatment's own day). A Keeper begins the next game day with `/keeper day`. Nothing was healed.",
                                 "**{name}** 今天已接受医学治疗（{source}）。治疗之后，医学成功会为某一游戏日的自然恢复加 1，从下一个游戏日开始（《Pulp Cthulhu》第 67 页；本机器人的解读：治疗当天不算）。守秘人用 `/keeper day` 开始下一个游戏日。没有恢复任何生命值。"),
     "fxcls_med_point_had": ("**{name}** already had this game day's Medicine point. One a game day (Pulp Cthulhu p. 67); a Keeper begins the next game day with `/keeper day`. Nothing was healed.",
@@ -5063,16 +4985,14 @@ CATALOG: Dict[str, tuple] = {
                              "ℹ️ **{name}** 的这次伤已接受医学治疗（{source}）。本次成功只加今天的 1 点医学加成（《Pulp Cthulhu》第 67 页）。请用 **A day's rest** 或 `/pulp heal natural` 结算今天其余的自然恢复。"),
     "fxcls_med_pulp_heal_treated": ("**{name}** already had a Medicine treatment since the last hit ({source}): one treatment until they are hurt again (Pulp Cthulhu pp. 66-67). Nothing was healed. A later Medicine success is that game day's +1: use the **Heal** button of that success.",
                                     "**{name}** 自上次受伤后已接受过医学治疗（{source}）：再次受伤之前只有一次治疗（《Pulp Cthulhu》第 66-67 页）。没有恢复任何生命值。之后的医学成功是当天的 +1：请使用该次成功的 **Heal** 按钮。"),
-    # --- END fxcls --------------------------------------------------------------------------------------------------
-    # --- BEGIN fxclp: fix run FXCLP (CON 0, /keeper rules, a table result's lines) ------------------------------------
+    # --- CON 0, /keeper rules, a table result's lines ------------------------------------
     "fxclp_con_zero": ("💀 **{name}** has CON 0, which is death (Keeper Rulebook p. 37): nothing gives back hit points or removes *Dead* while it stays at 0. Nothing was changed. If CON 0 was a mistake, set CON back with `/keeper change` first; then revert the *Dead* line in History (and after it the removal of *Dying*, if the change made one).",
                        "💀 **{name}** 的体质为 0，即死亡（守秘人规则书第 37 页）：体质保持为 0 时，任何操作都不会恢复生命值或移除 *死亡*。没有任何更改。若体质 0 有误，请先用 `/keeper change` 把体质改回；然后在记录中撤销 *死亡*（若该修改移除了 *濒死*，再撤销那条移除）。"),
     "fxclp_rules_pulp_only_switch": ("{what}: Pulp Cthulhu settings, and this command switches **{campaign}** to standard 7e, so nothing was changed. Leave them out (or turn them off), or keep the campaign on Pulp.",
                                      "{what}：这些是 Pulp Cthulhu 的设定，而这条命令会把 **{campaign}** 改为标准第七版，因此没有做任何更改。请不要设置它们（或将其关闭），或让战役保持 Pulp。"),
     "fxclp_table_reason": ("follows the table result's change of POW {old} → {new} ({reason})",
                            "随表格结果修改意志 {old} → {new} 而变（{reason}）"),
-    # --- END fxclp --------------------------------------------------------------------------------------------------
-    # --- BEGIN b14d: batch 14, lane D (weapon prices, Telekinesis armour, a new key connection, the Farmer's wagon) --
+    # --- weapon prices, Telekinesis armour, a new key connection, the Farmer's wagon --
     "b14d_book_k": ("the Keeper Rulebook", "守秘人规则书"),
     "b14d_book_p": ("Pulp Cthulhu", "Pulp 克苏鲁"),
     "b14d_card_price": ("Price: **{price}** ({era} price, {book}; for {rules}). The bot does not take it from the sheet's cash.",
@@ -5083,8 +5003,7 @@ CATALOG: Dict[str, tuple] = {
                         "ℹ️ 如果这是替换在游戏中失去的关键连结：标准第七版中，新的关键连结来自之后某个成长阶段里借助该背景条目的自助成功，或来自理智检定掷出 01（守秘人规则书第 169 页）。机器人不会核对是哪一种。"),
     "b14d_alt_wagon": ("🐴 Wagon: both standard books let a Farmer drive a wagon in place of Drive Auto (Keeper Rulebook p. 40, Investigator Handbook p. 80). In the bot, Drive Auto stands for it: put the points in Drive Auto and roll it for the wagon (a driving skill may be renamed to suit the setting, Keeper Rulebook p. 54).",
                        "🐴 马车：两本标准规则书都允许农民以驾驶马车代替汽车驾驶（守秘人规则书第 40 页，调查员手册第 80 页）。在本机器人中由汽车驾驶代表它：把点数加在汽车驾驶上，驾驶马车时就掷汽车驾驶（驾驶类技能可按背景改名，守秘人规则书第 54 页）。"),
-    # --- END b14d ---------------------------------------------------------------------------------------------------
-    # --- BEGIN b14m: batch 14, lane M (marks travel with the investigator) -----------------------
+    # --- marks travel with the investigator -----------------------
     "b14m_join_note": ("🩹 {lines}", "🩹 {lines}"),
     "b14m_join_set": ("**{name}** joined with these marks, now in effect: {marks}.",
                       "**{name}** 加入时携带的以下标记已在本团生效：{marks}。"),
@@ -5108,8 +5027,7 @@ CATALOG: Dict[str, tuple] = {
     "fx18k_pdf_carried": ("Carried marks: {marks}", "携带的标记：{marks}"),
     "fx18k_temporary": ("Temporarily insane (duration unknown)", "临时性疯狂（时长未知）"),
     "ev_b14m_carried": ("marks taken out with the investigator: {new}", "随调查员带走的标记：{new}"),
-    # --- END b14m ---------------------------------------------------------------------------------
-    # --- BEGIN b14l: batch fourteen, lane L (Luck outside combat) -------------------------------------------------
+    # --- Luck outside combat -------------------------------------------------
     "b14l_conscious_off": ("Staying conscious with Luck (Keeper Rulebook p. 125) comes with the optional rule for spending Luck, which is off in **{campaign}**. The Keeper turns it on with `/keeper rules luck_spending:True`. Nothing was spent.",
                            "用幸运保持清醒（守秘人规则书第 125 页）随“花费幸运”这条可选规则一起生效，而 **{campaign}** 关闭了该规则。守秘人可用 `/keeper rules luck_spending:True` 开启。没有花费幸运。"),
     "b14l_wn_conscious_awake": ("⚠️ **{name}** is not marked Unconscious: Luck keeps an investigator awake only once they would pass out (Keeper Rulebook p. 125). Confirming spends {cost} Luck for nothing the bot can see.",
@@ -5133,8 +5051,7 @@ CATALOG: Dict[str, tuple] = {
         "**{name}** 最近的检定 #{id}（{subject}）是大失败（{natural}），但不是近战武器或枪械：幸运只能抵消战斗中武器的大失败或枪械故障，其他大失败照常生效（《Pulp Cthulhu》第 61-62 页）。没有花费幸运。"),
     "b14l_san_passed": ("**{name}**'s latest Sanity roll, #{id} ({natural}), succeeded: halving with Luck answers a failed Sanity roll only (Pulp Cthulhu p. 61). Nothing was spent. Resilient alone can still take points off (`/pulp sanity halve:False`).",
         "**{name}** 最近的理智检定 #{id}（{natural}）成功了：用幸运减半只适用于失败的理智检定（《Pulp Cthulhu》第 61 页）。没有花费幸运。仍可单独使用“坚韧”（`/pulp sanity halve:False`）减少损失。"),
-    # --- END b14l ---------------------------------------------------------------------------------------------------
-    # --- BEGIN fx14m: fix run FX14M (marks that travel arrive as they were) ----------------------------------------
+    # --- marks that travel arrive as they were ----------------------------------------
     "fx14m_join_not_used": ("Not set, as this campaign's ruleset has no such mark: {marks}. They stay with the "
                             "investigator and are set in the next campaign it joins whose ruleset has them.",
                             "本团规则没有以下标记，因此未设置：{marks}。它们仍随调查员保留，将在其之后加入、规则中有这些标记的团中设置。"),
@@ -5167,8 +5084,7 @@ CATALOG: Dict[str, tuple] = {
                                 "another investigator can treat them. Nothing was healed.",
                                 "**{name}** 带着之前团中的昏迷或濒死，因此不能用这次检定治疗自己；由守秘人在调查员加入的团中"
                                 "解除该标记，在团中也可由其他调查员治疗。没有进行治疗。"),
-    # --- END fx14m --------------------------------------------------------------------------------------------------
-    # --- BEGIN fx14l: fix run FX14L (Luck settling, the bout question, small corrections) ---------------------------
+    # --- Luck settling, the bout question, small corrections ---------------------------
     "fx14l_luck_settled": ("🍀 Luck was already spent on roll #{id}: {cost} Luck, {natural} → {effective} ({level}); Luck {before} → {after}. What the new result changes was written with it; the roll's post and the campaign history show it. Nothing more was spent.",
         "🍀 检定 #{id} 已经花费过幸运：{cost} 点幸运，{natural} → {effective}（{level}）；幸运 {before} → {after}。新结果带来的改动已随之写入；检定帖子和战役历史中可以看到。没有再花费幸运。"),
     "fx14l_ps_luck_changed": ("Luck can no longer change this psychic cost's CON roll: the magic points its failure took have been reverted or changed since, so the cost cannot be settled again from it. Nothing was spent; the Keeper corrects the cost by hand if the table changes the result.",
@@ -5188,8 +5104,7 @@ CATALOG: Dict[str, tuple] = {
         "🌀 已回答：**{name}** 仍在发作中；理智损失没有写入，其他数值已写入（见下）。"),
     "fx14l_bout_still_rest": ("🌀 **{name}** is still in the bout of madness: no Sanity is lost, so {san} was not entered (Keeper Rulebook p. 156). The other values typed were entered:",
         "🌀 **{name}** 仍在疯狂发作中：不损失理智，因此 {san} 没有写入（守秘人规则书第 156 页）。输入的其他数值已写入："),
-    # --- END fx14l ---------------------------------------------------------------------------------------------------
-    # --- BEGIN b15w: batch fifteen, lane W (the weapon pick at the roll) ---------------------------------------------
+    # --- the weapon pick at the roll ---------------------------------------------
     "b15w_ask": ("🗡️ Which weapon does **{hero}** use for this {skill} roll? Nothing is rolled until you pick.",
                  "🗡️ **{hero}** 这次{skill}检定使用哪件武器？选好之前不会掷骰。"),
     "b15w_pick_ph": ("Pick the weapon", "选择武器"),
@@ -5251,8 +5166,7 @@ CATALOG: Dict[str, tuple] = {
     "b15w_added": ("✅ The **{weapon}** is on **{hero}**'s sheet now (Story & gear → Weapons).",
                    "✅ **{weapon}** 已添加到 **{hero}** 的角色卡（“故事与装备”→“武器”）。"),
     "b15w_not_added": ("The **{weapon}** was not added.", "未添加 **{weapon}**。"),
-    # --- END b15w ---------------------------------------------------------------------------------------------------
-    # --- BEGIN b15r: batch 15 lane R (the party readout and roll prompts) -------------------------------------------
+    # --- the party readout and roll prompts -------------------------------------------
     "b15r_need_subject": ("Name a skill or characteristic, Luck or SAN, as `/check` names them: a number is nobody's value.",
                           "请按 `/check` 的叫法填写一项技能或属性、幸运或理智：数字不是任何人的数值。"),
     "b15r_nobody": ("Nobody playing in this campaign can roll that.", "本团中没有任何参与者能进行该检定。"),
@@ -5318,8 +5232,7 @@ CATALOG: Dict[str, tuple] = {
                        "🌀 **{name}** 这次检定的损失没有录入：疯狂发作可能仍在持续。请守秘人用该检定上的 **理智损失** 按钮录入，它会先询问发作情况。"),
     "b15r_loss_refused": ("The loss for **{name}**'s roll was not entered: {reason}\nA Keeper enters it with the roll's **Sanity loss** button, or with `/keeper adjust`.",
                           "**{name}** 这次检定的损失没有录入：{reason}\n请守秘人用该检定上的 **理智损失** 按钮或 `/keeper adjust` 录入。"),
-    # --- END b15r ---------------------------------------------------------------------------------------------------
-    # --- BEGIN b15a: batch fifteen, lane A (ammunition; a shotgun's two shots at one target or two) ---------------------
+    # --- ammunition; a shotgun's two shots at one target or two ---------------------
     "b15a_empty": ("The {weapon} is empty (0 rounds on the sheet): nothing was rolled. Reload it (the sheet's weapons page, **Reload**), then roll again.",
         "{weapon} 已经没有子弹（角色卡上为 0 发）：没有掷骰。请先装填（角色卡武器页的 **装填**），再重新掷骰。"),
     "b15a_empty_ask": ("The {weapon} is empty (0 rounds on the sheet): nothing was rolled. Press **Reload**, then roll again.",
@@ -5349,8 +5262,7 @@ CATALOG: Dict[str, tuple] = {
         "两枪射向同一目标：没有惩罚骰，守秘人规则书第 405 页、Pulp 克苏鲁第 261 页"),
     "b15a_shots_two": ("at two targets: the second shot with one penalty die, Keeper Rulebook p. 405, Pulp Cthulhu p. 261",
         "射向两个目标：第二枪带一个惩罚骰，守秘人规则书第 405 页、Pulp 克苏鲁第 261 页"),
-    # --- END b15a ---------------------------------------------------------------------------------------------------
-    # --- b16i: /character import, a form-filled sheet read back (cocbot/export/sheet_import.py) ---------------------
+    # --- /character import, a form-filled sheet read back (cocbot/export/sheet_import.py) ---------------------
     "b16i_too_big": ("That file is over {mb} MB. Attach the filled-in sheet PDF itself (Chaosium's fillable standard 7e or Pulp Cthulhu sheet, as the bot's `/character pdf` makes it).",
         "该文件超过 {mb} MB。请附上填写好的角色卡 PDF 本身（Chaosium 的可填写标准 7 版或 Pulp Cthulhu 角色卡，即机器人 `/character pdf` 生成的那种）。"),
     "b16i_not_pdf": ("That file is not a PDF. The bot reads Chaosium's fillable standard 7e and Pulp Cthulhu sheets, filled in (as `/character pdf` makes them).",
@@ -5462,8 +5374,7 @@ CATALOG: Dict[str, tuple] = {
     "b16i_fix_package": ("Experience package", "经历背景"),
     "b16i_finished": ("✅ **{name}** is finished as imported; {n} warning(s) stay with it as Keeper notes.",
         "✅ **{name}** 已按导入的样子完成；{n} 条警告作为守秘人备注随其保留。"),
-    # --- END b16i -----------------------------------------------------------------------------------------------
-    # --- fx15i: fix run FX15I, the PDF import (cocbot/export/sheet_import.py) ----------------------------------------
+    # --- the PDF import (cocbot/export/sheet_import.py) ----------------------------------------
     "fx15i_n_new_skill": ("\"{text}\" ({where}, {value}) is a skill the bot does not hold yet: not imported, as a new skill would be offered to every player before this draft is finished. Add it in Skill points if you want it.",
         "“{text}”（{where}，{value}）是机器人尚无的技能：未导入，因为新技能会在此草稿完成前就提供给所有玩家。如需要，请在技能点数中添加。"),
     "fx15i_n_story_marks": ("The story box lists \"{text}\". This text sets no marks. Ask the Keeper to check any details beyond the ticked boxes after joining.",
@@ -5487,8 +5398,7 @@ CATALOG: Dict[str, tuple] = {
         "表上填写、此处未作为点数显示的值：{values}。要在此修改，请先在复核中转换或舍弃。"),
     "fx15i_done_editor": ("The editor's 📥 Imported sheet field lists the {n} warning(s); choose an occupation in 🧭 Occupation & skills for Review to check the points. Finish asks once before keeping them.",
         "编辑器的“📥 导入的角色卡”栏列出了 {n} 条警告；在 🧭 职业与技能中选择职业后，复核会检查点数。完成前会确认一次再保留它们。"),
-    # --- END fx15i ----------------------------------------------------------------------------------------------
-    # --- b15l: Luck on opposed rolls, several shots and automatic fire (cocbot/combat_luck.py) -----------------------
+    # --- Luck on opposed rolls, several shots and automatic fire (cocbot/combat_luck.py) -----------------------
     "b15l_luck_applied": ("Luck cannot change this roll now: a hit of its set of shots was already applied.",
         "现在不能对此次掷骰花费幸运：这一组射击中已有命中被结算。"),
     "b15l_luck_critical": ("Luck cannot change this volley: it needed a critical, and Luck never buys a critical.",
@@ -5525,8 +5435,7 @@ CATALOG: Dict[str, tuple] = {
         "🍀 第 {n} 枪的卡壳已用幸运抵消：枪没有卡壳（这一枪仍未命中）。之后的 {left} 枪没有射出，也没有扣除弹药；若本轮仍允许，请用新的 `/check` 射出（机器人不会自行开火）。"),
     "b15l_ignored_jam_auto": ("🍀 The jam of volley {n} was ignored with Luck: the gun did not jam (that volley still misses). The {left} bullets after it were not fired and took no rounds; fire them with a new `/check bullets:` while the round allows (the bot fires nothing by itself).",
         "🍀 第 {n} 组连射的卡壳已用幸运抵消：枪没有卡壳（这组连射仍未命中）。之后的 {left} 发子弹没有射出，也没有扣除弹药；若本轮仍允许，请用新的 `/check bullets:` 射出（机器人不会自行开火）。"),
-    # --- END b15l ---------------------------------------------------------------------------------------------------
-    # --- BEGIN fx15l: fix run FX15L (Luck in combat: one damage per hit, menus by hit, a failed post, the limits) ------
+    # --- Luck in combat: one damage per hit, menus by hit, a failed post, the limits ------
     "fx15l_luck_from_post": ("This roll is part of an opposed roll or of a set of shots: spend its Luck from that post's own Luck button, so the comparison or the set is settled again with it.",
                              "这次掷骰属于对抗掷骰或一组射击：请用那条消息上的幸运按钮花费幸运，对抗结果或这组射击会随之重新结算。"),
     "fx15l_hits_changed": ("Nothing was applied: Luck changed the hits of this post after this menu was opened. The menu below is drawn again from the post as it stands now.",
@@ -5539,13 +5448,12 @@ CATALOG: Dict[str, tuple] = {
                            "🍀 这组射击的当前结果（其上已花费幸运；原消息无法更新，按钮在这里）："),
     "fx15l_post_failed": ("The Luck was spent and the result judged again, but Discord did not take the post. Press the button again to post it.",
                           "幸运已花费，结果已重新判定，但 Discord 未能发布消息。再按一次按钮即可发布。"),
-    # --- END fx15l --------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),
     "lang_current": ("Your display language is **{name}**. Change it with `/language`.",
                      "你的显示语言为 **{name}**。可用 `/language` 更改。"),
-    # --- batch fifteen C: the quick-fire skill step (cocbot.pulp.quick_skills; Pulp Cthulhu p. 41) -------------------
+    # --- the quick-fire skill step (cocbot.pulp.quick_skills; Pulp Cthulhu p. 41) -------------------
     "b15c_err_unfit": ("Quick-fire values {values}: not among the values still free ({left}). The nine values are {array}, each used once ({book}).",
                        "速攻数值 {values}：不在尚未使用的数值中（{left}）。九个数值为 {array}，每个只用一次（{book}）。"),
     "b15c_err_extra": ("The occupation skills sit {extra} points above their quick-fire values, but Credit Rating leaves only {spare} of its 40 to share out.",
@@ -5587,7 +5495,7 @@ CATALOG: Dict[str, tuple] = {
     "b15c_btn_take_clear": ("Take {name} and clear the quick-fire values", "选取{name}并清除速攻数值"),
     "b15c_ou_points": ("A quick-fire hero has no occupation points: the values {array} go to eight of its skills and Credit Rating ({book}).",
                        "速攻英雄没有职业点数：数值 {array} 分给其中八项技能和信用评级（{book}）。"),
-    # --- BEGIN b15t: batch 15, lane T (Tough Guy on the hit's own post; apps/discord_bot/pulp_tough_guy.py) ---
+    # --- Tough Guy on the hit's own post; apps/discord_bot/pulp_tough_guy.py ---
     "b15t_btn_pay": ("Tough Guy ({cost} Luck)", "硬汉（{cost} 幸运）"),
     "b15t_btn_apply": ("Apply Tough Guy ({left} left)", "使用硬汉（剩 {left}）"),
     "b15t_btn_end": ("End of Tough Guy round", "结束硬汉回合"),
@@ -5621,8 +5529,7 @@ CATALOG: Dict[str, tuple] = {
                         "🛡️ 如果这次命中已经结算，请改为在该命中的帖子上按 **硬汉**：它会撤回该命中并减去点数后重新结算。"),
     "b15t_on_post": ("🛡️ Paid from the hit's own post: the points come off that hit there (no **Enter the damage** needed).",
                      "🛡️ 在命中的帖子上支付：点数直接从该命中减去（无需 **输入伤害**）。"),
-    # --- END b15t ---
-    # --- BEGIN fx15t: fix run FX15T (Tough Guy bound to the hit and the payment it was drawn for) ---
+    # --- Tough Guy bound to the hit and the payment it was drawn for ---
     "fx15t_changed": ("**{name}**'s Tough Guy changed since these buttons were drawn, so nothing was done and no Luck was taken. The buttons now show what stands.",
                       "**{name}** 的硬汉在这些按钮显示之后已有变化，因此什么也没做，也没有扣除幸运。按钮现在显示当前状态。"),
     "fx15t_other_payment": ("This hit of **{name}**'s has already drawn on a Tough Guy payment; one hit draws on one payment only. Nothing was done.",
@@ -5633,8 +5540,7 @@ CATALOG: Dict[str, tuple] = {
                        "**{name}** 这次命中的记录已在历史中撤销，因此不能再用硬汉重新结算。硬汉从中减去的点数不再计算：只要该笔支付未结束，这些点数就回到支付中。"),
     "fx15t_revert_back": ("🛡️ Tough Guy had taken {off} off that hit: those points no longer count, and are back in **{name}**'s payment while it is open ({left} left; **Apply Tough Guy** on a hit's own post uses them).",
                           "🛡️ 硬汉曾从这次命中中减去 {off}：这些点数不再计算，只要 **{name}** 的支付未结束就回到支付中（剩 {left}；在命中的帖子上按 **使用硬汉** 即可使用）。"),
-    # --- END fx15t ---
-    # --- BEGIN b15j: batch 15 lane J (pushes on judged rolls; Battered; Insane skill augmentation; a Keeper on a prompt) ---
+    # --- pushes on judged rolls; Battered; Insane skill augmentation; a Keeper on a prompt ---
     "b15j_push_rec_later": ("Push can no longer change this week's recovery roll: something has changed this investigator's hit points or wound marks since. Nothing was rolled; the Keeper corrects the healing by hand if the table changes the result.",
         "这次每周恢复检定已不能再孤注一掷：此后该调查员的生命值或伤势标记已有改动。没有掷骰；如果牌桌改变了结果，由守秘人手动修正恢复量。"),
     "b15j_push_ps_changed": ("Push can no longer change this psychic cost's CON roll: the magic points its failure took have been reverted or changed since, so the cost cannot be settled again from it. Nothing was rolled; the Keeper corrects the cost by hand if the table changes the result.",
@@ -5680,8 +5586,7 @@ CATALOG: Dict[str, tuple] = {
         "替谁掷？"),
     "b15j_k_already": ("**{name}** has rolled already (#{roll}).",
         "**{name}** 已经掷过了（#{roll}）。"),
-    # --- END b15j ---------------------------------------------------------------------------------------------------
-    # --- BEGIN fx15p: fix run FX15P (the party readout and its prompts) -----------------------------------------------
+    # --- the party readout and its prompts -----------------------------------------------
     "fx15p_pick_open": ("The weapon question for **{name}**'s roll on this prompt is open: answer it there (it closes "
                         "after 10 minutes unanswered). This press opens no second one.",
                         "本提示中 **{name}** 的检定的武器问题仍未回答：请在那里回答（10 分钟无人回答即关闭）。此次按下不会再打开一个。"),
@@ -5695,8 +5600,7 @@ CATALOG: Dict[str, tuple] = {
     "fx15p_help_group": ("**Group Luck roll**: the lowest Luck among the names you picked (those in the scene); with "
                          "no name picked, among everyone not left out.",
                          "**团队幸运检定**：在你所选的名字（在场者）中幸运最低者掷骰；未选名字时，在所有未被排除者中取最低。"),
-    # --- END fx15p --------------------------------------------------------------------------------------------------
-    # --- fx15c: quick-fire values at a skill's base; drafts holding points; augmented rolls --------------------------
+    # --- quick-fire values at a skill's base; drafts holding points; augmented rolls --------------------------
     "fx15c_switch_field": ("Quick-fire characteristics, point budgets",
         "速攻属性，点数预算"),
     "fx15c_switch_text": ("This hero's characteristics are the quick-fire array, but it already holds occupation or interest points, so its skills keep the point budgets. **Use the quick-fire values** clears those points (archetype and package points stay) and sets the skills the quick-fire way instead ({book}).",
@@ -5715,8 +5619,7 @@ CATALOG: Dict[str, tuple] = {
         "增强使用：幸运可将掷骰降至技能的五分之一（{fifth}）或克苏鲁神话（{mythos}），花费为掷骰减去该数值（本机器人的解读）；达到其一为部分成功，两者皆达为达成目标。"),
     "fx15c_luck_aug_none": ("This augmented roll already meets every number Luck could buy it down to.",
         "此增强掷骰已达到幸运可降至的所有数值。"),
-    # --- END fx15c --------------------------------------------------------------------------------------------------
-    # --- BEGIN fx15w: fix run FX15W (the weapon pick and ammunition) ---------------------------------------------------
+    # --- the weapon pick and ammunition ---------------------------------------------------
     "fx15w_opposed_shot": ("🔫 A {skill} roll is never one side of an opposed roll (Keeper Rulebook p. 113): nothing was rolled and no round was taken. The shooter rolls an ordinary `/check {skill}`; a target that dives for cover rolls Dodge, and its success gives the shot a penalty die.",
         "🔫 {skill} 检定不能作为对抗检定的任何一方（《守秘人规则书》第 113 页）：未掷骰，也未消耗弹药。射击者请进行普通的 `/check {skill}`；目标若扑向掩护则掷闪避，成功时该次射击获得一个惩罚骰。"),
     "fx15w_weapon_changed": ("The **{weapon}** was edited or removed from the sheet since it was offered: nothing was rolled. Pick the weapon again.",
@@ -5725,16 +5628,14 @@ CATALOG: Dict[str, tuple] = {
         "**{who}** 的应对："),
     "fx15w_old_roll": ("This roll was made before weapons were picked at the roll, so the bot does not know which weapon it used: no damage and no Luck from it, and nothing was spent. Roll the attack again with `/check`.",
         "这次检定是在机器人于掷骰时询问武器之前做出的，机器人不知道它用了哪件武器：不能由此造成伤害或花费幸运，也未花费任何东西。请用 `/check` 重新进行攻击检定。"),
-    # --- END fx15w ---------------------------------------------------------------------------------------------------
-    # --- BEGIN fx15y: fix run FX15Y (combat: the last small fix) -----------------------------------------------------
+    # --- combat -----------------------------------------------------
     "fx15y_weapon_changed": ("The **{weapon}** this roll was made with was edited or removed from the sheet since, so the talent cannot replace the roll: nothing was rolled or written.",
         "这次检定所用的 **{weapon}** 之后已在角色卡上被修改或移除，因此天赋不能替换这次检定：未掷骰，也未写入任何内容。"),
     "fx15y_went_elsewhere": ("None of this post's hits went to **{name}**: it was applied to someone else, so Tough Guy has nothing to reduce here. Nothing was done and no Luck was taken.",
         "这条伤害帖子的命中都没有落在 **{name}** 身上：已结算给了其他人，因此硬汉在这里没有可减免的伤害。什么也没做，也没有扣除幸运。"),
     "fx15y_set_now": ("🍀 This post was behind what happened to the set. As it stands now (the Keeper's **Apply** is on the post):",
         "🍀 这条帖子落后于这组射击的实际情况。当前结果如下（守秘人的**结算**按钮在帖子上）："),
-    # --- END fx15y ---------------------------------------------------------------------------------------------------
-    # --- BEGIN fx15x: fix run FX15X (the PDF import and the quick-fire step) ---------------------------------------
+    # --- the PDF import and the quick-fire step ---------------------------------------
     "fx15x_n_skill_ticked": ("The skill \"{text}\" ({where}, {value}, ticked for improvement) matches no skill the bot knows: not imported. Add it in Skill points under exactly that name before Finish, and Finish sets its tick too.",
         "技能“{text}”（{where}，{value}，已勾选成长）与机器人已知的技能都不匹配：未导入。如在完成前于技能点数中以完全相同的名称添加，完成时也会为它勾选成长。"),
     "fx15x_n_new_skill_ticked": ("\"{text}\" ({where}, {value}, ticked for improvement) is a skill the bot does not hold yet: not imported, as a new skill would be offered to every player before this draft is finished. Add it in Skill points under exactly that name before Finish, and Finish sets its tick too.",
@@ -5743,8 +5644,7 @@ CATALOG: Dict[str, tuple] = {
         "快速创建英雄：技能数值按角色卡上的数值导入，未对照快速创建的数值或 +20 进行检查（角色卡不会注明各点数的来源）。"),
     "fx15x_failed_after": ("⚠️ **{name}** was made as a new draft, but showing it stopped on an error. It is kept: open it with `/character select` and `/character edit`. Tell whoever runs the bot if it happens again.",
         "⚠️ 已生成新草稿 **{name}**，但显示时因错误中止。草稿已保留：请用 `/character select` 和 `/character edit` 打开。如再次发生，请告知机器人的管理者。"),
-    # --- END fx15x ---------------------------------------------------------------------------------------------------
-    # --- BEGIN b16c1: batch 16, lane C1 (the weapon question and ammunition) ------------------------------------------
+    # --- the weapon question and ammunition ------------------------------------------
     "b16c1_pick_gone": ("This question was for **{hero}** here, and that has changed since it was asked (another investigator, or the campaign left or ended): nothing was rolled. Roll again with `/check`.",
         "这个问题是为此处的 **{hero}** 提出的，而提出后情况已改变（换了调查员，或离开/结束了战役）：没有掷骰。请用 `/check` 重新掷骰。"),
     "b16c1_ask_gone": ("The investigator or the campaign this was asked for has changed since: nothing was rolled. Roll again with `/check`.",
@@ -5776,8 +5676,7 @@ CATALOG: Dict[str, tuple] = {
     "fx17b_list_uses": ("Uses are tracked once you add {weapon} to the sheet.", "将 {weapon} 加入角色卡后会记录剩余使用次数。"),
     "fx16a_added_more": ("It holds 0 of {size} rounds: this attack fired {fired}, more than it holds, so the magazine was changed during it (the bot does not track reloads of a gun from the list).",
         "其中有 0/{size} 发：这次攻击射出了 {fired} 发，多于弹匣容量，说明中途换过弹匣（机器人不记录来自武器列表的枪的装填）。"),
-    # --- END b16c1 ---------------------------------------------------------------------------------------------------
-    # --- BEGIN b16b: batch 16, lane B (buttons that died with a restart; apps/discord_bot/dead_buttons.py) -----------
+    # --- buttons that died with a restart; apps/discord_bot/dead_buttons.py -----------
     "b16b_dead_restarted": ("⌛ The bot has restarted since this post was made, so its buttons no longer work.",
         "⌛ 这条消息发出后机器人已重启，因此它的按钮已失效。"),
     "b16b_dead_expired": ("⌛ This post's buttons no longer work: their time is up.",
@@ -5828,8 +5727,7 @@ CATALOG: Dict[str, tuple] = {
                              "守秘人尚未使用 `/keeper day`。请确认 **{name}** 今天只获得一次医学加成。"),
     "b16b_rolls_damage_elsewhere": ("💥 No damage has been rolled from this attack yet: run `/rolls roll:{id}` in the channel it was rolled in for its **Roll damage** (the damage is posted there).",
         "💥 这次攻击尚未掷伤害：请在掷出它的频道中运行 `/rolls roll:{id}` 以得到它的**掷伤害**按钮（伤害会发在那里）。"),
-    # --- END b16b ----------------------------------------------------------------------------------------------------
-    # --- BEGIN b16p1: batch 16 lane P1 (the party readout, prompts, notices and wording) ------------------------------
+    # --- the party readout, prompts, notices and wording ------------------------------
     "b16p1_loss_creature": ("🧟 To the creature *{creature}*: each loss counts toward getting used to it (Keeper Rulebook p. 169).",
                             "🧟 针对怪物 *{creature}*：每次损失都计入对它的习惯上限（守秘人规则书第 169 页）。"),
     "b16p1_prompt_creature": ("🧟 The loss is to *{creature}*: what each has already lost to it caps it (Keeper Rulebook p. 169).",
@@ -5889,8 +5787,7 @@ CATALOG: Dict[str, tuple] = {
                         "此检定花费了幸运，因此不能获得成长标记，无论幸运是让它成功还是提升了成功等级（守秘人规则书第 99 页；低俗克苏鲁第 62 页）。"),
     "b16p1_improvement_no_luck": ("not earned — Luck was spent on this roll (Keeper Rulebook p. 99)",
                                   "未获得——本次检定花费了幸运（守秘人规则书第 99 页）"),
-    # --- END b16p1 ---------------------------------------------------------------------------------------------------
-    # --- BEGIN b16c2: batch sixteen, lane C2 (damage posts, weapon rules and weapon data) -----------------------------
+    # --- damage posts, weapon rules and weapon data -----------------------------
     "b16c2_band_shot_long": ("long range (shotgun shot: same chance to hit, less damage)",
         "远距离（霰弹：命中难度不变，伤害降低）"),
     "b16c2_band_shot_very_long": ("very long range (shotgun shot: same chance to hit, least damage)",
@@ -5912,8 +5809,7 @@ CATALOG: Dict[str, tuple] = {
     "b16c2_or": (" or ", "或"),
     "b16c2_escape_failed": ("🏃 If {who} was trying to get away from the fight (Pulp Cthulhu pp. 63-64), it failed: {attacker} keeps them in it, they may try again next round, and no damage is rolled for it. If it was an attack dodged, its damage is rolled as usual.",
         "🏃 如果{who}是在试图脱离战斗（《Pulp 克苏鲁》第 63-64 页），则未能成功：{attacker}使其仍在战斗中，下一轮可再试，此时不掷伤害。如果这是闪避一次攻击，照常掷伤害。"),
-    # --- END b16c2 ---------------------------------------------------------------------------------------------------
-    # --- BEGIN b16r: batch 16, lane R (combined rolls; cocbot/rolls/combined.py) -------------------------------------
+    # --- combined rolls; cocbot/rolls/combined.py -------------------------------------
     "fx17d_dice": ("🎲 Units `{ones}` · Tens in order `{tens}`", "🎲 个位 `{ones}` · 十位依次为 `{tens}`"),
     "fx17d_side": ("{dice} · **{number}** against {subject} {target}: {level} {mark}",
         "{dice} · **{number}** 对 {subject} {target}：{level} {mark}"),
@@ -6232,8 +6128,7 @@ CATALOG: Dict[str, tuple] = {
         "第 {id} 次掷骰，{subject}：现为{level}"),
     "b16r_no_talent_after": ("No talent can change a combined roll after it is made (the bot's reading).",
         "组合检定掷出后，不能再用天赋改变它（本机器人的解读）。"),
-    # --- END b16r ----------------------------------------------------------------------------------------------------
-    # --- BEGIN b16s: batch 16 lane S (Sanity, wounds, healing and augmentation) ---------------------------------------
+    # --- Sanity, wounds, healing and augmentation ---------------------------------------
     "b16s_not_success": ("This roll did not succeed for what follows it (on a declared Insane skill augmentation, its own result counts; on a combined roll, the skill this belongs to and the verdict must both succeed), so nothing was given.",
         "此检定对后续步骤而言并未成功（宣告了疯狂技能增强时，以其自身结果为准；组合检定中，此步骤所属的技能与最终判定都须成功），因此什么也没有给出。"),
     "b16s_con_rolled": ("**{name}**'s CON roll to stay conscious for this hit has been made already (a typed CON check counts), or a later hit asks for its own: nothing was rolled.",
@@ -6282,8 +6177,7 @@ CATALOG: Dict[str, tuple] = {
         "这次因理智损失而进行的智力检定已无法更改：该损失已被撤销或减少，或之后的理智变化或疯狂已成立。结果按掷出的保留。"),
     "b16s_keeper_rolled_int": ("🎲 {keeper} rolled this INT roll for **{name}** (a Keeper pressing the player's **Roll INT**). It is still {name}'s own roll: their player ({player}) may spend Luck on it or push it; a Keeper cannot.",
         "🎲 {keeper} 为 **{name}** 进行了这次智力检定（守秘人代按玩家的**智力检定**）。这仍是 {name} 自己的检定：其玩家（{player}）可以花幸运或孤注一掷；守秘人不能。"),
-    # --- END b16s ----------------------------------------------------------------------------------------------------
-    # --- BEGIN fx16c: batch sixteen fix run, lane C (rolls the bot judges from a typed check; the Sanity posts) -------
+    # --- rolls the bot judges from a typed check; the Sanity posts -------
     "fx16c_prompt_int": ("🧠 **{name}** still owes the INT roll for a Sanity loss: a roll made from a party prompt is never read as it (the bot cannot tell the Keeper asked for that one). Use **Roll INT** on the loss's post, or the player types `/check INT`; this roll counts for the prompt only.",
         "🧠 **{name}** 仍需为一次理智损失进行智力检定：从团队提示中进行的检定不会被读作该检定（机器人无法判断守秘人要的是不是这一次）。请使用损失帖子上的 **进行智力检定**，或由玩家输入 `/check INT`；这次检定只算作提示的检定。"),
     "fx16c_keeper_con_both": ("🎲 {keeper} rolled this CON check for **{name}** at their button. It is still {name}'s own roll: their player ({player}) may spend Luck on it or push it from the buttons below, as on a roll they made themselves; a Keeper cannot do either for them.",
@@ -6308,8 +6202,7 @@ CATALOG: Dict[str, tuple] = {
         "**{name}** 现在生命值为 0、濒死或已死亡：这个 **醒来** 按钮已不再适用。未做任何更改。"),
     "fx16c_wake_hurt": ("**{name}** has been hit since the heal this **Wakes up** was drawn for: it no longer applies. Nothing was changed; the Keeper lifts Unconscious from the Keeper panel if the table says they come round.",
         "**{name}** 在这个 **醒来** 按钮所属的治疗之后又受了伤：它已不再适用。未做任何更改；如果牌桌认为其醒来，由守秘人在守秘人面板中解除昏迷。"),
-    # --- END fx16c ---------------------------------------------------------------------------------------------------
-    # --- batch 16, lane P2: PDF import, quick fire, occupation names ------------------------------------------------
+    # --- PDF import, quick fire, occupation names ------------------------------------------------
     "b16p2_n_cut": ("The {where} box on the sheet is {n} characters long; the bot keeps {max}, so it was cut: \"{text}\". Change it in the editor if needed.",
         "角色卡上的 {where} 栏有 {n} 个字符；机器人只保留 {max} 个，因此已截断：\"{text}\"。如有需要，请在编辑器中修改。"),
     "b16p2_n_weapon_unnamed": ("Weapon row {row} on the sheet has values ({text}) but no weapon name: not imported. Add it under Weapons.",
@@ -6340,8 +6233,7 @@ CATALOG: Dict[str, tuple] = {
         "机器人采用《调查员手册》（第 84 页：急救）；《守秘人规则书》的示例（第 41 页）以生存代替。"),
     "b16p2_krb_missionary": ("The bot follows the Investigator Handbook (p. 84: EDU × 2 + APP × 2); the Keeper Rulebook's sample (p. 41) takes EDU × 4.",
         "机器人采用《调查员手册》（第 84 页：教育 × 2 + 外貌 × 2）；《守秘人规则书》的示例（第 41 页）为教育 × 4。"),
-    # --- END b16p2 ---------------------------------------------------------------------------------------------------
-    # --- BEGIN fx16d: fix run FX16, lane D (quick fire reads back what was entered) ----------------------------------
+    # --- quick fire reads back what was entered ----------------------------------
     "fx16d_change_held": ("{skill} stays at {total}: it takes the value {value}", "{skill} 保持 {total}：取得数值 {value}"),
     "fx16d_change_unheld": ("{skill} stays at {total}: the value {value} it took is given back",
                             "{skill} 保持 {total}：交还其取得的数值 {value}"),
@@ -6352,8 +6244,7 @@ CATALOG: Dict[str, tuple] = {
                         "**速攻数值** 所需数值均已分配 ✓ · {values} 未分配"),
     "fx16d_err_unassigned": ("Quick-fire values still free: {values}. {n} may stay unused for skills that cannot take a value. Place {more} more.",
                              "尚未分配的速攻数值：{values}。有 {n} 项技能无法分配数值，可留出相应数量的数值。还需分配 {more} 个。"),
-    # --- END fx16d ---------------------------------------------------------------------------------------------------
-    # --- BEGIN b16n: batch 16, lane N (Sanity awards, magic points, POW and SIZ, Mythos Hardened) -------------------
+    # --- Sanity awards, magic points, POW and SIZ, Mythos Hardened -------------------
     "fx17c3_luck_help": ("**Set an award** gives each prompted player a Luck gain (a number or dice), up to 99. Group Luck still rolls a check.",
                          "用**设置奖励**让每位收到提示的玩家增加幸运（数值或骰子），最高 99。团体幸运仍是检定。"),
     "fx17c3_believer": ("Mythos believer", "神话信徒"),
@@ -6463,8 +6354,7 @@ CATALOG: Dict[str, tuple] = {
         "**{name}** 为神话坚定：这次损失已减半一次，幸运不能再次减半（守秘人规则书第 169 页；本机器人的解读）。坚韧天赋仍可减去点数。"),
     "b16n_pulp_hardened": ("**{name}** is Mythos Hardened: a loss of {loss} is halved once, to **{half}**, and Luck does not halve it again (Keeper Rulebook p. 169; the bot's reading). Enter it with `/adjust san:-{half}`, or use the Resilient talent here on the halved loss.",
         "**{name}** 为神话坚定：{loss} 点损失减半一次为 **{half}**，幸运不能再次减半（守秘人规则书第 169 页；本机器人的解读）。请用 `/adjust san:-{half}` 录入，或在此对减半后的损失使用坚韧天赋。"),
-    # --- END b16n ---------------------------------------------------------------------------------------------------
-    # --- batch 16, lane H: psychic points need the talent; the modern-game switch -------------------------------------
+    # --- psychic points need the talent; the modern-game switch -------------------------------------
     "b16h_skill": ("{skill}", "{skill}"),
     "b16h_psy_give_talent": ("{skill} takes points only for a hero holding the Psychic Power talent (Pulp Cthulhu pp. 20, 25). Take the talent on the Talents step first. Nothing was saved.",
         "只有持有“超能力”天赋的英雄才能在{skill}上分配点数（《Pulp Cthulhu》第 20、25 页）。请先在“天赋”步骤中选择该天赋。未保存任何内容。"),
@@ -6479,7 +6369,6 @@ CATALOG: Dict[str, tuple] = {
     "sw_k_rule_modern_game": ("modern game", "现代游戏"),
     "b16h_rules_modern": ("modern game: Computer Use, Electronics and modern weapons offered", "现代游戏：提供电脑使用、电子学和现代武器"),
     "b16h_rules_modern_pulp": ("modern game: Electronics and modern weapons offered", "现代游戏：提供电子学和现代武器"),
-    # --- END b16h ----------------------------------------------------------------------------------------------------
     "fx17y_none": ("none", "无"),
     "fx17y_base": ("{skill} has base {base}, so {value} cannot raise it. Remaining values that fit it: {higher}. Empty skills that can take {value}: {places}. Nothing was saved.",
                    "{skill} 的基础值为 {base}，分配 {value} 无法提高。此技能可用的剩余数值：{higher}。能分配 {value} 的空缺技能：{places}。未保存。"),
@@ -6527,7 +6416,7 @@ CATALOG: Dict[str, tuple] = {
                     "{skill} 仍有点数。请先清空该技能或请守秘人处理。"),
     "fx17a2_skipped": ("{skill} was skipped and its tick cleared. {why}",
         "已跳过{skill}并清除其成长标记。{why}"),
-    # --- b16d: dual wielding, throws, assault rifles, slugs, firearms reference (batch 16, lane D) ------------------
+    # --- dual wielding, throws, assault rifles, slugs, firearms reference ------------------
     "b16d_dual_not_7e": ("Dual wielding is an optional rule of Pulp Cthulhu (p. 71); the Keeper Rulebook has none for a weapon in each hand, so it is not offered in a standard 7e game. Nothing was rolled: roll the attack as usual, with any dice the Keeper gives.",
         "双持是《Pulp Cthulhu》的可选规则（第 71 页）；《守秘人规则书》没有双手各持一件武器的规则，因此标准 7 版游戏中不提供。未进行任何掷骰：请照常进行攻击，并加上守秘人给出的奖励骰或惩罚骰。"),
     "b16d_dual_not_attack": ("Dual wielding is for an attack made with a weapon in each hand, both guns or both melee weapons (Pulp Cthulhu p. 71); **{skill}** is not one. Nothing was rolled.",
@@ -6684,8 +6573,7 @@ CATALOG: Dict[str, tuple] = {
         "_两种规则通用。下文注明 `/check` 自动处理的项目，其余请按守秘人裁定用 `bonus_penalty` 或 `difficulty` 输入。_\n**射程**（守秘人规则书第 112 页）：基础射程内为常规，至两倍为困难，至四倍为极难；以下其余情况都是奖励骰或惩罚骰。（`/check` 的 `range:` 设置此项。）\n• **瞄准**（第 113 页）：在自己的回合宣告，下一轮同一回合射击且期间不做其他事：一个奖励骰（最多一个）。受伤或移动则失去。\n• **抵近射击**（第 113、127 页）：距离在 DEX/5 英尺内时，`range:point_blank` 给手枪、自动手枪、冲锋枪和短管或锯短的霰弹枪加一颗奖励骰。步枪、全长霰弹枪和弓没有此奖励。我们也将机枪、重武器和火焰喷射器排除在外。未选择武器时仍加奖励骰。\n• **掩体与隐蔽**（第 113 页）：目标被遮挡一半或以上：一个惩罚骰。穿透掩体射击（第 127 页，可选规则）：同样的惩罚骰，伤害再扣除掩体的护甲值。目标整轮完全隐蔽：藏身处小则难度提高一级，大则再提高（或只有大成功才命中）（第 127 页）。\n• **卧倒**（第 127-128 页，可选规则）：射击卧倒的目标：一个惩罚骰（抵近射击时不计）；卧倒的射手：一个奖励骰；对卧倒者的格斗攻击：一个奖励骰。\n• **移动或体型小的目标**（第 113 页）：全速移动（MOV 8 以上）的目标：一个惩罚骰。体格 -2 或更小：一个惩罚骰；体格 4 或更大：一个奖励骰。射手当轮移动不超过 MOV 码时正常射击；移动至 MOV×5 码则是边跑边射：一个惩罚骰（第 127 页，可选规则）。\n• **同一轮装弹并射击**（第 113 页）：上一发子弹并射出：一个惩罚骰。装弹：两发霰弹一轮，换弹夹一轮，换弹链两轮。\n• **手枪多发射击**（第 113 页）：每一发一个惩罚骰（`shots:` 会加入）。\n• **向近战中射击**（第 113-114 页）：一个惩罚骰。大失败时打中队友：射线上的队友中幸运最低的那位。\n• **扑向掩护**（第 113 页）：察觉到射击的目标可以扑向掩护并进行闪避检定；成功则射手承受一个惩罚骰。无论成功与否，扑向掩护者都失去下一次攻击（有多次攻击则全部失去；本轮已攻击过则失去下一轮的攻击）。\n• **架枪**（第 127 页，可选规则）：两脚架、三脚架或固定架使基础射程加倍；固定在载具或建筑上的枪获得一个奖励骰。\n**Pulp 的不同之处**（《Pulp Cthulhu》第 65 页）：卧倒射击和穿透掩体射击是 Pulp 自身的规则，而非可选规则。用自动武器进行压制射击：区域内的人都可扑向掩护（英雄自行决定，其他人统一掷一次），然后从整个群体中随机决定目标（亦见守秘人规则书第 126 页，可选规则）。"),
     "b16d_shots_dual": ("dual wielding: one penalty die on every shot, Pulp Cthulhu p. 71",
         "双持：每一发各一个惩罚骰，《Pulp Cthulhu》第 71 页"),
-    # --- END b16d ----------------------------------------------------------------------------------------------------
-    # --- BEGIN b16t: batch 16, lane T (insane talents in a fight: runs across rolls; cocbot/pulp/runs.py) --------------
+    # --- insane talents in a fight: runs across rolls; cocbot/pulp/runs.py --------------
     "b16t_acc_start": ("🎯 Insane accuracy is on from this roll: a bonus die on each Firearms roll {hero} makes until a shot misses or the gun is empty (the bot's own rule: it also lapses after {minutes} minutes without one).",
         "🎯 Insane accuracy 自此次检定起生效：{hero} 之后的每次射击检定都获得一个奖励骰，直到一发未命中或枪里没子弹（本机器人的规则：{minutes} 分钟内没有射击检定也会失效）。"),
     "b16t_acc_on": ("🎯 Insane accuracy (on since roll #{id}): the bonus die is the talent's.",
@@ -6736,8 +6624,7 @@ CATALOG: Dict[str, tuple] = {
                            "守秘人请打开 `/rolls roll:{id}` 处理后果。"),
     "b16t_po_field": ("Pulp talent to declare (optional)", "要宣告的 Pulp 天赋（可选）"),
     "b16t_po_field_ph": ("e.g. Insanely hard to hit, on a Dodge", "例如 Insanely hard to hit（用于闪避）"),
-    # --- END b16t ----------------------------------------------------------------------------------------------------
-    # --- BEGIN fx16t: batch sixteen fix run, lane T (insane-talent runs; wording) -------------------------------------
+    # --- insane-talent runs; wording -------------------------------------
     "fx16t_acc_left_off": ("🎯 Insane accuracy (on since roll #{id}) goes on: this roll was made with talents off, so it took no bonus die from it and ends nothing.",
         "🎯 Insane accuracy（自第 #{id} 号检定起生效）仍在继续：这次检定关闭了天赋，因此没有从中获得奖励骰，也不会让它结束。"),
     "fx16t_htth_left_off": ("🦋 Insanely hard to hit (on since roll #{id}) goes on: this roll was made with talents off, so it took no bonus die from it and ends nothing.",
@@ -6769,7 +6656,6 @@ CATALOG: Dict[str, tuple] = {
         "按 **{name}** 的力量 {str}：基础射程 {base} 码（力量/5，武器表的数值），远距离最远 {far} 码，超远距离最远 {vfar} 码"),
     "fx16t_throw_wwhere_none": ("no STR on the sheet: base range STR/5 yards, long up to twice it, very long up to four times",
         "角色卡上没有力量值：基础射程为力量/5 码，远距离最远为其两倍，超远距离最远为其四倍"),
-    # --- END fx16t ---------------------------------------------------------------------------------------------------
     "fx18z_sleep": ("Keeper, end temporary insanity if its hours have elapsed or the investigator slept well somewhere safe (Keeper Rulebook p. 164).",
                      "守秘人，若时限已过，或调查员已在安全处安睡一晚，可解除临时性疯狂（守秘人规则书第 164 页）。"),
     "fx18z_phase": ("Keeper, you may end indefinite insanity at development (Keeper Rulebook p. 164, Pulp Cthulhu p. 72).",
@@ -6824,7 +6710,7 @@ def fallback_name(key: str) -> str:
     return key.replace("_", " ").title()
 
 
-# lane B16 P2: the quick-fire strings that now name their book; a Msg stored before (a finished Pulp hero's notes)
+# the quick-fire strings that now name their book; a Msg stored before (a finished Pulp hero's notes)
 # renders with the Pulp book's numbers it was made with
 _QUICK_DEFAULTS = {"book": {"en": "Pulp Cthulhu p. 41", "zh": "《Pulp Cthulhu》第 41 页"}, "others": 5, "boost": 20}
 _PARAM_DEFAULTS = {c: _QUICK_DEFAULTS for c in ("b15c_err_unfit", "b15c_err_unassigned", "b15c_err_other_occ",

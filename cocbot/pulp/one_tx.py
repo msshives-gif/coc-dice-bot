@@ -1,4 +1,4 @@
-"""Fix run FX14L, FL-1: several writers that each open their own transaction, written as one.
+"""Several writers that each open their own transaction, written as one.
 
 Most writers here follow one pattern: commit whatever is open, BEGIN IMMEDIATE, write, commit (or roll back and
 raise). one_tx(conn) opens one transaction and hands out a connection on which that pattern nests: each BEGIN is a

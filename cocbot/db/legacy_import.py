@@ -132,7 +132,7 @@ def import_legacy_characters(
                 f"Imported from legacy character #{lid}.",
             ),
         )
-        if complete and _has_luck_starting(conn):        # lane P2: an imported finished one starts with its Luck
+        if complete and _has_luck_starting(conn):        # an imported finished one starts with its Luck
             conn.execute("UPDATE investigators SET luck_starting=luck WHERE investigator_id=?", (cur.lastrowid,))
         conn.execute(
             "INSERT INTO legacy_character_map(legacy_character_id, investigator_id) VALUES (?, ?)",

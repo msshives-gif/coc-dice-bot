@@ -98,7 +98,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         with get_conn(self.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
             offered = set(all_skill_keys(conn, ruleset))     # Pulp-only skills for Pulp heroes only
-            from cocbot.campaigns import modern              # batch 16, lane H: not the modern-only ones (switch off)
+            from cocbot.campaigns import modern              # not the modern-only ones (switch off)
             if inv is not None:
                 offered -= modern.hidden(conn, inv)
                 offered.update(held(conn, inv.id))           # and the hero's own specializations
@@ -124,9 +124,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                                    app_commands.Choice(name="Call of Cthulhu 7e", value="coc7e")])
     async def create(self, interaction: discord.Interaction,
                      ruleset: Optional[app_commands.Choice[str]] = None, campaign: Optional[str] = None) -> None:
-        """lane Ha: the campaign and the ruleset are decided before the form, which has to be the first answer
-        (cocbot.campaigns.creation.plan_creation); a ruleset the campaign does not take is replaced by the campaign's
-        (lane Hr), and the message after the form says so."""
+        """The campaign and the ruleset are decided before the form, which has to be the first answer
+        (cocbot.campaigns.creation.plan_creation); a ruleset the campaign does not take is replaced by the campaign's,
+        and the message after the form says so."""
         from cocbot.campaigns.creation import plan_creation
         ctx = self.ctx(interaction)
         chosen = ruleset.value if ruleset is not None else None
@@ -142,7 +142,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             campaign_name=plan.campaign.name if plan.campaign is not None else None, ruleset_asked=plan.asked))
 
     async def campaign_autocomplete(self, interaction: discord.Interaction, current: str):
-        """lane Ha: "No campaign", then the campaigns the player may make an investigator for here."""
+        """"No campaign", then the campaigns the player may make an investigator for here."""
         from cocbot.campaigns.creation import NO_CAMPAIGN_OPTION, choosable_campaigns
         from cocbot.i18n import label
         ctx = self.ctx(interaction)
@@ -172,7 +172,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx(interaction))
             return
-        from apps.discord_bot.sheet_rest_views import SheetPagesView, player_loader     # lane B1: the sheet's pages
+        from apps.discord_bot.sheet_rest_views import SheetPagesView, player_loader     # the sheet's pages
         view = SheetPagesView(interaction.user.id, ctx.lang, player_loader(ctx, inv.id))
         from apps.discord_bot.pulp_next import hold         # a public sheet loses its page buttons when time is up
         hold(view, await interaction.response.send_message(embed=embed, view=view, ephemeral=not public))
@@ -180,13 +180,13 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     @announcer.command(name="pdf", description="Get an investigator's sheet as a filled PDF (only you see it)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def pdf(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
-        from apps.discord_bot.sheet_pdf_command import player_pdf          # lane P
+        from apps.discord_bot.sheet_pdf_command import player_pdf
         await player_pdf(self, interaction, investigator)
 
     @announcer.command(name="import", description="Make a new draft from a filled-in sheet PDF (only you see the reply)")
     @app_commands.describe(sheet="The filled-in fillable sheet as a PDF: standard 7e or Pulp Cthulhu, as /character pdf makes")
     async def import_(self, interaction: discord.Interaction, sheet: discord.Attachment) -> None:
-        from apps.discord_bot.sheet_import_command import import_command          # batch 16, lane I
+        from apps.discord_bot.sheet_import_command import import_command
         await import_command(self, interaction, sheet)
 
     @announcer.command(name="edit", description="Open the sheet editor for an investigator")
@@ -259,10 +259,10 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                 from cocbot.campaigns.questions import withdraw_forms
                 withdraw_forms(svc.conn, "sheet.skill", interaction.user.id, inv.id)
                 from cocbot.campaigns.keeper_sheet import follow_lines
-                follow = follow_lines(svc.conn, svc.sheet_follow, inv.name, lang)     # closing sweep P, P-1
+                follow = follow_lines(svc.conn, svc.sheet_follow, inv.name, lang)
                 sd = sd or resolve_skill(skill, conn=svc.conn)     # one defined by this save
                 shown = before or (sd.display_name if sd else skill)
-                if sd is not None and before is None:   # a specialization: the family in the viewer's language (G5)
+                if sd is not None and before is None:   # a specialization: the family in the viewer's language
                     shown = names_for(svc.conn, [sd.key], lang, investigator=inv).get(sd.key, shown)
                 if own is not None:
                     shown = names_for(svc.conn, ["language_own"], lang, investigator=inv).get("language_own", shown)
@@ -273,7 +273,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             text = render("kp_applied", lang)
         elif own is not None and value is None:          # only the own language's name changed
             text = render("b2_own_named", lang, name=inv.name, skill=shown)
-        elif value is None:                     # cleared: the receipt names it as it was stored (R5d)
+        elif value is None:                     # cleared: the receipt names it as it was stored
             text = render("skill_cleared", lang, name=inv.name, skill=shown)
         else:
             text = f"📚 **{inv.name}**: {shown} = **{value}**"
@@ -285,7 +285,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def tick(self, interaction: discord.Interaction, skill: str, ticked: bool = True,
                    investigator: Optional[str] = None) -> None:
-        from cocbot.rolls.improvement import set_tick          # lane B3, K3
+        from cocbot.rolls.improvement import set_tick
         ctx = self.ctx(interaction)
         try:
             inv = self._resolve(interaction, investigator)
@@ -298,7 +298,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             await interaction.response.send_message(render("kp_applied", ctx.lang), ephemeral=True)
             return
         code = "b3_tick_unchanged_on" if ticked else "b3_tick_unchanged_off"
-        from apps.discord_bot.improvement_views import skill_name     # closing sweep K, K-11: as the tick lines
+        from apps.discord_bot.improvement_views import skill_name     # as the tick lines
         with get_conn(self.db_path) as conn:
             shown = {c: skill_name(conn, key, c) for c in ("en", "zh")}
         await interaction.response.send_message(render(code, ctx.lang, name=inv.name, skill=shown),
@@ -307,7 +307,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     @announcer.command(name="development", description="Roll your investigator's ticked skills (outside a campaign)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def development(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
-        from apps.discord_bot.improvement_views import run_development     # lane B3, K4
+        from apps.discord_bot.improvement_views import run_development
         ctx = self.ctx(interaction)
         try:
             inv = self._resolve(interaction, investigator)
@@ -373,7 +373,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         await interaction.response.send_message(delete_warning(inv.name, ctx.lang), view=ConfirmDeleteView(ctx, inv),
                                                 ephemeral=True)
 
-    # --- occupation-based creation (Milestone 2) ------------------------------
+    # --- occupation-based creation ------------------------------
     async def occupation_autocomplete(self, interaction: discord.Interaction, current: str):
         from cocbot.occupations import catalogue
         from cocbot.ui.creation_text import occupation_label
@@ -405,7 +405,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         ctx = self.ctx(interaction)
         try:
             inv = self._resolve(interaction, investigator)
-            # lane U2: the occupation's card with Take and Back, as the Occupation step shows it; nothing is set yet
+            # the occupation's card with Take and Back, as the Occupation step shows it; nothing is set yet
             embed, view = render_step(ctx, inv.id, "occupation", card=occupation)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
@@ -431,7 +431,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        # lane U4: the same preview as the points boxes; nothing is saved until Save these points
+        # the same preview as the points boxes; nothing is saved until Save these points
         await command_preview(interaction, ctx, inv.id, skill, occupation_points, interest_points)
 
     # autocomplete wiring
@@ -442,12 +442,12 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     allocate.autocomplete("investigator")(live_autocomplete)
     allocate.autocomplete("skill")(skill_autocomplete)
     view.autocomplete("investigator")(live_autocomplete)
-    pdf.autocomplete("investigator")(live_autocomplete)           # lane P
+    pdf.autocomplete("investigator")(live_autocomplete)
     edit.autocomplete("investigator")(live_autocomplete)
     select.autocomplete("investigator")(live_autocomplete)
     skill.autocomplete("investigator")(live_autocomplete)
     skill.autocomplete("skill")(skill_autocomplete)
-    tick.autocomplete("investigator")(live_autocomplete)          # lane B3
+    tick.autocomplete("investigator")(live_autocomplete)
     tick.autocomplete("skill")(skill_autocomplete)
     development.autocomplete("investigator")(live_autocomplete)
     archive.autocomplete("investigator")(live_autocomplete)

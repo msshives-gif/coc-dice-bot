@@ -65,7 +65,7 @@ def campaign_name(conn, roll: Roll) -> Optional[str]:
 
 
 def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[str]:
-    """Lane Un-c: a check in a campaign's channel by someone who neither plays in it nor keeps it (never joined, a
+    """A check in a campaign's channel by someone who neither plays in it nor keeps it (never joined, a
     request pending, removed, left) is not a campaign roll: one line saying so and how to join (or that the request
     waits for the Keeper); None for everyone else. The roll stores no Luck scope for exactly these and the Keepers."""
     if roll.campaign_id is None or roll.luck_scope != "none":
@@ -76,7 +76,7 @@ def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[st
     if camp is None or svc.role_of(camp.id, roll.user_id) in KEEPER_ROLES:
         return None
     member = svc._member(camp.id, roll.user_id)
-    # lane Un fix, F4: the hint (how to join, or the waiting request) only while it is still true when drawn
+    # the hint (how to join, or the waiting request) only while it is still true when drawn
     if svc._active_participant_of_user(camp.id, roll.user_id) is not None:
         code = "un_check_outsider_was"
     elif member is not None and member.status == "requested":
@@ -88,8 +88,8 @@ def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[st
 
 def _talents(conn, roll: Roll, push: int = 0):
     """(Luck eligible now, the roll's TalentDisplay): the talent rows of its chain and the parts that get a
-    button. roll_embed and roll_view both ask here, so the lines and the buttons agree (lane T2). Lane Pp: ``push``
-    keeps places for the Push and next-step buttons (lane Np: a count)."""
+    button. roll_embed and roll_view both ask here, so the lines and the buttons agree. ``push``
+    keeps places for the Push and next-step buttons (a count)."""
     from cocbot.pulp.roll_talents import MAX_COMPONENTS, RollTalentService
     svc = RollService(conn)
     eligible = svc.luck_status(roll.user_id, roll.id).eligible
@@ -179,7 +179,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
 
 
 def check_words(lang: str):
-    """Batch 16 P1-6: the roll embed's words in the viewer's language (cocbot.ui.check_embed_old._WORDS); None for
+    """The roll embed's words in the viewer's language (cocbot.ui.check_embed_old._WORDS); None for
     English, which is upstream's own text."""
     if lang == "en":
         return None
@@ -191,29 +191,29 @@ def check_words(lang: str):
 
 def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recovery=False) -> Optional["LuckButtonView"]:
     """The view for a roll message: the Luck button when Luck can be spent, and one button per talent part that
-    can be applied to the roll now (lane T2, U5); None when there is neither."""
+    can be applied to the roll now; None when there is neither."""
     from apps.discord_bot.pulp_next import fumble_cost, offer_fumble, offer_heal, offer_psychic
     from apps.discord_bot.pulp_next import offer_psy_fumble, offer_treat
     from cocbot.campaigns.sanity_loss import can_offer
     from cocbot.rolls.push import can_push
     with get_conn(db_path) as conn:
-        push = can_push(RollService(conn), roll)     # lane Pp: a failed skill or characteristic check (batch 15 J-1: judged too)
-        # lane Nb: the next step on a Pulp hero's fumbled melee/firearms check, or a successful First Aid / Medicine
+        push = can_push(RollService(conn), roll)     # a failed skill or characteristic check (judged too)
+        # the next step on a Pulp hero's fumbled melee/firearms check, or a successful First Aid / Medicine
         fumble = fumble_cost(roll) if offer_fumble(conn, roll) else 0
         heal = offer_heal(conn, roll)
         from apps.discord_bot.pulp_next import offer_fatal
         fatal = offer_fatal(conn, roll)               # First Aid or Medicine on a dying patient
-        psychic = offer_psychic(conn, roll) or ""     # lane Np: a psychic power's cost, paid once
+        psychic = offer_psychic(conn, roll) or ""     # a psychic power's cost, paid once
         from cocbot.rolls.improvement import offer as offer_tick
-        tick = offer_tick(conn, roll)                 # lane B3: the improvement tick, for the roller
-        treat, psyf = offer_treat(conn, roll), offer_psy_fumble(conn, roll)     # lane Am: Psychoanalysis
+        tick = offer_tick(conn, roll)                 # the improvement tick, for the roller
+        treat, psyf = offer_treat(conn, roll), offer_psy_fumble(conn, roll)     # Psychoanalysis
         from cocbot.pulp.psychoanalysis import offer_failure, recorded_patient
         patient = recorded_patient(conn, roll) if treat else None
         if patient is not None:
             patient_name = conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (patient,)).fetchone()[0]
         failed_therapy = offer_failure(conn, roll)
         from apps.discord_bot.combat_views import damage_choices
-        damage = damage_choices(conn, roll)           # lane CB: Roll damage, for the roller (batch 15: one weapon)
+        damage = damage_choices(conn, roll)           # Roll damage, for the roller (one weapon)
         from apps.discord_bot.pulp_run_views import controls
         run_buttons = controls(conn, roll, db_path, lang)
         n_damage = len(damage) + (3 if run_buttons else 0)
@@ -226,11 +226,11 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
                                      + int(bool(psychic)) + int(tick) + int(treat) + int(psyf or failed_therapy)
                                      + n_damage + bool(injury) + int(casting))
         from cocbot.combat_luck import on_a_post
-        if eligible and on_a_post(conn, roll):      # fix run FX15L, L-1: its Luck is spent from the post it is in
+        if eligible and on_a_post(conn, roll):      # its Luck is spent from the post it is in
             eligible = False
-        sanity = can_offer(conn, roll)          # lane Rs3: a participant's Sanity check, its loss not yet entered
+        sanity = can_offer(conn, roll)          # a participant's Sanity check, its loss not yet entered
         from apps.discord_bot.pulp_table_next import offer_bout
-        bout = offer_bout(conn, roll)           # lane Nt, T6: a declared insane talent failed, a bout due
+        bout = offer_bout(conn, roll)           # a declared insane talent failed, a bout due
         from cocbot.rolls.luck_pow import available
         pow_check = available(conn, roll)
     if recovery:
@@ -295,7 +295,7 @@ def settle_change(tx, interaction, db, roll, how, lang, reduce):
 
 
 class LuckButtonView(QuestionView):
-    """Attached to a check result whose roll can take Luck, or have a talent applied to it (lane T2)."""
+    """Attached to a check result whose roll can take Luck, or have a talent applied to it."""
 
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
                  luck: bool = True, applies: Sequence = (), sanity: bool = False, push: bool = False,
@@ -308,7 +308,7 @@ class LuckButtonView(QuestionView):
         self.message = None         # the public message it is on (pulp_next.hold): its buttons go when time is up
         self.luck_button: Optional[discord.ui.Button] = None
         self.push_button: Optional[discord.ui.Button] = None
-        if push:                    # lane Pp: the roller pushes a failed check (PushModal)
+        if push:                    # the roller pushes a failed check (PushModal)
             self.push_button = discord.ui.Button(label=label("push_button", lang, 80), emoji="💪",
                                                  style=discord.ButtonStyle.primary)
             self.push_button.callback = self._push  # type: ignore[assignment]
@@ -332,19 +332,19 @@ class LuckButtonView(QuestionView):
                 self.apply_buttons.append(b)
                 self.add_item(b)
         self.sanity_button: Optional[discord.ui.Button] = None
-        if sanity:                  # lane Rs3: the Keeper enters the loss (apps/discord_bot/sanity_loss_views.py)
+        if sanity:                  # the Keeper enters the loss (apps/discord_bot/sanity_loss_views.py)
             self.sanity_button = discord.ui.Button(label=label("rs3_btn_loss", lang, 80), emoji="🧠",
                                                    style=discord.ButtonStyle.danger)
             self.sanity_button.callback = self._sanity  # type: ignore[assignment]
             self.add_item(self.sanity_button)
         self.fumble_button: Optional[discord.ui.Button] = None
         self.heal_button: Optional[discord.ui.Button] = None
-        if fumble:                  # lane Nb, N1: /pulp shrug_fumble for this roll (apps/discord_bot/pulp_next.py)
+        if fumble:                  # /pulp shrug_fumble for this roll (apps/discord_bot/pulp_next.py)
             self.fumble_button = discord.ui.Button(label=label("nb_btn_fumble", lang, 80, cost=fumble), emoji="🍀",
                                                    style=discord.ButtonStyle.primary)
             self.fumble_button.callback = self._next("fumble")  # type: ignore[assignment]
             self.add_item(self.fumble_button)
-        if heal:                    # lane Nb, N2: the healing /pulp heal gives for this roll
+        if heal:                    # the healing /pulp heal gives for this roll
             self.heal_button = discord.ui.Button(label=label("nb_btn_heal", lang, 80), emoji="🩹",
                                                  style=discord.ButtonStyle.success)
             self.heal_button.callback = self._next("heal")  # type: ignore[assignment]
@@ -359,7 +359,7 @@ class LuckButtonView(QuestionView):
                         roll=roll.id, investigator=inv.id, amounts={"hp": inv.hp},
                         data=dict(version=roll.state_version))
         self.psychic_button: Optional[discord.ui.Button] = None
-        if psychic:                 # lane Np: the power's magic-point cost (apps/discord_bot/pulp_next.py)
+        if psychic:                 # the power's magic-point cost (apps/discord_bot/pulp_next.py)
             from apps.discord_bot.pulp_next import psychic_label
             self.psychic_button = discord.ui.Button(label=psychic_label(psychic, lang), emoji="🔮",
                                                     style=discord.ButtonStyle.primary)
@@ -371,7 +371,7 @@ class LuckButtonView(QuestionView):
                 Decision(self.psychic_button).ask(db_path, "psychic.pay", "opener", amounts=("mp",), user=roll.user_id,
                     campaign=roll.campaign_id, investigator=roll.investigator_id, roll=roll.id, data=dict(charge=psychic))
         self.tick_button: Optional[discord.ui.Button] = None
-        if tick:                    # lane B3: the roller ticks the skill (apps/discord_bot/improvement_views.py)
+        if tick:                    # the roller ticks the skill (apps/discord_bot/improvement_views.py)
             from apps.discord_bot.improvement_views import tick_button
             self.tick_button = tick_button(db_path, roll, lang)
             self.tick_button.callback = self._tick  # type: ignore[assignment]
@@ -379,12 +379,12 @@ class LuckButtonView(QuestionView):
         self.recorded_patient = None
         self.treat_button: Optional[discord.ui.Button] = None
         self.psy_fumble_button: Optional[discord.ui.Button] = None
-        if treat:                   # lane Am: a Psychoanalysis success treats another participant
+        if treat:                   # a Psychoanalysis success treats another participant
             self.treat_button = discord.ui.Button(label=label("am_btn_treat", lang, 80), emoji="🛋️",
                                                   style=discord.ButtonStyle.success)
             self.treat_button.callback = self._next("treat")  # type: ignore[assignment]
             self.add_item(self.treat_button)
-        if psy_fumble:              # lane Am: a fumbled Psychoanalysis, for the Keeper
+        if psy_fumble:              # a fumbled Psychoanalysis, for the Keeper
             self.psy_fumble_button = discord.ui.Button(label=label("am_btn_psy_fumble", lang, 80), emoji="💥",
                                                        style=discord.ButtonStyle.danger)
             self.psy_fumble_button.callback = self._next("psy_fumble")  # type: ignore[assignment]
@@ -399,7 +399,7 @@ class LuckButtonView(QuestionView):
             self.fatal_button.callback = self._next("fatal")  # type: ignore[assignment]
             self.add_item(self.fatal_button)
         self.bout_buttons = []
-        if bout:                    # lane Nt, T6: the Keeper rolls the bout (apps/discord_bot/pulp_table_next.py)
+        if bout:                    # the Keeper rolls the bout (apps/discord_bot/pulp_table_next.py)
             from apps.discord_bot.pulp_table_next import BOUT_TABLES
             for key in BOUT_TABLES:
                 b = discord.ui.Button(label=label(f"nt_btn_{key}", lang, 80), emoji="🌀",
@@ -415,13 +415,13 @@ class LuckButtonView(QuestionView):
         if injury:
             from apps.discord_bot.pulp_failures import injury_button
             self.add_item(injury_button(self, roll, injury))
-        if damage:                  # lane CB: Roll damage, the weapon picked (apps/discord_bot/combat_views.py)
+        if damage:                  # Roll damage, the weapon picked (apps/discord_bot/combat_views.py)
             from apps.discord_bot.combat_views import add_damage_buttons
             add_damage_buttons(self, db_path, roll, lang, damage)
-        # fix run FX13X, X-1: every button here acts only while the roll's campaign is active and its investigator
+        # every button here acts only while the roll's campaign is active and its investigator
         # still plays in it (cocbot/campaigns/standing.py)
         from apps.discord_bot.post_gate import gate
-        from cocbot.campaigns.standing import roll_campaign     # closing sweep C, C-1: never a campaign roll
+        from cocbot.campaigns.standing import roll_campaign     # never a campaign roll
         about = (roll_campaign(roll), roll.investigator_id)
         gate(self, db_path, lambda: about)
 
@@ -454,7 +454,7 @@ class LuckButtonView(QuestionView):
         return cb
 
     async def _push(self, interaction: discord.Interaction) -> None:
-        """Lane Pp: the roller's Push opens the form; anyone else, or a roll that can no longer be pushed, is told
+        """The roller's Push opens the form; anyone else, or a roll that can no longer be pushed, is told
         privately. The form's submission decides again (cocbot/rolls/push.py)."""
         from cocbot.rolls.push import refusal
         lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
@@ -558,9 +558,9 @@ class LuckButtonView(QuestionView):
                 status = RollService(conn).luck_status(interaction.user.id, self.roll_id)
                 name = campaign_name(conn, status.roll)
                 from cocbot.combat_luck import on_a_post
-                posted = on_a_post(conn, status.roll)       # fix run FX15L, L-1: Luck from the post it is in
+                posted = on_a_post(conn, status.roll)       # Luck from the post it is in
                 from apps.discord_bot.combat_views import damage_choices
-                damage = bool(damage_choices(conn, status.roll))     # lane CB: Luck first, then damage
+                damage = bool(damage_choices(conn, status.roll))     # Luck first, then damage
         except NotFound:
             await _reply(interaction, f"⚠️ {render('luck_not_yours', lang)}")
             return
@@ -571,7 +571,7 @@ class LuckButtonView(QuestionView):
             await _reply(interaction, f"⚠️ {render('fx15l_luck_from_post', lang)}")
             return
         if not status.eligible:
-            if status.reason == "luck_already_spent":                   # fix run FX14L, FL-1; FX15Y, Y-4
+            if status.reason == "luck_already_spent":
                 await settled_reply(interaction, self.db_path, self.roll_id, lang, self.display_name,
                                     f"⚠️ {render(status.reason, lang)}")
                 return
@@ -589,7 +589,7 @@ class LuckButtonView(QuestionView):
 
 
 class PushModal(QuestionModal):
-    """Lane Pp: the one line saying what the investigator does to push the roll. On submit the pushed roll is posted
+    """The one line saying what the investigator does to push the roll. On submit the pushed roll is posted
     with the line (privately for a private roll), and the first roll's message loses its Push and Luck buttons."""
 
     def __init__(self, parent: LuckButtonView, lang: str, roll_message=None):
@@ -652,9 +652,9 @@ class PushModal(QuestionModal):
             from apps.discord_bot.pulp_psychic import post_psychic_luck
             from apps.discord_bot.wound_views import post_recovery_luck
             await post_undone(interaction, p.db_path, undone, p.lang, private=bool(new.private))
-            await post_recovery_luck(interaction, rec, p.lang, pushed=True)          # batch 15 J-1
+            await post_recovery_luck(interaction, rec, p.lang, pushed=True)
             await post_psychic_luck(interaction, p.db_path, psy, new, p.lang, pushed=True)
-            from apps.discord_bot.sanity_day_views import post_int_after     # batch 16 S-10
+            from apps.discord_bot.sanity_day_views import post_int_after
             await post_int_after(interaction, p.db_path, int_now, new, p.lang)
 
 
@@ -669,7 +669,7 @@ class PushModal(QuestionModal):
 
 
 def settled_already(db_path: str, roll_id: int, user_id: object, lang: str) -> Optional[str]:
-    """Fix run FX14L, FL-1: the roller presses Luck again on a roll whose Luck was already spent (its confirmation may
+    """The roller presses Luck again on a roll whose Luck was already spent (its confirmation may
     never have reached them): the spend as it stands, and that what follows from it was settled with it. None: no Luck
     was spent on it by this user."""
     with get_conn(db_path) as conn:
@@ -686,7 +686,7 @@ def settled_already(db_path: str, roll_id: int, user_id: object, lang: str) -> O
 
 async def settled_reply(interaction: discord.Interaction, db_path: str, roll_id: int, lang: str,
                         display_name: str, fallback: str) -> None:
-    """Fix run FX15Y, Y-4: the already-spent reply (settled_already) carries the buttons that follow from the settled
+    """The already-spent reply (settled_already) carries the buttons that follow from the settled
     result (Roll damage, ...), so a failed edit of the roll's post strands nothing; else the fallback words."""
     settled = settled_already(db_path, roll_id, interaction.user.id, lang)
     if settled is None:
@@ -711,7 +711,7 @@ class LuckConfirmView(QuestionView):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.display_name, self.lang = db_path, display_name, lang
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
-        # batch 15, lane L: a roll posted inside another post (a side of an opposed roll, a shot of several, a volley):
+        # a roll posted inside another post (a side of an opposed roll, a shot of several, a volley):
         # after(interaction, roll, follow) redraws that post in place of the roll's own message
         self.after = after
         self.roll = status.roll
@@ -726,8 +726,8 @@ class LuckConfirmView(QuestionView):
             b.callback = self._spend(option.difficulty)  # type: ignore[assignment]
             self.option_buttons.append(b)
             self.add_item(b)
-        from apps.discord_bot.post_gate import gate     # fix run FX13X, X-1: the options, not Cancel
-        from cocbot.campaigns.standing import roll_campaign     # closing sweep C, C-1
+        from apps.discord_bot.post_gate import gate     # the options, not Cancel
+        from cocbot.campaigns.standing import roll_campaign
         about = (roll_campaign(status.roll), status.roll.investigator_id)
         gate(self, db_path, lambda: about)
         self.cancel_button = discord.ui.Button(label=label("kp_btn_cancel", lang, 80))
@@ -767,7 +767,7 @@ class LuckConfirmView(QuestionView):
                 shown = dict(self.question_data["options"]).get(difficulty)
                 if shown is not None and shown != r.luck_spent:
                     done += "\n" + render("con1c_price", self.lang, old=shown, new=r.luck_spent)
-                if result.tick_withdrawn:            # lane B3: the Luck cost this roll the tick it had set
+                if result.tick_withdrawn:            # the Luck cost this roll the tick it had set
                     from apps.discord_bot.improvement_views import withdrawn_line
                     done += "\n" + withdrawn_line(self.db_path, result.tick_withdrawn, self.lang)
                 if note:
@@ -784,12 +784,12 @@ class LuckConfirmView(QuestionView):
                         await interaction.response.edit_message(content=done, embed=embed, view=view)
                     else:
                         await interaction.response.edit_message(content=done, embed=None, view=None)
-                except discord.HTTPException:       # FL-1: what was settled stands; pressing again shows it
+                except discord.HTTPException:       # what was settled stands; pressing again shows it
                     log.warning("Could not confirm the Luck spent on roll %s", r.id)
                 await post_undone(interaction, self.db_path, undone, self.lang, private=private)
-                await post_recovery_luck(interaction, rec, self.lang)          # B14 L-2: a week's recovery roll
-                await post_psychic_luck(interaction, self.db_path, psy, r, self.lang)   # B14 L-3: a psychic cost's CON
-                from apps.discord_bot.sanity_day_views import post_int_after     # batch 16 S-10
+                await post_recovery_luck(interaction, rec, self.lang)          # a week's recovery roll
+                await post_psychic_luck(interaction, self.db_path, psy, r, self.lang)   # a psychic cost's CON
+                from apps.discord_bot.sanity_day_views import post_int_after
                 await post_int_after(interaction, self.db_path, int_now, r, self.lang)
                 if self.after is not None:
                     await self.after(interaction, r, follow)
@@ -804,7 +804,7 @@ class LuckConfirmView(QuestionView):
                     changes.claim()
                     from apps.discord_bot.pulp_next import hold
                     hold(view, self.public_message)
-                except discord.HTTPException:   # message deleted or not editable: lane Nb, N6 says so in the channel
+                except discord.HTTPException:   # message deleted or not editable: says so in the channel
                     log.warning("Could not update public roll message for roll %s", r.id)
                     from apps.discord_bot.pulp_next import tell_luck_unseen
                     who = f"{r.investigator_name} · {self.display_name}" if r.investigator_name else self.display_name
@@ -823,7 +823,7 @@ class LuckConfirmView(QuestionView):
                 await with_cost(self.db_path, interaction, self.lang, self.roll.id, write, post, retry=True,
                                 question=self, answer=difficulty)
             except CharacterError as e:
-                if self.after is None:                  # fix run FX15Y, Y-4: with the buttons the result earns
+                if self.after is None:                  # with the buttons the result earns
                     await settled_reply(interaction, self.db_path, self.roll.id, self.lang, self.display_name,
                                         _err(e, self.lang))
                     return
@@ -839,7 +839,7 @@ class LuckConfirmView(QuestionView):
             await _reply(interaction, _err(e, self.lang))
             return
         cancelled = render("kp_cancelled", self.lang)
-        # fix run FX15L, L-1: a roll inside another post (after) is not redrawn here with its own buttons: its post has
+        # a roll inside another post (after) is not redrawn here with its own buttons: its post has
         # them (damage from a set or a comparison comes from that post only)
         if self.public_message is None and self.after is None:
             with get_conn(self.db_path) as conn:
@@ -851,7 +851,7 @@ class LuckConfirmView(QuestionView):
         await interaction.response.edit_message(content=cancelled, embed=None, view=None)
 
 
-# --- lane Tk, K5: a Keeper picks the effect of a declared part, then the roller rolls ---------------------------
+# --- a Keeper picks the effect of a declared part, then the roller rolls ---------------------------
 
 @dataclass(frozen=True)
 class CheckArgs:
@@ -862,23 +862,23 @@ class CheckArgs:
     talents: bool = True
     hidden: bool = False
     declare: Optional[str] = None
-    range: Optional[str] = None             # lane CB: normal | long | very_long | point_blank (a ranged check)
-    bullets: int = 0                        # lane CB: automatic fire (apps/discord_bot/combat_views.auto_fire)
-    shots: int = 0                          # sweep D: several shots in a round (combat_views.several_shots)
-    weapon: Optional[str] = None            # batch 15, lane W: /check weapon:, the weapon named up front
-    pick: Optional[object] = None           # batch 15, lane W: the weapon picked (cocbot.combat_pick.Pick)
-    same_target: Optional[bool] = None      # batch 15, lane A: a shotgun's two shots at one target (True) or two
-    also: Optional[str] = None              # batch 16 R: a combined roll's second subject (cocbot.rolls.combined)
-    need: str = "both"                      # batch 16 R: both must succeed, or either is enough
-    dual: bool = False                      # batch 16, lane D: one hand's attack under dual wielding (cocbot.combat_dual)
-    prompted: bool = False                  # fix FX16C, FC-1: a party prompt's roll (never read as a loss's INT roll)
+    range: Optional[str] = None             # normal | long | very_long | point_blank (a ranged check)
+    bullets: int = 0                        # automatic fire (apps/discord_bot/combat_views.auto_fire)
+    shots: int = 0                          # several shots in a round (combat_views.several_shots)
+    weapon: Optional[str] = None            # /check weapon:, the weapon named up front
+    pick: Optional[object] = None           # the weapon picked (cocbot.combat_pick.Pick)
+    same_target: Optional[bool] = None      # a shotgun's two shots at one target (True) or two
+    also: Optional[str] = None              # a combined roll's second subject (cocbot.rolls.combined)
+    need: str = "both"                      # both must succeed, or either is enough
+    dual: bool = False                      # one hand's attack under dual wielding (cocbot.combat_dual)
+    prompted: bool = False                  # a party prompt's roll (never read as a loss's INT roll)
     targets: int = 1
     yards: int = 0
     volley: Optional[int] = None
 
 
 class PickNeeded(Exception):
-    """Batch 15, lane W: a weapon-skill roll whose weapon is not picked yet: nothing is rolled; the caller asks
+    """A weapon-skill roll whose weapon is not picked yet: nothing is rolled; the caller asks
     (apps/discord_bot/weapon_pick_views.py) and comes back with CheckArgs.pick set."""
 
     def __init__(self, plan):
@@ -887,9 +887,9 @@ class PickNeeded(Exception):
 
 
 def args_pick(conn, plan, args: CheckArgs, lang: str):
-    """Batch 15, lane W: the weapon for this roll: the one picked, else the one /check weapon: names (refused in words
+    """The weapon for this roll: the one picked, else the one /check weapon: names (refused in words
     when it names none that fits), else None for a roll that is not asked; raises PickNeeded for a weapon-skill roll
-    by an investigator with neither. Batch 16, lane D: under the dual-wielding option the roll is checked first and
+    by an investigator with neither. Under the dual-wielding option the roll is checked first and
     the weapon marked (cocbot.combat_dual)."""
     if getattr(args, "dual", False):
         from cocbot import combat_dual as DW
@@ -911,7 +911,7 @@ def _args_pick(conn, plan, args: CheckArgs, lang: str):
 
 
 class RequestGone(Exception):
-    """Lane Tk2, Z1: the plan made at a request's roll press is not for the campaign or the investigator the request was
+    """The plan made at a request's roll press is not for the campaign or the investigator the request was
     made for (``code``: the reason told to the roller). Nothing is rolled."""
 
     def __init__(self, code: str):
@@ -924,19 +924,19 @@ class PickChanged(Exception):
 
 
 class PickWithdrawn(Exception):
-    """Lane Tk2, Z1: the person whose pick stands is no longer a Keeper or assistant of the request's campaign at
+    """The person whose pick stands is no longer a Keeper or assistant of the request's campaign at
     "Roll with it". Nothing is rolled."""
 
 
 def regular_only(target) -> bool:
-    """Sweep S, S9: a Sanity or Luck roll is made against the current value, at Regular only (Keeper Rulebook p. 154;
+    """A Sanity or Luck roll is made against the current value, at Regular only (Keeper Rulebook p. 154;
     Investigator Handbook p. 220): a difficulty asked for it is dropped and the post says so."""
     from cocbot.rolls.rules import NO_DICE_SUBJECTS
     return getattr(target, "kind", None) == "characteristic" and str(getattr(target, "key", "")).upper() in NO_DICE_SUBJECTS
 
 
 def natural_one_lines(roll, lang: str, conn=None) -> list:
-    """Closing sweep S, S-7: a natural 01 on a Luck or Sanity roll carries one reminder of what the book gives for it
+    """A natural 01 on a Luck or Sanity roll carries one reminder of what the book gives for it
     (Keeper Rulebook pp. 179 and 419 for Luck, p. 169 for Sanity)."""
     if roll is None or roll.subject_kind != "characteristic" or int(roll.natural or 0) != 1:
         return []
@@ -949,8 +949,8 @@ def natural_one_lines(roll, lang: str, conn=None) -> list:
 
 
 def difficulty_dropped_line(args, roll, lang: str) -> list:
-    """Sweep S, S9: the line a /check of SAN or Luck asked at Hard or Extreme carries (empty otherwise). Batch 16
-    P1-5: a check typed as Idea carries the line saying what an Idea roll is (Keeper Rulebook pp. 90, 199-200)."""
+    """The line a /check of SAN or Luck asked at Hard or Extreme carries (empty otherwise).
+    A check typed as Idea carries the line saying what an Idea roll is (Keeper Rulebook pp. 90, 199-200)."""
     from cocbot.characters.check_target import named_roll_for
     if roll is not None and named_roll_for(str(getattr(args, "target_or_skill", "") or "")) == "idea":
         return [render("b16p1_idea", lang)]           # INT: never a Luck or Sanity roll
@@ -963,7 +963,7 @@ def difficulty_dropped_line(args, roll, lang: str) -> list:
 
 
 def combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang: str):
-    """Batch 16 R: (the plan to roll, its cocbot.rolls.combined.Combined) for /check also:, refused in words
+    """(the plan to roll, its cocbot.rolls.combined.Combined) for /check also:, refused in words
     (InvalidState) when the two cannot make a combined roll. A psychic power named second is rolled first, so its cost
     is asked as for any roll of it."""
     from apps.discord_bot.main import specialization_title
@@ -981,7 +981,7 @@ def combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang: str):
     if why is not None:
         raise InvalidState(Msg(why))
     first, second = plan.target, other.target
-    if CR.psychic_either(first, second, args.need):     # fix FX16 B-2: a psychic power needs both (P p. 85)
+    if CR.psychic_either(first, second, args.need):     # a psychic power needs both (P p. 85)
         raise InvalidState(Msg("fx16b_psychic_both"))
     if CR.psychic_first(first, second):
         plan, first, second = other, second, first
@@ -1011,9 +1011,9 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
     """The one path of a /check (the command, and the request's "Roll with it" and "Roll without the talent"): the
     plan made now (the hero and the campaign's rules as they are), then RollTalentService.check. ``declare`` replaces
     the stored option (the request's buttons). Returns (plan, CheckOutcome); refusals raise as the command's do.
-    Lane Tk2, Z1: ``pin`` (campaign id, investigator id) is what a request was made for: a plan for another campaign
+    ``pin`` (campaign id, investigator id) is what a request was made for: a plan for another campaign
     or investigator raises RequestGone; ``picker`` (the user whose pick "Roll with it" carries) must still be a Keeper
-    or assistant of that campaign, else PickWithdrawn. Both before anything is rolled. Batch 15, lane W: a weapon-skill
+    or assistant of that campaign, else PickWithdrawn. Both before anything is rolled. A weapon-skill
     roll by an investigator with no weapon picked or named raises PickNeeded, rolling nothing."""
     from contextlib import ExitStack, nullcontext
     from apps.discord_bot.main import specialization_title
@@ -1034,31 +1034,31 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
         from cocbot.rolls.service import check_typed_dice
         check_typed_dice(plan.target, args.bonus_penalty)
         also = None
-        if args.also and str(args.also).strip():    # batch 16 R: the second subject, read and checked before the dice
+        if args.also and str(args.also).strip():    # the second subject, read and checked before the dice
             plan, also = combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang)
         bonus_penalty, difficulty = args.bonus_penalty, args.difficulty
         from cocbot.pulp.judged import waiting
         if regular_only(plan.target) or (judge_dying and also is None and
                                          waiting(conn, plan, args.target_or_skill, args.prompted)):
             difficulty = "regular"
-        if args.range:                      # lane CB: a range band sets the difficulty or adds a bonus die
+        if args.range:                      # a range band sets the difficulty or adds a bonus die
             from apps.discord_bot.combat_views import band_dice
             from cocbot import combat
             if plan.target.kind != "skill" or not combat.ranged(conn, plan.target.key):
                 from cocbot.i18n import Msg
                 raise InvalidState(Msg("cb_range_not_ranged", skill=plan.target.label))
-        # batch 15, lane W: asked before anything is rolled (batch 16 R: a combined roll takes no weapon)
+        # asked before anything is rolled (a combined roll takes no weapon)
         pick = args_pick(conn, plan, args, lang) if also is None else None
-        from cocbot.combat_skill import SINGLE, switched      # batch 16, lane D: a machine gun's single shot: Rifle
+        from cocbot.combat_skill import SINGLE, switched      # a machine gun's single shot: Rifle
         plan = switched(conn, plan, pick, SINGLE, user_id, guild_id, channel_id, lang, args.hidden)
-        if args.range:                      # batch 16, C2-5: a shotgun's shot keeps its difficulty (the pick's damage)
+        if args.range:                      # a shotgun's shot keeps its difficulty (the pick's damage)
             from apps.discord_bot.combat_views import band_dice
             from cocbot import combat
             shot = pick is not None and combat.spreading_shot(pick.skill or plan.target.key, pick.damage)
             bonus_penalty, difficulty = band_dice(args.range, bonus_penalty, difficulty, shot, pick=pick,
-                                                  throw=plan.target.key == combat.THROW_SKILL,    # batch 16, lane D
-                                                  thrown_weapon=combat.thrown_weapon(pick))     # fix FX16T, ZT-7
-        if pick is not None:                        # batch 15, lane A: an empty gun is refused before the dice
+                                                  throw=plan.target.key == combat.THROW_SKILL,
+                                                  thrown_weapon=combat.thrown_weapon(pick))
+        if pick is not None:                        # an empty gun is refused before the dice
             from cocbot.combat_ammo import refuse_empty
             inv = plan.target.investigator
             refuse_empty(conn, inv.id if inv is not None else None, pick, plan.target.key)
@@ -1074,7 +1074,7 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
             judge_hit(CampaignService(conn), out.roll)
         elif judge_dying and getattr(out, "roll", None) is not None:
             from cocbot.pulp.states import judge_con_roll, judge_dying_roll
-            if judge_dying_roll(conn, out.roll) is None:    # batch 16 S-2: or the CON roll to stay conscious
+            if judge_dying_roll(conn, out.roll) is None:    # or the CON roll to stay conscious
                 if out.roll.subject_key == "CON" and out.roll.rules.ruleset != "pulp":
                     from apps.discord_bot.wound_views import judge_standard_check, judge_standard_dying
                     if standard_actor is None:
@@ -1084,16 +1084,16 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
                         out = dataclasses.replace(out, wound=wound)
                 else:
                     judge_con_roll(conn, out.roll)
-            from cocbot.campaigns.sanity_day import judge_typed_int     # batch 16 S-10: or the loss's INT roll
+            from cocbot.campaigns.sanity_day import judge_typed_int     # or the loss's INT roll
             if not getattr(args, "prompted", False):
                 judge_typed_int(conn, out.roll, lang, typed=args.target_or_skill)
-        if getattr(out, "roll", None) is not None:      # batch 15 J-3: an augmented use's Sanity, once
+        if getattr(out, "roll", None) is not None:      # an augmented use's Sanity, once
             from cocbot.pulp.augment import settle as settle_augment
             try:
                 settle_augment(conn, out.roll, user_id)
             except CharacterError:                      # the roll stands; its post says no Sanity was written
                 log.warning("Could not write an augmented use's Sanity (roll %s)", out.roll.id, exc_info=True)
-            # fix FX15C, C-4: what the point sets (the day's insanity, permanent insanity at 0) is written now, before
+            # what the point sets (the day's insanity, permanent insanity at 0) is written now, before
             # any Discord call, on every path that rolls here; the post's reading later finds it set (assess is once)
             from cocbot.pulp.augment import san_line
             ev = san_line(conn, out.roll)
@@ -1124,19 +1124,19 @@ async def post_request_roll(interaction, lang, content, view=None, **kw):
 
 
 class KeeperPickView(QuestionView):
-    """Lane Tk, K5: the public request a /check posts when a Keeper picks a declared part's effect (nothing rolled
+    """The public request a /check posts when a Keeper picks a declared part's effect (nothing rolled
     yet). One button per possible effect for a Keeper or assistant of the campaign (checked on each press); for the
     roller "Roll without the talent" and "Cancel" always, and "Roll with it" once a Keeper has picked. The roll is made
     through run_check with the original command's interaction id. Recovered copies share the stored selection.
-    Lane Tk2: the request is pinned to the campaign and investigator it was made for (Z1: a roll press whose fresh plan
+    the request is pinned to the campaign and investigator it was made for (a roll press whose fresh plan
     is for another closes it, rolling nothing; "Roll with it" also needs the picker still a Keeper or assistant there).
-    Presses are handled one at a time, in arrival order (Z2; lane Tk4, Q1: the request's line, its place taken before
+    Presses are handled one at a time, in arrival order (the request's line, its place taken before
     anything waits); "Roll with it" carries the pick drawn on its button, and a pick changed since rolls nothing. The request ends LUCK_WINDOW_SECONDS after it was posted,
-    whatever is pressed in between (Z3).
-    Lane Tk3: every press is acknowledged before it waits its turn, and answers through the original response and
-    follow-ups (Y2); a roll press that fails otherwise than by a stated refusal closes the request (Y1).
-    Lane Tk5: fail closed. A roll, a cancel and a "no longer applies" close the request before any edit (R1); a pick
-    is installed only once the edit showing it has returned (R2); any failure while redrawing closes it (R3)."""
+    whatever is pressed in between.
+    every press is acknowledged before it waits its turn, and answers through the original response and
+    follow-ups; a roll press that fails otherwise than by a stated refusal closes the request.
+    fail closed. A roll, a cancel and a "no longer applies" close the request before any edit; a pick
+    is installed only once the edit showing it has returned; any failure while redrawing closes it."""
 
     def __init__(self, db_path: str, *, roller: object, display_name: str, hero: str, lang: str,
                  guild_id: Optional[object], channel_id: Optional[object], request_id: object, campaign_id: int,
@@ -1155,7 +1155,7 @@ class KeeperPickView(QuestionView):
         self.picked_by_id: Optional[object] = None
         self.closed = False
         self.posted_at = monotonic()
-        self._last: Optional["asyncio.Future[None]"] = None     # lane Tk4, Q1: the line's last place
+        self._last: Optional["asyncio.Future[None]"] = None     # the line's last place
         from dataclasses import asdict
         self.request_data = dict(roller=self.roller, display_name=display_name, hero=hero, lang=lang,
                                  guild_id=guild_id, channel_id=channel_id, request_id=request_id,
@@ -1167,7 +1167,7 @@ class KeeperPickView(QuestionView):
 
     # --- what the message shows ---
     def _draw(self, pick: Optional[str]) -> None:
-        """The buttons for a message showing the pick given (lane Tk5, R2: drawn before the edit that shows them; the
+        """The buttons for a message showing the pick given (drawn before the edit that shows them; the
         pick is installed only once that edit has landed)."""
         self.clear_items()
         self.pick_buttons = {}
@@ -1182,7 +1182,7 @@ class KeeperPickView(QuestionView):
         if pick is not None:
             self.roll_with_button = discord.ui.Button(label=label("tk_btn_roll_with", self.lang, 80),
                                                       style=discord.ButtonStyle.primary, emoji="🎲")
-            # Z2: the button carries the pick drawn with it, the one on the roller's screen
+            # the button carries the pick drawn with it, the one on the roller's screen
             self.roll_with_button.callback = self._roll(True, pick)  # type: ignore[assignment]
             self.add_item(self.roll_with_button)
         self.roll_without_button = discord.ui.Button(label=label("tk_btn_roll_without", self.lang, 80),
@@ -1210,7 +1210,7 @@ class KeeperPickView(QuestionView):
                         difficulty=diff)]
         if self.talent_key == "insane_appearance":
             lines.append(render("fx18w_looks_ask", self.lang))
-        if self.args.bonus_penalty:                 # Z5: the dice the roller asked for
+        if self.args.bonus_penalty:                 # the dice the roller asked for
             lines.append(render("tk_request_bonus" if self.args.bonus_penalty > 0 else "tk_request_penalty",
                                 self.lang, n=abs(self.args.bonus_penalty)))
         if self.typed:
@@ -1224,10 +1224,10 @@ class KeeperPickView(QuestionView):
 
     # --- presses ---
     def sent(self) -> None:
-        """Lane Tk3, Y3: the request's message has been sent; its window is counted from now."""
+        """The request's message has been sent; its window is counted from now."""
         self.posted_at = monotonic()
 
-    # Lane Tk4, Q1: the request's line, a chain of futures. A press takes its place as the first statement of its
+    # the request's line, a chain of futures. A press takes its place as the first statement of its
     # callback, before anything can wait (discord.py runs each press as its own task, in arrival order, and nothing
     # between the task's start and the callback waits). The press's body runs once every earlier press has finished,
     # answers included; its place is released on every exit, and a released place lets the next press go only once
@@ -1253,7 +1253,7 @@ class KeeperPickView(QuestionView):
             before.add_done_callback(done)
 
     def _ended_code(self) -> Optional[Tuple[str, dict]]:
-        """Closed (rolled, cancelled or no longer applying), or past its window counted from the posting (Z3)."""
+        """Closed (rolled, cancelled or no longer applying), or past its window counted from the posting."""
         if self.closed:
             return "tk_closed", {}
         if monotonic() - self.posted_at >= LUCK_WINDOW_SECONDS:
@@ -1269,7 +1269,7 @@ class KeeperPickView(QuestionView):
         self.stop()
 
     async def _gone(self, interaction: discord.Interaction, code: str, lang: str) -> None:
-        """Lane Tk2, Z1 and Tk3, Y3: the request no longer applies. Lane Tk5, R1: it is closed first, then the message
+        """The request no longer applies. It is closed first, then the message
         says so; an edit that fails leaves it closed all the same."""
         self._close()
         await interaction.edit_original_response(
@@ -1279,10 +1279,10 @@ class KeeperPickView(QuestionView):
 
     async def _redraw(self, interaction: discord.Interaction, pick: Optional[str], picked_by: str,
                       picked_by_id: Optional[object], lang: str, *, save=True) -> bool:
-        """Lane Tk3, Y3: every redraw of the request (a pick, a withdrawn pick). Lane Tk5: the pick is installed only
-        once the edit showing it has returned (R2); any failure from drawing the buttons to that edit, whatever was
+        """Every redraw of the request (a pick, a withdrawn pick). The pick is installed only
+        once the edit showing it has returned; any failure from drawing the buttons to that edit, whatever was
         raised and whether or not Discord applied it, closes the request, rolling nothing, and the presser is told
-        when that still works (R3). Returns whether the redraw landed."""
+        when that still works. Returns whether the redraw landed."""
         try:
             self._draw(pick)
             self.tag()
@@ -1302,8 +1302,8 @@ class KeeperPickView(QuestionView):
         return True
 
     async def _failed(self, interaction: discord.Interaction, lang: str, code: str = "tk_failed") -> None:
-        """Lane Tk3, Y1: a press that failed in a way not foreseen has closed the request; the presser is told (a roll
-        press: that the roll may have been recorded; lane Tk5, R3, a redraw: that the request is closed and nothing
+        """A press that failed in a way not foreseen has closed the request; the presser is told (a roll
+        press: that the roll may have been recorded; a redraw: that the request is closed and nothing
         was rolled), by the one way left once the press was acknowledged, when that still works."""
         try:
             await interaction.followup.send(f"⚠️ {render(code, lang)}", ephemeral=True)
@@ -1312,10 +1312,10 @@ class KeeperPickView(QuestionView):
 
     def _pick(self, effect: str):
         async def cb(interaction: discord.Interaction) -> None:
-            before, mine = self._join()                                 # Q1: its place, before anything waits
+            before, mine = self._join()                                 # its place, before anything waits
             try:
-                # Lane Tk3, Y2: acknowledged at once (an update of the message, deferred), whatever is ahead in the
-                # line; what it shows is then an edit of the message, or a follow-up only the presser sees. Q2: an
+                # acknowledged at once (an update of the message, deferred), whatever is ahead in the
+                # line; what it shows is then an edit of the message, or a follow-up only the presser sees. An
                 # acknowledgement that failed ends the press here: nothing changed.
                 await interaction.response.defer()
                 await self._turn(before)
@@ -1335,7 +1335,7 @@ class KeeperPickView(QuestionView):
                 except CharacterError:
                     await self._refuse(interaction, "tk_not_keeper")
                     return
-                if here is None or here.id != self.campaign_id:         # Y3: closed as a roll press closes it
+                if here is None or here.id != self.campaign_id:         # closed as a roll press closes it
                     await self._gone(interaction, "tk_gone_campaign", lang)
                     return
                 await self._redraw(interaction, effect, interaction.user.display_name, interaction.user.id, lang)
@@ -1345,9 +1345,9 @@ class KeeperPickView(QuestionView):
 
     def _roll(self, with_talent: bool, shown: Optional[str] = None):
         async def cb(interaction: discord.Interaction) -> None:
-            before, mine = self._join()                                 # Q1: its place, before anything waits
+            before, mine = self._join()                                 # its place, before anything waits
             try:
-                await interaction.response.defer()                      # Y2, Q2: as for a pick
+                await interaction.response.defer()                      # as for a pick
                 await self._turn(before)
                 await self._roll_body(interaction, with_talent, shown)
             finally:
@@ -1355,7 +1355,7 @@ class KeeperPickView(QuestionView):
         return cb
 
     async def _roll_body(self, interaction: discord.Interaction, with_talent: bool, shown: Optional[str]) -> None:
-        """Lane Tk3, Y1 and Tk4, Q2: one failure boundary from the first read to the last answer. A stated refusal
+        """One failure boundary from the first read to the last answer. A stated refusal
         leaves the request open with nothing written (a failure while giving it, too); any other failure closes the
         request, since a roll may be stored, and the roller is pointed to /rolls."""
         lang, stated = self.lang, False
@@ -1394,11 +1394,11 @@ class KeeperPickView(QuestionView):
                 if await self._redraw(interaction, *selection, lang, save=False):
                     await self._refuse(interaction, "tk_pick_changed")
                 return
-            except RequestGone as e:                                    # Z1: closed, nothing rolled
+            except RequestGone as e:                                    # closed, nothing rolled
                 stated = True
                 await self._gone(interaction, e.code, lang)
                 return
-            except PickWithdrawn:                                       # Z1: back to waiting for a Keeper
+            except PickWithdrawn:                                       # back to waiting for a Keeper
                 stated = True
                 if await self._redraw(interaction, None, "", None, lang):
                     await interaction.followup.send(f"⚠️ {render('tk_pick_withdrawn', lang)}", ephemeral=True)
@@ -1419,9 +1419,9 @@ class KeeperPickView(QuestionView):
             view = roll_view(self.db_path, roll, self.display_name, self.lang)
             from apps.discord_bot.pulp_next import hold
             hold(view, await post_request_roll(interaction, self.lang, None, embed=embed, view=view))
-            from apps.discord_bot.pulp_next import after_read          # fix FX16C, FC-3: a roll the bot read
+            from apps.discord_bot.pulp_next import after_read          # a roll the bot read
             await after_read(self.db_path, interaction, roll, self.lang)
-            try:                                                        # batch 15, lane W, W-4: a list weapon
+            try:                                                        # a list weapon
                 from apps.discord_bot.weapon_pick_views import offer_add
                 await offer_add(self.db_path, interaction, roll.id - 1, lang)
             except Exception:                                           # noqa: BLE001 - the roll is posted
@@ -1436,9 +1436,9 @@ class KeeperPickView(QuestionView):
             await self._failed(interaction, lang)
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
-        before, mine = self._join()                                     # Q1: its place, before anything waits
+        before, mine = self._join()                                     # its place, before anything waits
         try:
-            await interaction.response.defer()                          # Y2, Q2: as for a pick
+            await interaction.response.defer()                          # as for a pick
             await self._turn(before)
             if str(interaction.user.id) != self.roller:
                 await self._refuse(interaction, "tk_not_roller")
@@ -1463,8 +1463,8 @@ class KeeperPickView(QuestionView):
 def keeper_request(db_path: str, plan, ask, args: CheckArgs, *, roller: object, display_name: str, lang: str,
                    guild_id: Optional[object], channel_id: Optional[object], request_id: object
                    ) -> Tuple[str, KeeperPickView]:
-    """Lane Tk, K5: the request message (its text and view) for a /check whose declared part's effect a Keeper
-    picks. The caller posts it publicly. Lane Tk2, Z1: it is pinned to the plan's
+    """The request message (its text and view) for a /check whose declared part's effect a Keeper
+    picks. The caller posts it publicly. It is pinned to the plan's
     campaign and investigator."""
     inv = plan.target.investigator
     view = KeeperPickView(db_path, roller=roller, display_name=display_name, hero=inv.name, lang=lang,
@@ -1478,7 +1478,7 @@ def recent_embed(db_path: str, user_id: int, lang: str) -> discord.Embed:
     with get_conn(db_path) as conn:
         rolls = RollService(conn).recent(user_id, limit=10)
         names = {}
-        outside = {r.id for r in rolls if outsider_line(conn, r, "", lang) is not None}   # lane Un fix, F4
+        outside = {r.id for r in rolls if outsider_line(conn, r, "", lang) is not None}
         for r in rolls:
             if r.campaign_id and r.campaign_id not in names:
                 names[r.campaign_id] = campaign_name(conn, r) or "?"
@@ -1499,7 +1499,7 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str) -> discord
         events = svc.events(user_id, roll_id)
         status = svc.luck_status(user_id, roll_id)
         name = campaign_name(conn, roll)
-        if outsider_line(conn, roll, "", lang) is not None:     # lane Un fix, F4: shown as the result shows it
+        if outsider_line(conn, roll, "", lang) is not None:     # shown as the result shows it
             name, roll = None, dataclasses.replace(roll, rules_version=None)
         from cocbot.pulp.runs import history_grade
         grade = history_grade(conn, roll, lang)
@@ -1510,14 +1510,14 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str) -> discord
     from cocbot.ui.pulp_text import roll_talent_field
     from cocbot.rolls.improvement import opposed_earns
     with get_conn(db_path) as conn:
-        talents = roll_talent_field(chain_rows(conn, roll.id), roll, lang)     # lane T2, U6
-        side = opposed_earns(conn, roll)                                        # lane B3: the comparison decides
+        talents = roll_talent_field(chain_rows(conn, roll.id), roll, lang)
+        side = opposed_earns(conn, roll)                                        # the comparison decides
     for n, v in detail_fields(roll, events, status, lang, name, opposed_earns=side):
         e.add_field(name=n, value=v or "—", inline=False)
     if talents:
         e.add_field(name=render("rt_field", lang)[:256], value=talents[:1024], inline=False)
     from apps.discord_bot.pulp_psychic import detail_line
-    cost = detail_line(db_path, roll.id, lang)          # lane Ps: what a psychic power's cost took
+    cost = detail_line(db_path, roll.id, lang)          # what a psychic power's cost took
     if cost:
         e.add_field(name=render("ps_detail_field", lang)[:256], value=cost[:1024], inline=False)
     return e

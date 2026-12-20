@@ -1,7 +1,7 @@
-"""Sweep D: the weapons tables as a list to pick from (data/combat_weapon_list.json; docs/ROLLS.md section 13).
+"""The weapons tables as a list to pick from (data/combat_weapon_list.json; docs/ROLLS.md section 13).
 
 The Keeper Rulebook's (pp. 401-405) and Pulp Cthulhu's (pp. 256-261) weapons, names and numbers only, each with the
-bot's skill key, whether it impales and how much of the damage bonus it adds, and (batch 14, D-1) each book's price. A weapon taken from the list is written
+bot's skill key, whether it impales and how much of the damage bonus it adds, and each book's price. A weapon taken from the list is written
 to the sheet with every field filled (cocbot.characters.sheet_rest), its impale yes/no and, when its formula writes no
 damage bonus, its share as the weapon's own settings; every field stays editable. No Discord here:
 apps/discord_bot/weapon_list_views.py draws it.
@@ -152,7 +152,7 @@ def values(entry: dict, ruleset: Optional[str]) -> dict:
 
 
 def price(entry: dict, ruleset: Optional[str]) -> Optional[str]:
-    """Batch 14, D-1: the weapon's price for a sheet of this ruleset, as shown ("$7", "$0.50", "$1,000", "$200+"):
+    """The weapon's price for a sheet of this ruleset, as shown ("$7", "$0.50", "$1,000", "$200+"):
     Pulp Cthulhu's 1930s price (price_p) for a Pulp hero, the Keeper Rulebook's 1920s price (price_k) for a standard
     7e investigator; None where that book's table gives none."""
     pulp = ruleset == "pulp" and entry["era"] != "modern"
@@ -180,7 +180,7 @@ def search(text: str) -> List[dict]:
     out = []
     for w in weapons():
         hay = f"{_fold(w['en'])} {_fold(w['zh'])} {w['id'].replace('_', ' ')} " \
-              + " ".join(_fold(a) for a in w.get("aliases") or ())          # fx13c: a few other names ("tommy")
+              + " ".join(_fold(a) for a in w.get("aliases") or ())          # a few other names ("tommy")
         if all(x in hay for x in words):
             out.append(w)
     return out

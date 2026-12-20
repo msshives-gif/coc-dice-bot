@@ -1,4 +1,4 @@
-"""Lane X: the experience package on the sheet (the player's and the Keeper's; cocbot.characters.experience)."""
+"""The experience package on the sheet (the player's and the Keeper's; cocbot.characters.experience)."""
 from __future__ import annotations
 
 from typing import List, Tuple

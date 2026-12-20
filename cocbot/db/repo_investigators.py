@@ -19,16 +19,16 @@ _UPDATABLE = {
     "status_before_archive", "occupation_id", "creation_validated", "skill_point_stat",
     "ruleset", "archetype_key", "core_characteristic", "low_pulp_hp", "creation_talents",
     "core_pending", "char_rolls", "creation_notes", "creation_campaign_id", "own_language", *CHAR_COLUMNS.values(),
-    "backstory", "my_story", "gear", "portrait_url", "cash", "assets",          # migration 112 (lane B1)
-    "experience_package", "experience_json", "experience_san",                 # migration 115 (lane X)
+    "backstory", "my_story", "gear", "portrait_url", "cash", "assets",          # migration 112
+    "experience_package", "experience_json", "experience_san",                 # migration 115
     "believer",
-    "luck_starting",                                                           # migration 119 (lane P2)
-    "san_starting",                                                            # migration 127 (sweep K)
-    "key_connection",                                                          # migration 126 (sweep P)
-    "age_band",                                                                # migration 120 (lane AG)
-    "armour",                                                                  # migration 121 (lane CB)
-    "imported_sheet",                                                          # migration 133 (batch 16, lane I)
-    "quick_skills",                                                            # migration 134 (fix run FX15X)
+    "luck_starting",                                                           # migration 119
+    "san_starting",                                                            # migration 127
+    "key_connection",                                                          # migration 126
+    "age_band",                                                                # migration 120
+    "armour",                                                                  # migration 121
+    "imported_sheet",                                                          # migration 133
+    "quick_skills",                                                            # migration 134
 }
 
 
@@ -100,7 +100,7 @@ def load_talents(conn: sqlite3.Connection, investigator_id: int) -> List[Tuple[s
 
 
 def _talent_keys(conn: sqlite3.Connection, investigator_id: int) -> List[str]:
-    """The keys, each carrying its choice (lane Hc: HeldTalent; a note naming a skill is shown by its English name)."""
+    """The keys, each carrying its choice (HeldTalent; a note naming a skill is shown by its English name)."""
     rows = conn.execute(
         "SELECT t.talent_key, t.note, (SELECT i.name FROM skill_defs sd JOIN skill_def_i18n i ON i.skill_id = sd.skill_id "
         "AND i.lang = 'en' WHERE sd.key = t.note) FROM investigator_talents t WHERE t.investigator_id=? ORDER BY t.rowid",
@@ -109,7 +109,7 @@ def _talent_keys(conn: sqlite3.Connection, investigator_id: int) -> List[str]:
 
 
 def set_talent_note(conn: sqlite3.Connection, investigator_id: int, talent_key: str, note: Optional[str]) -> None:
-    """Lane Hc: the choice a held talent was taken with. No commit."""
+    """The choice a held talent was taken with. No commit."""
     conn.execute("UPDATE investigator_talents SET note=? WHERE investigator_id=? AND talent_key=?",
                  (note, int(investigator_id), talent_key))
     conn.execute(f"UPDATE investigators SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
@@ -181,10 +181,10 @@ def insert(conn: sqlite3.Connection, owner_user_id: str, fields: Mapping[str, ob
     return int(cur.lastrowid)
 
 
-# Everything an investigator's sheet is made of besides its own row (lane Un-b: copies). Not the campaign
+# Everything an investigator's sheet is made of besides its own row (copies). Not the campaign
 # tables, the active selections or the play history: a copy is in no campaign and has no history.
 SHEET_TABLES = ("investigator_skills", "investigator_occupation_picks", "investigator_skill_points",
-                "investigator_talents", "investigator_weapons", "investigator_quick_values")   # fx16d
+                "investigator_talents", "investigator_weapons", "investigator_quick_values")
 # Columns of the investigators row a copy does not take from its source.
 _NOT_COPIED = {"investigator_id", "owner_user_id", "name", "status", "status_before_archive", "archived_at",
                "created_at", "updated_at", "rev"}

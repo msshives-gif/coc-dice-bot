@@ -1,4 +1,4 @@
-"""Batch 16, lane D: dual wielding, a /check option (Pulp Cthulhu p. 71, an optional rule; docs/ROLLS.md "Dual
+"""Dual wielding, a /check option (Pulp Cthulhu p. 71, an optional rule; docs/ROLLS.md "Dual
 wielding").
 
 A /check made with dual:True is one hand's attack of a pair: the second hand is its own /check (its own skill and
@@ -72,6 +72,6 @@ def line(conn, roll, lang: str) -> Optional[str]:
     if roll is None or not is_dual(conn, roll.id):
         return None
     need = threshold(int(roll.target), roll.difficulty)
-    # fix FX16T, ZT-5a: with a bonus die the option's penalty die cancels and none is rolled for it; the band stays
+    # with a bonus die the option's penalty die cancels and none is rolled for it; the band stays
     key = "fx16t_dual_cancelled" if int(roll.bonus_penalty) >= 0 else "b16d_dual_line"
     return render(key, lang, need=need, low=C.dual_fumble_min(need))

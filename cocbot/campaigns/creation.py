@@ -1,4 +1,4 @@
-"""What character creation reads of a campaign (lane Ha; docs/PULP.md "Making a character for a campaign").
+"""What character creation reads of a campaign (docs/PULP.md "Making a character for a campaign").
 
 A draft may be made for a campaign (``investigators.creation_campaign_id``, chosen at /character create and on
 the draft's Campaign screen). Creation then follows three of that campaign's rules, read here when they are
@@ -29,9 +29,9 @@ class CreationCampaign:
     allow_other_ruleset: bool
     skill_cap: int              # 0 = no cap
     pulp_talents: int
-    packages: bool = True       # lane X: experience packages allowed (CampaignRules.experience_packages)
-    age_modifiers: bool = True  # lane AG: the age table applies at creation (CampaignRules.age_modifiers)
-    low_hp: bool = False        # sweep P: low-pulp hit points (CampaignRules.pulp_low_hp)
+    packages: bool = True       # experience packages allowed (CampaignRules.experience_packages)
+    age_modifiers: bool = True  # the age table applies at creation (CampaignRules.age_modifiers)
+    low_hp: bool = False        # low-pulp hit points (CampaignRules.pulp_low_hp)
 
     def accepts(self, ruleset: str) -> bool:
         """Whether a hero of ``ruleset`` may play in it (the same rule as joining: CampaignService._ruleset_gate)."""
@@ -108,7 +108,7 @@ NO_CAMPAIGN_OPTION = "none"      # the "No campaign" entry of /character create'
 class CreationPlan:
     """What /character create decided before its form opens: the campaign (None: none), the ruleset (None: the
     default ruleset), how many campaigns the player could have chosen here and, when the campaign's ruleset replaced
-    the ruleset option (lane Hr), the ruleset that was asked for (None: no override)."""
+    the ruleset option, the ruleset that was asked for (None: no override)."""
     campaign: Optional[CreationCampaign]
     ruleset: Optional[str]
     choices: int
@@ -130,7 +130,7 @@ def plan_creation(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
     campaign the player may not choose here is refused); (2) the campaign of the channel the command was used in;
     (3) the only campaign of choosable_campaigns, when there is exactly one; (4) none. The ruleset: the ruleset
     option, else the campaign's, else None (the default). A ruleset option the campaign does not accept (another
-    ruleset, and the campaign allows no other) is replaced by the campaign's ruleset (lane Hr), and the plan says
+    ruleset, and the campaign allows no other) is replaced by the campaign's ruleset, and the plan says
     which ruleset was asked for."""
     from cocbot.characters.service import NotFound
     from cocbot.i18n import Msg
@@ -142,8 +142,8 @@ def plan_creation(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
             camp = None
         else:
             ref = text.lstrip("#")
-            camp = next((c for c in listed if ref.isdecimal() and c.id == int(ref)), None)   # Ha3: int() takes it
-            if camp is None:      # lane Ha2: typed, not picked: the name of exactly one campaign here, any case
+            camp = next((c for c in listed if ref.isdecimal() and c.id == int(ref)), None)   # int() takes it
+            if camp is None:      # typed, not picked: the name of exactly one campaign here, any case
                 named = [c for c in listed if c.name.strip().lower() == text.lower()]
                 camp = named[0] if len(named) == 1 else None
             if camp is None:
@@ -152,14 +152,14 @@ def plan_creation(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
         camp = channel_campaign(conn, channel_id) or (listed[0] if len(listed) == 1 else None)
     asked = None
     if ruleset and camp is not None and not camp.accepts(normalize(ruleset)):
-        asked, ruleset = normalize(ruleset), camp.ruleset        # lane Hr: the campaign's ruleset wins
+        asked, ruleset = normalize(ruleset), camp.ruleset        # the campaign's ruleset wins
     return CreationPlan(camp, ruleset or (camp.ruleset if camp is not None else None), len(listed), asked)
 
 
 def talents_in_force(conn: sqlite3.Connection, inv, override: Optional[int] = None) -> int:
     """The number of Pulp talents ``inv`` takes at creation: its campaign's ``pulp_talents`` when the
     campaign decides it (creation_rules), else the override or hero's own setting (docs/PULP.md 1.8, 1.20). A finished hero is
-    not governed by creation rules (lane Ha2): its own stored number, whatever its campaign says now (Finish stores
+    not governed by creation rules: its own stored number, whatever its campaign says now (Finish stores
     the number in force)."""
     if inv.status != STATUS_DRAFT:
         return int(inv.creation_talents)
@@ -183,7 +183,7 @@ def creation_talent_problems(conn: sqlite3.Connection, inv, n: int, *, full_revi
 
 
 def low_hp_in_force(conn: sqlite3.Connection, inv) -> Optional[bool]:
-    """sweep P: whether a Pulp draft made for a Pulp campaign takes low-pulp hit points, as that campaign says now
+    """Whether a Pulp draft made for a Pulp campaign takes low-pulp hit points, as that campaign says now
     (CampaignRules.pulp_low_hp; Pulp Cthulhu p. 42); None when no campaign decides it (the hero's own setting)."""
     if inv.status != STATUS_DRAFT or inv.ruleset != PULP:
         return None
@@ -194,7 +194,7 @@ def low_hp_in_force(conn: sqlite3.Connection, inv) -> Optional[bool]:
 
 
 def hp_in_force(conn: sqlite3.Connection, inv):
-    """Fix run FXCLP, P-3: the investigator with the hit points rule its campaign decides (low_hp_in_force) in place of
+    """The investigator with the hit points rule its campaign decides (low_hp_in_force) in place of
     its own, current hit points capped by the maximum that rule gives, as Finish stores them: the one reading the sheet,
     Review, the PDF and Finish share. Unchanged when no campaign decides it (a finished hero, or no campaign)."""
     low = low_hp_in_force(conn, inv)
@@ -208,13 +208,13 @@ def hp_in_force(conn: sqlite3.Connection, inv):
 
 
 def talents_bound(conn: sqlite3.Connection, inv) -> bool:
-    """sweep O: whether a draft's talents number is its campaign's (creation_rules decides it), so the campaign's
+    """Whether a draft's talents number is its campaign's (creation_rules decides it), so the campaign's
     number binds it at Review and Finish (cocbot.pulp.rules.talent_problems, ``bound``)."""
     return inv.status == STATUS_DRAFT and creation_rules(conn, inv).talents is not None
 
 
 def heroes_over_talents(conn: sqlite3.Connection, campaign_id: int, n: int) -> List[Tuple[str, int]]:
-    """sweep O: (name, creation talents held) of each finished Pulp hero playing in the campaign with more creation
+    """(name, creation talents held) of each finished Pulp hero playing in the campaign with more creation
     talents than ``n``, the number just set: the Keeper is told; the bot removes nothing."""
     rows = conn.execute(
         "SELECT i.name, COUNT(t.talent_key) FROM campaign_investigators ci JOIN investigators i "

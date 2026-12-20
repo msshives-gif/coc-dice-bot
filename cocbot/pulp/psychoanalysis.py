@@ -1,4 +1,4 @@
-"""Lane Am: Psychoanalysis in a campaign (Pulp Cthulhu p. 38; Keeper Rulebook pp. 72, 164-167; docs/PULP.md
+"""Psychoanalysis in a campaign (Pulp Cthulhu p. 38; Keeper Rulebook pp. 72, 164-167; docs/PULP.md
 "Psychoanalysis").
 
 A participant's successful Psychoanalysis check in its campaign offers "Treat" (as First Aid offers "Heal"): the
@@ -12,7 +12,7 @@ writer (so the day's total and the insanity rules apply), and a BARRED_EVENT lin
 new value: the healer's investigator id) records that this healer can no longer treat that patient: a later Treat by
 the pair is refused. Once per roll (a FUMBLE_EVENT line keyed to the roll).
 
-Both rulesets; nothing here applies outside a campaign. Sweep S, S8: in a standard 7e campaign a Treat is read as
+Both rulesets; nothing here applies outside a campaign. In a standard 7e campaign a Treat is read as
 the month's therapy roll (Keeper Rulebook p. 72: 1D3 Sanity on a success), with no halving of a temporary insanity
 (that is Pulp's, p. 38), and a permanently insane patient is refused (p. 164).
 """
@@ -98,7 +98,7 @@ def patients(conn, roll) -> list:
 
 
 def as_psy(roll, fumble: bool = False):
-    """Fix FX16 B-1 and B-1b: the roll as Treat and the fumble's harm read it: its Psychoanalysis, in either position of
+    """The roll as Treat and the fumble's harm read it: its Psychoanalysis, in either position of
     a combined roll; for Treat when that skill and the verdict both succeeded, for the fumble's harm (``fumble``) when
     that skill's own comparison is a fumble (cocbot.rolls.combined.as_skill); None otherwise."""
     from cocbot.rolls.combined import as_skill
@@ -134,11 +134,11 @@ def barred(conn, campaign_id: int, healer_id: int, patient_id: int) -> bool:
                         (int(campaign_id), BARRED_EVENT, int(patient_id), str(int(healer_id)))).fetchone() is not None
 
 
-MONTH_DAYS = 30       # batch 16 S-9, ours: a game month counted as 30 of the campaign's game days
+MONTH_DAYS = 30       # ours: a game month counted as 30 of the campaign's game days
 
 
 class TreatAgain(InvalidState):
-    """Batch 16 S-9: the patient was treated less than a game month ago (standard 7e, Keeper Rulebook p. 72): the
+    """The patient was treated less than a game month ago (standard 7e, Keeper Rulebook p. 72): the
     press asks "Treat anyway?" first. ``day``: the game day of that treatment."""
 
     def __init__(self, msg, day: int, event: int):
@@ -153,7 +153,7 @@ def last_treated_day(conn, campaign_id: int, patient_id: int) -> Optional[int]:
 
 
 def _recent(conn, campaign_id, patient_id):
-    """Batch 16 S-9 (Keeper Rulebook p. 72: therapy of a patient once a game month, whoever the analyst): day and id
+    """(Keeper Rulebook p. 72: therapy of a patient once a game month, whoever the analyst): day and id
     of the patient's latest course whose Sanity line was not reverted, when less than a game
     month before today; None otherwise, or when the campaign keeps no game days."""
     from cocbot.campaigns.sanity_day import GAME_DAY, current_day
@@ -246,7 +246,7 @@ def _halve_temporary(svc, actor_id: object, campaign_id: int, patient_id: int) -
 
 
 def permanently_insane(conn, campaign_id: int, patient_id: int) -> bool:
-    """Sweep S, S8: the patient holds the bot's Permanently insane mark (standard 7e: no treatment helps, Keeper
+    """The patient holds the bot's Permanently insane mark (standard 7e: no treatment helps, Keeper
     Rulebook p. 164)."""
     return conn.execute("SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND "
                         "bot_key='permanent' AND removed_at IS NULL", (int(campaign_id), int(patient_id))).fetchone() \
@@ -264,13 +264,13 @@ class Treated:
 
 def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: int, rng,
           anyway: Optional[int] = None) -> Treated:
-    """Treat: the roll's success given to one other active participant, the roller as actor. Batch 16 S-9: in a
+    """Treat: the roll's success given to one other active participant, the roller as actor. In a
     standard 7e campaign that keeps game days, a patient treated less than a game month ago raises TreatAgain unless
     ``anyway`` names that treatment's event (the second press)."""
     from cocbot.campaigns.quick_adjust import quick_adjust
     from cocbot.rolls.service import RollService
     raw = RollService(conn)._get(int(roll_id))
-    roll = as_psy(raw)                          # fix FX16 B-1: a combined roll's Psychoanalysis and the verdict
+    roll = as_psy(raw)                          # a combined roll's Psychoanalysis and the verdict
     if raw is not None and roll is None and getattr(raw, "combined", None) is not None:
         raise InvalidState(Msg("am_psy_not_success"))
     if roll is None or not _scope(roll) or str(roll.user_id) != str(user_id):
@@ -317,7 +317,7 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
         # A capped or fully halved result has no resource line to revert.
         svc._log(camp.id, user_id, TREAT_EVENT, inv.id, "san", None if changes and changes[0].applied else "unchanged",
                  roll.subject_label, ref_id=roll.id)
-        if pulp[0]:                 # sweep S, S8: halving a temporary insanity is Pulp's (p. 38), not standard 7e's
+        if pulp[0]:                 # halving a temporary insanity is Pulp's (p. 38), not standard 7e's
             got[0] = _halve_temporary(svc, user_id, camp.id, inv.id)
 
     res = quick_adjust(conn, user_id, resolve, change, reason=roll.subject_label, after=after)
@@ -351,7 +351,7 @@ def _fumble(conn, keeper_id, roll_id, patient_id, rng, answer, anyway):
     from cocbot.campaigns.standing import require_roll
     from cocbot.campaigns.quick_adjust import quick_adjust
     from cocbot.rolls.service import RollService
-    roll = as_psy(RollService(conn)._get(int(roll_id)), fumble=True)     # fix FX16 B-1b: its own fumble
+    roll = as_psy(RollService(conn)._get(int(roll_id)), fumble=True)     # its own fumble
     if roll is None or not _scope(roll) or not is_fumble(roll):
         raise NotFound(Msg("roll_not_found"))
     require_roll(conn, roll)
@@ -383,7 +383,7 @@ def _fumble(conn, keeper_id, roll_id, patient_id, rng, answer, anyway):
         end_bout(conn, keeper_id, camp.id, view.id, bout[0])
     loss = int(rng.randint(1, LOSS_DIE))
     res = quick_adjust(conn, keeper_id, lambda _: (camp, view), {"san": f"-{loss}"}, reason=roll.subject_label, after=after,
-                       rolled=True)            # fix FX16N, N-2: the bot rolled it, so Mythos Hardened halves it
+                       rolled=True)            # the bot rolled it, so Mythos Hardened halves it
     return Fumbled(res, loss, roll.investigator_name or "?", int(roll.investigator_id))
 
 

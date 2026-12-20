@@ -62,7 +62,7 @@ from cocbot.occupations.rules import (
     name_first,
 )
 
-STEPS = ("characteristics", "age", "occupation", "choices", "allocation", "review")      # age: lane AG
+STEPS = ("characteristics", "age", "occupation", "choices", "allocation", "review")      # age
 POINTS_MAX = 99
 
 
@@ -94,7 +94,7 @@ class ChoicesChanged(InvalidState):
 
 
 class QuickRejected(ValidationError):
-    """batch fifteen C: quick-fire values refused; nothing saved. ``result``: CreationService.preview_quick's."""
+    """Quick-fire values refused; nothing saved. ``result``: CreationService.preview_quick's."""
 
     def __init__(self, result) -> None:
         super().__init__(result.errors[0])
@@ -172,7 +172,7 @@ def load_archetype_points(conn: sqlite3.Connection, investigator_id: int) -> Dic
 
 
 def load_package_points(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, int]:
-    """lane X: experience package points per skill (cocbot.characters.experience), kept apart like archetype points."""
+    """Experience package points per skill (cocbot.characters.experience), kept apart like archetype points."""
     rows = conn.execute(
         "SELECT skill_key, package_points FROM investigator_skill_points "
         "WHERE investigator_id=? AND package_points > 0", (investigator_id,),
@@ -181,7 +181,7 @@ def load_package_points(conn: sqlite3.Connection, investigator_id: int) -> Dict[
 
 
 def _extra_points(conn: sqlite3.Connection, inv: Investigator) -> Dict[str, int]:
-    """Points already on each skill besides occupation and interest: archetype (Pulp) and experience package (lane X).
+    """Points already on each skill besides occupation and interest: archetype (Pulp) and experience package.
     The occupation and interest writers count them towards a skill's total."""
     out = dict(load_archetype_points(conn, inv.id)) if inv.is_pulp else {}
     for k, v in load_package_points(conn, inv.id).items():
@@ -204,7 +204,7 @@ def talent_starting_values(inv: Investigator) -> Dict[str, int]:
 
 
 def creation_bases(conn: sqlite3.Connection, inv: Investigator) -> Dict[str, Optional[int]]:
-    """fx12b: the bases Review counts from, as sync_allocated_skills writes them: a talent's starting value
+    """The bases Review counts from, as sync_allocated_skills writes them: a talent's starting value
     (Mythos Knowledge) and the Mythos package's Cthulhu Mythos raise that skill's base, so Review shows the
     total Finish will write (an Occultist's elective Mythos on top of a package's)."""
     bases = dict(skill_bases(conn, inv))
@@ -218,7 +218,7 @@ def creation_bases(conn: sqlite3.Connection, inv: Investigator) -> Dict[str, Opt
 
 
 def mythos_ceiling(c: "CreationCheck") -> None:
-    """fx12b: Cthulhu Mythos never starts above 99 and maximum Sanity (99 - Mythos) never below 0, however the
+    """Cthulhu Mythos never starts above 99 and maximum Sanity (99 - Mythos) never below 0, however the
     total is made up: one error with the numbers, in place of the general limit's line for that skill."""
     row = next((r for r in c.rows if r.key == CTHULHU_MYTHOS), None)
     if row is None or row.total <= 99:
@@ -282,7 +282,7 @@ def gate_refusal(conn: sqlite3.Connection, inv: Investigator, key: str,
 
 
 def load_manual_values(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, int]:
-    """Skill values typed in by hand (Milestone 1 style), not produced by points."""
+    """Skill values typed in by hand, not produced by points."""
     rows = conn.execute(
         "SELECT skill_key, value FROM investigator_skills WHERE investigator_id=? AND source='manual' "
         "AND specialization=''", (investigator_id,),
@@ -300,11 +300,11 @@ def sync_allocated_skills(conn: sqlite3.Connection, inv: Investigator) -> None:
         return  # finished investigators are frozen; progression is manual
     bases = skill_bases(conn, inv)
     points = load_points(conn, inv.id)
-    arch = _extra_points(conn, inv)          # archetype and experience package points (lane X)
+    arch = _extra_points(conn, inv)          # archetype and experience package points
     starts = talent_starting_values(inv)
     from cocbot.characters.experience import package_starting_values
     package_starts = package_starting_values(conn, inv)
-    for k, v in package_starts.items():                       # lane X: the Mythos package's Cthulhu Mythos
+    for k, v in package_starts.items():                       # the Mythos package's Cthulhu Mythos
         starts[k] = max(starts.get(k, 0), v)
     values: Dict[str, int] = {}
     for key in dict.fromkeys(list(points) + list(arch) + list(starts)):
@@ -328,7 +328,7 @@ def sync_allocated_skills(conn: sqlite3.Connection, inv: Investigator) -> None:
             """,
             (inv.id, key, value),
         )
-    for key in package_starts:      # lane X: the package's value wins over a lower one entered by hand before it
+    for key in package_starts:      # the package's value wins over a lower one entered by hand before it
         conn.execute("UPDATE investigator_skills SET value=?, source='allocation', "
                      "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE investigator_id=? AND skill_key=? "
                      "AND specialization='' AND source='manual' AND value<?", (values[key], inv.id, key, values[key]))
@@ -342,7 +342,7 @@ def sync_allocated_skills(conn: sqlite3.Connection, inv: Investigator) -> None:
 
 
 def _slot_note_warnings(occ) -> List[Msg]:
-    """Closing sweep P, P-8: the data's note on an elective slot (the Pulp Student/Intern's three fields of study, the
+    """The data's note on an elective slot (the Pulp Student/Intern's three fields of study, the
     Yogi's psychic skills) as a Review note for the Keeper; never an error. Not when the entry's issues already carry
     it (the standard entries: warn_occ_issues says it)."""
     from cocbot.ui.creation_text import slot_note
@@ -359,7 +359,7 @@ class CreationService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
         self.investigators = InvestigatorService(conn)
-        self.kept_title: Optional[str] = None      # sweep P: the typed title the last set_occupation kept
+        self.kept_title: Optional[str] = None      # the typed title the last set_occupation kept
 
     # --- helpers ---------------------------------------------------------------
     def _draft(self, actor_id: object, investigator_id: int) -> Investigator:
@@ -372,7 +372,7 @@ class CreationService:
         return inv
 
     def creation_cap(self, inv: Investigator) -> Optional[SkillCap]:
-        """lane Ha: the cap on starting skills in force for this draft, read now from the campaign it is made for
+        """The cap on starting skills in force for this draft, read now from the campaign it is made for
         (cocbot.campaigns.creation.creation_rules); None: no campaign, or the campaign has no cap."""
         cr = creation_rules(self.conn, inv)
         return SkillCap(cr.cap, cr.campaign.name) if cr.cap is not None and cr.campaign is not None else None
@@ -419,19 +419,19 @@ class CreationService:
             if inv.occupation_id and self.has_occupation_progress(inv) and not force:
                 raise InvalidState(Msg("confirm_occupation_change"))
             self.conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id,))
-            self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))   # fx16d
+            self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))
             self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0 WHERE investigator_id=?",
                               (inv.id,))
             self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? "
                               "AND occupation_points=0 AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
-            # sweep P: a title the player typed stays (the sheet shows it with this occupation's name); a blank one,
+            # a title the player typed stays (the sheet shows it with this occupation's name); a blank one,
             # or the name of the occupation chosen before, becomes this one's
             typed = (inv.occupation or "").strip()
             before = catalogue.get(self.conn, inv.occupation_id) if inv.occupation_id else None
             from cocbot.ui.creation_text import is_catalogue_name, occupation_names
             auto = (not typed or (before is not None and typed in occupation_names(before))
                     or typed in occupation_names(occ)
-                    or is_catalogue_name(self.conn, typed))       # fx13p: a catalogue name is never a typed title
+                    or is_catalogue_name(self.conn, typed))       # a catalogue name is never a typed title
             self.kept_title = None if auto else typed
             repo.update(self.conn, inv.id, {"occupation_id": occ.id, "skill_point_stat": None,
                                             **({"occupation": occ.name_en[:100]} if auto else {})})
@@ -465,7 +465,7 @@ class CreationService:
             if not force and inv.occupation_id and self.has_occupation_progress(inv):
                 refusal = InvalidState(Msg("confirm_occupation_change"))
                 refusal.homebrew = (occ.name_en, f"{lo}-{hi}", str(formula))   # type: ignore[attr-defined]
-                raise refusal                     # ask first (R6): rolled back, the occupation row too
+                raise refusal                     # ask first: rolled back, the occupation row too
             return self._occupation(actor_id, inv, occ, True)
 
     # --- choices ---------------------------------------------------------------
@@ -583,7 +583,7 @@ class CreationService:
     def _drop_occupation_points(self, investigator_id: int, skill_key: str, occ: Occupation, picks) -> None:
         if skill_key in occupation_skills(occ, picks):
             return
-        self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=? AND skill_key=?",   # fx16d
+        self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=? AND skill_key=?",
                           (investigator_id, skill_key))
         self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0 "
                           "WHERE investigator_id=? AND skill_key=?", (investigator_id, skill_key))
@@ -596,7 +596,7 @@ class CreationService:
         picks = load_picks(self.conn, inv.id)
         opts = slot_options(occ.slots[slot_index], all_skill_keys(self.conn, inv.ruleset), specs.slot_families(self.conn))
         used = set(fixed_taken(occ)) | {k for pos, k in picks.items() if pos != (slot_index, pick_index)}
-        from cocbot.campaigns import modern            # batch 16, lane H: modern-only skills not offered (switch off),
+        from cocbot.campaigns import modern            # modern-only skills not offered (switch off),
         gone = modern.hidden(self.conn, inv)           # unless it is this pick already
         mine = picks.get((slot_index, pick_index))
         return [k for k in opts if k not in used and (k not in gone or k == mine)]
@@ -648,18 +648,18 @@ class CreationService:
                                     cap=cap)
             if QS.applies(inv, self.conn):
                 self._quick_batch(occ, inv, result, names)
-            self._gate_batch(inv, result, names)                # batch 16, lane H
+            self._gate_batch(inv, result, names)
             return result
         result = evaluate_batch(occ, load_picks(self.conn, inv.id), current, proposals,
                                 skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names, cap=cap,
-                                archetype_points=_extra_points(self.conn, inv))    # lane X: package points count
-        if QS.applies(inv, self.conn):      # lane B16 P2: a standard quick-fire draft, as a Pulp one
+                                archetype_points=_extra_points(self.conn, inv))    # package points count
+        if QS.applies(inv, self.conn):      # a standard quick-fire draft, as a Pulp one
             self._quick_batch(occ, inv, result, names)
-        self._gate_batch(inv, result, names)                    # batch 16, lane H
+        self._gate_batch(inv, result, names)
         return result
 
     def _gate_batch(self, inv: Investigator, result, names: Dict[str, str]) -> None:
-        """Batch 16, lane H: a rise of the points on a psychic skill the hero may not hold, or on a modern-only skill
+        """A rise of the points on a psychic skill the hero may not hold, or on a modern-only skill
         with the switch off, is refused in words (gate_refusal); the whole batch is then refused, nothing saved."""
         for ch in result.changes:
             new, old = ch.new, ch.old
@@ -742,13 +742,13 @@ class CreationService:
 
     def check_for(self, inv: Investigator, talents_allowed: Optional[int] = None) -> CreationCheck:
         """Validate the whole creation. Pulp heroes (docs/PULP.md 1.2, 1.3, 1.8, 1.13-1.17) also get
-        the archetype budget, the core characteristic (CX12: pending is an error, a value the core dice cannot give a warning), the archetype, talent and
+        the archetype budget, the core characteristic (pending is an error, a value the core dice cannot give a warning), the archetype, talent and
         psychic problems, and no 99 cap. Only without a binding campaign can ``talents_allowed`` override
         the hero's own setting (``Investigator.creation_talents``)."""
         occ = self._require_occupation(inv)
         manual = load_manual_values(self.conn, inv.id)
         points = load_points(self.conn, inv.id)
-        from cocbot.characters import experience       # lane X: the experience package's points and checks
+        from cocbot.characters import experience       # the experience package's points and checks
         pkg_points = load_package_points(self.conn, inv.id)
         if not inv.is_pulp:
             names = skill_display_names(self.conn, list(points) + occupation_skills(occ, load_picks(self.conn, inv.id))
@@ -756,10 +756,10 @@ class CreationService:
             c = check_creation(occ, inv.characteristics, load_picks(self.conn, inv.id), points,
                                creation_bases(self.conn, inv), manual, names, inv.skill_point_stat,
                                cap=self.creation_cap(inv), package_points=pkg_points)
-            mythos_ceiling(c)                                   # fx12b
+            mythos_ceiling(c)
             experience.check(self.conn, inv, c, pkg_points, names)
-            self._quick_check(inv, occ, c, points, names)       # lane B16 P2: the standard quick-fire skill step
-            from cocbot.characters import age as age_rules      # lane AG: the age line in place of warn_age
+            self._quick_check(inv, occ, c, points, names)       # the standard quick-fire skill step
+            from cocbot.characters import age as age_rules      # the age line in place of warn_age
             note = age_rules.review_note(self.conn, inv)
             c.warnings = [note if getattr(w, "code", None) == "warn_age" else w for w in c.warnings if note
                           or getattr(w, "code", None) != "warn_age"]
@@ -767,9 +767,9 @@ class CreationService:
             c.warnings += [Msg("warn_lore_uncommon", names, skill=k) for k, (o, i) in points.items()
                            if (o or i) and (k == "lore" or specs.family_of(k) == "lore")]
             c.warnings += self._family_warnings(inv, points, {}, manual, names)
-            c.warnings += self._spec_warnings(occ, load_picks(self.conn, inv.id), names)       # sweep O
+            c.warnings += self._spec_warnings(occ, load_picks(self.conn, inv.id), names)
             c.warnings += self._campaign_warnings(inv)
-            c.errors += self._own_twins(inv, points, {}, pkg_points, manual)                  # sweep P
+            c.errors += self._own_twins(inv, points, {}, pkg_points, manual)
             return c
         arch_points = load_archetype_points(self.conn, inv.id)
         names = skill_display_names(self.conn, list(points) + occupation_skills(occ, load_picks(self.conn, inv.id))
@@ -778,26 +778,26 @@ class CreationService:
                            creation_bases(self.conn, inv), manual, names, inv.skill_point_stat,
                            skill_max=SKILL_MAX, archetype_points=arch_points, cap=self.creation_cap(inv),
                            package_points=pkg_points)
-        mythos_ceiling(c)                                       # fx12b
+        mythos_ceiling(c)
         experience.check(self.conn, inv, c, pkg_points, names)
-        self._quick_check(inv, occ, c, points, names)           # batch fifteen C: the quick-fire skill step
+        self._quick_check(inv, occ, c, points, names)           # the quick-fire skill step
         c.warnings = [w for w in c.warnings if getattr(w, "code", None) != "warn_age"]   # docs/PULP.md 1.4
         self._pulp_checks(inv, c, points, arch_points, talents_allowed, names, occ.key)
         c.warnings += self._family_warnings(inv, points, arch_points, manual, names)
-        c.warnings += self._spec_warnings(occ, load_picks(self.conn, inv.id), names)           # sweep O
-        c.warnings += _slot_note_warnings(occ)                                                  # closing sweep P, P-8
+        c.warnings += self._spec_warnings(occ, load_picks(self.conn, inv.id), names)
+        c.warnings += _slot_note_warnings(occ)
         c.warnings += self._campaign_warnings(inv)
-        c.errors += self._own_twins(inv, points, arch_points, pkg_points, manual)              # sweep P
+        c.errors += self._own_twins(inv, points, arch_points, pkg_points, manual)
         return c
 
     def _own_twins(self, inv: Investigator, *held) -> List[Msg]:
-        """sweep P: a Language (X) picked or given points or a value where X is the own language's name: an error
+        """A Language (X) picked or given points or a value where X is the own language's name: an error
         (one language, one score)."""
         keys = [k for d in (*held, dict.fromkeys(load_picks(self.conn, inv.id).values())) for k in d]
         return [specs.own_twin_msg(self.conn, inv, k) for k in specs.own_language_twins(self.conn, inv, keys)]
 
     def _spec_warnings(self, occ: Occupation, picks: Dict[Tuple[int, int], str], names: Dict[str, str]) -> List[Msg]:
-        """sweep O: a slot for which the occupation names the specialization (the slot's ``spec``: Aviator's Pilot
+        """A slot for which the occupation names the specialization (the slot's ``spec``: Aviator's Pilot
         (Aircraft), Doctor's Latin, Engineer's Technical Drawing) holding another one of that family: a note for the
         Keeper at Review, kept on the finished sheet's notes. Informs only; the Keeper may agree to it."""
         fams = specs.slot_families(self.conn)
@@ -823,7 +823,7 @@ class CreationService:
         return out
 
     def _campaign_warnings(self, inv: Investigator) -> List[Msg]:
-        """lane Ha: a draft made for a campaign whose ruleset it does not play (and the campaign allows no other)
+        """A draft made for a campaign whose ruleset it does not play (and the campaign allows no other)
         gets a note pointing to the ruleset switch and the Campaign control; a warning, not an error."""
         camp = creation_rules(self.conn, inv).campaign
         if camp is None or camp.accepts(inv.ruleset):
@@ -855,7 +855,7 @@ class CreationService:
             c.errors.append(Msg("archetype_required"))
         core = inv.core_characteristic
         core_value = inv.characteristics.get(core) if core else None
-        if core and inv.core_pending:       # CX12: not yet rolled, entered or kept as the core (docs/PULP.md 1.3)
+        if core and inv.core_pending:       # not yet rolled, entered or kept as the core (docs/PULP.md 1.3)
             c.errors.append(Msg("core_pending", stat=core, value=core_value))
         elif core and pulp_rules.core_value_unusual(core_value):
             c.warnings.append(Msg("warn_core_value", stat=core, value=core_value,
@@ -878,22 +878,22 @@ class CreationService:
         c.warnings.extend(warnings)
         spent = [k for k in dict.fromkeys(list(points) + list(arch_points))
                  if sum(points.get(k, (0, 0))) + arch_points.get(k, 0) > 0]
-        from cocbot.pulp import psychic_points          # batch 16, lane H: psychic points stop Finish (zero_stops)
+        from cocbot.pulp import psychic_points          # psychic points stop Finish (zero_stops)
         c.warnings.extend(unlock_warnings(self.conn, [k for k in spent if k not in psychic_points.psychic_keys()],
                                           inv.talents, names))
-        # FX10: one psychic skill per Psychic Power talent (p. 25); the routes of p. 86 get a note
+        # one psychic skill per Psychic Power talent (p. 25); the routes of p. 86 get a note
         on = {k for k in psychic_points.psychic_keys() if (inv.skills.get(k) or 0) > 0}
         held = pulp_rules.PSYCHIC_TALENT in inv.talents
         if held and psychic_points.chosen(inv.talents) not in on:
             c.warnings.append(Msg("warn_psychic_unused", n=0, allowed=pulp_rules.PSYCHIC_SKILLS_PER_TALENT))
         if (held or on) and not pulp_rules.psychic_route_ok(inv.archetype_key, occupation_key):
             c.warnings.append(Msg("warn_psychic_route"))
-        # sweep S, S11's note on points off the talent's power is now a stop of Finish (batch 16, lane H: zero_stops)
+        # the note on points off the talent's power is now a stop of Finish (zero_stops)
 
     def next_step(self, inv: Investigator) -> str:
         if inv.missing_characteristics:
             return "characteristics"
-        from cocbot.characters import age as age_rules      # lane AG: before anything uses the characteristics
+        from cocbot.characters import age as age_rules      # before anything uses the characteristics
         if age_rules.status(self.conn, inv) == age_rules.PENDING:
             return "age"
         occ = self.occupation_of(inv)
@@ -927,11 +927,11 @@ class CreationService:
         if arch is None:
             raise InvalidState(Msg("archetype_required"))
         names = skill_display_names(self.conn, list(proposals))
-        manual = self.unreconciled(inv)     # FX4: the same gate as the other two budgets
+        manual = self.unreconciled(inv)     # the same gate as the other two budgets
         for key in proposals:
             if key in manual:
                 raise InvalidState(Msg("reconcile_first", names, skill=key, value=manual[key]))
-        others = load_points(self.conn, inv.id)      # lane X: package points count with the other points
+        others = load_points(self.conn, inv.id)      # package points count with the other points
         for k, v in load_package_points(self.conn, inv.id).items():
             o, i = others.get(k, (0, 0))
             others[k] = (o, i + v)
@@ -939,7 +939,7 @@ class CreationService:
                                           load_archetype_points(self.conn, inv.id),
                                           others, proposals, skill_bases(self.conn, inv),
                                           arch.bonus_points, mode, SKILL_MAX, names, cap=self.creation_cap(inv))
-        self._gate_batch(inv, result, names)                    # batch 16, lane H
+        self._gate_batch(inv, result, names)
         return result
 
     def allocate_archetype(self, actor_id: object, investigator_id: int, proposals: Dict[str, Optional[int]],
@@ -1001,7 +1001,7 @@ class CreationService:
             self.conn.commit()
         return self.investigators.get(actor_id, inv.id)
 
-    # --- batch fifteen C: the quick-fire skill step (cocbot.pulp.quick_skills; Pulp Cthulhu p. 41) -------------------
+    # --- the quick-fire skill step (cocbot.pulp.quick_skills; Pulp Cthulhu p. 41) -------------------
     def _budget_totals(self, inv: Investigator, occ: Occupation,
                        points: Dict[str, Tuple[int, int]]) -> Tuple[Optional[int], Optional[int]]:
         """The (occupation, interest) totals the ordinary writers judge against. A quick-fire hero's occupation points
@@ -1032,13 +1032,13 @@ class CreationService:
         c.errors = [e for e in c.errors if getattr(e, "code", None) not in drop]
         c.warnings = [w for w in c.warnings if getattr(w, "code", None) not in drop]
         c.occupation_budget = Budget(c.occupation_spent)
-        m = QS.method(inv)                  # lane B16 P2: the draft's book's numbers
+        m = QS.method(inv)                  # the draft's book's numbers
         c.interest_budget = Budget(m.interest_budget)
         if c.interest_spent > m.interest_budget:
             c.errors.append(Msg("int_overspent", n=c.interest_spent - m.interest_budget))
         elif c.interest_remaining:
             c.warnings.append(Msg("b15c_warn_others", n=-(-c.interest_remaining // m.boost), **m.params()))
-        left = QS.left_out(self.conn, inv, occupation_skills(occ, load_picks(self.conn, inv.id)))   # fix FX16 D
+        left = QS.left_out(self.conn, inv, occupation_skills(occ, load_picks(self.conn, inv.id)))
         assigned = QS.values_now(self.conn, inv, occ)
         bases = {}
         for row in c.rows:
@@ -1069,7 +1069,7 @@ class CreationService:
         manual = self.unreconciled(inv)
         errors: List[Msg] = []
         changes: List[Tuple[str, int, int]] = []
-        # fx16d: the values given to skills that start at or above them (no points say which), as stored, then as typed
+        # the values given to skills that start at or above them (no points say which), as stored, then as typed
         stored = QS.held_values(self.conn, inv, current, bases, list(occ_keys))
         held: Dict[str, int] = dict(stored)
         refused = {}
@@ -1093,7 +1093,7 @@ class CreationService:
                 refused[key] = v
                 continue
             if v and key == QS.CREDIT_RATING and not occ.credit_min <= v <= occ.credit_max:
-                errors.append(Msg("credit_range", value=v, min=occ.credit_min, max=occ.credit_max))   # fx15c: as Review
+                errors.append(Msg("credit_range", value=v, min=occ.credit_min, max=occ.credit_max))   # as Review
                 continue
             if key in manual:
                 errors.append(Msg("reconcile_first", names, skill=key, value=manual[key]))
@@ -1101,7 +1101,7 @@ class CreationService:
             old_o, old_i = current.get(key, (0, 0))
             new_o = v - int(base) if v else 0
             why = gate_refusal(self.conn, inv, key, names) if new_o > old_o else None
-            if why is not None:                         # batch 16, lane H
+            if why is not None:
                 errors.append(why)
                 continue
             if new_o != old_o:
@@ -1152,7 +1152,7 @@ class CreationService:
             return inv
         try:
             self._hold_skill_mode(inv)
-            self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))   # fx16d
+            self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))
             self.conn.executemany("INSERT INTO investigator_quick_values (investigator_id, skill_key, value) "
                                   "VALUES (?, ?, ?)", [(inv.id, k, v) for k, v in result.held.items()])
             for key, _, new_o in result.changes:
@@ -1170,7 +1170,7 @@ class CreationService:
             raise
 
     def switch_to_quick(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
-        """fx15c: a draft on the quick-fire array that holds ordinary points takes the quick-fire step: its occupation
+        """A draft on the quick-fire array that holds ordinary points takes the quick-fire step: its occupation
         and interest points are cleared (archetype and package points stay), through allocate_batch."""
         inv = self._draft(actor_id, investigator_id)
         if not QS.array(inv):
@@ -1179,14 +1179,14 @@ class CreationService:
         if zero:
             self.allocate_batch(actor_id, investigator_id, zero, MODE_SET, expect_rev=expect_rev)
             expect_rev = None                   # the same press: its first write took the revision
-        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:   # fx15x, X-4: the choice kept
+        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:   # the choice kept
             repo.update(self.conn, inv.id, {"quick_skills": 1})
-            self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))   # fx16d
+            self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))
             self.conn.commit()
         return self.investigators.get(actor_id, investigator_id)
 
     def _hold_skill_mode(self, inv: Investigator) -> None:
-        """fx15x, X-4: a write of skill points keeps the step the screen showed when it was made (quick_skills.applies
+        """A write of skill points keeps the step the screen showed when it was made (quick_skills.applies
         on the draft before the write), so typing points never changes the step; only the switch does (and leaving the
         array: a write made off it keeps the point budgets)."""
         mode = 1 if QS.applies(inv, self.conn) else 0
@@ -1236,10 +1236,10 @@ class CreationService:
             if sd.key == CTHULHU_MYTHOS:
                 raise ValidationError(Msg("mythos_cannot_convert"))
             why = gate_refusal(self.conn, inv, sd.key, names) if value > int(base) else None
-            if why is not None:                         # batch 16, lane H
+            if why is not None:
                 raise ValidationError(why)
-            # archetype points already on the skill are part of the value (FX4)
-            arch_on = _extra_points(self.conn, inv).get(sd.key, 0)      # archetype and package points (lane X)
+            # archetype points already on the skill are part of the value
+            arch_on = _extra_points(self.conn, inv).get(sd.key, 0)      # archetype and package points
             needed = value - int(base) - arch_on
             if needed < 0:
                 if arch_on:
@@ -1252,7 +1252,7 @@ class CreationService:
             ob, ib = self._budget_totals(inv, occ, points)
             picks = load_picks(self.conn, inv.id)
             use_o = 0
-            if sd.key in occupation_skills(occ, picks) and ob is not None and not QS.applies(inv, self.conn):   # b15c: values
+            if sd.key in occupation_skills(occ, picks) and ob is not None and not QS.applies(inv, self.conn):   # values
                 use_o = max(0, min(needed, ob - spent_o))
             use_i = needed - use_o
             cap = self.creation_cap(inv)

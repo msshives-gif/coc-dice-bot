@@ -1,4 +1,4 @@
-"""Lane B1: text for the rest of the sheet (cocbot.characters.sheet_rest), kept free of discord imports.
+"""Text for the rest of the sheet (cocbot.characters.sheet_rest), kept free of discord imports.
 
 The sheet's first page gains money, the first three weapons and the fellow investigators; the ten backstory boxes go
 on a Backstory page, and the player's story, gear and every weapon on a Story & gear page, so each page stays within
@@ -32,9 +32,9 @@ def weapon_line(w: Weapon, skill_name: str, value: int, lang: str) -> str:
                     ("b1_w_ammo", w.ammo), ("b1_w_malf", w.malfunction)):
         if v is not None and str(v) != "":
             bits.append(render(code, one, v=v))
-    if getattr(w, "ammo_capacity", None):           # batch 15, lane A: the magazine's size
+    if getattr(w, "ammo_capacity", None):           # the magazine's size
         bits.append(render("b15a_w_capacity", one, v=w.ammo_capacity))
-    if w.impales is not None:                       # lane CB: the player's own yes/no
+    if w.impales is not None:                       # the player's own yes/no
         bits.append(render("cb_w_impales" if w.impales else "cb_w_no_impale", one))
     return " · ".join(bits)
 
@@ -84,7 +84,7 @@ def main_fields(inv: Investigator, rest: SheetRest, credit_rating: int, weapon_t
                 fellows: Sequence[Tuple[str, Sequence[str]]], lang: str) -> List[Field]:
     """What the sheet's first page gains: money, the first weapons, the fellow investigators."""
     fields: List[Field] = [(label("b1_money_title", lang, 256, cr=credit_rating), money_text(rest, credit_rating, lang))]
-    if rest.armour is not None:                     # lane CB: the investigator's own armour
+    if rest.armour is not None:                     # the investigator's own armour
         fields.append((label("cb_sheet_armour_title", lang, 256), render("cb_sheet_armour_value", lang, armour=rest.armour)))
     if weapon_texts:
         shown = list(weapon_texts[:WEAPONS_ON_SHEET])
@@ -104,7 +104,7 @@ def backstory_page(inv: Investigator, rest: SheetRest, lang: str) -> Tuple[str, 
     for key in BACKSTORY_KEYS:
         text = rest.backstory.get(key)
         name = (label("sw_p_key_mark", lang, 256, box=label(f"b1_box_{key}", lang, 200))
-                if key == rest.key_connection else label(f"b1_box_{key}", lang, 256))      # sweep P: the key connection
+                if key == rest.key_connection else label(f"b1_box_{key}", lang, 256))      # the key connection
         fields.append((name, (text or "—")[:FIELD_MAX]))
     desc = render("b1_backstory_desc", lang, n=rest.backstory_filled)
     if rest.key_connection:

@@ -1,4 +1,4 @@
-"""Lane U3: the Choices step as one form.
+"""The Choices step as one form.
 
 The step shows every group the occupation leaves open, with what is picked and what is not, and one main button,
 **Fill in choices**, that opens a Discord form holding the groups: a radio group for "one of" a short list, a tick-box

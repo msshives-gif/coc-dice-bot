@@ -1,1 +1,1 @@
-"""Exports of an investigator (lane P: the filled PDF sheet)."""
+"""Exports of an investigator (the filled PDF sheet)."""

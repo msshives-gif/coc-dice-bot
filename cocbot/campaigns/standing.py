@@ -1,10 +1,10 @@
-"""Fix run FX13X, X-1: whether a post's buttons may still act for the investigator a stored roll, loss or damage was
+"""Whether a post's buttons may still act for the investigator a stored roll, loss or damage was
 made for. They act only while the campaign that roll was made in is active AND the investigator is still an active
 participant of it (one campaign at a time: then it is the campaign the hero plays in). Read from the present state at
 the press; otherwise the press is answered in words and nothing is written (docs/CAMPAIGNS.md section 1).
 
 A roll made in no campaign (the personal sheet) is not judged here: its own rules decide (the bot's reading). Closing
-sweep C, C-1: nor is a roll made in a campaign's channel that was never a campaign roll (a hero outside the campaign, a
+nor is a roll made in a campaign's channel that was never a campaign roll (a hero outside the campaign, a
 Keeper's own hero: the roll took no campaign Luck scope); its buttons act as a personal roll's do."""
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def require(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_i
 
 
 def require_active(conn: sqlite3.Connection, campaign_id: Optional[int]) -> None:
-    """Fix run FX16 A, FA-6: a post acting in a campaign with no investigator of it (a Keeper's number roll in its
+    """A post acting in a campaign with no investigator of it (a Keeper's number roll in its
     channel): refused in words once the campaign has ended."""
     if campaign_id is None:
         return
@@ -51,7 +51,7 @@ def require_active(conn: sqlite3.Connection, campaign_id: Optional[int]) -> None
 
 def roll_campaign(roll) -> Optional[int]:
     """The campaign a stored roll was a campaign roll of; None for a personal roll and for one made in a campaign's
-    channel by someone who did not play in it (closing sweep C, C-1)."""
+    channel by someone who did not play in it."""
     if roll is None or getattr(roll, "luck_scope", "campaign") != "campaign":
         return None
     return getattr(roll, "campaign_id", None)

@@ -1,4 +1,4 @@
-"""Sweep W, W2: staying conscious with Luck (Pulp Cthulhu p. 61; docs/PULP.md 2.6).
+"""Staying conscious with Luck (Pulp Cthulhu p. 61; docs/PULP.md 2.6).
 
 The spend answers a failed CON roll to stay conscious, or being knocked out (automatic unconsciousness: 0 hit points,
 dying included; ours). In a campaign, paying for a round lifts the Unconscious mark the bot holds (the failed roll's,
@@ -19,7 +19,7 @@ FALL = "conscious_fall"     # ref_id: the condition put back (or the one that co
 
 def live_lift(conn, campaign_id: int, investigator_id: int) -> Optional[Tuple[int, int, str, str]]:
     """(LIFT line, condition, key, when) of the mark lifted by Luck that is still lifted and not yet put back by
-    Falls unconscious; None when there is none. A lift whose wound no longer stands is none either (sweep W review):
+    Falls unconscious; None when there is none. A lift whose wound no longer stands is none either:
     the hit that set the mark was reverted, the mark's own line or the lift's removal was reverted, or the mark would
     no longer fit the sheet (the Unconscious from 0 above 0 hit points)."""
     r = _latest_lift(conn, campaign_id, investigator_id)
@@ -91,7 +91,7 @@ def lift(svc, campaign_id: int, investigator_id: int, actor_id: object, round_nu
 
 
 def already_back(conn, campaign_id: Optional[int], investigator_id: Optional[int]) -> bool:
-    """Fix run FX12A, A-3: nothing is lifted now, and the newest Falls unconscious put its mark back and that mark is
+    """Nothing is lifted now, and the newest Falls unconscious put its mark back and that mark is
     still held: a second press has nothing to do but say so."""
     if campaign_id is None or investigator_id is None or live_lift(conn, campaign_id, investigator_id) is not None:
         return False

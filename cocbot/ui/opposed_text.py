@@ -1,4 +1,4 @@
-"""Lane Po: the one comparison message of an opposed roll (cocbot/rolls/opposed.py)."""
+"""The one comparison message of an opposed roll (cocbot/rolls/opposed.py)."""
 from __future__ import annotations
 
 from typing import Dict, Sequence
@@ -19,7 +19,7 @@ def who(roll: Roll, display_name: str, lang: str) -> str:
 
 def _dice(roll: Roll, lang: str) -> str:
     chosen = f"{roll.natural:02d}"
-    if roll.luck_spent:                     # batch 15, lane L: a side's Luck, as /rolls shows it
+    if roll.luck_spent:                     # a side's Luck, as /rolls shows it
         chosen += f" → {roll.effective:02d} 🍀{roll.luck_spent}"
     if not roll.bonus_penalty:
         return chosen
@@ -30,9 +30,9 @@ def _dice(roll: Roll, lang: str) -> str:
 
 def comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence[str] = (),
                after: Sequence[str] = ()) -> str:
-    """Both sides (name, subject, value, dice, level) and the outcome. ``names``: display name by roll id. Fix run
-    FX15W, W-4: ``answer``, the answering side's weapon lines (as its own post would show them), under the sides.
-    Batch 16, lane T: ``after``, lines under the outcome (Insanely hard to hit's failed Dodge)."""
+    """Both sides (name, subject, value, dice, level) and the outcome. ``names``: display name by roll id.
+    ``answer``, the answering side's weapon lines (as its own post would show them), under the sides.
+    ``after``, lines under the outcome (Insanely hard to hit's failed Dodge)."""
     return "\n".join([_comparison(out, names, lang, answer)] + list(after))
 
 

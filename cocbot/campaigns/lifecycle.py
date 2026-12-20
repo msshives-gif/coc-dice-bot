@@ -1,7 +1,7 @@
-"""Sweep K: a campaign renamed, or ended (archived), by its primary Keeper (docs/CAMPAIGNS.md section 1).
+"""A campaign renamed, or ended (archived), by its primary Keeper (docs/CAMPAIGNS.md section 1).
 
 Ending a campaign sets its status to archived (the column migration 013 made): every reader that asks for an active
-campaign then passes it by, and nothing more can be written to it (fix run FX13K: CampaignService refuses every write in
+campaign then passes it by, and nothing more can be written to it (CampaignService refuses every write in
 words). Its players' memberships end as a Keeper's remove ends them, so its investigators are free to join another;
 its pending requests and invitations are closed; its channels are unlinked (each logged), so a new campaign can take
 them; its Keepers, rules and history stay, readable with
@@ -17,7 +17,7 @@ from cocbot.characters.service import InvalidState, ValidationError
 from cocbot.i18n import Msg, render
 
 RENAME_EVENT, END_EVENT = "sw_k_rename", "sw_k_end"
-CLOSED_EVENT = "fx13k_closed"       # fix run FX13K, K-1: a request or invitation closed by the end (new: the user)
+CLOSED_EVENT = "fx13k_closed"       # a request or invitation closed by the end (new: the user)
 
 
 def _open(svc: CampaignService, actor_id: object, campaign_id: int) -> Campaign:
@@ -35,7 +35,7 @@ def released(conn: sqlite3.Connection, campaign_id: int) -> List[str]:
 
 
 def closing(conn: sqlite3.Connection, campaign_id: int) -> int:
-    """Fix run FX13K, K-1: how many pending requests and invitations an end would close."""
+    """How many pending requests and invitations an end would close."""
     return int(conn.execute("SELECT COUNT(*) FROM campaign_members WHERE campaign_id=? AND role=? AND status IN "
                             "('invited', 'requested')", (int(campaign_id), ROLE_PLAYER)).fetchone()[0])
 
@@ -47,8 +47,8 @@ def check_end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> T
 
 
 def end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[Campaign, List[str], List[str]]:
-    """Archive the campaign: (the campaign, the investigators released, the channels unlinked). Fix run FX13K, K-1:
-    every player's membership ends as a Keeper's remove ends it (logged, the participation left), every pending
+    """Archive the campaign: (the campaign, the investigators released, the channels unlinked).
+    Every player's membership ends as a Keeper's remove ends it (logged, the participation left), every pending
     request and invitation is closed (logged, counted beforehand by closing), and the status is set last: from then on
     the service writes nothing to it (CampaignService._log)."""
     svc = CampaignService(conn)
@@ -79,7 +79,7 @@ def end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[C
 
 
 def _name_taken(conn: sqlite3.Connection, campaign_id: int, name: str, guild_id: Optional[object]) -> bool:
-    """Fix run FX13K, K-9: another active campaign of the same server (a channel linked in a server this campaign has a
+    """Another active campaign of the same server (a channel linked in a server this campaign has a
     channel in, or the server the command came from) already has this name (letter case aside)."""
     guilds = {str(r[0]) for r in conn.execute("SELECT DISTINCT guild_id FROM campaign_channels WHERE campaign_id=? AND "
                                               "guild_id IS NOT NULL", (int(campaign_id),))}

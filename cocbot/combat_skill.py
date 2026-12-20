@@ -1,4 +1,4 @@
-"""Batch 16, lane D: the Firearms skill a weapon is rolled with when its fire mode belongs to another specialisation
+"""The Firearms skill a weapon is rolled with when its fire mode belongs to another specialisation
 (Keeper Rulebook pp. 65, 406; docs/ROLLS.md "Assault rifles and machine guns").
 
 * A rifle or handgun fired on burst or full auto uses Submachine Gun for the roll and full-auto volley size.

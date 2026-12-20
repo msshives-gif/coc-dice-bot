@@ -1,4 +1,4 @@
-"""Lane X: the experience package screen inside the skill-point step (cocbot.characters.experience).
+"""The experience package screen inside the skill-point step (cocbot.characters.experience).
 
 Pick a package or none (War: rank and file or officer; Mythos: a form for the agreed Cthulhu Mythos and "believer"),
 see its Sanity roll, note and backstory reminder, and spend its points on its skills a page at a time. Presentation
@@ -104,7 +104,7 @@ def package_screen(r: R, check, ppage: int = 0, alloc_page: int = 0, mode: str =
     inv = r.inv
     t = xp.taken(r.svc.conn, inv)
     e = _base_embed(r, "allocation")
-    from apps.discord_bot.creation_standing import balance      # lane U1: the balance block, as on every screen
+    from apps.discord_bot.creation_standing import balance      # the balance block, as on every screen
     lines = [balance(r, check), "", r.t("xp_intro"), permission_text(r)]
     keys: List[str] = []
     families: List[str] = []
@@ -232,13 +232,13 @@ class PackageView(Question, StepView):
 
     async def choose(self, interaction: discord.Interaction, value: str, confirmed: bool = False) -> None:
         if not confirmed and value != self.current and not (value == xp.MYTHOS and self.current == xp.MYTHOS):
-            text = self.discard_text(value)          # sweep P: spent package points are not lost without asking
+            text = self.discard_text(value)          # spent package points are not lost without asking
             if text:
                 await interaction.response.edit_message(content=text, view=DiscardConfirmView(self, value))
                 return
         if value == xp.MYTHOS:
             self.compare_first()
-            with creation(self.ctx) as (inv_svc, _):        # sweep O: the Scholar is never asked "believer"
+            with creation(self.ctx) as (inv_svc, _):        # the Scholar is never asked "believer"
                 self.never_believer = xp.never_believer(inv_svc.get(self.ctx.owner_id, self.investigator_id))
             await interaction.response.send_modal(MythosModal(self))
             return
@@ -260,7 +260,7 @@ class PackageView(Question, StepView):
                         content=content, rev=None)
 
     def discard_text(self, value: str) -> Optional[str]:
-        """sweep P: what changing to the choice value (NONE: dropping) would discard; None when no package points are
+        """What changing to the choice value (NONE: dropping) would discard; None when no package points are
         spent."""
         with creation(self.ctx) as (_, svc):
             spent = {k: v for k, v in load_package_points(svc.conn, self.investigator_id).items() if v}
@@ -326,7 +326,7 @@ class PackageView(Question, StepView):
 
 
 def restored_text(lang: str, conn, restored: Dict[str, int], content: Optional[str]) -> Optional[str]:
-    """sweep P: the package's reply, with a line for each hand-entered value put back (conn: for the skill names)."""
+    """The package's reply, with a line for each hand-entered value put back (conn: for the skill names)."""
     if not restored:
         return content
     from cocbot.i18n import skill_names
@@ -336,7 +336,7 @@ def restored_text(lang: str, conn, restored: Dict[str, int], content: Optional[s
 
 
 class DiscardConfirmView(announcer.View):
-    """sweep P: changing or dropping a package with points spent: go on (the points go) or keep it."""
+    """Changing or dropping a package with points spent: go on (the points go) or keep it."""
 
     def __init__(self, parent: "PackageView", value: str):
         super().__init__(timeout=parent.timeout)
@@ -374,7 +374,7 @@ class MythosModal(OwnedModal):
         self.believer = _text(label("xp_believer", lang, 45), None, max_length=5,
                               placeholder=label("xp_believer_ph", lang, 100))
         self.add_item(self.value)
-        if getattr(parent, "never_believer", False):     # sweep O: the Scholar is never a believer, so the answer is not asked
+        if getattr(parent, "never_believer", False):     # the Scholar is never a believer, so the answer is not asked
             self.believer = None
             self.add_item(_text(label("sw_o_scholar_field", lang, 45), None, max_length=1,
                                 placeholder=label("sw_o_scholar_ph", lang, 100)))
@@ -462,7 +462,7 @@ def naming_screen(r: R, check, family: str, ppage: int, alloc_page: int, mode: s
 
 
 class BackstoryReminderModal:
-    """Built on demand (lane B1's BackstoryModal), drawing the Review step again after saving."""
+    """Built on demand (BackstoryModal), drawing the Review step again after saving."""
 
     @staticmethod
     def make(ctx: Ctx, inv, form: int):

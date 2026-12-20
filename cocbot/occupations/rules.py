@@ -27,13 +27,13 @@ CTHULHU_MYTHOS = "cthulhu_mythos"
 
 @dataclass(frozen=True)
 class SkillCap:
-    """lane Ha: a campaign's cap on starting skill values in force for a draft (cocbot.campaigns.creation)."""
+    """A campaign's cap on starting skill values in force for a draft (cocbot.campaigns.creation)."""
     value: int
     campaign: str
 
 
 def over_cap(cap: Optional[SkillCap], key: str, total: int, points: int) -> bool:
-    """lane Ha, the one rule of the cap on starting skills (docs/PULP.md "Making a character for a campaign"): a
+    """The one rule of the cap on starting skills (docs/PULP.md "Making a character for a campaign"): a
     skill is over it when it has points (occupation, interest or archetype) and its base plus all its points is
     above the cap. A skill with no points never is, whatever its base (Language (Own) is EDU); Credit Rating follows
     its occupation's range instead, and Cthulhu Mythos keeps its own rule. Beside the per-ruleset maximum, not
@@ -46,11 +46,11 @@ def cap_msg(code: str, cap: SkillCap, key: str, total: int, names: Optional[Mapp
     return Msg(code, dict(names or {}), skill=key, total=total, cap=cap.value, campaign=cap.campaign)
 
 
-LIST_MOST = 8          # lane Ha2: a list of skills over a cap names at most this many, then "and N more"
+LIST_MOST = 8          # a list of skills over a cap names at most this many, then "and N more"
 
 
 def over_cap_list(entries: Sequence[Tuple[object, int]], most: int = LIST_MOST) -> Msg:
-    """lane Ha2, the one place every message listing skills over a cap uses (Review, the join note and its
+    """The one place every message listing skills over a cap uses (Review, the join note and its
     history line): "A 85, B 90 and N more", naming at most ``most`` of ``entries`` ((skill, value) pairs; a skill
     is a key, localized when the message is shown, or its name per language), counting the rest in the reader's
     language. ``most`` 0: only the count."""
@@ -65,7 +65,7 @@ def over_cap_list(entries: Sequence[Tuple[object, int]], most: int = LIST_MOST) 
 
 
 def fit_over_cap_list(make: Callable[[Msg], str], entries: Sequence[Tuple[object, int]], room: int) -> str:
-    """lane Ha2: ``make(over_cap_list(...))`` for a place with a hard length (the join event's reason): as many
+    """``make(over_cap_list(...))`` for a place with a hard length (the join event's reason): as many
     names as fit in ``room`` characters, then the count of the rest; never a cut word, never silent about the rest."""
     for most in range(min(LIST_MOST, len(entries)), 0, -1):
         text = make(over_cap_list(entries, most))
@@ -193,14 +193,14 @@ def slot_options(slot: SlotDef, all_skills: Sequence[str],
                  families: Optional[Mapping[str, frozenset]] = None) -> List[str]:
     """The skills a slot offers. A choose slot listing every fixed member of a family (all the Art/Crafts:
     ``families``, cocbot.specializations.slot_families) offers that family too, as the way to name one."""
-    if slot.kind == "any":          # sweep O: the Occultist's elective may be Cthulhu Mythos (slot.mythos_max)
+    if slot.kind == "any":          # the Occultist's elective may be Cthulhu Mythos (slot.mythos_max)
         return [k for k in all_skills if k not in NOT_SELECTABLE or (k == CTHULHU_MYTHOS and slot.mythos_max)]
     extra = [f for f in families_listed(slot.options, families or {}) if f in all_skills and f not in slot.options]
     return [k for k in [*slot.options, *extra] if k not in NOT_SELECTABLE]
 
 
 def mythos_allowance(occ: Occupation, picks: Mapping[Tuple[int, int], str]) -> Optional[int]:
-    """sweep O: the most occupation points Cthulhu Mythos may take, when it is the pick of a slot that allows it (the
+    """The most occupation points Cthulhu Mythos may take, when it is the pick of a slot that allows it (the
     Occultist's elective, with the Keeper's agreement: 10 in the Handbook, 20 in Pulp); None otherwise."""
     for (i, _), k in picks.items():
         if k == CTHULHU_MYTHOS and 0 <= i < len(occ.slots) and occ.slots[i].mythos_max:
@@ -209,7 +209,7 @@ def mythos_allowance(occ: Occupation, picks: Mapping[Tuple[int, int], str]) -> O
 
 
 def _mythos_points_ok(occ: Occupation, picks: Mapping[Tuple[int, int], str], occ_points: int, other: int) -> bool:
-    """sweep O: points on Cthulhu Mythos are allowed only as occupation points within mythos_allowance."""
+    """Points on Cthulhu Mythos are allowed only as occupation points within mythos_allowance."""
     most = mythos_allowance(occ, picks)
     return most is not None and int(other) == 0 and 0 <= int(occ_points) <= most
 
@@ -272,7 +272,7 @@ class SkillRow:
     interest_points: int
     is_occupation_skill: bool
     archetype_points: int = 0       # Pulp third budget (docs/PULP.md 1.13); 0 for standard 7e
-    package_points: int = 0         # lane X: experience package points (cocbot.characters.experience)
+    package_points: int = 0         # experience package points (cocbot.characters.experience)
 
     @property
     def total(self) -> int:
@@ -292,10 +292,10 @@ class CreationCheck:
     # Pulp archetype points (docs/PULP.md 1.13), shown separately; None for standard 7e.
     archetype_budget: Optional[int] = None
     archetype_spent: int = 0
-    # lane X: an experience package's points (None: no package with points)
+    # an experience package's points (None: no package with points)
     package_budget: Optional[int] = None
     package_spent: int = 0
-    # batch fifteen C: a quick-fire Pulp hero's skill step (cocbot.pulp.quick_skills.Fit); None: the ordinary budgets
+    # a quick-fire Pulp hero's skill step (cocbot.pulp.quick_skills.Fit); None: the ordinary budgets
     quick: Optional[object] = None
 
     @property
@@ -388,7 +388,7 @@ def check_creation(
             other = r.interest_points + r.archetype_points + r.package_points
             if most is None or other:
                 c.errors.append(Msg("mythos_no_raise"))
-            elif r.occupation_points > most:              # sweep O: the book's advised starting maximum
+            elif r.occupation_points > most:              # the book's advised starting maximum
                 c.errors.append(Msg("sw_o_mythos_over", n=r.occupation_points, max=most))
             else:
                 c.warnings.append(Msg("sw_o_mythos_keeper", n=r.occupation_points, max=most))
@@ -396,7 +396,7 @@ def check_creation(
             c.errors.append(Msg(_over_code("over_max", skill_max), names, skill=r.key, total=r.total, max=skill_max))
         elif over_cap(cap, r.key, r.total, r.total - r.base):
             capped.append((r.key, r.total))
-    if capped:          # lane Ha2: one error for every skill over the cap, its list bounded (over_cap_list)
+    if capped:          # one error for every skill over the cap, its list bounded (over_cap_list)
         c.errors.append(Msg("ha_over_cap_review", names, cap=cap.value, campaign=cap.campaign,  # type: ignore[union-attr]
                             skills=over_cap_list(capped)))
     cr = next(r for r in rows if r.key == CREDIT_RATING)
@@ -435,8 +435,8 @@ def allocation_error(
 ) -> Optional[str]:
     """Validate one skill's allocation at the moment it is entered (used when converting).
 
-    ``archetype_points`` already on the skill (Pulp) count towards its total. ``cap`` (lane Ha): refused over it
-    (converting a hand-entered value: the skill has no points before it, so there is nothing to lower; lane Ha2)."""
+    ``archetype_points`` already on the skill (Pulp) count towards its total. ``cap``: refused over it
+    (converting a hand-entered value: the skill has no points before it, so there is nothing to lower)."""
     if new_occ < 0 or new_int < 0:
         return Msg("points_negative")
     if skill_key == CTHULHU_MYTHOS and (new_occ or new_int) and not _mythos_points_ok(occ, picks, new_occ, new_int):
@@ -528,7 +528,7 @@ def evaluate_batch(
     fully spent. A budget may stay over its limit (e.g. after EDU was lowered)
     as long as the batch does not increase its spending. Nothing is written
     here; the caller applies ``final_points`` only if ``ok``. Pulp: ``archetype_points`` (unchanged
-    by this batch) count towards each skill's total, and ``skill_max`` replaces the 99 cap. ``cap`` (lane Ha):
+    by this batch) count towards each skill's total, and ``skill_max`` replaces the 99 cap. ``cap``:
     a campaign's cap on starting skills; an edit leaving a skill over it is refused unless it lowers that skill's
     points (a Keeper may have lowered the cap: the player can always spend down).
     """
@@ -568,7 +568,7 @@ def evaluate_batch(
             continue
         if key == CTHULHU_MYTHOS and (new_o or new_i) and not _mythos_points_ok(occ, picks, new_o,
                                                                                new_i + int(arch.get(key, 0))):
-            most = mythos_allowance(occ, picks)        # sweep O: the Occultist's elective, within its limit
+            most = mythos_allowance(occ, picks)        # the Occultist's elective, within its limit
             errors.append(Msg("sw_o_mythos_over", n=new_o, max=most) if most is not None and not new_i
                           else Msg("batch_mythos"))
         if new_o and key not in occ_skills:
@@ -687,7 +687,7 @@ def evaluate_archetype_batch(
         total = int(base) + int(o) + int(i) + new
         if total > skill_max:
             errors.append(Msg(_over_code("batch_over_max", skill_max), names, skill=key, total=total, max=skill_max))
-        elif over_cap(cap, key, total, int(o) + int(i) + new) and new >= old:     # lane Ha: as in evaluate_batch
+        elif over_cap(cap, key, total, int(o) + int(i) + new) and new >= old:     # as in evaluate_batch
             errors.append(cap_msg("ha_over_cap", cap, key, total, names))     # type: ignore[arg-type]
         final[key] = new
         changes.append(ArchetypeChange(key, int(base), int(o) + int(i), old, new))

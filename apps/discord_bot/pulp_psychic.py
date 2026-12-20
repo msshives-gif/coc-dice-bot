@@ -1,4 +1,4 @@
-"""Lane Ps: a psychic power's cost above the magic points left (Pulp Cthulhu p. 83; docs/PULP.md 4.4).
+"""A psychic power's cost above the magic points left (Pulp Cthulhu p. 83; docs/PULP.md 4.4).
 
 "Pay the cost" with too few magic points takes nothing: its post says the cost, the points left and the part that would
 come from hit points, and carries "Roll CON" for the roller (an ordinary check, posted as /check posts it, read once).
@@ -26,7 +26,7 @@ log = logging.getLogger(__name__)
 
 
 def zero_outcome_code(maximum: int, loss: int) -> str:
-    """Fix run X: what a hit of "loss" means on a hero already at 0 (Pulp, docs/PULP.md 2.16), as a string code."""
+    """What a hit of "loss" means on a hero already at 0 (Pulp, docs/PULP.md 2.16), as a string code."""
     from cocbot.pulp import rules as R
     outcome = R.wound_outcome(int(maximum), 0, int(loss)).outcome
     return {"dead": "fx_x_zero_dead", "dying": "fx_x_zero_dying"}.get(outcome, "fx_x_zero_nothing")
@@ -44,12 +44,12 @@ def con_text(p, how: str, lang: str, hp_now: Optional[int] = None, hp_max: Optio
     if p.con == PENDING:
         zero = hp_now is not None and hp_now <= 0
         lines.append(render("ps_pending_zero" if zero else "ps_pending", lang, name=p.investigator_name, hp=p.hp_part))
-        if p.power_failed:      # fix run X: at 0 no hit points would come off, so none are lost for nothing
+        if p.power_failed:      # at 0 no hit points would come off, so none are lost for nothing
             lines.append(render("fx_x_ps_ahead_zero" if zero else "ps_for_nothing_ahead", lang))
     elif p.con == PASSED:
         at_zero = p.hp_old is not None and p.hp_old <= 0
         if at_zero and p.campaign_id is None and hp_max is not None:
-            # fix run X: outside a campaign nothing below judges the hit at 0, so the post says what the table judges
+            # outside a campaign nothing below judges the hit at 0, so the post says what the table judges
             lines.append(render("fx_x_ps_passed_at_zero_personal", lang, name=p.investigator_name, con=p.con_roll,
                                 old=p.old, new=p.new, hp=p.hp_part, max=hp_max,
                                 what={c: render(zero_outcome_code(hp_max, p.hp_part), c) for c in ("en", "zh")}))
@@ -125,7 +125,7 @@ async def _send(interaction: discord.Interaction, text: str, private: bool, view
 
 
 def _hp_max(db_path: str, p) -> Optional[int]:
-    """Fix run X: a personal hero's maximum hit points (for what a hit at 0 means); None in a campaign or unknown."""
+    """A personal hero's maximum hit points (for what a hit at 0 means); None in a campaign or unknown."""
     from cocbot.campaigns.service import resource_max
     from cocbot.db import repo_investigators as repo
     if p.campaign_id is not None:
@@ -255,7 +255,7 @@ async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False,
 
 
 class PsychicConView(Question, OwnedView):
-    """Lane Ps: "Roll CON" for a cost above the magic points left, for the roller; settled once."""
+    """"Roll CON" for a cost above the magic points left, for the roller; settled once."""
 
     def __init__(self, parent, p, lang: str, roll_message=None):
         super().__init__(Ctx(db_path=parent.db_path, owner_id=int(p.user_id), guild_id=None, lang=lang))
@@ -370,9 +370,9 @@ def _hit_view(db: str, interaction: discord.Interaction, lang: str, s, hit, key:
 
 
 async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_roll, lang: str, pushed: bool = False, *, talent=False) -> None:
-    """B14 L-3 (p. 83): after Luck on a roll, a psychic cost's CON roll it was is settled again from its success (the
+    """(p. 83): after Luck on a roll, a psychic cost's CON roll it was is settled again from its success (the
     rest of the cost off hit points, cocbot.pulp.psychic.luck_resettle), posted with the hit's lines and buttons.
-    Fix run FX14L, FL-1: s is what luck_resettle wrote, in the Luck spend's own transaction
+    s is what luck_resettle wrote, in the Luck spend's own transaction
     (roll_views.LuckConfirmView; a refusal there spends nothing); None: nothing to say."""
     from apps.discord_bot.pulp_next import payment_text
     if s is None:

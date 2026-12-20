@@ -1,4 +1,4 @@
-"""Sweep D: "Pick from the list" on the weapons page (cocbot.weapon_list; docs/ROLLS.md section 13).
+""""Pick from the list" on the weapons page (cocbot.weapon_list; docs/ROLLS.md section 13).
 
 Browse by kind or search by name, see a card of what will be filled in, then add it: the weapon goes on the sheet
 with every field filled, and the weapons page is drawn again with it selected (Edit changes any field). The
@@ -65,7 +65,7 @@ def card_text(conn, entry: dict, ruleset: Optional[str], lang: str) -> str:
         lines.append(render("fx17b2_mags", lang, sizes="/".join(map(str, v["magazines"]))))
     if v["ammo"].isdigit() and int(v["ammo"]) > sr.CAPACITY_MAX:
         lines.append(render("fx17b2_hand_count", lang, max=sr.CAPACITY_MAX))
-    if entry.get("k"):                                   # fx13c: the books differ: whose values these are, and where
+    if entry.get("k"):                                   # the books differ: whose values these are, and where
         pages = entry.get("pages", "").split()
         own = next((p for p in pages if p.startswith("P" if ruleset == "pulp" else "K")), None)
         other = next((p for p in pages if p != own), None)
@@ -77,13 +77,13 @@ def card_text(conn, entry: dict, ruleset: Optional[str], lang: str) -> str:
 
 
 def price_line(entry: dict, ruleset: Optional[str], lang: str) -> str:
-    """Batch 14, D-1: the price in the reader's book (Pulp Cthulhu's 1930s price for a Pulp hero, the Keeper
+    """The price in the reader's book (Pulp Cthulhu's 1930s price for a Pulp hero, the Keeper
     Rulebook's 1920s price for a standard 7e investigator), or that its table gives none. Not written to the sheet."""
     pulp = ruleset == "pulp" and entry["era"] != "modern"
     own = next((p for p in entry.get("pages", "").split() if p.startswith("P" if pulp else "K")), None)
     book = _book_pages(own, lang) if own else render("b14d_book_p" if pulp else "b14d_book_k", lang)
     era = "1930s" if pulp else "1920s"
-    if not pulp and entry.get("price_k_era"):       # fix run FX14L, FL-8: a one-figure price of a later era (K p. 403)
+    if not pulp and entry.get("price_k_era"):       # a one-figure price of a later era (K p. 403)
         era = render(f"fx14l_era_{entry['price_k_era']}", lang)
     if entry["era"] == "modern":
         era = render("fx17b2_modern_era", lang)
@@ -95,7 +95,7 @@ def price_line(entry: dict, ruleset: Optional[str], lang: str) -> str:
 
 
 def _option(entry: dict, lang: str, ruleset: Optional[str] = None) -> discord.SelectOption:
-    v = WL.values(entry, ruleset)                       # fx13c: the viewer's book's values, as the card shows them
+    v = WL.values(entry, ruleset)                       # the viewer's book's values, as the card shows them
     desc = f"{v['damage']} · {v['range']} · {v['attacks']}"
     if entry.get("rare"):
         desc += " · " + render("sw_d_card_rare", lang)

@@ -1,4 +1,4 @@
-"""Tough Guy (Pulp Cthulhu p. 24: 10 Luck, up to 5 points of damage in one combat round). Batch 15, lane T: the
+"""Tough Guy (Pulp Cthulhu p. 24: 10 Luck, up to 5 points of damage in one combat round). The
 payment is made, drawn on and ended from the hit's own post.
 
 A payment is a pulp_events talent_spend row of a damage-reducing talent. Its points are spread over the hero's hits
@@ -13,7 +13,7 @@ revert (the wound marks it set or removed follow) and the hit is written again, 
 campaign's hit-point writer, all in one transaction. Refused in words when a later hit-point change of the hero
 stands or the hit was reverted. A player's press may do this for the hit of their own hero only (the owner's call).
 
-Fix run FX15T: a payment is bound. A hit draws on one payment only (its use rows name it); paying on a post holds the
+a payment is bound. A hit draws on one payment only (its use rows name it); paying on a post holds the
 new payment for that post in the spend's own transaction, and the hold or the rewrite is written with the Luck or not
 at all (draw, pay_in_tx). A use row keeps, per hit, the line the hit stands as and the points taken off it in all
 ("lines"); what a payment has used is read from the newest row of each hit whose line still stands, so a line the
@@ -64,7 +64,7 @@ class Payment:
     cost: int
     left: int               # 0 once ended or used up
     created_at: str
-    fresh: bool             # FX15T: not held, used or ended anywhere yet (paid by the command and untouched)
+    fresh: bool             # not held, used or ended anywhere yet (paid by the command and untouched)
     ended: bool
 
 
@@ -76,7 +76,7 @@ def _standing(conn, event: Optional[int]) -> bool:
 
 
 def used(conn, pulp_event_id: int) -> int:
-    """FX15T: the points a payment has taken off hits that still stand: per hit (its post or typed hit, its number),
+    """The points a payment has taken off hits that still stand: per hit (its post or typed hit, its number),
     the newest use row's points, unless the line it stands as was reverted. Personal and legacy uses without
     History links count as written."""
     rows = conn.execute("SELECT amount, damage_id, hit_of, lines FROM tough_guy_uses WHERE pulp_event_id=? "
@@ -140,14 +140,14 @@ def record(conn, kind: str, p: Payment, investigator_id: int, actor: object, amo
 
 
 def finish_use(conn, use_id: int, hits: Sequence["Hit"]) -> None:
-    """FX15T: an Apply's use row, once its hits are written: the points it really took and the lines they stand as."""
+    """An Apply's use row, once its hits are written: the points it really took and the lines they stand as."""
     conn.execute("UPDATE tough_guy_uses SET amount=?, lines=? WHERE use_id=?",
                  (sum(h.off for h in hits), json.dumps([[h.n, h.event, h.off] for h in hits if h.off]), int(use_id)))
 
 
 def bound_payment(conn, investigator_id: int, damage_id: Optional[int] = None, hit_of: Optional[int] = None
                   ) -> Optional[int]:
-    """FX15T: the payment the hero's hit on this post (or this typed hit) has drawn on (None: none yet). A hit draws
+    """The payment the hero's hit on this post (or this typed hit) has drawn on (None: none yet). A hit draws
     on one payment only."""
     if damage_id is None and hit_of is None:
         return None
@@ -199,7 +199,7 @@ class Hit:
 
 
 def own_lines(conn, damage_id: Optional[int], investigator_id: int, hits: Sequence[Hit]) -> List[int]:
-    """FX15T: the hit-point lines the post's Apply or redo wrote for the hero (a hit at 0's line too), with the lines
+    """The hit-point lines the post's Apply or redo wrote for the hero (a hit at 0's line too), with the lines
     its hits stand as."""
     out = {int(h.event) for h in hits if h.event is not None}
     if damage_id is None:
@@ -224,7 +224,7 @@ def _later(conn, campaign_id: int, investigator_id: int, hits: Sequence[Hit], ow
 def redo_refusal(conn, campaign_id: int, investigator_id: int, hits: Sequence[Hit], name: str,
                  own: Sequence[int] = ()) -> Optional[Msg]:
     """Why the hits cannot be taken again now (None: they can): one was reverted, or a later hit-point change of the
-    hero stands (hit points are set back newest first, as the History's revert does). FX15T: a reverted line says
+    hero stands (hit points are set back newest first, as the History's revert does). A reverted line says
     what the revert did: the points Tough Guy took off it count no more."""
     for h in hits:
         if h.event is None:
@@ -262,7 +262,7 @@ def _owner_service(conn, player: Optional[object]):
 
 
 def lines_since(conn, campaign_id: int, investigator_id: int, mark: int) -> List[int]:
-    """FX15T: the hero's hit-point lines written after event "mark" (a hit at 0's line too; no revert lines)."""
+    """The hero's hit-point lines written after event "mark" (a hit at 0's line too; no revert lines)."""
     return [int(r[0]) for r in conn.execute(
         "SELECT event_id FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND field='hp' "
         "AND kind != 'revert' AND event_id > ? ORDER BY event_id", (int(campaign_id), int(investigator_id), int(mark)))]
@@ -274,7 +274,7 @@ def mark(conn) -> int:
 
 def target_hits(conn, investigator_id: int, damage_id: Optional[int] = None, hit_of: Optional[int] = None,
                 full: int = 0) -> Optional[List[Hit]]:
-    """FX15T, read at the press: the hero's hits on the post as they stand now (None: none applied to the hero yet), or
+    """Read at the press: the hero's hits on the post as they stand now (None: none applied to the hero yet), or
     the typed hit."""
     if damage_id is None:
         return [typed_hit(conn, int(hit_of), int(full))]
@@ -286,7 +286,7 @@ def target_hits(conn, investigator_id: int, damage_id: Optional[int] = None, hit
 
 
 def applied_heroes(d) -> List[int]:
-    """FX15T: the heroes a damage post's hits went to, from each hit's own assignment (a post applied whole: its
+    """The heroes a damage post's hits went to, from each hit's own assignment (a post applied whole: its
     target)."""
     hits = d.detail.get("applied_hits") or {}
     if hits:
@@ -296,7 +296,7 @@ def applied_heroes(d) -> List[int]:
 
 def draw(conn, actor_id: object, campaign_id: int, investigator_id: int, *, player: bool, payment_event: int,
          damage_id: Optional[int] = None, hit_of: Optional[int] = None, full: int = 0):
-    """FX15T, one press (Apply Tough Guy, or a payment just written by the same transaction): everything read again
+    """One press (Apply Tough Guy, or a payment just written by the same transaction): everything read again
     here. The payment the button was drawn for must be the one open; the hit must not have drawn on another. A hit not
     applied yet: the payment is held for this post (its Apply takes the points). An applied one: taken again with the
     points off (redo). Returns (payment, [(Hit, QuickResult or None)] or None for a hold, points taken)."""
@@ -315,7 +315,7 @@ def draw(conn, actor_id: object, campaign_id: int, investigator_id: int, *, play
                 raise InvalidState(Msg("fx15t_changed", name=name))
             from cocbot import combat as C
             d = C.damage_by_id(tx, damage_id)
-            if d is None or d.applied_to is not None:   # fix run FX15Y, Y-3: applied, none of it to this hero
+            if d is None or d.applied_to is not None:   # applied, none of it to this hero
                 raise InvalidState(Msg("fx15y_went_elsewhere", name=name))
             if not held_for(tx, p, investigator_id, damage_id):
                 record(tx, HOLD, p, investigator_id, actor_id, damage_id=damage_id)
@@ -392,7 +392,7 @@ def _redo(tx, actor_id, campaign_id: int, investigator_id: int, hits: Sequence[H
 
 def pay_in_tx(conn, actor_id: object, campaign_id: int, investigator_id: int, payment_event: int, last: int, *,
               player: bool, damage_id: Optional[int] = None, hit_of: Optional[int] = None, full: int = 0):
-    """FX15T: run inside the Luck spend's own transaction once its payment row is written: the payment before it must
+    """Run inside the Luck spend's own transaction once its payment row is written: the payment before it must
     still be the one the button was drawn after (last; 0: none) and closed, and the hit must not have drawn on a
     payment; then draw() binds the new payment to this hit. Any refusal undoes the Luck too."""
     name = _name(conn, investigator_id)
@@ -406,7 +406,7 @@ def pay_in_tx(conn, actor_id: object, campaign_id: int, investigator_id: int, pa
 
 
 def end(conn, actor_id: object, campaign_id: int, investigator_id: int, payment_event: int) -> Payment:
-    """FX15T: End of Tough Guy round for the payment the button was drawn for, only while that one is open."""
+    """End of Tough Guy round for the payment the button was drawn for, only while that one is open."""
     from cocbot.pulp.one_tx import one_tx
     with one_tx(conn) as tx:
         p = open_payment(tx, campaign_id, investigator_id)
@@ -417,7 +417,7 @@ def end(conn, actor_id: object, campaign_id: int, investigator_id: int, payment_
 
 
 def revert_note(conn, event_id: int) -> Optional[Tuple[int, int, int]]:
-    """FX15T: when the History's revert of a line Tough Guy wrote: (hero, the points it had taken off that hit, what
+    """When the History's revert of a line Tough Guy wrote: (hero, the points it had taken off that hit, what
     is left of the payment now); None for any other line."""
     r = conn.execute("SELECT investigator_id FROM campaign_events WHERE event_id=?", (int(event_id),)).fetchone()
     if r is None or r[0] is None:
@@ -471,7 +471,7 @@ def _store_hits(conn, damage_id: int, investigator_id: int, hits: Sequence[Hit],
 
 def store_hits(conn, damage_id: int, investigator_id: int, hits: Sequence[Hit],
                lines: Optional[Sequence[int]] = None) -> None:
-    """The Apply's record of the hits it wrote on the hero (committed by the caller); FX15T: lines, the hit-point
+    """The Apply's record of the hits it wrote on the hero (committed by the caller); lines, the hit-point
     lines that Apply wrote for the hero, added to the post's own."""
     if lines is not None:
         r = conn.execute("SELECT detail_json FROM combat_damage WHERE damage_id=?", (int(damage_id),)).fetchone()

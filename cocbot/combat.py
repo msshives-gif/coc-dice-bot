@@ -1,4 +1,4 @@
-"""Lane CB: weapon damage, armour, range and automatic fire (Keeper Rulebook pp. 103-116; docs/ROLLS.md "Combat").
+"""Weapon damage, armour, range and automatic fire (Keeper Rulebook pp. 103-116; docs/ROLLS.md "Combat").
 
 No Discord here: the rules and the stored rows. apps/discord_bot/combat_views.py draws them.
 
@@ -8,7 +8,7 @@ No Discord here: the rules and the stored rows. apps/discord_bot/combat_views.py
 * A damage formula as the sheet holds it (parse_formula): dice, numbers and DB (1/2DB, DB/2 or a half sign for half),
   joined by + or -; 2D6/1D6/1D3 (damage by range) is three formulas. Anything else is "roll it by hand".
 * The damage of one hit (roll_hit): normal, the maximum (an Extreme success, blunt), or the maximum plus another damage
-  roll of the weapon (an Extreme success with a weapon that impales). Sweep C: what impales and how much damage bonus
+  roll of the weapon (an Extreme success with a weapon that impales). What impales and how much damage bonus
   a weapon adds follow its formula and its name (data/combat_weapons.json) before its family; an opposed roll that is
   an attack (attack_case); weapon malfunction thresholds (jammed).
 * Volleys of automatic fire (volleys): the size, the penalty dice and the difficulty step of each.
@@ -48,7 +48,7 @@ _DASHES = re.compile(r"[\u00ad\u2010-\u2015\u2212\u2043\ufe58\ufe63\uff0d\u2e3a\
 
 
 def _attacks_normal(text: str) -> str:
-    """Fix Z: the attacks text as the patterns read it: full-width forms made plain (NFKC), every hyphen, dash and minus
+    """The attacks text as the patterns read it: full-width forms made plain (NFKC), every hyphen, dash and minus
     sign a hyphen, every run of spaces (non-breaking ones too) one space."""
     t = unicodedata.normalize("NFKC", text or "")
     t = _DASHES.sub("-", t)
@@ -57,7 +57,7 @@ def _attacks_normal(text: str) -> str:
     if "点射" in t or "點射" in t or "连发" in t or "連發" in t:
         t = t.translate(str.maketrans("二两兩三", "2223"))
         t = re.sub(r"([23])\s*[连連](?:[发發]|[点點]射)", r"\1点射", t)
-    return re.sub(r"(?<=[^\W\d_]) ?- ?(?=[^\W\d_])", "-", t)    # fix FX2: "semi - auto" is semi-auto (between words)
+    return re.sub(r"(?<=[^\W\d_]) ?- ?(?=[^\W\d_])", "-", t)    # "semi - auto" is semi-auto (between words)
 UNARMED = "1D3+DB"
 MAX_ARMOUR = 99
 MAX_BULLETS = 100
@@ -89,7 +89,7 @@ def db_share(fam: Optional[str]) -> str:
 
 
 def _plural_forms(word: str) -> Tuple[str, ...]:
-    """fx12b: the plain English plurals of a name word: +s, +es, and f / fe to ves (knife, knives)."""
+    """The plain English plurals of a name word: +s, +es, and f / fe to ves (knife, knives)."""
     out = [word + "s", word + "es"]
     if word.endswith("fe"):
         out.append(word[:-2] + "ves")
@@ -100,7 +100,7 @@ def _plural_forms(word: str) -> Tuple[str, ...]:
 
 def name_impales(name: str) -> bool:
     """A word of IMPALE_WORDS in the name: an English word as a whole word, a word's start ('axes') or a plain plural
-    ('knives', fx12b), a Chinese one anywhere."""
+    ('knives'), a Chinese one anywhere."""
     low = (name or "").casefold()
     words = [w for w in re.split(r"[^\w]+", low) if w]
     for w in IMPALE_WORDS:
@@ -117,7 +117,7 @@ def impales(fam: Optional[str], skill_key: Optional[str], name: str, setting: Op
     return impales_why(fam, skill_key, name, setting, formula)[0]
 
 
-# --- sweep C: what the weapons tables say of a weapon by its name (data/combat_weapons.json) ---------------------
+# --- what the weapons tables say of a weapon by its name (data/combat_weapons.json) ---------------------
 
 _WEAPONS_FILE = Path(__file__).resolve().parents[1] / "data" / "combat_weapons.json"
 _weapon_rows: Optional[List[dict]] = None
@@ -151,8 +151,8 @@ def weapon_default(name: Optional[str]) -> Optional[dict]:
 
 
 def is_chainsaw(name: Optional[str]) -> bool:
-    """Closing sweep C, C-9: the weapon is one the weapons tables mark as a chainsaw (Keeper Rulebook p. 406, Pulp
-    Cthulhu p. 262). Fix run FXCLC, C-2: by identity, not by a word in the name: the weapon's whole name is one of the
+    """The weapon is one the weapons tables mark as a chainsaw (Keeper Rulebook p. 406, Pulp
+    Cthulhu p. 262). By identity, not by a word in the name: the weapon's whole name is one of the
     names of a data/combat_weapons.json entry with "fumble": "double", or of a data/combat_weapon_list.json entry marked
     so ("Chainsaw Charlie's knife" is not a chainsaw)."""
     low = (name or "").strip().casefold()
@@ -167,7 +167,7 @@ def is_chainsaw(name: Optional[str]) -> bool:
 
 
 def chainsaw_fumble_min(basis: int, rules) -> int:
-    """C-9: the lowest roll that is a fumble with a chainsaw: twice the usual fumble chance for this roll (the band of
+    """The lowest roll that is a fumble with a chainsaw: twice the usual fumble chance for this roll (the band of
     cocbot.mechanics.checks.success_level doubled downward from 100: 96-100 becomes 91-100, 100 alone becomes 99-100;
     the counting is ours)."""
     usual = (101 - int(rules.fumble_low_skill_min)) if int(basis) < int(rules.fumble_low_skill_threshold) else 1
@@ -179,8 +179,8 @@ def chainsaw_fumbled(natural: int, basis: int, rules) -> bool:
 
 
 def chainsaw_level(pick, natural: int, required: int, rules, level):
-    """C-9: the level of a roll made with a chainsaw (batch 15, lane W: the weapon picked before the roll,
-    cocbot.combat_pick): a fumble across the doubled range. Batch 16, lane D: a roll made under the dual-wielding
+    """The level of a roll made with a chainsaw (the weapon picked before the roll,
+    cocbot.combat_pick): a fumble across the doubled range. A roll made under the dual-wielding
     option (the pick marked dual): a fumble across that option's band (dual_fumble_min)."""
     from cocbot.mechanics.checks import SuccessLevel
     if level in (SuccessLevel.FUMBLE, SuccessLevel.CRITICAL) or pick is None:
@@ -196,7 +196,7 @@ THROW_SKILL = "throw"
 
 
 def thrown_weapon(pick) -> bool:
-    """Fix FX16T, ZT-7 (the owner's decision): a Throw made with a weapon, the weapon question answered with one from
+    """(the owner's decision): a Throw made with a weapon, the weapon question answered with one from
     the sheet or the list. Such a Throw is an attack (Keeper Rulebook p. 108); a Throw with no weapon (answered "no
     weapon", or not asked) follows the skill's own entry (p. 77)."""
     return pick is not None and getattr(pick, "source", None) in ("sheet", "list")
@@ -204,10 +204,10 @@ def thrown_weapon(pick) -> bool:
 
 def throw_band_dice(band: Optional[str], bonus_penalty: int, difficulty: str,
                     weapon: bool = False) -> Tuple[int, str]:
-    """Batch 16, lane D (Keeper Rulebook p. 77, Investigator Handbook p. 119): a Throw roll's range by the skill's own
+    """(Keeper Rulebook p. 77, Investigator Handbook p. 119): a Throw roll's range by the skill's own
     entry, not the firearms ladder: normal is the base distance (STR/5 yards), long the extended one (to STR/2 yards)
     with one penalty die and no rise in difficulty. Very long and point-blank are bands the entry does not have: refused
-    in words (InvalidState), nothing rolled. Fix FX16T, ZT-7: ``weapon``, a thrown weapon's attack (thrown_weapon):
+    in words (InvalidState), nothing rolled. ``weapon``, a thrown weapon's attack (thrown_weapon):
     the difficulty as for a firearm (p. 108) from the base range STR/5 yards (the weapons tables' figure, pp. 401-405):
     long Hard, very long Extreme. Point-blank stays refused: p. 108 sets only the difficulty as for a firearm, and the
     point-blank bonus die is one of the firearm's modifiers (p. 113) it does not extend (ours)."""
@@ -231,7 +231,7 @@ def throw_band_dice(band: Optional[str], bonus_penalty: int, difficulty: str,
 
 
 def throw_distances(strength: Optional[int]) -> Optional[Tuple[int, int, int]]:
-    """Batch 16, lane D (Keeper Rulebook p. 77): (base STR/5, extended STR/2, the heavy-object weight STR/10 in pounds)
+    """(Keeper Rulebook p. 77): (base STR/5, extended STR/2, the heavy-object weight STR/10 in pounds)
     for a STR, rounded down (ours); None without a STR."""
     if strength is None:
         return None
@@ -240,7 +240,7 @@ def throw_distances(strength: Optional[int]) -> Optional[Tuple[int, int, int]]:
 
 
 def dual_fumble_min(required: int) -> int:
-    """Batch 16, lane D (Pulp Cthulhu p. 71, an optional rule): the lowest fumble of an attack made with a weapon in
+    """(Pulp Cthulhu p. 71, an optional rule): the lowest fumble of an attack made with a weapon in
     each hand, by the number the roll has to reach (the skill after the difficulty): 96 when that is 50 or more, 90
     below 50. The campaign's own fumble setting does not narrow it (ours: the option was chosen for this attack)."""
     return 96 if int(required) >= 50 else 90
@@ -301,7 +301,7 @@ def _normal(text: str) -> str:
     t = (text or "").upper().replace(" ", "").replace("＋", "+").replace("－", "-").replace("–", "-")
     for half in ("½DB", "DB/2", "HALFDB", "1/2DB"):
         t = t.replace(half, "HDB")
-    for word in EXTRA_WORDS:               # sweep D: "+burn", "+stun" are the Keeper's (formula_extras), not dice
+    for word in EXTRA_WORDS:               # "+burn", "+stun" are the Keeper's (formula_extras), not dice
         t = t.replace("+" + word.upper(), "")
     return t
 
@@ -310,7 +310,7 @@ EXTRA_WORDS = ("burn", "stun")
 
 
 def formula_extras(text: Optional[str]) -> List[str]:
-    """Sweep D: the words of a weapons-table formula that are not dice ("1D6+burn", "1D3+stun"): the bot rolls the
+    """The words of a weapons-table formula that are not dice ("1D6+burn", "1D3+stun"): the bot rolls the
     dice and the post says the Keeper applies these."""
     t = (text or "").upper().replace(" ", "")
     return [w for w in EXTRA_WORDS if "+" + w.upper() in t]
@@ -360,7 +360,7 @@ def parse_formula(text: Optional[str]) -> Optional[List[List[Term]]]:
 
 
 def spreading_shot(skill_key: Optional[str], damage: Optional[str]) -> bool:
-    """Batch 16, C2-5 (Keeper Rulebook pp. 65, 406; Investigator Handbook p. 107): a Rifle/Shotgun weapon whose damage
+    """(Keeper Rulebook pp. 65, 406; Investigator Handbook p. 107): a Rifle/Shotgun weapon whose damage
     changes with range (a shotgun firing shot, `4D6/2D6/1D6`): its chance to hit stays at long and very long range and
     only the damage falls. A slug (one damage figure) is an ordinary firearm. Told by the skill and the formula, as
     shotgun() tells a shotgun."""
@@ -428,7 +428,7 @@ def bonus_for(fam: Optional[str], damage_bonus: Optional[str]) -> Tuple[Optional
 
 def share_why(fam: Optional[str], terms: Sequence[Term], name: Optional[str],
               setting: Optional[str] = None, *, skill=None) -> Tuple[str, str]:
-    """Sweep C: (the share of the damage bonus a weapon adds, why). A firearm adds none, even when its formula writes
+    """(the share of the damage bonus a weapon adds, why). A firearm adds none, even when its formula writes
     DB ('family'; the post says so). Else a formula that writes its damage bonus is used as written: DB full, half DB
     half ('formula'); a formula that writes none takes the weapon's entry in data/combat_weapons.json by name ('name':
     a crossbow, a chainsaw, a torch add none, a whip half) and else the family's share ('family': melee full, thrown
@@ -438,7 +438,7 @@ def share_why(fam: Optional[str], terms: Sequence[Term], name: Optional[str],
     written = next((t.kind for t in terms if t.kind in ("db", "hdb")), None)
     if written is not None:
         return ("full" if written == "db" else "half"), "formula"
-    if setting in ("full", "half", "none"):              # sweep D: the weapon's own (from the weapons list)
+    if setting in ("full", "half", "none"):              # the weapon's own (from the weapons list)
         return setting, "sheet"
     from cocbot import weapon_list as WL
     entry = WL.matching(skill, name)
@@ -476,9 +476,9 @@ def roll_hit(weapon: Sequence[Term], bonus: Optional[List[Term]], kind: str = NO
              extra_die: Optional[Term] = None) -> dict:
     """One hit: every part shown and the total (never below 0: ours). bonus: the damage bonus at its share ([]: none;
     None: unknown, said on the post). MAXIMUM and IMPALE take the weapon and the bonus at their maximum; IMPALE adds
-    another damage roll of the weapon: its dice rolled and its fixed numbers, not the bonus (sweep C: the Keeper
+    another damage roll of the weapon: its dice rolled and its fixed numbers, not the bonus (the Keeper
     Rulebook's worked example on p. 118 adds the Thompson's +2 again). A formula that subtracts DB ("1D6-DB")
-    subtracts the bonus. Sweep D: extra_die is Heavy Hitter's die (heavy_hitter_die), rolled with the weapon's dice (at
+    subtracts the bonus. extra_die is Heavy Hitter's die (heavy_hitter_die), rolled with the weapon's dice (at
     its maximum on an Extreme hit, ours); an impale's further roll is the weapon's own damage, without it (ours)."""
     how = "roll" if kind == NORMAL else "max"
     own = [t for t in weapon if t.kind not in ("db", "hdb")]
@@ -493,7 +493,7 @@ def roll_hit(weapon: Sequence[Term], bonus: Optional[List[Term]], kind: str = NO
 
 
 def heavy_hitter_die(weapon: Sequence[Term]) -> Optional[Term]:
-    """Sweep D (Pulp Cthulhu p. 25): one more die of the weapon's own type: the sides of its first die (1D3 unarmed,
+    """(Pulp Cthulhu p. 25): one more die of the weapon's own type: the sides of its first die (1D3 unarmed,
     1D6 a sword); None for a formula with no die."""
     first = next((t for t in weapon if t.kind == "dice" and t.sign > 0), None)
     return Term(1, "dice", 1, first.sides) if first is not None else None
@@ -501,7 +501,7 @@ def heavy_hitter_die(weapon: Sequence[Term]) -> Optional[Term]:
 
 def brutal_hit(weapon: Sequence[Term], bonus: Optional[List[Term]], kind: str = NORMAL,
                extra_die: Optional[Term] = None) -> Tuple[dict, dict]:
-    """Sweep D (Pulp Cthulhu p. 78, Insane brutality): the whole hit rolled twice; (the higher, the other). A tie keeps
+    """(Pulp Cthulhu p. 78, Insane brutality): the whole hit rolled twice; (the higher, the other). A tie keeps
     the first."""
     a, b = roll_hit(weapon, bonus, kind, extra_die), roll_hit(weapon, bonus, kind, extra_die)
     return (a, b) if a["total"] >= b["total"] else (b, a)
@@ -513,7 +513,7 @@ def through(total: int, armour: Optional[int]) -> int:
 
 # --- automatic fire -------------------------------------------------------------------------------------------
 
-DIFFS = ("regular", "hard", "extreme", "critical")     # sweep C: Critical (a natural 01) before impossible (p. 116)
+DIFFS = ("regular", "hard", "extreme", "critical")     # Critical (a natural 01) before impossible (p. 116)
 
 
 @dataclass(frozen=True)
@@ -532,7 +532,7 @@ def volley_size(skill_value: int) -> int:
 
 MIN_VOLLEY = 3                  # Keeper Rulebook pp. 115, 410: the smallest full-automatic volley is 3 bullets
 _BURST_EN = re.compile(r"\bbursts?\b", re.IGNORECASE)
-# fix run FX16 A, FA-4: the burst's size wherever it stands beside the word: "burst 3", "burst of 3", "burst (3)",
+# the burst's size wherever it stands beside the word: "burst 3", "burst of 3", "burst (3)",
 # "burst fire (3 rounds)", "3-round burst", "3 burst", "(3) burst"; in Chinese "点射3", "点射(3发)", "3发点射", "3点射"
 _BURST_UNIT = r"(?:rounds?|rds?|bullets?|shots?)"
 _BURST_N = re.compile(r"\bbursts?\b(?:[\s-]*(?:fire|mode|of|only))*[\s-]*[(\[]?\s*(\d+)"
@@ -546,7 +546,7 @@ _BURST_ZH = re.compile(r"点射|點射")
 
 
 def auto_modes(skill_key: Optional[str], attacks: Optional[str]) -> Tuple[Tuple[int, ...], bool]:
-    """Batch 16, C2-9 (Keeper Rulebook pp. 115, 410): (the burst sizes a weapon fires, whether it fires full auto) from
+    """(Keeper Rulebook pp. 115, 410): (the burst sizes a weapon fires, whether it fires full auto) from
     its attacks text. A burst is the number the text gives ("burst 3"); "burst" with no number is 2 or 3 (the book's
     burst, its size unknown: ours). Full auto: the words full auto, auto or automatic (not semi-automatic), or the
     Submachine Gun or Machine Gun skill with neither word (ours). No weapon picked: both (2 or 3, or full auto)."""
@@ -563,7 +563,7 @@ def auto_modes(skill_key: Optional[str], attacks: Optional[str]) -> Tuple[Tuple[
 
 
 def full_auto_split(bullets: int, skill_value: int) -> Optional[List[int]]:
-    """Batch 16, C2-9: the full-auto volleys of the bullets: each up to volley_size and at least MIN_VOLLEY (Keeper
+    """The full-auto volleys of the bullets: each up to volley_size and at least MIN_VOLLEY (Keeper
     Rulebook pp. 115, 410). Full volleys first; a last one short of 3 takes bullets from the volleys before it, each
     keeping 3 at least (ours: the book lets a volley be up to its size). None when no such split exists (1 or 2
     bullets; 4 or 5 at volleys of 3)."""
@@ -610,7 +610,7 @@ def _target_splits(bullets: int, size: int, targets: int) -> List[List[int]]:
 
 def auto_fire_mode(bullets: int, skill_value: int, attacks: Optional[str], skill_key: Optional[str],
                    picked: bool = True) -> Optional[str]:
-    """Batch 16, C2-9: "burst" (one volley of a burst size), "full" (full-auto volleys) or None (refused: neither
+    """"burst" (one volley of a burst size), "full" (full-auto volleys) or None (refused: neither
     fits the bullets asked)."""
     bursts, full = auto_modes(skill_key, attacks) if picked else ((2, 3), True)
     if int(bullets) in bursts:
@@ -629,7 +629,7 @@ def nearest_full_auto(bullets: int, skill_value: int, most: int = 100) -> List[i
 
 def volleys(bullets: int, skill_value: int, bonus_penalty: int = 0, difficulty: str = "regular",
             burst: bool = False, targets: int = 1, size: Optional[int] = None) -> List[Volley]:
-    """The volleys of the bullets: a burst (batch 16, C2-9: ``burst``) is one volley; full auto is full_auto_split
+    """The volleys of the bullets: a burst (``burst``) is one volley; full auto is full_auto_split
     (each volley 3 up to volley_size; ValueError when the bullets cannot be split so). The first at the dice and
     difficulty asked; each further one a penalty die more; where that would pass two penalty dice the roll keeps two
     and the difficulty goes up a step: Hard, Extreme, then Critical (only a critical hits); past Critical it cannot hit
@@ -651,7 +651,7 @@ def volleys(bullets: int, skill_value: int, bonus_penalty: int = 0, difficulty: 
 
 def volley_dice(index: int, bonus_penalty: int, difficulty: str = "regular") -> Tuple[int, Optional[str]]:
     """One volley's (dice, difficulty), the first at index 0: the dice asked, with every bonus die already counted in
-    (typed, a point-blank band, a talent's or a run's: fix FX16T, ZT-2), less one for each volley before it; only what
+    (typed, a point-blank band, a talent's or a run's), less one for each volley before it; only what
     is left past two penalty dice raises the difficulty (Keeper Rulebook p. 116: a further roll adds a penalty die or
     takes away a bonus die). None: past Critical, it cannot hit."""
     from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
@@ -666,7 +666,7 @@ def volley_dice(index: int, bonus_penalty: int, difficulty: str = "regular") -> 
 def volley_hits(bullets: int, met: bool, extreme: bool, difficulty: Optional[str], natural: int) -> Tuple[int, int]:
     """(bullets that hit, of them impaling). A success: half (rounded down, at least 1); an Extreme success: all, the
     first half impaling; with the difficulty already Extreme (or Critical) the best is the plain hit, half the volley
-    and no impale, a natural 01 too (Keeper Rulebook p. 116; sweep C). met: the volley's difficulty was reached (at
+    and no impale, a natural 01 too (Keeper Rulebook p. 116). met: the volley's difficulty was reached (at
     Critical, only by a critical)."""
     if not met or difficulty is None:
         return 0, 0
@@ -704,12 +704,12 @@ def _automatic_only(text: str) -> bool:
 
 
 def max_shots(attacks: Optional[str], skill_key: Optional[str] = None) -> Tuple[int, bool]:
-    """Sweep D; fx13c (Keeper Rulebook pp. 113-114, 405; Pulp Cthulhu p. 261; docs/ROLLS.md "Several shots in a round"):
+    """(Keeper Rulebook pp. 113-114, 405; Pulp Cthulhu p. 261; docs/ROLLS.md "Several shots in a round"):
     (the most shots a weapon fires in a round, whether each takes a penalty die when more than one is fired) from its
     attacks text. A bracketed maximum adds a penalty die to each shot. A plain rate adds none by itself
     (Shuriken, K401, P257). Handguns and automatic weapons firing single shots have their own penalty
     (K113-114). The shotgun target choice overrides either rate. Burst or full auto alone allows no singles.
-    fx13y: "1 or 2"
+    "1 or 2"
     is two barrels only on a Rifle/Shotgun weapon (skill_key: the book's double-barrelled guns, its shotguns and its
     elephant gun, are all of that skill); on any other weapon it is read as "1 (2)", each shot with a penalty die
     (ours: Keeper Rulebook p. 113's rule for several single shots)."""
@@ -729,7 +729,7 @@ def max_shots(attacks: Optional[str], skill_key: Optional[str] = None) -> Tuple[
 
 
 def barrels(attacks: Optional[str], skill_key: Optional[str] = None) -> bool:
-    """fx13c: the attacks value is "1 or 2" (two barrels: Keeper Rulebook p. 405, Pulp Cthulhu p. 261); fx13y: on a
+    """The attacks value is "1 or 2" (two barrels: Keeper Rulebook p. 405, Pulp Cthulhu p. 261); on a
     Rifle/Shotgun weapon only (max_shots)."""
     if skill_key != BARREL_SKILL:
         return False
@@ -738,10 +738,10 @@ def barrels(attacks: Optional[str], skill_key: Optional[str] = None) -> bool:
 
 
 def shotgun(skill_key: Optional[str], attacks: Optional[str], damage: Optional[str], name: Optional[str] = None) -> bool:
-    """Batch 15, lane A (Keeper Rulebook p. 405, Pulp Cthulhu p. 261: a shotgun's two shots at one target take no
+    """(Keeper Rulebook p. 405, Pulp Cthulhu p. 261: a shotgun's two shots at one target take no
     penalty die, the second at another target takes one): a Rifle/Shotgun weapon whose damage changes with range (the
     shotguns' "4D6/2D6/1D6", the sawed-off's two bands) or that has two barrels ("1 or 2"; ours: the elephant gun's
-    two barrels are read the same way, the books leaving them unsettled). Batch 16, C2-6: or one whose name says it is
+    two barrels are read the same way, the books leaving them unsettled). Or one whose name says it is
     a shotgun or fires slugs (data/combat_weapons.json's "shotgun" and "slug" entries: a shotgun loaded with slugs is
     still a shotgun, whatever its damage)."""
     if skill_key != BARREL_SKILL:
@@ -754,7 +754,7 @@ def shotgun(skill_key: Optional[str], attacks: Optional[str], damage: Optional[s
 
 def talent_off(conn: sqlite3.Connection, inv, ruleset: Optional[str], key: str,
                when: Optional[str] = None) -> Optional[str]:
-    """fx13c: why a talent the hero holds does not act on this combat roll: "rules" (the roll's rules are not Pulp),
+    """Why a talent the hero holds does not act on this combat roll: "rules" (the roll's rules are not Pulp),
     "suspended" (Amnesia suspends the hero's pulp talents: cocbot.pulp.amnesia; at 'when', a roll's time, else now);
     None when it acts, or when the hero does not hold it (nothing to say). The one question the several-shots and the
     damage code ask, as every other talent use does."""
@@ -776,13 +776,13 @@ def plain_ammo(ammo: Optional[str]) -> Optional[int]:
 
 
 def malfunctioned(natural: int, malfunction: Optional[int]) -> bool:
-    """Sweep C: a roll at or above the weapon's malfunction number from the sheet (Keeper Rulebook p. 118); a weapon
+    """A roll at or above the weapon's malfunction number from the sheet (Keeper Rulebook p. 118); a weapon
     with none never malfunctions (a fumble is a fumble: the Keeper says what goes wrong)."""
     return malfunction is not None and int(natural) >= int(malfunction)
 
 
 def jammed(fam: Optional[str], natural: int, level, malfunction: Optional[int]) -> bool:
-    """Batch 16, C2-4: a roll at or above the weapon's malfunction number is its malfunction; on a weapon that is not a
+    """A roll at or above the weapon's malfunction number is its malfunction; on a weapon that is not a
     firearm or a bow (a chainsaw, a thrown device) a roll that is also a fumble stays the fumble (the chainsaw's
     doubled range included: ours, its fumble is the worse outcome); a firearm's stays the malfunction, as before (the
     Keeper may choose otherwise, Keeper Rulebook p. 118)."""
@@ -793,7 +793,7 @@ def jammed(fam: Optional[str], natural: int, level, malfunction: Optional[int]) 
 
 
 def _shot_of(conn: sqlite3.Connection, roll_id: int):
-    """fx13c: ((weapon name, detail), the shot's row) when this roll is one of several shots in a round, else None."""
+    """((weapon name, detail), the shot's row) when this roll is one of several shots in a round, else None."""
     r = conn.execute("SELECT weapon_name, detail_json FROM combat_damage WHERE request_key LIKE 'shots:%' AND roll_id<=? "
                      "ORDER BY roll_id DESC LIMIT 1", (int(roll_id),)).fetchone()
     if not r:
@@ -813,25 +813,25 @@ def side_wins(conn: sqlite3.Connection, roll) -> bool:
     return out is not None and out.winner is not None and out.winner.id == roll.id
 
 
-HH_BACK_KEY = "hh_back:{}"           # fx13y: the request id of a payment's give-back (once: pulp_events.request_id)
+HH_BACK_KEY = "hh_back:{}"           # the request id of a payment's give-back (once: pulp_events.request_id)
 
 
 def hh_paid_rolls(conn: sqlite3.Connection, investigator_id: int) -> dict:
-    """fx13c: {attack roll id: pulp_events id} of the hero's Heavy Hitter payments tied to an attack; fx13y: a payment
+    """{attack roll id: pulp_events id} of the hero's Heavy Hitter payments tied to an attack; a payment
     given back (give_back_heavy_hitter) no longer counts."""
     rows = [(int(event_id), json.loads(detail or "{}")) for event_id, detail in conn.execute(
             "SELECT event_id, detail_json FROM pulp_events WHERE kind='talent_spend' AND investigator_id=? "
             "ORDER BY event_id", (int(investigator_id),))]
     back = {int(d["hh_back_of"]) for _, d in rows if d.get("hh_back_of") is not None}
     out = {}
-    for event_id, d in rows:        # closing sweep C, C-6: a payment given back does not hide a later one for the roll
+    for event_id, d in rows:        # a payment given back does not hide a later one for the roll
         if d.get("talent_key") == HH_KEY and d.get("talent_roll") is not None and event_id not in back:
             out.setdefault(int(d["talent_roll"]), event_id)
     return out
 
 
 def give_back_heavy_hitter(conn: sqlite3.Connection, roll_ids, actor: object, why: str) -> list:
-    """fx13y (Pulp Cthulhu p. 25): after a tie broken with Luck or a Keeper's swap of the attacker (why: "tie" or
+    """(Pulp Cthulhu p. 25): after a tie broken with Luck or a Keeper's swap of the attacker (why: "tie" or
     "swap"), a side of the opposed roll whose Heavy Hitter payment went to its hit, which no longer wins and whose
     damage was not rolled, gets the Luck back: a pulp_events talent_spend row the other way (detail hh_back_of: the
     payment; request id HH_BACK_KEY, so once) and, in a campaign, the Luck line "pulp_hh_back" in its history. Runs
@@ -950,7 +950,7 @@ def heavy_hitter_target(conn: sqlite3.Connection, inv, campaign_id: Optional[int
     raise InvalidState(Msg("fx13c_hh_no_hit"))
 
 
-# --- sweep C: an opposed roll that is an attack (Keeper Rulebook pp. 103, 106) ------------------------------------
+# --- an opposed roll that is an attack (Keeper Rulebook pp. 103, 106) ------------------------------------
 
 def _side_kind(conn: sqlite3.Connection, roll) -> str:
     """"fight" (a Fighting skill), "dodge", "number" (a typed value: a non-player character) or "other"."""
@@ -962,9 +962,9 @@ def _side_kind(conn: sqlite3.Connection, roll) -> str:
         return "dodge"
     fam = family(conn, roll.subject_key)
     if fam in (FIREARM, BOW):
-        return "shot"                                    # fx12b: a firearm or bow attack is not opposed (K p. 113)
+        return "shot"                                    # a firearm or bow attack is not opposed (K p. 113)
     if fam == THROWN:
-        return "throw"                                   # closing sweep C, C-7: dodged as a Fighting attack (K p. 108)
+        return "throw"                                   # dodged as a Fighting attack (K p. 108)
     return "fight" if fam == MELEE else "other"
 
 
@@ -977,14 +977,14 @@ def attack_case(conn: sqlite3.Connection, first, second):
     back: the Keeper's stored answer (set_defence), else "ask"."""
     a, b = _side_kind(conn, first), _side_kind(conn, second)
     pair = {a, b}
-    if "shot" in pair:              # fx12b: a firearm (or a bow, treated like one: K p. 108) is never opposed
+    if "shot" in pair:              # a firearm (or a bow, treated like one: K p. 108) is never opposed
         return "firearm", (first if a == "shot" else second)
-    if pair == {"fight", "dodge"} or pair == {"throw", "dodge"}:   # C-7: a thrown attack dodged as Fighting is
+    if pair == {"fight", "dodge"} or pair == {"throw", "dodge"}:   # a thrown attack dodged as Fighting is
         return "dodge", (first if a in ("fight", "throw") else second)
     if pair == {"number", "dodge"}:
         return "dodge", (first if a == "number" else second)
     if a == "fight" and b == "fight":
-        return "fight_back", (second if attacker_swapped(conn, first.id) else first)     # fx12b: the Keeper's swap
+        return "fight_back", (second if attacker_swapped(conn, first.id) else first)     # the Keeper's swap
     if a == "number" and b == "fight":
         return "fight_back", first
     if a in ("fight", "throw") and b == "number":
@@ -996,7 +996,7 @@ def attack_case(conn: sqlite3.Connection, first, second):
 
 
 def assumed_attacker(conn: sqlite3.Connection, first, second) -> Optional[str]:
-    """fx12b: for an attack whose attacker the bot took without being told: "started" (Fighting against Fighting, or a
+    """For an attack whose attacker the bot took without being told: "started" (Fighting against Fighting, or a
     Fighting skill answered with a typed value and no defence chosen: the side that started attacks), "swapped" (a
     Keeper said the other side attacked), else None."""
     a, b = _side_kind(conn, first), _side_kind(conn, second)
@@ -1009,7 +1009,7 @@ def assumed_attacker(conn: sqlite3.Connection, first, second) -> Optional[str]:
     return "started"
 
 
-SIDE_KEY = "side:{}"        # fx12b: a combat_damage row with no damage: a Keeper's "the other side attacked", once
+SIDE_KEY = "side:{}"        # a combat_damage row with no damage: a Keeper's "the other side attacked", once
 
 
 def attacker_swapped(conn: sqlite3.Connection, first_roll_id: int) -> bool:
@@ -1018,7 +1018,7 @@ def attacker_swapped(conn: sqlite3.Connection, first_roll_id: int) -> bool:
 
 
 def swap_attacker(conn: sqlite3.Connection, first_roll_id: int, actor: object) -> bool:
-    """fx12b: the other side of this opposed roll attacked; stored once (no migration: a combat_damage row keyed
+    """The other side of this opposed roll attacked; stored once (no migration: a combat_damage row keyed
     "side:<first roll>", which no damage reader matches). Whether it was stored now."""
     cur = conn.execute("INSERT OR IGNORE INTO combat_damage (request_key, roll_id, user_id, weapon_name, detail_json) "
                        "VALUES (?, NULL, ?, '', ?)", (SIDE_KEY.format(int(first_roll_id)), str(actor),
@@ -1059,7 +1059,7 @@ def range_of(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
 
 
 def damage_rolled(conn: sqlite3.Connection, roll_id: int) -> bool:
-    """Fix Z: damage was rolled from this result: a damage row for the roll whose formula the bot could read (a formula
+    """Damage was rolled from this result: a damage row for the roll whose formula the bot could read (a formula
     it cannot read rolls nothing: the player rolls by hand, so the roll can still change)."""
     rows = conn.execute("SELECT detail_json FROM combat_damage WHERE roll_id=? AND request_key LIKE 'dmg:%'",
                         (int(roll_id),)).fetchall()
@@ -1076,7 +1076,7 @@ def _volley_of(conn: sqlite3.Connection, roll_id: int) -> Optional[dict]:
 
 
 def before_picks(conn: sqlite3.Connection, roll) -> bool:
-    """Fix run FX15W, W-5: a weapon-skill roll by an investigator with no weapon stored that was made before weapons were
+    """A weapon-skill roll by an investigator with no weapon stored that was made before weapons were
     picked at the roll (its chain's first roll is older than migration 130): no damage or Luck follows from it; it is
     rolled again with /check (the bot's reading)."""
     if roll is None or roll.subject_kind != "skill" or roll.investigator_id is None or family(conn, roll.subject_key) is None:
@@ -1091,14 +1091,14 @@ def before_picks(conn: sqlite3.Connection, roll) -> bool:
 
 
 def luck_refusal(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
-    """Why Luck cannot change this roll (a message code; None: nothing here stops it): a firearm's malfunction (sweep
-    C: Keeper Rulebook p. 99), its damage was already rolled from this result (batch 15, lane L: on an opposed roll,
+    """Why Luck cannot change this roll (a message code; None: nothing here stops it): a firearm's malfunction
+    (Keeper Rulebook p. 99), its damage was already rolled from this result (on an opposed roll,
     from either side's), or a roll of a set of shots or volleys that no longer takes it (cocbot.combat_luck.refusal)."""
     from cocbot.rolls.service import RollService
     roll = RollService(conn)._get(int(roll_id))
     if roll and outcome(roll).malfunction:
         return "sw_c_luck_malf"
-    if before_picks(conn, roll):                     # fix run FX15W, W-5
+    if before_picks(conn, roll):
         return "fx15w_old_roll"
     sides = [int(roll_id)] if roll is None or roll.opposed_of is None else [int(r[0]) for r in conn.execute(
         "SELECT roll_id FROM rolls WHERE opposed_of=?", (int(roll.opposed_of),))]
@@ -1121,7 +1121,7 @@ class Damage:
     armour: Optional[int] = None
     applied_to: Optional[int] = None
     applied_by: Optional[str] = None
-    ignored: Tuple[int, ...] = ()      # batch 15, lane L: rolls of a set whose jam or fumble was ignored with Luck (read)
+    ignored: Tuple[int, ...] = ()      # rolls of a set whose jam or fumble was ignored with Luck (read)
     triggers: Tuple[str, ...] = ()
     zero_shares: dict = field(default_factory=dict)
 
@@ -1150,7 +1150,7 @@ def _damage(r) -> Damage:
 
 
 def _ignored(conn: sqlite3.Connection, d: Optional[Damage]) -> Optional[Damage]:
-    """Batch 15, lane L (Pulp Cthulhu p. 61): the rolls of a set of shots or volleys whose fumble or jam was ignored
+    """(Pulp Cthulhu p. 61): the rolls of a set of shots or volleys whose fumble or jam was ignored
     with Luck (the spend's request id, apps/discord_bot/pulp_next.fumble_key), read as they stand."""
     if d and d.detail.get("blast_yards"):
         receipts = {v[0]: k for k, v in d.detail.get("tough", {}).items() if v[0] is not None}

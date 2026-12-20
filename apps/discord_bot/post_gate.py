@@ -1,4 +1,4 @@
-"""Fix run FX13X, X-1: one entry point for a post's buttons that act from a stored roll (cocbot.campaigns.standing):
+"""One entry point for a post's buttons that act from a stored roll (cocbot.campaigns.standing):
 every item's callback is wrapped so a press after the campaign ended, or after the investigator left it, is answered
 privately in words and acts on nothing."""
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Lane Po: opposed rolls on Discord. /check opposed:True posts the first side with a "Roll against" button that anyone
+"""Opposed rolls on Discord. /check opposed:True posts the first side with a "Roll against" button that anyone
 but the roller can press for 30 minutes; the form takes the presser's subject (a skill or characteristic of their own
 investigator, or a number for a non-player character) and bonus or penalty dice; the bot posts the comparison.
 The decisions are in cocbot/rolls/opposed.py. In memory only: after a restart the button no longer answers."""
@@ -40,7 +40,7 @@ def _plan(user_id, guild_id, channel_id, raw: str, lang: str):
 async def start_opposed(db_path: str, interaction: discord.Interaction, args: CheckArgs) -> None:
     """/check opposed:True: the first side, posted with "Roll against". No difficulty or hidden."""
     lang = _lang(db_path, interaction.user.id, getattr(interaction, "locale", None))
-    if args.difficulty != "regular" or args.hidden:     # batch 16, lane T: a run talent may be declared (Dodge)
+    if args.difficulty != "regular" or args.hidden:     # a run talent may be declared (Dodge)
         await _reply(interaction, f"⚠️ {render('b16t_po_options', lang)}")
         return
     channel_id = getattr(interaction, "channel_id", None)
@@ -48,17 +48,17 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
         with get_conn(db_path) as conn:
             plan = _plan(interaction.user.id, interaction.guild_id, channel_id, args.target_or_skill, lang)(conn)
             from cocbot.rolls.opposed import refuse_shot
-            refuse_shot(conn, plan)             # fix run FX15W, W-1: before the weapon question, nothing rolled
+            refuse_shot(conn, plan)             # before the weapon question, nothing rolled
             if plan.target.kind == "numeric" and (args.weapon or args.pick):
                 from cocbot.characters.service import InvalidState
                 from cocbot.i18n import Msg
-                raise InvalidState(Msg("b15w_number_opposed"))     # batch 15, lane W: W-5 is a plain number roll
+                raise InvalidState(Msg("b15w_number_opposed"))     # a plain number roll
             from apps.discord_bot.roll_views import args_pick
-            pick = args_pick(conn, plan, args, lang)                # batch 15, lane W: PickNeeded asks first
+            pick = args_pick(conn, plan, args, lang)                # PickNeeded asks first
             roll = start(RollService(conn), plan, interaction.user.id, guild_id=interaction.guild_id,
                          channel_id=channel_id, bonus_penalty=args.bonus_penalty,
-                         talents=getattr(args, "talents", True) is not False, pick=pick,   # sweep C: talents:False
-                         declare=args.declare)                                  # batch 16, lane T
+                         talents=getattr(args, "talents", True) is not False, pick=pick,   # talents:False
+                         declare=args.declare)
     except KeeperPicks as k:
         await ask_appearance(db_path, interaction, args, lang, k)
         return
@@ -66,7 +66,7 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
         await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
     except CharacterError as e:
-        from apps.discord_bot.ammo_views import empty_reply      # batch 15, lane A: an empty gun offers Reload
+        from apps.discord_bot.ammo_views import empty_reply      # an empty gun offers Reload
         if not await empty_reply(db_path, interaction, e, lang):
             await _reply(interaction, _err(e, lang))
         return
@@ -89,7 +89,7 @@ class OpposedView(QuestionView):
         self.against_button.callback = self._press  # type: ignore[assignment]
         self.add_item(self.against_button)
         self.luck_button = None
-        with get_conn(db_path) as conn:             # batch 15, lane L: the starter's Luck, before the answer too
+        with get_conn(db_path) as conn:             # the starter's Luck, before the answer too
             luck = roll.investigator_id is not None and RollService(conn)._status(roll).eligible
             from apps.discord_bot.pulp_run_views import controls
             draw = controls(conn, roll, db_path, lang, self)
@@ -124,12 +124,12 @@ class OpposedView(QuestionView):
     def text(self, out: Opposed, lang: str) -> str:
         names = dict(self.names)
         names.setdefault(out.second.id, f"<@{out.second.user_id}>")
-        # fix run FX15W, W-4: the answer's weapon lines, as an attack roll's own post shows them (the weapon, the round
+        # the answer's weapon lines, as an attack roll's own post shows them (the weapon, the round
         # taken, a malfunction or a chainsaw's fumble and what it does)
         from apps.discord_bot.combat_views import result_lines
         with get_conn(self.db_path) as conn:
             extra = result_lines(conn, out.second, lang, runs=False)
-            from cocbot.pulp.runs import opposed_lines          # batch 16, lane T: Insanely hard to hit's failed Dodge
+            from cocbot.pulp.runs import opposed_lines          # Insanely hard to hit's failed Dodge
             after = opposed_lines(conn, out, lang)
             from apps.discord_bot.pulp_next import psychic_warnings
             after += psychic_warnings(conn, out.second, lang)
@@ -148,7 +148,7 @@ class OpposedView(QuestionView):
         lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
         with get_conn(self.db_path) as conn:
             done = answered(RollService(conn), self.roll_id)
-            from cocbot.campaigns.standing import refusal, roll_campaign     # closing sweep C, C-2
+            from cocbot.campaigns.standing import refusal, roll_campaign
             first = RollService(conn)._get(self.roll_id)
             closed = None if done is not None or first is None else refusal(conn, roll_campaign(first),
                                                                              first.investigator_id)
@@ -174,7 +174,7 @@ class OpposedModal(announcer.Modal):
         self.subject = discord.ui.TextInput(label=label("po_field_subject", lang, 45), required=True, max_length=100)
         self.dice = discord.ui.TextInput(label=label("po_field_dice", lang, 45), required=False, default="0",
                                          max_length=3)
-        # batch 16, lane T: a Pulp talent declared on this side (Insanely hard to hit on a Dodge; typed by its name)
+        # a Pulp talent declared on this side (Insanely hard to hit on a Dodge; typed by its name)
         self.declare = discord.ui.TextInput(label=label("b16t_po_field", lang, 45), required=False, max_length=100,
                                             placeholder=label("b16t_po_field_ph", lang, 100))
         self.add_item(self.subject)
@@ -190,7 +190,7 @@ class OpposedModal(announcer.Modal):
         if bp is None or abs(bp) > MAX_BONUS_PENALTY_DICE:
             await _reply(interaction, f"⚠️ {render('fx18w_dice', lang)}")
             return
-        # batch 15, lane W: fighting back with a weapon skill asks the weapon first (never Dodge)
+        # fighting back with a weapon skill asks the weapon first (never Dodge)
         from apps.discord_bot.weapon_pick_views import picking
         await picking(p.db_path, interaction, CheckArgs(str(self.subject.value), bp,
                                                         declare=str(self.declare.value or "").strip() or None),
@@ -210,7 +210,7 @@ class OpposedModal(announcer.Modal):
                         from cocbot import combat_pick as CP
                         first_plan = plan(conn)
                         from cocbot.rolls.opposed import refuse_shot
-                        refuse_shot(conn, first_plan)   # fix run FX15W, W-1: answer() below says it, no question
+                        refuse_shot(conn, first_plan)   # answer() below says it, no question
                         if CP.needs(conn, first_plan) and str(interaction.user.id) != p.starter \
                                 and answered(RollService(conn), p.roll_id) is None:
                             from apps.discord_bot.roll_views import PickNeeded
@@ -219,7 +219,7 @@ class OpposedModal(announcer.Modal):
                         pass                        # the answer below refuses it in its own words
                 out = answer(RollService(conn), p.roll_id, interaction.user.id, plan,
                              guild_id=interaction.guild_id, channel_id=channel_id, bonus_penalty=bp, pick=pick,
-                             declare=args.declare)       # batch 16, lane T
+                             declare=args.declare)
         except KeeperPicks as k:
             await ask_appearance(p.db_path, interaction, args, lang, k, modal=self)
             return
@@ -227,7 +227,7 @@ class OpposedModal(announcer.Modal):
             await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return
         except CharacterError as e:
-            from apps.discord_bot.ammo_views import empty_reply  # batch 15, lane A: an empty gun offers Reload
+            from apps.discord_bot.ammo_views import empty_reply  # an empty gun offers Reload
             if not await empty_reply(p.db_path, interaction, e, lang):
                 await _reply(interaction, _err(e, lang))
             return
@@ -277,16 +277,16 @@ async def _comparison_parts(interaction, send, text, view):
 
 
 async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Opposed, send, lead: str = "") -> None:
-    """The comparison message with what follows it: the side that earns a tick (lane B3), the winner's damage buttons
-    (fix Z), or (sweep C) the Keeper's Dodged / Fought back buttons for an attack against a typed value. Batch 15, lane
-    L: each side's Spend Luck and fumble or jam offer (combat_luck_views.side_buttons); lead: the line saying whose
+    """The comparison message with what follows it: the side that earns a tick, the winner's damage buttons,
+    or the Keeper's Dodged / Fought back buttons for an attack against a typed value.
+    Each side's Spend Luck and fumble or jam offer (combat_luck_views.side_buttons); lead: the line saying whose
     Luck changed what, above the comparison posted again."""
     from apps.discord_bot.combat_luck_views import side_buttons
     from apps.discord_bot.improvement_views import opposed_tick_view, withdrawn_line
     text = (f"{lead}\n" if lead else "") + p.text(out, p.lang)
-    for key in out.ticks_back:                  # fx13c: the tie's Luck changed who succeeded: the old tick goes
+    for key in out.ticks_back:                  # the tie's Luck changed who succeeded: the old tick goes
         text += "\n" + withdrawn_line(p.db_path, key, p.lang)
-    for b in getattr(out, "hh_back", ()):       # fx13y: a Heavy Hitter payment whose hit was taken away
+    for b in getattr(out, "hh_back", ()):       # a Heavy Hitter payment whose hit was taken away
         text += "\n" + render("fx13y_hh_back_failed" if b.get("failed") else "fx13y_hh_back", p.lang, **b)
     if out.by == "ask":
         view = side_buttons(DefenceView(p, out), p, out)
@@ -296,15 +296,15 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
     from apps.discord_bot.combat_views import opposed_damage
     with get_conn(p.db_path) as conn:
         extra, damage = opposed_damage(conn, p.db_path, out, p.lang)
-    if damage is not None:                      # fx12b: a swap of the attacker takes these buttons away
+    if damage is not None:                      # a swap of the attacker takes these buttons away
         p.__dict__.setdefault("damage_views", {})[out.first.id] = damage
         first_id = out.first.id
 
         async def again(interaction: discord.Interaction) -> None:
             from apps.discord_bot.combat_luck_views import resync
             await resync(p, interaction, first_id)
-        damage.resync = again                   # fix run FX15L, L-3: a refused press posts a comparison never posted
-    tick = opposed_tick_view(p.db_path, out, text, p.lang)     # lane B3: the side that earns a tick
+        damage.resync = again                   # a refused press posts a comparison never posted
+    tick = opposed_tick_view(p.db_path, out, text, p.lang)     # the side that earns a tick
     below = damage is not None and tick is not None             # one view a message: the damage goes just below
     if extra and not below:
         text = f"{text}\n{extra}"
@@ -319,7 +319,7 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
             if draw:
                 view = view or _Holder()
                 draw(view)
-    if out.assumed == "started":                # fx12b: a Keeper can say the other side attacked, once
+    if out.assumed == "started":                # a Keeper can say the other side attacked, once
         view = view if view is not None else _Holder()
         add_swap_button(view, p, out)
     await _comparison_parts(interaction, send, text, view)
@@ -331,13 +331,13 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
 
 
 def _shown(p: OpposedView, out: Opposed) -> None:
-    """Fix run FX15L, L-3: the comparison as last posted (combat_luck_views.resync posts it again when it differs)."""
+    """The comparison as last posted (combat_luck_views.resync posts it again when it differs)."""
     from apps.discord_bot.combat_luck_views import shown_sig
     p.__dict__.setdefault("shown", {})[out.first.id] = shown_sig(out)
 
 
 async def _offer_tie_luck(p: OpposedView, interaction: discord.Interaction, out: Opposed) -> None:
-    """Sweep D (Pulp Cthulhu p. 62): both sides of an attack hold an Extreme success: the side the tie goes against may
+    """(Pulp Cthulhu p. 62): both sides of an attack hold an Extreme success: the side the tie goes against may
     spend Luck to lower the roll to 01 and win it; offered just below, to that side's roller."""
     from cocbot.rolls.opposed import tie_luck
     with get_conn(p.db_path) as conn:
@@ -354,7 +354,7 @@ async def _offer_tie_luck(p: OpposedView, interaction: discord.Interaction, out:
 
 
 class TieLuckView(QuestionView):
-    """Sweep D: one button, "Spend N Luck: 01 wins the tie", for the roller of the side it helps; once. The result is
+    """One button, "Spend N Luck: 01 wins the tie", for the roller of the side it helps; once. The result is
     judged again and posted below (with the new winner's damage buttons); the old winner's buttons no longer roll."""
 
     def __init__(self, parent: OpposedView, first_id: int, offer, lang: str):
@@ -381,9 +381,9 @@ class TieLuckView(QuestionView):
                                      request_id=f"tie:{getattr(interaction, 'id', '')}")
         except CharacterError as e:
             await _reply(interaction, _err(e, lang))
-            await resync(self.parent, interaction, self.first_id)     # fix run FX15L, L-3
+            await resync(self.parent, interaction, self.first_id)
             return
-        # fix run FX15L, L-3: the judged result first; this button goes only once it is up
+        # the judged result first; this button goes only once it is up
         if not await repost(self.parent, interaction, out, interaction.response.send_message):
             try:
                 await _reply(interaction, f"⚠️ {render('fx15l_post_failed', lang)}")
@@ -419,7 +419,7 @@ class DefenceView(QuestionView):
             self.add_item(b)
         self.ask(parent.db_path, "defence", "keeper" if self.campaign_id else "rollers",
                  campaign=self.campaign_id, roll=self.first_id, data=dict(users=sorted(self.users)))
-        if out.assumed == "started":            # fx12b: or the value attacked and the Fighting side fought back
+        if out.assumed == "started":            # or the value attacked and the Fighting side fought back
             add_swap_button(self, parent, out)
 
     def _may(self, conn, user_id) -> bool:
@@ -464,7 +464,7 @@ class DefenceView(QuestionView):
 
 
 class _Holder(QuestionView):
-    """fx12b: a view for the swap button alone (a comparison message with no tick and no damage buttons)."""
+    """A view for the swap button alone (a comparison message with no tick and no damage buttons)."""
 
     def __init__(self):
         super().__init__(timeout=OPPOSED_WINDOW_SECONDS)
@@ -485,7 +485,7 @@ def _may_judge(db_path: str, out: Opposed, user_id) -> bool:
 
 
 def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None:
-    """fx12b: "The other side attacked" on an attack whose attacker was taken as the side that started."""
+    """"The other side attacked" on an attack whose attacker was taken as the side that started."""
     b = discord.ui.Button(label=label("fx12b_btn_swap", p.lang, 80), emoji="🔁", style=discord.ButtonStyle.secondary)
     first_id = out.first.id
     from apps.discord_bot.questions import Decision

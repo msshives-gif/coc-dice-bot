@@ -1,4 +1,4 @@
-"""Lane AG: age at creation for a standard 7e investigator (Keeper Rulebook p. 32; docs/ROLLS.md "Age at creation").
+"""Age at creation for a standard 7e investigator (Keeper Rulebook p. 32; docs/ROLLS.md "Age at creation").
 
 One age band applies, not the bands below it. A band takes points off characteristics (a number the player splits
 among the ones it names, and APP or EDU as the table gives them), asks for EDU improvement checks (1D100 over the
@@ -27,7 +27,7 @@ FLOOR = 1           # our reading: a split leaves every characteristic it takes 
 EDU_MAX = 99
 LANGS = ("en", "zh")
 APPLIED, SKIPPED = "applied", "skipped"
-STALE = "stale"     # B10 fix, T4: the numbers the step was done for were replaced; "was" holds what it had done
+STALE = "stale"     # the numbers the step was done for were replaced; "was" holds what it had done
 # status(): where an investigator stands
 PULP, OFF, UNSET, OUTSIDE, PENDING = "pulp", "off", "unset", "outside", "pending"
 
@@ -109,7 +109,7 @@ def touched(rec: Mapping[str, object]) -> Tuple[str, ...]:
 
 
 def after_new_numbers(inv, new: Mapping[str, Optional[int]]) -> Optional[str]:
-    """B10 fix, T4: the age_band value to write when characteristics are written again (typed, cleared or placed
+    """The age_band value to write when characteristics are written again (typed, cleared or placed
     anew), or None when the record stands as it is. A record whose numbers a write changes goes stale: the step is to
     be done again for the new numbers (the player applies it, or skips it when the new numbers already include age).
     A change only to characteristics an applied band did not touch leaves it standing: it is still true."""
@@ -123,7 +123,7 @@ def after_new_numbers(inv, new: Mapping[str, Optional[int]]) -> Optional[str]:
 
 
 def relied_on(rec: Mapping[str, object]) -> Tuple[str, ...]:
-    """Fix Z: the characteristics an applied band's record depends on: the ones it changed, and EDU when it made EDU
+    """The characteristics an applied band's record depends on: the ones it changed, and EDU when it made EDU
     checks, which were judged against the EDU of the time even when they gained nothing."""
     out = touched(rec)
     if rec.get("state") == APPLIED and rec.get("edu") and "EDU" not in out:
@@ -272,7 +272,7 @@ def undo_changes(inv, rec: Mapping[str, object]) -> Dict[str, object]:
     new["APP"] += int(rec.get("app") or 0)
     new["EDU"] += int(rec.get("edu_minus") or 0) - sum(int(c[3]) for c in rec.get("edu") or ())
     from cocbot.mechanics.generation import investigator_max
-    for k in CHARACTERISTICS:           # fix FX16N, N-1: POW and SIZ above 99 are not lowered to it
+    for k in CHARACTERISTICS:           # POW and SIZ above 99 are not lowered to it
         new[k] = max(0, min(max(investigator_max(inv, k), chars[k]), new[k]))
         if new[k] != chars[k]:
             changes[CHAR_COLUMNS[k]] = new[k]

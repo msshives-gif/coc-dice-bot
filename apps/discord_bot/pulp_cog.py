@@ -4,7 +4,7 @@ Presentation only. The hero is resolved by PulpService exactly as its actions re
 campaign participant uses the campaign's values and rule profile; anyone else their active
 personal hero, and not from a campaign channel). Luck spends confirm privately and post the
 outcome publicly; everything else is ephemeral except /pulp table, and, for a campaign participant,
-/pulp heal, an applied /pulp wound and talent changes (lane Kv: the Keeper sees them; lane Rs2: those three write). Rules: docs/PULP.md.
+/pulp heal, an applied /pulp wound and talent changes (the Keeper sees them; those three write). Rules: docs/PULP.md.
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ TABLE_CHOICES = [
     app_commands.Choice(name="Insane talent", value="insane_talents"),
     app_commands.Choice(name="Failed casting", value="failed_casting"),
     app_commands.Choice(name="Random talents", value="random_talents"),
-    app_commands.Choice(name="Bout of madness, standard 7e (real time)", value="bout_real_time_7e"),   # sweep S
+    app_commands.Choice(name="Bout of madness, standard 7e (real time)", value="bout_real_time_7e"),
     app_commands.Choice(name="Bout of madness, standard 7e (summary)", value="bout_summary_7e"),
     app_commands.Choice(name="Phobia (1D100)", value="phobias"),
     app_commands.Choice(name="Mania (1D100)", value="manias"),
@@ -70,7 +70,7 @@ _TOPIC_NAMES = {
     "sanity": "Insanity", "firearms": "Firearms circumstances (both rulesets)",
 }
 TOPIC_CHOICES = [app_commands.Choice(name=_TOPIC_NAMES[t], value=t) for t in REFERENCE_TOPICS]
-# lane Nt: random talents come from no table entry; their buttons need only the talents
+# random talents come from no table entry; their buttons need only the talents
 _NO_ENTRY = data.TableEntry(0, 0, "", "")
 # Talent sources by kind for talents added after creation (docs/PULP.md 2.19, 3.3).
 _SOURCE = {"pulp": "award", "insane": "insanity"}
@@ -78,9 +78,9 @@ _SOURCE = {"pulp": "award", "insane": "insanity"}
 
 async def send_parts(interaction: discord.Interaction, text: str, public: bool = False, parts=None, view=None,
                      allowed_mentions=None) -> None:
-    """The whole text, in as many messages as it needs (CX4): the first answers the command, the rest follow, with the
-    same visibility. ``parts``: the messages already split (lane T3, V9). ``view``: buttons on the last message (lane
-    Nb), which the view holds (to remove them when it times out). ``allowed_mentions``: on every message, when given."""
+    """The whole text, in as many messages as it needs: the first answers the command, the rest follow, with the
+    same visibility. ``parts``: the messages already split. ``view``: buttons on the last message,
+    which the view holds (to remove them when it times out). ``allowed_mentions``: on every message, when given."""
     from apps.discord_bot.pulp_next import hold
     changes = announcer.Receipt(interaction)
     if public and changes.text:
@@ -176,7 +176,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
 
     def _table_scope(self, interaction: discord.Interaction):
         """The participant context for a table roll here: set when the caller plays in this channel's active
-        campaign (lane Kv: a table roll is always public, so the campaign's rules are not read)."""
+        campaign (a table roll is always public, so the campaign's rules are not read)."""
         channel = getattr(interaction, "channel_id", None)
         with get_conn(self.db_path) as conn:
             svc = CampaignService(conn)
@@ -188,7 +188,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     async def _refuse(self, interaction: discord.Interaction, e: CharacterError, ctx: Ctx,
                       read_only: str = "", key: str = "pp_readonly_campaign_channel") -> None:
         """A refusal. For a read-only command (``read_only`` names it) used by a Keeper or non-member in a
-        campaign channel, wording that fits a command that changes nothing (lane C2 assumption A5)."""
+        campaign channel, wording that fits a command that changes nothing."""
         payload = e.args[0] if e.args else None
         if read_only and getattr(payload, "code", None) == "pulp_campaign_channel":
             await self._send(interaction, render(key, ctx.lang, command=read_only))
@@ -248,7 +248,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     # --- Luck recovery (2.9) -------------------------------------------------------------------------
     @announcer.command(name="recover", description="Roll Luck recovery for your investigator (outside campaigns)")
     async def recover(self, interaction: discord.Interaction) -> None:
-        """Pulp heroes roll the Pulp recovery, standard 7e investigators the 7e one (lane Lk). A recovery of the same
+        """Pulp heroes roll the Pulp recovery, standard 7e investigators the 7e one. A recovery of the same
         investigator in the last twelve hours is named first, and only "Run it again" rolls."""
         ctx = self.ctx(interaction)
         try:
@@ -298,7 +298,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             await self._send(interaction, needs_pulp_text(hero.inv, camp, ctx.lang))
             return
         try:
-            # DX7: the service's one reader of Pulp hit points refuses unknown values and a maximum of 0
+            # the service's one reader of Pulp hit points refuses unknown values and a maximum of 0
             hp, hp_max = PulpService.hit_points(hero.inv)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
@@ -343,12 +343,12 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 res = PulpService(conn).heal(interaction.user.id, kind.value, rng(), extreme=extreme,
                                              medicine_success=medicine, guild_id=interaction.guild_id,
                                              channel_id=ctx.channel_id, request_id=interaction.id)
-                from cocbot.pulp.spend_warnings import heal_notes      # lane Wn: no roll behind it, a second day
+                from cocbot.pulp.spend_warnings import heal_notes      # no roll behind it, a second day
                 notes = [localize(n, ctx.lang) for n in heal_notes(conn, res, interaction.user.id)]
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        # lane Kv: a participant's healing is posted in the campaign's channel, where the Keeper sees it (lane Rs2: applied)
+        # a participant's healing is posted in the campaign's channel, where the Keeper sees it (applied)
         await self._send(interaction, "\n".join([heal_text(res, ctx.lang)] + notes), public=hero.ctx is not None)
 
     # --- roll tables (3.1-3.3, 4.3, 1.8) -------------------------------------------------------------
@@ -361,23 +361,23 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         from apps.discord_bot.pulp_table_next import resolve_target, table_view
         from cocbot.pulp import table_effects as TE
         ctx = self.ctx(interaction)
-        try:                                        # lane Nt, T2: who the result is about
+        try:                                        # who the result is about
             target = resolve_target(self.db_path, interaction, investigator)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        inv = None                                  # sweep S: a Keeper's roll about nobody named had no inv here
+        inv = None                                  # a Keeper's roll about nobody named had no inv here
         if table.value == "random_talents":
-            # The acting Pulp hero's own number of creation talents, skipping talents it holds; 2 without one
-            # (fix round FX9; lane C2 assumption A9). Fewer come back when fewer remain (CX14). Lane Nt: the named one.
+            # The acting Pulp hero's own number of creation talents, skipping talents it holds; 2 without one.
+            # Fewer come back when fewer remain. The named one.
             inv = target.inv if target is not None else self._hero_or_none(interaction)
             n, held = R.DEFAULT_TALENTS, ()
-            if inv is not None and inv.is_pulp:      # lane Ha: the number in force (its campaign's, else its own)
+            if inv is not None and inv.is_pulp:      # the number in force (its campaign's, else its own)
                 from cocbot.campaigns.creation import talents_in_force
                 with get_conn(self.db_path) as conn:
                     n, held = talents_in_force(conn, inv), inv.talents
         camp_ctx = self._table_scope(interaction)
-        # lane T3, V7 / T4, W4: who changes a resource a part names (lane Nt: the Keeper for a participant named here)
+        # who changes a resource a part names (the Keeper for a participant named here)
         in_campaign = keeper_applies(context=camp_ctx) or (target is not None and target.campaign_id is not None)
         about = target.name if target is not None else None
         parts = None
@@ -390,13 +390,13 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         else:
             tr = R.roll_table(table.value, rng())
             extras = TE.roll_extras(tr, rng())
-            from apps.discord_bot.pulp_table_next import no_pulp_talents     # fix run Y, Y7
+            from apps.discord_bot.pulp_table_next import no_pulp_talents
             standard = (no_pulp_talents(self.db_path, target) if target is not None
                         else inv is not None and not inv.is_pulp)
             text = table_text(tr, ctx.lang, campaign=in_campaign, rolled=extras, about=about, standard=standard)
             talents = ([(R.insane_talent_key(tr.entry.name), "insane")] if table.value == "insane_talents" else [])
             view = table_view(self.db_path, ctx.lang, target, tr.entry, extras, talents)
-            from apps.discord_bot.pulp_amnesia import post as amnesia_post    # lane Am: talents suspended
+            from apps.discord_bot.pulp_amnesia import post as amnesia_post    # talents suspended
             from cocbot.campaigns.sanity_bouts import is_bout_table, log_bout
             if is_bout_table(table.value) and target is not None and target.campaign_id is not None:
                 from cocbot.campaigns.service import CampaignService
@@ -449,10 +449,10 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     async def talents(self, interaction: discord.Interaction) -> None:
         ctx = self.ctx(interaction)
         hero = await self._pulp_hero(interaction, ctx, read_only="/pulp talents")
-        if hero is not None:    # lane T3, V9: split only between talents
+        if hero is not None:    # split only between talents
             from apps.discord_bot.pulp_talent_choice import choose_view
             view = choose_view(self.db_path, ctx.lang, interaction.user.id, hero.inv.id, hero.inv.talents,
-                               public=hero.ctx is not None)          # lane Hc: make or change a talent's choice
+                               public=hero.ctx is not None)          # make or change a talent's choice
             await self._send(interaction, "", parts=talents_messages(hero.inv, ctx.lang,
                                                                      campaign=keeper_applies(context=hero.ctx)),
                              view=view)
@@ -480,7 +480,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             await reply_error(interaction, e, ctx)
             return
         await self._talent_changed(interaction, hero, change, ctx, names)
-        from apps.discord_bot.pulp_talent_choice import ask_choice          # lane Hc: its choice, asked now
+        from apps.discord_bot.pulp_talent_choice import ask_choice          # its choice, asked now
         await ask_choice(interaction, self.db_path, ctx.lang, hero.inv.id, change.talent_key, public=hero.ctx is not None)
 
     @talent_add.autocomplete("talent")

@@ -1,4 +1,4 @@
-"""Batch fifteen C: the quick-fire skill step of a Pulp hero (Pulp Cthulhu p. 41, docs/PULP.md 1.18).
+"""The quick-fire skill step of a Pulp hero (Pulp Cthulhu p. 41, docs/PULP.md 1.18).
 
 A Pulp draft whose characteristics are the quick-fire array (the core 90, the other seven the array once each:
 cocbot.mechanics.methods.quick_fire) and whose step is the quick-fire one (applies) takes its skills the book's quick
@@ -15,7 +15,7 @@ way:
 * OTHER_SKILLS non-occupation skills get OTHER_BOOST each, as personal interest points (OTHER_SKILLS x OTHER_BOOST is
   the interest budget); the archetype's bonus points stay as for any Pulp hero.
 
-Lane B16 P2: a standard 7e draft made by quick fire (Keeper Rulebook p. 48, Investigator Handbook p. 60) takes the same
+a standard 7e draft made by quick fire (Keeper Rulebook p. 48, Investigator Handbook p. 60) takes the same
 step with that book's numbers (STANDARD: nine values 70, 60, 60, 50, 50, 50, 40, 40, 40 and four other skills at +20;
 no archetype). Its characteristics are judged as they were before the Age step changed them (the book applies age
 after the quick-fire characteristics), read back from the Age step's own record. ``method`` gives a draft's numbers.
@@ -39,7 +39,7 @@ PAGE = 41
 
 @dataclass(frozen=True)
 class Method:
-    """Lane B16 P2: one book's quick-fire skill numbers."""
+    """One book's quick-fire skill numbers."""
     values: Tuple[int, ...]
     others: int                     # skills outside the occupation raised by boost each
     boost: int
@@ -69,7 +69,7 @@ def method(inv) -> Method:
 
 def applies(inv, conn) -> bool:
     """Whether the draft takes the quick-fire skill step: a Pulp hero whose eight characteristics are the
-    quick-fire array with its core at 90 (lane B16 P2: or a standard draft on its own array, before age), and whose step is the quick-fire one. fx15x, X-4: the step is a stored choice
+    quick-fire array with its core at 90 (or a standard draft on its own array, before age), and whose step is the quick-fire one. The step is a stored choice
     (Investigator.quick_skills, migration 134), written by the switch and by every write of skill points (the step the
     screen showed when it was made: CreationService._hold_skill_mode), never inferred from the points' shape. A draft
     no point was ever written for (None) takes the step while it holds no occupation or interest points at all (the
@@ -84,7 +84,7 @@ def applies(inv, conn) -> bool:
 
 
 def array(inv) -> bool:
-    """A Pulp draft whose eight characteristics are the quick-fire array with its core at 90; lane B16 P2: a
+    """A Pulp draft whose eight characteristics are the quick-fire array with its core at 90; a
     standard 7e draft whose eight characteristics, as they were before the Age step, are the standard array."""
     from cocbot.characters.models import STATUS_DRAFT
     from cocbot.mechanics import methods
@@ -104,7 +104,7 @@ def array(inv) -> bool:
 
 
 def before_age(inv, chars: Mapping[str, int]) -> Dict[str, int]:
-    """Lane B16 P2: a standard draft's characteristics as they were before an applied Age step (the step's own undo
+    """A standard draft's characteristics as they were before an applied Age step (the step's own undo
     of its record, read from the values now); as they are otherwise."""
     from cocbot.characters import age as age_rules
     from cocbot.characters.models import CHAR_COLUMNS
@@ -129,8 +129,8 @@ class Fit:
     extra: int                      # low Credit Rating: points above the array values, on the eight
     spare: Optional[int]            # low Credit Rating: what Credit Rating leaves of its value to share (else None)
     others: int = 0                 # skills holding the +20 (filled in by the caller)
-    method: Optional["Method"] = None   # lane B16 P2: the numbers judged against (None: Pulp's)
-    left_out: Tuple[str, ...] = ()  # fix FX16 D: occupation skills that can take no value (left_out): as many values may stay
+    method: Optional["Method"] = None   # the numbers judged against (None: Pulp's)
+    left_out: Tuple[str, ...] = ()  # occupation skills that can take no value (left_out): as many values may stay
     high_bases: Tuple[str, ...] = ()  # among left_out, those at or above every remaining value
 
     @property
@@ -146,7 +146,7 @@ def fit(assigned: Mapping[str, int], credit_max: int, m: Optional[Method] = None
     one of the nine. With a lower range the lowest value is Credit Rating's, and the eight may sit above their array
     values by what Credit Rating leaves of it."""
     m = m or PULP_METHOD
-    VALUES = m.values                   # lane B16 P2: the draft's book's
+    VALUES = m.values                   # the draft's book's
     low = low_credit(credit_max, VALUES)
     free = sorted(VALUES, reverse=True)
     spare: Optional[int] = None
@@ -191,7 +191,7 @@ def problems(f: Fit, complete: bool) -> List[Msg]:
                        left=", ".join(map(str, f.missing)) or "—", book=Msg(m.book)))
     if f.spare is not None and f.extra > f.spare:
         out.append(Msg("b15c_err_extra", extra=f.extra, spare=f.spare))
-    if complete and f.owed and f.left_out:          # fix FX16 D
+    if complete and f.owed and f.left_out:
         out.append(Msg("fx16d_err_unassigned", values=", ".join(map(str, f.missing)), n=len(f.left_out),
                        more=len(f.missing) - len(f.left_out)))
     elif complete and f.owed:
@@ -236,7 +236,7 @@ def assigned_values(points: Mapping[str, Tuple[int, int]], bases: Mapping[str, O
 
 
 def left_out(conn, inv, occ_keys: Sequence[str]) -> Tuple[str, ...]:
-    """Fix FX16 D: the occupation's skills that can take no quick-fire value: modern-only ones while the campaign's
+    """The occupation's skills that can take no quick-fire value: modern-only ones while the campaign's
     modern-game switch is off (cocbot.campaigns.modern; Hacker and Computer Programmer have Computer Use and
     Electronics as fixed skills). The step leaves them out, and as many values may stay ungiven (the bot's reading)."""
     from cocbot.campaigns import modern
@@ -246,7 +246,7 @@ def left_out(conn, inv, occ_keys: Sequence[str]) -> Tuple[str, ...]:
 
 def held_values(conn, inv, points: Mapping[str, Tuple[int, int]], bases: Mapping[str, Optional[int]],
                 occ_keys: Sequence[str]) -> Dict[str, int]:
-    """fx16d: skill key -> the value the player gave an occupation skill that starts at or above it (no points hold
+    """Skill key -> the value the player gave an occupation skill that starts at or above it (no points hold
     it: investigator_quick_values, migration 141), 0 for one the player gave no value (it is not then counted as
     taking a value it starts at), for each row that still fits the draft: the skill is still one of the occupation's,
     holds no occupation points, and its base has not dropped below the value."""

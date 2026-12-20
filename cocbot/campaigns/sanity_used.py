@@ -1,4 +1,4 @@
-"""Lane IN: getting used to a horror (Keeper Rulebook p. 169; docs/PULP.md "Sanity over a day").
+"""Getting used to a horror (Keeper Rulebook p. 169; docs/PULP.md "Sanity over a day").
 
 The Keeper's Sanity-loss form may name the creature a loss is to (its optional "Creature" box). The total an investigator
 has lost to one creature in a campaign never passes the most that creature costs in one encounter (the maximum of the
@@ -43,7 +43,7 @@ class Tally:
 def _tagged(conn: sqlite3.Connection, campaign_id: int, investigator_id: Optional[int] = None) -> List[dict]:
     sql = ("SELECT roll_id, investigator_id, sanity_loss_json FROM rolls WHERE campaign_id=? AND sanity_loss_json IS "
            "NOT NULL AND json_extract(sanity_loss_json, '$.creature') IS NOT NULL "
-           # B10 fix, T5: a loss the Keeper reverted counts for nothing, its name and cap included
+           # a loss the Keeper reverted counts for nothing, its name and cap included
            "AND NOT EXISTS (SELECT 1 FROM campaign_events e WHERE e.event_id = json_extract(sanity_loss_json, "
            "'$.event_id') AND e.reverted_by_event_id IS NOT NULL)")
     args: list = [int(campaign_id)]
@@ -129,8 +129,8 @@ def tally_line(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
         return None
     def items(one: str) -> str:
         return " · ".join(render("in_tally_over" if t.lost > t.cap else "in_tally_item", one, name=t.name, lost=t.lost,
-                                 cap=t.cap) for t in shown)    # B10 fix, T5: never "15/8"
-    # fix run Y, Y7: in "both", each half in its own language (not the English explanation under the Chinese)
+                                 cap=t.cap) for t in shown)    # never "15/8"
+    # in "both", each half in its own language (not the English explanation under the Chinese)
     return render("in_tally_line", lang, items={c: items(c) for c in ("en", "zh")} if lang == "both" else items(lang))
 
 

@@ -1,4 +1,4 @@
-"""Lane S3: standard 7e wounds and healing at the table (cocbot.pulp.states, cocbot.campaigns.wounds; Keeper Rulebook
+"""Standard 7e wounds and healing at the table (cocbot.pulp.states, cocbot.campaigns.wounds; Keeper Rulebook
 pp. 119-121; docs/CAMPAIGNS.md "Conditions the bot sets").
 
 * A Major Wound above 0 hit points: "Roll CON" for that player (an ordinary CON check; a failure sets Unconscious).
@@ -51,7 +51,7 @@ def actor_lang(db_path: str, interaction) -> str:
 
 
 def _player(db_path: str, campaign_id: int, investigator_id: int, fallback: object) -> object:
-    """Sweep W, W4: the player of a participant (a follow-up button is theirs, even when a Keeper pressed for them)."""
+    """The player of a participant (a follow-up button is theirs, even when a Keeper pressed for them)."""
     with get_conn(db_path) as conn:
         r = conn.execute("SELECT user_id FROM campaign_investigators WHERE campaign_id=? AND investigator_id=?",
                          (int(campaign_id), int(investigator_id))).fetchone()
@@ -83,7 +83,7 @@ def std_view(db_path: str, changes, lang: str, key: str):
     if mw is None or not mw.user_id or mw.restored:     # a Major Wound put back by a revert: its roll was made
         z = next((x for x in changes or () if x.added and x.key == S.UNCONSCIOUS_ZERO and x.user_id
                   and not getattr(x, "restored", False)), None)
-        if z is None:                                   # B14 L-1: knocked out at 0: Stay conscious (Luck), K p. 125
+        if z is None:                                   # knocked out at 0: Stay conscious (Luck), K p. 125
             return None
         return conscious_view(db_path, z.user_id, z.campaign_id, z.investigator_id, z.name, f"nb_conscious:{key}", lang)
     h = _held(db_path, mw.campaign_id, mw.investigator_id)
@@ -94,7 +94,7 @@ def std_view(db_path: str, changes, lang: str, key: str):
 
 
 def conscious_view(db_path: str, user_id, campaign_id: int, investigator_id: int, name: str, key: str, lang: str):
-    """B14 L-1 (Keeper Rulebook p. 125): in a standard 7e campaign with Luck spending on, a failed Major Wound CON roll
+    """(Keeper Rulebook p. 125): in a standard 7e campaign with Luck spending on, a failed Major Wound CON roll
     or being knocked out at 0 carries Stay conscious (Luck) for that player, as in Pulp (pulp_next.ConsciousView).
     None while the campaign's Luck spending is off."""
     from apps.discord_bot.pulp_next import ConsciousView
@@ -106,7 +106,7 @@ def conscious_view(db_path: str, user_id, campaign_id: int, investigator_id: int
 
 
 def _above_zero(db_path: str, campaign_id: int, investigator_id: int) -> bool:
-    """Fix run X: the investigator has hit points above 0 now (a Major Wound's Roll CON is to stay conscious above 0)."""
+    """The investigator has hit points above 0 now (a Major Wound's Roll CON is to stay conscious above 0)."""
     from cocbot.campaigns.service import CampaignService
     with get_conn(db_path) as conn:
         p = CampaignService(conn)._participant(campaign_id, investigator_id)
@@ -125,7 +125,7 @@ class MajorConView(_OnceView):
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str, hit_event: Optional[int]):
         super().__init__(ctx, (investigator_id, name))
         self.campaign_id, self.investigator_id, self.name, self.hit_event = campaign_id, investigator_id, name, hit_event
-        self.keeper_campaign = campaign_id      # sweep W, W4: a Keeper may make the roll for the player
+        self.keeper_campaign = campaign_id      # a Keeper may make the roll for the player
         self.con_button = self.button("s3_btn_con", "🎲", self._con)
         mark = _held(ctx.db_path, campaign_id, investigator_id).get(S.MAJOR_WOUND)
         self.ask(ctx.db_path, "con.major", "either", user=ctx.owner_id, channel=ctx.channel_id,
@@ -175,7 +175,7 @@ class MajorConView(_OnceView):
         if text:
             view = conscious_view(self.ctx.db_path, self.ctx.owner_id, self.campaign_id, self.investigator_id, self.name,
                                   f"b14l_major:{getattr(interaction, 'id', '')}", self.ctx.lang)
-            if view is not None:                        # fx12c, R5: the two Luck answers are either/or
+            if view is not None:                        # the two Luck answers are either/or
                 text += "\n" + render("fx12c_conscious_or_luck", self.ctx.lang)
             await post_followup(interaction, text, view)
         return True
@@ -192,24 +192,24 @@ def hit_gone(db_path: str, campaign_id: int, investigator_id: int, hit: Optional
                 return "s1_hit_reverted"
             if mw is not None and mw.source is not None and int(mw.source) != int(hit):
                 return "s3_con_later_hit"
-        # fix run FX14X, X-2: also a Major Wound with no hit of its own here (one carried in with its roll owed):
+        # also a Major Wound with no hit of its own here (one carried in with its roll owed):
         # the first roll settles it
-        # sweep W, W5 (Keeper Rulebook p. 120): a later hit does not cancel the roll; once it is made it is made
+        # (Keeper Rulebook p. 120): a later hit does not cancel the roll; once it is made it is made
         if mw is not None and major_pending(conn, campaign_id, investigator_id) is None:
             return "sw_w_major_rolled"
     return None
 
 
 def major_pending(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
-    """Sweep W, W5 (Keeper Rulebook p. 120): the hit (its campaign event) whose Major Wound's CON roll is still owed:
+    """(Keeper Rulebook p. 120): the hit (its campaign event) whose Major Wound's CON roll is still owed:
     the Major Wound is held and no CON roll has been judged for it since it was marked. None: none owed (whether the
-    investigator can still make it, con_due says). Fix run FX14M: the one reading is states_std.major_con_owed (a
+    investigator can still make it, con_due says). The one reading is states_std.major_con_owed (a
     Major Wound that arrived with its roll made owes none)."""
     return S7.major_con_owed(conn, campaign_id, investigator_id)
 
 
 def pending_view(db_path: str, campaign_id: int, investigator_id: int, hit: Optional[int], lang: str):
-    """Sweep W, W5: on the post of a later hit in a 7e campaign, the Major Wound's CON roll still owed from an earlier
+    """On the post of a later hit in a 7e campaign, the Major Wound's CON roll still owed from an earlier
     hit (Roll CON), while the investigator is above 0 and not unconscious, dying or dead. None: none owed, or this hit
     is the one that marked it (its own post carries it)."""
     with get_conn(db_path) as conn:
@@ -259,7 +259,7 @@ class StdDyingView(_OnceView):
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str, key: str):
         super().__init__(ctx, (investigator_id, name))
         self.campaign_id, self.investigator_id, self.name, self.key = campaign_id, investigator_id, name, key
-        self.keeper_campaign = campaign_id      # sweep W, W4: a Keeper may make the roll for the player
+        self.keeper_campaign = campaign_id      # a Keeper may make the roll for the player
         self.con_button = self.button("s1_btn_con_dying", "🩸", self._con)
         mark = _held(ctx.db_path, campaign_id, investigator_id).get(S.DYING)
         self.ask(ctx.db_path, "con.standard", "either", user=ctx.owner_id, channel=ctx.channel_id,
@@ -272,13 +272,13 @@ class StdDyingView(_OnceView):
 
 async def std_dying_con(view, interaction: discord.Interaction) -> bool:
     """A standard 7e dying roll pressed on a view (its ctx, campaign_id, investigator_id, name, key; a _OnceView, so a
-    Keeper may press it for the player): StdDyingView's button, and (batch 14 S-5) a Pulp dying post's Roll CON once
+    Keeper may press it for the player): StdDyingView's button, and a Pulp dying post's Roll CON once
     the campaign plays standard 7e, which a plain /check CON is read as too (after_check). False: refused, said."""
     if S.DYING not in _held(view.ctx.db_path, view.campaign_id, view.investigator_id):
         await _say(interaction, render("s1_not_dying", view.ctx.lang, name=view.name))
         return False
     if await drop_stale(interaction, view):
-        return True                                     # fix run X: Dying no longer fitted; nothing rolled
+        return True                                     # Dying no longer fitted; nothing rolled
     roll = await con_roll_for(view, interaction, view.campaign_id, view.investigator_id, dying_roll=True)
     if roll is None:
         return False
@@ -293,7 +293,7 @@ class StabilisedView(_OnceView):
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str, key: str):
         super().__init__(ctx, (investigator_id, name))
         self.campaign_id, self.investigator_id, self.name, self.key = campaign_id, investigator_id, name, key
-        self.keeper_campaign = campaign_id      # sweep W, W4: a Keeper may make the roll for the player
+        self.keeper_campaign = campaign_id      # a Keeper may make the roll for the player
         self.con_button = self.button("s3_btn_con_hourly", "🩹", self._con)
         mark = _held(ctx.db_path, campaign_id, investigator_id).get(S.STABILISED)
         self.ask(ctx.db_path, "con.hourly", "either", user=ctx.owner_id, channel=ctx.channel_id,
@@ -305,7 +305,7 @@ class StabilisedView(_OnceView):
             await _say(interaction, render("s3_not_stabilised", self.ctx.lang, name=self.name))
             return False
         if await drop_stale(interaction, self):
-            return True                                 # fix run X: Stabilised no longer fitted; nothing rolled
+            return True                                 # Stabilised no longer fitted; nothing rolled
         box: dict = {}
         reason = render("s3_hourly_reason", actor_lang(self.ctx.db_path, interaction))[:200]
 
@@ -326,7 +326,7 @@ def _plain_con(roll) -> bool:
     return not (roll is None or roll.private or roll.campaign_id is None or roll.investigator_id is None
                 or roll.rules.ruleset == "pulp" or roll.luck_scope != "campaign"
                 or roll.subject_kind != "characteristic" or (roll.subject_key or "").upper() != "CON"
-                or getattr(roll, "combined", None) is not None)     # fix FX16C, FC-1: never a combined roll
+                or getattr(roll, "combined", None) is not None)     # never a combined roll
 
 
 def judge_standard_dying(conn, roll):
@@ -397,7 +397,7 @@ def rest_text(res: WD.RestResult, keeper_id: object, lang: str) -> str:
     for r in res.rows:
         if r.old == r.new:
             lines.append("• " + render(f"s3_rest_row_{r.outcome}", lang, name=r.name, old=r.old, new=r.new, max=r.maximum))
-        if getattr(r, "quick_off", False):          # B10 fix, T6: Quick Healer not counted (Amnesia)
+        if getattr(r, "quick_off", False):          # Quick Healer not counted (Amnesia)
             lines.append(render("am_rest_quick_off", lang, name=r.name))
     if not res.rows:
         lines.append(render("s2_day_empty", lang))
@@ -506,8 +506,8 @@ def _left_line(left_out, lang: str) -> str:
 
 
 async def post_recovery_luck(interaction: discord.Interaction, rec, lang: str, pushed: bool = False) -> None:
-    """B14 L-2: after Luck on a roll, a week's recovery roll it was settles again from its final result (the dice the
-    better result earns beyond the first); the public line says what changed. Fix run FX14L, FL-1: rec is what
+    """After Luck on a roll, a week's recovery roll it was settles again from its final result (the dice the
+    better result earns beyond the first); the public line says what changed. rec is what
     WD.luck_resettle wrote, in the Luck spend's own transaction (roll_views.LuckConfirmView); None: nothing to say."""
     from cocbot.ui.pulp_text import state_lines
     if rec is None:
@@ -570,8 +570,8 @@ class RecoveryDiceView(QuestionView):
         p = self.parent
         ctx = Ctx(db_path=p.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=p.lang,
                   channel_id=getattr(interaction, "channel_id", None))
-        # B14 L-2 (Keeper Rulebook p. 121): the week's CON roll is the investigator's own CON check, stored and posted
-        # with its Luck button (for its player, even when a Keeper pressed: L-4); what it heals follows its final result
+        # (Keeper Rulebook p. 121): the week's CON roll is the investigator's own CON check, stored and posted
+        # with its Luck button (for its player, even when a Keeper pressed); what it heals follows its final result
         from apps.discord_bot.roll_views import CheckArgs, RequestGone, roll_embed, roll_view, run_check
         from cocbot.characters.check_target import CheckTargetError
         try:

@@ -39,8 +39,8 @@ TALENT_KINDS = ("pulp", "insane")
 _SOURCES = {"pulp": ("creation", "award"), "insane": ("insanity",)}
 CAMPAIGN_REQUEST_SEP = "#"     # recover_luck_campaign stores request_id + "#" + investigator id per row
 CAMPAIGN_RECOVERY_KIND = "recover_luck_campaign"   # the campaign-level row of one recovery request
-RECOVERY_REPEAT_HOURS = 12      # lane Lk: a recovery this recent asks before it runs again
-CHOICE_TEXT_MAX = 60           # lane Hc: a talent's free-text choice (Gadget, Animal Companion)
+RECOVERY_REPEAT_HOURS = 12      # a recovery this recent asks before it runs again
+CHOICE_TEXT_MAX = 60           # a talent's free-text choice (Gadget, Animal Companion)
 
 
 # --- results -------------------------------------------------------------------------------------
@@ -51,7 +51,7 @@ class ArchetypeResult:
     archetype_key: Optional[str]
     core: Optional[str]
     dropped: Tuple[Tuple[str, int], ...]      # (skill, archetype points) removed by the change
-    # FX1: the core value present is not a core roll (the core was set or moved over filled
+    # the core value present is not a core roll (the core was set or moved over filled
     # characteristics); core_reroll lists what InvestigatorService.reroll_core would roll (the new
     # core, then the old core when it moved and has a value), previous_core is the old core when it moved.
     core_unrolled: bool = False
@@ -75,10 +75,10 @@ class TalentChange:
     source: str
     added: bool
     skill_changes: Tuple[Tuple[str, int, int], ...]   # (skill, before, after) from a starting_skill effect
-    campaigns: Tuple[int, ...] = ()           # CX6: campaigns whose history got an event for the change
-    san_before: Optional[int] = None          # T2e: the sheet's current SAN before and after the change, as the
+    campaigns: Tuple[int, ...] = ()           # campaigns whose history got an event for the change
+    san_before: Optional[int] = None          # the sheet's current SAN before and after the change, as the
     san_after: Optional[int] = None           # sheet shows it (Investigator.san: capped, POW when never edited;
-    san_max: Optional[int] = None             # adding Mythos Knowledge may lower it to the new maximum; lane T3, V1)
+    san_max: Optional[int] = None             # adding Mythos Knowledge may lower it to the new maximum)
     hardened: bool = False
 
 
@@ -98,33 +98,33 @@ class PulpActionResult:
     dice: Tuple[int, ...] = ()                # healing dice (scratch 1D6, avoid_death 1D6)
     heal: int = 0                             # hit points actually regained (after the maximum)
     sanity_loss: Optional[int] = None         # halve_sanity: the loss as stated
-    sanity_loss_after: Optional[int] = None   # the loss that remains (lane Rs2: the bot subtracts it from SAN)
-    san_before: Optional[int] = None          # halve_sanity (lane Rs2): SAN before and after; None on older events
+    sanity_loss_after: Optional[int] = None   # the loss that remains (the bot subtracts it from SAN)
+    san_before: Optional[int] = None          # halve_sanity: SAN before and after; None on older events
     san_after: Optional[int] = None
     halved: bool = False
     resilient_points: int = 0
     round_number: Optional[int] = None
-    next_round_cost: Optional[int] = None     # stay_conscious: Luck for the next round (1, 2, 4...; FX7)
+    next_round_cost: Optional[int] = None     # stay_conscious: Luck for the next round (1, 2, 4...)
     heal_kind: Optional[str] = None           # heal: first_aid, medicine or natural (2.15)
     heal_amount: int = 0                      # heal: hit points the healing gives (before the maximum)
     quick_healer: bool = False                # heal: the hero's Quick Healer talent counted
-    talents_suspended: bool = False           # lane Am: Quick Healer (heal) or Lucky (recovery) held, not counted
+    talents_suspended: bool = False           # Quick Healer (heal) or Lucky (recovery) held, not counted
     medicine_success: bool = False            # heal: natural healing with a successful daily Medicine roll
     medicine_already_given: bool = False
     medicine_treated_today: bool = False
-    applied: Optional[bool] = None            # heal: True when the HP were written (False only on events before lane Rs2)
+    applied: Optional[bool] = None            # heal: True when the HP were written (False only on older events)
     talent_key: Optional[str] = None
-    talent_roll: Optional[int] = None         # fx13c: Heavy Hitter: the attack roll the payment belongs to
+    talent_roll: Optional[int] = None         # Heavy Hitter: the attack roll the payment belongs to
     recovery_roll: Optional[int] = None       # recover_luck: the 1D100
     recovery_beat_luck: Optional[bool] = None
     recovery_dice: Tuple[int, ...] = ()
     lucky_die: Optional[int] = None
     luck_gain: int = 0                        # rolled gain (before the 99 limit)
-    recovery_rule: Optional[str] = None       # recover_luck (lane Lk): "coc7e" for the standard 7e roll; None: Pulp
-    private: bool = False                     # stored in detail_json; True only on actions made before lane Kv (CX7)
+    recovery_rule: Optional[str] = None       # recover_luck: "coc7e" for the standard 7e roll; None: Pulp
+    private: bool = False                     # stored in detail_json; True only on older actions
     event_id: int = 0
     replayed: bool = False
-    states: Tuple = ()                        # lane S1: states the HP change removed (not stored; empty on a replay)
+    states: Tuple = ()                        # states the HP change removed (not stored; empty on a replay)
     hardened_half: Optional[int] = None       # loss after Mythos Hardened, before Resilient
 
 
@@ -143,7 +143,7 @@ class PulpExpectation:
     campaign_id: Optional[int]
     luck: int
     cost: int
-    target_roll: Optional[int] = None         # fx13c: Heavy Hitter: the attack the prompt named
+    target_roll: Optional[int] = None         # Heavy Hitter: the attack the prompt named
     hardened_half: Optional[int] = None
 
 
@@ -185,17 +185,17 @@ class PulpPreview:
     round_costs: Tuple[int, ...] = ()         # stay_conscious: costs of rounds 1..max(round, 3)
     next_round_cost: Optional[int] = None
     talent_key: Optional[str] = None          # talent_spend
-    talent_roll: Optional[int] = None         # fx13c: Heavy Hitter: the attack it goes to, its skill and its roll
+    talent_roll: Optional[int] = None         # Heavy Hitter: the attack it goes to, its skill and its roll
     talent_roll_subject: Optional[str] = None
     talent_roll_natural: Optional[int] = None
-    san_before: Optional[int] = None          # halve_sanity (lane Rs2): SAN now and after the remaining loss
+    san_before: Optional[int] = None          # halve_sanity: SAN now and after the remaining loss
     san_after: Optional[int] = None
-    held_states: Optional[Tuple[str, ...]] = None   # avoid_death in a campaign (lane S1): the bot's states held now
-    warnings: Tuple[Msg, ...] = ()            # lane Wn: what the spend buys nothing for, as far as the bot knows
+    held_states: Optional[Tuple[str, ...]] = None   # avoid_death in a campaign: the bot's states held now
+    warnings: Tuple[Msg, ...] = ()            # what the spend buys nothing for, as far as the bot knows
     hardened_half: Optional[int] = None
 
     def expected(self) -> PulpExpectation:
-        """DX1: the expectation a confirmation of this preview carries to its action."""
+        """The expectation a confirmation of this preview carries to its action."""
         return PulpExpectation(self.investigator_id, self.campaign_id, self.luck, self.cost, self.talent_roll,
                                self.hardened_half)
 
@@ -221,7 +221,7 @@ def _result_from_row(row: sqlite3.Row, replayed: bool) -> PulpActionResult:
 
 
 def refuse_heal_marks(conn, hero, kind: str) -> None:
-    """Sweep W, W3 (Pulp Cthulhu pp. 66-67): in a Pulp campaign, healing a hero marked Dead is refused (Avoiding
+    """(Pulp Cthulhu pp. 66-67): in a Pulp campaign, healing a hero marked Dead is refused (Avoiding
     Certain Death is the only way back), and so are Medicine and natural healing for a hero marked Dying: only a First
     Aid success stabilises them, and the rest follows it. It's Only a Scratch on a dying hero is the Keeper's call
     (p. 61): its confirmation says so (cocbot.pulp.spend_warnings), it is not refused."""
@@ -233,7 +233,7 @@ def refuse_heal_marks(conn, hero, kind: str) -> None:
         raise InvalidState(Msg("sw_w_heal_dead", name=hero.inv.name))
     if DYING in h and kind in ("medicine", "natural"):
         raise InvalidState(Msg(f"sw_w_heal_dying_{kind}", name=hero.inv.name))
-    if kind == "medicine":      # fix run FXCLS, S-2: the treatment is once until the next hit (one count with Heal)
+    if kind == "medicine":      # the treatment is once until the next hit (one count with Heal)
         from cocbot.pulp.judged import medicine_heals
         heals = medicine_heals(conn, hero.ctx.campaign.id, hero.inv.id)
         if heals:
@@ -308,7 +308,7 @@ class PulpService:
         reroll = tuple(k for k in (chosen, old_core) if moved and k and inv.characteristics.get(k) is not None)
         changes: Dict[str, object] = {"archetype_key": arch.key, "core_characteristic": chosen}
         if moved:
-            # CX12: a core chosen or moved over a filled value was not rolled as the core (docs/PULP.md 1.3);
+            # a core chosen or moved over a filled value was not rolled as the core (docs/PULP.md 1.3);
             # the same core keeps its flag.
             changes["core_pending"] = 1 if inv.characteristics.get(chosen) is not None else 0
         try:
@@ -349,7 +349,7 @@ class PulpService:
         A newly chosen talent with a starting skill (Mythos Knowledge) is refused while that skill
         has an unreconciled hand-entered value (``reconcile_first``).
 
-        Rejects (nothing saved) more than ``allowed`` (lane Ha2: unless the set adds nothing to the creation
+        Rejects (nothing saved) more than ``allowed`` (unless the set adds nothing to the creation
         talents held, a pure removal, which is always accepted), unknown keys, duplicates and a talent the
         hero already has from another source. Fewer than ``allowed`` and a missing required
         talent are returned as ``problems`` (they block finishing, not saving).
@@ -357,10 +357,10 @@ class PulpService:
         self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
         inv = self._pulp(actor_id, investigator_id, draft=True)
         bound = False
-        if allowed is None:          # lane Ha: the campaign's number when it decides it, else the hero's own setting
+        if allowed is None:          # the campaign's number when it decides it, else the hero's own setting
             from cocbot.campaigns.creation import talents_bound, talents_in_force
             allowed = talents_in_force(self.conn, inv)
-            bound = talents_bound(self.conn, inv)          # sweep O
+            bound = talents_bound(self.conn, inv)
         allowed = int(allowed)
         keys = [str(k).strip().lower() for k in talent_keys]
         known = data.talents()
@@ -371,12 +371,12 @@ class PulpService:
             if keys.count(k) > 1:
                 raise ValidationError(Msg("talent_duplicate", key=known[k].name))
         held = repo.load_talents(self.conn, inv.id)
-        # lane Ha2: a set that adds nothing to the creation talents held (a pure removal) is always accepted, so a
+        # a set that adds nothing to the creation talents held (a pure removal) is always accepted, so a
         # hero whose campaign lowered its number can come down to it; a set that adds anything is judged as before
         creation_held = {k for k, kind, source, _ in held if kind == "pulp" and source == "creation"}
         removal = set(keys) <= creation_held
         if len(keys) > int(allowed) and not removal:
-            if len(creation_held) > int(allowed):      # lane Ha3: the refusal says what to do (take talents away)
+            if len(creation_held) > int(allowed):      # the refusal says what to do (take talents away)
                 raise ValidationError(Msg("ha_talent_take_away_first", n=int(allowed)))
             raise ValidationError(Msg("ha_talent_too_many_1" if allowed == 1 else "talent_too_many", n=int(allowed)))
         others = {k for k, kind, source, _ in held if not (kind == "pulp" and source == "creation")}
@@ -387,7 +387,7 @@ class PulpService:
         try:
             touch(self.conn, inv.id, expect_rev)
             self._clear_base_values(inv, starts)
-            notes = {k: n for k, _, _, n in held}           # lane Hc: a talent kept keeps its choice
+            notes = {k: n for k, _, _, n in held}           # a talent kept keeps its choice
             self.conn.execute("DELETE FROM investigator_talents WHERE investigator_id=? AND kind='pulp' "
                               "AND source='creation'", (inv.id,))
             for k in keys:
@@ -401,7 +401,7 @@ class PulpService:
         return TalentsResult(fresh, tuple(keys), tuple(problems), tuple(warnings))
 
     def _after_creation(self, actor_id: object, investigator_id: int) -> Investigator:
-        """CX6: talents change after creation only; a draft's talents belong to the Talents step."""
+        """Talents change after creation only; a draft's talents belong to the Talents step."""
         inv = self._pulp(actor_id, investigator_id, draft=False)
         if inv.status == STATUS_DRAFT:
             raise InvalidState(Msg("pulp_talent_draft"))
@@ -409,7 +409,7 @@ class PulpService:
 
     def _log_talent_change(self, actor_id: object, inv: Investigator, name: str, added: bool,
                            award=None) -> Tuple[Tuple[int, ...], bool]:
-        """CX6: one audited event per active campaign the hero plays in, inside the caller's transaction
+        """One audited event per active campaign the hero plays in, inside the caller's transaction
         (the Keepers see it in the campaign history). Returns the campaign ids and whether the gain set a mark."""
         from cocbot.campaigns import hardened
         marked = False
@@ -433,9 +433,9 @@ class PulpService:
                    expect_rev: Optional[int] = None) -> TalentChange:
         """docs/PULP.md 2.19, 3.3: a talent awarded later (kind 'pulp', source 'award') or an insane
         talent (kind 'insane', source 'insanity'; keys from ``rules.insane_talents``). Finished, non-archived
-        Pulp heroes only: a draft is refused (CX6; the Talents step owns creation talents). A
+        Pulp heroes only: a draft is refused (the Talents step owns creation talents). A
         starting_skill effect (Mythos Knowledge) raises that skill to its value if it is lower. Each
-        active campaign the hero plays in gets an audited event (CX6). Lane T3, V1: the change reports current SAN
+        active campaign the hero plays in gets an audited event. The change reports current SAN
         as the sheet shows it (``Investigator.san``), the one value in every channel (migration 108); a stored value
         above the new maximum is lowered to it (_finish)."""
         self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
@@ -445,7 +445,7 @@ class PulpService:
                 source == "creation" and inv.status != STATUS_DRAFT):
             raise ValidationError(Msg("talent_source_invalid", kind=str(kind), source=str(source)))
         catalogue = data.talents() if kind == "pulp" else R.insane_talents()
-        key = R.talent_key_for(key, catalogue) or key                # lane T4, W7: by key or by name
+        key = R.talent_key_for(key, catalogue) or key                # by key or by name
         if key not in catalogue:
             raise ValidationError(Msg("talent_unknown", key=key))
         if key in inv.talents:
@@ -473,14 +473,14 @@ class PulpService:
 
     def remove_talent(self, actor_id: object, investigator_id: int, talent_key: str,
                       expect_rev: Optional[int] = None) -> TalentChange:
-        """Remove a talent from a finished, non-archived Pulp hero (a draft is refused, CX6). The hero's
+        """Remove a talent from a finished, non-archived Pulp hero (a draft is refused). The hero's
         skills are not changed (progression is manual). Each active campaign the hero plays in gets an
-        audited event (CX6)."""
+        audited event."""
         self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
         inv = self._after_creation(actor_id, investigator_id)
         key = str(talent_key or "").strip().lower()
         held_rows = repo.load_talents(self.conn, inv.id)
-        key = R.talent_key_for(key, [r[0] for r in held_rows]) or key   # lane T4, W7: by key or by name
+        key = R.talent_key_for(key, [r[0] for r in held_rows]) or key   # by key or by name
         row = next((r for r in held_rows if r[0] == key), None)
         if row is None:
             raise NotFound(Msg("talent_not_held", key=key))
@@ -504,7 +504,7 @@ class PulpService:
                         if before.get(k, 0) != fresh.skills.get(k, 0))
         return TalentChange(fresh, key, row[1], row[2], False, changes, campaigns)
 
-    # --- lane Hc: the choice a talent is taken with (talents.json "choice") ---------------------------
+    # --- the choice a talent is taken with (talents.json "choice") ---------------------------
     def choice_options(self, talent_key: str, investigator_id: Optional[int] = None) -> List[str]:
         """The skill keys a "skill" choice offers, in order ([] for any other talent). Where the list holds every
         fixed member of a family (Fast Load: all the Firearms), the investigator's own specializations of that
@@ -539,7 +539,7 @@ class PulpService:
         shown before or None, the choice shown now). A "skill" choice is one of ``choice_options``; a "lore" choice
         a Lore specialization's name (checked as the naming screen checks it, nothing defined); a "text" choice up to
         CHOICE_TEXT_MAX characters on one line. A finished hero's change is logged in each active campaign it plays
-        in, as talent changes are (CX6)."""
+        in, as talent changes are."""
         self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
         inv = self._pulp(actor_id, investigator_id, draft=False)
         held = {str(k): k for k in inv.talents}
@@ -574,7 +574,7 @@ class PulpService:
         return fresh, key, before, now.shown or text
 
     def _start_gate(self, inv: Investigator, keys: Sequence[str]) -> List[str]:
-        """FX4: during creation a talent's starting skill never replaces a hand-entered value. Returns
+        """During creation a talent's starting skill never replaces a hand-entered value. Returns
         the starting skills of ``keys`` (drafts only); raises ``reconcile_first`` when one of them has an
         unreconciled hand-entered value. A finished hero keeps the higher value (``_apply_start``)."""
         if inv.status != STATUS_DRAFT:
@@ -656,8 +656,8 @@ class PulpService:
              any_ruleset: bool = False, in_tx: Optional[Callable[[object, int], None]] = None) -> PulpActionResult:
         """One action: resolve the hero, check the Pulp ruleset is in force, let ``plan`` compute
         the outcome (raising before anything is written), compare it with the confirmation's
-        ``expect`` (DX1), then write and apply it atomically. A replay answers before any of this.
-        ``any_ruleset``: the action also runs under standard 7e rules (Luck recovery, lane Lk)."""
+        ``expect``, then write and apply it atomically. A replay answers before any of this.
+        ``any_ruleset``: the action also runs under standard 7e rules (Luck recovery)."""
         if self.conn.in_transaction:
             self.conn.commit()
         self.conn.execute("BEGIN IMMEDIATE")
@@ -680,7 +680,7 @@ class PulpService:
             outcome = plan(hero, int(hero.inv.luck))
             self._check_expected(expect, hero, outcome, all_luck=kind == "avoid_death")
             result = self._apply(actor_id, hero, kind, request_id, outcome, expect_rev=expect_rev)
-            if in_tx is not None:         # fix run FX15T: what the spend pays for, in this transaction or not at all
+            if in_tx is not None:         # what the spend pays for, in this transaction or not at all
                 from cocbot.pulp.one_tx import Shared
                 in_tx(Shared(self.conn), result.event_id)
         except Exception:
@@ -737,11 +737,11 @@ class PulpService:
             self.campaigns.pulp_change_in_tx(actor_id, campaign_id, inv.id, kind, luck_before, luck_after,  # type: ignore[arg-type]
                                              hp_before, hp_after, event_id)  # type: ignore[arg-type]
             states = self.campaigns.last_states
-            if kind == "stay_conscious":      # sweep W, W2: the round paid lifts the Unconscious mark held
+            if kind == "stay_conscious":      # the round paid lifts the Unconscious mark held
                 from cocbot.pulp.conscious import lift
                 states = tuple(states) + tuple(lift(self.campaigns, campaign_id, inv.id, actor_id,  # type: ignore[arg-type]
                                                     int(outcome.get("round_number") or 1)))
-            if san_changes:       # lane Rs2: the event /adjust writes (player as actor), so the Keeper can revert it
+            if san_changes:       # the event /adjust writes (player as actor), so the Keeper can revert it
                 ev = self.campaigns._log(campaign_id, actor_id, "resource", inv.id, "san", san_before, san_after,
                                          None, ref_id=event_id)
                 self.campaigns._set_value(campaign_id, inv.id, "san", san_after, actor_id, source=ev)
@@ -770,7 +770,7 @@ class PulpService:
     def hit_points(inv: Investigator) -> Tuple[int, int]:
         """(hit points, maximum) for Pulp hit-point arithmetic (scratch, avoid_death, heal, /pulp wound).
         Refused when either is unknown, or when the maximum is 0 (CON and SIZ so low that (CON+SIZ)/5,
-        or /10 for low pulp, rounds to 0; DX7): no wound or healing can be worked out against it."""
+        or /10 for low pulp, rounds to 0): no wound or healing can be worked out against it."""
         hp, hp_max = inv.hp, inv.derived().hp_max
         if hp is None or hp_max is None:
             raise InvalidState(Msg("pulp_hp_unknown"))
@@ -789,7 +789,7 @@ class PulpService:
     # can never show a cost or a refusal the action would not apply.
     def _scratch_terms(self, hero: _Hero, luck: int) -> Dict[str, object]:
         hp, hp_max = self.hit_points(hero.inv)
-        refuse_heal_marks(self.conn, hero, "scratch")         # sweep W, W3: a hero marked Dead heals nothing
+        refuse_heal_marks(self.conn, hero, "scratch")         # a hero marked Dead heals nothing
         if hp >= hp_max:
             raise InvalidState(Msg("pulp_scratch_full", hp=hp))
         self._need(luck, R.SCRATCH_COST)
@@ -800,7 +800,7 @@ class PulpService:
             raise InvalidState(Msg("pulp_avoid_death_off"))
         if not R.avoid_death_eligible(luck):
             raise InvalidState(Msg("pulp_avoid_death_min", min=R.AVOID_DEATH_MIN, have=luck))
-        if hero.ctx is not None:            # fix run FXCLP, P-1: CON 0 is death; asked before the dice
+        if hero.ctx is not None:            # CON 0 is death; asked before the dice
             from cocbot.pulp.states import con_zero_refusal
             why = con_zero_refusal(self.campaigns, hero.ctx.campaign.id, hero.inv.id)
             if why is not None:
@@ -812,7 +812,7 @@ class PulpService:
         cost = hero.rules.pulp_fumble_cost if hero.ctx is not None else R.FUMBLE_COST
         if not cost:
             raise InvalidState(Msg("pulp_fumble_off"))
-        from cocbot.pulp.spend_warnings import fumble_refusal      # B14 L-7(a), pp. 61-62: a weapon's fumble only
+        from cocbot.pulp.spend_warnings import fumble_refusal      # pp. 61-62: a weapon's fumble only
         why = fumble_refusal(self.conn, hero)
         if why is not None:
             raise InvalidState(why)
@@ -835,7 +835,7 @@ class PulpService:
         halved = allowed and bool(halve)
         if not halved and not use_resilient:
             raise InvalidState(Msg("pulp_halve_off")) if not allowed else ValidationError(Msg("pulp_sanity_nothing"))
-        if halved and already_lost is None:     # B14 L-7(b), p. 61: halving answers a failed Sanity roll only
+        if halved and already_lost is None:     # p. 61: halving answers a failed Sanity roll only
             from cocbot.pulp.spend_warnings import halving_refusal
             why = halving_refusal(self.conn, hero)
             if why is not None:
@@ -847,7 +847,7 @@ class PulpService:
         if use_resilient:
             if "resilient" not in hero.inv.talents:
                 raise InvalidState(Msg("pulp_no_resilient"))
-            from cocbot.pulp.amnesia import refusal as suspended     # lane Am: talents suspended by Amnesia
+            from cocbot.pulp.amnesia import refusal as suspended     # talents suspended by Amnesia
             why = suspended(self.conn, hero.inv.id, "resilient")
             if why is not None:
                 raise InvalidState(why)
@@ -861,7 +861,7 @@ class PulpService:
             raise InvalidState(Msg("pulp_san_unknown"))
         san_after = max(0, int(san) - after)
         if already_lost is not None:
-            # lane Rs3: the loss was subtracted already (the Keeper's "Sanity loss" button); give back what the
+            # the loss was subtracted already (the Keeper's "Sanity loss" button); give back what the
             # reduction removes: SAN as if only the remaining loss had been taken, never lower than now nor above
             # the maximum
             back = max(0, int(san) + int(already_lost) - after)
@@ -880,27 +880,27 @@ class PulpService:
                 "round_costs": tuple(R.stay_conscious_cost(i) for i in range(1, max(n, 3) + 1))}
 
     def _talent_spend_terms(self, hero: _Hero, luck: int, key: str) -> Dict[str, object]:
-        key = R.talent_key_for(key, hero.inv.talents) or key      # lane T4, W7: by key or by name, before deciding
+        key = R.talent_key_for(key, hero.inv.talents) or key      # by key or by name, before deciding
         t = data.talent(key)
         if key not in hero.inv.talents:
             raise InvalidState(Msg("talent_not_held", key=t.name if t else key))
-        if t is None:                    # lane T3, V8: held, but not a pulp talent (an insane talent has no Luck cost)
+        if t is None:                    # held, but not a pulp talent (an insane talent has no Luck cost)
             entry = R.insane_talents().get(key)
             raise InvalidState(Msg("pulp_talent_no_cost", key=entry.name if entry is not None else key))
         if isinstance(t.luck_cost, bool) or not isinstance(t.luck_cost, int):
-            commands = R.auto_commands(key)     # T2b: where the bot does use it (Resilient: /pulp sanity)
+            commands = R.auto_commands(key)     # where the bot does use it (Resilient: /pulp sanity)
             if commands:
                 raise InvalidState(Msg("pulp_talent_no_cost_use", key=t.name,
                                        commands=", ".join(f"`{c}`" for c in commands)))
             raise InvalidState(Msg("pulp_talent_no_cost", key=t.name))
-        from cocbot.pulp.amnesia import refusal as suspended         # lane Am: talents suspended by Amnesia
+        from cocbot.pulp.amnesia import refusal as suspended         # talents suspended by Amnesia
         why = suspended(self.conn, hero.inv.id, key)
         if why is not None:
             raise InvalidState(why)
         self._need(luck, t.luck_cost)
         out: Dict[str, object] = {"cost": t.luck_cost, "luck_after": luck - t.luck_cost, "talent_key": key}
         from cocbot.combat import HH_KEY, heavy_hitter_target
-        if key == HH_KEY:               # fx13c: the payment belongs to one melee hit, or is refused before any Luck
+        if key == HH_KEY:               # the payment belongs to one melee hit, or is refused before any Luck
             roll = heavy_hitter_target(self.conn, hero.inv, hero.ctx.campaign.id if hero.ctx is not None else None,
                                        hero.inv.owner_user_id)
             out.update(talent_roll=roll.id, talent_roll_subject=roll.subject_label,
@@ -921,7 +921,7 @@ class PulpService:
                 already_lost: Optional[int] = None, warn: bool = True) -> PulpPreview:
         """The plan ``kind`` would execute for this actor here: the cost, what it buys and the refusal if
         any (raised as the action would raise it), from the same terms the action uses. Changes nothing
-        and rolls no dice; the action resolves the hero and decides again when it runs. Lane Wn: ``warnings``, the
+        and rolls no dice; the action resolves the hero and decides again when it runs. ``warnings``, the
         lines saying the spend buys nothing the bot can see (cocbot.pulp.spend_warnings); never a refusal. ``warn``
         False, or a reduction of a loss already taken (``already_lost``): a button opened at its moment, none."""
         if kind not in self.PREVIEW_KINDS:
@@ -936,7 +936,7 @@ class PulpService:
         if hero.ctx is None:
             refuse_if_playing(self.conn, hero.inv)
         if kind == "stay_conscious":
-            self._conscious_allowed(hero)           # B14 L-1: standard 7e too, with Luck spending on
+            self._conscious_allowed(hero)           # standard 7e too, with Luck spending on
         elif hero.rules.ruleset != PULP:
             raise InvalidState(Msg("pulp_rules_off"))
         if hero.inv.luck is None:
@@ -949,7 +949,7 @@ class PulpService:
         elif kind == "avoid_death":
             terms = self._avoid_death_terms(hero, luck)
             extra = {"luck_min": R.AVOID_DEATH_MIN, "heal_bonus": R.AVOID_DEATH_HEAL_BONUS}
-            if hero.ctx is not None:            # lane S1, H5: the states the bot holds (none tracked outside a campaign)
+            if hero.ctx is not None:            # the states the bot holds (none tracked outside a campaign)
                 from cocbot.pulp.states import held_keys
                 extra["held_states"] = held_keys(self.conn, hero.ctx.campaign.id, hero.inv.id)
         elif kind == "ignore_fumble":
@@ -983,7 +983,7 @@ class PulpService:
                 request_id: Optional[object] = None,
                 expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None) -> PulpActionResult:
         """20 Luck for 1D6 hit points at once, never above the maximum. Refused at maximum hit
-        points, where it would heal nothing (book p. 61: it answers damage taken; FX7)."""
+        points, where it would heal nothing (book p. 61: it answers damage taken)."""
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             t = self._scratch_terms(hero, luck)
             hp, hp_max = int(t["hp_before"]), int(t["hp_max"])  # type: ignore[call-overload]
@@ -1013,7 +1013,7 @@ class PulpService:
                       expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None,
                       still: Optional[Callable[[sqlite3.Connection], object]] = None) -> PulpActionResult:
         """The campaign's pulp_fumble_cost (10 or 25; 0 = not allowed); 10 outside campaigns.
-        The roll itself is not changed and still fails. ``still`` (fix run FX15L, L-4): a combat post's button's limits,
+        The roll itself is not changed and still fails. ``still``: a combat post's button's limits,
         read again inside the transaction (a Msg refuses)."""
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             return self._outcome(self._ignore_fumble_terms(hero, luck))
@@ -1026,9 +1026,9 @@ class PulpService:
                      expect_rev: Optional[int] = None, already_lost: Optional[int] = None) -> PulpActionResult:
         """Spend twice the stated loss to halve it; then, with the Resilient talent,
         ``use_resilient`` more Luck removes that many points. With ``halve`` False, or when the campaign
-        turns halving off, Resilient works alone on the full loss. Lane Rs2: the remaining loss is subtracted
+        turns halving off, Resilient works alone on the full loss. The remaining loss is subtracted
         from SAN (never below 0) in the same transaction; in a campaign it is logged as a ``resource`` event,
-        as /adjust logs it, so the Keeper can revert the Sanity part. Lane Rs3: ``already_lost``, the Sanity the
+        as /adjust logs it, so the Keeper can revert the Sanity part. ``already_lost``, the Sanity the
         Keeper's "Sanity loss" button took for this loss, makes it give back what the reduction removes instead."""
         loss = self._positive(loss, "Sanity loss")
         use_resilient = self._resilient_points(use_resilient)
@@ -1061,7 +1061,7 @@ class PulpService:
 
     @staticmethod
     def _conscious_allowed(hero: _Hero) -> None:
-        """B14 L-1: staying conscious with Luck is a Pulp rule (p. 61) and an optional standard 7e rule that comes with
+        """Staying conscious with Luck is a Pulp rule (p. 61) and an optional standard 7e rule that comes with
         the optional rule for spending Luck (Keeper Rulebook p. 125), so in 7e it follows the Luck spending switch (a
         personal sheet's is always on)."""
         if hero.rules.ruleset != PULP and not hero.rules.luck_spending:
@@ -1072,7 +1072,7 @@ class PulpService:
                      channel_id: Optional[object] = None, request_id: Optional[object] = None,
                      expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None,
                      in_tx: Optional[Callable[[object, int], None]] = None) -> PulpActionResult:
-        """Spend a talent's fixed Luck cost (e.g. Tough Guy 10); the hero must have the talent. Fix run FX15T: in_tx
+        """Spend a talent's fixed Luck cost (e.g. Tough Guy 10); the hero must have the talent. in_tx
         (connection, the payment's event) runs inside the spend's transaction; its refusal undoes the Luck too."""
         key = str(talent_key or "").strip().lower()
 
@@ -1088,19 +1088,19 @@ class PulpService:
         """First Aid, Medicine (1D4; 4 on an Extreme success) or a day of natural healing (2, 3 with Quick
         Healer, +1 after a successful Medicine roll), never above the maximum (docs/PULP.md 2.15). Outside a
         campaign the personal sheet gets the new hit points; inside one nothing changes and the result
-        lane Rs2: inside one the campaign's investigator gets them too, logged in the campaign history. One pulp_events row, idempotent on
+        inside one the campaign's investigator gets them too, logged in the campaign history. One pulp_events row, idempotent on
         ``request_id``; no Luck is spent (the hero's Luck must be known, as for every action)."""
         if kind not in R.HEAL_KINDS:
             raise ValidationError(Msg("pulp_number_invalid", field="kind"))
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             hp, hp_max = self.hit_points(hero.inv)
-            refuse_heal_marks(self.conn, hero, kind)          # sweep W, W3: dying needs First Aid; Dead heals nothing
+            refuse_heal_marks(self.conn, hero, kind)          # dying needs First Aid; Dead heals nothing
             if hero.ctx is not None and kind in ("medicine", "first_aid"):
                 from cocbot.campaigns.wounds import treatment_day
                 treatment_day(self.conn, hero.ctx.campaign.id, hero.inv.id, kind, extreme=extreme)
             quick = "quick_healer" in hero.inv.talents
-            from cocbot.pulp.amnesia import held as suspension      # lane Am: not applied while suspended
+            from cocbot.pulp.amnesia import held as suspension      # not applied while suspended
             off = quick and kind == "natural" and suspension(self.conn, hero.inv.id) is not None
             quick = quick and not off
             from cocbot.pulp.judged import medicine_status
@@ -1110,7 +1110,7 @@ class PulpService:
                 _, treated, given = medicine_status(self.conn, hero.ctx.campaign.id, hero.inv.id)
             bonus = daily and not treated and not given
             h = R.healing(kind, rng, extreme=bool(extreme), quick_healer=quick, medicine_success=bonus)
-            after = max(hp, min(hp_max, hp + h.amount))     # CX2: a gain is never negative, never past the maximum
+            after = max(hp, min(hp_max, hp + h.amount))     # a gain is never negative, never past the maximum
             return {"luck_after": luck, "hp_before": hp, "hp_after": after, "hp_max": hp_max, "dice": h.dice,
                     "heal": after - hp, "heal_kind": kind, "heal_amount": h.amount, "quick_healer": quick,
                     "talents_suspended": off,
@@ -1118,7 +1118,7 @@ class PulpService:
                     "applied": True}
         return self._run(actor_id, guild_id, channel_id, "heal", request_id, plan, expect_rev=expect_rev)
 
-    # --- 2.16 a wound on the personal sheet (lane Rs2) ----------------------------------------------
+    # --- 2.16 a wound on the personal sheet ----------------------------------------------
     def wound_personal(self, actor_id: object, damage: int, guild_id: Optional[object] = None,
                        channel_id: Optional[object] = None, *, planned=None, expected=None,
                        source="wound") -> Tuple[R.WoundOutcome, int]:
@@ -1152,8 +1152,8 @@ class PulpService:
     @staticmethod
     def _recovery_outcome(inv: Investigator, luck: int, rng, rules: CampaignRules,
                           suspended: bool = False) -> Dict[str, object]:
-        """The Pulp roll (2.9) under Pulp rules; the standard 7e roll (Keeper Rulebook p. 99, lane Lk) otherwise.
-        suspended (B10 fix, T6): the hero's talents are suspended by Amnesia, so Lucky's die is not added (said)."""
+        """The Pulp roll (2.9) under Pulp rules; the standard 7e roll (Keeper Rulebook p. 99) otherwise.
+        suspended: the hero's talents are suspended by Amnesia, so Lucky's die is not added (said)."""
         if rules.ruleset != PULP:
             rec = R.luck_recovery_7e(luck, rng)
             return {"luck_after": rec.luck_after, "recovery_roll": rec.roll, "recovery_beat_luck": rec.beat_luck,
@@ -1169,14 +1169,14 @@ class PulpService:
 
     @staticmethod
     def _recovery_allowed(rules: CampaignRules) -> None:
-        """Lane Lk: standard 7e recovery belongs to the optional rule for spending Luck (Keeper Rulebook p. 99), so
+        """Standard 7e recovery belongs to the optional rule for spending Luck (Keeper Rulebook p. 99), so
         it follows the campaign's Luck spending switch. Pulp recovery is a core rule and always runs."""
         if rules.ruleset != PULP and not rules.luck_spending:
             raise InvalidState(Msg("lk_recover_off"))
 
     def last_recovery(self, *, investigator_id: Optional[int] = None,
                       campaign_id: Optional[int] = None) -> Optional[Tuple[str, str]]:
-        """Lane Lk: (created_at, user_id) of the latest Luck recovery made in the last twelve hours, for one
+        """(created_at, user_id) of the latest Luck recovery made in the last twelve hours, for one
         investigator (any recovery of it, the Keeper's included) or for a whole campaign (the Keeper's run);
         None when there is none. The bot knows no sessions: twelve hours stands in for one."""
         if campaign_id is not None:
@@ -1237,7 +1237,7 @@ class PulpService:
                 raise InvalidState(Msg("pulp_campaign_inactive"))
             prefix = None if request_id is None else f"{request_id}{CAMPAIGN_REQUEST_SEP}"
             version, rules = self.campaigns.channel_rules(camp.id)
-            self._recovery_allowed(rules)       # lane Lk: a standard 7e campaign rolls the 7e recovery
+            self._recovery_allowed(rules)       # a standard 7e campaign rolls the 7e recovery
             results: List[PulpActionResult] = []
             skipped: List[int] = []
             for p in self.campaigns.active_participants(camp.id):

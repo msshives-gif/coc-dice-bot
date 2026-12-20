@@ -1,4 +1,4 @@
-"""Lane B1: the rest of the sheet in Discord: the pages (Sheet, Backstory, Story & gear), their editors and the
+"""The rest of the sheet in Discord: the pages (Sheet, Backstory, Story & gear), their editors and the
 weapon list. The sheet's first page gains money, the first three weapons, the fellow investigators and the portrait
 (add_main_parts); the other two pages hold what does not fit beside the skills (cocbot.ui.sheet_rest_text).
 
@@ -53,7 +53,7 @@ def _add_fitting(embed: discord.Embed, fields, lang: str) -> None:
 def add_main_parts(conn, embed: discord.Embed, inv: Investigator, lang: str) -> discord.Embed:
     """The sheet's first page: money, the first weapons, the fellow investigators, and the portrait."""
     rest = sr.load(conn, inv.id)
-    from cocbot.ui.experience_text import sheet_fields         # lane X: the experience package and its note
+    from cocbot.ui.experience_text import sheet_fields         # the experience package and its note
     _add_fitting(embed, [*sheet_fields(conn, inv, lang),
                          *txt.main_fields(inv, rest, sr.credit_rating(conn, inv), weapon_texts(conn, inv, rest, lang),
                                           sr.fellows(conn, inv.id), lang)], lang)
@@ -242,7 +242,7 @@ class StoryView(OwnedView):
             self.add_item(weapons)
 
     def _add_key_select(self, ctx: Ctx, inv: Investigator) -> None:
-        """sweep P: the key connection, one of the filled boxes (Keeper Rulebook p. 45); listed once a box is filled."""
+        """The key connection, one of the filled boxes (Keeper Rulebook p. 45); listed once a box is filled."""
         with get_conn(ctx.db_path) as conn:
             rest = sr.load(conn, inv.id)
         filled = [k for k in sr.BACKSTORY_KEYS if rest.backstory.get(k)]
@@ -263,9 +263,9 @@ class StoryView(OwnedView):
             with get_conn(self.ctx.db_path) as conn:
                 had = sr.load(conn, self.inv.id).key_connection
                 sr.SheetRestService(conn).set_key_connection(self.ctx.owner_id, self.inv.id, box, expect_rev=self.rev)
-                # closing sweep P, P-7: a mark taken off a finished investigator in a campaign may be a loss in play
+                # a mark taken off a finished investigator in a campaign may be a loss in play
                 remind = box is None and had is not None and key_loss_reminded(conn, self.inv.id)
-                # batch 14, D-3: a new mark on a standard 7e investigator in play: how the book replaces a lost one
+                # a new mark on a standard 7e investigator in play: how the book replaces a lost one
                 new_key = box is not None and had is None and self.inv.ruleset != "pulp" \
                     and key_loss_reminded(conn, self.inv.id)
         except CharacterError as e:
@@ -332,11 +332,11 @@ class WeaponsView(OwnedView):
         remove.callback = self._remove  # type: ignore[assignment]
         back = _button(ctx, "b1_btn_back", 1, "⬅️")
         back.callback = self._back  # type: ignore[assignment]
-        armour = _button(ctx, "cb_btn_sheet_armour", 1, "🛡️", style=discord.ButtonStyle.primary)    # lane CB
+        armour = _button(ctx, "cb_btn_sheet_armour", 1, "🛡️", style=discord.ButtonStyle.primary)
         armour.callback = self._armour  # type: ignore[assignment]
         for b in (add, edit, remove, armour, back):
             self.add_item(b)
-        # sweep D: the weapons tables as a list to pick from (apps/discord_bot/weapon_list_views.py)
+        # the weapons tables as a list to pick from (apps/discord_bot/weapon_list_views.py)
         self.list_button = _button(ctx, "sw_d_btn_list", 2, "📋", disabled=len(weapons) >= sr.WEAPONS_MAX,
                                    style=discord.ButtonStyle.success)
         self.list_button.callback = self._list  # type: ignore[assignment]
@@ -407,7 +407,7 @@ class WeaponsView(OwnedView):
 # --- forms -------------------------------------------------------------------------------------------------------
 
 def key_loss_reminded(conn, investigator_id: int) -> bool:
-    """Closing sweep P, P-7: a cleared key connection gets the reminder of a loss in play (Keeper Rulebook p. 45) on a
+    """A cleared key connection gets the reminder of a loss in play (Keeper Rulebook p. 45) on a
     finished investigator playing in a campaign; a draft's or a personal hero's mark is only an edit."""
     from cocbot.campaigns.sheet_log import playing_campaign_id
     r = conn.execute("SELECT status FROM investigators WHERE investigator_id=?", (int(investigator_id),)).fetchone()
@@ -459,9 +459,9 @@ class BackstoryModal(RestModal):
     def save(self, svc: sr.SheetRestService) -> None:
         svc.set_backstory(self.ctx.owner_id, self.investigator_id, {k: ti.value for k, ti in self.inputs.items()},
                           expect_rev=self.rev)
-        if svc.key_emptied:                 # closing sweep P, P-6: the emptied box held the mark: it is cleared
+        if svc.key_emptied:                 # the emptied box held the mark: it is cleared
             lines = [render("cs_p_key_emptied", self.ctx.lang, box=label(f"b1_box_{svc.key_emptied}", self.ctx.lang, 100))]
-            if key_loss_reminded(svc.conn, self.investigator_id):        # P-7
+            if key_loss_reminded(svc.conn, self.investigator_id):
                 lines.append(render("cs_p_key_lost_play", self.ctx.lang))
             self.notice = "\n".join(lines)
 
@@ -498,7 +498,7 @@ class LookModal(RestModal):
         self.pronouns_input = _text(label("b1_pronouns", ctx.lang, 45), inv.pronouns, max_length=sr.PRONOUNS_MAX)
         self.add_item(self.portrait_input)
         self.add_item(self.pronouns_input)
-        # lane P2: starting Luck, set at Finish; a draft gets it then, so its form does not ask
+        # starting Luck, set at Finish; a draft gets it then, so its form does not ask
         self.luck_input = None
         if inv.status != STATUS_DRAFT:
             self.luck_input = _text(label("lp2_luck_label", ctx.lang, 45), inv.luck_starting, max_length=2,
@@ -545,8 +545,8 @@ class WeaponModal(RestModal):
         tail = None
         imp = None if w is None or w.impales is None else render("cb_yes" if w.impales else "cb_no", "en")
         if w is not None and (w.attacks or w.ammo or w.malfunction is not None or imp or w.ammo_capacity):
-            # lane CB: impales; batch 15, lane A: the magazine's size last
-            tail = sr.tail_text(w.attacks, w.ammo, w.malfunction, imp, w.ammo_capacity)  # sweep P: as it was saved
+            # impales; the magazine's size last
+            tail = sr.tail_text(w.attacks, w.ammo, w.malfunction, imp, w.ammo_capacity)  # as it was saved
         self.name_input = _text(label("b1_w_name", ctx.lang, 45), w.name if w else None, required=True,
                                 max_length=sr.WEAPON_NAME_MAX)
         self.skill_input = _text(label("b1_w_skill_label", ctx.lang, 45), skill_shown, required=True, max_length=60,
@@ -564,14 +564,14 @@ class WeaponModal(RestModal):
         return render_weapons(self.ctx, self.investigator_id)    # type: ignore[arg-type]
 
     def save(self, svc: sr.SheetRestService) -> None:
-        attacks, ammo, malf, impales, size = sr.split_weapon_tail5(self.tail_input.value)  # lane A: the magazine last
+        attacks, ammo, malf, impales, size = sr.split_weapon_tail5(self.tail_input.value)  # the magazine last
         fields = dict(name=self.name_input.value, skill=self.skill_input.value, damage=self.damage_input.value,
                       weapon_range=self.range_input.value, attacks=attacks, ammo=ammo, malfunction=malf,
                       impales=impales, ammo_capacity=size)
         if self.weapon is None:
             svc.add_weapon(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev, **fields)
         else:
-            # fix run FX15W, W-2: the count and the magazine the player left as the form showed them are not written
+            # the count and the magazine the player left as the form showed them are not written
             # back over what play wrote since (a shot, a reload)
             def same(a, b) -> bool:
                 return str(a if a is not None else "").strip() == str(b if b is not None else "").strip()
@@ -583,7 +583,7 @@ class WeaponModal(RestModal):
 
 
 class ArmourSheetModal(RestModal):
-    """Lane CB: the investigator's own armour points (blank: none), saved with the weapons."""
+    """The investigator's own armour points (blank: none), saved with the weapons."""
 
     def __init__(self, ctx: Ctx, inv: Investigator):
         super().__init__(ctx, render("cb_form_armour", ctx.lang, name=inv.name), inv)

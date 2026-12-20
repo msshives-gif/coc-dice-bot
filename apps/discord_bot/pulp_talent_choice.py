@@ -1,4 +1,4 @@
-"""Lane Hc: a talent that needs a choice asks for it when it is taken (docs/PULP.md "Talent choices").
+"""A talent that needs a choice asks for it when it is taken (docs/PULP.md "Talent choices").
 
 Which talents ask, and for what, is data (data/pulp/talents.json "choice"): a skill (a menu: Psychic Power's power,
 Fast Load's firearm), a Lore specialization (a menu of the names the naming screen offers, and **Type it…**) or a
@@ -47,7 +47,7 @@ def choosable(talents: Sequence[str]) -> List[str]:
 
 
 def _dl(lang: str) -> str:
-    return "en" if lang == "both" else lang          # talent names are English data (DX6)
+    return "en" if lang == "both" else lang          # talent names are English data
 
 
 def prompt_text(key: str, lang: str) -> str:

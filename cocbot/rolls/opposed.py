@@ -2,7 +2,7 @@
 
 The side that starts is a /check with ``opposed:True``: a ``rolls`` row whose ``opposed_of`` is its own id (migration
 110). The answer is another ``rolls`` row, rolled by someone else, whose ``opposed_of`` is the starter's id. Neither
-side takes after-roll talents or a push; each side gets /check's automatic talent die. Batch 15, lane L: each side's
+side takes after-roll talents or a push; each side gets /check's automatic talent die. Each side's
 player may spend Luck on their own roll as on any roll (after_side_luck). "Once" is decided inside the ``BEGIN IMMEDIATE`` transaction that writes the
 answer, from the stored rows (and the unique index on the answer refuses a second one).
 """
@@ -31,14 +31,14 @@ class Opposed:
     first: Roll                 # the side that started it
     second: Roll                # the side that answered
     winner: Optional[Roll]      # None: an impasse
-    by: str                     # "level", "value" or "impasse"; sweep C, a combat roll: "hit", "dodged", "fought",
+    by: str                     # "level", "value" or "impasse"; a combat roll: "hit", "dodged", "fought",
                                 # "no_hit" (two failures) or "ask" (the Keeper says whether the defender dodged)
     already: bool = False       # the answer was stored before this press
-    combat: Optional[str] = None        # sweep C: "dodge", "fight_back" or "ask" for an attack (cocbot.combat)
-    attacker_id: Optional[int] = None   # sweep C: the attacking side's roll
-    assumed: Optional[str] = None       # fx12b: "started" (the attacker taken as the side that started) or "swapped"
-    ticks_back: Tuple[str, ...] = ()    # fx13c: skills whose tick the tie's Luck took back (from spend_tie_luck)
-    hh_back: Tuple[dict, ...] = ()      # fx13y: Heavy Hitter payments given back (cocbot.combat.give_back_heavy_hitter)
+    combat: Optional[str] = None        # "dodge", "fight_back" or "ask" for an attack (cocbot.combat)
+    attacker_id: Optional[int] = None   # the attacking side's roll
+    assumed: Optional[str] = None       # "started" (the attacker taken as the side that started) or "swapped"
+    ticks_back: Tuple[str, ...] = ()    # skills whose tick the tie's Luck took back (from spend_tie_luck)
+    hh_back: Tuple[dict, ...] = ()      # Heavy Hitter payments given back (cocbot.combat.give_back_heavy_hitter)
 
     @property
     def possible_escape(self) -> bool:
@@ -79,7 +79,7 @@ def judge_attack(case: str, attacker: Roll, defender: Roll) -> Tuple[Optional[Ro
     return (attacker, "hit") if a >= d else (defender, "fought")
 
 
-# --- sweep D: Luck on a tied Extreme (Pulp Cthulhu p. 62) ------------------------------------------------------------
+# --- Luck on a tied Extreme (Pulp Cthulhu p. 62) ------------------------------------------------------------
 
 @dataclass(frozen=True)
 class TieLuck:
@@ -89,11 +89,11 @@ class TieLuck:
 
 
 def tie_luck(svc: RollService, out: Opposed) -> Optional[TieLuck]:
-    """Sweep D (Pulp Cthulhu p. 62): in an attack where both sides hold an Extreme success, a Pulp hero on the side the
+    """(Pulp Cthulhu p. 62): in an attack where both sides hold an Extreme success, a Pulp hero on the side the
     tie goes against (the attacker against a dodge, the defender against fighting back) may spend Luck to lower the
     roll to 01: still an Extreme success, but it beats the other's. None when it is not offered: not that tie, that
-    side already spent Luck (fix run FX15L, L-6: the other side's spend does not count) or the winner is already at
-    01, a later roll by that hero (L-4), damage was rolled from the result, the side is no Pulp hero with the Luck, the campaign's
+    side already spent Luck (the other side's spend does not count) or the winner is already at
+    01, a later roll by that hero, damage was rolled from the result, the side is no Pulp hero with the Luck, the campaign's
     Luck rules forbid it, or the roll's Luck window has passed."""
     if out.combat not in ("dodge", "fight_back") or out.attacker_id is None or out.winner is None:
         return None
@@ -104,10 +104,10 @@ def tie_luck(svc: RollService, out: Opposed) -> Optional[TieLuck]:
     from cocbot.pulp.insane_failures import luck_refusal
     if luck_refusal(svc.conn, loser):
         return None
-    # fix run FX15L, L-6: each side keeps its own once-per-roll spend: the other side's Luck does not take this one away
+    # each side keeps its own once-per-roll spend: the other side's Luck does not take this one away
     if loser.luck_spent or outcome(out.winner).lowered_to_one:
         return None
-    if not svc._is_latest(loser):           # fix run FX15L, L-4: the limits ordinary Luck has
+    if not svc._is_latest(loser):           # the limits ordinary Luck has
         return None
     if loser.investigator_id is None or loser.subject_kind != "skill" or loser.rules.ruleset != "pulp" \
             or loser.luck_scope == "none":
@@ -130,7 +130,7 @@ def tie_luck(svc: RollService, out: Opposed) -> Optional[TieLuck]:
 
 
 def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_id: Optional[object] = None) -> Opposed:
-    """Sweep D: the spend tie_luck offers, by the helped side's roller, once (a replay of the request returns the result
+    """The spend tie_luck offers, by the helped side's roller, once (a replay of the request returns the result
     as it stands); the result judged again."""
     from cocbot.characters.service import touch
     conn = svc.conn
@@ -189,7 +189,7 @@ def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_
 
 def _other_side(conn, out: Opposed, roll: Roll, user_id: object, why: str):
     """What a side's Luck takes from the other side, in the caller's transaction: the tick it had set and no longer
-    earns (fx13c, as the attacker swap takes it) and its Heavy Hitter payment whose hit no longer stands (fx13y).
+    earns (as the attacker swap takes it) and its Heavy Hitter payment whose hit no longer stands.
     Returns (the skill key whose tick went or None, the give-backs)."""
     from cocbot.combat import give_back_heavy_hitter
     from cocbot.rolls.improvement import withdraw_unearned
@@ -199,7 +199,7 @@ def _other_side(conn, out: Opposed, roll: Roll, user_id: object, why: str):
 
 
 def after_side_luck(conn, roll: Roll, user_id: object) -> Optional[dict]:
-    """Batch 15, lane L: Luck spent on one side of an opposed roll (RollService.spend_luck, in its transaction): the
+    """Luck spent on one side of an opposed roll (RollService.spend_luck, in its transaction): the
     comparison is judged again from the stored results, and what the other side loses by it is taken back, as the
     tie's Luck does. None while the roll is unanswered (the answer reads the new result). Returns {"first",
     "ticks_back", "hh_back"}."""
@@ -246,7 +246,7 @@ def _refuse_kind(plan: CheckPlan, bp: int) -> None:
 
 
 def refuse_shot(conn, plan: CheckPlan) -> None:
-    """Fix run FX15W, W-1 (Keeper Rulebook p. 113: a firearm roll is not opposed): a firearm or bow roll is never a side
+    """(Keeper Rulebook p. 113: a firearm roll is not opposed): a firearm or bow roll is never a side
     of an opposed roll, starting or answering. Refused in words pointing to /check, before the weapon question and
     before anything is rolled, so no round is taken."""
     t = plan.target
@@ -260,7 +260,7 @@ def refuse_shot(conn, plan: CheckPlan) -> None:
 def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonus_penalty: int,
           talents: bool = True, pick=None, open_run: Optional[str] = None) -> Roll:
     """One side, rolled as /check rolls it for that investigator: the automatic talent die included unless the
-    starter's /check said talents:False (sweep C). Batch 16, lane T: a run talent's die (cocbot.pulp.runs), and
+    starter's /check said talents:False. A run talent's die (cocbot.pulp.runs), and
     ``open_run``, the one declared on this side (declared_run)."""
     from cocbot.pulp.roll_talents import RollTalentService
     if open_run and open_run != "insane_appearance" and plan.target.kind == "characteristic":
@@ -300,12 +300,12 @@ def declared_run(conn, plan: CheckPlan, declare: Optional[str], keeper_picked=Fa
 def start(svc: RollService, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
           channel_id: Optional[object] = None, bonus_penalty: int = 0, talents: bool = True, pick=None,
           declare: Optional[str] = None, keeper_picked=False) -> Roll:
-    """Roll and store the first side (regular difficulty, never private), marked as starting an opposed roll. Batch 15,
-    lane W: ``pick``, the weapon picked before it (cocbot.combat_pick). Batch 16, lane T: ``declare`` (declared_run)."""
+    """Roll and store the first side (regular difficulty, never private), marked as starting an opposed roll.
+    ``pick``, the weapon picked before it (cocbot.combat_pick). ``declare`` (declared_run)."""
     if plan.private:
-        raise InvalidState(Msg("b16t_po_options"))      # batch 16, lane T: a run talent may be declared now
+        raise InvalidState(Msg("b16t_po_options"))      # a run talent may be declared now
     _refuse_kind(plan, bonus_penalty)
-    refuse_shot(svc.conn, plan)                     # fix run FX15W, W-1
+    refuse_shot(svc.conn, plan)
     conn = svc.conn
     _begin(conn)
     try:
@@ -332,7 +332,7 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
     """Roll the other side for ``user_id`` with the plan ``plan_for(conn)`` makes (the presser's own investigator, or
     a typed number). Decided in one transaction from what is stored: an opposed roll already answered returns that
     result (``already``); the starter cannot answer; after the window nobody can. A number in a campaign's channel
-    is a non-player character's value: only a Keeper or assistant there may type one. Batch 15, lane W: ``pick``, the
+    is a non-player character's value: only a Keeper or assistant there may type one. ``pick``, the
     weapon the answering side picked before it (fighting back)."""
     conn = svc.conn
     _begin(conn)
@@ -348,17 +348,17 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
             raise InvalidState(Msg("po_own"))
         if (svc.clock() - _parse_ts(first.created_at)).total_seconds() > OPPOSED_WINDOW_SECONDS:
             raise InvalidState(Msg("po_expired"))
-        from cocbot.campaigns.standing import require_roll  # closing sweep C, C-2: opened in a campaign since ended
+        from cocbot.campaigns.standing import require_roll  # opened in a campaign since ended
         require_roll(conn, first)
         plan = plan_for(conn)
         _refuse_kind(plan, bonus_penalty)
-        refuse_shot(conn, plan)                     # fix run FX15W, W-1
+        refuse_shot(conn, plan)
         if plan.target.kind != "numeric" and plan.target.investigator is None:
             raise InvalidState(Msg("po_needs_investigator"))      # a name is the presser's own investigator's value
         if plan.target.kind == "numeric" and plan.campaign is not None and \
                 svc.campaigns.role_of(plan.campaign.id, user_id) not in KEEPER_ROLES:
             raise InvalidState(Msg("po_number_keeper"))
-        open_run = declared_run(conn, plan, declare, keeper_picked)      # batch 16, lane T: Insanely hard to hit on the Dodge
+        open_run = declared_run(conn, plan, declare, keeper_picked)      # Insanely hard to hit on the Dodge
         second = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, pick=pick, open_run=open_run)
         conn.execute("UPDATE rolls SET opposed_of=? WHERE roll_id=?", (first.id, second.id))
     except Exception:
@@ -383,7 +383,7 @@ def choose_defence(svc: RollService, first_id: int, defence: str, user_id: objec
 
 
 def swap_attacker(svc: RollService, first_id: int, user_id: object) -> Tuple[Opposed, bool]:
-    """fx12b: a Keeper's "the other side attacked" for an attack whose attacker was taken as the side that started
+    """A Keeper's "the other side attacked" for an attack whose attacker was taken as the side that started
     (Opposed.assumed "started"): stored once, refused once damage was rolled from it; the re-judged result, and
     whether it was stored now. A tick the old judgement had let a side set and the new one does not is taken back."""
     from cocbot import combat as C
@@ -403,7 +403,7 @@ def swap_attacker(svc: RollService, first_id: int, user_id: object) -> Tuple[Opp
         new = C.swap_attacker(conn, first_id, user_id)
         for rid in (out.first.id, out.second.id):
             withdraw_unearned(conn, rid)
-        hh = C.give_back_heavy_hitter(conn, (out.first.id, out.second.id), user_id, "swap") if new else []   # fx13y
+        hh = C.give_back_heavy_hitter(conn, (out.first.id, out.second.id), user_id, "swap") if new else []
     except Exception:
         conn.rollback()
         raise

@@ -1,4 +1,4 @@
-"""Sweep S: bouts of madness for both rulesets, the phobia and mania lists, and the bout an investigator may still be
+"""Bouts of madness for both rulesets, the phobia and mania lists, and the bout an investigator may still be
 in (docs/PULP.md "Sanity over a day", "Bouts of madness").
 
 * Tables (data/pulp/tables.json): a Pulp campaign rolls Pulp Cthulhu's bout tables (pp. 75-76); a standard 7e campaign
@@ -9,7 +9,7 @@ in (docs/PULP.md "Sanity over a day", "Bouts of madness").
   The bot keeps no round clock: a bout is taken as possibly still running until the game day ends or the Keeper says
   it is over ("sanity_bout_over", ref_id: the bout event). While one may be running, a Sanity loss the Keeper enters
   asks whether the bout is over (no Sanity is lost during a bout, Keeper Rulebook p. 156): the Sanity loss form, and
-  (batch 14 S-2) a loss typed with `/adjust`, `/keeper adjust` or the Keeper Console's Adjust form.
+  a loss typed with `/adjust`, `/keeper adjust` or the Keeper Console's Adjust form.
 """
 from __future__ import annotations
 
@@ -163,15 +163,15 @@ def trigger_line(conn, lang: str, *rolls, room: int = 1024) -> str:
 
 def log_bout(svc, actor_id: object, campaign_id: int, investigator_id: int, table_key: str, entry_name: str,
              ref_id: Optional[int] = None) -> int:
-    """Record a bout rolled for a participant (inside the caller's transaction, or committed by the caller). ref_id
-    (fix FX13S): the loss (or reverted change) whose insanity the bout is for, so one horror gets one bout whichever
+    """Record a bout rolled for a participant (inside the caller's transaction, or committed by the caller). ref_id:
+    the loss (or reverted change) whose insanity the bout is for, so one horror gets one bout whichever
     post's buttons are pressed."""
     return svc._log(campaign_id, actor_id, BOUT_EVENT, investigator_id, "bout", None, f"{table_key}: {entry_name}",
                     ref_id=None if ref_id is None else int(ref_id))
 
 
 def bout_rolled(conn: sqlite3.Connection, loss_event: Optional[int]) -> bool:
-    """Fix FX13S: a bout was rolled already for this loss (log_bout's ref_id)."""
+    """A bout was rolled already for this loss (log_bout's ref_id)."""
     if loss_event is None:
         return False
     from cocbot.campaigns.sanity_day import SHOCK_IDS, _source
@@ -181,7 +181,7 @@ def bout_rolled(conn: sqlite3.Connection, loss_event: Optional[int]) -> bool:
 
 def claim_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, table_key: str,
                entry_name: str, ref_id: Optional[int] = None) -> bool:
-    """Fix FX13Z: the bout of a loss's buttons recorded before its post goes out, under the write lock, so that two
+    """The bout of a loss's buttons recorded before its post goes out, under the write lock, so that two
     presses on the loss's posts (its own, its INT roll's) cannot both roll one: False, a bout was recorded for this
     loss already (nothing written)."""
     from cocbot.campaigns.service import CampaignService
@@ -261,7 +261,7 @@ def open_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
 
 def typed_loss_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
                     typed: object) -> Optional[Tuple[int, str]]:
-    """Batch 14 S-2: a Sanity loss typed with `/adjust` or `/keeper adjust` (`san:-3`, or a total below the current
+    """A Sanity loss typed with `/adjust` or `/keeper adjust` (`san:-3`, or a total below the current
     value) asks the Sanity loss form's bout question before anything is written: open_bout of the participant, read
     now. None: the text is no loss (or one the writer refuses anyway), or no bout may be running."""
     text = str(typed or "").strip()

@@ -1,9 +1,9 @@
-"""Lane Rs1: what `/adjust` and `/keeper adjust` post (cocbot.campaigns.quick_adjust).
+"""What `/adjust` and `/keeper adjust` post (cocbot.campaigns.quick_adjust).
 
 One line per change (old → new of the maximum, the signed difference, where a relative change stopped, the panel's
 "reaches 0" mark; a change fully stopped at a bound says so), the hit's outcome for an HP loss in a Pulp campaign in
 `/pulp wound`'s words, a reminder on a Sanity loss of 5 or more (docs/PULP.md, Keeper Rulebook p. 155), and the
-reason. Lane Un-c: a loss typed as a new total gets the same follow-up lines as a relative one; in bilingual mode the
+reason. A loss typed as a new total gets the same follow-up lines as a relative one; in bilingual mode the
 whole text is built once per language.
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ _MARKDOWN = re.compile(r"([\\*_~`|])")
 
 
 def escape_markdown(text: str) -> str:
-    """lane Un-c: a typed reason shown as it was typed (Discord markdown characters escaped)."""
+    """A typed reason shown as it was typed (Discord markdown characters escaped)."""
     return _MARKDOWN.sub(r"\\\1", text)
 
 
@@ -132,19 +132,19 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True, final=None) 
                 extra.append(hit.outcome)
         elif not c.applied:
             lines.append(change_line(c, lang))
-        if c.field == "mp" and c.applied > 0 and c.new > c.maximum:     # batch 16 N-2 (Keeper Rulebook p. 176)
+        if c.field == "mp" and c.applied > 0 and c.new > c.maximum:     # (Keeper Rulebook p. 176)
             extra.append(render("b16n_mp_above", lang, new=c.new, max=c.maximum))
         loss = sanity_loss(c)
-        if loss and insanity_line:          # lane S2: False when the post carries Roll INT (sanity_day_views)
+        if loss and insanity_line:          # False when the post carries Roll INT (sanity_day_views)
             extra.append(render("qa_san_insanity", lang, loss=loss))
     lines.extend(extra)
-    if getattr(res, "halved", None):            # fix FX16N, N-2: a loss the bot rolled, halved (Keeper Rulebook p. 169)
+    if getattr(res, "halved", None):            # a loss the bot rolled, halved (Keeper Rulebook p. 169)
         lines.append(render("b16n_hardened_halved", lang, name=inv.name, rolled=res.halved[0], loss=res.halved[1]))
-    if getattr(res, "hardened_set", False):     # batch 16 N-4 (Keeper Rulebook p. 169)
+    if getattr(res, "hardened_set", False):     # (Keeper Rulebook p. 169)
         lines.append(render("b16n_hardened_set", lang, name=inv.name))
     elif getattr(res, "hardened", False):
         lines.append(render("b16n_hardened_typed", lang, name=inv.name))
-    if res.states:                          # lane S1: the states the change set or removed
+    if res.states:                          # the states the change set or removed
         from cocbot.pulp.states import change_lines
         states = tuple(s for s in res.states if s.kept or s.added == (s.key in final))
         lines += change_lines(states, lang, announced=True)

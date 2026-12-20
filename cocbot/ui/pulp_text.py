@@ -4,7 +4,7 @@ healing, roll tables, talents and the own-words reference (no Discord dependency
 Outcome texts show only numbers the service returned. Confirmations show the plan returned by
 PulpService.preview (the action's own terms, nothing written); PulpService decides again when
 the player confirms, and refuses when the hero, campaign, Luck or cost differ from what the
-confirmation showed (DX1). Rules basis: docs/PULP.md (items cited).
+confirmation showed. Rules basis: docs/PULP.md (items cited).
 """
 from __future__ import annotations
 
@@ -20,22 +20,22 @@ from cocbot.rulesets import PULP
 
 # /pulp table choices (3.1-3.3, 4.3, 1.8) and /pulp reference topics (items marked "ref").
 TABLES = ("bout_real_time", "bout_summary", "insane_talents", "failed_casting", "random_talents",
-          "bout_real_time_7e", "bout_summary_7e", "phobias", "manias")      # sweep S: the 7e bouts and the lists
+          "bout_real_time_7e", "bout_summary_7e", "phobias", "manias")      # the 7e bouts and the lists
 REFERENCE_TOPICS = ("luck", "healing", "dying", "combat", "psychic", "casting", "dual_wielding", "mooks", "cash",
                     "sanity", "firearms")
-_REF_KEYS = {"firearms": ("b16d_reftopic_firearms", "b16d_ref_firearms", "b16d_ref_title")}  # batch 16 D: both rulesets
+_REF_KEYS = {"firearms": ("b16d_reftopic_firearms", "b16d_ref_firearms", "b16d_ref_title")}  # both rulesets
 TALENT_KINDS = ("pulp", "insane")
 
 
-# --- message size and English-only data (CX4) --------------------------------------------------------
+# --- message size and English-only data --------------------------------------------------------
 
 MESSAGE_LIMIT = 2000           # Discord message content
-FIELD_LIMIT = 1024             # embed field value (cannot be split: DX6 fits it and counts the rest)
+FIELD_LIMIT = 1024             # embed field value (cannot be split: fits it and counts the rest)
 EMBED_LIMIT = 4000             # embed description as the Pulp prompts use it
 
 
 def split_message(text: str, limit: int = MESSAGE_LIMIT) -> List[str]:
-    """CX4: the parts to send for ``text``, each at most ``limit`` characters, split at line ends (a
+    """The parts to send for ``text``, each at most ``limit`` characters, split at line ends (a
     single longer line is split inside it). No character is dropped: every Pulp message goes out
     through this instead of being sliced."""
     parts: List[str] = []
@@ -65,14 +65,14 @@ def split_message(text: str, limit: int = MESSAGE_LIMIT) -> List[str]:
 def data_lang(lang: str) -> str:
     """The language for a line that carries English-only data (talent names and summaries, table
     entries): bilingual mode shows such a line once, in English, instead of the same data twice
-    (CX4; the Talents step does the same)."""
+    (the Talents step does the same)."""
     return "en" if lang == "both" else lang
 
 
 # --- names -----------------------------------------------------------------------------------------
 
 def talent_display(key: str) -> str:
-    """A talent's name: a pulp talent, an insane talent, or the key itself. Lane Hc: a held talent
+    """A talent's name: a pulp talent, an insane talent, or the key itself. A held talent
     (characters.models.HeldTalent) with its choice made shows it ("Psychic Power: Telekinesis")."""
     t = data.talent(key)
     shown = getattr(key, "shown", None)
@@ -83,7 +83,7 @@ def talent_display(key: str) -> str:
 
 
 def choice_missing(key: str, lang: str) -> str:
-    """Lane Hc: " (choice not made yet)" after a held talent that asks for a choice not made, else ''."""
+    """" (choice not made yet)" after a held talent that asks for a choice not made, else ''."""
     t = data.talent(key)
     if t is None or not t.choice or getattr(key, "note", None) or not hasattr(key, "note"):
         return ""
@@ -120,7 +120,7 @@ def ruleset_name(ruleset: str, lang: str) -> str:
     return render("pp_ruleset_pulp" if ruleset == PULP else "pp_ruleset_coc7e", lang)
 
 
-# Messages whose parameters carry ruleset codes (fix round FX3), and which parameters they are.
+# Messages whose parameters carry ruleset codes, and which parameters they are.
 RULESET_PARAMS = {"join_ruleset_mismatch": ("hero", "campaign"), "join_ruleset_mixed": ("hero", "campaign"),
                   "rules_ruleset_mixed": ("ruleset",)}
 
@@ -143,7 +143,7 @@ def notes_text(notes: Sequence[Msg], lang: str) -> str:
     return "\n".join("• " + localize(readable_rulesets(n), lang) for n in notes)
 
 
-# --- the two tags and talent parts (lane T1; docs/PULP.md "Talents in play") ---------------------
+# --- the two tags and talent parts (docs/PULP.md "Talents in play") ---------------------
 # Every line that shows a talent's effect in play starts with one of two tags: the bot did this (auto) or
 # yours to apply (manual). A talent with several parts shows one line per part, each with its own tag.
 
@@ -170,7 +170,7 @@ def _apply_text(part, lang: str) -> str:
 
 
 def part_luck(key: Optional[str], part) -> Optional[int]:
-    """The Luck a manual part costs (lane T3, V2): its own ``luck`` (Master of Disguise's die), or, for a manual part
+    """The Luck a manual part costs: its own ``luck`` (Master of Disguise's die), or, for a manual part
     of a talent with a fixed Luck cost used at the talent_luck moment, that cost (paid with ``/pulp talent_luck``)."""
     if part.luck:
         return int(part.luck)
@@ -181,7 +181,7 @@ def part_luck(key: Optional[str], part) -> Optional[int]:
 
 
 def keeper_applies(*, roll=None, context=None) -> bool:
-    """Lane T4, W4: the one decision for who changes a resource a manual line names. The Keeper, when the hero is a
+    """The one decision for who changes a resource a manual line names. The Keeper, when the hero is a
     participant of the campaign here: for a stored roll, its Luck scope is the campaign; for a Pulp action, it
     resolved a campaign context (or reports that campaign's name, which only a participant's action does). The
     player otherwise, including a Keeper's or an outsider's personal hero rolling in a campaign channel."""
@@ -191,7 +191,7 @@ def keeper_applies(*, roll=None, context=None) -> bool:
 
 
 def part_name(key: str, part) -> str:
-    """Lane T4, W3: a talent part as a player chooses it: the talent's name, and the part's short label when the
+    """A talent part as a player chooses it: the talent's name, and the part's short label when the
     talent has two parts to choose between ("Beady Eye (small target)")."""
     name = talent_display(key)
     label_ = getattr(part, "label", None) if part is not None else None
@@ -199,7 +199,7 @@ def part_name(key: str, part) -> str:
 
 
 def who_line(part, lang: str, campaign: bool) -> str:
-    """Lane T3, V7: who changes the resource a manual part's ``how`` changes: the Keeper for a hero in a campaign,
+    """Who changes the resource a manual part's ``how`` changes: the Keeper for a hero in a campaign,
     the player outside one (as the Sanity and healing lines decide). '' for a part that changes none."""
     if not part.resource:
         return ""
@@ -220,18 +220,18 @@ def _how(key, part, lang):
 def manual_detail(part, lang: str, luck_note: bool = True, on_check: bool = False, button: Optional[str] = None, *,
                   key: Optional[str] = None, campaign: bool = False, offered: Optional[str] = None,
                   can_pay: bool = True) -> str:
-    """A manual part's text and what the player does: its ``how`` (and who changes the resource it changes, V7), or
-    that the bot has not applied it and what it gives. On a /check message (lane T2, U5): a part with a button says
+    """A manual part's text and what the player does: its ``how`` (and who changes the resource it changes), or
+    that the bot has not applied it and what it gives. On a /check message: a part with a button says
     to press it if it applies (``button="button"``); one whose button did not fit says to declare it next time
     (``button="overflow"``); a declare part names the ``/check declare:`` option and that the bot takes its Luck then.
-    A part with a Luck cost says so (V2), except on the payment's own receipt (``luck_note=False``).
-    Lane Tk, K1: on a /check message a part with two effects (the Keeper's choice) has no button: the line says it is
+    A part with a Luck cost says so, except on the payment's own receipt (``luck_note=False``).
+    on a /check message a part with two effects (the Keeper's choice) has no button: the line says it is
     named before the roll with ``/check declare:``.
-    W5: ``can_pay=False`` (no Luck scope for the hero here) leaves out the "declare it" hint of a part that costs Luck,
+    ``can_pay=False`` (no Luck scope for the hero here) leaves out the "declare it" hint of a part that costs Luck,
     which /check would refuse."""
     if on_check and R.keeper_choice(part.apply) and not part.how:
-        # lane Tk, K1: a part with two effects has no button after the roll: it is named before the roll (lane Tk2, Z5:
-        # the part's text in data/pulp/talents.json says when it is picked, not who picks)
+        # a part with two effects has no button after the roll: it is named before the roll
+        # (the part's text in data/pulp/talents.json says when it is picked, not who picks)
         return " ".join((part.text, render("tk_part_declare_first", lang)))
     bits = [part.text]
     if part.how:
@@ -258,9 +258,9 @@ def manual_detail(part, lang: str, luck_note: bool = True, on_check: bool = Fals
 def manual_part_lines(key: str, part, lang: str, failed: bool = False, luck_note: bool = True, on_check: bool = False,
                       button: Optional[str] = None, campaign: bool = False, offered: Optional[str] = None,
                       can_pay: bool = True, judged: Optional[Tuple[int, str]] = None) -> List[str]:
-    """A manual part's line, then its failure consequence (T3): after a failed roll it is the emphasised
+    """A manual part's line, then its failure consequence: after a failed roll it is the emphasised
     line, worded as applying if the talent was invoked and the failure stands (a Luck spend may still
-    turn the roll into a success, and the line stays true). Lane T5, Y2: ``judged`` (the roll's number and required
+    turn the roll into a success, and the line stays true). ``judged`` (the roll's number and required
     difficulty) words the emphasis of a part with its own number (``versus``) as judged against that number."""
     dl = data_lang(lang)
     name = talent_display(key)
@@ -286,7 +286,7 @@ def moment_lines(talent_keys: Iterable[str], moment: str, lang: str, campaign: b
     return out
 
 
-# --- /check (plan.md decision; docs/PULP.md 1.8; T2a-T5) --------------------------------------------
+# --- /check (plan.md decision; docs/PULP.md 1.8) --------------------------------------------
 
 def check_talents(rules: CampaignRules, target) -> Tuple[int, Tuple[str, ...], Tuple[str, ...]]:
     """Talent dice for a /check target: rules.check_modifiers for the rolling hero, only while
@@ -300,7 +300,7 @@ def check_talents(rules: CampaignRules, target) -> Tuple[int, Tuple[str, ...], T
 def _auto_die_lines(dl: str, added: Sequence[str], not_added: Sequence[Tuple[str, object]],
                     capped_at: Optional[int]) -> List[str]:
     """The automatic talent die: one line naming the talents that added it; or, not added, one line at the
-    bonus-dice limit (T5) or one line per part when the player turned talent dice off (T4)."""
+    bonus-dice limit or one line per part when the player turned talent dice off."""
     lines: List[str] = []
     if added:
         lines.append(render("pp_check_die_auto", dl, tag=tag("auto"),
@@ -320,8 +320,8 @@ def talent_check_lines(talent_keys: Sequence[str], subject_kind: str, subject_ke
                        dice_on: bool = True, capped_at: Optional[int] = None, failed: bool = False,
                        alias: str = "", campaign: bool = False) -> List[str]:
     """The talent lines of one /check before anything is recorded, every one tagged: the automatic die (added;
-    not added because the player turned talent dice off, T4; not added at the bonus-dice limit, T5), then one
-    manual line per manual part on this subject, pulp and insane (T3), each with its failure consequence. The
+    not added because the player turned talent dice off; not added at the bonus-dice limit), then one
+    manual line per manual part on this subject, pulp and insane, each with its failure consequence. The
     roll message itself is built from the recorded rows by ``roll_talent_lines`` with the same pieces."""
     auto, manual = R.check_parts(talent_keys, subject_kind, subject_key, alias)
     dl = data_lang(lang)
@@ -338,17 +338,17 @@ def talent_check_lines(talent_keys: Sequence[str], subject_kind: str, subject_ke
 
 
 def roll_talent_lines(display, roll, lang: str, bout_done: bool = False, consequence_line=None) -> List[str]:
-    """The talent lines of a roll message, from the recorded rows (lane T2, U2): the automatic die, each declared
+    """The talent lines of a roll message, from the recorded rows: the automatic die, each declared
     part (applied by the bot; its failure consequence, for the Keeper, when the roll did not meet its required
     difficulty), each part applied after the roll (who applied it, the roll it replaces), then the held manual
     parts on the subject not used on the roll, worked out now: press its button / declare it next time / its how.
     ``display`` is a cocbot.pulp.roll_talents.TalentDisplay. Every line that depends on the outcome reads the roll as
-    it stands now (lane T3, V10: after Luck turns a failure into a success, no failure is emphasised). ``bout_done``: the
-    Keeper rolled the bout of this roll's chain (lane Nt, T6), so a failed part that calls for one says it was applied."""
+    it stands now (after Luck turns a failure into a success, no failure is emphasised). ``bout_done``: the
+    Keeper rolled the bout of this roll's chain, so a failed part that calls for one says it was applied."""
     from cocbot.pulp.roll_talents import consequence
     dl = data_lang(lang)
-    campaign = keeper_applies(roll=roll)                     # lane T4, W4
-    can_pay = getattr(roll, "luck_scope", "personal") != "none"   # W5: the hero has Luck here
+    campaign = keeper_applies(roll=roll)
+    can_pay = getattr(roll, "luck_scope", "personal") != "none"   # the hero has Luck here
     rows = list(display.rows)
     auto = [t for t in rows if t.how == "auto"]
     combined = getattr(roll, "combined", None)
@@ -367,7 +367,7 @@ def roll_talent_lines(display, roll, lang: str, bout_done: bool = False, consequ
         lines = _auto_die_lines(dl, [t.talent_key for t in auto if t.effect],
                                 [(t.talent_key, t.part) for t in not_added], capped)
     for t in rows:
-        name = part_name(t.talent_key, t.part)              # lane T5, Y3: a labelled part is named with its label
+        name = part_name(t.talent_key, t.part)              # a labelled part is named with its label
         effect = render(f"pp_apply_{t.effect}", dl) if t.effect else ""
         if t.how == "declared":
             if combined and combined.declared:
@@ -379,15 +379,15 @@ def roll_talent_lines(display, roll, lang: str, bout_done: bool = False, consequ
                 key = combined.key if combined and combined.declared == 2 else roll.subject_key
                 if key not in part.subjects:
                     lines.append(render("fx18w_looks", lang))
-            if not t.effect:      # lane T3, V4: a declared part that changes nothing on the dice (recorded only)
+            if not t.effect:      # a declared part that changes nothing on the dice (recorded only)
                 lines.append(render("pp_rt_declared_none", dl, tag=tag("manual"), talent=name))
-                if part is not None:          # lane T4, W2: what the table still needs: the part's text and how
+                if part is not None:          # what the table still needs: the part's text and how
                     lines.append(render("pp_part_line", dl, tag=tag("manual"), talent=name, text=" ".join(
                         b for b in (part.text, _how(t.talent_key, part, dl), who_line(part, dl, campaign)) if b)))
             else:
                 lines.append(render("pp_rt_declared_luck" if t.luck_cost else "pp_rt_declared", dl, tag=tag("auto"),
                                     talent=name, effect=effect, luck=t.luck_cost))
-            from cocbot.pulp.runs import run_key      # batch 16, lane T: a run's end says it (cocbot.pulp.runs.lines)
+            from cocbot.pulp.runs import run_key      # a run's end says it (cocbot.pulp.runs.lines)
             if consequence_line:
                 lines.append(consequence_line)
                 continue
@@ -398,10 +398,10 @@ def roll_talent_lines(display, roll, lang: str, bout_done: bool = False, consequ
                 if due and bout_done and part.fail_bout:
                     lines.append(render("nt_rt_bout_applied", dl, tag=tag("manual"), talent=name))
                 elif due and part.fail_bout and campaign and getattr(roll, "campaign_id", None) is not None:
-                    # sweep S, S10: Roll the bout below does all of it; the Keeper takes nothing by hand
+                    # Roll the bout below does all of it; the Keeper takes nothing by hand
                     lines.append(render("sw_s_recall_button", dl, tag=tag("manual"), talent=name,
                                         san=part.fail_san or 0))
-                elif versus:                    # W2: judged by hand against the part's own number, said so
+                elif versus:                    # judged by hand against the part's own number, said so
                     lines.append(render("pp_rt_failed_versus" if due else "pp_rt_met_versus", dl, tag=tag("manual"),
                                         talent=name, versus=versus, number=f"{number:02d}",
                                         difficulty=_difficulty(roll.difficulty), text=part.on_fail))
@@ -416,7 +416,7 @@ def roll_talent_lines(display, roll, lang: str, bout_done: bool = False, consequ
     for h in display.manual:
         state = ("button" if (h.talent, h.part.id) in buttons
                  else "overflow" if (h.talent, h.part.id) in display.overflow else None)
-        due, _, number = consequence(h.part, roll)     # lane T5, Y2: the same decision for a part not declared
+        due, _, number = consequence(h.part, roll)     # the same decision for a part not declared
         lines.extend(manual_part_lines(h.talent, h.part, lang, failed=due, on_check=True, button=state,
                                        campaign=campaign, offered=buttons.get((h.talent, h.part.id)), can_pay=can_pay,
                                        judged=(number, roll.difficulty)))
@@ -442,15 +442,15 @@ def declare_choice_label(choice, lang: str) -> str:
         extra = render("rt_choice_luck", lang, luck=part.luck)
     elif part is not None and part.declare:
         extra = render("rt_choice_declare", lang)
-    if getattr(choice, "keeper", False):          # lane Tk, K4: one entry, the Keeper picks the effect
+    if getattr(choice, "keeper", False):          # one entry, the Keeper picks the effect
         return label("tk_choice_keeper", lang, 100, talent=part_name(choice.talent_key, part))
-    effect = f"pp_apply_{choice.effect}" if choice.effect else "rt_effect_declared_none"   # lane T3, V4
+    effect = f"pp_apply_{choice.effect}" if choice.effect else "rt_effect_declared_none"
     return label("rt_choice", lang, 100, talent=part_name(choice.talent_key, part),
                  effect={c: render(effect, c) for c in ("en", "zh")}, extra=extra)
 
 
 def row_mode(t) -> str:
-    """Lane T4, W9: the tag of a recorded talent row, as the roll message tags it: the bot acted (an automatic die
+    """The tag of a recorded talent row, as the roll message tags it: the bot acted (an automatic die
     added, a declared or applied effect) or the table does (an automatic die not added, a declared part the bot only
     records)."""
     return "auto" if t.effect else "manual"
@@ -461,9 +461,9 @@ def _both(code: str, **params) -> Dict[str, str]:
 
 
 def roll_talent_field(rows, roll, lang: str) -> Optional[str]:
-    """/rolls detail (lane T2, U6): each talent row of the roll's chain (its tag, how, talent and part, effect, Luck
+    """/rolls detail: each talent row of the roll's chain (its tag, how, talent and part, effect, Luck
     paid), then the link to the roll it replaces or the roll that replaced it. None when there is nothing to say.
-    Lane T4, W9: every row is tagged like every other surface, and a row carries English-only data (the talent's
+    every row is tagged like every other surface, and a row carries English-only data (the talent's
     name), so bilingual mode shows it once, in English, as the roll message does (``data_lang``)."""
     dl = data_lang(lang)
     lines = []
@@ -481,7 +481,7 @@ def roll_talent_field(rows, roll, lang: str) -> Optional[str]:
 
 
 def roll_event_detail(detail: Optional[str], lang: str) -> str:
-    """Lane T4, W10; lane T5, Y1: what the Keeper's record of a private roll adds (from roll_talents.keeper_record,
+    """What the Keeper's record of a private roll adds (from roll_talents.keeper_record,
     judged when the history is drawn): a roll that was replaced says by which roll and gives no instruction; each part
     declared before it; the consequence the Keeper applies exactly when the player's message for the roll as it now
     stands gives it (a part declared on a roll this one replaces shows only that consequence); for a replacement, the
@@ -525,7 +525,7 @@ def check_talent_lines(rules: CampaignRules, target, lang: str, *, dice_on: bool
 # --- Luck on a roll (2.8, 2.20) --------------------------------------------------------------------
 
 def luck_prompt_lines(roll, lang: str) -> List[str]:
-    """Extra lines for the Spend Luck prompt: the improvement rule (fix FX16C, FC-7: both rulesets, Keeper Rulebook
+    """Extra lines for the Spend Luck prompt: the improvement rule (both rulesets, Keeper Rulebook
     p. 99 and Pulp Cthulhu p. 62) and the per-roll cap."""
     lines: List[str] = []
     if roll.subject_kind == "skill" or getattr(getattr(roll, "combined", None), "kind", None) == "skill":
@@ -549,17 +549,17 @@ def confirm_text(p, lang: str, talents: Sequence[str] = (), manual: bool = True)
     """The confirmation for one Luck action, with its arithmetic, from ``PulpService.preview`` (a
     PulpPreview: the plan the action would execute, computed by the action's own terms). The
     service raised any refusal before this point and decides again on Confirm. ``talents``: the hero's held talents,
-    whose manual parts at the sanity_loss moment follow a Sanity confirmation (lane T3, V3: Hardened). manual=False
-    (batch 16 P1-6): a talent's payment whose manual part the caller does itself (Tough Guy paid on the hit's own post)
+    whose manual parts at the sanity_loss moment follow a Sanity confirmation (Hardened). manual=False:
+    a talent's payment whose manual part the caller does itself (Tough Guy paid on the hit's own post)
     names no step for the player."""
-    campaign = keeper_applies(context=p.campaign_name)       # lane T4, W4: set only for a participant's action
+    campaign = keeper_applies(context=p.campaign_name)       # set only for a participant's action
     name, luck, cost, after = p.investigator_name, p.luck, p.cost, p.luck_after
     if p.kind == "scratch":
         body = render("pp_confirm_scratch", lang, name=name, cost=cost, luck=luck, after=after, hp=p.hp,
                       max=p.hp_max)
     elif p.kind == "avoid_death":
         body = render("pp_confirm_avoid_death", lang, name=name, luck=luck, hp=p.hp, max=p.hp_max, min=p.luck_min)
-        held = getattr(p, "held_states", None)          # lane S1, H5: Luck for nothing, said plainly
+        held = getattr(p, "held_states", None)          # Luck for nothing, said plainly
         if held is not None and "dying" not in held and "dead" not in held:
             body = render("s1_avoid_not_dying", lang, name=name) + "\n" + body
     elif p.kind == "ignore_fumble":
@@ -577,7 +577,7 @@ def confirm_text(p, lang: str, talents: Sequence[str] = (), manual: bool = True)
         if p.resilient_points:
             parts.append(render("pp_confirm_resilient", lang, tag=tag("auto"), points=p.resilient_points,
                                 before=p.sanity_half, after=p.sanity_loss_after))
-        # lane Rs2; lane Rs3: SAN rises only when the loss was taken already (the Keeper's "Sanity loss" button)
+        # SAN rises only when the loss was taken already (the Keeper's "Sanity loss" button)
         restores = p.san_before is not None and p.san_after is not None and p.san_after > p.san_before
         who = render("rs3_san_back" if restores else "pp_san_bot", lang, tag=tag("auto"), old=p.san_before,
                      new=p.san_after)
@@ -592,7 +592,7 @@ def confirm_text(p, lang: str, talents: Sequence[str] = (), manual: bool = True)
         key = p.talent_key or ""
         lines = [render("pp_confirm_talent", data_lang(lang), tag=tag("auto"), talent=talent_display(key), name=name,
                         luck=luck, cost=cost, after=after)]
-        if getattr(p, "talent_roll", None) is not None:      # fx13c: Heavy Hitter names the attack it goes to
+        if getattr(p, "talent_roll", None) is not None:      # Heavy Hitter names the attack it goes to
             lines.append(render("fx13c_hh_for", lang, id=p.talent_roll, subject=p.talent_roll_subject or "?",
                                 natural=f"{int(p.talent_roll_natural or 0):02d}"))
         rest = talent_luck_lines(key, lang, campaign) if manual else []
@@ -601,17 +601,17 @@ def confirm_text(p, lang: str, talents: Sequence[str] = (), manual: bool = True)
         body = "\n".join(lines)
     else:  # pragma: no cover - programming error
         raise ValueError(p.kind)
-    warned = [localize(w, lang) for w in getattr(p, "warnings", ())]      # lane Wn: first, as Avoid death's (S1)
+    warned = [localize(w, lang) for w in getattr(p, "warnings", ())]      # first, as Avoid death's
     if warned:
         body = "\n".join(warned + [body])
     scope = (render("pp_scope_campaign", lang, campaign=p.campaign_name) if p.campaign_name
              else render("pp_scope_personal", lang))
-    # DX5, lane Kv: the result is always posted in the channel, in a campaign too
+    # the result is always posted in the channel, in a campaign too
     return "\n".join([body, scope, render("pp_confirm_footer", lang)])
 
 
 def talent_luck_lines(key: str, lang: str, campaign: bool = False) -> List[str]:
-    """T2b: what stays with the player after a talent's Luck is paid: one manual line per manual part
+    """What stays with the player after a talent's Luck is paid: one manual line per manual part
     at the talent_luck moment (no "costs Luck" note: this is the payment)."""
     return [line for p in R.talent_parts(key) if p.mode == "manual" and "talent_luck" in p.on
             for line in manual_part_lines(key, p, lang, luck_note=False, campaign=campaign)]
@@ -622,7 +622,7 @@ def talent_luck_lines(key: str, lang: str, campaign: bool = False) -> List[str]:
 def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: Sequence[str] = (),
                  insanity_line: bool = True, manual: bool = True, *, archive=False) -> str:
     """Public text for a PulpActionResult of the six Luck actions; a Sanity receipt ends with the held talents'
-    manual parts at the sanity_loss moment (lane T3, V3: Hardened)."""
+    manual parts at the sanity_loss moment (Hardened)."""
     k = res.kind
     common = dict(name=res.investigator_name, before=res.luck_before, cost=res.luck_cost, after=res.luck_after)
     if k == "scratch":
@@ -645,17 +645,17 @@ def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: S
                                 cost=res.luck_cost - res.resilient_points))
         if res.resilient_points:
             lines.append(render("pp_done_sanity_resilient", lang, tag=tag("auto"), points=res.resilient_points))
-        if res.san_before is not None and res.san_after is not None:     # lane Rs2: the bot applied the loss
+        if res.san_before is not None and res.san_after is not None:     # the bot applied the loss
             if archive:
                 lines.append(render("pp_san_bot", lang, tag=tag("auto"), old=res.san_before, new=res.san_after))
             from cocbot.ui.quick_adjust_text import SANITY_REMINDER_LOSS
-            if res.san_before - res.san_after >= SANITY_REMINDER_LOSS and insanity_line:   # lane S2: not with Roll INT
+            if res.san_before - res.san_after >= SANITY_REMINDER_LOSS and insanity_line:   # not with Roll INT
                 lines.append(render("qa_san_insanity", lang, loss=res.san_before - res.san_after))
         lines += moment_lines(talents, "sanity_loss", lang, keeper_applies(context=campaign_name))
         text = "\n".join(lines)
     elif k == "stay_conscious":
         text = render("pp_done_conscious" if archive else "con1d_conscious", lang, round=res.round_number, **common)
-        # sweep W, W2 (p. 61): what the round bought, and who puts the mark back
+        # (p. 61): what the round bought, and who puts the mark back
         if getattr(res, "campaign_id", None) is None:
             text += "\n" + render("sw_w_conscious_personal", lang, name=res.investigator_name)
         elif getattr(res, "states", ()):
@@ -665,20 +665,20 @@ def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: S
     elif k == "talent_spend":
         key = res.talent_key or ""
         done = [render("pp_done_talent" if archive else "con1d_spend", data_lang(lang), tag=tag("auto"), talent=talent_display(key), **common)]
-        if getattr(res, "talent_roll", None) is not None:    # fx13c: the attack the payment went to
+        if getattr(res, "talent_roll", None) is not None:    # the attack the payment went to
             done.append(render("fx13c_hh_done_for", lang, id=res.talent_roll))
         text = "\n".join(done + (talent_luck_lines(key, lang, keeper_applies(context=campaign_name)) if manual
-                                  else []))       # batch 16 P1-6: as confirm_text's manual
+                                  else []))       # as confirm_text's manual
     else:  # pragma: no cover - programming error
         raise ValueError(k)
-    text += state_lines(getattr(res, "states", ()), lang)       # lane S1: e.g. Avoiding Certain Death ends Dying
+    text += state_lines(getattr(res, "states", ()), lang)       # e.g. Avoiding Certain Death ends Dying
     if campaign_name:
         text += "\n" + render("pp_campaign_tag", lang, campaign=campaign_name)
     return text
 
 
 def state_lines(changes, lang: str, stabilised: bool = False) -> str:
-    """Lane S1: the lines for the states a change set or removed ("" when none), led by a newline. ``stabilised``:
+    """The lines for the states a change set or removed ("" when none), led by a newline. ``stabilised``:
     healing that ended Dying says the hero is stabilised."""
     if not changes:
         return ""
@@ -686,7 +686,7 @@ def state_lines(changes, lang: str, stabilised: bool = False) -> str:
     lines = change_lines(changes, lang)
     if stabilised:
         lines += [render("s1_stabilised", lang, name=c.name) for c in dying_removed(changes)]
-        # sweep W, W8 (pp. 66-67): back from the edge of death, a Sanity roll (0/1) follows
+        # (pp. 66-67): back from the edge of death, a Sanity roll (0/1) follows
         lines += [render("sw_w_saved_san_typed", lang, name=c.name) for c in dying_removed(changes)
                   if not getattr(c, "std", False)]
     return "".join("\n" + line for line in lines)
@@ -699,7 +699,7 @@ def _recovery_formula(res) -> str:
 
 
 def recovery_text(res, lang: str) -> str:
-    """One hero's Luck recovery: the 1D100, the comparison, the dice and the total (lane Lk: the standard 7e roll
+    """One hero's Luck recovery: the 1D100, the comparison, the dice and the total (the standard 7e roll
     when the result says so)."""
     if getattr(res, "recovery_rule", None) == "coc7e":
         if not res.recovery_beat_luck:
@@ -717,7 +717,7 @@ def recovery_text(res, lang: str) -> str:
                     dice=" + ".join(str(d) for d in res.recovery_dice), flat=flat)]
     if res.lucky_die is not None:
         lines.append(render("pp_recover_lucky", lang, tag=tag("auto"), sides=R.lucky_die_sides(), die=res.lucky_die))
-    if getattr(res, "talents_suspended", False):        # B10 fix, T6: Lucky held, not added (Amnesia)
+    if getattr(res, "talents_suspended", False):        # Lucky held, not added (Amnesia)
         lines.append(render("am_lucky_off", lang, name=res.investigator_name))
     if res.luck_after < res.luck_before + res.luck_gain:
         lines.append(render("cs_s_recover_capped", lang, max=R.LUCK_MAX, real=res.luck_after - res.luck_before))
@@ -726,8 +726,8 @@ def recovery_text(res, lang: str) -> str:
 
 def recovery_table(recovery, campaign_name: str, lang: str, standard: bool = False, *, archive=False) -> str:
     """The Keeper's table for a CampaignRecovery: one row per hero. Each row's dice show every term of
-    its formula, the flat part and the Lucky die included, so they add up to the gain (CX5). The table
-    has no length limit of its own: it is sent through ``split_message`` (CX9). ``standard`` (lane Lk): the
+    its formula, the flat part and the Lucky die included, so they add up to the gain. The table
+    has no length limit of its own: it is sent through ``split_message``. ``standard``: the
     campaign plays standard 7e (also read from the rows), so the title and rows are the 7e roll's."""
     standard = standard or any(getattr(r, "recovery_rule", None) == "coc7e" for r in recovery.results)
     lines = [render("lk_recover_table_title" if standard else "pp_recover_table_title", lang, campaign=campaign_name)]
@@ -738,7 +738,7 @@ def recovery_table(recovery, campaign_name: str, lang: str, standard: bool = Fal
                 row = render("lk_recover_row_gain" if archive else "con1d_lk_gain", lang, name=r.investigator_name, roll=r.recovery_roll,
                              luck=r.luck_before, die=r.recovery_dice[0] if r.recovery_dice else r.luck_gain,
                              gain=r.luck_gain, before=r.luck_before, after=r.luck_after)
-                if r.luck_after < r.luck_before + r.luck_gain:      # closing sweep S, S-5: the gain received
+                if r.luck_after < r.luck_before + r.luck_gain:      # the gain received
                     row += render("cs_s_recover_capped", lang, max=R.LUCK_MAX, real=r.luck_after - r.luck_before)
             else:
                 row = render("lk_recover_row_none", lang, name=r.investigator_name, roll=r.recovery_roll,
@@ -753,13 +753,13 @@ def recovery_table(recovery, campaign_name: str, lang: str, standard: bool = Fal
         row = render("pp_recover_row" if archive else "con1d_pp_gain", lang, name=r.investigator_name, roll=r.recovery_roll,
                      luck=r.luck_before, formula=formula, dice=" + ".join(terms), gain=r.luck_gain,
                      before=r.luck_before, after=r.luck_after)
-        if r.luck_after < r.luck_before + r.luck_gain:          # closing sweep S, S-5: the gain received
+        if r.luck_after < r.luck_before + r.luck_gain:          # the gain received
             row += render("cs_s_recover_capped", lang, max=R.LUCK_MAX, real=r.luck_after - r.luck_before)
         lines.append("• " + row)
-        if r.lucky_die is not None:     # T2d: the Lucky die on its own tagged line (the row keeps every term, CX5)
+        if r.lucky_die is not None:     # the Lucky die on its own tagged line (the row keeps every term)
             lines.append(render("pp_recover_row_lucky", lang, tag=tag("auto"), name=r.investigator_name, sides=sides,
                                 die=r.lucky_die))
-        if getattr(r, "talents_suspended", False):      # B10 fix, T6: Lucky held, not added (Amnesia)
+        if getattr(r, "talents_suspended", False):      # Lucky held, not added (Amnesia)
             lines.append(render("am_lucky_off", lang, name=r.investigator_name))
     if not recovery.results:
         lines.append(render("pp_recover_none", lang))
@@ -769,7 +769,7 @@ def recovery_table(recovery, campaign_name: str, lang: str, standard: bool = Fal
 
 
 def recent_recovery_text(last, lang: str, *, campaign: Optional[str] = None, name: Optional[str] = None) -> str:
-    """Lane Lk: the warning before a Luck recovery run again within twelve hours: when (Discord shows the time in the
+    """The warning before a Luck recovery run again within twelve hours: when (Discord shows the time in the
     reader's own zone) and by whom the last one was made. ``last``: (created_at, user_id) from
     ``PulpService.last_recovery``."""
     from datetime import datetime, timezone
@@ -805,22 +805,22 @@ def wound_text(name: str, w, campaign_name: Optional[str], lang: str, talents: S
                     lang)]
     if not applied:
         lines.insert(0, hit.change)
-    if w.outcome == "dead" and campaign_name is None:   # sweep W, W8: in a campaign the Dead mark's lines say it
+    if w.outcome == "dead" and campaign_name is None:   # in a campaign the Dead mark's lines say it
         lines.append(render("sw_w_blaze", lang))
     return "\n".join(lines + moment_lines(talents, "wound", lang, keeper_applies(context=campaign_name)))
 
 
 def heal_text(res, lang: str) -> str:
     """A healing result (``PulpService.heal``): the dice or the day's amount, the arithmetic up to the
-    maximum, and that it was saved (lane Rs2: in a campaign too) or changed nothing. Numbers from the result only."""
+    maximum, and that it was saved (in a campaign too) or changed nothing. Numbers from the result only."""
     name, amount, hp, hp_max, new_hp = res.investigator_name, res.heal_amount, res.hp_before, res.hp_max, res.hp_after
     if res.heal_kind == "natural":
         base = amount - (1 if res.medicine_success else 0)
         parts = render("pp_heal_med", lang) if res.medicine_success else ""
         lines = [render("pp_heal_natural", lang, name=name, base=base, parts=parts, amount=amount)]
-        if res.quick_healer:            # T2d: the automatic part on its own tagged line
+        if res.quick_healer:            # the automatic part on its own tagged line
             lines.append(render("pp_heal_quick", lang, tag=tag("auto"), per_day=base, normal=R.NATURAL_PER_DAY))
-        if getattr(res, "talents_suspended", False):    # lane Am: Quick Healer held, not counted (Amnesia)
+        if getattr(res, "talents_suspended", False):    # Quick Healer held, not counted (Amnesia)
             lines.append(render("am_heal_quick_off", lang, name=name))
     else:
         how = (render("pp_heal_dice", lang, die=res.dice[0], amount=amount) if res.dice
@@ -832,16 +832,16 @@ def heal_text(res, lang: str) -> str:
         lines.append(render("pp_heal_at_max", lang))
     else:
         lines.append(render("pp_heal_applied_campaign" if res.campaign_id is not None else "pp_heal_applied", lang))
-    return "\n".join(lines) + state_lines(getattr(res, "states", ()), lang, stabilised=True)    # lane S1
+    return "\n".join(lines) + state_lines(getattr(res, "states", ()), lang, stabilised=True)
 
 
 # --- roll tables (3.1-3.3, 4.3) and random talents (1.8) ----------------------------------------------
 
 def table_text(tr, lang: str, campaign: bool = False, rolled: Sequence = (), about: Optional[str] = None,
                standard: bool = False) -> str:
-    """One table roll. An insane talent shows its parts, each with its tag (lane T3, V6), not its summary. Lane Nt:
+    """One table roll. An insane talent shows its parts, each with its tag, not its summary.
     ``about`` names the investigator it is about; ``rolled`` (cocbot.pulp.table_effects.roll_extras) are the dice the entry
-    names, shown with the entry, then the changes they make. Fix run Y, Y7: ``standard``: about an investigator with no
+    names, shown with the entry, then the changes they make. ``standard``: about an investigator with no
     pulp talents to lose, so a bout's Amnesia is worded without them."""
     table = data.tables()[tr.table_key]
     dl = data_lang(lang)
@@ -855,7 +855,7 @@ def table_text(tr, lang: str, campaign: bool = False, rolled: Sequence = (), abo
         summary = render("fx17c2_battered_summary", lang)
     if standard and tr.table_key in ("bout_real_time", "bout_summary") and str(tr.entry.name).strip().lower() == "amnesia":
         summary = render(f"fx_y_amnesia_std_{tr.table_key}", dl)
-    from cocbot.campaigns.sanity_bouts import localized      # sweep S: the 7e bout tables and the lists, in both
+    from cocbot.campaigns.sanity_bouts import localized      # the 7e bout tables and the lists, in both
     if localized(tr.table_key, tr.entry, "en") is not None:
         head = []
         for c in (("en", "zh") if lang == "both" else (lang,)):
@@ -910,17 +910,17 @@ def table_extra_lines(entry, rolled: Sequence, about: Optional[str], lang: str) 
 
 def random_talents_groups(rolled, lang: str, wanted: Optional[int] = None,
                           campaign: bool = False, about: Optional[str] = None) -> Tuple[List[str], List[List[str]], List[str]]:
-    """The rolled talents as (title lines, one group per talent: its heading then its parts with their tags (lane T3,
-    V6), closing lines); when fewer than ``wanted`` came back (the hero holds the rest, CX14), the closing line says so."""
+    """The rolled talents as (title lines, one group per talent: its heading then its parts with their tags,
+    closing lines); when fewer than ``wanted`` came back (the hero holds the rest), the closing line says so."""
     order = {int(t["d4"]): t["name"] for t in data._raw("talents.json")["tables"]}
     groups = [["• " + render("pp_table_random_line", data_lang(lang), t=r.table_roll, table=order.get(r.table_roll, "?"),
                              e=r.entry_roll, talent=talent_display(r.key))] + part_list_lines(r.key, lang, campaign)
               for r in rolled]
     tail = ([render("pp_table_random_fewer", lang, n=len(rolled), wanted=wanted)]
             if wanted is not None and len(rolled) < wanted else [])
-    if wanted == 0:          # lane Ha2: a hero whose number of talents is 0 is told so, not shown a bare heading
+    if wanted == 0:          # a hero whose number of talents is 0 is told so, not shown a bare heading
         tail = [render("ha_table_random_zero", lang)]
-    head = [render("pp_table_random_title", lang)] + ([about_line(about, lang)] if about else [])   # lane Nt
+    head = [render("pp_table_random_title", lang)] + ([about_line(about, lang)] if about else [])
     return head, groups, tail
 
 
@@ -931,13 +931,13 @@ def random_talents_text(rolled, lang: str, wanted: Optional[int] = None, campaig
 
 def random_talents_messages(rolled, lang: str, wanted: Optional[int] = None, campaign: bool = False,
                             limit: int = MESSAGE_LIMIT, about: Optional[str] = None) -> List[str]:
-    """``random_talents_text`` in messages that split only between talents (V9's rule, ``split_groups``)."""
+    """``random_talents_text`` in messages that split only between talents (``split_groups``)."""
     return split_groups(*random_talents_groups(rolled, lang, wanted, campaign, about), limit=limit)
 
 
 def split_groups(head: Sequence[str], groups: Sequence[Sequence[str]], tail: Sequence[str] = (),
                  limit: int = MESSAGE_LIMIT) -> List[str]:
-    """Lane T3, V9: lines in messages of at most ``limit`` characters that break only between groups (one group per
+    """Lines in messages of at most ``limit`` characters that break only between groups (one group per
     talent: its heading line, then its part lines), so no message starts with a part line whose heading is in the
     previous one. A group too long for one message is split at its line ends, its heading repeated at the start of
     each further message. Nothing is dropped (a single line longer than the limit is cut as ``split_message`` cuts)."""
@@ -979,7 +979,7 @@ def split_groups(head: Sequence[str], groups: Sequence[Sequence[str]], tail: Seq
 
 def _list_part_text(part, lang: str, key: Optional[str] = None, campaign: bool = False) -> str:
     """A part as /pulp talents lists it: its text, what the player does (or what it gives) and who changes the
-    resource it changes (V7), the stage 2 fields as wording, its Luck cost (V2) and its failure consequence."""
+    resource it changes, the fields as wording, its Luck cost and its failure consequence."""
     if part.mode != "manual":
         return part.text
     bits = [part.text, _how(key, part, lang) or _apply_text(part, lang), who_line(part, lang, campaign)]
@@ -1022,20 +1022,20 @@ def _talent_groups(inv: Investigator, lang: str, campaign: bool) -> Tuple[List[s
 
 
 def talents_text(inv: Investigator, lang: str, campaign: bool = False) -> str:
-    """T2f: each talent part by part, each part with its tag (creation parts with a plain marker) and the
-    command where it is used. ``campaign``: the hero is in a campaign here (who changes a resource, V7)."""
+    """Each talent part by part, each part with its tag (creation parts with a plain marker) and the
+    command where it is used. ``campaign``: the hero is in a campaign here (who changes a resource)."""
     head, groups = _talent_groups(inv, lang, campaign)
     return "\n".join(head + [line for g in groups for line in g])
 
 
 def talents_messages(inv: Investigator, lang: str, campaign: bool = False, limit: int = MESSAGE_LIMIT) -> List[str]:
-    """``talents_text`` as the messages /pulp talents sends: split only between talents (lane T3, V9)."""
+    """``talents_text`` as the messages /pulp talents sends: split only between talents."""
     head, groups = _talent_groups(inv, lang, campaign)
     return split_groups(head, groups, limit=limit)
 
 
 def talent_change_text(change, lang: str, names: Optional[NamesByLang] = None) -> str:
-    """The receipt of a talent added or removed. T2e: what the bot changed on adding a talent (its automatic
+    """The receipt of a talent added or removed. What the bot changed on adding a talent (its automatic
     parts at the talent_add moment: Mythos Knowledge's skill and the current SAN it lowers) is tagged."""
     code = "pp_talent_added" if change.added else "pp_talent_removed"
     dl = data_lang(lang)
@@ -1070,7 +1070,7 @@ def talent_change_text(change, lang: str, names: Optional[NamesByLang] = None) -
 
 
 def _history_line(change, lang: str) -> List[str]:
-    """Lane Wn, W4: a change written to a campaign's history says so, for the Keeper (CX6 writes it)."""
+    """A change written to a campaign's history says so, for the Keeper (the bot writes it)."""
     n = len(getattr(change, "campaigns", ()) or ())
     return [render("wn_talent_history" if n == 1 else "wn_talent_history_n", lang, n=n)] if n else []
 
@@ -1085,7 +1085,7 @@ def rules_pulp_summary(rules: CampaignRules, lang: str) -> str:
     cap = str(rules.luck_cap) if rules.luck_cap else render("pp_rules_no_cap", lang)
     fumble = (render("pp_rules_luck_cost", lang, n=rules.pulp_fumble_cost) if rules.pulp_fumble_cost
               else render("pp_rules_not_allowed", lang))
-    # lane Tk, K2: who picks a two-effect talent's effect, after the Pulp settings (each passed as a message, so a
+    # who picks a two-effect talent's effect, after the Pulp settings (each passed as a message, so a
     # bilingual summary shows each language once)
     return render("tk_rules_pulp", lang, pick=Msg(f"tk_rules_pick_{rules.talent_pick}"), pulp=Msg(
         "pp_rules_pulp", cap=cap, talents=rules.pulp_talents, avoid=on if rules.pulp_avoid_death else off,
@@ -1093,7 +1093,7 @@ def rules_pulp_summary(rules: CampaignRules, lang: str) -> str:
 
 
 def keeper_pulp_field(inv: Investigator, lang: str, limit: int = FIELD_LIMIT) -> Optional[Tuple[str, str]]:
-    """Keeper Console detail: a Pulp hero's archetype and talents (None for standard 7e). DX6: the lines
+    """Keeper Console detail: a Pulp hero's archetype and talents (None for standard 7e). The lines
     carrying English-only data (archetype and talent names) are shown once, in English, in bilingual
     mode (``data_lang``), and the value is built to fit ``limit`` (an embed field cannot be split): the
     talents that fit, in order, then how many more there are. Never longer than ``limit``."""
@@ -1119,7 +1119,7 @@ def keeper_pulp_field(inv: Investigator, lang: str, limit: int = FIELD_LIMIT) ->
 
 
 def pulp_event_detail(kind: str, detail: Optional[str], lang: str) -> str:
-    """DX2: what a Pulp Luck event's campaign history line adds for the Keeper, from the stored
+    """What a Pulp Luck event's campaign history line adds for the Keeper, from the stored
     ``pulp_events.detail_json`` the event refers to: the Sanity loss asked and resulting (halved,
     Resilient points), the dice and hit points healed, the round stayed conscious, the talent used, the
     recovery roll and gain. '' when there is nothing to add (ignoring a fumble says so already)."""
@@ -1146,7 +1146,7 @@ def pulp_event_detail(kind: str, detail: Optional[str], lang: str) -> str:
         return text + (f" ({', '.join(extras)})" if extras else "")
     if k == "stay_conscious":
         return render("ev_pulp_detail_stay_conscious", lang, round=d.get("round_number"))
-    if k == "talent_spend":           # lane T3, V6: the talent's effect here is the Luck the bot took
+    if k == "talent_spend":           # the talent's effect here is the Luck the bot took
         return render("ev_pulp_detail_talent", data_lang(lang), tag=tag("auto"),
                       talent=talent_display(d.get("talent_key") or ""))
     if k == "recover_luck":

@@ -72,7 +72,7 @@ def render_roster(ctx: Ctx, campaign_id: int) -> Tuple[discord.Embed, "RosterVie
         pending = svc.pending(ctx.owner_id, campaign_id)
         version, rules = svc.rules(ctx.owner_id, campaign_id)
     screen = roster_screen(camp.name, entries, len(pending), version, rules, member.role, ctx.lang,
-                           ended=camp.status != "active")       # closing sweep K, K-2
+                           ended=camp.status != "active")
     return to_embed(screen), RosterView(ctx, campaign_id, entries, pending)
 
 
@@ -83,21 +83,21 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int) -> Tuple[dis
         recent = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=5, recent=True)
         notes = creation_notes_field(svc.conn, entry.investigator, ctx.lang)   # the Keeper's language
         skills = localized_names(svc.conn)                  # a sheet line's skill in the Keeper's language
-        from cocbot.campaigns.sanity_day import day_line   # lane S2: Sanity lost today
+        from cocbot.campaigns.sanity_day import day_line   # Sanity lost today
         day = day_line(svc.conn, campaign_id, investigator_id, ctx.lang)
-        from cocbot.campaigns.sanity_used import tally_line   # lane IN: getting used to a horror
+        from cocbot.campaigns.sanity_used import tally_line   # getting used to a horror
         used = tally_line(svc.conn, campaign_id, investigator_id, ctx.lang)
         day = f"{day}\n{used}" if used else day
     return to_embed(detail_screen(entry, recent, ctx.lang, notes, skills, day)), DetailView(ctx, campaign_id, entry)
 
 
-HISTORY_PAGE = 15          # lines on one page of the History screen (fix FX2: Older / Newer reach every line)
+HISTORY_PAGE = 15          # lines on one page of the History screen (Older / Newer reach every line)
 
 
 def render_history(ctx: Ctx, campaign_id: int, investigator_id: Optional[int],
                    start: int = 0, prev: Tuple[int, ...] = ()) -> Tuple[discord.Embed, "HistoryView"]:
     """``start``: how many newer lines come before this page; ``prev``: the starts of the pages before it (Newer).
-    A page holds as many lines as fit (up to HISTORY_PAGE), and Older starts after the last one shown (fix FX3)."""
+    A page holds as many lines as fit (up to HISTORY_PAGE), and Older starts after the last one shown."""
     start, prev = max(0, int(start)), tuple(prev)
     with campaigns(ctx) as svc:
         camp, _ = svc.get(ctx.owner_id, campaign_id)
@@ -106,7 +106,7 @@ def render_history(ctx: Ctx, campaign_id: int, investigator_id: Optional[int],
             start, prev = 0, ()
             events = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=HISTORY_PAGE + 1)
         names: Dict[int, str] = {e.investigator.id: e.investigator.name for e in svc.roster(ctx.owner_id, campaign_id)}
-        # fix run FX13X, X-3: a line about an investigator no longer on the roster (left, or the campaign ended)
+        # a line about an investigator no longer on the roster (left, or the campaign ended)
         # names them from the line's own investigator id
         for iid in {e.investigator_id for e in events if e.investigator_id is not None} - set(names):
             r = svc.conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (int(iid),)).fetchone()
@@ -141,7 +141,7 @@ async def show(interaction: discord.Interaction, ctx: Ctx, builder: Callable[[],
     await interaction.response.edit_message(content=content, embed=embed, view=view)
 
 
-# --- public lines in the campaign's channel (lane Un-c) ----------------------------------------
+# --- public lines in the campaign's channel ----------------------------------------
 
 def keeper_mention(conn, campaign_id: int) -> str:
     """The primary Keeper's mention ('' when the campaign has none)."""
@@ -163,7 +163,7 @@ def post_channel(db_path: str, campaign_id: int, here: Optional[object]) -> Opti
 
 async def announce(interaction: discord.Interaction, db_path: str, campaign_id: int, text: str, lang: str,
                    view: Optional[discord.ui.View] = None) -> bool:
-    """Post one public line in the campaign's channel after the action has answered (lane Un-c, C2 and C3). The action
+    """Post one public line in the campaign's channel after the action has answered. The action
     stands whatever happens here: when the line cannot be posted (no channel, no permission, the channel gone), the
     person who acted is told privately that the other side was not notified. Returns whether it was posted."""
     import logging
@@ -172,7 +172,7 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
     try:
         if target is None:
             raise LookupError("no linked channel")
-        # lanes S1, S2: a dying hero's or a Sanity loss's buttons, on the last message of a long post (send_parts)
+        # a dying hero's or a Sanity loss's buttons, on the last message of a long post (send_parts)
         from apps.discord_bot.sanity_day_views import send_parts
         if here is not None and str(here) == target:
             await announcer.post(interaction, text, view, signed=True)
@@ -220,7 +220,7 @@ class ConfirmView(Question, OwnedView):
         await self._on_cancel(interaction)
 
 
-Post = Optional[Tuple[int, str]]        # lane Un-c: (campaign, public line) to post once the action has answered
+Post = Optional[Tuple[int, str]]        # (campaign, public line) to post once the action has answered
 
 
 async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: str,
@@ -326,7 +326,7 @@ def render_request(ctx: Ctx, campaign_id: int, user_id: str) -> Tuple[discord.Em
         raise NotFound(Msg("no_request"))
     text = (t(ctx, "kp_request_line", user=mention(user_id), name=inv.name) if inv
             else t(ctx, "kp_request_gone", user=mention(user_id)))
-    if notes:          # fix round FX3, FX9: shown before the Keeper approves; they never block
+    if notes:          # shown before the Keeper approves; they never block
         text += "\n" + notes_text(notes, ctx.lang)
     return (discord.Embed(description=text, color=ROSTER_COLOR),
             RequestView(ctx, campaign_id, user_id, inv.id if inv is not None else None))
@@ -336,7 +336,7 @@ class RequestView(Question, OwnedView):
     def __init__(self, ctx: Ctx, campaign_id: int, user_id: str, investigator_id: Optional[int] = None):
         super().__init__(ctx)
         self.campaign_id, self.user_id = campaign_id, user_id
-        self.investigator_id = investigator_id          # lane Un fix, F6: the investigator this screen showed
+        self.investigator_id = investigator_id          # the investigator this screen showed
         for code, style, cb in (("kp_btn_approve", discord.ButtonStyle.success, self._approve),
                                 ("kp_btn_deny", discord.ButtonStyle.danger, self._deny),
                                 ("kp_btn_back", discord.ButtonStyle.secondary, self._back)):
@@ -355,7 +355,7 @@ class RequestView(Question, OwnedView):
         try:
             with self.answering(interaction, "approve"), campaigns(self.ctx) as svc:
                 inv = {m.user_id: i for m, i in svc.pending(interaction.user.id, self.campaign_id)}.get(self.user_id)
-                if (inv.id if inv is not None else None) != self.investigator_id:    # lane Un fix, F6
+                if (inv.id if inv is not None else None) != self.investigator_id:
                     raise InvalidState(Msg("un_request_changed"))
                 svc.approve(interaction.user.id, self.campaign_id, self.user_id)
                 notes = svc.join_warnings(self.campaign_id, inv) if inv is not None else ()
@@ -363,16 +363,16 @@ class RequestView(Question, OwnedView):
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        content = t(self.ctx, "cs_k_approved", name=inv.name) if inv else t(self.ctx, "kp_approved")   # cs K, K-4
+        content = t(self.ctx, "cs_k_approved", name=inv.name) if inv else t(self.ctx, "kp_approved")
         if notes:
             content += "\n" + notes_text(notes, self.ctx.lang)
         await show(interaction, self.ctx, self._roster, content=content[:2000])
         post = t(self.ctx, "un_post_approved", user=mention(self.user_id), name=inv.name if inv else "?",
                  campaign=camp.name)
-        low = [n for n in notes if getattr(n, "code", None) in ("cs_k_join_low_hp", "b14m_join_note")]   # cs K, K-1; b14m
+        low = [n for n in notes if getattr(n, "code", None) in ("cs_k_join_low_hp", "b14m_join_note")]
         if low:
             post += "\n" + notes_text(low, self.ctx.lang)
-        await announce(interaction, self.ctx.db_path, self.campaign_id, post, self.ctx.lang)   # lane Un-c
+        await announce(interaction, self.ctx.db_path, self.campaign_id, post, self.ctx.lang)
 
     async def _deny(self, interaction: discord.Interaction) -> None:
         def action():
@@ -403,9 +403,9 @@ class DetailView(OwnedView):
         adjust.callback = self._adjust  # type: ignore[assignment]
         add = btn(ctx, "kp_btn_add_condition", emoji="🏷️", row=0)
         add.callback = self._add_condition  # type: ignore[assignment]
-        sheet = btn(ctx, "kp_btn_sheet", emoji="📄", row=0)          # lane Ks: the whole sheet, privately
+        sheet = btn(ctx, "kp_btn_sheet", emoji="📄", row=0)          # the whole sheet, privately
         sheet.callback = self._sheet  # type: ignore[assignment]
-        change = btn(ctx, "sw_k_btn_change", emoji="📝", row=0)     # sweep K: one skill or characteristic
+        change = btn(ctx, "sw_k_btn_change", emoji="📝", row=0)     # one skill or characteristic
         change.callback = self._change  # type: ignore[assignment]
         self.add_item(adjust)
         self.add_item(add)
@@ -446,7 +446,7 @@ class DetailView(OwnedView):
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        from apps.discord_bot.sheet_rest_views import SheetPagesView, keeper_loader     # lane B1: the sheet's pages
+        from apps.discord_bot.sheet_rest_views import SheetPagesView, keeper_loader     # the sheet's pages
         view = SheetPagesView(interaction.user.id, self.ctx.lang, keeper_loader(
             self.ctx.db_path, interaction.user.id, self.campaign_id, self.investigator_id, self.ctx.lang))
         await interaction.response.send_message(t(self.ctx, "ks_sheet_private"), embed=embed, view=view,
@@ -757,7 +757,7 @@ def change_ruling(conn, res, lang):
 
 
 class ChangeModal(KeeperModal):
-    """Sweep K: the Console's Change sheet: one skill or characteristic, a value or a change, and a reason; posted
+    """The Console's Change sheet: one skill or characteristic, a value or a change, and a reason; posted
     in the campaign's channel as /keeper change posts it."""
 
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str):
@@ -842,7 +842,7 @@ class HistoryView(OwnedView):
             b = btn(ctx, code, emoji=emoji, row=1)
             b.callback = cb  # type: ignore[assignment]
             self.add_item(b)
-        if start or older:                      # fix FX2: every line can be reached, and so reverted
+        if start or older:                      # every line can be reached, and so reverted
             self.newer_button = btn(ctx, "fx2_btn_newer", emoji="◀️", row=2, disabled=not start)
             self.older_button = btn(ctx, "fx2_btn_older", emoji="▶️", row=2, disabled=not older)
             back = (self.prev[-1], self.prev[:-1]) if self.prev else (0, ())
@@ -874,13 +874,13 @@ class HistoryView(OwnedView):
                     "SELECT 1 FROM sheet_quiet_events WHERE event_id=?", (event_id,)).fetchone()))
                 typed(t(self.ctx, "con1d_revert", event=event_id), quiet=quiet)
                 ev = svc.revert(interaction.user.id, self.campaign_id, event_id)
-                states = svc.last_states                                      # lane S1
-                withdrawn = svc.last_withdrawn                                # lane S2
+                states = svc.last_states
+                withdrawn = svc.last_withdrawn
                 from cocbot.pulp.insane_failures import reopened_roll
                 reopened = reopened_roll(svc.conn, ev.reverts_event_id)
                 from apps.discord_bot.pulp_table_next import reopened_battered
                 battered = reopened_battered(svc.conn, self.ctx.db_path, event_id, self.ctx.lang)
-                # fix run FX13X, X-2: the revert left Sanity at 0 and set Permanently insane
+                # the revert left Sanity at 0 and set Permanently insane
                 permanent = ("\n" + t(self.ctx, "fx13x_permanent_set", name=self.names.get(ev.investigator_id, "?"))
                              if svc.last_permanent_set else "")
                 if svc.last_permanent_set and svc.channel_rules(self.campaign_id)[1].ruleset == "pulp":
@@ -892,12 +892,12 @@ class HistoryView(OwnedView):
                     permanent += "\n" + t(self.ctx, code, id=svc.last_linked_belief)
                 elif svc.last_belief_restored and ev.field == "san":
                     permanent += "\n" + t(self.ctx, "fx17y_restored")
-                if svc.last_arrived_kept:       # fix run FX14M: the marks that arrived with a later join stay
+                if svc.last_arrived_kept:       # the marks that arrived with a later join stay
                     from cocbot.campaigns.carried import names as mark_names
                     permanent += "\n" + t(self.ctx, "fx14m_revert_arrived_kept",
                                           name=self.names.get(ev.investigator_id, "?"),
                                           marks=mark_names(svc.last_arrived_kept, self.ctx.lang))
-                from cocbot.pulp.tough_guy import revert_note       # fix run FX15T, T-8: Tough Guy's points come back
+                from cocbot.pulp.tough_guy import revert_note       # Tough Guy's points come back
                 tough = revert_note(svc.conn, event_id)
                 if tough is not None:
                     permanent += "\n" + t(self.ctx, "fx15t_revert_back", name=self.names.get(tough[0], "?"),
@@ -910,7 +910,7 @@ class HistoryView(OwnedView):
                 post = t(self.ctx, hint, name=dying.name)
             from apps.discord_bot.sanity_day_views import withdrawn_lines
             post += "".join("\n" + line for line in withdrawn_lines(withdrawn, self.ctx.lang)) + permanent
-            # lane S3: a mark put back carries its buttons (Roll CON (dying), Roll CON (hourly))
+            # a mark put back carries its buttons (Roll CON (dying), Roll CON (hourly))
             from apps.discord_bot.pulp_next import dying_view
             view = dying_view(self.ctx.db_path, states, self.ctx.lang, f"rv:{event_id}")
             if battered:
@@ -933,7 +933,7 @@ class HistoryView(OwnedView):
                     post += "\n" + t(self.ctx, "fx17w_reopened", name=self.names[ev.investigator_id],
                                        id=svc.last_fatal_roll)
                     view = join_views(view, choice)
-            from apps.discord_bot.sanity_day_views import revert_bouts     # fix FX13S: an insanity back, its bout
+            from apps.discord_bot.sanity_day_views import revert_bouts     # an insanity back, its bout
             bout_lines, bout_view = revert_bouts(self.ctx.db_path, withdrawn, self.ctx.lang)
             post += "".join("\n" + line for line in bout_lines)
             if bout_view is not None:
@@ -941,7 +941,7 @@ class HistoryView(OwnedView):
                 view = join_views(view, bout_view)
             return t(self.ctx, "kp_reverted"), (self.campaign_id, post, view)
         prompt = t(self.ctx, "kp_confirm_revert", line=self.lines.get(str(event_id), f"#{event_id}"))
-        with campaigns(self.ctx) as svc:        # fx12c, R5: a mark's removal reverted with its heal says the HP change
+        with campaigns(self.ctx) as svc:        # a mark's removal reverted with its heal says the HP change
             ev = svc._event(self.campaign_id, event_id)
             cause = None if ev is None else svc._unfit_removal_cause(self.campaign_id, ev)
             heal = None if cause is None else svc._event(self.campaign_id, cause)

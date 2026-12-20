@@ -38,8 +38,8 @@ log = logging.getLogger("cocbot")
 DIFFICULTY_CHOICES = [app_commands.Choice(name="Regular", value="regular"),
                       app_commands.Choice(name="Hard", value="hard"),
                       app_commands.Choice(name="Extreme", value="extreme")]
-# lane CB: a ranged check's band (cocbot.combat.BANDS; Keeper Rulebook p. 112)
-NEED_CHOICES = [app_commands.Choice(name="Both must succeed", value="both"),     # batch 16 R: a combined roll
+# a ranged check's band (cocbot.combat.BANDS; Keeper Rulebook p. 112)
+NEED_CHOICES = [app_commands.Choice(name="Both must succeed", value="both"),     # a combined roll
                 app_commands.Choice(name="Either is enough", value="either")]
 RANGE_CHOICES = [app_commands.Choice(name="Normal (base range)", value="normal"),
                  app_commands.Choice(name="Long (up to twice: Hard; a Throw with no weapon: extended, a penalty die)", value="long"),
@@ -50,15 +50,15 @@ RANGE_CHOICES = [app_commands.Choice(name="Normal (base range)", value="normal")
 class CocBot(commands.Bot):
     def __init__(self, db_path: Optional[str] = None) -> None:
         intents = discord.Intents.default()
-        # lane Tk2, Z4: no message the bot sends notifies anyone (none relies on it; names chosen by users, such as a
+        # no message the bot sends notifies anyone (none relies on it; names chosen by users, such as a
         # hero named "@everyone", are shown as text only)
         super().__init__(tree_cls=announcer.Tree, command_prefix=commands.when_mentioned, intents=intents,
                          allowed_mentions=discord.AllowedMentions.none())
         self.db_path = str(db_path or settings.DB_PATH)
-        self.b16b_started_at = discord.utils.utcnow()     # batch 16 B-1: posts made before this are a restart's
+        self.b16b_started_at = discord.utils.utcnow()     # posts made before this are a restart's
 
     def dispatch(self, event_name: str, /, *args, **kwargs) -> None:
-        # batch 16 B-1: a press no live view answers is told so (apps/discord_bot/dead_buttons.py); checked here, in
+        # a press no live view answers is told so (apps/discord_bot/dead_buttons.py); checked here, in
         # the same synchronous call in which discord.py handed the press to its view store
         if event_name == "interaction" and args:
             from apps.discord_bot.dead_buttons import catch
@@ -130,7 +130,7 @@ def build_check_input(
 
 def specialization_title(conn, plan: CheckPlan, lang: str) -> CheckPlan:
     """A specialization's check is titled with its name in the viewer's language, whatever language it
-    was typed in (cocbot.specializations.spec_name; lane G, G5b)."""
+    was typed in (cocbot.specializations.spec_name)."""
     import dataclasses
     from cocbot.specializations import names_for
     key = plan.target.key
@@ -141,8 +141,8 @@ def specialization_title(conn, plan: CheckPlan, lang: str) -> CheckPlan:
 
 
 def _asked(ns) -> tuple:
-    """Lane Tk, K4: (net dice, difficulty) a /check's autocomplete reads from the options already filled in (unset: 0,
-    "regular"). Lane Kv: hidden no longer changes who settles a part, so it is not read."""
+    """(net dice, difficulty) a /check's autocomplete reads from the options already filled in (unset: 0,
+    "regular"). hidden no longer changes who settles a part, so it is not read."""
     try:
         net = int(getattr(ns, "bonus_penalty", 0) or 0)
     except (TypeError, ValueError):
@@ -155,7 +155,7 @@ def _asked(ns) -> tuple:
 
 
 def roll_terms(db_path: str, interaction, expr: str) -> str:
-    """Lane Rd: /roll's line (each term's dice, then the total), or its refusal starting with "❌ ". `db` is the
+    """/roll's line (each term's dice, then the total), or its refusal starting with "❌ ". `db` is the
     damage bonus of the investigator /check would use here."""
     from cocbot.campaigns.checks import roller_investigator
     from cocbot.i18n import render
@@ -183,7 +183,7 @@ def roll_terms(db_path: str, interaction, expr: str) -> str:
 def subject_choices(conn, lang: str, current: str, inv, ruleset: str,
                     stat_names: bool = False, *, modern_game: Optional[bool] = None) -> List[app_commands.Choice[str]]:
     """/check's target_or_skill choices: ``inv``'s skills by value and its characteristics, then the other skills of
-    ``ruleset`` that match. Batch 15 R: `/keeper party` offers the same list with no investigator (``inv`` None) and
+    ``ruleset`` that match. `/keeper party` offers the same list with no investigator (``inv`` None) and
     ``stat_names``: the characteristics, Luck and Sanity by name, without values. For party suggestions
     ``modern_game`` comes from the channel. For an investigator, their campaigns decide instead."""
     from cocbot.i18n import skill_names_by_lang
@@ -233,7 +233,7 @@ def register_commands(bot: CocBot) -> None:
     @app_commands.describe(expr="Dice expression (e.g., d20, 2d6+1, 1d10+1d6, 1d8+db for your damage bonus)",
                            hidden="Only you see the result (a campaign's players cannot use it in the campaign's channels)")
     async def roll(interaction: discord.Interaction, expr: str, hidden: bool = False) -> None:
-        if hidden:      # lane Kv3: refused as /check hidden:true is (before the expression is read; nothing rolled)
+        if hidden:      # refused as /check hidden:true is (before the expression is read; nothing rolled)
             from apps.discord_bot.views import Ctx
             from cocbot.preferences import get_language
             lang, channel_id = "en", getattr(interaction, "channel_id", None)
@@ -245,7 +245,7 @@ def register_commands(bot: CocBot) -> None:
                 await reply_error(interaction, e, Ctx(bot.db_path, interaction.user.id, interaction.guild_id, lang,
                                                       channel_id))
                 return
-        text = roll_terms(bot.db_path, interaction, expr)      # lane Rd: every expression, term by term
+        text = roll_terms(bot.db_path, interaction, expr)      # every expression, term by term
         if text.startswith("❌ "):
             await interaction.response.send_message(text, ephemeral=True)
             return
@@ -310,7 +310,7 @@ def register_commands(bot: CocBot) -> None:
         if abs(bonus_penalty) > MAX_BONUS_PENALTY_DICE:
             await interaction.response.send_message(render("fx18w_dice", lang), ephemeral=True)
             return
-        if dual:                                # batch 16, lane D: dual wielding (Pulp Cthulhu p. 71)
+        if dual:                                # dual wielding (Pulp Cthulhu p. 71)
             from cocbot.combat_dual import with_args
             refused = with_args(args, bullets=bool(bullets))
             if refused is not None:
@@ -318,7 +318,7 @@ def register_commands(bot: CocBot) -> None:
                 return
             import dataclasses
             args = dataclasses.replace(args, dual=True, bonus_penalty=args.bonus_penalty - 1)
-        if args.also:                           # batch 16 R: a combined roll is no attack or opposed roll
+        if args.also:                           # a combined roll is no attack or opposed roll
             from cocbot.rolls.combined import not_with
             with_ = not_with(opposed=opposed, bullets=bullets, shots=bool(shots and shots > 1), range=range,
                              weapon=args.weapon)
@@ -326,30 +326,30 @@ def register_commands(bot: CocBot) -> None:
                 await interaction.response.send_message(f"❌ {render('b16r_not_with', lang, option=with_)}",
                                                         ephemeral=True)
                 return
-        elif need is not None:                  # batch 16 R: need: alone asks for nothing; said, not ignored
+        elif need is not None:                  # need: alone asks for nothing; said, not ignored
             await interaction.response.send_message(f"❌ {render('b16r_need_alone', lang)}", ephemeral=True)
             return
-        if shots and shots > 1 and (bullets or opposed):     # sweep D: several shots are neither
+        if shots and shots > 1 and (bullets or opposed):     # several shots are neither
             await interaction.response.send_message(f"❌ {render('sw_d_shots_not_with', lang)}", ephemeral=True)
             return
-        if (range or bullets) and opposed:      # lane CB: a range or bullets go with an attack, not an opposed roll
-            # fix FX16T, ZT-5b: a Throw's extended distance is one penalty die, typed by hand here (K p. 77)
+        if (range or bullets) and opposed:      # a range or bullets go with an attack, not an opposed roll
+            # a Throw's extended distance is one penalty die, typed by hand here (K p. 77)
             why = "fx16t_not_opposed_range" if range and range.value in ("long", "very_long") and not bullets \
                 else "cb_not_opposed"
             await interaction.response.send_message(f"❌ {render(why, lang)}", ephemeral=True)
             return
-        from apps.discord_bot.weapon_pick_views import picking      # batch 15, lane W: the weapon before the dice
+        from apps.discord_bot.weapon_pick_views import picking      # the weapon before the dice
 
         async def go(interaction, args) -> None:
-            if shots and shots > 1:             # sweep D: several shots in a round, one post as automatic fire
+            if shots and shots > 1:             # several shots in a round, one post as automatic fire
                 from apps.discord_bot.combat_views import several_shots
                 await several_shots(bot.db_path, interaction, args, lang)
                 return
-            if bullets:                         # lane CB: automatic fire, its volleys and one summary
+            if bullets:                         # automatic fire, its volleys and one summary
                 from apps.discord_bot.combat_views import auto_fire
                 await auto_fire(bot.db_path, interaction, args, lang)
                 return
-            if opposed:                         # lane Po: the first side of an opposed roll
+            if opposed:                         # the first side of an opposed roll
                 from apps.discord_bot.opposed_views import start_opposed
                 await start_opposed(bot.db_path, interaction, args)
                 return
@@ -357,7 +357,7 @@ def register_commands(bot: CocBot) -> None:
         await picking(bot.db_path, interaction, args, lang, go)
 
     async def plain_check(interaction, args, stored=None, question=None) -> None:
-        """stored (fix FX15P): called with the roll once it is written, before any Discord call (a party prompt counts
+        """stored: called with the roll once it is written, before any Discord call (a party prompt counts
         it and enters its Sanity loss there)."""
         from apps.discord_bot.views import Ctx
         from cocbot.i18n import render
@@ -368,8 +368,8 @@ def register_commands(bot: CocBot) -> None:
         try:
             with get_conn(bot.db_path) as conn:
                 lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
-            # Pulp talents (lane T2): a declared part acts on the roll, then the automatic talent die (nothing
-            # for standard 7e; talents:false turns it off), all recorded with the roll in its transaction. Lane Tk: the
+            # Pulp talents: a declared part acts on the roll, then the automatic talent die (nothing
+            # for standard 7e; talents:false turns it off), all recorded with the roll in its transaction. The
             # plan and the roll go through run_check, the path the Keeper's request rolls through too.
             from contextlib import nullcontext
             with (question.answering(interaction, "roll") if question else nullcontext()) as tx:
@@ -382,32 +382,32 @@ def register_commands(bot: CocBot) -> None:
             await interaction.response.send_message(f"❌ {localize(e.args[0] if e.args else e, lang)}", ephemeral=True)
             return
         except CharacterError as e:
-            from apps.discord_bot.ammo_views import empty_reply      # batch 15, lane A: an empty gun offers Reload
+            from apps.discord_bot.ammo_views import empty_reply      # an empty gun offers Reload
             if await empty_reply(bot.db_path, interaction, e, lang):
                 return
-            # lane T4, W6: every refusal of the declare option follows the viewer's language, as the apply refusals do
+            # every refusal of the declare option follows the viewer's language, as the apply refusals do
             await reply_error(interaction, e, Ctx(bot.db_path, interaction.user.id, interaction.guild_id, lang,
                                                   getattr(interaction, "channel_id", None)))
             return
-        except RollStored:                      # lane Kv2, Z2: the roll is stored; reading it back failed
+        except RollStored:                      # the roll is stored; reading it back failed
             log.exception("/check: the roll is stored, but reading it back failed")
             await interaction.response.send_message(f"⚠️ {render('kv_roll_stored', lang)}", ephemeral=True)
             return
         if out.ask is not None:
-            # lane Tk, K5: a Keeper picks the declared part's effect first; the request is public, nothing is rolled
+            # a Keeper picks the declared part's effect first; the request is public, nothing is rolled
             text, request = keeper_request(bot.db_path, plan, out.ask, args, roller=interaction.user.id,
                                            display_name=interaction.user.display_name, lang=lang,
                                            guild_id=interaction.guild_id, channel_id=channel_id,
                                            request_id=getattr(interaction, "id", None))
             await interaction.response.send_message(text, view=request)
-            request.sent()                      # lane Tk3, Y3: its window counts from the posting
+            request.sent()                      # its window counts from the posting
             return
         roll = out.roll
         if stored is not None and not question:
             stored(roll)
 
         from apps.discord_bot.wound_views import after_check
-        from apps.discord_bot.roll_views import difficulty_dropped_line     # sweep S, S9
+        from apps.discord_bot.roll_views import difficulty_dropped_line
         judged_now = out.wound
         embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang,
                            extra_lines=difficulty_dropped_line(args, roll, lang))
@@ -425,12 +425,12 @@ def register_commands(bot: CocBot) -> None:
         if not roll.private:
             changes.claim(attack=f"roll:{roll.id}")
         await after_check(bot.db_path, interaction, roll, lang, judged_now)
-        from apps.discord_bot.pulp_next import after_read       # batch 16 S-2, S-10; fix FX16C, FC-3: one follow-up
+        from apps.discord_bot.pulp_next import after_read       # one follow-up
         await after_read(bot.db_path, interaction, roll, lang)
-        from apps.discord_bot.pulp_next import after_augment     # batch 15 J-3: an augmented use's Sanity
+        from apps.discord_bot.pulp_next import after_augment     # an augmented use's Sanity
         await after_augment(bot.db_path, interaction, roll, lang)
 
-    check.extras["plain_check"] = plain_check      # fix FX15P: a party prompt's roll (party_views.PromptView)
+    check.extras["plain_check"] = plain_check      # a party prompt's roll (party_views.PromptView)
 
     @tree.command(name="rolls", description="Your recent checks (private)")
     @app_commands.describe(roll="Show one roll in detail (its number, e.g. 12)")
@@ -439,7 +439,7 @@ def register_commands(bot: CocBot) -> None:
         with get_conn(bot.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
         view = line = None
-        if roll is not None:            # batch 16 B-2: a stored attack's Roll damage, attached again
+        if roll is not None:            # a stored attack's Roll damage, attached again
             from apps.discord_bot.dead_buttons import damage_again
             view, line = damage_again(bot.db_path, interaction.user.id, roll, getattr(interaction, "channel_id", None),
                                       interaction.user.display_name, lang)
@@ -468,9 +468,9 @@ def register_commands(bot: CocBot) -> None:
 
     @check.autocomplete("weapon")
     async def weapon_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Batch 15, lane W: the roller's sheet weapons for the skill typed (all of them when it cannot be read), then
+        """The roller's sheet weapons for the skill typed (all of them when it cannot be read), then
         the weapons list (a search of what is typed, else the weapons for the skill)."""
-        try:                                    # batch 16, lane C1: an autocomplete that fails offers nothing, never raises
+        try:                                    # an autocomplete that fails offers nothing, never raises
             return _weapon_choices(interaction, current)
         except Exception:                       # noqa: BLE001 - the box shows no choices; typing the weapon still works
             log.warning("/check weapon autocomplete failed", exc_info=True)
@@ -520,7 +520,7 @@ def register_commands(bot: CocBot) -> None:
 
     @check.autocomplete("also")
     async def also_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Batch 16 R: the same subjects as target_or_skill, without a plain number."""
+        """The same subjects as target_or_skill, without a plain number."""
         if current.strip().isdigit():
             return []
         return await check_autocomplete(interaction, current)
@@ -537,13 +537,13 @@ def register_commands(bot: CocBot) -> None:
             ctx = CampaignService(conn).context(interaction.user.id, channel_id)
             inv = ctx.investigator if ctx is not None else \
                 InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
-            # CX10: the ruleset /check resolves names under here; Pulp-only skills only where Pulp is in force
+            # the ruleset /check resolves names under here; Pulp-only skills only where Pulp is in force
             return subject_choices(conn, lang, current, inv,
                                    check_ruleset(conn, interaction.user.id, interaction.guild_id, channel_id))
 
     @check.autocomplete("declare")
     async def declare_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Lane T2: the hero's held talent parts that can act on a roll, for the subject typed when it resolves
+        """The hero's held talent parts that can act on a roll, for the subject typed when it resolves
         (every such part when it does not); declare-only parts and free ones."""
         from cocbot.preferences import get_language
         from cocbot.pulp.roll_talents import declare_choices, settle_choices
@@ -554,7 +554,7 @@ def register_commands(bot: CocBot) -> None:
         ns = getattr(interaction, "namespace", None)
         typed = str(getattr(ns, "target_or_skill", None) or "").strip()
         channel_id = getattr(interaction, "channel_id", None)
-        # lane Tk, K4: the other options as filled in so far (who settles a two-effect part depends on them)
+        # the other options as filled in so far (who settles a two-effect part depends on them)
         net, asked_difficulty = _asked(ns)
         with get_conn(bot.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
@@ -575,11 +575,11 @@ def register_commands(bot: CocBot) -> None:
                 ctx = CampaignService(conn).context(interaction.user.id, channel_id)
                 inv = ctx.investigator if ctx is not None else \
                     InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
-            # lane T4, W5: nothing where the rules in force are not Pulp; no part that costs Luck without a Luck scope
+            # nothing where the rules in force are not Pulp; no part that costs Luck without a Luck scope
             rules = plan.rules if plan.campaign is not None or inv is None else standalone_profile(inv.ruleset)
             found = []
             if inv is not None and rules.ruleset == PULP:
-                from cocbot.characters.service import playing_campaign      # lane Un-a: its Luck only in its campaign
+                from cocbot.characters.service import playing_campaign      # its Luck only in its campaign
                 can_pay = luck_scope(plan, inv) != "none" and (plan.context is not None
                                                                 or playing_campaign(conn, inv.id) is None)
                 found = (declare_choices(inv.talents, plan.target.kind, plan.target.key, plan.target.alias,
@@ -631,7 +631,7 @@ def register_commands(bot: CocBot) -> None:
         await reply_error(interaction, getattr(error, "original", error))
 
     from apps.discord_bot.adjust_commands import register_adjust
-    register_adjust(bot)        # lane Rs1: /adjust
+    register_adjust(bot)        # /adjust
 
 
 def check_default_ruleset() -> None:

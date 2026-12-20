@@ -81,7 +81,7 @@ def panel_lines(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = 
         value, base = ("?", "?") if lost else (str(r.total), str(r.base))
         sources = ((r.occupation_points, "o", "Occ", "职"), (r.interest_points, "i", "Int", "兴"),
                    (r.archetype_points if pulp else 0, "a", "Arc", "原"),
-                   (r.package_points, "p", "Pkg", "经历"))          # lane X: experience package points
+                   (r.package_points, "p", "Pkg", "经历"))          # experience package points
         if lang == "en":
             if is_credit:                                   # in the name column, so the row stays narrow
                 name = f"Credit ({credit[0]}-{credit[1]})"  # type: ignore[index]

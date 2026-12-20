@@ -1,6 +1,6 @@
 """Discord UI for occupation-based creation.
 
-Steps: Age (lane AG, apps/discord_bot/age_views.py) → Occupation → Occupation skill choices → Skill points → Review.
+Steps: Age (apps/discord_bot/age_views.py) → Occupation → Occupation skill choices → Skill points → Review.
 Each step is one ephemeral message that edits itself in place; what is saved
 stays saved, so a player can stop and resume later from the sheet editor
 ("Occupation & skills"). The occupation card and the Skill points boxes show
@@ -56,11 +56,11 @@ STEP_NAV = {"occupation": "nav_occupation", "choices": "nav_choices", "allocatio
             "review": "nav_review"}
 # Raw English template ("{name}" placeholder), kept for callers that .format() it;
 # prefer creation_finished_text(name, lang).
-CREATION_FINISHED_MESSAGE = CATALOG["ag_creation_finished"][0]     # lane AG: age is the Age step's now
+CREATION_FINISHED_MESSAGE = CATALOG["ag_creation_finished"][0]     # age is the Age step's now
 
 
 def __getattr__(name: str):
-    """The Skill points overview's view lives in apps.discord_bot.points_views (lane U4); kept importable here."""
+    """The Skill points overview's view lives in apps.discord_bot.points_views; kept importable here."""
     if name == "AllocationStepView":
         from apps.discord_bot import points_views
         return points_views.AllocationStepView
@@ -107,12 +107,12 @@ class R:
 UNSAVED = frozenset({
     "pending",                                          # occupation: a change awaiting confirmation
     "draft", "naming", "named_specs", "queue", "before",  # choices (and naming on the allocation screens)
-    "follow",                                           # choices: further groups' ticked families to name (fix Z)
+    "follow",                                           # choices: further groups' ticked families to name
     "named", "confirm_remove",                          # allocation: names carried, a removal awaiting confirmation
     "confirm",                                          # review: finishing with unspent points
     "preview", "reroll", "previous_core",               # archetype: a choice awaiting its button, a write's notes
-    "cf_draft", "cf_refunds",                           # choices form (lane U3): answers sent, a return to confirm
-    "ag_split", "ag_sent", "ag_undo",                   # Age step (lane AG): a split to save, one refused, an undo
+    "cf_draft", "cf_refunds",                           # choices form: answers sent, a return to confirm
+    "ag_split", "ag_sent", "ag_undo",                   # Age step: a split to save, one refused, an undo
 })
 
 
@@ -150,11 +150,11 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
         if step == "characteristics":
             raise InvalidState(Msg("enter_chars_first"))
         occ = svc.occupation_of(inv)
-        if occ is None and step not in ("occupation", "age"):     # lane AG: the Age step comes before one
+        if occ is None and step not in ("occupation", "age"):     # the Age step comes before one
             step, state, origin = "occupation", {}, None    # another step's state means nothing here
         r = _with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
                           state.get("named_specs"))
-        from apps.discord_bot.age_views import age_step      # lane AG
+        from apps.discord_bot.age_views import age_step
         builder = {"age": age_step, "occupation": _occupation_step, "choices": _choices_step,
                    "allocation": _allocation_step, "review": _review_step}[step]
         embed, view = builder(r, **state)
@@ -166,7 +166,7 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
 
 
 def _age_nav(r: R, view: discord.ui.View, step: str) -> None:
-    """B10 fix, T4: a way back to the Age step from the other steps of a standard 7e draft, its label saying where it
+    """A way back to the Age step from the other steps of a standard 7e draft, its label saying where it
     stands ("Age: applied"). The nav row holds five already, so it goes on row 3 when that row has room (a screen
     whose row 3 is full has Review's Age line and its button instead)."""
     from cocbot.characters import age as age_rules
@@ -234,15 +234,15 @@ def _merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str,
 
 def _base_embed(r: R, step: str, footer_code: str = "footer_saves") -> discord.Embed:
     """A creation step's embed; its footer (``footer_code``: what saving does on this step) always ends with the
-    campaign line (lane Ha; Ha2: a step with its own footer text keeps it too)."""
+    campaign line (a step with its own footer text keeps it too)."""
     from apps.discord_bot.campaign_choice_views import header_line
-    from apps.discord_bot.creation_standing import step_heading      # lane U1: which step of how many
+    from apps.discord_bot.creation_standing import step_heading      # which step of how many
     from cocbot.characters import age as age_rules
-    age_on = r.inv.is_pulp or age_rules.campaign_allows(r.svc.conn, r.inv)      # B10 fix, T4; fix Z: also once done
+    age_on = r.inv.is_pulp or age_rules.campaign_allows(r.svc.conn, r.inv)      # also once done
     e = discord.Embed(title=f"{r.inv.name} — {step_heading(step, r.lang, r.inv.is_pulp, age_on)}"[:256],
                       color=discord.Color.dark_teal())
     footer = r.t(footer_code)
-    made_for = header_line(r.svc.conn, r.inv, r.lang)       # lane Ha: the campaign and its cap, read now
+    made_for = header_line(r.svc.conn, r.inv, r.lang)       # the campaign and its cap, read now
     if made_for:
         footer += "\n" + made_for
     e.set_footer(text=footer[:2048])
@@ -291,7 +291,7 @@ class StepView(OwnedView):
     def compare_first(self) -> None:
         """Before this screen checks the investigator's state on the way to a save, and before a form opened
         from it judges what was typed: StaleScreen when it is out of date (check_current), so that is what the
-        player hears first (X2, Z2)."""
+        player hears first."""
         with creation(self.ctx) as (_, svc):
             check_current(svc.conn, self.investigator_id, getattr(self, "rev", None))
 
@@ -455,7 +455,7 @@ def choice_slots(occ) -> List[int]:
     return [i for i, s in enumerate(occ.slots) if is_choice(s)]
 
 
-# The panel's state; any of them in a step's state draws the panel, none of them the form step (lane U3).
+# The panel's state; any of them in a step's state draws the panel, none of them the form step.
 PANEL_STATE = ("group", "draft", "pos", "naming", "category", "query", "page", "queue", "before", "follow")
 
 
@@ -476,7 +476,7 @@ def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[s
     """``named_specs``: specializations named for the draft and not saved yet; ``queue``: family skills ticked
     together with ``naming``, named next, in order (docs/PULP.md "Specializations"); ``before``: the draft as it
     was before that tick, which Back on a naming screen returns to (the whole tick is abandoned); ``follow``: the
-    other groups of one form send whose ticked families are named next, each (group, other keys, families) (fix Z)."""
+    other groups of one form send whose ticked families are named next, each (group, other keys, families)."""
     occ = r.svc.occupation_of(r.inv)
     slots = choice_slots(occ)
     picks = load_picks(r.svc.conn, r.inv.id)
@@ -516,8 +516,8 @@ def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[s
         bases.setdefault(key, base[0] if base else bases.get(family))
     positions = pick_positions(occ)
     done = sum(1 for p in positions if p in picks)
-    from apps.discord_bot import creation_standing as standing      # lane U1: the balance block first
-    lines = [standing.balance(r), "",       # lines around names that carry both languages: said once (lane U1)
+    from apps.discord_bot import creation_standing as standing      # the balance block first
+    lines = [standing.balance(r), "",       # lines around names that carry both languages: said once
              standing.once("choices_header", r.lang, occ=occupation_label(occ, r.lang), done=done,
                            total=len(positions), left=len(positions) - done), "",
              choices_text(occ, picks, r.names, current=(slot_i, 0) if count == 1 else None, lang=r.lang), "",
@@ -540,7 +540,7 @@ def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[s
     e.description = "\n".join(x for x in lines if x is not None)[:4096]
     view = ChoicesStepView(r.ctx, r.inv.id, slots, group, pp, draft, saved, r.names,
                            bases, count, named_specs=named_specs, refunds=refunds, follow=follow)
-    if getattr(view, "skill_select", None) is not None:          # lane U1: "Listen 60 (base 20)"
+    if getattr(view, "skill_select", None) is not None:          # "Listen 60 (base 20)"
         standing.relabel(view.skill_select, r.names, standing.skill_values(r, extra_bases=bases), r.lang)
     return e, view
 
@@ -575,7 +575,7 @@ class ChoicesStepView(PickerMixin, StepView):
                                                   style=discord.ButtonStyle.secondary, disabled=not self.draft)
             self.clear_button.callback = self._clear  # type: ignore[assignment]
             self.add_item(self.clear_button)
-            self.all_button = discord.ui.Button(label=label("cf_btn_all", lang, 80), row=3,   # lane U3
+            self.all_button = discord.ui.Button(label=label("cf_btn_all", lang, 80), row=3,
                                                 style=discord.ButtonStyle.secondary)
             self.all_button.callback = self._goto_all  # type: ignore[assignment]
             self.add_item(self.all_button)
@@ -645,8 +645,8 @@ class ChoicesStepView(PickerMixin, StepView):
                          shown_refunds: Optional[Sequence[Tuple[str, int]]] = None,
                          named_specs: Optional[Sequence[Tuple[str, str, str]]] = None, settle: bool = False) -> None:
         """Save the group. ``shown_refunds``: the refund the player saw (or [] for a save made without
-        showing one); the service saves only when the saved state still gives exactly that (F5). ``settle``: a
-        family was named with the pick already saved; that settles the group, so the queue moves on (fix FX2)."""
+        showing one); the service saves only when the saved state still gives exactly that. ``settle``: a
+        family was named with the pick already saved; that settles the group, so the queue moves on."""
         follow = tuple(getattr(self, "follow", ()))
         if tuple(keys) == self.saved:
             if not (settle or follow):
@@ -696,7 +696,7 @@ class ChoicesStepView(PickerMixin, StepView):
         if self.group in open_groups:                # partly filled: stay here
             await self.show(interaction, "choices", content=saved, group=self.group)
             return
-        await self.show(interaction, "choices", content=saved)      # lane U3: back to every group
+        await self.show(interaction, "choices", content=saved)      # back to every group
 
     async def apply_pick(self, interaction: discord.Interaction, skill_key: str) -> None:
         """Add one skill to this group and save it (used by commands and tests)."""
@@ -715,7 +715,7 @@ class ChoicesStepView(PickerMixin, StepView):
 # points (ArchetypeSpecView).
 
 def spec_options(r: R, family: str) -> List[Tuple[str, str, str]]:
-    """(name, description, label) for the naming menu, at most 25; the label (lane U1) is what the player would
+    """(name, description, label) for the naming menu, at most 25; the label is what the player would
     roll first and the base beside it ("French 41 (base 1)"), or the name when the base is not known."""
     from apps.discord_bot.creation_standing import skill_values
     from cocbot.ui.creation_text import skill_total_label
@@ -834,7 +834,7 @@ class SpecNameModal(announcer.Modal):
             self.add_item(self.points_input)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        self.parent.compare_first()                       # Z2: out of date before what was typed is judged
+        self.parent.compare_first()                       # out of date before what was typed is judged
         await self.parent.named(interaction, self.name_input.value,
                                 None if self.points_input is None else (self.points_input.value or ""),
                                 None if self.base_input is None else (self.base_input.value or ""))
@@ -866,13 +866,13 @@ class ChoiceSpecView(SpecNameView):
                                       disabled=not 0 <= target < len(slots))
                 b.callback = self._goto_group(target)  # type: ignore[assignment]
                 self.add_item(b)
-        # opened by ticking (back): the selection is saved only once every family ticked is named (G4)
+        # opened by ticking (back): the selection is saved only once every family ticked is named
         self.save_button = discord.ui.Button(label=label("btn_save_group", lang, 80), emoji="✅", row=3,
                                              style=discord.ButtonStyle.success,
                                              disabled=self.draft == self.saved or back)
         self.save_button.callback = self._save  # type: ignore[assignment]
         self.add_item(self.save_button)
-        self.all_button = discord.ui.Button(label=label("cf_btn_all", lang, 80), row=3,     # lane U3
+        self.all_button = discord.ui.Button(label=label("cf_btn_all", lang, 80), row=3,
                                             style=discord.ButtonStyle.secondary)
         self.all_button.callback = ChoicesStepView._goto_all.__get__(self)  # type: ignore[assignment]
         self.add_item(self.all_button)
@@ -914,7 +914,7 @@ class ChoiceSpecView(SpecNameView):
         named_specs = _merge_pending(self.named_specs, pend, new)
         name = self.pending_name
         content = self.t("spec_named_msg", skill={"en": name, "zh": name})
-        if self.queue:               # more family skills were ticked with this one: name the next (F6)
+        if self.queue:               # more family skills were ticked with this one: name the next
             await self.show(interaction, "choices", content=content,
                             **self._state(draft=new, named_specs=named_specs, naming=self.queue[0], queue=self.queue[1:]))
             return
@@ -1011,7 +1011,7 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
                      ) -> Tuple[discord.Embed, discord.ui.View]:
     check = r.svc.check_for(r.inv)
     mode = point_mode(r.ctx, mode)            # the player's mode, also after going to another step and back
-    if screen == "package":                   # lane X: the experience package and its points
+    if screen == "package":                   # the experience package and its points
         from apps.discord_bot import experience_views
         if naming:
             return experience_views.naming_screen(r, check, naming, apage, page, mode, named, named_specs)
@@ -1020,7 +1020,7 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
     if screen == "archetype":                 # Pulp archetype points (docs/PULP.md 1.13)
         from apps.discord_bot.pulp_creation_views import archetype_points_screen
         if naming:
-            from apps.discord_bot.creation_standing import balance      # lane U1: the balance block
+            from apps.discord_bot.creation_standing import balance      # the balance block
             e = _base_embed(r, "allocation")
             e.description = (balance(r, check) + "\n\n" + "\n".join(spec_lines(r, naming, "spec_intro_arch")))[:4096]
             return e, ArchetypeSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), apage, page, mode, named,
@@ -1029,17 +1029,17 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
     left = (check.occupation_remaining, check.interest_remaining)
     if picking and naming:                    # a family's own skill picked for interest points: name it
         e = _base_embed(r, "allocation")
-        from apps.discord_bot.creation_standing import balance      # lane U1: with the Credit Rating range
+        from apps.discord_bot.creation_standing import balance      # with the Credit Rating range
         e.description = (balance(r, check) + "\n\n"
                          + "\n".join(spec_lines(r, naming, "spec_intro_interest")))[:4096]
         return e, InterestSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), page, mode, left,
                                    load_points(r.svc.conn, r.inv.id), r.names, origin, last,
                                    {"category": category, "query": query, "ppage": ppage, "named_specs": named_specs})
-    if picking:                               # lane U4: these points are typed as the number they should be
+    if picking:                               # these points are typed as the number they should be
         return _interest_picker_step(r, check, MODE_SET, page, category, query, ppage, origin, last, named_specs)
     if screen == "interest":
         return _interest_screen(r, check, MODE_SET, page, selected, last, confirm_remove, named_specs)
-    from apps.discord_bot.points_views import overview      # lane U4: one box per pool, a preview before saving
+    from apps.discord_bot.points_views import overview      # one box per pool, a preview before saving
     return overview(r, check)
 
 EMBED_ROOM = 5900                       # Discord allows 6000 characters in one embed
@@ -1106,7 +1106,7 @@ def set_show_all_skills(ctx: Ctx, value: bool) -> None:
 def _skills_blocks(r: R, check, occ, full: bool, form_keys: Sequence[str], limits: Sequence[int],
                    total: int) -> List[str]:
     """The skills panel as text blocks (cocbot.ui.skills_panel.pack) for this hero's screen."""
-    from cocbot.campaigns import modern          # batch 16, lane H: modern-only skills not offered (switch off)
+    from cocbot.campaigns import modern          # modern-only skills not offered (switch off)
     offered = modern.offered(r.svc.conn, r.inv, all_skill_keys(r.svc.conn, r.inv.ruleset)) + specs.held(r.svc.conn, r.inv.id)
     rows, unknown = skills_panel.panel_rows(check.rows, skill_bases(r.svc.conn, r.inv), offered, r.names, full,
                                             current=r.inv.skills)
@@ -1131,7 +1131,7 @@ def points_field_label(lang: str, name: str, total: Optional[int], budget: str, 
 def _carry(conn, keys: Sequence[str], named_specs: Sequence[Tuple[str, str, str]] = ()) -> Pending:
     """(key, family, label) of the specializations among ``keys``: defined now, or carried from the screen
     (named, or defined before a save removed them). Read before a save, so that the receipt and the next
-    screen still name each one, and a later save on it makes it again (G3, G5)."""
+    screen still name each one, and a later save on it makes it again."""
     out = {p[0]: tuple(p) for p in named_specs if p[0] in keys}
     for p in specs.carried(conn, keys):
         out.setdefault(p[0], tuple(p))
@@ -1183,7 +1183,7 @@ async def submit_batch(view: StepView, interaction: discord.Interaction,
 def _interest_picker_step(r: R, check, mode: str, page: int, category: Optional[str], query: str,
                           ppage: int, origin: str = "overview", last: Optional[str] = None,
                           named_specs: Pending = ()) -> Tuple[discord.Embed, discord.ui.View]:
-    from cocbot.campaigns import modern                            # batch 16, lane H: not the modern-only ones (off)
+    from cocbot.campaigns import modern                            # not the modern-only ones (off)
     offered = set(modern.offered(r.svc.conn, r.inv, all_skill_keys(r.svc.conn, r.inv.ruleset)))   # Pulp-only: Pulp only
     offered.update(specs.held(r.svc.conn, r.inv.id))               # and the hero's own specializations
     keys = [k for k in r.names if k != CTHULHU_MYTHOS and k in offered]
@@ -1265,7 +1265,7 @@ class InterestPointsModal(announcer.Modal):
         self.add_item(self.points_input)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        self.parent.compare_first()                       # Z2: out of date before what was typed is judged
+        self.parent.compare_first()                       # out of date before what was typed is judged
         if signed_in_set(self.points_input.value, self.parent.mode):
             await self.parent.submit_batch(interaction, {}, [Msg("batch_signed_in_set", skill=self.key,
                                                                  text=self.points_input.value.strip())],
@@ -1316,8 +1316,8 @@ def _interest_screen(r: R, check, mode: str, page: int, selected: Optional[str],
     e.add_field(name=r.t("alloc_how_field")[:256], value=how[:1024], inline=False)
     points = load_points(r.svc.conn, r.inv.id)
     keys = [row.key for row in rows][:25]
-    carry = _carry(r.svc.conn, [*keys, *[k for k in (selected, last) if k]], named_specs)   # G3: Edit again
-    # Z1: Edit ... again is offered only when pressing it can save: the skill is defined in storage now, or the
+    carry = _carry(r.svc.conn, [*keys, *[k for k in (selected, last) if k]], named_specs)   # Edit again
+    # Edit ... again is offered only when pressing it can save: the skill is defined in storage now, or the
     # screen carries its family and label to make it with the save; otherwise the key is not kept either
     if last and last not in {p[0] for p in carry} and r.svc.conn.execute(
             "SELECT 1 FROM skill_defs WHERE key = ?", (last,)).fetchone() is None:
@@ -1337,7 +1337,7 @@ class InterestScreenView(StepView):
                  named_specs: Pending = ()):
         StepView.__init__(self, ctx, investigator_id, "allocation")
         self.keys, self.selected, self.last, self.confirm_remove = keys, selected, last, confirm_remove
-        self.named_specs: Pending = tuple(named_specs)   # (key, family, label) of the ones it may save (G3)
+        self.named_specs: Pending = tuple(named_specs)   # (key, family, label) of the ones it may save
         self.alloc_page, self.mode, self.names, self.points, self.left = alloc_page, mode, names, points, left
         lang = ctx.lang
         if keys:
@@ -1389,7 +1389,7 @@ class InterestScreenView(StepView):
         if not self.confirm_remove:
             await self.show(interaction, "allocation", **self._here(confirm_remove=True))
             return
-        shown = self.points.get(self.selected, (0, 0))[1]        # the number the confirmation showed (G2)
+        shown = self.points.get(self.selected, (0, 0))[1]        # the number the confirmation showed
         await self.submit_batch(interaction, {self.selected: (None, 0)}, [], skill_key=self.selected,
                                 mode=MODE_SET, keep_selection=False, expect={self.selected: (None, shown)})
 
@@ -1406,13 +1406,13 @@ class InterestScreenView(StepView):
                            keep_selection: bool = True,
                            expect: Optional[Dict[str, Tuple[Optional[int], Optional[int]]]] = None) -> None:
         """``expect``: the points a confirmation showed; when they changed, nothing is saved and the
-        confirmation is shown again with the numbers as they are now (G2)."""
+        confirmation is shown again with the numbers as they are now."""
         mode = mode or self.mode
         from cocbot.occupations.rules import BatchResult
         with creation(self.ctx) as (_, svc):
             carry = _carry(svc.conn, [*proposals, *[k for k in (skill_key, self.selected, self.last) if k]],
                            self.named_specs)
-            names, nbl = _receipt_names(svc.conn, self.ctx.lang, carry)     # before the save (G5)
+            names, nbl = _receipt_names(svc.conn, self.ctx.lang, carry)     # before the save
             read = {}                    # after the service call the next screen is read again (its revision too)
             if parse_errors:
                 result = BatchResult([], list(parse_errors), (None, None), (0, 0), (0, 0), {})
@@ -1444,7 +1444,7 @@ class SkillEditModal(announcer.Modal):
         from cocbot.ui.creation_text import skill_total_label
         name = parent.names.get(skill_key, skill_key)
         base, o, i = parent.values.get(skill_key, (0, 0, 0))
-        unknown = skill_key in parent.unknown          # lane U1: what the player would roll first, the base beside it
+        unknown = skill_key in parent.unknown          # what the player would roll first, the base beside it
         total = None if unknown else (base or 0) + o + i + parent.extra(skill_key)
         super().__init__(title=skill_total_label(name, total, None if unknown else base, lang, 45),
                          timeout=PANEL_TIMEOUT)
@@ -1468,7 +1468,7 @@ class SkillEditModal(announcer.Modal):
         self.add_item(self.int_input)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        self.parent.compare_first()                       # Z2: out of date before what was typed is judged
+        self.parent.compare_first()                       # out of date before what was typed is judged
         values: List[Optional[int]] = []
         for ti, current in ((self.occ_input, self.current[0]), (self.int_input, self.current[1])):
             if ti is None:
@@ -1494,7 +1494,7 @@ class SkillEditModal(announcer.Modal):
 # --- step: review -------------------------------------------------------------------------
 
 def _review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, discord.ui.View]:
-    """Review (lane U5: apps/discord_bot/review_views.py): the summary, what stops Finish and a button to each fix."""
+    """Review (apps/discord_bot/review_views.py): the summary, what stops Finish and a button to each fix."""
     from apps.discord_bot.review_views import review_step
     return review_step(r, confirm)
 
@@ -1509,7 +1509,7 @@ class ReviewStepView(Question, StepView):
                  confirm: bool = False, manual: Optional[list] = None, imported: bool = False):
         super().__init__(ctx, investigator_id, "review")
         self.unspent, self.confirm = unspent, confirm
-        self.imported = imported            # batch 16, lane I: unspent holds the imported draft's warnings
+        self.imported = imported            # unspent holds the imported draft's warnings
         self.manual_names = {k: n for k, n, _ in (manual or [])}
         lang = ctx.lang
         left = sum(unspent)
@@ -1547,7 +1547,7 @@ class ReviewStepView(Question, StepView):
         action, key = choice.split(":", 1)
         try:
             with creation(self.ctx) as (_, svc):
-                name = skill_names(svc.conn, self.ctx.lang).get(key, key)   # before: a discard may remove it (G5)
+                name = skill_names(svc.conn, self.ctx.lang).get(key, key)   # before: a discard may remove it
                 svc.reconcile(self.ctx.owner_id, self.investigator_id, key, action, expect_rev=self.rev)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
@@ -1558,7 +1558,7 @@ class ReviewStepView(Question, StepView):
         from apps.discord_bot.views import refresh_panel
         if sum(self.unspent) and not self.confirm:
             content = self.t("unspent_confirm")
-            if self.imported:           # FX15I, I-8: the confirmation names the warnings it confirms
+            if self.imported:           # the confirmation names the warnings it confirms
                 from cocbot.export.sheet_import import warning_lines
                 with creation(self.ctx) as (inv_svc, _):
                     lines = warning_lines(inv_svc.conn, inv_svc.get(self.ctx.owner_id, self.investigator_id),
@@ -1575,7 +1575,7 @@ class ReviewStepView(Question, StepView):
         except UnspentPoints:
             await self.show(interaction, "review", confirm=True, content=self.t("unspent_confirm"))
             return
-        except ChoicesChanged as e:          # the number on the button changed: shown again, nothing saved (G2)
+        except ChoicesChanged as e:          # the number on the button changed: shown again, nothing saved
             await self.show(interaction, "review", confirm=True, content=error_text(e, self.ctx))
             return
         except CharacterError as e:
@@ -1583,7 +1583,7 @@ class ReviewStepView(Question, StepView):
             return
         from apps.discord_bot.views import finish_copy_line, offer_join
         done = (render("b16i_finished", self.ctx.lang, name=inv.name, n=sum(self.unspent)) if self.imported
-                else creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp))   # batch 16, lane I: not "checked"
+                else creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp))   # not "checked"
         await refresh_panel(interaction, self.ctx, inv.id, content=done + finish_copy_line(inv, saved, self.ctx.lang))
         await offer_join(interaction, self.ctx, inv.id)
 
@@ -1593,7 +1593,7 @@ async def open_creation(interaction: discord.Interaction, ctx: Ctx, investigator
     """Show a creation step, editing the current message (from a button) or as a new ephemeral reply."""
     state: dict = {}
     try:
-        if step is None:            # lane U5: Review when nothing stops Finish, else the first fix's screen, and why
+        if step is None:            # Review when nothing stops Finish, else the first fix's screen, and why
             from apps.discord_bot.review_views import resume
             step, state, why = resume(ctx, investigator_id)
             if why:

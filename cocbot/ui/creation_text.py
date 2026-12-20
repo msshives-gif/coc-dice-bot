@@ -47,7 +47,7 @@ def occupation_label(occ: Occupation, lang: str = "en") -> str:
 
 
 def occupation_title(conn, inv, lang: str = "en", tags: bool = True) -> Optional[str]:
-    """sweep P: the occupation the sheet shows. With a catalogue occupation: its name in the reader's language when
+    """The occupation the sheet shows. With a catalogue occupation: its name in the reader's language when
     the Bio text is blank or one of its names; else the Bio text with the occupation whose rules were checked,
     "Sky pirate (rules: Author [Pulp])". Without one: the Bio text (None when blank)."""
     from cocbot.i18n import occupation_name
@@ -59,17 +59,17 @@ def occupation_title(conn, inv, lang: str = "en", tags: bool = True) -> Optional
     if not text or text in occupation_names(occ) or is_catalogue_name(conn, text):
         return occupation_label(occ, lang) if tags else occupation_name(occ, lang)
     rules = {code: occupation_label(occ, code) if tags else occupation_name(occ, code) for code in ("en", "zh")}
-    return render("sw_p_occ_title", lang, title=text, rules=rules)       # fx13p: "both": each line in its language
+    return render("sw_p_occ_title", lang, title=text, rules=rules)       # "both": each line in its language
 
 
 def occupation_names(occ) -> set:
-    """sweep P: the names a catalogue occupation is known by on a sheet (each language; as set_occupation stores),
-    and (fx13p) its aliases."""
+    """The names a catalogue occupation is known by on a sheet (each language; as set_occupation stores),
+    and its aliases."""
     return {n for n in (occ.name_en, occ.name_en[:100], occ.name_zh, *getattr(occ, "aliases", ())) if n}
 
 
 def is_catalogue_name(conn, text: str) -> bool:
-    """fx13p: whether the text is a name or alias of a built-in catalogue occupation (any entry, either language):
+    """Whether the text is a name or alias of a built-in catalogue occupation (any entry, either language):
     such a text was set from the catalogue, never typed as a title (an entry renamed in the data keeps its old name
     as another entry's name or as an alias). Compared without case or surrounding spaces."""
     import json
@@ -86,13 +86,13 @@ def is_catalogue_name(conn, text: str) -> bool:
 
 def slot_text(slot: SlotDef, names: Mapping[str, str], lang: str = "en", note: bool = True) -> str:
     """In both-languages mode the names already carry both languages, so the line around them is said once, in
-    English (lane U1: not the same names twice). note False: without the data's note (said on the slot's first pick)."""
+    English (not the same names twice). note False: without the data's note (said on the slot's first pick)."""
     lang = "en" if lang == "both" else lang
     return _slot_text(slot, names, lang) + _slot_extra(slot, lang, note)
 
 
 def _slot_extra(slot: SlotDef, lang: str, note_too: bool = True) -> str:
-    """sweep O: the specialization the occupation names for the slot, and the Occultist's Mythos option."""
+    """The specialization the occupation names for the slot, and the Occultist's Mythos option."""
     out = ""
     if slot.spec:
         out += render("sw_o_slot_spec", lang, labels=render("sw_o_or", lang).join(slot.spec))
@@ -105,7 +105,7 @@ def _slot_extra(slot: SlotDef, lang: str, note_too: bool = True) -> str:
 
 
 def slot_note(slot: SlotDef) -> Optional[str]:
-    """Closing sweep P, P-8: the data's note on an elective slot (Student/Intern's fields of study, the Yogi's psychic
+    """The data's note on an elective slot (Student/Intern's fields of study, the Yogi's psychic
     skills): a note for the Keeper, shown with the slot and at Review, never a refusal. Not the Occultist's (its
     Mythos option is said by sw_o_slot_mythos). The note is English data."""
     if slot.kind == "any" and slot.note and not slot.mythos_max:
@@ -145,16 +145,16 @@ def occupation_detail(occ: Occupation, names: Mapping[str, str], lang: str = "en
         (render("f_skills", lang), _clip("\n".join("• " + slot_text(s, names, lang) for s in occ.slots)
                                          + "\n• " + names.get("credit_rating", "Credit Rating"))),
     ]
-    if occ.aliases:                  # sweep O: the books' other names for it ("Dilettante")
+    if occ.aliases:                  # the books' other names for it ("Dilettante")
         fields.append((render("sw_o_f_aliases", lang), _clip(", ".join(occ.aliases))))
     notes = []
     if not occ.verified and not occ.is_homebrew:
         notes.append(render("note_unverified", lang))
     if occ.is_homebrew:
         notes.append(render("note_homebrew", lang))
-    on_slots = {f"approximation: {n}" for n in (slot_note(s) for s in occ.slots) if n}    # said on its slot (P-8)
+    on_slots = {f"approximation: {n}" for n in (slot_note(s) for s in occ.slots) if n}    # said on its slot
     notes += [f"⚠ {i}" for i in occ.issues[:4] if not i.startswith("homebrew") and i not in on_slots]
-    notes += [render(f"b14d_alt_{s.alt}", lang) for s in occ.slots if s.alt]     # batch 14, D-4: the Farmer's wagon
+    notes += [render(f"b14d_alt_{s.alt}", lang) for s in occ.slots if s.alt]     # the Farmer's wagon
     if occ.keeper_note_zh and lang != "en":        # the note exists in Chinese only
         notes.append(render("note_keeper", lang, text=occ.keeper_note_zh))
     if notes:
@@ -201,13 +201,13 @@ def budget_explanation(b: Budget, lang: str = "en") -> str:
 def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
                 archetype_name: Optional[str] = None, credit_range: Optional[Tuple[int, int]] = None,
                 credit: Optional[int] = None) -> str:
-    """The balance block (lane U1), the same on every creation screen: one line per pool the investigator has
+    """The balance block, the same on every creation screen: one line per pool the investigator has
     (occupation, interest, archetype for a Pulp hero (docs/PULP.md 1.13), an experience package's when one with
     points is taken), each "spent of total, left" with ✓ when spent exactly and ⚠ when overspent; then Credit
     Rating, with ⚠ outside credit_range (the occupation's (min, max); without it the value alone) and what it
     buys (money_line); credit: the Credit Rating the sheet has (without it, the check's row); then how the
     budgets are worked out."""
-    quick = getattr(check, "quick", None)          # batch fifteen C: the quick-fire skill step in place of the budgets
+    quick = getattr(check, "quick", None)          # the quick-fire skill step in place of the budgets
     if quick is not None:
         lines = [quick_line(quick, lang),
                  _pool("b15c_budget_other", check.interest_budget.total, check.interest_spent, lang)]
@@ -231,9 +231,9 @@ def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
     how = f"{budget_explanation(check.occupation_budget, lang)}; {budget_explanation(check.interest_budget, lang)}"
     if quick is not None:
         from cocbot.pulp import quick_skills
-        m = quick.method or quick_skills.PULP_METHOD        # lane B16 P2: the draft's book's numbers
+        m = quick.method or quick_skills.PULP_METHOD        # the draft's book's numbers
         how = render("b15c_how", lang, array=m.array, **m.params())
-    if pulp:       # the archetype's name is English-only data: in both languages, said once (lane U1)
+    if pulp:       # the archetype's name is English-only data: in both languages, said once
         arch_lang = "en" if lang == "both" else lang
         how += "; " + (render("pc_budget_arch_none", arch_lang) if check.archetype_budget is None else
                        render("pc_budget_arch_expl", arch_lang, points=check.archetype_budget,
@@ -243,12 +243,12 @@ def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
 
 
 def quick_line(quick, lang: str) -> str:
-    """batch fifteen C: the quick-fire values given and still to give (cocbot.pulp.quick_skills.Fit), and what a low
+    """The quick-fire values given and still to give (cocbot.pulp.quick_skills.Fit), and what a low
     Credit Rating leaves to share."""
     text = (render("b15c_pool_quick", lang, given=", ".join(map(str, quick.given)) or "—",
                    left=", ".join(map(str, quick.missing))) if getattr(quick, "owed", quick.missing)
             else render("b15c_pool_quick_done", lang))
-    if getattr(quick, "left_out", ()) and quick.missing:      # fix FX16 D: values that may stay ungiven
+    if getattr(quick, "left_out", ()) and quick.missing:      # values that may stay ungiven
         text = (text + " · " + render("fx16d_pool_unused", lang, n=len(quick.left_out)) if quick.owed
                 else render("fx16d_pool_left", lang, values=", ".join(map(str, quick.missing))))
     if quick.spare:
@@ -270,7 +270,7 @@ def _pool(code: str, total: Optional[int], spent: int, lang: str) -> str:
 
 def money_line(credit_rating: int, lang: str = "en") -> str:
     """What a Credit Rating buys now (cocbot.characters.sheet_rest.money_for): spending level, cash and assets,
-    one short line (lane U1)."""
+    one short line."""
     from cocbot.characters.sheet_rest import money_for
     m = money_for(credit_rating)
     assets = (render("u1_money_no_assets", lang) if m.assets is None
@@ -282,7 +282,7 @@ def money_line(credit_rating: int, lang: str = "en") -> str:
 def skill_total_label(name: str, total: Optional[int], base: Optional[int], lang: str = "en",
                       limit: int = 100) -> str:
     """A skill as a player may spend on it: what they would roll first, the base beside it ("Listen 60 (base 20)");
-    the name gives way when the text is too long (lane U1)."""
+    the name gives way when the text is too long."""
     word = render("u1_base", "en" if lang == "both" else lang)
     tail = f" {'?' if total is None else total} ({word} {'?' if base is None else base})"
     room = max(1, limit - len(tail))
@@ -292,7 +292,7 @@ def skill_total_label(name: str, total: Optional[int], base: Optional[int], lang
 
 def rows_table(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = "en", pulp: bool = False) -> str:
     """Skill rows with their points. pulp=True adds the archetype-point column (docs/PULP.md 1.13); experience package
-    points (lane X) get theirs when a row holds some."""
+    points get theirs when a row holds some."""
     pkg = any(r.package_points for r in rows)
     if lang != "en":
         # CJK text is double-width in code blocks, so use a list instead of columns.

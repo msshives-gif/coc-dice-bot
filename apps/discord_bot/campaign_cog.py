@@ -57,12 +57,12 @@ def resolve_campaign(svc: CampaignService, user_id: object, channel_id: Optional
 
 
 def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, lang: str) -> Tuple[str, str]:
-    """What `/campaign join` does with one investigator (also the Join button at Finish, lane Un-b): joins or
+    """What `/campaign join` does with one investigator (also the Join button at Finish): joins or
     sends the request, as the campaign is set up; returns the reply and the public line for the campaign's channel
-    naming the Keeper (lane Un-c). The service's refusals are raised."""
+    naming the Keeper. The service's refusals are raised."""
     svc = CampaignService(conn)
     inv = InvestigatorService(conn).get(user_id, investigator_id)
-    before = svc._member(campaign_id, user_id)          # closing sweep K, K-4: a request this one replaces
+    before = svc._member(campaign_id, user_id)          # a request this one replaces
     status = svc.join(user_id, campaign_id, inv.id)
     replaced = None
     if (status == "requested" and before is not None and before.status == "requested"
@@ -71,7 +71,7 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
         old = repo_get(conn, int(before.pending_investigator_id))
         replaced = old.name if old is not None else "?"
     camp = svc._campaign(campaign_id)
-    notes = svc.join_warnings(campaign_id, inv)          # fix round FX3, FX9: never a block
+    notes = svc.join_warnings(campaign_id, inv)          # never a block
     code = "camp_joined" if status == "active" else "camp_requested"
     text = render(code, lang, name=inv.name, campaign=camp.name)
     if replaced is not None:
@@ -83,14 +83,14 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
     if replaced is not None:
         post += " " + render("cs_k_post_request_replaces", lang, old=replaced)
     package = [n for n in notes if getattr(n, "code", None) in ("xp_join_note", "sw_p_join_san_zero", "fx18z_blaze",
-                                                                "cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]   # b14m: marks   # lane X, sweep P, cs K: the table hears it too
+                                                                "cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]   # marks   # the table hears it too
     if package:
         post += "\n" + notes_text(package, lang)
     return text[:2000], post
 
 
 def _leaving(svc: CampaignService, user_id: object, channel_id: Optional[object], ref: Optional[str]) -> Campaign:
-    """Closing sweep K, K-5: the campaign `/campaign leave` would leave, refused in a player's words before any
+    """The campaign `/campaign leave` would leave, refused in a player's words before any
     confirmation: the campaign named, else this channel's (when the user is a member of it), else the only one the
     user is in. The service's own refusals (an ended campaign, the primary Keeper) are asked first too."""
     from cocbot.campaigns.service import ROLE_ASSISTANT, ROLE_PLAYER
@@ -152,7 +152,7 @@ class _Base(commands.GroupCog):
         return await self._campaign_choices(interaction, current, (*KEEPER_ROLES, "player"))
 
 
-# sweep K: /campaign create's ruleset (the same two as /keeper rules ruleset:, defined below)
+# /campaign create's ruleset (the same two as /keeper rules ruleset:, defined below)
 _CREATE_RULESETS = [app_commands.Choice(name="Standard Call of Cthulhu 7e", value="coc7e"),
                     app_commands.Choice(name="Pulp Cthulhu", value="pulp")]
 
@@ -171,14 +171,14 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
                 from cocbot.campaigns.lifecycle import _name_taken
                 clean = " ".join(str(name or "").split())
                 if interaction.guild_id and clean and _name_taken(conn, 0, clean, interaction.guild_id):
-                    # closing sweep K, K-6: the rule /keeper rename follows (another active campaign of this server)
+                    # the rule /keeper rename follows (another active campaign of this server)
                     from cocbot.characters.service import InvalidState
                     raise InvalidState(Msg("fx13k_name_taken", name=clean))
                 camp = svc.create(
                     interaction.user.id, name,
                     channel_id=ctx.channel_id if link_channel and interaction.guild_id else None,
                     guild_id=interaction.guild_id)
-                if ruleset is not None:             # sweep K: as /keeper rules ruleset: would set it (Pulp: Luck on)
+                if ruleset is not None:             # as /keeper rules ruleset: would set it (Pulp: Luck on)
                     svc.set_rules(interaction.user.id, camp.id, ruleset=ruleset.value)
                 rules = svc.channel_rules(camp.id)[1]
         except CharacterError as e:
@@ -206,10 +206,10 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
             cctx = svc.context(interaction.user.id, ctx.channel_id)
         body = render("camp_info_body", ctx.lang, keeper=mention(keeper[0]) if keeper else "—",
                       role={c: role_name(role, c) for c in ("en", "zh")} if role else "—", version=version,
-                      rules={c: rules_summary(rules, c) for c in ("en", "zh")})   # lane Tk2, Z6: each language once
+                      rules={c: rules_summary(rules, c) for c in ("en", "zh")})   # each language once
         ruleset = {c: ruleset_name(rules.ruleset, c) for c in ("en", "zh")}
         body += "\n" + render("pp_camp_ruleset", ctx.lang, ruleset=ruleset)
-        if rules.allow_other_ruleset:          # fix round FX3
+        if rules.allow_other_ruleset:
             body += "\n" + render("pp_camp_other_allowed", ctx.lang, ruleset=ruleset)
         if cctx is not None:
             body += "\n" + render("camp_info_playing", ctx.lang, name=cctx.investigator.name)
@@ -239,7 +239,7 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
             await reply_error(interaction, e, ctx)
             return
         await _send(interaction, text)
-        await announce(interaction, self.db_path, cid, post, ctx.lang)          # lane Un-c: the Keeper is told
+        await announce(interaction, self.db_path, cid, post, ctx.lang)          # the Keeper is told
 
     @join.autocomplete("investigator")
     async def _join_investigator(self, interaction: discord.Interaction, current: str):
@@ -266,9 +266,9 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
 
 
 async def _post_to(interaction: discord.Interaction, target: Optional[str], text: str, lang: str) -> None:
-    """Sweep K: one public line in a channel found before the action (a campaign that has ended has no channel
-    left to look up); the actor is told privately when it could not be posted, as announce tells them. Batch 16
-    P1-4: a text past 2,000 characters goes in parts split at line ends (cocbot.ui.pulp_text.split_message)."""
+    """One public line in a channel found before the action (a campaign that has ended has no channel
+    left to look up); the actor is told privately when it could not be posted, as announce tells them.
+    A text past 2,000 characters goes in parts split at line ends (cocbot.ui.pulp_text.split_message)."""
     import logging
     from cocbot.ui.pulp_text import split_message
     try:
@@ -294,7 +294,7 @@ async def _post_to(interaction: discord.Interaction, target: Optional[str], text
 
 async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: str, action, cid, kind, target, reason=None) -> None:
     """Slash-command confirmation: post a private prompt whose Confirm runs ``action`` (its reply, or (reply,
-    (campaign, public line)) to post once it has answered, lane Un-c)."""
+    (campaign, public line)) to post once it has answered)."""
     from apps.discord_bot.keeper_views import ConfirmView
 
     async def confirm(it: discord.Interaction) -> None:
@@ -319,7 +319,7 @@ async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: s
     await interaction.response.send_message(prompt, view=view, ephemeral=True)
 
 
-# closing sweep K, K-9: rules a standard 7e campaign refuses (they have an effect only under Pulp)
+# rules a standard 7e campaign refuses (they have an effect only under Pulp)
 PULP_ONLY_RULES = ("pulp_talents", "pulp_avoid_death", "pulp_halve_san", "pulp_fumble_cost", "pulp_low_hp")
 
 FUMBLE_CHOICES = [app_commands.Choice(name="RAW: 96-100 below 50, else 100", value="raw"),
@@ -333,8 +333,8 @@ LUCK_CAP_CHOICES = [app_commands.Choice(name="No limit", value=0),
 FUMBLE_COST_CHOICES = [app_commands.Choice(name="10 Luck (book default)", value=10),
                        app_commands.Choice(name="25 Luck", value=25),
                        app_commands.Choice(name="Not allowed", value=0)]
-# lane Tk, K2: who picks the effect of a talent part with two effects (cocbot.campaigns.rules.TALENT_PICK_MODES)
-CHECK_DIFFICULTIES = [app_commands.Choice(name="Regular", value="regular"),      # lane Ks: as /check's
+# who picks the effect of a talent part with two effects (cocbot.campaigns.rules.TALENT_PICK_MODES)
+CHECK_DIFFICULTIES = [app_commands.Choice(name="Regular", value="regular"),      # as /check's
                       app_commands.Choice(name="Hard", value="hard"),
                       app_commands.Choice(name="Extreme", value="extreme")]
 IMPROVEMENT_CHOICES = [app_commands.Choice(name="Successful skill rolls (the book)", value="success"),
@@ -344,7 +344,7 @@ TALENT_PICK_CHOICES = [app_commands.Choice(name="The Keeper picks (asked before 
 
 
 def _rule_value(field: str, value: object, lang: str) -> str:
-    """Sweep K: one rule's value as the change line names it."""
+    """One rule's value as the change line names it."""
     from cocbot.i18n import CATALOG
     if field == "ruleset":
         return ruleset_name(str(value), lang)
@@ -362,7 +362,7 @@ CHANGE_CHARS = ("STR", "CON", "SIZ", "DEX", "APP", "INT", "POW", "EDU")     # wh
 
 
 def change_choices(db_path: str, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-    """Closing sweep K, K-8: the choices for /keeper change's what (the Keeper's language): the participant named in
+    """The choices for /keeper change's what (the Keeper's language): the participant named in
     the investigator option first (its characteristics, then its skills by value), then any other skill of its
     ruleset that matches. Nothing for someone who is not a Keeper of the campaign."""
     from cocbot.campaigns.quick_adjust import find_investigator
@@ -392,7 +392,7 @@ def change_choices(db_path: str, interaction: discord.Interaction, current: str)
             from cocbot.rulesets import default_ruleset
             offered = set(all_skill_keys(conn, inv.ruleset if inv is not None else default_ruleset()))
             if inv is not None:
-                from cocbot.campaigns import modern      # batch 16, lane H: not the modern-only skills (switch off)
+                from cocbot.campaigns import modern      # not the modern-only skills (switch off)
                 offered -= modern.hidden(conn, inv)
                 for stat in CHANGE_CHARS:
                     en, zh = STAT_LABELS[stat]
@@ -440,7 +440,7 @@ def change_choices(db_path: str, interaction: discord.Interaction, current: str)
 
 
 def _closest_what(db_path: str, err: Exception, lang: str) -> Optional[str]:
-    """Closing sweep K, K-8: for /keeper change's "no skill or characteristic" refusal, the closest name (a skill or
+    """For /keeper change's "no skill or characteristic" refusal, the closest name (a skill or
     characteristic whose name contains what was typed, else the nearest spelling); None for any other refusal."""
     import difflib
     from cocbot.characters.check_target import STAT_LABELS
@@ -466,7 +466,7 @@ def _closest_what(db_path: str, err: Exception, lang: str) -> Optional[str]:
 
 
 def rules_changes(before, after, lang: str) -> str:
-    """Sweep K: 'ruleset Standard → Pulp; Luck spending off → on' for every rule that differs."""
+    """'ruleset Standard → Pulp; Luck spending off → on' for every rule that differs."""
     import dataclasses
     from cocbot.i18n import CATALOG
     old, new = dataclasses.asdict(before), dataclasses.asdict(after)
@@ -511,26 +511,26 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 pending = {m.user_id: inv for m, inv in svc.pending(interaction.user.id, camp.id)}
                 status = svc.invite(interaction.user.id, camp.id, user.id)
                 inv = pending.get(str(user.id))
-                if status == "active" and inv is not None:     # approved a request: its notes (FX3, FX9)
+                if status == "active" and inv is not None:     # approved a request: its notes
                     notes = svc.join_warnings(camp.id, inv)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
         if status == "invited":
             text = render("kp_invited", ctx.lang, user=mention(user.id), campaign=camp.name)
-        else:                                           # closing sweep K, K-4: the hero who joins is named
+        else:                                           # the hero who joins is named
             text = render("cs_k_invite_approved", ctx.lang, user=mention(user.id), campaign=camp.name,
                           name=inv.name if inv else "?")
         if notes:
             text += "\n" + notes_text(notes, ctx.lang)
         await _send(interaction, text[:2000])
-        if status == "invited":                         # lane Un-c: the player is told
+        if status == "invited":                         # the player is told
             post = render("un_post_invited", ctx.lang, keeper=mention(interaction.user.id), user=mention(user.id),
                           campaign=camp.name)
         else:
             post = render("un_post_approved", ctx.lang, user=mention(user.id), name=inv.name if inv else "?",
                           campaign=camp.name)
-            low = [n for n in notes if getattr(n, "code", None) in ("cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]   # cs K, K-1; b14m
+            low = [n for n in notes if getattr(n, "code", None) in ("cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]
             if low:
                 post += "\n" + notes_text(low, ctx.lang)
         await announce(interaction, self.db_path, camp.id, post, ctx.lang)
@@ -631,14 +631,14 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         pulp = {"ruleset": ruleset.value if ruleset else None, "luck_cap": luck_cap.value if luck_cap else None,
                 "pulp_talents": talents, "pulp_avoid_death": certain_death, "pulp_halve_san": halve_sanity,
                 "pulp_fumble_cost": fumble_cost.value if fumble_cost else None,
-                "allow_other_ruleset": other_rulesets, "skill_cap": skill_cap,     # skill_cap: lane Ha
-                "talent_pick": talent_pick.value if talent_pick else None,         # lane Tk, K2
-                "improvement_on": improvement.value if improvement else None,      # lane B3, K2
-                "experience_packages": packages,                                   # lane X
-                "age_modifiers": age,                                              # lane AG
-                "pulp_low_hp": low_hp,                                             # sweep P
-                "mythos_hardened": mythos_hardened,                                # batch 16 N-4
-                "modern_game": modern}                                             # batch 16, lane H
+                "allow_other_ruleset": other_rulesets, "skill_cap": skill_cap,     # skill_cap
+                "talent_pick": talent_pick.value if talent_pick else None,
+                "improvement_on": improvement.value if improvement else None,
+                "experience_packages": packages,
+                "age_modifiers": age,
+                "pulp_low_hp": low_hp,
+                "mythos_hardened": mythos_hardened,
+                "modern_game": modern}
         changing = (critical_max is not None or fumble is not None
                     or luck_spending is not None or any(v is not None for v in pulp.values()))
         try:
@@ -649,11 +649,11 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 hardened_now: list = []
                 if changing:
                     _, before = svc.rules(interaction.user.id, camp.id)
-                    # fix run FXCLP, P-2: turning a Pulp-only setting off is never refused; turning one on is refused
+                    # turning a Pulp-only setting off is never refused; turning one on is refused
                     # when the command leaves the campaign on standard 7e, in words true for where it stands now
                     pulp_only = [f for f in PULP_ONLY_RULES if pulp.get(f)]      # off: False, or 0 (ours)
                     if pulp_only and (ruleset.value if ruleset else before.ruleset) != PULP:
-                        # closing sweep K, K-9: refused in words, nothing stored or announced
+                        # refused in words, nothing stored or announced
                         from cocbot.characters.service import ValidationError
                         what = {c: ", ".join(render(f"sw_k_rule_{f}", c) for f in pulp_only) for c in ("en", "zh")}
                         raise ValidationError(Msg("cs_k_rules_pulp_only" if before.ruleset != PULP
@@ -662,27 +662,27 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                         interaction.user.id, camp.id, critical_max=critical_max,
                         fumble=fumble.value if fumble else None,
                         luck_spending=luck_spending, **pulp)
-                    removed = svc.last_marks_removed            # lane S3: marks the new ruleset has no rules for
-                    unfit = svc.last_unfit                      # fix FX2: marks that no longer fit the sheet
-                    hardened_now = list(svc.last_hardened)      # batch 16 N-4: marked as the option came on
+                    removed = svc.last_marks_removed            # marks the new ruleset has no rules for
+                    unfit = svc.last_unfit                      # marks that no longer fit the sheet
+                    hardened_now = list(svc.last_hardened)      # marked as the option came on
                 else:
                     version, current = svc.rules(interaction.user.id, camp.id)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
         text = render("kp_rules_now", ctx.lang, campaign=camp.name, version=version,
-                      rules={c: rules_summary(current, c) for c in ("en", "zh")})   # lane Tk2, Z6
+                      rules={c: rules_summary(current, c) for c in ("en", "zh")})
         ended = camp.status != "active"
-        if ended:                                       # closing sweep K, K-2: an ended campaign says so
+        if ended:                                       # an ended campaign says so
             text += "\n" + render("cs_k_rules_ended", ctx.lang, campaign=camp.name, id=camp.id)
-        elif current.ruleset == PULP or current.allow_other_ruleset:     # CX11: a plain 7e campaign reads as before
+        elif current.ruleset == PULP or current.allow_other_ruleset:     # a plain 7e campaign reads as before
             text += "\n" + render("pp_kp_rules_other_on" if current.allow_other_ruleset else "pp_kp_rules_other_off",
                                   ctx.lang, ruleset={c: ruleset_name(current.ruleset, c) for c in ("en", "zh")})
         if before is not None and luck_spending is None and current.luck_spending and not before.luck_spending:
-            # Luck spending came on without the Keeper setting it: only the move to Pulp does that (fix round
-            # FX6, book p. 60), so say why
+            # Luck spending came on without the Keeper setting it: only the move to Pulp does that
+            # (book p. 60), so say why
             text += "\n" + render("pp_kp_rules_luck_on", ctx.lang)
-        if talents is not None and current.ruleset == PULP:      # sweep O: finished heroes above the new number
+        if talents is not None and current.ruleset == PULP:      # finished heroes above the new number
             from cocbot.campaigns.creation import heroes_over_talents
             with get_conn(self.db_path) as conn:
                 over = heroes_over_talents(conn, camp.id, current.pulp_talents)
@@ -690,7 +690,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 text += "\n" + render("sw_o_talents_heroes_over", ctx.lang, n=current.pulp_talents) + "".join(
                     f"\n• {name} ({have})" for name, have in over)
         if low_hp is not None and before is not None and current.pulp_low_hp != before.pulp_low_hp:
-            # sweep P: finished heroes keep their own hit points until the Keeper applies the setting to each
+            # finished heroes keep their own hit points until the Keeper applies the setting to each
             with get_conn(self.db_path) as conn:
                 svc = CampaignService(conn)
                 from cocbot.db.repo_investigators import get as repo_get
@@ -698,9 +698,9 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                           if inv is not None and inv.is_pulp and bool(inv.low_pulp_hp) != current.pulp_low_hp]
             if differ:
                 text += "\n" + render("sw_p_rules_low_hp_heroes", ctx.lang) + "".join(f"\n• {n}" for n in differ)
-        if removed:             # fix run X: one name a line, so a long roster splits at a line, nothing cut
-            both = {n for n, _, _ in unfit} & set(removed)     # fix FX3: then "Unconscious stays" is not said
-            if current.ruleset != PULP:                        # sweep W, W10: marks 7e cannot have produced
+        if removed:             # one name a line, so a long roster splits at a line, nothing cut
+            both = {n for n, _, _ in unfit} & set(removed)     # then "Unconscious stays" is not said
+            if current.ruleset != PULP:                        # marks 7e cannot have produced
                 code = "sw_w_marks_unfit_7e"
             else:
                 code = "fx3_marks_removed" if both else "fx_x_marks_removed"
@@ -708,11 +708,11 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         if unfit:
             from cocbot.pulp.states import unfit_line
             text += "".join("\n" + unfit_line(n, hp, keys, ctx.lang) for n, hp, keys in unfit)
-        if hardened_now:        # batch 16 N-4: Cthulhu Mythos already above Sanity when the option came on
+        if hardened_now:        # Cthulhu Mythos already above Sanity when the option came on
             text += "\n" + render("b16n_rules_hardened_now", ctx.lang) + "".join(f"\n• {n}" for n in hardened_now)
         from apps.discord_bot.sanity_day_views import send_parts
         await send_parts(interaction.response.send_message, interaction.followup.send, text, None, ephemeral=True)
-        if before is not None and before != current:        # sweep K: the table hears what changed, in one line
+        if before is not None and before != current:        # the table hears what changed, in one line
             post = render("sw_k_rules_post", ctx.lang, keeper=mention(interaction.user.id), campaign=camp.name,
                           changes={c: rules_changes(before, current, c) for c in ("en", "zh")})
             await announce(interaction, self.db_path, camp.id, post, ctx.lang)
@@ -732,7 +732,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @announcer.command(name="development", description="Open the development phase: each player rolls their ticked skills")
     @app_commands.describe(campaign=CAMPAIGN_DESC)
     async def development(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
-        from apps.discord_bot.improvement_views import keeper_development     # lane B3, K4
+        from apps.discord_bot.improvement_views import keeper_development
         ctx = self.ctx(interaction)
         try:
             camp = self._resolve(interaction, campaign)
@@ -743,20 +743,20 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
 
     @announcer.command(name="day", description="Begin a new game day: Sanity lost today starts again (posted here)")
     async def day(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sanity_day_views import day_command      # lane S2
+        from apps.discord_bot.sanity_day_views import day_command
         await day_command(self.db_path, interaction)
 
     @announcer.command(name="rest", description="Give the latest game day's rest (natural healing), as the button on /keeper day's post")
     async def rest(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.wound_views import rest_command          # lane S3
+        from apps.discord_bot.wound_views import rest_command
         await rest_command(self.db_path, interaction)
 
     @announcer.command(name="recovery", description="Standard 7e: post the week's recovery rolls for Major Wounds (posted here)")
     async def recovery(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.wound_views import recovery_command      # lane S3
+        from apps.discord_bot.wound_views import recovery_command
         await recovery_command(self.db_path, interaction)
 
-    # lane Rs1: the body is apps.discord_bot.adjust_commands (the one writer: cocbot.campaigns.quick_adjust)
+    # the body is apps.discord_bot.adjust_commands (the one writer: cocbot.campaigns.quick_adjust)
     @announcer.command(name="adjust", description="Change an investigator's HP, MP, SAN or Luck (posted in its channel)")
     @app_commands.describe(investigator="Investigator in the campaign", quiet="Show the change only to you",
                            campaign=CAMPAIGN_DESC, **ADJUST_DESCRIBE)
@@ -769,7 +769,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     async def _adjust_investigators(self, interaction: discord.Interaction, current: str):
         return await investigator_choices(self.db_path, interaction, current)
 
-    # lane Ks: the bodies are apps.discord_bot.keeper_check
+    # the bodies are apps.discord_bot.keeper_check
     @announcer.command(name="low_hp", description="Pulp: apply or remove low-pulp hit points for one finished hero (posted here)")
     @app_commands.describe(investigator="Investigator in the campaign",
                            on="Yes: (CON+SIZ)/10 hit points (Pulp Cthulhu p. 42); no: the usual (CON+SIZ)/5",
@@ -777,7 +777,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     async def low_hp(self, interaction: discord.Interaction, investigator: str, on: bool,
                      campaign: Optional[str] = None) -> None:
         from cocbot.campaigns.quick_adjust import find_investigator
-        from cocbot.pulp.low_hp import keeper_set_low_hp          # sweep P
+        from cocbot.pulp.low_hp import keeper_set_low_hp
         ctx = self.ctx(interaction)
         channel = getattr(interaction, "channel_id", None)
         try:
@@ -815,7 +815,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         await check_command(self.db_path, interaction, investigator, subject,
                             difficulty.value if difficulty else "regular", bonus, penalty, campaign)
 
-    # batch 15 R: the party readout and its roll prompts (apps.discord_bot.party_views)
+    # the party readout and its roll prompts (apps.discord_bot.party_views)
     @announcer.command(name="party", description="The party's numbers for one skill or characteristic, high to low (private), with roll prompts")
     @app_commands.describe(what="Skill or characteristic, Luck or SAN (as /check names them)")
     async def party(self, interaction: discord.Interaction, what: str) -> None:
@@ -823,7 +823,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         await party_command(self.bot, self.db_path, interaction, what)
 
     async def _party_what(self, interaction: discord.Interaction, current: str):
-        """Batch 15 R: /check's own list of subjects, with no investigator's values (the campaign's ruleset here)."""
+        """/check's own list of subjects, with no investigator's values (the campaign's ruleset here)."""
         from apps.discord_bot.main import subject_choices
         from cocbot.preferences import get_language
         from cocbot.rulesets import default_ruleset
@@ -838,10 +838,10 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @announcer.command(name="pdf", description="Get a participant's sheet as a filled PDF (only you see it)")
     @app_commands.describe(investigator="Investigator in the campaign", campaign=CAMPAIGN_DESC)
     async def pdf(self, interaction: discord.Interaction, investigator: str, campaign: Optional[str] = None) -> None:
-        from apps.discord_bot.sheet_pdf_command import keeper_pdf          # lane P
+        from apps.discord_bot.sheet_pdf_command import keeper_pdf
         await keeper_pdf(self.db_path, interaction, investigator, campaign)
 
-    # sweep K: one skill or characteristic of a participant (cocbot.campaigns.keeper_sheet)
+    # one skill or characteristic of a participant (cocbot.campaigns.keeper_sheet)
     @announcer.command(name="change", description=render("fx18z_cmd", "en"))
     @app_commands.describe(investigator="Investigator in the campaign", what=render("fx18z_what", "en"),
                            value=render("fx18z_value", "en"), reason="Why (kept in the campaign history)",
@@ -861,7 +861,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 text = change_ruling(conn, res, ctx.lang)
                 here = svc.campaign_for_channel(ctx.channel_id)
         except NotFound as e:
-            closest = _closest_what(self.db_path, e, ctx.lang)       # closing sweep K, K-8
+            closest = _closest_what(self.db_path, e, ctx.lang)
             if closest is None:
                 await reply_error(interaction, e, ctx)
             else:
@@ -880,11 +880,11 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             await _send(interaction, render("kp_applied", ctx.lang))
 
     async def _change_what(self, interaction: discord.Interaction, current: str):
-        """Closing sweep K, K-8: `/keeper change`'s what: the participant's characteristics and skills (as /check
+        """`/keeper change`'s what: the participant's characteristics and skills (as /check
         offers them), then the other skills of its ruleset."""
         return change_choices(self.db_path, interaction, current)
 
-    # sweep K: rename and end (archive) a campaign, primary Keeper only (cocbot.campaigns.lifecycle)
+    # rename and end (archive) a campaign, primary Keeper only (cocbot.campaigns.lifecycle)
     @announcer.command(name="rename", description="Rename a campaign (primary Keeper only; posted in its channel)")
     @app_commands.describe(name="The new name", campaign=CAMPAIGN_DESC)
     async def rename(self, interaction: discord.Interaction, name: str, campaign: Optional[str] = None) -> None:
@@ -945,7 +945,7 @@ async def confirm_leave(interaction, ctx, camp):
             name = InvestigatorService(conn).get(interaction.user.id, p.investigator_id).name if p else None
             svc.leave(interaction.user.id, camp.id)
             keeper = keeper_mention(conn, camp.id)
-            from cocbot.campaigns.carried import leave_line     # batch 14, lane M: the marks it carries
+            from cocbot.campaigns.carried import leave_line     # the marks it carries
             carries = leave_line(conn, p.investigator_id, camp.id, ctx.lang) if p else None
         user = mention(interaction.user.id)
         post = (render("un_post_left", ctx.lang, name=name, user=user, campaign=camp.name, keeper=keeper) if name
@@ -966,7 +966,7 @@ async def confirm_remove(interaction, ctx, camp, user, reason):
             p = svc._active_participant_of_user(camp.id, user.id)
             inv = repo.get(conn, p.investigator_id) if p else None
             svc.remove_player(interaction.user.id, camp.id, user.id, reason=reason)
-            from cocbot.campaigns.carried import leave_line     # batch 14, lane M: the marks it carries
+            from cocbot.campaigns.carried import leave_line     # the marks it carries
             carries = leave_line(conn, inv.id, camp.id, ctx.lang) if inv else None
         named = {c: render("un_post_removed_name", c, name=inv.name) if inv else "" for c in ("en", "zh")}
         post = render("un_post_removed", ctx.lang, user=mention(user.id), campaign=camp.name, name=named)
@@ -982,7 +982,7 @@ async def confirm_end(interaction, ctx, camp, names):
     from cocbot.campaigns.lifecycle import end as end_campaign
     listed = ", ".join(f"**{n}**" for n in names) if names else "—"
     prompt = render("sw_k_end_confirm", ctx.lang, campaign=camp.name, n=len(names), who=listed, id=camp.id)
-    with get_conn(ctx.db_path) as conn:            # closing sweep K, K-3: unrolled improvement ticks
+    with get_conn(ctx.db_path) as conn:            # unrolled improvement ticks
         from cocbot.rolls.improvement import ticks as held_ticks
         ticking = [name for iid, name in conn.execute(
             "SELECT i.investigator_id, i.name FROM campaign_investigators ci JOIN investigators i ON "
@@ -996,9 +996,9 @@ async def confirm_end(interaction, ctx, camp, names):
         from cocbot.campaigns.lifecycle import closing
         try:
             with view.answering(it, "end") as conn:
-                closed = closing(conn, camp.id)         # fix run FX13K, K-1: said in the end post
+                closed = closing(conn, camp.id)         # said in the end post
                 done, freed, _ = end_campaign(conn, it.user.id, camp.id)
-                from cocbot.campaigns.carried import end_lines      # batch 14, lane M: the marks each carries
+                from cocbot.campaigns.carried import end_lines      # the marks each carries
                 carries = end_lines(conn, camp.id, ctx.lang)
         except CharacterError as e:
             await reply_error(it, e, ctx)
@@ -1007,7 +1007,7 @@ async def confirm_end(interaction, ctx, camp, names):
                                                       id=done.id)[:2000], embed=None, view=None)
         post = render("sw_k_ended_post", ctx.lang, keeper=mention(it.user.id), campaign=done.name, n=len(freed))
         post += "\n" + render("fx13k_ended_post_more", ctx.lang, closed=closed)
-        if carries:                                 # batch 16 P1-4: sent in parts (_post_to), nothing cut
+        if carries:                                 # sent in parts (_post_to), nothing cut
             post = "\n".join([post, *carries])
         await _post_to(it, target, post, ctx.lang)
 
@@ -1016,7 +1016,7 @@ async def confirm_end(interaction, ctx, camp, names):
 
     from apps.discord_bot.keeper_views import ConfirmView
     from cocbot.ui.pulp_text import split_message
-    parts = split_message(prompt) or [""]       # fix FX16 D: in parts at line ends, nothing cut; the buttons last
+    parts = split_message(prompt) or [""]       # in parts at line ends, nothing cut; the buttons last
     view = ConfirmView(ctx, confirm, cancel)
     view.ask(ctx.db_path, "campaign.end", "opener_keeper", campaign=camp.id, user=ctx.owner_id,
              channel=ctx.channel_id, prompt=prompt, data=dict(guild=ctx.guild_id))

@@ -1,4 +1,4 @@
-"""Lane S2: what a Sanity loss in a campaign brings, on the loss's post (cocbot.campaigns.sanity_day).
+"""What a Sanity loss in a campaign brings, on the loss's post (cocbot.campaigns.sanity_day).
 
 Every writer of a participant's Sanity (the Keeper's "Sanity loss" button, /pulp sanity, /adjust, /keeper adjust, the
 Keeper Console's Adjust, a table's Apply, a bout's fixed loss) hands its SAN event to follow(): the day's total line,
@@ -9,7 +9,7 @@ indefinite or permanent insanity when the loss brings it (set by the bot), and t
   condition set) and, in a Pulp campaign, the Keeper gets the bout-of-madness buttons.
 * "The Mythos caused it" (where the bot has just set an insanity; Keepers): Cthulhu Mythos +5 the first time, +1
   after that, once per insanity.
-* Lane IN: a loss while the participant holds an insanity the bot set says another bout follows (Keeper Rulebook
+* a loss while the participant holds an insanity the bot set says another bout follows (Keeper Rulebook
   pp. 156-158) and, in a Pulp campaign on a public post, carries the bout buttons, once per loss.
 
 Buttons are held in memory and removed from a public message when their time is up (pulp_next.hold/drop_buttons).
@@ -61,11 +61,11 @@ def _name(ins: SD.Insanity, lang: str):
 def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
                bouts: Optional[bool] = None, earlier: bool = False, part_of_bout: bool = False) -> List[str]:
     """The lines a loss's post carries. button: the post carries Roll INT (else the old reminder line); reducible: it
-    carries Reduce with Luck too (the INT line says which comes first). earlier (fix FX2): the loss was of an earlier
-    game day, so no insanity is announced for it (withdrawn_lines says what stands). part_of_bout (fix FX13S): the loss
+    carries Reduce with Luck too (the INT line says which comes first). earlier: the loss was of an earlier
+    game day, so no insanity is announced for it (withdrawn_lines says what stands). part_of_bout: the loss
     is part of a bout just rolled (Insane recall's point, Pulp Cthulhu p. 77), so it brings no other bout."""
     st = news.state
-    pre = "fx3_" if earlier else ""             # fix FX3: an earlier day's loss is "that day", not "today"
+    pre = "fx3_" if earlier else ""             # an earlier day's loss is "that day", not "today"
     lines = [render(pre + "s2_day_line", lang, day=st.day, lost=st.lost, at=st.threshold, start=st.start_san)
              if st.threshold is not None else render(pre + "s2_day_line_none", lang, day=st.day, lost=st.lost)]
     if news.int_roll:
@@ -75,11 +75,11 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
                 lines.append(render("fx18q_restored", lang, loss=news.loss, label=_name(news.restored, lang)))
             else:
                 lines.append(render("s2_int_line_done", lang, loss=news.loss))
-        elif news.san <= 0:                     # closing sweep S, S-3: at Sanity 0 no INT roll is offered
+        elif news.san <= 0:                     # at Sanity 0 no INT roll is offered
             lines.append(render("cs_s_int_at_zero", lang, loss=news.loss, name=news.name))
-        elif button:                            # closing sweep S, S-4: beside an insanity, a failure avoids only this
+        elif button:                            # beside an insanity, a failure avoids only this
             code = "cs_s_int_line_insane" if insane else "s2_int_line"
-            if not news.int_typed:              # fix FX16 L-2: a typed /check INT would not be read: not offered
+            if not news.int_typed:              # a typed /check INT would not be read: not offered
                 code = "fx16l_int_line_insane" if insane else "fx16l_int_line"
             lines.append(render(code, lang, loss=news.loss, name=news.name))
             if reducible:
@@ -105,30 +105,30 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
     if part_of_bout:
         if news.loss > 0 and (news.again is not None or onset_event(news) is not None):
             lines.append(render("fx13s_recall_no_bout", lang, name=news.name))
-    elif news.again is not None and news.loss > 0:      # lane IN: already insane, another bout (pp. 156-158)
+    elif news.again is not None and news.loss > 0:      # already insane, another bout (pp. 156-158)
         from cocbot.pulp.states import condition_name
         held = condition_name(None, news.again[0], news.again[1], lang)
         lines.append(render("in_again", lang, name=news.name, label=held))
         here = news.again_first if bouts is None else bouts        # bouts: the post carries the buttons
         if news.ruleset == PULP:
             lines.append(render("in_again_buttons" if here else "in_again_offered", lang))
-        else:                                       # sweep S, S4: a standard 7e campaign rolls the 7e tables
+        else:                                       # a standard 7e campaign rolls the 7e tables
             lines.append(render("sw_s_bout_buttons_7e" if here else "sw_s_bout_offered_7e", lang))
     elif news.bout_rolled:
         lines.append(render("fx13s_bout_rolled_line", lang, name=news.name))
     elif news.restored:
         lines.append(render("s2_bout_offer" if news.ruleset == PULP else "sw_s_bout_offer_7e", lang))
-    elif onset_event(news) is not None:             # sweep S, S4: becoming indefinitely insane begins with a bout
+    elif onset_event(news) is not None:             # becoming indefinitely insane begins with a bout
         here = True if bouts is None else bouts
         lines.append(render("sw_s_onset_bout" if news.ruleset == PULP else "fx13s_onset_bout_7e", lang,
-                            name=news.name))         # fix FX13S: a standard 7e campaign cites the Keeper Rulebook only
+                            name=news.name))         # a standard 7e campaign cites the Keeper Rulebook only
         lines.append(render(("s2_bout_offer" if news.ruleset == PULP else "sw_s_bout_offer_7e") if here else
                             ("in_again_offered" if news.ruleset == PULP else "sw_s_bout_offered_7e"), lang))
     return lines
 
 
 def onset_event(news: SD.News) -> Optional[int]:
-    """Sweep S, S4: the indefinite insanity this loss set (not one held already): its event, for its bout; None."""
+    """The indefinite insanity this loss set (not one held already): its event, for its bout; None."""
     ind = news.insanity(SD.INDEFINITE)
     return ind.event_id if ind is not None and not ind.held and news.loss > 0 else None
 
@@ -175,7 +175,7 @@ def withdrawn_lines(settled: Optional[SD.Settled], lang: str) -> List[str]:
                               labels=labels))
         else:
             out.append(render("s2_still_held_none", lang, name=name, day=st.day, lost=st.lost, labels=labels))
-    if settled.earlier is not None:                 # fix run Y, Y3: an earlier day's marks are the Keeper's
+    if settled.earlier is not None:                 # an earlier day's marks are the Keeper's
         code = ("fx2_earlier_day_zero" if getattr(settled, "san_zero", False) else
                 "fx_y_earlier_day" if settled.held else "fx_y_earlier_day_none")
         out.append(render(code, lang, then=settled.earlier, day=st.day, name=name))
@@ -183,7 +183,7 @@ def withdrawn_lines(settled: Optional[SD.Settled], lang: str) -> List[str]:
 
 
 def revert_bouts(db_path: str, settled: Optional[SD.Settled], lang: str) -> Tuple[List[str], Optional[discord.ui.View]]:
-    """Fix FX13S: a revert that set an insanity again (withdrawn_lines says it is back) brings its bout on the same post:
+    """A revert that set an insanity again (withdrawn_lines says it is back) brings its bout on the same post:
     the onset line and the bout buttons for the change it was set for, or a line saying that change's bout was rolled
     already. ([], None): it set none."""
     if settled is None:
@@ -236,9 +236,9 @@ class SanityButtons:
                  ruleset: Optional[str] = None, talent_event: Optional[int] = None, belief: bool = False,
                  private_loss: bool = False):
         self.db_path, self.lang = db_path, lang
-        # fix FX13S: the loss the bouts are for (news's own, or the change a revert set an insanity again for)
+        # the loss the bouts are for (news's own, or the change a revert set an insanity again for)
         self.loss_event = loss_event if loss_event is not None else (news.event_id if news is not None else None)
-        self.insanity_event = insanity_event        # fix run Y, Y1: the insanity the bouts are for (an INT roll's)
+        self.insanity_event = insanity_event        # the insanity the bouts are for (an INT roll's)
         self.campaign_id, self.investigator_id, self.name = campaign_id, investigator_id, name
         self.news = news
         self.mythos_event = mythos_event
@@ -260,7 +260,7 @@ class SanityButtons:
             from apps.discord_bot.questions import Decision
             Decision(self.mythos_button).ask(db_path, "mythos", "keeper", amounts=("san",), campaign=campaign_id,
                                              investigator=investigator_id, event=mythos_event, data=dict(name=name))
-        if bouts:                       # sweep S, S4: the tables of the campaign's ruleset
+        if bouts:                       # the tables of the campaign's ruleset
             from cocbot.campaigns.sanity_bouts import bout_tables, button_code
             for key in bout_tables(ruleset or (news.ruleset if news is not None else PULP)):
                 self.bout_buttons.append(self._button(label(button_code(key), lang, 80), "🌀", self._bout(key),
@@ -271,7 +271,7 @@ class SanityButtons:
                      investigator=investigator_id, event=self.loss_event,
                      data=dict(name=name, insanity=insanity_event, ruleset=ruleset or (news.ruleset if news else None),
                                repeat=bool(news and news.again)))
-        self.talent_event = talent_event    # batch 16 S-7 (Pulp Cthulhu p. 75): the insanity an insane talent may follow
+        self.talent_event = talent_event    # (Pulp Cthulhu p. 75): the insanity an insane talent may follow
         self.talent_button = None
         if talent_event is not None:
             self.talent_button = self._button(label("b16s_btn_talent", lang, 80), "✨", self._insane_talent,
@@ -321,7 +321,7 @@ class SanityButtons:
         if message is not None and self.host is not None:
             from apps.discord_bot.pulp_next import shown_view
             try:
-                await message.edit(view=shown_view(self.host))     # lane MS: with a dying hero's buttons, if joined
+                await message.edit(view=shown_view(self.host))     # with a dying hero's buttons, if joined
             except discord.HTTPException:
                 log.warning("Could not disable a Sanity next-step button")
 
@@ -337,7 +337,7 @@ class SanityButtons:
     async def _int(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
         from apps.discord_bot.pulp_next import hold, post_check_roll
         news = self.news
-        # batch 14 S-3: a Keeper or assistant may press it for the player (as the CON buttons), not the player's hero
+        # a Keeper or assistant may press it for the player (as the CON buttons), not the player's hero
         keeper = str(interaction.user.id) != str(news.user_id) and self._keeper(interaction)
         try:
             with get_conn(self.db_path) as conn:
@@ -388,7 +388,7 @@ class SanityButtons:
 
     # --- an insane talent (Pulp) ----------------------------------------------------------------------------------
     async def _insane_talent(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
-        """Batch 16 S-7 (Pulp Cthulhu p. 75): a Keeper rolls the insane talent the insanity may bring, as `/pulp table
+        """(Pulp Cthulhu p. 75): a Keeper rolls the insane talent the insanity may bring, as `/pulp table
         insane_talents` does about this hero (its Add press is the player's). Refused once the insanity is gone."""
         from apps.discord_bot.pulp_next import hold
         from apps.discord_bot.pulp_table_next import Target, table_view
@@ -464,7 +464,7 @@ class SanityButtons:
             text = table_text(tr, self.lang, campaign=True, rolled=extras, about=inv.name,
                               standard=no_pulp_talents(self.db_path, target))
             view = table_view(self.db_path, self.lang, target, tr.entry, extras)
-            text = "\n".join([text] + am_lines)        # fix run Y, Y7: also the line for one with no pulp talents
+            text = "\n".join([text] + am_lines)        # also the line for one with no pulp talents
             if am_view is not None:
                 from apps.discord_bot.pulp_next import join_views
                 view = join_views(view, am_view)
@@ -511,16 +511,16 @@ def buttons_for(db_path: str, news: Optional[SD.News], lang: str, public: bool =
     None: none."""
     if news is None:
         return None
-    int_button = public and news.int_roll and not news.int_rolled and news.san > 0     # closing sweep S, S-3
+    int_button = public and news.int_roll and not news.int_rolled and news.san > 0
     key = _mythos_key(news)
     onset = onset_event(news) if news.again is None else None
     if news.restored:
         key = key or news.restored.event_id
         onset = onset or news.restored.event_id
-    # lane IN: once per loss; sweep S, S4: also the bout that begins an indefinite insanity, in either ruleset
+    # once per loss; also the bout that begins an indefinite insanity, in either ruleset
     bouts = (public and not part_of_bout and not news.bout_rolled and news.loss > 0
              and (news.again_first or onset is not None))
-    talent = onset if public and onset is not None and talent_due(db_path, news) else None    # batch 16 S-7
+    talent = onset if public and onset is not None and talent_due(db_path, news) else None
     belief = False
     if news.loss > 0 and not part_of_bout:
         with get_conn(db_path) as conn:
@@ -533,7 +533,7 @@ def buttons_for(db_path: str, news: Optional[SD.News], lang: str, public: bool =
 
 
 def talent_due(db_path: str, news: SD.News) -> bool:
-    """Batch 16 S-7 (Pulp Cthulhu p. 75): a Pulp hero in a Pulp campaign who goes temporarily or indefinitely insane
+    """(Pulp Cthulhu p. 75): a Pulp hero in a Pulp campaign who goes temporarily or indefinitely insane
     may gain an insane talent, at the Keeper's discretion: the post offers the Keeper the roll."""
     if news.ruleset != PULP:
         return False
@@ -556,7 +556,7 @@ def follow(db_path: str, actor_id: object, campaign_id: Optional[int], investiga
     buttons = buttons_for(db_path, news, lang, public, part_of_bout)
     lines = news_lines(news, lang, button=buttons is not None and buttons.int_button is not None, reducible=reducible,
                        bouts=buttons is not None and bool(buttons.bout_buttons), part_of_bout=part_of_bout)
-    if buttons is not None and buttons.talent_button is not None:      # batch 16 S-7
+    if buttons is not None and buttons.talent_button is not None:
         lines.append(render("b16s_talent_offer", lang, name=news.name))
     if buttons is None:
         return lines, host, news
@@ -579,7 +579,7 @@ def with_lines(text: str, lines: List[str], reason: Optional[str] = None) -> str
 
 
 async def send_parts(first, rest, text: str, view: Optional[discord.ui.View], **kw):
-    """The one way a writer's post goes out (lanes S1, S2): a text past Discord's 2,000 characters goes as more than
+    """The one way a writer's post goes out: a text past Discord's 2,000 characters goes as more than
     one message, split at a line end (cocbot.ui.pulp_text.split_message: nothing cut), the buttons on the last, which
     holds them. ``first`` sends the first message, ``rest`` each later one (both: (text, **kw) -> what was sent).
     Returns what the last send returned."""
@@ -620,7 +620,7 @@ async def send_post(interaction: discord.Interaction, text: str, view: Optional[
 
 
 def _held_insanity(db_path: str, campaign_id: int, investigator_id: int) -> Optional[Tuple[str, str]]:
-    """Fix FX13S: (key, label) of an insanity the bot set that the participant holds now (the gravest), or None."""
+    """(key, label) of an insanity the bot set that the participant holds now (the gravest), or None."""
     with get_conn(db_path) as conn:
         r = conn.execute("SELECT bot_key, label FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND "
                          "bot_key IN ('indefinite', 'temporary', 'permanent') AND removed_at IS NULL ORDER BY CASE "
@@ -633,14 +633,14 @@ def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple
     """The INT roll's reading, with the Keeper's buttons after a success (the Mythos; the bout in a Pulp campaign)."""
     if not res.success:
         held = _held_insanity(db_path, news.campaign_id, news.investigator_id)
-        if held is not None:                    # fix FX13S: no temporary insanity, but the one held stands
+        if held is not None:                    # no temporary insanity, but the one held stands
             from cocbot.pulp.states import condition_name
             return render("fx13s_int_fail_held", lang, name=news.name, roll=res.roll_id,
                           label=condition_name(None, held[0], held[1], lang)), None
         return render("s2_int_fail", lang, name=news.name, roll=res.roll_id), None
     lines = [render("s2_int_success", lang, name=news.name, hours=res.hours, roll=res.roll_id,
                     label=_name(res.insanity, lang) if res.insanity else "")]
-    # fix FX13S: the post that says the insanity begins carries its bout, read from the present state: one bout per
+    # the post that says the insanity begins carries its bout, read from the present state: one bout per
     # loss (whichever post's buttons roll it), so none once the loss's bout was rolled; a standard 7e campaign rolls
     # the 7e tables
     from cocbot.campaigns.sanity_bouts import bout_rolled
@@ -651,7 +651,7 @@ def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple
     else:
         lines.append(render("fx13s_bout_rolled_line", lang, name=news.name))
     lines.append(render("s2_mythos_offer", lang))
-    talent = res.insanity.event_id if res.insanity and talent_due(db_path, news) else None     # batch 16 S-7
+    talent = res.insanity.event_id if res.insanity and talent_due(db_path, news) else None
     if talent is not None:
         lines.append(render("b16s_talent_offer", lang, name=news.name))
     buttons = SanityButtons(db_path, lang, news.campaign_id, news.investigator_id, news.name, news,
@@ -661,7 +661,7 @@ def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple
 
 
 async def post_int_after(interaction: discord.Interaction, db_path: str, settled, roll, lang: str) -> None:
-    """Batch 16 S-10: Luck or a push made the loss's INT roll a success (SD.int_resettle, written with the spend): its
+    """Luck or a push made the loss's INT roll a success (SD.int_resettle, written with the spend): its
     reading posted in public with the Keeper's buttons, as the first success's. Nothing when there is none."""
     if settled is None:
         return
@@ -678,7 +678,7 @@ async def post_int_after(interaction: discord.Interaction, db_path: str, settled
 
 
 async def after_int(db_path: str, interaction: discord.Interaction, roll, lang: str) -> None:
-    """Batch 16 S-10: a typed INT check that was read as the loss's INT roll (SD.judge_typed_int, in run_check): its
+    """A typed INT check that was read as the loss's INT roll (SD.judge_typed_int, in run_check): its
     reading posted as Roll INT's is, so both end the same way."""
     try:
         from apps.discord_bot.pulp_next import hold
@@ -701,12 +701,12 @@ def mythos_text(res: SD.MythosResult, keeper_id: object, lang: str) -> str:
                   gain=res.gain, why={c: render("s2_mythos_why_first" if res.first else "s2_mythos_why_later", c)
                                       for c in ("en", "zh")},
                   max_old=res.max_old, max_new=res.max_new)
-    if getattr(res, "permanent", False):                  # fix FX2: the lowered maximum brought Sanity to 0
+    if getattr(res, "permanent", False):                  # the lowered maximum brought Sanity to 0
         text += "\n" + render("s2_permanent", lang, name=res.name,
                               label={c: render("s2_cond_permanent", c) for c in ("en", "zh")})
         if res.pulp:
             text += "\n" + render("fx18z_blaze", lang)
-        text += "\n" + render("fx3_mythos_way", lang)      # fix FX3: the way out is by hand
+        text += "\n" + render("fx3_mythos_way", lang)      # the way out is by hand
     return text
 
 
@@ -822,7 +822,7 @@ async def day_command(db_path: str, interaction: discord.Interaction) -> None:
             text = day_text(conn, camp.id, interaction.user.id, number, rows, ctx.lang)
             day_event = SD.current_day(conn, camp.id)[0]
             offers = recovery_offers(conn, ctx, camp.id)
-            text += "\n" + render("s3_day_rest_line", ctx.lang)          # lane S3: the Keeper's "A day's rest"
+            text += "\n" + render("s3_day_rest_line", ctx.lang)          # the Keeper's "A day's rest"
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return

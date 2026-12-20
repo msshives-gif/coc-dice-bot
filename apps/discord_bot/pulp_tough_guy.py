@@ -1,4 +1,4 @@
-"""Batch 15, lane T: Tough Guy (Pulp Cthulhu p. 24) on the post of the hit itself.
+"""Tough Guy (Pulp Cthulhu p. 24) on the post of the hit itself.
 
 On a damage post (before or after the Keeper's Apply) and on the public post of a typed hit (/keeper adjust hp:-N,
 /adjust hp:-N), for a participant who holds Tough Guy with talents in force in a Pulp campaign:
@@ -11,7 +11,7 @@ hero (the Luck is the hero's). When the post cannot tell whose hit it is (before
 Tough Guy, or hits on several of them), it carries one "Tough Guy" button that answers the presser privately with
 their own hero's buttons.
 
-Fix run FX15T: a hit draws on one payment only (its post then offers only what that payment has left); each button
+a hit draws on one payment only (its post then offers only what that payment has left); each button
 carries the payment it was drawn for and is refused in words when the post no longer offers it; a payment confirmed from
 a post is held for that post, or its hit taken again, in the Luck's own transaction (cocbot.pulp.tough_guy.pay_in_tx).
 
@@ -66,7 +66,7 @@ async def _say(interaction, text: str) -> None:
 
 
 def heroes(conn, about: About) -> List[int]:
-    """The heroes the post's buttons may be for: the ones its hits went to (fix run FX15T: each hit's own assignment),
+    """The heroes the post's buttons may be for: the ones its hits went to (each hit's own assignment),
     and while hits remain every active participant except the attacker. A blast can still catch the attacker too.
     Only heroes with Tough Guy in force."""
     if about.damage_id is None:
@@ -92,7 +92,7 @@ def hits_of(conn, about: About, investigator_id: int) -> Optional[List[TG.Hit]]:
 
 
 def offer(conn, about: About, investigator_id: int):
-    """Fix run FX15T: what the post offers the hero now: ("pay", the newest payment's event or 0) when the hit has
+    """What the post offers the hero now: ("pay", the newest payment's event or 0) when the hit has
     drawn on no payment and none is open; ("apply", the open payment's event, its points left) when one is open and the
     hit has drawn on no other; None when the hit drew on a payment that is no longer open (nothing more for it)."""
     p = TG.payment(conn, about.campaign_id, investigator_id)
@@ -115,7 +115,7 @@ Changed = Callable[[object, Callable], Awaitable[None]]       # (the post's mess
 
 class ToughGuyButtons:
     """The Tough Guy buttons of one post, on a host view. fixed: the hero they are for (the private answer to the
-    general button); changed: draws the post again (its message, a send for parts past it). Fix run FX15T: each
+    general button); changed: draws the post again (its message, a send for parts past it). Each
     button carries the payment it was drawn for (pay: the newest payment then) and its press is refused in words when
     that is no longer what the post offers."""
 
@@ -217,7 +217,7 @@ class ToughGuyButtons:
 
     # --- the presses --------------------------------------------------------------------------------------------
     def _stale(self, conn, iid: int, name: str) -> Msg:
-        """FX15T: what stands now, said when a button no longer matches it (nothing is written)."""
+        """What stands now, said when a button no longer matches it (nothing is written)."""
         about = self.about
         bound = TG.bound_payment(conn, iid, about.damage_id, about.hit_of)
         if bound is not None:
@@ -248,7 +248,7 @@ class ToughGuyButtons:
         if key is None:
             await _say(interaction, f"⚠️ {localize(why or Msg('b15t_no_talent', name=name), lang)}")
             return
-        if stale is not None:                       # rule 1: the button acts on what it was drawn for, or not at all
+        if stale is not None:                       # the button acts on what it was drawn for, or not at all
             await _say(interaction, f"⚠️ {localize(stale, lang)}")
             await self._redraw(interaction)
             return
@@ -271,7 +271,7 @@ class ToughGuyButtons:
         return dict(damage_id=a.damage_id, hit_of=a.hit_of, full=a.full)
 
     async def _pay(self, interaction, iid: int, player, by_player: bool, key: str, last: int, lang: str, question, restore=None) -> None:
-        """FX15T: the Luck, the hold or the hit taken again, and the use are written in the spend's one transaction
+        """The Luck, the hold or the hit taken again, and the use are written in the spend's one transaction
         (TG.pay_in_tx, everything read again at Confirm); the result is posted after."""
         from apps.discord_bot.pulp_views import start_spend
         from apps.discord_bot.views import Ctx
@@ -296,7 +296,7 @@ class ToughGuyButtons:
                           actor=None if by_player else player, receipt=False, in_tx=in_tx)
 
     async def _draw(self, interaction, iid: int, by_player: bool, drawn: int, lang: str, question) -> None:
-        """FX15T: Apply Tough Guy (N left) for the payment the button was drawn for: held for this post before its
+        """Apply Tough Guy (N left) for the payment the button was drawn for: held for this post before its
         Apply, or the hit taken again after it; one transaction (TG.draw)."""
         try:
             with question.answering(interaction, "draw") as conn:

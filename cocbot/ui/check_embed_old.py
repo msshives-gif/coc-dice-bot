@@ -82,11 +82,11 @@ class CheckEmbedInput:
     rules: CheckRules = RAW_RULES
     context_note: Optional[str] = None   # e.g. "Masks · rules v2 (critical 01-05)"
 
-    # Persistent roll records (M3B1)
+    # Persistent roll records
     level_override: Optional[SuccessLevel] = None   # Luck-adjusted level (the rolled number stays shown)
     extra_lines: Sequence[str] = ()                 # required difficulty, Luck spent
     roll_id: Optional[int] = None
-    # fork, batch 16 P1-6: the words in the viewer's language (keys of _WORDS); None: English, as upstream
+    # fork: the words in the viewer's language (keys of _WORDS); None: English, as upstream
     words: Optional[Mapping[str, str]] = None
     combined_lines: Sequence[str] = ()    # shared dice and both readings replace the single-target display
 

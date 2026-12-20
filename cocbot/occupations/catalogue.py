@@ -45,7 +45,7 @@ def configured_catalogue_path() -> Optional[Path]:
 
 
 def configured_pulp_catalogue_path() -> Optional[Path]:
-    """Pulp occupation catalogue to load (dispatcher rule, lane B2):
+    """Pulp occupation catalogue to load (dispatcher rule):
 
     * COC_PULP_OCCUPATIONS_PATH "none" (or "off"/"disabled"): no Pulp file, always;
     * COC_PULP_OCCUPATIONS_PATH "bundled": the shipped data/pulp/occupations.json;
@@ -87,9 +87,9 @@ class SlotDef:
     options: Tuple[str, ...]        # empty for "any"
     source_zh: str = ""
     note: Optional[str] = None
-    spec: Tuple[str, ...] = ()          # sweep O: the specialization(s) the occupation names for this slot
-    mythos_max: Optional[int] = None    # sweep O: Cthulhu Mythos may be this pick, up to this (Keeper's agreement)
-    alt: Optional[str] = None           # batch 14, D-4: an alternative the books allow ("wagon"), said on the card
+    spec: Tuple[str, ...] = ()          # the specialization(s) the occupation names for this slot
+    mythos_max: Optional[int] = None    # Cthulhu Mythos may be this pick, up to this (Keeper's agreement)
+    alt: Optional[str] = None           # an alternative the books allow ("wagon"), said on the card
 
 
 @dataclass(frozen=True)
@@ -110,7 +110,7 @@ class Occupation:
     verified: bool
     issues: Tuple[str, ...]
     retired: bool
-    aliases: Tuple[str, ...] = ()   # sweep O: the books' other names for it (migration 124)
+    aliases: Tuple[str, ...] = ()   # the books' other names for it (migration 124)
 
     @property
     def display_name(self) -> str:
@@ -269,7 +269,7 @@ def offered(occ: Occupation, ruleset: Optional[str] = None) -> bool:
 
 
 def _alias_like(q: str) -> str:
-    """The search text as it reads inside aliases_json (sweep O): JSON escapes a quote and a backslash; LIKE's own
+    """The search text as it reads inside aliases_json: JSON escapes a quote and a backslash; LIKE's own
     wildcards are left as they are, as for the names."""
     return json.dumps(q, ensure_ascii=False)[1:-1]
 
@@ -304,7 +304,7 @@ def search(conn: sqlite3.Connection, user_id: object, query: str = "", limit: in
     q = (query or "").strip().lower()
     pulp = _is_pulp_ruleset(ruleset)
     era_filter = "" if pulp else "AND era IS NOT ?"
-    # sweep O: an entry whose name is the text typed comes first ("Private Investigator" before the Agency Detective,
+    # an entry whose name is the text typed comes first ("Private Investigator" before the Agency Detective,
     # whose key is private_investigator)
     order = ("era IS ? DESC, lower(name_en) = ? DESC, source = 'builtin', lower(name_en)" if pulp
              else "lower(name_en) = ? DESC, source = 'builtin', lower(name_en)")
@@ -357,8 +357,8 @@ def find(conn: sqlite3.Connection, user_id: object, ref: str, ruleset: Optional[
     for occ in every:
         if s.lower() in (occ.key, occ.name_en.lower()) or s == (occ.name_zh or ""):
             return occ
-    # fix FX16 D: then a group's name (GROUPS) gives every entry of the group; sweep O: then the books' other names;
-    # closing sweep K, K-11: then a part of an entry's name ("Explorer" for "Explorer (Classic)"). Two entries or more
+    # then a group's name (GROUPS) gives every entry of the group; then the books' other names;
+    # then a part of an entry's name ("Explorer" for "Explorer (Classic)"). Two entries or more
     # at a step: the player is asked which (by full name), unless a Pulp hero's Pulp-era entries are fewer (they come
     # first, as in search)
     for matches in ([o for o in every if o.key in group],
@@ -370,11 +370,11 @@ def find(conn: sqlite3.Connection, user_id: object, ref: str, ruleset: Optional[
             return matches[0]
         if matches:
             from cocbot.characters.service import NotFound
-            raise NotFound(Msg("cs_k_occ_which", ref=s[:60], options=", ".join(f"**{o.name_en}**" for o in matches[:15])))   # lane B16 P2: the 11 criminals
+            raise NotFound(Msg("cs_k_occ_which", ref=s[:60], options=", ".join(f"**{o.name_en}**" for o in matches[:15])))   # the 11 criminals
     return None
 
 
-# Fix FX16 D: the books' occupation groups, one heading over several entries (Investigator Handbook pp. 70-93; Pulp
+# the books' occupation groups, one heading over several entries (Investigator Handbook pp. 70-93; Pulp
 # Cthulhu pp. 24, 29: Actor and Gangster). A heading that is also an entry name asks which, including the exact
 # entry. A menu selection by id always opens just that card.
 GROUPS: Dict[str, Tuple[str, ...]] = {
@@ -403,7 +403,7 @@ def group_keys(ref: str) -> Tuple[str, ...]:
 
 
 def _name_parts(name: str) -> Tuple[str, ...]:
-    """Closing sweep K, K-11: the parts of an entry's English name, lower case ("Gangster-Gangster Boss" ->
+    """The parts of an entry's English name, lower case ("Gangster-Gangster Boss" ->
     "gangster", "gangster boss"; "Explorer (Classic)" -> "explorer", "classic")."""
     return tuple(p.strip().lower() for p in re.split(r"[-/(),]", name or "") if p.strip())
 

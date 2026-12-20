@@ -53,7 +53,7 @@ def _all(r: R) -> List[Occupation]:
     return catalogue.search(r.svc.conn, r.ctx.owner_id, "", 1000, ruleset=r.inv.ruleset)
 
 
-# closing sweep P, P-11: an archetype's suggestion printed under another name than the Pulp entry's (Steadfast and
+# an archetype's suggestion printed under another name than the Pulp entry's (Steadfast and
 # Swashbuckler suggest "Private Detective", Pulp Cthulhu p. 22; the entry is Private Investigator, p. 32; ours)
 SUGGESTED_AS = {"private detective": "private investigator"}
 
@@ -163,9 +163,9 @@ def quick_fire(r: R) -> bool:
 
 
 def points_text(r: R, occ: Occupation) -> str:
-    if quick_fire(r):                   # batch fifteen C: no occupation points, the quick-fire values
+    if quick_fire(r):                   # no occupation points, the quick-fire values
         from cocbot.pulp import quick_skills
-        m = quick_skills.method(r.inv)          # lane B16 P2
+        m = quick_skills.method(r.inv)
         return r.t("b15c_ou_points", array=m.array, **m.params())
     chars = r.inv.characteristics
     formula = occ.formula_text()
@@ -207,7 +207,7 @@ def fixed_text(r: R, occ: Occupation, credit: bool = True) -> str:
 
 
 def choice_line(r: R, slot: SlotDef) -> str:
-    """The slot's line on the occupation card; closing sweep P, P-10: with what Choices and Review say after it (the
+    """The slot's line on the occupation card; with what Choices and Review say after it (the
     specialization the occupation names, the Occultist's Mythos option, the data's note for the Keeper)."""
     from cocbot.ui.creation_text import slot_extras
     return r.t("cs_p_card_slot", line=_choice_base(r, slot),
@@ -262,7 +262,7 @@ def returned(r: R, occ: Occupation) -> Tuple[int, int, Optional[str]]:
         names = {lang: ", ".join(named(k, lang) for _, k in sorted(picks.items())) for lang in ("en", "zh")}
         lines.append(r.t("ou_return_picks", n=len(picks), skills=names))
     from cocbot.pulp import quick_skills
-    if spent and quick_skills.applies(inv, r.svc.conn):         # batch fifteen C: the quick-fire values go, and it says so
+    if spent and quick_skills.applies(inv, r.svc.conn):         # the quick-fire values go, and it says so
         from cocbot.occupations.service import creation_bases
         bases = creation_bases(r.svc.conn, inv)
         given = sorted(((k, int(bases.get(k) or 0) + o) for k, o in spent.items()), key=lambda kv: -kv[1])
@@ -305,13 +305,13 @@ def occupation_card(r: R, occ: Occupation, back: dict, pending: Optional[tuple] 
         e.add_field(name=r.t("ou_f_choices")[:256], value=choices, inline=False)
     detail = occupation_detail(occ, r.names, r.lang)
     aliases = [v for n, v in detail if n == render("sw_o_f_aliases", r.lang)]
-    if aliases:                         # closing sweep P, P-10: the entry's other names, as Choices and Review show
+    if aliases:                         # the entry's other names, as Choices and Review show
         e.add_field(name=render("sw_o_f_aliases", r.lang)[:256], value=_clip(aliases[0]), inline=False)
     notes = [v for n, v in detail if n == render("f_notes", r.lang)]
     if notes:
         e.add_field(name=render("f_notes", r.lang)[:256], value=_clip(notes[0]), inline=False)
     from cocbot.i18n import CATALOG
-    if occ.source == "builtin" and f"b16p2_krb_{occ.key}" in CATALOG:    # lane B16 P2: where the books differ
+    if occ.source == "builtin" and f"b16p2_krb_{occ.key}" in CATALOG:    # where the books differ
         e.add_field(name=r.t("b16p2_krb_title")[:256], value=_clip(r.t(f"b16p2_krb_{occ.key}")), inline=False)
     points, picks, text = returned(r, occ)
     if text:
@@ -366,7 +366,7 @@ def occupation_step(r: R, way: Optional[str] = None, query: str = "", browse: Op
     if way == "suggested" and sugg:
         shown = sugg
         status.append(r.t("ou_status_suggested", n=len(sugg), arch=arch_name))
-        if unmatched:                   # P-11: a suggestion no entry matches is said, not dropped
+        if unmatched:                   # a suggestion no entry matches is said, not dropped
             status.append(once("cs_p_sugg_unmatched", r.lang, which=", ".join(unmatched)))
     elif way == "search":
         shown = catalogue.search(r.svc.conn, r.ctx.owner_id, query, 1000, ruleset=r.inv.ruleset)
@@ -540,7 +540,7 @@ class OccupationCardView(StepView):
         await self.show(interaction, "occupation", **self.back)
 
     async def take(self, interaction: discord.Interaction) -> None:
-        if self.pending:                      # a custom occupation: made and set now, in one write (R6)
+        if self.pending:                      # a custom occupation: made and set now, in one write
             await make_homebrew(self, interaction, *self.pending[1:], force=True)
             return
         try:
@@ -562,7 +562,7 @@ class OccupationCardView(StepView):
             return
         name = _names(occ) if occ else inv.occupation
         content = self.t("occ_set", name=name) + " " + next_line(step, self.ctx.lang)
-        if kept and occ is not None:        # sweep P: the typed title stays, and the reply says so
+        if kept and occ is not None:        # the typed title stays, and the reply says so
             content += "\n" + self.t("sw_p_title_kept", title=kept, rules=occupation_label(occ, self.ctx.lang))
         await self.show(interaction, step, content=content)
 
@@ -635,7 +635,7 @@ async def make_homebrew(parent: StepView, interaction: discord.Interaction, name
         await reply_error(interaction, e, parent.ctx)
         return
     content = render("hb_created", parent.ctx.lang, name=occ.name_en if occ is not None else inv.occupation)
-    if kept and occ is not None:            # sweep P: the typed title stays, and the reply says so
+    if kept and occ is not None:            # the typed title stays, and the reply says so
         content += "\n" + render("sw_p_title_kept", parent.ctx.lang, title=kept, rules=occupation_label(occ, parent.ctx.lang))
     await parent.show(interaction, "choices", content=content)
 
@@ -654,7 +654,7 @@ class HomebrewModal(announcer.Modal):
             self.add_item(item)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        self.parent.compare_first()                       # Z2: out of date before what was typed is judged
+        self.parent.compare_first()                       # out of date before what was typed is judged
         await show_homebrew_card(self.parent, interaction, self.name_input.value, self.credit_input.value,
                                  self.formula_input.value)
 

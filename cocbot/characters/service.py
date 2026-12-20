@@ -35,7 +35,7 @@ MAX_LIVE_INVESTIGATORS = 25   # Discord select menus hold at most 25 options
 NAME_MAX = 64
 TEXT_MAX = 100
 NOTES_MAX = 1000
-# Review notes about points left unspent: not kept with a finished hero (U5; the finish confirmed them).
+# Review notes about points left unspent: not kept with a finished hero (the finish confirmed them).
 UNSPENT_NOTE_CODES = frozenset({"warn_occ_unspent", "warn_int_unspent", "warn_arch_unspent", "xp_warn_unspent"})
 AGE_MIN, AGE_MAX = 1, 150
 PULP_AGE_MIN, PULP_AGE_MAX = 15, 90   # docs/PULP.md 1.4 (book p. 23)
@@ -43,8 +43,8 @@ TALENTS_ALLOWED_RANGE = (0, 4)        # docs/PULP.md 1.20: 0, 1, 2 (default), 3 
 SKILL_MIN, SKILL_MAX = 0, 200  # sanity guard; 7e skills can exceed 99 via improvement
 
 GLOBAL_SCOPE = "global"
-AS_CREATED_SUFFIX = " (as created)"   # lane Un-b: the copy saved at Finish
-COPY_SUFFIX = " (copy)"               # lane Un-b: /character copy's default name
+AS_CREATED_SUFFIX = " (as created)"   # the copy saved at Finish
+COPY_SUFFIX = " (copy)"               # /character copy's default name
 
 log = logging.getLogger(__name__)
 
@@ -72,7 +72,7 @@ class InvalidState(CharacterError):
 
 
 class AgeChangeAsks(InvalidState):
-    """lane AG: a draft's age change that would undo its applied age band; the message says what, and asks."""
+    """A draft's age change that would undo its applied age band; the message says what, and asks."""
 
 
 class StaleScreen(Exception):
@@ -135,8 +135,8 @@ def playing_campaign(conn: sqlite3.Connection, investigator_id: Optional[int]) -
     return None if r is None else str(r[0])
 
 
-# fix FX16N, N-3: set only while /character import writes the sheet's own skill values (cocbot.export.sheet_import),
-# the one writer the new-skill gates (lane H) let through on an imported draft: what a sheet brought in is kept, and
+# set only while /character import writes the sheet's own skill values (cocbot.export.sheet_import),
+# the one writer the new-skill gates let through on an imported draft: what a sheet brought in is kept, and
 # Finish stops on what it must; every later route that sets a skill on that draft is gated as on any other draft
 _SHEET_VALUES: ContextVar[bool] = ContextVar("sheet_values", default=False)
 
@@ -289,7 +289,7 @@ def _skill_value(value: Optional[object], skill: object, names) -> Optional[int]
 
 
 def _age_after_numbers(inv: Investigator, changes: Dict[str, object]) -> None:
-    """B10 fix, T4: characteristics written again: the Age step's record goes stale when the write changes numbers it
+    """Characteristics written again: the Age step's record goes stale when the write changes numbers it
     was done for (cocbot.characters.age.after_new_numbers), so the step asks to be done again."""
     from cocbot.characters import age as age_rules
     new = {k: changes[col] for k, col in CHAR_COLUMNS.items() if col in changes}     # type: ignore[misc]
@@ -299,7 +299,7 @@ def _age_after_numbers(inv: Investigator, changes: Dict[str, object]) -> None:
 
 
 def _refuse_blank_undo(inv: Investigator, rec) -> None:
-    """B10 fix, T4: an undo never writes into a characteristic that is blank now: refused, saying what to enter."""
+    """An undo never writes into a characteristic that is blank now: refused, saying what to enter."""
     from cocbot.characters import age as age_rules
     from cocbot.i18n import Msg
     blank = age_rules.blank_for_undo(inv, rec)
@@ -308,7 +308,7 @@ def _refuse_blank_undo(inv: Investigator, rec) -> None:
 
 
 def zero_stops(inv: Investigator) -> list:
-    """Sweep P: what stops Finish however the sheet was made: CON 0 (dead, Keeper Rulebook p. 37) or a starting
+    """What stops Finish however the sheet was made: CON 0 (dead, Keeper Rulebook p. 37) or a starting
     Sanity of 0 (permanently insane, p. 156; Pulp Cthulhu p. 74). Passed only by changing the numbers (ours: a Keeper
     who wants such a hero sets Sanity after the join, which marks it Permanent)."""
     from cocbot.i18n import Msg
@@ -318,13 +318,13 @@ def zero_stops(inv: Investigator) -> list:
     if inv.is_complete and inv.san is not None and int(inv.san) <= 0:
         out.append(Msg("sw_p_san_zero", san=int(inv.san)))
     elif inv.is_complete and starting_sanity(inv) is not None and int(starting_sanity(inv)) <= 0:
-        out.append(Msg("sw_p_san_zero", san=int(starting_sanity(inv))))     # fx13p: the starting Sanity Finish
-    from cocbot.pulp.psychic_points import stops          # batch 16, lane H: psychic points need the talent (P p. 20)
+        out.append(Msg("sw_p_san_zero", san=int(starting_sanity(inv))))     # the starting Sanity Finish
+    from cocbot.pulp.psychic_points import stops          # psychic points need the talent (P p. 20)
     return out + stops(inv)                                                   # stores, whatever Sanity was typed
 
 
 def starting_sanity(inv: Investigator) -> Optional[int]:
-    """The starting Sanity Finish keeps (sweep K): POW less what the experience package's Mythos takes; None
+    """The starting Sanity Finish keeps: POW less what the experience package's Mythos takes; None
     without POW."""
     pow_ = inv.characteristics.get("POW")
     return None if pow_ is None else max(0, int(pow_) - int(inv.experience_san or 0))
@@ -333,15 +333,15 @@ def starting_sanity(inv: Investigator) -> Optional[int]:
 class InvestigatorService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
-        # set by finalize (lane Un-b): the as-created copy it saved, False when saving it failed, None otherwise
+        # set by finalize: the as-created copy it saved, False when saving it failed, None otherwise
         self.finish_copy: object = None
-        # closing sweep P, P-1: what followed the last set_characteristics / set_skill in a campaign (a
+        # what followed the last set_characteristics / set_skill in a campaign (a
         # keeper_sheet.SheetFollow), None otherwise
         self.sheet_follow: object = None
 
     # --- reads -----------------------------------------------------------
     def get(self, actor_id: object, investigator_id: int, include_archived: bool = True) -> Investigator:
-        too_big = not -2 ** 63 <= int(investigator_id) < 2 ** 63     # lane Un-c: sqlite cannot hold it: not found
+        too_big = not -2 ** 63 <= int(investigator_id) < 2 ** 63     # sqlite cannot hold it: not found
         inv = None if too_big else repo.get(self.conn, int(investigator_id))
         if inv is None or inv.owner_user_id != str(actor_id):
             raise NotFound("Investigator not found in your collection.")
@@ -427,9 +427,9 @@ class InvestigatorService:
     # --- create / edit ---------------------------------------------------------
     def create(self, actor_id: object, name: object, ruleset: Optional[object] = None, *,
                creation_campaign_id: Optional[int] = None, **bio: object) -> Investigator:
-        """A new draft. ``creation_campaign_id`` (lane Ha): the campaign it is made for, as /character create decided
+        """A new draft. ``creation_campaign_id``: the campaign it is made for, as /character create decided
         it (the command checks that the player may choose it); None: no campaign. A campaign that is not open (no
-        such row, or archived) means no campaign (lane Ha3: the one rule, cocbot.campaigns.creation)."""
+        such row, or archived) means no campaign (the one rule, cocbot.campaigns.creation)."""
         owner = str(actor_id)
         clean_name = _clean_name(name)
         clean_ruleset = _clean_ruleset(ruleset or default_ruleset())
@@ -471,7 +471,7 @@ class InvestigatorService:
 
     def update_bio(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None,
                    undo_age: bool = False, **fields: object) -> Investigator:
-        """lane AG: a draft's age moved out of the band its Age step applied is refused (AgeChangeAsks, saying
+        """A draft's age moved out of the band its Age step applied is refused (AgeChangeAsks, saying
         what would be undone and done again) unless ``undo_age``: then the band's changes are undone with it."""
         with self.writing(actor_id, investigator_id, expect_rev) as inv:
             changes: Dict[str, object] = {}
@@ -483,7 +483,7 @@ class InvestigatorService:
                     raise Conflict(f"You already have an investigator named {new_name!r}.")
                 changes["name"] = new_name
             changes.update(self._clean_bio(fields, inv.ruleset))
-            from cocbot.characters import age as age_rules      # lane AG
+            from cocbot.characters import age as age_rules
             ask = age_rules.change_question(inv, changes["age"]) if "age" in changes else None
             if ask is not None:
                 if not undo_age:
@@ -495,7 +495,7 @@ class InvestigatorService:
                 return self._write(inv, changes, sync=True)
             rec = age_rules.record(inv)
             if "age" in changes and rec is not None and changes["age"] != rec.get("age"):
-                import json                             # B10 fix, T4: an age moved within the band is shown as moved
+                import json                             # an age moved within the band is shown as moved
                 moved = {**rec, "age": changes["age"]}
                 if rec.get("state") == age_rules.SKIPPED:
                     band = age_rules.band_for(changes["age"])
@@ -503,7 +503,7 @@ class InvestigatorService:
                 changes["age_band"] = json.dumps(moved)
             return self._write(inv, changes)
 
-    # --- lane AG: the Age step (cocbot.characters.age) ---------------------------------------------------------
+    # --- the Age step (cocbot.characters.age) ---------------------------------------------------------
     def apply_age(self, actor_id: object, investigator_id: int, split: Optional[Mapping[str, object]] = None,
                   rng: Optional[random.Random] = None, expect_rev: Optional[int] = None) -> Investigator:
         """Apply the age band of a standard 7e draft once: the split the player chose (exactly the band's points,
@@ -578,7 +578,7 @@ class InvestigatorService:
                 k = key.upper()
                 if k == "LUCK":
                     changes["luck"] = parse_int(raw, "Luck", generation.LUCK_MIN, generation.LUCK_MAX)
-                elif k in CHAR_COLUMNS:         # batch 16 N-3: POW and SIZ above 99 after creation
+                elif k in CHAR_COLUMNS:         # POW and SIZ above 99 after creation
                     changes[CHAR_COLUMNS[k]] = parse_int(
                         raw, k, generation.CHARACTERISTIC_MIN, generation.investigator_max(inv, k))
                 else:
@@ -589,10 +589,10 @@ class InvestigatorService:
                 refuse_if_playing(self.conn, inv)       # Luck changes in the campaign's channel while it plays
             core = inv.core_characteristic if inv.is_pulp else None
             if core and CHAR_COLUMNS[core] in changes and changes[CHAR_COLUMNS[core]] != inv.characteristics.get(core):
-                changes["core_pending"] = 0       # CX12: the core value written by entry (docs/PULP.md 1.3)
-            _age_after_numbers(inv, changes)      # B10 fix, T4: the Age step's record no longer fits the numbers
+                changes["core_pending"] = 0       # the core value written by entry (docs/PULP.md 1.3)
+            _age_after_numbers(inv, changes)      # the Age step's record no longer fits the numbers
             changes.update(_clamp_resources_for(inv, changes))
-            from cocbot.campaigns.sheet_log import SHEET_CHAR, log_sheet_change     # lane B3, K5: in the history
+            from cocbot.campaigns.sheet_log import SHEET_CHAR, log_sheet_change     # in the history
             for k, column in CHAR_COLUMNS.items():
                 if column in changes:
                     log_sheet_change(self.conn, inv.id, inv.status, actor_id, SHEET_CHAR, k,
@@ -601,7 +601,7 @@ class InvestigatorService:
         return self._follow(actor_id, inv, done)
 
     def _follow(self, actor_id: object, before: Investigator, done: Investigator) -> Investigator:
-        """Closing sweep P, P-1: a finished investigator's sheet change while it plays in a campaign is followed as a
+        """A finished investigator's sheet change while it plays in a campaign is followed as a
         Keeper's change is (keeper_sheet.follow_change): the bases raised, the current values lowered each with a
         history line, Permanently insane at Sanity 0, Dead at CON 0; kept in self.sheet_follow for the reply. Not
         when the caller writes those itself (a Keeper's change)."""
@@ -644,8 +644,8 @@ class InvestigatorService:
             changes: Dict[str, object] = {CHAR_COLUMNS[k]: rolled[k] for k in CHARACTERISTICS}
             changes["luck"] = rolled["LUCK"]
             changes["creation_step"] = "occupation"
-            changes["core_pending"] = 0           # CX12: the core is rolled on the core dice
-            changes["age_band"] = None            # lane AG: new numbers; the Age step is done again
+            changes["core_pending"] = 0           # the core is rolled on the core dice
+            changes["age_band"] = None            # new numbers; the Age step is done again
             from cocbot.mechanics import arrangement
             changes["char_rolls"] = arrangement.dump(inv.ruleset, core, {k: rolled[k] for k in CHARACTERISTICS})
             changes.update(_clamp_resources_for(inv, changes))
@@ -682,7 +682,7 @@ class InvestigatorService:
             CHAR_COLUMNS[core]: generation.roll_characteristic(core, rng, ruleset=inv.ruleset, core=True)}
         if old:
             changes[CHAR_COLUMNS[old]] = generation.roll_characteristic(old, rng, ruleset=inv.ruleset)
-        changes["core_pending"] = 0           # CX12
+        changes["core_pending"] = 0
         changes["char_rolls"] = None          # a partial re-roll ends rearranging (cocbot.mechanics.arrangement)
         changes.update(_clamp_resources_for(inv, changes))
         return self._write(inv, changes, sync=True)
@@ -695,7 +695,7 @@ class InvestigatorService:
         when characteristics rolled on weaker dice would hold better numbers than were rolled for
         them (cocbot.mechanics.arrangement; docs/PULP.md, "Rearranging rolled characteristics").
         Luck is not part of it. Nothing is written on a refusal."""
-        with self.writing(actor_id, investigator_id, expect_rev) as inv:   # then the rolls the screen showed (R4)
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:   # then the rolls the screen showed
             return self._arrange(inv, values)
 
     def _arrange(self, inv: Investigator, values: Mapping[str, object]) -> Investigator:
@@ -718,17 +718,17 @@ class InvestigatorService:
         if arrangement.problems(rolls, wanted, core):
             raise ValidationError(Msg("arr_refused"))
         changes: Dict[str, object] = {CHAR_COLUMNS[k]: wanted[k] for k in CHARACTERISTICS}
-        _age_after_numbers(inv, changes)          # B10 fix, T4
+        _age_after_numbers(inv, changes)
         changes.update(_clamp_resources_for(inv, changes))
         return self._write(inv, changes, sync=True)
 
     def keep_core(self, actor_id: object, investigator_id: int, core: str,
                   expect_rev: Optional[int] = None) -> Investigator:
-        """CX12: the player keeps the core characteristic's present value as it is (an explicit
+        """The player keeps the core characteristic's present value as it is (an explicit
         choice on the Archetype step), which clears ``core_pending``. Pulp drafts with a core value.
-        DX3: ``core`` is the characteristic the choice named (the Keep button's label); refused
+        ``core`` is the characteristic the choice named (the Keep button's label); refused
         (``core_keep_changed``) when the hero's core is now another one, so an old panel settles nothing."""
-        with self.writing(actor_id, investigator_id, expect_rev) as inv:   # then the core the button named (R4)
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:   # then the core the button named
             return self._keep_core(inv, core)
 
     def _keep_core(self, inv: Investigator, core: str) -> Investigator:
@@ -775,7 +775,7 @@ class InvestigatorService:
         if new == PULP:
             _check_pulp_age(inv.age)
         changes: Dict[str, object] = {"ruleset": new, "creation_step": "characteristics", "char_rolls": None,
-                                      "age_band": None}       # lane AG: the characteristics go, so does the step
+                                      "age_band": None}       # the characteristics go, so does the step
         cleared: List[str] = []
         if any(v is not None for v in inv.characteristics.values()):
             changes.update({column: None for column in CHAR_COLUMNS.values()})
@@ -821,7 +821,7 @@ class InvestigatorService:
     def switch_ruleset(self, actor_id: object, investigator_id: int, ruleset: object,
                        expect_rev: Optional[int] = None) -> "RulesetSwitch":
         """Switch a draft between standard 7e and Pulp, clearing everything that depends on the
-        ruleset (fix round FX2): characteristics, Luck and stored current values (rolled on the other
+        ruleset: characteristics, Luck and stored current values (rolled on the other
         dice), archetype and core, talents (with their starting-skill rows), archetype points, the
         low-pulp flag, the creation talents setting, the occupation with its picks and points when
         the new ruleset does not offer it, and picks, points and hand-entered values on skills the
@@ -842,7 +842,7 @@ class InvestigatorService:
             if plan.drop_occupation:
                 conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id,))
                 conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=?", (inv.id,))
-                conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))   # fx16d
+                conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))
             for table in ("investigator_occupation_picks", "investigator_skill_points", "investigator_skills"):
                 conn.execute(f"DELETE FROM {table} WHERE investigator_id=? AND skill_key IN ({_OTHER_RULESET_SKILLS})",
                              (inv.id, plan.ruleset))
@@ -894,7 +894,7 @@ class InvestigatorService:
             if inv.status != STATUS_DRAFT:
                 raise InvalidState(Msg("not_draft"))
             from cocbot.campaigns.creation import creation_rules, low_hp_in_force
-            if low_hp_in_force(self.conn, inv) is not None:     # fx13p: its campaign decides it at Finish
+            if low_hp_in_force(self.conn, inv) is not None:     # its campaign decides it at Finish
                 raise InvalidState(Msg("fx13p_low_hp_decided", campaign=creation_rules(self.conn, inv).campaign.name))
             changes: Dict[str, object] = {"low_pulp_hp": 1 if enabled else 0}
             changes.update(_clamp_resources_for(inv, changes))
@@ -921,7 +921,7 @@ class InvestigatorService:
                     *inv.skills, *(r[0] for r in self.conn.execute(
                         "SELECT skill_key FROM investigator_skill_points WHERE investigator_id=? UNION SELECT "
                         "skill_key FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id, inv.id)))])
-                if twins:       # sweep P: the own language is not also a foreign one
+                if twins:       # the own language is not also a foreign one
                     raise ValidationError(specs.own_twin_msg(self.conn, _replace(inv, own_language=own), twins[0], True))
                 repo.update(self.conn, inv.id, {"own_language": own})
                 if value is None or str(value).strip() == "":
@@ -950,7 +950,7 @@ class InvestigatorService:
                 raise ValidationError(f"Unknown skill {skill!r}.")      # nothing to define it for
             sd = resolve_skill(specs.ensure(self.conn, *parsed, base), conn=self.conn)
         if specs.own_language_twins(self.conn, inv, [sd.key]) and not (value is None or str(value).strip() == ""):
-            raise ValidationError(specs.own_twin_msg(self.conn, inv, sd.key))      # sweep P: one language, one score
+            raise ValidationError(specs.own_twin_msg(self.conn, inv, sd.key))      # one language, one score
         names = skill_display_names(self.conn, [sd.key])
         spec = specs.carried(self.conn, [sd.key])
         shown = specs.display_names(self.conn, spec[0][1], spec[0][2]) if spec else sd.key
@@ -984,7 +984,7 @@ class InvestigatorService:
         if sd.key == "cthulhu_mythos" and n is not None and n > 99:
             from cocbot.i18n import Msg
             raise ValidationError(Msg("skill_mythos_max", names, skill=sd.key))
-        from cocbot.campaigns.sheet_log import SHEET_SKILL, log_sheet_change     # lane B3, K5: in the history
+        from cocbot.campaigns.sheet_log import SHEET_SKILL, log_sheet_change     # in the history
         log_sheet_change(self.conn, inv.id, inv.status, actor_id, SHEET_SKILL, sd.key, inv.skills.get(sd.key), n)
         if n is None:
             repo.remove_skill(self.conn, inv.id, sd.key)
@@ -1011,7 +1011,7 @@ class InvestigatorService:
             return self._set_resources(inv, values)
 
     def _carried_gain_refusal(self, inv: Investigator, values: Mapping[str, object]) -> None:
-        """Fix run FX14M: no Sanity gain while a carried Permanently insane mark holds (sanity_day.gain_refusal, which
+        """No Sanity gain while a carried Permanently insane mark holds (sanity_day.gain_refusal, which
         reads the carried marks for an investigator in no campaign); a blank SAN box is a gain too when it raises it."""
         if "san" not in values or inv.status == STATUS_DRAFT:
             return
@@ -1039,7 +1039,7 @@ class InvestigatorService:
         }
         blank = {"hp": d.hp_max, "mp": d.mp_max,
                  "san": None if d.san_start is None
-                 else max(0, min(d.san_start - inv.experience_san, d.san_max))}    # lane X: a package's Sanity
+                 else max(0, min(d.san_start - inv.experience_san, d.san_max))}    # a package's Sanity
         changes: Dict[str, object] = {}
         for key, raw in values.items():
             if key == "luck":
@@ -1053,11 +1053,11 @@ class InvestigatorService:
             label, column, maximum = limits[key]
             if maximum is None:
                 raise InvalidState(f"Enter characteristics before tracking {label}.")
-            if key == "mp" and inv.mp_current is not None:      # batch 16 N-2: points above the maximum may be kept
+            if key == "mp" and inv.mp_current is not None:      # points above the maximum may be kept
                 maximum = max(maximum, int(inv.mp_current))
             n = parse_int(raw, label, 0, maximum)
             if n is None and inv.status == STATUS_DRAFT:
-                # closing sweep P, P-4: on a draft a blank box keeps following the starting value (NULL: full HP and
+                # on a draft a blank box keeps following the starting value (NULL: full HP and
                 # MP, starting Sanity), so a later change of CON, SIZ or POW in creation moves it too
                 changes[column] = None
                 continue
@@ -1069,7 +1069,7 @@ class InvestigatorService:
                  expect_unspent: Optional[Tuple[int, ...]] = None,
                  expect_rev: Optional[int] = None) -> Investigator:
         """Finish creation. A Pulp hero with an occupation also needs an archetype and a core
-        characteristic that is not pending (CX12: rolled, entered or kept as the core), passes the talent checks
+        characteristic that is not pending (rolled, entered or kept as the core), passes the talent checks
         and confirms unspent archetype points too. Every Pulp draft follows its campaign's exact talent count.
         Only without a binding campaign can ``talents_allowed`` override the hero's own setting
         (docs/PULP.md 1.2, 1.3, 1.8, 1.13). ``expect_unspent``: the unspent points a confirmation showed
@@ -1078,7 +1078,7 @@ class InvestigatorService:
         was drawn from, compared first (StaleScreen)."""
         with self.writing(actor_id, investigator_id, expect_rev) as inv:
             done = self._finalize(inv, confirm_unspent, talents_allowed, expect_unspent)
-        # lane Un-b: the hero as created, kept among the archived ones. Only when this call finished it (a ready
+        # the hero as created, kept among the archived ones. Only when this call finished it (a ready
         # hero never becomes a draft again, so once per investigator); a failure leaves the finish standing.
         self.finish_copy = None
         if inv.status == STATUS_DRAFT and done.status == STATUS_READY:
@@ -1099,7 +1099,7 @@ class InvestigatorService:
         return self.get(inv.owner_user_id, new_id)
 
     def copy(self, actor_id: object, investigator_id: int, name: Optional[object] = None) -> Investigator:
-        """/character copy (lane Un-b): a separate live investigator with everything on the source's sheet, in
+        """/character copy: a separate live investigator with everything on the source's sheet, in
         the state the source is in (an archived source: the state it had before archiving), in no campaign
         and not active. The source is only read. Default name: "<name> (copy)"."""
         src = self.get(actor_id, investigator_id)
@@ -1129,23 +1129,23 @@ class InvestigatorService:
             return inv
         if not inv.is_complete:
             raise InvalidState("Still missing: " + ", ".join(inv.missing_characteristics) + ".")
-        zero = zero_stops(inv)             # sweep P: a hero who would start dead or permanently insane
+        zero = zero_stops(inv)             # a hero who would start dead or permanently insane
         if zero:
             from cocbot.i18n import Msg
             raise InvalidState(Msg("not_finished", errors=zero))
         # the current values as numbers from now on (an empty one would follow later changes of the characteristics)
-        from cocbot.campaigns.creation import hp_in_force, low_hp_in_force       # sweep P: the campaign's hit points rule
+        from cocbot.campaigns.creation import hp_in_force, low_hp_in_force       # the campaign's hit points rule
         low = low_hp_in_force(self.conn, inv)
-        inv = hp_in_force(self.conn, inv)                           # fix run FXCLP, P-3: as the sheet and PDF show it
+        inv = hp_in_force(self.conn, inv)                           # as the sheet and PDF show it
         talents: Dict[str, object] = {"hp_current": inv.hp, "mp_current": inv.mp, "san_current": inv.san,
-                                      "luck_starting": inv.luck}      # lane P2: kept apart from later changes
+                                      "luck_starting": inv.luck}      # kept apart from later changes
         from cocbot.characters import experience
         talents["believer"] = int(experience.belief_at_finish(self.conn, inv))
-        if starting_sanity(inv) is not None:                    # sweep K: starting Sanity too (migration 127)
+        if starting_sanity(inv) is not None:                    # starting Sanity too (migration 127)
             talents["san_starting"] = starting_sanity(inv)
         if low is not None:
             talents["low_pulp_hp"] = 1 if low else 0
-        if inv.is_pulp:      # lane Ha: the number of talents in force is kept as the hero's own setting
+        if inv.is_pulp:      # the number of talents in force is kept as the hero's own setting
             from cocbot.campaigns.creation import creation_talent_problems, talents_in_force
             n = talents_in_force(self.conn, inv, talents_allowed)
             if n != inv.creation_talents:
@@ -1156,11 +1156,11 @@ class InvestigatorService:
                 errors, _ = creation_talent_problems(self.conn, inv, n, full_review=False)
                 if errors:
                     raise InvalidState(Msg("not_finished", errors=errors))
-        if inv.imported_sheet:     # batch 16, lane I: an imported sheet finishes with its warnings, once confirmed
+        if inv.imported_sheet:     # an imported sheet finishes with its warnings, once confirmed
             from cocbot.export.sheet_import import finish_imported
             return finish_imported(self, inv, talents, confirm_unspent, expect_unspent)
         if not inv.occupation_id and inv.experience_package:
-            # lane X: a basic sheet skips the creation checks, but not its experience package's age, which may
+            # a basic sheet skips the creation checks, but not its experience package's age, which may
             # have changed since the package was taken (the occupation's checks include it)
             from cocbot.characters import experience
             p = experience.package(inv.experience_package)
@@ -1177,7 +1177,7 @@ class InvestigatorService:
                 raise InvalidState(Msg("not_finished", errors=list(check.errors)))
             occ_left, int_left = check.unspent
             now = (occ_left, int_left, check.archetype_unspent) if inv.is_pulp else (occ_left, int_left)
-            if check.package_budget is not None:          # lane X: the experience package's points too
+            if check.package_budget is not None:          # the experience package's points too
                 now = (*now, check.package_unspent)
             if confirm_unspent and expect_unspent is not None and tuple(expect_unspent) != now:
                 from cocbot.occupations.service import ChoicesChanged
@@ -1191,7 +1191,7 @@ class InvestigatorService:
             # finishing with them was confirmed just now).
             from cocbot.i18n import Msg, encode_msgs
             notes = [w for w in check.warnings if getattr(w, "code", None) not in UNSPENT_NOTE_CODES]
-            # lane Ha2: the ruleset note is kept in a wording that names no control only a draft has
+            # the ruleset note is kept in a wording that names no control only a draft has
             notes = [Msg("ha_note_ruleset", **w.params) if getattr(w, "code", None) == "ha_warn_ruleset" else w
                      for w in notes]
             return self._write(inv, {"status": STATUS_READY, "creation_step": None, "creation_validated": 1,
@@ -1331,7 +1331,7 @@ def _clamp_resources_for(inv: Investigator, char_changes: Mapping[str, object]) 
     for column, current, maximum in (("hp_current", inv.hp_current, d.hp_max),
                                      ("mp_current", inv.mp_current, d.mp_max)):
         if column == "mp_current" and current is not None and before is not None and current > before:
-            continue        # batch 16 N-2: magic points above the maximum stay until spent (Keeper Rulebook p. 176)
+            continue        # magic points above the maximum stay until spent (Keeper Rulebook p. 176)
         if current is not None and maximum is not None and current > maximum:
             out[column] = maximum
     return out

@@ -1,4 +1,4 @@
-"""Lane Rs3: the public post of a Sanity roll's loss (cocbot.campaigns.sanity_loss) and its edit after a reduction.
+"""The public post of a Sanity roll's loss (cocbot.campaigns.sanity_loss) and its edit after a reduction.
 
 The dice (or the fumble's maximum, or the number typed), the loss, the reminder at
 a loss of 5 or more (Keeper Rulebook pp. 155-156) decided on the Sanity finally lost, and on a failed roll the
@@ -16,10 +16,10 @@ from cocbot.ui.quick_adjust_text import SANITY_REMINDER_LOSS
 
 
 def _dice_line(rec: SanityLoss, lang: str) -> str:
-    if rec.uncut is not None:                           # lane IN: the dice as rolled, before the creature's cap
+    if rec.uncut is not None:                           # the dice as rolled, before the creature's cap
         from dataclasses import replace
         rec = replace(rec, loss=rec.uncut)
-    if getattr(rec, "halved_from", None) is not None:   # batch 16 N-4: as rolled, before Mythos Hardened halved it
+    if getattr(rec, "halved_from", None) is not None:   # as rolled, before Mythos Hardened halved it
         from dataclasses import replace
         rec = replace(rec, loss=rec.halved_from)
     if rec.dice:
@@ -38,16 +38,16 @@ def _lines(rec: SanityLoss, lang: str, reduced=None, insanity_line: bool = True)
     lines = [render("rs3_head", lang, name=rec.investigator_name, campaign=rec.campaign_name, roll=rec.roll_id,
                     result=render(f"rs3_result_{result}", lang)),
              _dice_line(rec, lang)]
-    if getattr(rec, "halved_from", None) is not None:   # batch 16 N-4 (Keeper Rulebook p. 169)
+    if getattr(rec, "halved_from", None) is not None:   # (Keeper Rulebook p. 169)
         half = rec.uncut if rec.uncut is not None else rec.loss
         lines.append(render("b16n_hardened_halved", lang, name=rec.investigator_name, rolled=rec.halved_from, loss=half))
-    if rec.creature is not None:                        # lane IN: getting used to a horror (Keeper Rulebook p. 169)
+    if rec.creature is not None:                        # getting used to a horror (Keeper Rulebook p. 169)
         kept = rec.lost                                 # after a reduction with Luck, what is left of it
         if reduced is not None and getattr(reduced, "sanity_loss_after", None) is not None:
             kept = min(rec.lost, int(reduced.sanity_loss_after))
         params = dict(name=rec.investigator_name, creature=rec.creature, had=rec.had, cap=rec.cap, uncut=rec.uncut,
                       loss=rec.loss, now=(rec.had or 0) + kept)
-        code = ("in_over" if rec.loss == 0 and (rec.had or 0) > (rec.cap or 0) else     # B10 fix, T5: not "15 of 8"
+        code = ("in_over" if rec.loss == 0 and (rec.had or 0) > (rec.cap or 0) else     # not "15 of 8"
                 "in_used" if rec.loss == 0 and (rec.uncut or 0) > 0 else
                 "in_cut" if rec.uncut is not None and rec.uncut > rec.loss else "in_under")
         lines.append(render(code, lang, **params))
@@ -60,9 +60,9 @@ def _lines(rec: SanityLoss, lang: str, reduced=None, insanity_line: bool = True)
             lost = min(rec.lost, int(reduced.sanity_loss_after))
     if rec.loss == 0:
         lines.append(render("rs3_nothing", lang))
-    if lost >= SANITY_REMINDER_LOSS and insanity_line:     # lane S2: False when the post carries Roll INT
+    if lost >= SANITY_REMINDER_LOSS and insanity_line:     # False when the post carries Roll INT
         lines.append(render("qa_san_insanity", lang, loss=lost))
-    if getattr(rec, "hardened_set", False):             # batch 16 N-4: said once, on the loss that set it
+    if getattr(rec, "hardened_set", False):             # said once, on the loss that set it
         code = "b16n_hardened_set"
         if reduced is not None:
             code = "fx18r_mark_removed" if rec.hardened_withdrawn else "fx18r_mark_stays"

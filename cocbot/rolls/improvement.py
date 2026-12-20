@@ -1,4 +1,4 @@
-"""Lane B3: improvement ticks and the development phase (docs/ROLLS.md "Improvement").
+"""Improvement ticks and the development phase (docs/ROLLS.md "Improvement").
 
 * A roll that earns an improvement check (``Roll.improvement_eligible``, which follows the campaign's tick rule) offers
   its roller a "Tick" button for the Luck window; pressing it writes a row of ``investigator_ticks`` (migration 114)
@@ -77,7 +77,7 @@ def holding_refusal(conn: sqlite3.Connection, inv: Investigator, key: str, *, ea
         from cocbot.occupations.rules import name_first
         return name_first(key, skill_display_names(conn, [key]))
     from cocbot.specializations import own_language_twins, own_twin_msg
-    if own_language_twins(conn, inv, [key]):      # fx13p: Language (English) for an English speaker: one language,
+    if own_language_twins(conn, inv, [key]):      # Language (English) for an English speaker: one language,
         return own_twin_msg(conn, inv, key)       # one score (Language (Own) is ticked and developed instead)
     if inv.status == STATUS_READY:                # imports copy the paper ticks onto a draft
         why = gate_refusal(conn, inv, key, earned=earned)
@@ -119,7 +119,7 @@ def qualifies(conn: sqlite3.Connection, roll: Roll) -> bool:
 
 
 def tick_keys(conn: sqlite3.Connection, roll: Roll) -> list:
-    """Batch 16 R: every skill this roll earns a tick for: its own (qualifies) and, on a combined roll, the second
+    """Every skill this roll earns a tick for: its own (qualifies) and, on a combined roll, the second
     skill when it itself succeeded (cocbot.rolls.combined.second_earns)."""
     keys = [roll.subject_key] if qualifies(conn, roll) else []
     c = getattr(roll, "combined", None)
@@ -146,7 +146,7 @@ def _age(roll: Roll, now: Optional[datetime]) -> float:
 
 
 def before_phase(conn: sqlite3.Connection, roll: Roll) -> bool:
-    """Batch 16 P1-3: the roll was made before its campaign's latest development phase (the "development_phase" event
+    """The roll was made before its campaign's latest development phase (the "development_phase" event
     /keeper development logs, cocbot.campaigns.sanity_used), so it earns nothing in a later one (Keeper Rulebook
     p. 94: the checks of an adventure are rolled in its development phase). A roll outside a campaign: never."""
     if roll.campaign_id is None:
@@ -163,8 +163,8 @@ def before_phase(conn: sqlite3.Connection, roll: Roll) -> bool:
 
 def offer(conn: sqlite3.Connection, roll: Roll, now: Optional[datetime] = None) -> bool:
     """Whether the roll's message carries the Tick button now."""
-    return (_age(roll, now) <= TICK_WINDOW_SECONDS and not before_phase(conn, roll)      # batch 16 P1-3
-            # batch 16 R: any skill of a combined roll not yet ticked
+    return (_age(roll, now) <= TICK_WINDOW_SECONDS and not before_phase(conn, roll)
+            # any skill of a combined roll not yet ticked
             and any(not is_ticked(conn, roll.investigator_id, k) for k in tick_keys(conn, roll)))  # type: ignore[arg-type]
 
 
@@ -228,9 +228,9 @@ def _begin(conn: sqlite3.Connection) -> None:
 
 
 def _named_again(conn: sqlite3.Connection, roll: Roll) -> None:
-    """sweep O: a specialization rolled untrained ("/check Survival (Sea)": cocbot.characters.check_target) has a
+    """A specialization rolled untrained ("/check Survival (Sea)": cocbot.characters.check_target) has a
     definition only while something uses it, so another writer may have tidied it away since the roll; its tick, the
-    first use, names it again from the roll's own label. Fix FX16 B-3: the label without its detail ("(base)"), and
+    first use, names it again from the roll's own label. The label without its detail ("(base)"), and
     on a combined roll both subjects alike. No commit (the caller's transaction)."""
     from cocbot import specializations as specs
     from cocbot.rolls.combined import first_name
@@ -252,7 +252,7 @@ def _named_again(conn: sqlite3.Connection, roll: Roll) -> None:
 
 
 def unheld(conn: sqlite3.Connection, roll: Roll) -> list:
-    """Fix FX16 B-3: [(skill key, why: a Msg)] for each subject whose own result earns a tick on this roll but that the
+    """[(skill key, why: a Msg)] for each subject whose own result earns a tick on this roll but that the
     investigator cannot hold now (holding_refusal), so the Tick press says which and why instead of dropping it."""
     if roll is None or roll.investigator_id is None:
         return []
@@ -281,17 +281,17 @@ def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
     _begin(conn)
     try:
         roll = RollService(conn).get(user_id, roll_id)
-        from cocbot.campaigns.standing import require_roll  # fix run FX13X, X-1: an ended campaign, a hero gone
+        from cocbot.campaigns.standing import require_roll  # an ended campaign, a hero gone
         require_roll(conn, roll)
         _named_again(conn, roll)
-        if roll.luck_spent:                             # batch 16 P1-7 (KRB p. 99; Pulp Cthulhu p. 61)
+        if roll.luck_spent:                             # (KRB p. 99; Pulp Cthulhu p. 61)
             raise InvalidState(Msg("b16p1_tick_luck"))
-        keys = tick_keys(conn, roll)                # batch 16 R: a combined roll ticks each skill that earned it
+        keys = tick_keys(conn, roll)                # a combined roll ticks each skill that earned it
         if not keys:
             raise InvalidState(Msg("b3_tick_not_earned"))
         if _age(roll, now) > TICK_WINDOW_SECONDS:
             raise InvalidState(Msg("b3_tick_expired"))
-        if before_phase(conn, roll):                    # batch 16 P1-3
+        if before_phase(conn, roll):
             raise InvalidState(Msg("b16p1_tick_before_phase"))
         inv = repo.get(conn, int(roll.investigator_id))            # type: ignore[arg-type]
         new = False
@@ -316,7 +316,7 @@ def set_tick(conn: sqlite3.Connection, actor_id: object, investigator_id: int, s
     with svc.writing(actor_id, investigator_id) as inv:
         from cocbot.characters.check_target import names_own_language
         from cocbot.specializations import OWN_LANGUAGE, is_own_language_name
-        if is_own_language_name(inv, skill) or names_own_language(conn, inv, str(skill)):   # fx13p: one language
+        if is_own_language_name(inv, skill) or names_own_language(conn, inv, str(skill)):   # one language
             skill = OWN_LANGUAGE
         sd = resolve_skill(skill, conn=conn)
         if sd is None:
@@ -351,7 +351,7 @@ class Development:
     campaign_id: Optional[int] = None
     skipped: Tuple[Tuple[str, Msg], ...] = ()       # skill and reason at the press, cleared without rolling
     san_max: Optional[int] = None
-    san_held: bool = False              # batch 14 S-1: the 2D6 was not written (Permanently insane holds)
+    san_held: bool = False              # the 2D6 was not written (Permanently insane holds)
 
     @property
     def san_rolled(self) -> int:
@@ -425,8 +425,8 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
         maximum = inv.derived().san_max
         held = False
         if total and before is not None:
-            from cocbot.campaigns.sanity_day import gain_refusal    # batch 14 S-1: no gain while Permanently insane
-            # fix run FX14M: outside a campaign (campaign_id None) the carried marks are the ones in force
+            from cocbot.campaigns.sanity_day import gain_refusal    # no gain while Permanently insane
+            # outside a campaign (campaign_id None) the carried marks are the ones in force
             held = gain_refusal(conn, campaign_id, inv.id, inv.name) is not None
         if total and before is not None and not held:
             after = min(maximum, before + total) if maximum is not None else before + total

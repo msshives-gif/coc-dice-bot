@@ -68,12 +68,12 @@ def _talent_lines(inv: Investigator, lang: str) -> List[str]:
     lang = "en" if lang == "both" else lang      # names and summaries are English data: no doubled lines
     lines = []
     for key in inv.talents:
-        # lane T1 (T2g): which tags the talent's parts carry, the bot's and the player's
+        # which tags the talent's parts carry, the bot's and the player's
         modes = {p.mode for p in talent_parts(key)}
         marks = "".join(tag_mark(m) for m in ("auto", "manual") if m in modes)
         marks = f" {marks}" if marks else ""
         t = pulp_data.talent(key)
-        if t is not None:       # lane Hc: with its choice ("Psychic Power: Telekinesis"), or that it is not made yet
+        if t is not None:       # with its choice ("Psychic Power: Telekinesis"), or that it is not made yet
             from cocbot.ui.pulp_text import choice_missing, talent_display
             lines.append(render("pc_sheet_tal_line", lang, name=talent_display(key),
                                 marks=marks + choice_missing(key, lang), summary=t.summary))
@@ -120,7 +120,7 @@ def build_sheet_text(
     occupation: Optional[str] = None,
 ) -> SheetText:
     """Sheet layout. lang is used for the Pulp parts only; a standard 7e sheet is unchanged. occupation: the
-    occupation as shown (sweep P: cocbot.ui.creation_text.occupation_title), else the Bio text."""
+    occupation as shown (cocbot.ui.creation_text.occupation_title), else the Bio text."""
     from cocbot.i18n import render
     d = inv.derived()
     belief = "" if inv.status == STATUS_DRAFT else "\n" + render(
@@ -182,7 +182,7 @@ def build_sheet_text(
 
 
 def _luck_started(inv: Investigator, lang: str) -> str:
-    """Lane P2: " (started at 60)" after Luck, only when starting Luck is known and differs from it."""
+    """" (started at 60)" after Luck, only when starting Luck is known and differs from it."""
     start = inv.starting_luck
     if start is None or inv.luck is None or start == inv.luck:
         return ""

@@ -1,4 +1,4 @@
-"""Batch 16, lane H: the modern-game campaign switch (CampaignRules.modern_game; docs/CAMPAIGNS.md).
+"""The modern-game campaign switch (CampaignRules.modern_game; docs/CAMPAIGNS.md).
 
 The Keeper Rulebook marks Computer Use and Electronics as skills of modern-day games only (p. 56; Investigator Handbook
 pp. 97-98). Pulp Cthulhu's skill list keeps Computer Use for its 1930s machines (pp. 35-36, base 00) and has no

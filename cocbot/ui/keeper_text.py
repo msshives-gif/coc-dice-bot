@@ -29,32 +29,32 @@ def rules_summary(rules: CampaignRules, lang: str) -> str:
     if not pulp and rules.luck_cap:              # the per-roll cap as a house rule in a 7e campaign (docs/PULP.md 2.20)
         pulp = render("pp_rules_cap_house", lang, cap=rules.luck_cap)
     core = f"{_rules_core(rules, lang)} · {pulp}" if pulp else _rules_core(rules, lang)
-    text = f"{core} · {skill_cap_text(rules.skill_cap, lang)}"      # lane Ha: either ruleset
-    if rules.improvement_on == "failure":                            # lane B3: the house rule, when it is on
+    text = f"{core} · {skill_cap_text(rules.skill_cap, lang)}"      # either ruleset
+    if rules.improvement_on == "failure":                            # the house rule, when it is on
         text += " · " + render("b3_rules_failure", lang)
-    if not rules.experience_packages:                               # lane X: said only when switched off
+    if not rules.experience_packages:                               # said only when switched off
         text += " · " + render("xp_rules_off", lang)
-    if not rules.age_modifiers:                                     # lane AG: said only when switched off
+    if not rules.age_modifiers:                                     # said only when switched off
         text += " · " + render("ag_rules_off", lang)
-    if rules.pulp_low_hp and rules.ruleset == PULP:                 # sweep P: said only when on (cs K, K-9: Pulp only)
+    if rules.pulp_low_hp and rules.ruleset == PULP:                 # said only when on (Pulp only)
         text += " · " + render("sw_p_rules_low_hp", lang)
-    if rules.modern_game:                                            # batch 16, lane H: said only when on
+    if rules.modern_game:                                            # said only when on
         text += " · " + render("b16h_rules_modern_pulp" if rules.ruleset == PULP else "b16h_rules_modern", lang)
-    if rules.ruleset != PULP and rules.luck_spending:                # lane Lk: standard 7e Luck recovery comes with it
+    if rules.ruleset != PULP and rules.luck_spending:                # standard 7e Luck recovery comes with it
         text += " · " + render("lk_rules_recovery", lang)
-    if getattr(rules, "mythos_hardened", False):                     # batch 16 N-4: said only when on
+    if getattr(rules, "mythos_hardened", False):                     # said only when on
         text += " · " + render("b16n_rules_hardened", lang)
     return text
 
 
 def skill_cap_text(cap: int, lang: str) -> str:
-    """lane Ha: a campaign's cap on starting skills in words (0: no cap)."""
+    """A campaign's cap on starting skills in words (0: no cap)."""
     msg = skill_cap_msg(cap)
     return render(msg.code, lang, **msg.params)
 
 
 def skill_cap_msg(cap: int) -> Msg:
-    """lane Ha3: the same words as a message, for a parameter of another message (rendered in each language with
+    """The same words as a message, for a parameter of another message (rendered in each language with
     it, so a bilingual line never carries both languages' cap text twice)."""
     return Msg("ha_rules_cap_on", cap=cap) if cap else Msg("ha_rules_cap_off")
 
@@ -62,7 +62,7 @@ def skill_cap_msg(cap: int) -> Msg:
 def _rules_core(rules: CampaignRules, lang: str) -> str:
     return render("rules_summary", lang, critical=f"{rules.critical_max:02d}",
                   fumble=render(f"rules_fumble_{rules.fumble}", lang),
-                  visibility=render("rules_vis_public", lang),     # lane Kv: a stored private rule reads as public
+                  visibility=render("rules_vis_public", lang),     # a stored private rule reads as public
                   luck=render("rules_on" if rules.luck_spending else "rules_off", lang))
 
 
@@ -91,7 +91,7 @@ def resource_line(inv, lang: str) -> str:
 
 def roster_line(entry: RosterEntry, lang: str) -> str:
     inv = entry.investigator
-    from cocbot.pulp.states import hp_tag, keys_of        # lane S1, H4: the bot's states beside HP
+    from cocbot.pulp.states import hp_tag, keys_of        # the bot's states beside HP
     hp = resource_line(inv, lang)
     tag = hp_tag(keys_of(entry.conditions), lang)
     if tag:
@@ -114,14 +114,14 @@ class Screen:
 
 def roster_screen(campaign_name: str, entries: Sequence[RosterEntry], pending_count: int, rules_version: int,
                   rules: CampaignRules, role: str, lang: str, ended: bool = False) -> Screen:
-    """``ended``: the campaign has ended (closing sweep K, K-2): said first, and no invitation is offered."""
+    """``ended``: the campaign has ended: said first, and no invitation is offered."""
     lines = [roster_line(e, lang) for e in entries] or ([] if ended else [render("kp_roster_empty", lang)])
     if ended:
         lines.insert(0, render("cs_k_roster_ended", lang, campaign=campaign_name))
     if pending_count and not ended:
         lines.append("")
         lines.append(render("kp_pending", lang, count=pending_count))
-    # lane Tk2, Z6: the summary rendered per language, so a bilingual footer carries each language once
+    # the summary rendered per language, so a bilingual footer carries each language once
     footer = render("kp_footer", lang, version=rules_version, rules={c: rules_summary(rules, c) for c in ("en", "zh")},
                     role={c: role_name(role, c) for c in ("en", "zh")})
     return Screen(label("kp_roster_title", lang, 256, name=campaign_name), "\n".join(lines)[:4000], (), footer[:2048])
@@ -132,7 +132,7 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     """One history line: '#12 · 2026-10-21 18:04 · @actor · Ada · HP 12 → 7 — reason'. ``skills``: skill names by
     language (cocbot.i18n.localized_names), so a sheet line names its skill in the reader's language."""
     params = {"old": ev.old_value or "", "new": ev.new_value or "", "ref": ev.reverts_event_id or "",
-              "kind": ev.kind, "skill": ev.field or "", "field": ev.field or ""}      # lane B3: a sheet line's field
+              "kind": ev.kind, "skill": ev.field or "", "field": ev.field or ""}      # a sheet line's field
     if ev.kind in ("invite", "deny", "assistant_add"):
         params["new"] = mention(ev.new_value)
     if ev.kind in ("remove", "assistant_remove"):
@@ -156,7 +156,7 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     elif cond_keys is None and ev.field == "condition":
         cond_keys = (None, None)
     if cond_keys is not None or ev.kind == "sanity_insanity" or ev.kind == "sanity_withdrawn":
-        # lanes S1, S2: a condition the bot set, named by its key in the reader's language
+        # a condition the bot set, named by its key in the reader's language
         from cocbot.pulp.states import condition_name
         state_key, bot_key = cond_keys if cond_keys is not None else (None, ev.field)
         for k in ("old", "new"):
@@ -164,7 +164,7 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
                 params[k] = condition_name(state_key, bot_key, params[k], lang)
     if ev.kind == "dying_roll" and ev.new_value in ("held", "died"):
         params["new"] = {c: render(f"s1_ev_dying_{ev.new_value}", c) for c in ("en", "zh")}
-    elif ev.kind == "dying_roll" and ev.new_value == "stale":     # fix run X: the Dying mark no longer fitted
+    elif ev.kind == "dying_roll" and ev.new_value == "stale":     # the Dying mark no longer fitted
         params["new"] = {c: render("fx_x_ev_dying_stale", c, hp=ev.old_value) for c in ("en", "zh")}
     code = f"ev_{ev.kind}"
     if ev.kind == "fx18z_story":
@@ -221,12 +221,12 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     if ev.belief_source is not None and ev.kind != "belief":
         text += " · " + render("fx17c3_believer", lang) + (f" (#{ev.belief_source})" if ev.belief_source else "")
     if ev.pulp_detail and ev.field == "luck":
-        # DX2: the Pulp outcome the Keeper acts on (or would have seen in the public post), from the stored event
+        # the Pulp outcome the Keeper acts on (or would have seen in the public post), from the stored event
         extra = pulp_event_detail(ev.kind, ev.pulp_detail, lang)
         if extra:
             text += f" · {extra}"
     if ev.kind == "roll" and getattr(ev, "roll_detail", None):
-        # lane T4, W10: a private roll's talent parts (declared, the Keeper's consequence, a replacement's part)
+        # a private roll's talent parts (declared, the Keeper's consequence, a replacement's part)
         from cocbot.ui.pulp_text import roll_event_detail
         extra = roll_event_detail(ev.roll_detail, lang)
         if extra:
@@ -271,13 +271,13 @@ def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str,
         value, maximum = resource_value(inv, field), resource_max(inv, field)
         v = "—" if value is None else str(value)
         resources.append(f"**{resource_name(field, lang)}** {v}" + (f" / {maximum}" if maximum is not None else ""))
-    from cocbot.pulp.states import hp_tag, keys_of        # lane S1, H4
+    from cocbot.pulp.states import hp_tag, keys_of
     resources[0] += hp_tag(keys_of(entry.conditions), lang)
     conditions = ", ".join(f"`{c.shown(lang)}`" for c in entry.conditions) or render("kp_none", lang)
     title = inv.name + (f" — {inv.occupation}" if inv.occupation else "")
-    pulp = keeper_pulp_field(inv, lang)          # Pulp heroes: archetype and talents, built to fit (DX6)
+    pulp = keeper_pulp_field(inv, lang)          # Pulp heroes: archetype and talents, built to fit
     fields = (
-        (render("kp_detail_resources", lang), "\n".join(resources + ([day] if day else []))),   # lane S2: the day
+        (render("kp_detail_resources", lang), "\n".join(resources + ([day] if day else []))),   # the day
         *([pulp] if pulp is not None else []),
         (render("kp_detail_conditions", lang), conditions[:1024]),
         *([(notes[0][:256], notes[1][:1024])] if notes is not None else []),
@@ -310,7 +310,7 @@ def parse_adjust(raw: Mapping[str, str], current: Mapping[str, Optional[int]]) -
             continue
         sign = text[0] if text[0] in "+-" else ""
         digits = text[1:] if sign else text
-        if not (digits.isascii() and digits.isdigit()) or len(digits) > 3:     # lane Rs1: ASCII digits only
+        if not (digits.isascii() and digits.isdigit()) or len(digits) > 3:     # ASCII digits only
             raise ValidationError(Msg("adjust_invalid", field=field.upper()))
         n = int(digits)
         if sign:

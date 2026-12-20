@@ -1,4 +1,4 @@
-"""Batch 16, lane I: `/character import`, a form-filled sheet read back into a new draft (docs/CAMPAIGNS.md "Importing
+"""`/character import`, a form-filled sheet read back into a new draft (docs/CAMPAIGNS.md "Importing
 a sheet"; docs/PULP.md section 7 for what it cannot read).
 
 Three parts, each usable alone:
@@ -38,8 +38,8 @@ MAX_FIELDS = 1500                # the two sheets have about 350 text fields and
 VALUE_MAX = 4000                 # characters read from one field
 SHOWN_MAX = 60                   # characters of a typed text quoted back in a note
 NAME_SUFFIX = " (imported)"      # a name the player already uses
-SKILL_NAME_KEPT = 100             # fx15x, X-2: a ticked unknown skill's name kept for Finish (longer: not a name)
-RECORD_MAX = 19000               # fix run FX15I, I-2: the stored record, below migration 133's 20000 with room for Finish
+SKILL_NAME_KEPT = 100             # a ticked unknown skill's name kept for Finish (longer: not a name)
+RECORD_MAX = 19000               # the stored record, below migration 133's 20000 with room for Finish
 MARKS_SHOWN = 180                # characters of the story box's marks line quoted back
 
 CHARS = ("STR", "CON", "SIZ", "DEX", "APP", "INT", "POW", "EDU")
@@ -67,16 +67,16 @@ WEAPON_PARTS = (("damage", "damage"), ("number_of_attacks", "attacks"), ("range"
 # where a note's fix is (apps/discord_bot/review_views.py turns these into buttons)
 GO_ALLOC, GO_CREDIT, GO_OCC, GO_ARCH, GO_TALENTS = "alloc", "credit", "occupation", "archetype", "talents"
 GO_WEAPONS, GO_BIO, GO_STORY, GO_PACKAGE, GO_CHECK = "weapons", "bio", "story", "package", "check"
-GO_CHARS = "chars"                  # FX15I, I-6: the characteristics (Review opens the screen that enters them)
+GO_CHARS = "chars"                  # the characteristics (Review opens the screen that enters them)
 # Review's own errors an imported draft replaces with its own lines (read from the values as they stand, not from
 # points: an imported sheet's values were not bought with points) or does not ask for (the occupation's choices only
 # matter when values are turned into points)
 REPLACED = frozenset({"manual_value", "manual_mythos", "credit_range", "over_max", "pulp_over_limit",
                       "ha_over_cap_review", "picks_missing",
-                      # FX15I, I-7: the quick-fire step's own checks read occupation points an import does not hold
+                      # the quick-fire step's own checks read occupation points an import does not hold
                       "b15c_err_unfit", "b15c_err_extra", "b15c_err_unassigned", "b15c_err_spare",
                       "b15c_err_other_occ", "b15c_err_other_boost", "int_overspent",
-                      # fx15x, X-3: nor are the +20s (the import holds no interest points); also kept from the notes
+                      # nor are the +20s (the import holds no interest points); also kept from the notes
                       "b15c_warn_others"})
 HARD = frozenset({"enter_characteristics", "sw_p_con_zero", "sw_p_san_zero", "talent_required_missing"}) | PSYCHIC_STOPS
 
@@ -180,10 +180,10 @@ class SheetRead:
     archetype: str = ""
     talents: List[str] = field(default_factory=list)
     marks: List[str] = field(default_factory=list)       # ticked status field names
-    story_marks: List[str] = field(default_factory=list)  # FX15I, I-4: the marks lines the export wrote in the story
+    story_marks: List[str] = field(default_factory=list)  # the marks lines the export wrote in the story
     package: str = ""                                    # the bot's own experience package line found in the story
     unreadable: List[Tuple[str, str]] = field(default_factory=list)     # (where, text) not a number
-    # lane B16 P2: what the bot changed or did not read, each said (fields longer than VALUE_MAX, weapon rows filled
+    # what the bot changed or did not read, each said (fields longer than VALUE_MAX, weapon rows filled
     # but unnamed, the fellow investigators' boxes, the spending level as typed)
     cut: List[str] = field(default_factory=list)
     weapons_unnamed: List[Tuple[int, str]] = field(default_factory=list)
@@ -230,7 +230,7 @@ def _join_flow(fields: Mapping[str, object], names: Sequence[str]) -> str:
     parts = [p for p in parts if p]
     if len(parts) < 2:
         return parts[0] if parts else ""
-    # lane B16 P2: the export cuts between characters only in text without spaces (Chinese); text a player typed into
+    # the export cuts between characters only in text without spaces (Chinese); text a player typed into
     # each box is joined with a space, never run together
     out = parts[0]
     for p in parts[1:]:
@@ -317,7 +317,7 @@ def read_fields(fields: Mapping[str, object]) -> SheetRead:
     for i in range(1, sp.WEAPON_ROWS + 1):
         p = f"weapon_{i}"
         name = _text(fields, f"{p}_name")
-        if not name:                        # lane B16 P2: a filled row without a name is said, naming the row
+        if not name:                        # a filled row without a name is said, naming the row
             filled = [_text(fields, f) for f in (p, *(f"{p}_{s}" for s, _ in WEAPON_PARTS))]
             if any(filled):
                 r.weapons_unnamed.append((i, _short(" / ".join(x for x in filled if x))))
@@ -330,7 +330,7 @@ def read_fields(fields: Mapping[str, object]) -> SheetRead:
 
     for key, fld in sp.BACKSTORY_FIELDS.items():
         text = _para(fields, fld)
-        if text.startswith("* "):           # the export stars the key connection (sweep P)
+        if text.startswith("* "):           # the export stars the key connection
             text = text[2:].strip()
             if r.key_connection is None and text:
                 r.key_connection = key
@@ -342,7 +342,7 @@ def read_fields(fields: Mapping[str, object]) -> SheetRead:
     if kind == "pulp":
         r.archetype = _text(fields, "investigator_archetype")
         r.talents = talent_texts(_para(fields, "investigator_talents"))
-    # lane B16 P2: boxes the import does not read, said when filled
+    # boxes the import does not read, said when filled
     r.fellows = [n for n in (_text(fields, f"associates_{who}_{i}_name") for who in ("character", "player")
                              for i in range(1, sp.FELLOW_ROWS + 1)) if n]
     r.spending = _text(fields, "resources_spending_level")
@@ -351,7 +351,7 @@ def read_fields(fields: Mapping[str, object]) -> SheetRead:
 
 
 def talent_texts(box: str) -> List[str]:
-    """Lane B16 P2: the Talents box as one text per talent. The export writes one a line ("Gadget: Jet Pack, Lucky");
+    """The Talents box as one text per talent. The export writes one a line ("Gadget: Jet Pack, Lucky");
     on a line, commas and semicolons separate talents only before a choice's colon: what follows the colon is that
     talent's choice, whole (a choice that may hold another talent's name is warned of: _talents)."""
     out: List[str] = []
@@ -442,7 +442,7 @@ def import_sheet(conn: sqlite3.Connection, actor_id: object, read: SheetRead) ->
     note naming what, where and what to do; the rest goes on. The create itself is refused as /character create is
     (too many investigators).
 
-    Fix run FX15I, I-2: the whole import is one transaction (cocbot.pulp.one_tx): each writer's own refusal undoes only
+    the whole import is one transaction (cocbot.pulp.one_tx): each writer's own refusal undoes only
     its own writes and becomes a note; anything else rolls everything back, so either the draft exists complete with
     its notes or nothing was written."""
     from cocbot.pulp.one_tx import one_tx
@@ -489,7 +489,7 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
 
     for where, text in read.unreadable:
         note(None, "b16i_n_value", where=where, text=text)
-    # lane B16 P2: a value the bot keeps shorter than the sheet has it is said
+    # a value the bot keeps shorter than the sheet has it is said
     if len(" ".join(read.name.split())) > NAME_MAX:
         note(GO_BIO, "b16p2_n_cut", where="name", n=len(" ".join(read.name.split())), max=NAME_MAX,
              text=_short(wanted))
@@ -518,7 +518,7 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
     from cocbot.mechanics import generation
     chars: Dict[str, object] = {}
     for c, v in read.chars.items():
-        top = generation.characteristic_max(c, True)      # batch 16 N-3: POW and SIZ above 99 read back
+        top = generation.characteristic_max(c, True)      # POW and SIZ above 99 read back
         if generation.CHARACTERISTIC_MIN <= v <= top:
             chars[c] = v
         else:
@@ -544,7 +544,7 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
 
     # skills
     from cocbot.characters.service import sheet_values
-    with sheet_values():                # fix FX16N, N-3: the sheet's own values pass the new-skill gates; later edits do not
+    with sheet_values():                # the sheet's own values pass the new-skill gates; later edits do not
         ticks, ticks_named = _skills(conn, svc, actor_id, iid, read, note, attempt)
     if choices:
         _talent_choices(conn, actor_id, iid, choices, attempt)
@@ -562,7 +562,7 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
     if read.arithmetic:
         note(None, "b16i_n_arith", fields=", ".join(read.arithmetic[:8]) + (" …" if len(read.arithmetic) > 8 else ""))
     marks_note = carried.import_boxes(conn, iid, read.marks, read.current.get("hp")) if read.marks else None
-    for text in read.story_marks:           # FX15I, I-4: the export's own marks line, as the sheet has it (English)
+    for text in read.story_marks:           # the export's own marks line, as the sheet has it (English)
         note(None, "fx15i_n_story_marks", text=_short_to(text, MARKS_SHOWN))
     if read.package:
         note(GO_PACKAGE, "b16i_n_package", text=read.package)
@@ -592,7 +592,7 @@ def _short_to(text: object, n: int) -> str:
 
 
 def record_text(rec: Mapping[str, object]) -> str:
-    """Fix run FX15I, I-2: the record as stored, always within RECORD_MAX (migration 133 allows 20000; the rest is
+    """The record as stored, always within RECORD_MAX (migration 133 allows 20000; the rest is
     Finish's room): a printed value is cut to SHOWN_MAX (it is compared, and no derived value is longer), then the last
     notes give way, counted in "cut" (Review lists the count: stored_notes)."""
     rec = dict(rec)
@@ -645,10 +645,10 @@ def _talents(conn, actor_id, iid, texts, note, attempt) -> List[Tuple[str, str]]
     keys: List[str] = []
     choices: List[Tuple[str, str]] = []
     for text in texts:
-        head, _, choice = text.partition(":")       # the export writes a made choice as "Talent: choice" (lane Hc)
+        head, _, choice = text.partition(":")       # the export writes a made choice as "Talent: choice"
         key = pulp_rules.talent_key_for(text, known) or pulp_rules.talent_key_for(head, known)
         others = [k for k in (pulp_rules.talent_key_for(p, known) for p in re.split(r"[;,]", choice)) if k]
-        if key is not None and others:  # lane B16 P2: "Gadget: Jet Pack, Lucky": kept whole as the choice, and said
+        if key is not None and others:  # "Gadget: Jet Pack, Lucky": kept whole as the choice, and said
             note(GO_TALENTS, "b16p2_n_talent_choice", talent=known[key].name, text=_short(choice.strip()),
                  other=", ".join(known[k].name for k in others))
         if key is None:
@@ -687,13 +687,13 @@ def _skills(conn, svc, actor_id, iid, read: SheetRead, note, attempt) -> Tuple[L
     """Every skill line: a value that is not the skill's base is written as a hand-entered value (``set_skill``), a
     named line through the name matching set_skill already has (either language; a name on a family's line is that
     family's specialization). The improvement ticks are returned (kept for Finish: a draft holds none), with the names of
-    ticked skills the bot does not hold (fx15x, X-2)."""
+    ticked skills the bot does not hold."""
     from cocbot import specializations as specs
     from cocbot.db.repo_skill_defs import resolve_skill
     from cocbot.occupations.service import creation_bases
     bases = creation_bases(conn, svc.get(actor_id, iid))
     ticks: List[str] = []
-    unheld: List[str] = []                  # fx15x, X-2: ticked skills the bot does not hold, by the sheet's name
+    unheld: List[str] = []                  # ticked skills the bot does not hold, by the sheet's name
     for line in read.lines:
         where = place(f"skill_{line.part}")
         if line.group is None:
@@ -715,7 +715,7 @@ def _skills(conn, svc, actor_id, iid, read: SheetRead, note, attempt) -> Tuple[L
         bare = resolve_skill(line.name, conn=conn)
         whole = f"{specs.family_name(family)} ({line.name})" if family else None
         if whole is not None:
-            # lane B16 P2: a name on a family's line is read whole first ("Psychology" on a Science line is Science
+            # a name on a family's line is read whole first ("Psychology" on a Science line is Science
             # (Psychology), as the export writes it); the bare name only when the whole one is no skill and the bare
             # one is that line's own (a full "Language (Latin)" typed on the line)
             if resolve_skill(whole, conn=conn) is not None:
@@ -728,10 +728,10 @@ def _skills(conn, svc, actor_id, iid, read: SheetRead, note, attempt) -> Tuple[L
         if resolve_skill(text, conn=conn) is None and specs.parse_name(conn, text) is None:
             note(GO_ALLOC, "fx15x_n_skill_ticked" if line.ticked else "b16i_n_skill", text=_short(line.name),
                  where=where, value=line.value if line.value is not None else "—")
-            if line.ticked:                 # fx15x, X-2: kept by name, set at Finish if the draft holds it by then
+            if line.ticked:                 # kept by name, set at Finish if the draft holds it by then
                 unheld.append(line.name[:SKILL_NAME_KEPT])
             continue
-        if _would_define(conn, text):       # FX15I, I-1: a definition is shared; an import writes only its draft
+        if _would_define(conn, text):       # a definition is shared; an import writes only its draft
             note(GO_ALLOC, "fx15x_n_new_skill_ticked" if line.ticked else "fx15i_n_new_skill", text=_short(text),
                  where=where, value=line.value if line.value is not None else "—")
             if line.ticked:
@@ -827,8 +827,8 @@ def _occupation(conn, svc, actor_id, iid, text, kind, note, attempt, occupation_
 
 def _current(svc, actor_id, iid, read: SheetRead, note, attempt) -> Dict[str, int]:
     """The sheet's current hit points, magic points and Sanity where they fit the draft now; returned: those that do
-    not fit yet (no maximum yet, as when a characteristic was not imported, or outside it), kept in the record. Fix run
-    FX15I, I-3: Review lists each (current_lines), and Finish keeps it as typed if the corrected draft fits it."""
+    not fit yet (no maximum yet, as when a characteristic was not imported, or outside it), kept in the record.
+    Review lists each (current_lines), and Finish keeps it as typed if the corrected draft fits it."""
     inv = svc.get(actor_id, iid)
     d = inv.derived()
     values: Dict[str, object] = {}
@@ -853,7 +853,7 @@ def _current(svc, actor_id, iid, read: SheetRead, note, attempt) -> Dict[str, in
     return pending
 
 
-# FX15I, I-3: key -> (the stored column, the derived maximum, the label)
+# key -> (the stored column, the derived maximum, the label)
 CURRENT_COLS = {"hp": ("hp_current", "hp_max", "HP"), "mp": ("mp_current", "mp_max", "MP"),
                 "san": ("san_current", "san_max", "SAN")}
 
@@ -875,7 +875,7 @@ def _current_kept(inv) -> Dict[str, int]:
 
 
 def _kept_top(key: str, maximum: Optional[int]) -> Optional[int]:
-    """Fix FX16N, N-4: the highest current value Finish keeps: the maximum, or for magic points the Keeper's ceiling
+    """The highest current value Finish keeps: the maximum, or for magic points the Keeper's ceiling
     (points above the maximum are kept: Keeper Rulebook p. 176; cocbot.campaigns.service.MP_CEILING)."""
     if key == "mp" and maximum is not None:
         from cocbot.campaigns.service import MP_CEILING
@@ -884,7 +884,7 @@ def _kept_top(key: str, maximum: Optional[int]) -> Optional[int]:
 
 
 def current_lines(inv) -> List[Tuple[Msg, str]]:
-    """FX15I, I-3: each current value the sheet had that the draft does not show: kept as typed at Finish, or (it does
+    """Each current value the sheet had that the draft does not show: kept as typed at Finish, or (it does
     not fit, or the player typed another) what the sheet had and what the draft has."""
     kept = _current_kept(inv)
     d = inv.derived()
@@ -897,7 +897,7 @@ def current_lines(inv) -> List[Tuple[Msg, str]]:
         if now == v:
             continue
         shown = "—" if now is None else now
-        if col in kept and key == "mp" and v > (getattr(d, mx) or 0):     # fix FX16N, N-4 (Keeper Rulebook p. 176)
+        if col in kept and key == "mp" and v > (getattr(d, mx) or 0):     # (Keeper Rulebook p. 176)
             out.append((Msg("fx16n_w_mp_above", sheet=v, max=getattr(d, mx), now=shown), ""))
         elif col in kept:
             out.append((Msg("fx15i_w_current_kept", what=label, sheet=v, now=shown), ""))
@@ -926,11 +926,11 @@ def _rest(conn, actor_id, iid, read: SheetRead, note, attempt) -> None:
     if cash or assets:                  # what Credit Rating gives is left to follow it
         attempt(GO_STORY, "cash and assets", rest.set_money, actor_id, iid, cash, assets)
     if read.spending and " ".join(read.spending.split()).casefold() != " ".join(str(money.spending).split()).casefold():
-        note(None, "b16p2_n_spending", text=_short(read.spending), bot=money.spending)     # lane B16 P2
+        note(None, "b16p2_n_spending", text=_short(read.spending), bot=money.spending)
     held = len(sr.load(conn, iid).weapons)
     for w in read.weapons:
         _weapon(conn, rest, actor_id, iid, inv, w, note, attempt)
-    if len(sr.load(conn, iid).weapons) > held:      # lane B16 P2: once, what the sheet has no box for
+    if len(sr.load(conn, iid).weapons) > held:      # once, what the sheet has no box for
         note(GO_WEAPONS, "b16p2_n_combat_settings")
 
 
@@ -956,7 +956,7 @@ def _weapon(conn, rest, actor_id, iid, inv, w, note, attempt) -> None:
         return
     kwargs = {k: w.get(k) for _, k in WEAPON_PARTS}
     listed = _list_entry(exact, inv.ruleset)
-    if listed is not None and listed["skill"] == skill:     # FX15I, I-5: what the sheet has no box for, from the list
+    if listed is not None and listed["skill"] == skill:     # what the sheet has no box for, from the list
         for k in ("ammo_capacity", "impales", "db_share"):
             if listed.get(k) is not None:
                 kwargs[k] = listed[k]
@@ -999,7 +999,7 @@ def stored_notes(inv) -> List[Tuple[Msg, str]]:
         if go == GO_ARCH and getattr(inv, "archetype_key", None):
             continue
         out.append((m, go))
-    if rec.get("cut"):                      # FX15I, I-2: notes the stored record had no room for
+    if rec.get("cut"):                      # notes the stored record had no room for
         out.append((Msg("fx15i_notes_cut", n=int(rec["cut"])), ""))
     return out
 
@@ -1046,7 +1046,7 @@ def live_warnings(conn, inv) -> List[Tuple[Msg, str]]:
         from cocbot.pulp import quick_skills as QS
         cores = [inv.core_characteristic] if inv.core_characteristic else list(CHARACTERISTICS)   # not chosen yet: any
         if any(QS.applies(dataclasses.replace(inv, core_characteristic=c), conn) for c in cores):
-            out.append((Msg("fx15x_w_quick_unchecked"), ""))    # fx15x, X-3: taken as they are, and it says so once
+            out.append((Msg("fx15x_w_quick_unchecked"), ""))    # taken as they are, and it says so once
         elif ob is not None and ib is not None:
             budget, parts = ob + ib, [str(ob), str(ib)]
             if inv.is_pulp:
@@ -1079,7 +1079,7 @@ def live_warnings(conn, inv) -> List[Tuple[Msg, str]]:
             out.append((Msg("ha_over_cap_review", cap=cap.value, campaign=cap.campaign, skills=over_cap_list(over)),
                         GO_ALLOC))
     from cocbot.mechanics.derived import CHARACTERISTICS
-    for c in CHARACTERISTICS:               # FX15I, I-6: CON 0 stops Finish (HARD); any other 0 is said
+    for c in CHARACTERISTICS:               # CON 0 stops Finish (HARD); any other 0 is said
         if c != "CON" and inv.characteristics.get(c) == 0:
             out.append((Msg("fx15i_w_zero", what=c), GO_CHARS))
     mythos = skills.get(CTHULHU_MYTHOS, 0)
@@ -1089,7 +1089,7 @@ def live_warnings(conn, inv) -> List[Tuple[Msg, str]]:
         if k in skills and bases.get(k) is not None and skills[k] < int(bases[k]):
             out.append((Msg("b16i_w_below_base", skill=k, value=skills[k], base=int(bases[k])), GO_ALLOC))
     out += _derived_lines(conn, inv, record(inv).get("printed") or {})
-    from cocbot.pulp.psychic_points import stops        # batch 16, lane H: held, named, and Finish refused (zero_stops)
+    from cocbot.pulp.psychic_points import stops        # held, named, and Finish refused (zero_stops)
     out += [(m, GO_TALENTS) for m in stops(inv)]
     from cocbot.campaigns.creation import hp_in_force
     out += current_lines(hp_in_force(conn, inv))
@@ -1135,13 +1135,13 @@ def finish_imported(svc, inv, talents: Mapping[str, object], confirm: bool,
                                   "creation_notes": encode_msgs(notes)}
     if isinstance(rec.get("luck_starting"), int) and 0 <= rec["luck_starting"] <= 99:
         changes["luck_starting"] = rec["luck_starting"]
-    changes.update(_current_kept(inv))      # FX15I, I-3: the sheet's current values, as typed, where they fit now
+    changes.update(_current_kept(inv))      # the sheet's current values, as typed, where they fit now
     changes["imported_sheet"] = record_text({**rec, "finished_with": n})
     from cocbot.rolls.improvement import _mark, holding_refusal
     from cocbot.db.repo_skill_defs import resolve_skill
     held = {k for k, v in inv.skills.items() if v is not None}
     named = [sd.key for sd in (resolve_skill(str(n), conn=conn) for n in rec.get("ticks_named") or [])
-             if sd is not None and sd.key in held]          # fx15x, X-2: a skill added under the sheet's name since
+             if sd is not None and sd.key in held]          # a skill added under the sheet's name since
     for key in [*(rec.get("ticks") or []), *named]:
         if isinstance(key, str) and holding_refusal(conn, inv, key) is None and \
                 conn.execute("SELECT 1 FROM skill_defs WHERE key=?", (key,)).fetchone():
@@ -1160,11 +1160,11 @@ def sheet_field(conn, inv, lang: str) -> Optional[Tuple[str, str]]:
     head = render("b16i_sheet_value", lang, kind=localize(kind_label(inv), lang) if lang != "both"
                   else {c: localize(kind_label(inv), c) for c in ("en", "zh")}, n=n)
     lines = warning_lines(conn, inv, "en" if lang == "both" else lang, 1020 - len(head)) if n else []
-    return label("b16i_sheet_title", lang, 256), "\n".join([head, *lines])[:1024]     # FX15I, I-8: the list itself
+    return label("b16i_sheet_title", lang, 256), "\n".join([head, *lines])[:1024]     # the list itself
 
 
 def warning_lines(conn, inv, lang: str, room: int = 1500) -> List[str]:
-    """FX15I, I-8: the warnings themselves, one line each, in whole lines within the room, the rest counted ("… and N
+    """The warnings themselves, one line each, in whole lines within the room, the rest counted ("… and N
     more"): what a Finish confirmation and the editor's Imported sheet field name, not only their number."""
     from cocbot.i18n import localize, localized_names, render
     names = localized_names(conn)

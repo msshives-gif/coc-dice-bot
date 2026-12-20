@@ -1,4 +1,4 @@
-"""Batch 16, lane I: `/character import`: a form-filled sheet PDF attached to the command becomes a new draft
+"""`/character import`: a form-filled sheet PDF attached to the command becomes a new draft
 (cocbot.export.sheet_import), answered privately with what could not be taken as it was and the draft's editor."""
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ async def finish_import(interaction: discord.Interaction, ctx, read: si.SheetRea
             warnings = len(si.finish_warnings(conn, result.investigator))
             names = localized_names(conn)
     except Exception as e:
-        if result is not None:          # fx15x, X-1: the draft was kept (the import committed): the reply says so
+        if result is not None:          # the draft was kept (the import committed): the reply says so
             log.exception("reading back an imported draft failed")
             await interaction.followup.send(render("fx15x_failed_after", lang, name=result.investigator.name),
                                             ephemeral=True)
@@ -84,7 +84,7 @@ async def finish_import(interaction: discord.Interaction, ctx, read: si.SheetRea
             lines.append(render("b16i_more", lang, n=len(result.notes) - NOTES_SHOWN))
     if not warnings:
         lines.append(render("b16i_done_clean", lang))
-    else:               # FX15I, I-8: Review opens once an occupation is chosen; until then the editor lists them
+    else:               # Review opens once an occupation is chosen; until then the editor lists them
         lines.append(render("b16i_done_review" if inv.occupation_id else "fx15i_done_editor", lang, n=warnings))
     text = _fit(lines)
     try:

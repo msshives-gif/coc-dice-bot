@@ -61,20 +61,20 @@ class QuickChange:
 class QuickResult:
     campaign: Campaign
     investigator: Investigator          # the investigator, as read before the change
-    changes: Tuple[QuickChange, ...]    # lane Un-c: also a relative change fully stopped at a bound (applied 0)
+    changes: Tuple[QuickChange, ...]    # also a relative change fully stopped at a bound (applied 0)
     reason: Optional[str]
     # the campaign's ruleset, read under the lock from the rules every campaign reader uses (CampaignService
     # .channel_rules, as CampaignService.context does): /pulp wound answers for a participant exactly when it is Pulp
     ruleset: str = ""
-    states: Tuple = ()                  # lane S1: cocbot.pulp.states.StateChange, the states the change set or removed
-    hp_event_id: Optional[int] = None   # lane S1: the campaign event of the HP change (the hit), when one was written
-    san_event: Optional[int] = None     # lane S2: the SAN change's campaign event (cocbot.campaigns.sanity_day)
+    states: Tuple = ()                  # cocbot.pulp.states.StateChange, the states the change set or removed
+    hp_event_id: Optional[int] = None   # the campaign event of the HP change (the hit), when one was written
+    san_event: Optional[int] = None     # the SAN change's campaign event (cocbot.campaigns.sanity_day)
     zero_hit: Optional[int] = None      # a hit on someone already at 0 hit points: its size (judged, not written)
-    # batch 16 N-4 (cocbot.campaigns.hardened): the hero held Mythos Hardened when a Sanity loss was written as typed,
+    # (cocbot.campaigns.hardened): the hero held Mythos Hardened when a Sanity loss was written as typed,
     # and the loss written now set the mark
     hardened: bool = False
     hardened_set: bool = False
-    # fix FX16N, N-2: a loss the bot rolled (rolled=True) that Mythos Hardened halved: (as rolled, as written)
+    # a loss the bot rolled (rolled=True) that Mythos Hardened halved: (as rolled, as written)
     halved: Optional[Tuple[int, int]] = None
     luck_event: Optional[int] = None
     prior_hp: Optional["QuickResult"] = None
@@ -286,14 +286,14 @@ def find_investigator(svc: CampaignService, actor_id: object, campaign_id: int, 
     """The investigator `/keeper adjust` names: a number is the investigator's id (an autocomplete pick sends it),
     else the name of exactly one active participant, in any letter case. The roster is the Keepers' (Keeper roles)."""
     value = " ".join(str(text or "").split())
-    svc.require_keeper(actor_id, campaign_id)           # fix run FX13K, K-1: an ended campaign says so
+    svc.require_keeper(actor_id, campaign_id)           # an ended campaign says so
     roster = svc.roster(actor_id, campaign_id)
     if value.isascii() and value.isdigit():
-        if int(value) >= 2 ** 63:                       # lane Un-c: more than the database holds: not found
+        if int(value) >= 2 ** 63:                       # more than the database holds: not found
             raise NotFound(Msg("qa_no_such_investigator", name=value[:80]))
         return int(value)
     found = [e for e in roster if e.investigator.name.casefold() == value.casefold()]
-    if len(found) > 1:                                  # lane Un-c: a name two participants share
+    if len(found) > 1:                                  # a name two participants share
         listed = ", ".join(f"#{e.investigator.id} <@{e.participant.user_id}>" for e in found)
         raise NotFound(Msg("un_name_shared", name=value[:80], list=listed))
     if not found:
@@ -303,7 +303,7 @@ def find_investigator(svc: CampaignService, actor_id: object, campaign_id: int, 
 
 def refuse_if_changed(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int,
                       seen: Mapping[str, Optional[int]]) -> None:
-    """R5: the Keeper Console's Adjust form refuses when a field it is about to change no longer has the value the
+    """The Keeper Console's Adjust form refuses when a field it is about to change no longer has the value the
     form showed when it opened (a player's `/adjust` in between); nothing is saved."""
     inv = svc.entry(actor_id, campaign_id, investigator_id).investigator
     check_resources(inv, seen)

@@ -125,7 +125,7 @@ class ArrangeView(OwnedView):
     async def _save(self, interaction: discord.Interaction) -> None:
         try:
             with service(self.ctx) as svc:
-                check_current(svc.conn, self.inv.id, self.rev)      # out of date first (X2)
+                check_current(svc.conn, self.inv.id, self.rev)      # out of date first
                 before = svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
                 after = svc.arrange_characteristics(self.ctx.owner_id, self.inv.id, self.pending, expect_rev=self.rev)
         except CharacterError as e:

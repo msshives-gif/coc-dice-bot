@@ -37,15 +37,15 @@ from cocbot.i18n import Msg, localize, render
 ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER = "keeper", "assistant", "player"
 KEEPER_ROLES = (ROLE_KEEPER, ROLE_ASSISTANT)
 RESOURCES = ("hp", "mp", "san", "luck")
-# batch 16 N-2: the most magic points a Keeper's change may set (Keeper Rulebook p. 176: points from outside may sit above
+# the most magic points a Keeper's change may set (Keeper Rulebook p. 176: points from outside may sit above
 # a fifth of POW; three digits, as the adjust grammar reads them; the bot's own ceiling)
 MP_CEILING = 999
-RECOVERY_EVENT = "pulp_recover_luck"    # lane Lk: a Luck recovery's gain (Pulp or standard 7e), Keeper-revertible
-# fix run FX13K, K-4 and K-6: a Sanity change outside any game day (self-help's downtime, a Keeper's change lowering the
+RECOVERY_EVENT = "pulp_recover_luck"    # a Luck recovery's gain (Pulp or standard 7e), Keeper-revertible
+# a Sanity change outside any game day (self-help's downtime, a Keeper's change lowering the
 # maximum): written and revertible like a resource line, but no game day counts it and it brings no insanity check
 SAN_OUTSIDE_DAY = "fx13k_san"
 LUCK_MAX = 99
-QUIET_REF = 0       # lane Un fix, F1: ref_id of a `/keeper adjust quiet:` resource event (no real id is 0)
+QUIET_REF = 0       # ref_id of a `/keeper adjust quiet:` resource event (no real id is 0)
 NON_INJURY_REF = -2  # HP spent or recalculated, not a new wound for treatment (TABLE_REF is -1)
 MAX_CONDITIONS = 10
 CONDITION_MAX_LEN = 40
@@ -108,8 +108,8 @@ class Condition:
     label: str
     added_by: str
     added_at: str
-    state_key: Optional[str] = None     # lane S1: set by the bot (cocbot.pulp.states); None: a Keeper's condition
-    bot_key: Optional[str] = None       # lane S2: an insanity the bot set (cocbot.campaigns.sanity_day)
+    state_key: Optional[str] = None     # set by the bot (cocbot.pulp.states); None: a Keeper's condition
+    bot_key: Optional[str] = None       # an insanity the bot set (cocbot.campaigns.sanity_day)
 
     def shown(self, lang: str) -> str:
         """The name the reader sees: a condition the bot set by its key, in the reader's language."""
@@ -132,9 +132,9 @@ class Event:
     reverts_event_id: Optional[int]
     reverted_by_event_id: Optional[int]
     created_at: str
-    # DX2: for a pulp_* event, the detail_json of the pulp_events row it refers to (ref_id), else None
+    # for a pulp_* event, the detail_json of the pulp_events row it refers to (ref_id), else None
     pulp_detail: Optional[str] = None
-    # lane T4, W10: for a private roll's record, the talent parts declared or applied on that roll (roll_talents)
+    # for a private roll's record, the talent parts declared or applied on that roll (roll_talents)
     roll_detail: Optional[str] = None
     # a condition line's condition, when the bot set it: (state_key, bot_key), so it is named in the reader's language
     cond_keys: Optional[Tuple[Optional[str], Optional[str]]] = None
@@ -226,7 +226,7 @@ class CampaignService:
 
     def _require(self, campaign_id: int, actor_id: object, roles: Sequence[str],
                  read: bool = False) -> Tuple[Campaign, Member]:
-        """The campaign and the actor's active membership in one of the roles. Fix run FX13K, K-1: an ended (archived)
+        """The campaign and the actor's active membership in one of the roles. An ended (archived)
         campaign refuses in words anyone who was ever a member of it, unless this is a read (its history, its rules,
         the campaign looked up by number)."""
         camp = self._campaign(campaign_id)
@@ -257,7 +257,7 @@ class CampaignService:
              field: Optional[str] = None, old: object = None, new: object = None, reason: Optional[str] = None,
              ref_id: Optional[int] = None, reverts: Optional[int] = None) -> int:
         st = self.conn.execute("SELECT name, status FROM campaigns WHERE campaign_id=?", (int(campaign_id),)).fetchone()
-        if st is not None and st[1] != "active":    # fix run FX13K, K-1: nothing more is written to an ended campaign
+        if st is not None and st[1] != "active":    # nothing more is written to an ended campaign
             raise InvalidState(Msg("fx13k_ended", campaign=st[0]))
         cur = self.conn.execute(
             """
@@ -274,7 +274,7 @@ class CampaignService:
                    actor_id: object = None, *, source: Optional[int] = None) -> int:
         """Write one of the investigator's current values for a campaign writer, only while it is an active
         participant of an active campaign there; returns 1, else refuses (nothing written). No revision moves
-        (docs/PULP.md). Fix FX16N, N-2: every Sanity write here then reads Mythos Hardened's condition (the mark is
+        (docs/PULP.md). Every Sanity write here then reads Mythos Hardened's condition (the mark is
         set by actor_id; cocbot.campaigns.hardened.after_change)."""
         if field == "hp":
             raise ValueError("Use campaigns.hits for HP")
@@ -284,7 +284,7 @@ class CampaignService:
             f"ON c.campaign_id = ci.campaign_id WHERE ci.campaign_id=? AND ci.investigator_id=? "
             f"AND ci.status='active' AND c.status='active')",
             (value, int(investigator_id), int(campaign_id), int(investigator_id))).rowcount
-        if n != 1:                                  # lane Un fix, F2: an archived campaign writes nothing
+        if n != 1:                                  # an archived campaign writes nothing
             raise InvalidState(Msg("not_in_campaign"))
         if field == "san":
             from cocbot.campaigns import hardened
@@ -304,7 +304,7 @@ class CampaignService:
 
     def _one_campaign_gate(self, campaign_id: int, inv: Investigator, named: bool = True) -> None:
         other = self.playing_elsewhere(inv.id, campaign_id)
-        if other is not None and not named:     # lane Un fix, F6: a Keeper approving is not told the other's name
+        if other is not None and not named:     # a Keeper approving is not told the other's name
             raise InvalidState(Msg("un_join_other_campaign_unnamed", name=inv.name))
         if other is not None:
             raise InvalidState(Msg("un_join_other_campaign", name=inv.name, campaign=other.name))
@@ -341,13 +341,13 @@ class CampaignService:
             self.conn.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) "
                               "VALUES (?, 1, ?, ?)", (cid, first.to_json(), str(actor_id)))
             self._log(cid, actor_id, "created", new=clean)
-            self._log(cid, actor_id, "game_day", new=1)     # lane S2: starting the campaign begins day 1 (sanity_day)
+            self._log(cid, actor_id, "game_day", new=1)     # starting the campaign begins day 1 (sanity_day)
             if channel_id is not None:
                 self._link(cid, actor_id, channel_id, guild_id)
         return self._campaign(cid)  # type: ignore[return-value]
 
     def get(self, actor_id: object, campaign_id: int) -> Tuple[Campaign, Member]:
-        """Campaign + the actor's membership (any active role); an ended campaign too (a read: FX13K, K-1)."""
+        """Campaign + the actor's membership (any active role); an ended campaign too (a read)."""
         return self._require(campaign_id, actor_id, (ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER), read=True)
 
     def list_for(self, actor_id: object, roles: Sequence[str] = (ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER)
@@ -373,7 +373,7 @@ class CampaignService:
             "SELECT channel_id FROM campaign_channels WHERE campaign_id=? ORDER BY added_at", (int(campaign_id),))]
 
     def _check_channel_free(self, channel_id: object, campaign_id: Optional[int] = None) -> None:
-        # fix run FX13K, K-1: a link an ended campaign still holds (none since the end unlinks them) does not hold the
+        # a link an ended campaign still holds (none since the end unlinks them) does not hold the
         # channel; _link drops it
         r = self.conn.execute("SELECT ch.campaign_id FROM campaign_channels ch JOIN campaigns c "
                               "ON c.campaign_id = ch.campaign_id WHERE ch.channel_id=? AND c.status='active'",
@@ -460,7 +460,7 @@ class CampaignService:
             raise InvalidState(Msg("already_participating"))
         self._one_campaign_gate(campaign_id, inv)
         self._ruleset_gate(campaign_id, inv)
-        self._package_gate(campaign_id, inv)          # lane X
+        self._package_gate(campaign_id, inv)
         if m and m.status in ("invited", "active"):
             with self._tx():
                 touch(self.conn, inv.id, expect_rev)
@@ -483,9 +483,9 @@ class CampaignService:
             self.conn.execute("UPDATE campaign_investigators SET status='active', "
                               "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                               "WHERE campaign_id=? AND investigator_id=?", (int(campaign_id), inv.id))
-        # lane Ha: skills over the campaign's cap on starting skills, kept with the join in the campaign history
+        # skills over the campaign's cap on starting skills, kept with the join in the campaign history
         # (a direct join by an invited player tells the Keeper nothing else); its English text, like a reason
-        # lane Ha2: composed to fit the reason's length: as many names as fit, then how many more (over_cap_list)
+        # composed to fit the reason's length: as many names as fit, then how many more (over_cap_list)
         over = self._cap_over(campaign_id, inv)
         reason = None
         if over is not None:
@@ -495,21 +495,21 @@ class CampaignService:
                                                               skills=skills)), entries, REASON_MAX_LEN)
         join_event = self._log(campaign_id, actor_id, "join", investigator_id=inv.id, new=str(user_id), reason=reason)
         if inv.san is not None and int(inv.san) <= 0 and join_event is not None:
-            # sweep P: a hero joining at Sanity 0 is permanently insane (Keeper Rulebook p. 156): the condition the
+            # a hero joining at Sanity 0 is permanently insane (Keeper Rulebook p. 156): the condition the
             # bot sets at 0, once (its event's ref_id: the join)
             from cocbot.campaigns import sanity_day
             sanity_day._set(self, actor_id, campaign_id, inv.id, sanity_day.PERMANENT,
                             render("s2_cond_permanent", "en"), int(join_event), True)
-        # lane S1: a returning hero's hit points may have changed while away (healed in another campaign or on the
-        # personal sheet): the states the campaign held already follow them. Fix run FX14M: judged before the carried
+        # a returning hero's hit points may have changed while away (healed in another campaign or on the
+        # personal sheet): the states the campaign held already follow them. Judged before the carried
         # marks arrive, so a mark that travelled arrives as it was and is never reconciled away
         from cocbot.pulp.states import reconcile
         self.last_states = reconcile(self, campaign_id, inv.id, inv.hp, actor_id)
-        # batch 14, lane M: the marks the investigator carries from an earlier campaign, set through this campaign's own
+        # the marks the investigator carries from an earlier campaign, set through this campaign's own
         # writers (cocbot.campaigns.carried); what the join note names is what the campaign then holds
         from cocbot.campaigns import carried
         self.last_arrival = carried.arrive(self, campaign_id, inv.id, actor_id, join_event)
-        from cocbot.campaigns import hardened      # fix FX16N, N-2: Cthulhu Mythos already above Sanity at the join
+        from cocbot.campaigns import hardened      # Cthulhu Mythos already above Sanity at the join
         self.last_join_hardened = inv.id if hardened.check(self, campaign_id, inv.id, actor_id) else None
 
     def pending(self, actor_id: object, campaign_id: int) -> List[Tuple[Member, Optional[Investigator]]]:
@@ -538,7 +538,7 @@ class CampaignService:
             raise InvalidState(Msg("already_participating"))
         self._one_campaign_gate(campaign_id, inv, named=False)
         self._ruleset_gate(campaign_id, inv)    # the campaign's ruleset may have changed since the request
-        self._package_gate(campaign_id, inv)    # lane X: and its rule on experience packages
+        self._package_gate(campaign_id, inv)    # and its rule on experience packages
         with self._tx():
             touch(self.conn, inv.id, expect_rev)
             self._set_member(campaign_id, user_id, ROLE_PLAYER, "active", invited_by=actor_id)
@@ -553,7 +553,7 @@ class CampaignService:
             raise InvalidState(Msg("join_ruleset_mismatch", name=inv.name, hero=inv.ruleset, campaign=rules.ruleset))
 
     def _package_gate(self, campaign_id: int, inv: Investigator) -> None:
-        """lane X: a hero with an experience package joins only a campaign that allows them (rule
+        """A hero with an experience package joins only a campaign that allows them (rule
         experience_packages). Checked by join and approve, like the ruleset."""
         if not inv.experience_package:
             return
@@ -566,12 +566,12 @@ class CampaignService:
         """Notes to show when ``inv`` joins (or a Keeper approves it); they never block. Internal read:
         the caller already holds the investigator through an authorized path (its owner, or
         ``pending`` for a Keeper). A hero of another ruleset where the campaign allows it, and a Pulp
-        hero whose creation talents differ from the ``pulp_talents`` of a Pulp campaign (docs/PULP.md 1.20; CX3)."""
+        hero whose creation talents differ from the ``pulp_talents`` of a Pulp campaign (docs/PULP.md 1.20)."""
         _, rules = self._rules(campaign_id)
         out: List[Msg] = []
         if inv.ruleset != rules.ruleset and rules.allow_other_ruleset:
             out.append(Msg("join_ruleset_mixed", name=inv.name, hero=inv.ruleset, campaign=rules.ruleset))
-        if inv.is_pulp and rules.ruleset == PULP:      # CX3: the talents number is a Pulp campaign's setting
+        if inv.is_pulp and rules.ruleset == PULP:      # the talents number is a Pulp campaign's setting
             have = sum(1 for _, kind, source, _ in repo.load_talents(self.conn, inv.id)
                        if kind == "pulp" and source == "creation")
             if have != rules.pulp_talents:
@@ -579,20 +579,20 @@ class CampaignService:
         note = self._cap_note(campaign_id, inv)
         if note is not None:
             out.append(note)
-        if inv.san is not None and int(inv.san) <= 0:  # sweep P: joins permanently insane (_activate sets it)
+        if inv.san is not None and int(inv.san) <= 0:  # joins permanently insane (_activate sets it)
             out.append(Msg("sw_p_join_san_zero", name=inv.name, label=render("s2_cond_permanent", "en")))
             if rules.ruleset == PULP:
                 out.append(Msg("fx18z_blaze"))
         if rules.ruleset == PULP and rules.pulp_low_hp and inv.is_pulp and not inv.low_pulp_hp:
-            # closing sweep K, K-1: a finished hero keeps its own hit points until the Keeper applies the rule
+            # a finished hero keeps its own hit points until the Keeper applies the rule
             # (/keeper low_hp); nothing is changed here
             camp = self._campaign(campaign_id)
             out.append(Msg("cs_k_join_low_hp", name=inv.name, hp=inv.derived().hp_max,
                            campaign=camp.name if camp else "—"))
-        if inv.experience_package:                    # lane X: the Keeper hears which package the hero has
+        if inv.experience_package:                    # the Keeper hears which package the hero has
             from cocbot.characters.experience import package_label
             out.append(Msg("xp_join_note", name=inv.name, package=package_label(self.conn, inv)))
-        # batch 14, lane M: the marks carried from an earlier campaign: what the join set, else (a request not yet
+        # the marks carried from an earlier campaign: what the join set, else (a request not yet
         # approved) what it will set
         from cocbot.campaigns import carried
         last = self.last_arrival
@@ -600,9 +600,9 @@ class CampaignService:
         marks = carried.note(last if done else carried.preview(self, campaign_id, inv.id), done)
         if marks is not None:
             out.append(marks)
-        if done and self.last_join_hardened == inv.id:      # fix FX16N, N-2: marked as it joined
+        if done and self.last_join_hardened == inv.id:      # marked as it joined
             out.append(Msg("b16n_hardened_set", name=inv.name))
-        if inv.imported_sheet:                        # batch 16, lane I: made from an imported sheet, and its warnings
+        if inv.imported_sheet:                        # made from an imported sheet, and its warnings
             from cocbot.export.sheet_import import join_note
             note = join_note(inv)
             if note is not None:
@@ -610,9 +610,9 @@ class CampaignService:
         return tuple(out)
 
     def _cap_note(self, campaign_id: int, inv: Investigator) -> Optional[Msg]:
-        """lane Ha: the joining hero's skills over the campaign's cap on starting skills (_cap_over), as a note; None
+        """The joining hero's skills over the campaign's cap on starting skills (_cap_over), as a note; None
         when there are none or the campaign has no cap. A note, never a block (docs/PULP.md "Making a character for
-        a campaign"). Its list is bounded (lane Ha2: cocbot.occupations.rules.over_cap_list)."""
+        a campaign"). Its list is bounded (cocbot.occupations.rules.over_cap_list)."""
         over = self._cap_over(campaign_id, inv)
         if over is None:
             return None
@@ -623,7 +623,7 @@ class CampaignService:
     def _cap_over(self, campaign_id: int, inv: Investigator) -> Optional[Tuple[int, List[Tuple[Dict[str, str], int]]]]:
         """The campaign's cap and the hero's skills whose value is over it and above the skill's base, each as (its
         name per language, value); Credit Rating (it follows its occupation's range) and Cthulhu Mythos (not raised
-        at creation; lane Ha2) excepted. None when there are none or the campaign has no cap."""
+        at creation) excepted. None when there are none or the campaign has no cap."""
         _, rules = self._rules(campaign_id)
         if not rules.skill_cap:
             return None
@@ -676,7 +676,7 @@ class CampaignService:
         its revision moves first (join). Its values are its own and stay as they are."""
         p = self._active_participant_of_user(campaign_id, user_id)
         if p is not None:
-            from cocbot.campaigns import carried       # batch 14, lane M: the marks go with the investigator
+            from cocbot.campaigns import carried       # the marks go with the investigator
             carried.take(self, campaign_id, p.investigator_id, actor_id)
             touch(self.conn, p.investigator_id, expect_rev)
             self.conn.execute("UPDATE campaign_investigators SET status='left', "
@@ -756,7 +756,7 @@ class CampaignService:
             maximum = resource_max(inv, field)
             if maximum is None:
                 raise InvalidState(Msg("resource_unknown_max", field=field.upper()))
-            top = MP_CEILING if field == "mp" else maximum      # batch 16 N-2: a Keeper's change, above the maximum
+            top = MP_CEILING if field == "mp" else maximum      # a Keeper's change, above the maximum
             if not isinstance(new, int) or not 0 <= new <= top:
                 raise ValidationError(Msg("resource_out_of_range", field=field.upper(), max=top,
                                           value=new))
@@ -807,7 +807,7 @@ class CampaignService:
         return int(loss) if resource_value(inv, "hp") == 0 else None
 
     last_zero_hit: Optional[int] = None
-    last_adjust_hardened: bool = False          # fix FX16N, N-2: the Console's change set Mythos Hardened
+    last_adjust_hardened: bool = False          # the Console's change set Mythos Hardened
 
     def add_condition(self, actor_id: object, campaign_id: int, investigator_id: int, label: object,
                       reason: Optional[str] = None) -> Condition:
@@ -827,7 +827,7 @@ class CampaignService:
     def _insert_condition(self, campaign_id: int, investigator_id: int, text: str, actor_id: object,
                           reason: Optional[str], once: bool = False) -> Optional[int]:
         """A Keeper's condition written with its history line (inside the caller's transaction); add_condition's writer,
-        also used for a condition that arrives with a joining investigator (batch 14, lane M: carried). once: not when
+        also used for a condition that arrives with a joining investigator (carried). once: not when
         one with the same label (letter case aside) is held already (None then)."""
         if once and any(c.label.lower() == text.lower() for c in self.conditions(campaign_id, investigator_id)):
             return None
@@ -850,7 +850,7 @@ class CampaignService:
         k = self.conn.execute("SELECT state_key FROM campaign_conditions WHERE condition_id=?",
                               (int(condition_id),)).fetchone()
         if k is not None and k[0] == "dead":
-            from cocbot.pulp.states import con_zero_refusal     # fix run FXCLP, P-1: not while CON is 0
+            from cocbot.pulp.states import con_zero_refusal     # not while CON is 0
             why = con_zero_refusal(self, campaign_id, int(r[0]))
             if why is not None:
                 raise InvalidState(why)
@@ -867,7 +867,7 @@ class CampaignService:
             "SELECT ce.event_id, ce.campaign_id, ce.investigator_id, ce.actor_user_id, ce.kind, ce.field, ce.old_value, "
             "ce.new_value, ce.reason, ce.ref_id, ce.reverts_event_id, ce.reverted_by_event_id, ce.created_at, "
             "pe.detail_json, ce.mp_before, ce.belief_source FROM campaign_events ce "
-            # DX2: a Pulp event's line shows its outcome, read from the pulp_events row it refers to
+            # a Pulp event's line shows its outcome, read from the pulp_events row it refers to
             "LEFT JOIN pulp_events pe ON pe.event_id = ce.ref_id AND substr(ce.kind, 1, 5) = 'pulp_' "
             "WHERE ce.campaign_id=? AND ce.event_id=?", (int(campaign_id), int(event_id))).fetchone()
         if not r:
@@ -879,14 +879,14 @@ class CampaignService:
                                   (int(ev.ref_id),)).fetchone()
             if k is not None and (k[0] or k[1]):
                 ev = dataclasses.replace(ev, cond_keys=(k[0], k[1]))
-        if ev.kind == "roll" and ev.ref_id is not None:     # lane T4, W10: what talents did to the roll
+        if ev.kind == "roll" and ev.ref_id is not None:     # what talents did to the roll
             from cocbot.pulp.roll_talents import keeper_record
             ev = dataclasses.replace(ev, roll_detail=keeper_record(self.conn, ev.ref_id))
         return ev
 
     def history(self, actor_id: object, campaign_id: int, investigator_id: Optional[int] = None,
                 limit: int = 15, offset: int = 0, *, recent=False) -> List[Event]:
-        """Newest first; ``offset``: how many newer lines to skip (the History screen's pages, fix FX2)."""
+        """Newest first; ``offset``: how many newer lines to skip (the History screen's pages)."""
         self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
         sql = ("SELECT event_id FROM campaign_events e WHERE campaign_id=?"
                + (" AND investigator_id=?" if investigator_id is not None else "")
@@ -896,15 +896,15 @@ class CampaignService:
             int(limit), max(0, int(offset)))
         return [self._event(campaign_id, r[0]) for r in self.conn.execute(sql, args)]  # type: ignore[misc]
 
-    last_states: tuple = ()     # lane S1: the states the last adjust, revert or Pulp HP change set or removed
-    last_join_hardened: Optional[int] = None    # fix FX16N, N-2: the investigator the last join marked Mythos Hardened
-    last_arrival = None         # batch 14, lane M: what the last join set from the marks carried (carried.Arrival)
-    last_withdrawn = None       # lane S2: what the last revert of a SAN change did to the insanities (sanity_day.Settled)
+    last_states: tuple = ()     # the states the last adjust, revert or Pulp HP change set or removed
+    last_join_hardened: Optional[int] = None    # the investigator the last join marked Mythos Hardened
+    last_arrival = None         # what the last join set from the marks carried (carried.Arrival)
+    last_withdrawn = None       # what the last revert of a SAN change did to the insanities (sanity_day.Settled)
     last_hardened_withdrawn = False
     last_belief_restored = False
     last_linked_belief = None
-    last_permanent_set = False  # fix run FX13X, X-2: the last revert set Permanently insane (Sanity 0)
-    last_arrived_kept: tuple = ()   # fix run FX14M: a revert of a line from before the hero's last join: the marks that
+    last_permanent_set = False  # the last revert set Permanently insane (Sanity 0)
+    last_arrived_kept: tuple = ()   # a revert of a line from before the hero's last join: the marks that
                                     # arrived with that join, which it leaves (carried.Mark)
 
     def later_belief(self, investigator_id: int, event_id: int) -> bool:
@@ -955,7 +955,7 @@ class CampaignService:
 
         Refused if the value changed again since (so a later change is never
         silently overwritten), if the event was already reverted, or if it is
-        itself a revert. Fix run X: a change to hit points is reverted newest first (refused while a later line
+        itself a revert. A change to hit points is reverted newest first (refused while a later line
         changing that investigator's hit points or wound marks stands: states.later_lines); a wound mark's removal is
         not reverted when the mark would not fit (states.mark_back_refusal).
         """
@@ -967,7 +967,7 @@ class CampaignService:
         self.last_belief_restored = False
         self.last_linked_belief = None
         self.last_arrived_kept = ()
-        self.last_permanent_set = False     # fix run FX13X, X-2: this revert set Permanently insane (Sanity 0)
+        self.last_permanent_set = False     # this revert set Permanently insane (Sanity 0)
         ev = self._event(campaign_id, event_id)
         if ev is None:
             raise NotFound(Msg("event_not_found"))
@@ -983,13 +983,13 @@ class CampaignService:
         receipt_only = ev.kind == "hp_hit" and self.conn.execute(
             f"SELECT 1 FROM campaign_events e WHERE e.event_id=? AND {RECEIPT_ONLY}", (ev.id,)).fetchone() is not None
         if (ev.kind == "hp_hit" and not receipt_only) or (ev.kind in ("resource", RECOVERY_EVENT) and ev.field == "hp"):
-            from cocbot.pulp.states import later_lines      # fix run X: hit points are reverted newest first
+            from cocbot.pulp.states import later_lines      # hit points are reverted newest first
             later = later_lines(self.conn, campaign_id, ev.investigator_id, ev.id)
             if later:
                 raise InvalidState(self._newest_first(campaign_id, entry.investigator.name, later))
-        self._con_zero_revert(campaign_id, ev)     # fix run FXCLP, P-1
+        self._con_zero_revert(campaign_id, ev)
         cause = self._unfit_removal_cause(campaign_id, ev)
-        if cause is not None:       # fix run FX12A, A-6: the hit points go back first, and the mark with them
+        if cause is not None:       # the hit points go back first, and the mark with them
             return self.revert(actor_id, campaign_id, cause, reason)
         san_change = None
         with self._tx():
@@ -1032,7 +1032,7 @@ class CampaignService:
                     raise InvalidState(Msg("fx17c3_stale"))
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "believer", 1, 0,
                                    reason, reverts=ev.id)
-            elif ev.kind in ("resource", RECOVERY_EVENT, SAN_OUTSIDE_DAY):      # lane Lk: a Luck recovery's gain too
+            elif ev.kind in ("resource", RECOVERY_EVENT, SAN_OUTSIDE_DAY):      # a Luck recovery's gain too
                 p = self._participant(campaign_id, ev.investigator_id)
                 current = getattr(p, ev.field)
                 if str(current) != expected:
@@ -1040,8 +1040,8 @@ class CampaignService:
                                                             expected=expected), ev))
                 old = None if ev.old_value in (None, "None") else int(ev.old_value)
                 maximum = resource_max(entry.investigator, ev.field)
-                if old is not None and maximum is not None and ev.field != "mp":     # lane Un fix, F3: never above a
-                    old = min(old, maximum)     # lowered maximum; batch 16 N-2: magic points may stand above it
+                if old is not None and maximum is not None and ev.field != "mp":     # never above a
+                    old = min(old, maximum)     # lowered maximum; magic points may stand above it
                 source = None
                 if ev.field == "san" and ev.kind == "resource" and ev.ref_id:
                     # Undoing a Luck refund restores the original loss as the cause of hardening.
@@ -1056,19 +1056,19 @@ class CampaignService:
                     new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, ev.field, current, old,
                                        reason, reverts=ev.id)
                 if ev.field == "san" and ev.kind != "resource" and old is not None:
-                    # fix run FX13K, K-2: Sanity 0 holds Permanently insane (p. 156), once (a resource line's revert
-                    # is settled by sanity_day.settle_in_tx below). Fix run FX13X, X-2: set only when not held (no
+                    # Sanity 0 holds Permanently insane (p. 156), once (a resource line's revert
+                    # is settled by sanity_day.settle_in_tx below). Set only when not held (no
                     # second line); Sanity above 0 again takes back the mark the bot set for the reverted line
                     self.last_withdrawn = self._permanent_after_revert(actor_id, campaign_id, ev, new_id, old,
                                                                        entry.investigator.name)
-                if ev.field == "hp":                    # lane S1: the states the reverted change set go with it
+                if ev.field == "hp":                    # the states the reverted change set go with it
                     from cocbot.pulp.states import after_revert
                     self.last_states = after_revert(self, campaign_id, ev.investigator_id, ev.id, current, old,
                                                     actor_id)
                 elif ev.field == "san" and ev.kind == "resource" and ev.old_value not in (None, "None") \
                         and current is not None \
                         and int(current) != int(ev.old_value):     # the change as made, whatever the maximum allows now
-                    san_change = int(current) > int(ev.old_value)  # lane S2: settled once it is marked reverted (below)
+                    san_change = int(current) > int(ev.old_value)  # settled once it is marked reverted (below)
             elif ev.kind == "hp_hit":
                 from cocbot.pulp.states import after_revert
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "hit", ev.new_value, None,
@@ -1104,10 +1104,10 @@ class CampaignService:
                 elif any(c.label.lower() == (ev.old_value or "").lower() for c in active):
                     raise InvalidState(Msg("changed_since_condition"))
                 if k[0] == "dying" and any(c.state_key == "dead" for c in active):
-                    raise InvalidState(Msg("s1_revert_dying_dead"))     # lane S1: Dying never comes back beside Dead
+                    raise InvalidState(Msg("s1_revert_dying_dead"))     # Dying never comes back beside Dead
                 if k[0] == "dead" and any(c.state_key == "dying" for c in active):
                     raise InvalidState(Msg("s1_revert_dead_dying"))     # nor Dead beside Dying
-                from cocbot.pulp.states import mark_back_refusal        # fix run X: nor a mark that does not fit
+                from cocbot.pulp.states import mark_back_refusal        # nor a mark that does not fit
                 why = mark_back_refusal(self, campaign_id, ev.investigator_id, k[0])
                 if why is not None:
                     raise InvalidState(why)
@@ -1122,7 +1122,7 @@ class CampaignService:
                               (new_id, ev.id, linked, refund))
             if ev.mp_before is not None:
                 self.conn.execute("UPDATE campaign_events SET mp_before=? WHERE event_id=?", (ev.mp_before, new_id))
-            if san_change is not None:  # lane S2: the day's insanities after the revert (raised: a gain undone)
+            if san_change is not None:  # the day's insanities after the revert (raised: a gain undone)
                 from cocbot.campaigns.sanity_day import settle_in_tx
                 self.last_withdrawn = settle_in_tx(self, actor_id, campaign_id, ev.investigator_id, ev.id,
                                                    raised=san_change)
@@ -1135,7 +1135,7 @@ class CampaignService:
         return self._event(campaign_id, new_id)  # type: ignore[return-value]
 
     def _arrived_kept(self, campaign_id: int, ev: Event) -> tuple:
-        """Fix run FX14M: a reverted line from before the investigator's latest join leaves the marks that arrived with
+        """A reverted line from before the investigator's latest join leaves the marks that arrived with
         that join (they are not this campaign's history's to undo): those held now, for the reply to name."""
         if ev.investigator_id is None:
             return ()
@@ -1147,7 +1147,7 @@ class CampaignService:
         return tuple(arrived_held(self.conn, campaign_id, ev.investigator_id))
 
     def _con_zero_revert(self, campaign_id: int, ev: Event) -> None:
-        """Fix run FXCLP, P-1: while the investigator's CON is 0 (dead, Keeper Rulebook p. 37), a revert that would raise
+        """While the investigator's CON is 0 (dead, Keeper Rulebook p. 37), a revert that would raise
         their hit points or remove Dead (the hit that set it, or the mark's own line) is refused in words
         (states.con_zero_refusal): set CON back first."""
         from cocbot.pulp.states import DEAD, con_zero_refusal, held
@@ -1168,7 +1168,7 @@ class CampaignService:
 
     def _permanent_after_revert(self, actor_id: object, campaign_id: int, ev: Event, new_id: int, san: int,
                                 name: str):
-        """Fix run FX13X, X-2: after reverting a SAN line other than a game day's (self-help, a Keeper's change): at
+        """After reverting a SAN line other than a game day's (self-help, a Keeper's change): at
         Sanity 0, Permanently insane is set unless it is held already; above 0, the Permanently insane the bot set for
         that line (its event's ref_id) and still held is withdrawn, any other stays. The revert's post reads what was
         done from the Settled returned (sanity_day_views.withdrawn_lines; set_now is not used for this, so no bout is
@@ -1195,7 +1195,7 @@ class CampaignService:
         return SD.Settled(name, tuple(withdrawn), (), (), SD.day_state(self.conn, campaign_id, iid))
 
     def _unfit_removal_cause(self, campaign_id: int, ev: Event) -> Optional[int]:
-        """Fix run FX12A, A-6: a wound mark's removal that cannot be reverted alone because the mark would not fit the
+        """A wound mark's removal that cannot be reverted alone because the mark would not fit the
         hit points now (a 7e First Aid's Dying removed at 1 hit point), written by a hit-point change that still stands
         and could be reverted now: that change's line (reverting it sets the hit points back and puts the mark back
         with it). None otherwise (the removal is reverted, or refused, as before)."""
@@ -1214,20 +1214,20 @@ class CampaignService:
         return int(cause.id)
 
     def _mythos_way(self, refusal: Msg, ev: Event) -> Msg:
-        """Fix FX3: a refusal on a line before (or of) a Mythos gain that set Permanently insane says the way out."""
+        """A refusal on a line before (or of) a Mythos gain that set Permanently insane says the way out."""
         from cocbot.campaigns.sanity_day import mythos_zero
         if ev.investigator_id is None or not mythos_zero(self.conn, ev.investigator_id, ev.id):
             return refusal
         return Msg("fx3_refused_way", refusal={c: localize(refusal, c) for c in ("en", "zh")},
                    way={c: render("fx3_mythos_way", c) for c in ("en", "zh")})
 
-    NEWEST_FIRST_SHOWN = 3      # fix run X: the later lines a refused revert names, at most (fix FX2: 3, so one
+    NEWEST_FIRST_SHOWN = 3      # the later lines a refused revert names, at most (3, so one
     NEWEST_LINE_MAX = 160       # message holds the refusal in every language setting); each line cut to this
 
     def _stuck_line(self, campaign_id: int, ev: Event) -> Optional[str]:
-        """Fix FX2: why a later line standing in the way cannot itself be reverted through History (None: it can):
+        """Why a later line standing in the way cannot itself be reverted through History (None: it can):
         "avoid_death" for Avoiding Certain Death's hit points, "fixed" for any other line no revert undoes (Pulp
-        healing). Fix FX3: a line refused only now (a mark's removal that does not fit yet) is not one of them."""
+        healing). A line refused only now (a mark's removal that does not fit yet) is not one of them."""
         if ev.kind == "pulp_hp":
             r = self.conn.execute("SELECT kind FROM pulp_events WHERE event_id=?", (ev.ref_id,)).fetchone() \
                 if ev.ref_id is not None else None
@@ -1239,11 +1239,11 @@ class CampaignService:
     def _newest_first(self, campaign_id: int, name: str, later: Sequence[int]) -> Msg:
         """The refusal of a hit-point revert while later lines stand: the line to revert next and a few more as History
         shows them (newest first, at most NEWEST_FIRST_SHOWN, each cut to NEWEST_LINE_MAX, then how many more), and what
-        to do. Fix FX2: when one of them cannot be reverted, it is named alone and the way round is /keeper adjust."""
+        to do. When one of them cannot be reverted, it is named alone and the way round is /keeper adjust."""
         from cocbot.ui.keeper_text import event_line
         events = [e for e in (self._event(campaign_id, i) for i in later) if e is not None]
         stuck = [(e, why) for e, why in ((e, self._stuck_line(campaign_id, e)) for e in events) if why]
-        if stuck and stuck[0][0] is not events[0]:     # fix FX3: only the newest line decides; it is reverted next
+        if stuck and stuck[0][0] is not events[0]:     # only the newest line decides; it is reverted next
             stuck = []
 
         def cut(text: str) -> str:
@@ -1281,7 +1281,7 @@ class CampaignService:
         self._require(campaign_id, actor_id, (ROLE_KEEPER,))
         version, current = self._rules(campaign_id)
         explicit = {k: v for k, v in changes.items() if v is not None}
-        if explicit.get("roll_visibility") == "private":    # lane Kv: retired; a stored private rule reads as public
+        if explicit.get("roll_visibility") == "private":    # retired; a stored private rule reads as public
             raise ValidationError(Msg("kv_rules_private_retired"))
         try:
             new = validate({**dataclasses.asdict(current), **explicit})
@@ -1306,18 +1306,18 @@ class CampaignService:
             self.conn.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) "
                               "VALUES (?, ?, ?, ?)", (int(campaign_id), version + 1, new.to_json(), str(actor_id)))
             self._log(campaign_id, actor_id, "rules", field="rules", old=current.to_json(), new=new.to_json())
-            if new.ruleset != current.ruleset:          # lane S3: no mark the new ruleset has no rules for stays
+            if new.ruleset != current.ruleset:          # no mark the new ruleset has no rules for stays
                 from cocbot.pulp.states import drop_unfit_all, ruleset_changed
                 self.last_marks_removed = ruleset_changed(self, campaign_id, new.ruleset, actor_id)
-                self.last_unfit = drop_unfit_all(self, campaign_id, actor_id)     # fix FX2: either way
-            if new.mythos_hardened and not current.mythos_hardened:     # batch 16 N-4: the condition read now
+                self.last_unfit = drop_unfit_all(self, campaign_id, actor_id)     # either way
+            if new.mythos_hardened and not current.mythos_hardened:     # the condition read now
                 from cocbot.campaigns.hardened import check_all
                 self.last_hardened = check_all(self, campaign_id, actor_id)
         return version + 1, new
 
     last_marks_removed: Tuple[str, ...] = ()
-    last_hardened: list = []    # batch 16 N-4: the participants the option, switched on, marked Mythos Hardened
-    last_unfit: list = []       # fix FX2: (name, hit points, keys) of the marks a ruleset change left unfit
+    last_hardened: list = []    # the participants the option, switched on, marked Mythos Hardened
+    last_unfit: list = []       # (name, hit points, keys) of the marks a ruleset change left unfit
 
     # --- campaign context for players ------------------------------------------------------------
     def context(self, user_id: object, channel_id: Optional[object]) -> Optional[CampaignContext]:
@@ -1336,7 +1336,7 @@ class CampaignService:
         version, rules = self._rules(camp.id)
         return CampaignContext(camp, campaign_view(inv, p), p, rules, version)
 
-    # --- lane Ha: making a character for a campaign (docs/PULP.md "Making a character for a campaign") -------------
+    # --- making a character for a campaign (docs/PULP.md "Making a character for a campaign") -------------
     def creation_campaigns(self, user_id: object, guild_id: Optional[object]) -> List[CreationCampaign]:
         """The campaigns ``user_id`` may make a character for, here (cocbot.campaigns.creation.choosable_campaigns)."""
         return choosable_campaigns(self.conn, user_id, guild_id)
@@ -1405,7 +1405,7 @@ class CampaignService:
             raise InvalidState(Msg("luck_changed"))
         new = int(expected_luck) - int(amount)
         self._log(campaign_id, user_id, "luck_spend", investigator_id, "luck", expected_luck, new, reason,
-                  ref_id=int(roll_id))      # fix FX16 B-4: a combined roll's verdict after it, as its post says
+                  ref_id=int(roll_id))      # a combined roll's verdict after it, as its post says
         return new
 
     def active_participants(self, campaign_id: int) -> List[Participant]:
@@ -1428,10 +1428,10 @@ class CampaignService:
         ``luck_before``; otherwise nothing changes and the caller rolls back. Logged as
         ``pulp_<kind>`` (Luck) and ``pulp_hp`` (hit points, when they change), with the
         ``pulp_events`` row as ref_id; not Keeper-revertible (the action has been applied at the table), except a
-        Luck recovery's gain (lane Lk, ``RECOVERY_EVENT``): no roll depends on it, so a mistaken run can be set back.
+        Luck recovery's gain (``RECOVERY_EVENT``): no roll depends on it, so a mistaken run can be set back.
         """
         if kind == "avoid_death" or (hp_after is not None and hp_before is not None and hp_after > hp_before):
-            from cocbot.pulp.states import con_zero_refusal     # fix run FXCLP, P-1: CON 0 is death
+            from cocbot.pulp.states import con_zero_refusal     # CON 0 is death
             why = con_zero_refusal(self, campaign_id, investigator_id)
             if why is not None:
                 raise InvalidState(why)
@@ -1451,12 +1451,12 @@ class CampaignService:
             from cocbot.campaigns.hits import change
             ev = change(self, campaign_id, investigator_id, actor_id, "pulp", hp_before, hp_after,
                         ref=pulp_event_id).event
-        if kind == "avoid_death":                       # lane S1: Avoiding Certain Death ends Dead too
+        if kind == "avoid_death":                       # Avoiding Certain Death ends Dead too
             from cocbot.pulp.states import after_avoid_death
             self.last_states = after_avoid_death(self, campaign_id, investigator_id, hp_before,
                                                  hp_after if hp_after is not None else hp_before, actor_id, ev)
         elif ev is not None:
-            from cocbot.pulp.states import after_hp     # lane S1: a gain above 0 ends Dying
+            from cocbot.pulp.states import after_hp     # a gain above 0 ends Dying
             self.last_states = after_hp(self, campaign_id, investigator_id, hp_before, hp_after, None, actor_id, ev)
 
 

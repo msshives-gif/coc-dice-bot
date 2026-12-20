@@ -1,6 +1,6 @@
-"""Batch 16, lane B: buttons that died with a restart (docs/PULP.md section 7).
+"""Buttons that died with a restart (docs/PULP.md section 7).
 
-B-1. A press on a component (or a form submitted) that no live view of this process answers: the bot restarted since the
+A press on a component (or a form submitted) that no live view of this process answers: the bot restarted since the
 post was made, or the view's time ran out. The presser is told so privately, in their language, with the commands that
 do the same by hand, and the dead buttons are taken off the post.
 
@@ -12,9 +12,9 @@ calls catch() at that moment and repeats the store's own lookup, so a press the 
 answered here, even when that view's callback stops the view before its first await. Interaction.response.is_done() is
 no help: it stays False while a live callback is still working. The store is private to discord.py (there is no public
 lookup of a non-persistent view): every read is guarded, and anything unexpected reads as "cannot tell", which says
-nothing (the behaviour before this lane), never a crash or a second answer.
+nothing, never a crash or a second answer.
 
-B-2. damage_again: the stored attack's Roll damage, attached again under /rolls roll:<n>.
+damage_again: the stored attack's Roll damage, attached again under /rolls roll:<n>.
 """
 from __future__ import annotations
 
@@ -149,7 +149,7 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
         return view, prompt
     with get_conn(db_path) as conn:
         roll = RollService(conn)._get(int(roll_id))
-        # fix run FX16 A, FA-5: whoever may press Roll damage on the roll's own post (its roller, a Keeper who rolled
+        # whoever may press Roll damage on the roll's own post (its roller, a Keeper who rolled
         # it for an absent player: combat_views.may_roll_damage), and the winning side of an opposed roll
         if roll is None or not may_roll_damage(conn, roll, user_id):
             return None, None
@@ -170,7 +170,7 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
             return None, None
         if C.before_picks(conn, roll):
             return None, render("fx15w_old_roll", lang)
-        try:                                            # X-A 3: never offered once the press would be refused
+        try:                                            # never offered once the press would be refused
             damage_gate(conn, roll)
         except CharacterError as e:
             return None, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}"

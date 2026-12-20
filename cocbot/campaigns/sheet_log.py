@@ -1,4 +1,4 @@
-"""Lane B3, K5: a change to a finished investigator's sheet while it plays in a campaign goes to that campaign's history.
+"""A change to a finished investigator's sheet while it plays in a campaign goes to that campaign's history.
 
 Nothing is refused and nothing is posted: one ``campaign_events`` row per changed value (who, what, old → new), written
 in the caller's transaction so it lands or rolls back with the change itself. Imports nothing from the campaign
@@ -12,14 +12,14 @@ from contextvars import ContextVar
 from typing import Iterator, Optional
 
 SHEET_SKILL, SHEET_CHAR, DEVELOP = "b3_sheet_skill", "b3_sheet_char", "b3_develop"
-# sweep K: a Keeper's change to a participant's sheet (cocbot.campaigns.keeper_sheet) runs the player's writers inside
+# a Keeper's change to a participant's sheet (cocbot.campaigns.keeper_sheet) runs the player's writers inside
 # as_keeper(reason): their lines are then the Keeper's kinds, with the reason (campaign_events is append-only, so the
 # line is written so from the start)
 KEEPER_KINDS = {SHEET_SKILL: "sw_k_keeper_skill", SHEET_CHAR: "sw_k_keeper_char"}
 _KEEPER: ContextVar[Optional[tuple]] = ContextVar("sheet_log_keeper", default=None)
 
 
-# closing sweep P, P-1: the caller writes what follows a sheet change itself (keeper_sheet.follow_change), so the
+# the caller writes what follows a sheet change itself (keeper_sheet.follow_change), so the
 # characters service does not (a Keeper's change, a base raised by the follow-up)
 _FOLLOWED: ContextVar[bool] = ContextVar("sheet_log_followed", default=False)
 

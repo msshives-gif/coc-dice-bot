@@ -1,4 +1,4 @@
-"""Batch 15, lane L: Luck on the rolls that are posted inside another post (docs/ROLLS.md "Luck in combat"): a side of an
+"""Luck on the rolls that are posted inside another post (docs/ROLLS.md "Luck in combat"): a side of an
 opposed roll (on the starter's post before the answer, then on the comparison), a shot of several in a round and a
 volley of automatic fire (on their one post). The spend is the ordinary one (roll_views.LuckConfirmView: one
 transaction with what follows from it, cocbot/combat_luck.py); here are only the buttons and the redraw of the post
@@ -75,7 +75,7 @@ def fumble_button(view: discord.ui.View, db_path: str, roll, lang: str, text: st
             key = fumble_chain_key(conn, roll_id)
             limit = special_refusal(conn, now) if now is not None else None
         why = _same_hero(db_path, interaction, now)
-        if why is None and limit is not None:           # fix run FX15L, L-4: the limits ordinary Luck has
+        if why is None and limit is not None:           # the limits ordinary Luck has
             why = limit
         if why is not None:
             await _reply(interaction, f"⚠️ {render(why, plang)}")
@@ -112,7 +112,7 @@ def side_buttons(view: Optional[discord.ui.View], p, out) -> Optional[discord.ui
     was added)."""
     from apps.discord_bot.pulp_next import offer_fumble
     luck, fumbles = [], []
-    if out.by == "firearm":                 # fix run FX15L, L-5: a comparison the bot does not judge takes no Luck
+    if out.by == "firearm":                 # a comparison the bot does not judge takes no Luck
         return view
     with get_conn(p.db_path) as conn:
         svc = RollService(conn)
@@ -134,7 +134,7 @@ def side_buttons(view: Optional[discord.ui.View], p, out) -> Optional[discord.ui
 
         async def cb(interaction: discord.Interaction, rid=roll.id) -> None:
             await open_luck(interaction, p.db_path, rid, side_after(p, first_id, getattr(interaction, "message", None)))
-            await resync(p, interaction, first_id)      # fix run FX15L, L-3: a comparison never posted is posted now
+            await resync(p, interaction, first_id)      # a comparison never posted is posted now
         b.callback = cb  # type: ignore[assignment]
         view.add_item(b)
         view.__dict__.setdefault("side_luck_buttons", []).append(b)
@@ -178,7 +178,7 @@ def side_after(p, first_id: int, message) -> After:
             return
         opp = (follow or {}).get("opposed") or {}
         out = replace(out, ticks_back=tuple(opp.get("ticks_back") or ()), hh_back=tuple(opp.get("hh_back") or ()))
-        # fix run FX15L, L-3: the new comparison first; the old one's buttons go only once it is up
+        # the new comparison first; the old one's buttons go only once it is up
         if not await repost(p, interaction, out, partial(interaction.followup.send, wait=True), lead=lead):
             return
         if message is not None:
@@ -190,13 +190,13 @@ def side_after(p, first_id: int, message) -> After:
 
 
 def shown_sig(out) -> tuple:
-    """Fix run FX15L, L-3: what a posted comparison showed (each side's result and Luck, the winner)."""
+    """What a posted comparison showed (each side's result and Luck, the winner)."""
     return (out.first.luck_spent, out.first.effective, out.second.luck_spent, out.second.effective,
             out.winner.id if out.winner is not None else None, out.by)
 
 
 async def repost(p, interaction: discord.Interaction, out, send, lead: str = "") -> bool:
-    """Fix run FX15L, L-3: the comparison posted again (opposed_views.post_outcome); the old winner's damage buttons are
+    """The comparison posted again (opposed_views.post_outcome); the old winner's damage buttons are
     taken away only once it is up. False: Discord refused the post; the old buttons stay and a later press on them
     (resync) posts it."""
     from apps.discord_bot.opposed_views import post_outcome
@@ -219,7 +219,7 @@ async def repost(p, interaction: discord.Interaction, out, send, lead: str = "")
 
 
 async def resync(p, interaction: discord.Interaction, first_id: int) -> None:
-    """Fix run FX15L, L-3: a press on a comparison's buttons when the result as settled differs from the last one
+    """A press on a comparison's buttons when the result as settled differs from the last one
     posted (a Discord failure after a Luck spend): the settled comparison is posted now, with the buttons that follow
     from it."""
     from cocbot.rolls.opposed import answered
@@ -288,11 +288,11 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
     message = getattr(interaction, "message", None)
     if not ok or stale:
         from apps.discord_bot.roll_views import settled_already
-        # fix run FX15L, L-3: Luck already spent on this set: what was settled, and the post drawn again with the
+        # Luck already spent on this set: what was settled, and the post drawn again with the
         # buttons that follow from it when Discord did not show it
         settled = next((s for s in (settled_already(view.db_path, rid, interaction.user.id, lang) for rid in spent)
                         if s), None)
-        if stale:       # fix run FX15Y, Y-4: the post is behind the set (its edit and its repost failed): what stands
+        if stale:       # the post is behind the set (its edit and its repost failed): what stands
             from apps.discord_bot.combat_views import damage_text       # now, then the post drawn again with its Apply
             now = f"{render('fx15y_set_now', lang)}\n{damage_text(d, lang, db_path=view.db_path, luck=False)}"
             await _reply(interaction, (f"{settled}\n{now}" if settled else now)[:2000])
@@ -339,12 +339,12 @@ async def redraw_fresh(view, message, send) -> None:
     if fresh is None:
         from apps.discord_bot.combat_views import DamageView
         fresh = DamageView(view.db_path, d.id, view.lang, keeper=False)
-    if d.applied_to is not None and fresh.apply_button is not None:     # fix run FX15Y, Y-1: nothing left to apply
+    if d.applied_to is not None and fresh.apply_button is not None:     # nothing left to apply
         fresh.remove_item(fresh.apply_button)
         fresh.apply_button = None
     fresh.earlier_messages = list(getattr(view, "earlier_messages", []))
     fresh.drawn_version = version
-    # fix run FX15L, L-3: the old buttons go only once the new ones are up: on this post, else on a new one below it
+    # the old buttons go only once the new ones are up: on this post, else on a new one below it
     if await fresh.redraw(message, send):
         view.stop()
         hold(fresh, fresh.message)

@@ -1,4 +1,4 @@
-"""Lane S3: the states a wound leaves on a standard 7e investigator in a campaign (Keeper Rulebook pp. 119-121;
+"""The states a wound leaves on a standard 7e investigator in a campaign (Keeper Rulebook pp. 119-121;
 docs/CAMPAIGNS.md "Conditions the bot sets", docs/ROLLS.md section 10).
 
 cocbot.pulp.states hands every call here when the campaign's ruleset is not Pulp (after_hp, con_failed, dying_failed,
@@ -104,7 +104,7 @@ class _Writer:
             self.out.append(_remove(self.svc, self.cid, self.iid, self.h[key], self.actor, self.who, self.by, **kw))
 
     def die(self) -> Tuple[StdChange, ...]:
-        """Dead in place of Dying and Stabilised (a killing hit; fix run FXCLP, P-1: CON brought to 0 too)."""
+        """Dead in place of Dying and Stabilised (a killing hit; CON brought to 0 too)."""
         self.add(DEAD)
         self.drop(DYING)
         self.drop(STABILISED)
@@ -165,7 +165,7 @@ def after_hp(svc, campaign_id: int, investigator_id: int, old: Optional[int], ne
 
 
 def con_zero_dead(svc, campaign_id: int, investigator_id: int, actor_id: object) -> Tuple[StdChange, ...]:
-    """Fix run FXCLP, P-1: CON brought to 0 in a standard 7e campaign (states.con_zero_dead): as a killing hit."""
+    """CON brought to 0 in a standard 7e campaign (states.con_zero_dead): as a killing hit."""
     return _Writer(svc, campaign_id, investigator_id, actor_id, None).die()
 
 
@@ -217,9 +217,9 @@ def reconcile(svc, campaign_id: int, investigator_id: int, hp: Optional[int], ac
 
 
 def major_con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
-    """Sweep W, W5 (Keeper Rulebook p. 120): the hit (its campaign event; 0 when unknown) whose Major Wound's CON roll is
+    """(Keeper Rulebook p. 120): the hit (its campaign event; 0 when unknown) whose Major Wound's CON roll is
     still owed: the Major Wound is held and no CON roll has been judged for it since it was marked. None: none owed.
-    Fix run FX14M: a Major Wound that arrived with a join (campaign_conditions.carried) whose roll was made in the
+    a Major Wound that arrived with a join (campaign_conditions.carried) whose roll was made in the
     campaign it came from owes none (the mark arrives as it was)."""
     import json
     from cocbot.pulp import judged as J
@@ -253,7 +253,7 @@ def dying_failed(svc, campaign_id: int, investigator_id: int, actor_id: object) 
     w = _Writer(svc, campaign_id, investigator_id, actor_id, None)
     if DYING not in w.h:
         return ()
-    w.by = w.h[DYING].source            # fix run X: the removal names that hit, so the death goes with its revert
+    w.by = w.h[DYING].source            # the removal names that hit, so the death goes with its revert
     w.add(DEAD, source=w.h[DYING].source)
     w.drop(DYING)
     return tuple(w.out)
@@ -300,7 +300,7 @@ def hourly_marks(svc, campaign_id, investigator_id, actor_id, ev, new):
 def recovery_extreme(svc, campaign_id: int, investigator_id: int, actor_id: object,
                      by: Optional[int] = None) -> Tuple[StdChange, ...]:
     """The week's recovery roll was an Extreme success: the Major Wound is gone. "by": the recovery's hit-point line, so
-    reverting it puts the Major Wound back (fix run X; states.after_revert)."""
+    reverting it puts the Major Wound back (states.after_revert)."""
     w = _Writer(svc, campaign_id, investigator_id, actor_id, by)
     w.drop(MAJOR_WOUND)
     return tuple(w.out)

@@ -82,7 +82,7 @@ class RollFacts:
     rules_allow_luck: bool
     luck_scope: str
     luck_cap: int = 0              # most Luck one roll may take (Pulp option); 0 = no limit
-    pulp: bool = False             # closing sweep C, C-10: Pulp rules (Luck may buy 01, an Extreme success: P p. 62)
+    pulp: bool = False             # Pulp rules (Luck may buy 01, an Extreme success: P p. 62)
 
 
 def upgrade_targets(facts: RollFacts) -> List[str]:
@@ -105,15 +105,15 @@ def improvement_check_earned(subject_kind: str, attempt: str, natural_level: Suc
     * Only skills improve through checks: characteristic, Luck, SAN and plain
       numeric rolls never earn one.
     * A roll with any Luck spent earns nothing, in both rulesets: a failure Luck turned into a success and a success
-      Luck raised alike (Keeper Rulebook p. 99; Pulp Cthulhu p. 61; batch 16 P1-7, the owner chose the books over the
+      Luck raised alike (Keeper Rulebook p. 99; Pulp Cthulhu p. 61; the owner chose the books over the
       staff ruling the bot followed before).
-    * A pushed roll is judged like any other: its success earns a check as usual (lane Pp; docs/ROLLS.md).
+    * A pushed roll is judged like any other: its success earns a check as usual (docs/ROLLS.md).
     * A roll made with a bonus die (the net dice as rolled, after talents) earns nothing; Credit Rating and
       Cthulhu Mythos never earn one (KRB p. 94).
-    * Talents (lane T2, from the talent rows): a roll replaced by another (a talent applied after it)
+    * Talents (from the talent rows): a roll replaced by another (a talent applied after it)
       earns nothing; a roll made with a talent part marked no_improvement (Master of Disguise's die
       bought with Luck) earns nothing (docs/PULP.md "Talents in play").
-    * Lane B3, the campaign's house rule (``on="failure"``, CampaignRules.improvement_on): a FAILED skill roll earns
+    * the campaign's house rule (``on="failure"``, CampaignRules.improvement_on): a FAILED skill roll earns
       it instead of a success, with the same exclusions; a fumble and a roll with any Luck spent earn nothing (ours).
     """
     if replaced or talent_withholds or bonus_penalty > 0 or subject_key in NO_IMPROVEMENT_SKILLS:
@@ -121,7 +121,7 @@ def improvement_check_earned(subject_kind: str, attempt: str, natural_level: Suc
     if on == "failure":
         return (subject_kind == "skill" and not luck_spent and natural_level != SuccessLevel.FUMBLE
                 and not meets(natural_level, difficulty))
-    if luck_spent:                                      # batch 16 P1-7: both books
+    if luck_spent:                                      # both books
         return False
     return subject_kind == "skill" and meets(natural_level, difficulty)
 
@@ -131,9 +131,9 @@ def _over_cap(facts: RollFacts, cost: int) -> bool:
 
 
 def _luck_threshold(facts: RollFacts, difficulty: str) -> int:
-    """The number Luck buys the roll down to for this difficulty. Closing sweep C, C-10 (Pulp Cthulhu p. 62): under
+    """The number Luck buys the roll down to for this difficulty. (Pulp Cthulhu p. 62): under
     Pulp rules a roll bought down to 01 is an Extreme success, so a level whose threshold rounds down to 0 is met by
-    01. Fix run FXCLC, C-4: not for a target of 0 (Cthulhu Mythos 0, Credit Rating 0), which has no success level to
+    01. Not for a target of 0 (Cthulhu Mythos 0, Credit Rating 0), which has no success level to
     buy (docs/ROLLS.md, "Target values"; Pulp Cthulhu p. 62 does not settle it: ours)."""
     th = threshold(facts.target, difficulty)
     return 1 if facts.pulp and th < 1 and int(facts.target) >= 1 else th
@@ -172,7 +172,7 @@ def luck_kind_reason(facts: RollFacts) -> Optional[str]:
 def augmented_luck(facts: RollFacts, numbers: Tuple[int, int], *, current_luck: Optional[int],
                    spending_allowed_now: bool, is_latest: bool, age_seconds: float
                    ) -> Tuple[Optional[str], List[LuckOption]]:
-    """Fix FX15C, C-5: luck_eligibility for a declared augmented use (cocbot.pulp.augment): the same refusals, but the
+    """luck_eligibility for a declared augmented use (cocbot.pulp.augment): the same refusals, but the
     options buy the roll down to the two numbers it is compared with, (a fifth of the skill, Cthulhu Mythos), each
     priced at the roll less that number; one number that meets both is the option for both (the bot's reading)."""
     from cocbot.pulp.augment import LUCK_BOTH, LUCK_FIFTH, LUCK_MYTHOS

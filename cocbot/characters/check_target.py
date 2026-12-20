@@ -15,7 +15,7 @@ In a campaign channel the caller passes the campaign view of the player's
 investigator (``investigator=``) so the campaign's current HP/SAN/Luck are
 used instead of the personal collection's.
 
-Skills are resolved under the ruleset in force (CX10): the investigator's own;
+Skills are resolved under the ruleset in force: the investigator's own;
 with no investigator, ``ruleset`` (the campaign's, from the caller) or else the
 default ruleset. A skill that ruleset does not offer (the Pulp-only skills for
 standard 7e) is an unknown skill, as before Pulp support existed.
@@ -45,7 +45,7 @@ STAT_LABELS: Dict[str, tuple] = {
 _STAT_ALIASES: Dict[str, str] = {
     "str": "STR", "strength": "STR", "力量": "STR",
     "con": "CON", "constitution": "CON", "体质": "CON",
-    "siz": "SIZ", "size": "SIZ", "体型": "SIZ", "体形": "SIZ",     # closing sweep K: both spellings
+    "siz": "SIZ", "size": "SIZ", "体型": "SIZ", "体形": "SIZ",     # both spellings
     "dex": "DEX", "dexterity": "DEX", "敏捷": "DEX",
     "app": "APP", "appearance": "APP", "外貌": "APP", "外表": "APP",
     "int": "INT", "intelligence": "INT", "idea": "INT", "智力": "INT", "灵感": "INT",
@@ -56,7 +56,7 @@ _STAT_ALIASES: Dict[str, str] = {
 }
 
 
-# Named rolls on a characteristic (lane T2, U7): the typed text -> its canonical name. CheckTarget.alias keeps
+# Named rolls on a characteristic: the typed text -> its canonical name. CheckTarget.alias keeps
 # it, so a talent can tell an Idea roll from an INT roll (cocbot/pulp/data.py NAMED_ROLLS).
 _NAMED_ROLL_ALIASES: Dict[str, str] = {"idea": "idea", "灵感": "idea", "know": "know", "知识": "know"}
 
@@ -90,7 +90,7 @@ class CheckTarget:
 
 
 def _untrained_specialization(conn: sqlite3.Connection, text: str, lang: str):
-    """sweep O (Keeper Rulebook pp. 54, 66-67): "/check Survival (Sea)" for a specialization no sheet names yet is
+    """(Keeper Rulebook pp. 54, 66-67): "/check Survival (Sea)" for a specialization no sheet names yet is
     rolled at its family's base, whoever else has it. Its definition is made here (specializations.ensure, in the
     caller's transaction: the roll's write commits it) and, with no use, goes again when a writer next tidies
     definitions; a tick on the roll names it again (cocbot.rolls.improvement). Not for the families whose base is
@@ -108,7 +108,7 @@ def _untrained_specialization(conn: sqlite3.Connection, text: str, lang: str):
 
 
 def names_own_language(conn: sqlite3.Connection, inv: object, text: str) -> bool:
-    """fx13p: "Language (English)" / "外语（English）" / "Language (Own) (English)" when English is the hero's own
+    """"Language (English)" / "外语（English）" / "Language (Own) (English)" when English is the hero's own
     language: the own-language skill, never a second (foreign) entry for the same language (Keeper Rulebook
     pp. 66-67)."""
     if inv is None or not getattr(inv, "own_language", None):
@@ -118,7 +118,7 @@ def names_own_language(conn: sqlite3.Connection, inv: object, text: str) -> bool
     if parsed is not None and parsed[0] == "language_foreign" and specs.is_own_language_name(inv, parsed[1]):
         return True
     label = specs.own_language_label(conn, text)
-    if label is None:                   # fix FX13Z: the sheet's own form, "Language(Own): English" / "母语：English"
+    if label is None:                   # the sheet's own form, "Language(Own): English" / "母语：English"
         head, sep, tail = str(text).replace("：", ":").partition(":")
         if sep and head.strip() and tail.strip():
             label = specs.own_language_label(conn, f"{head.strip()} ({tail.strip()})")
@@ -191,7 +191,7 @@ def resolve_check_target(
             )
     else:
         base = int(skill.base)
-    # DX4: the base follows the ruleset in force, with or without a sheet (e.g. Pulp Computer Use 00);
+    # the base follows the ruleset in force, with or without a sheet (e.g. Pulp Computer Use 00);
     # with a sheet that is the sheet's ruleset, as before. coc7e has no overrides.
     override = base_override(in_force, skill.key)
     if override is not None:

@@ -1,4 +1,4 @@
-"""Lane P: the investigator as Chaosium's free form-fillable sheet (standard or Pulp), filled in.
+"""The investigator as Chaosium's free form-fillable sheet (standard or Pulp), filled in.
 
 The two blank sheets are Chaosium's and are not part of this repository: whoever runs the bot puts them in the
 sheets folder (cocbot.config: COC_SHEETS_DIR, default data/sheets/) as standard.pdf and pulp.pdf, with an optional
@@ -67,7 +67,7 @@ CAP_HEIGHT = 0.73              # of the field font, per point of size: how high 
 GEAR_FIELDS = ("resources_gear_posessions_1", "resources_gear_posessions_2")
 
 
-# lane P2: the identity boxes the filler fills from a value the player sets, in the order the reply lists them when
+# the identity boxes the filler fills from a value the player sets, in the order the reply lists them when
 # empty, each with where the player sets it (sheet_pdf_command words both)
 BLANK_IDENTITY = ("occupation", "age", "birthplace", "residence", "pronouns", "luck_starting")
 BLANK_WHERE = {"occupation": "bio", "age": "bio", "birthplace": "bio", "residence": "bio", "pronouns": "look",
@@ -108,7 +108,7 @@ class SheetValues:
     overflow_ticked: Set[str] = field(default_factory=set)          # those of them with an improvement tick
     extra_weapons: List[str] = field(default_factory=list)          # weapon names past the sheet's rows
     portrait: bool = False                               # a portrait link the sheet does not get
-    blank: List[str] = field(default_factory=list)       # lane P2: BLANK_IDENTITY keys with no value on the sheet
+    blank: List[str] = field(default_factory=list)       # BLANK_IDENTITY keys with no value on the sheet
     occupation_key: Optional[str] = None
     believer: Optional[bool] = None
     armour: Optional[int] = None                         # neither official sheet has a box for it
@@ -138,8 +138,8 @@ def _put_char(v: SheetValues, prefix: str, value: Optional[int]) -> None:
 
 
 def starting_san(inv: Investigator) -> Optional[int]:
-    """Starting Sanity as the sheet prints it: the value kept at Finish (sweep K, migration 127), so a later change to
-    POW does not move it; a draft's (or one with none kept): POW, less what an experience package took (lane X)."""
+    """Starting Sanity as the sheet prints it: the value kept at Finish (migration 127), so a later change to
+    POW does not move it; a draft's (or one with none kept): POW, less what an experience package took."""
     from cocbot.characters.models import STATUS_DRAFT
     if inv.status != STATUS_DRAFT and inv.san_starting is not None:
         return int(inv.san_starting)
@@ -148,7 +148,7 @@ def starting_san(inv: Investigator) -> Optional[int]:
 
 
 def insanity_at(conn: sqlite3.Connection, inv: Investigator) -> Optional[int]:
-    """Sweep K: the sheet's Insane box holds the number the bot enforces: in a campaign, the Sanity lost in the game
+    """The sheet's Insane box holds the number the bot enforces: in a campaign, the Sanity lost in the game
     day that makes an indefinite insanity (a fifth of the day's starting Sanity, rounded up: cocbot.campaigns.sanity_day);
     elsewhere a fifth of current Sanity, rounded up (what the day would count if it began now). None: no Sanity, or 0."""
     from cocbot.campaigns.sheet_log import playing_campaign_id
@@ -162,7 +162,7 @@ def insanity_at(conn: sqlite3.Connection, inv: Investigator) -> Optional[int]:
 
 
 def package_line(conn: sqlite3.Connection, inv: Investigator) -> Optional[str]:
-    """Sweep K: the experience package and the Sanity it spares, for the sheet's story box (English, as the sheet's
+    """The experience package and the Sanity it spares, for the sheet's story box (English, as the sheet's
     other bot-written text); None without one."""
     if not inv.experience_package:
         return None
@@ -195,7 +195,7 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     from cocbot.characters import sheet_rest as sr
     from cocbot.db.repo_skill_defs import skill_display_names
     from cocbot.occupations.service import skill_bases
-    from cocbot.campaigns.creation import hp_in_force       # fix run FXCLP, P-3: the hit points the sheet shows
+    from cocbot.campaigns.creation import hp_in_force       # the hit points the sheet shows
     inv = hp_in_force(conn, inv)
     kind = sheet_kind(inv)
     from cocbot.characters.experience import belief_at_finish
@@ -206,7 +206,7 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     # identity (the Pulp sheet's Birthplace and Residence fields sit under each other's printed label)
     t["investigator_name"] = inv.name or ""
     v.blank = blank_identity(inv)
-    from cocbot.ui.creation_text import occupation_title    # sweep P: the title with the occupation checked
+    from cocbot.ui.creation_text import occupation_title    # the title with the occupation checked
     shown_occupation = occupation_title(conn, inv, lang if lang in ("en", "zh") else "en", tags=False)
     if shown_occupation:
         t["investigator_occupation"] = shown_occupation
@@ -246,7 +246,7 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
                         ("attribute_damage_bonus", d.damage_bonus)):
         if value is not None:
             t[name] = str(value)
-    insane = insanity_at(conn, inv)                      # sweep K: the bot's own number, rounded up
+    insane = insanity_at(conn, inv)                      # the bot's own number, rounded up
     if insane is not None:
         t["attribute_sanity_insane"] = str(insane)
 
@@ -315,9 +315,9 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     v.extra_weapons = [w.name for w in rest.weapons[WEAPON_ROWS:]]
     for key, fld in BACKSTORY_FIELDS.items():
 
-        if rest.backstory.get(key):        # sweep P: the key connection starred, as the book asks it marked (K p. 45)
+        if rest.backstory.get(key):        # the key connection starred, as the book asks it marked (K p. 45)
             t[fld] = ("* " if key == rest.key_connection else "") + rest.backstory[key]
-    # batch 14, lane M; fix run FX14M, FM-4: the marks in force (the campaign's, else the carried ones): the sheet's own
+    # the marks in force (the campaign's, else the carried ones): the sheet's own
     # boxes ticked, phobias and manias after what the player wrote in their box, the rest first in the story box
     from cocbot.campaigns.carried import pdf_marks
     boxes, phobias, marks_line = pdf_marks(conn, inv.id)

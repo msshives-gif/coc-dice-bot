@@ -1,4 +1,4 @@
-"""Lane B3 on Discord: the Tick button on a roll, the development phase (`/keeper development`, `/character
+"""On Discord: the Tick button on a roll, the development phase (`/keeper development`, `/character
 development`) and the text they post. The decisions are in cocbot/rolls/improvement.py. In memory only: when their time
 is up the buttons are removed from a public message (pulp_next.hold / drop_buttons); after a restart they no longer
 answer (a tick can then be set by hand with `/character tick`, and `/keeper development` posted again)."""
@@ -76,7 +76,7 @@ def skill_name(conn, key: str, lang: str) -> str:
         names = skill_display_names(conn, [key], code)
         names.update(names_for(conn, [key], code))
         name = names.get(key, key)
-        if code == "en":                # closing sweep K, K-11: "Language(Own)" as the sheet's "Language (Own)"
+        if code == "en":                # "Language(Own)" as the sheet's "Language (Own)"
             name = re.sub(r"(?<=\w)\(", " (", name)
         out.append(name)
     return " · ".join(dict.fromkeys(out))
@@ -97,13 +97,13 @@ def tick_button(db_path: str, roll: Roll, lang: str) -> discord.ui.Button:
 def withdrawn_line(db_path: str, skill_key: str, lang: str) -> str:
     """The line saying the tick this roll had set is taken back (imp.withdraw_unearned)."""
     with get_conn(db_path) as conn:
-        # batch 16 R: a combined roll's skills come "+"-joined (imp.withdraw_unearned)
+        # a combined roll's skills come "+"-joined (imp.withdraw_unearned)
         names = " + ".join(skill_name(conn, k, lang) for k in skill_key.split("+"))
         return render("b3_tick_withdrawn", lang, skill=names)
 
 
 def _names(conn, roll: Roll, lang: str) -> str:
-    """Batch 16 R: the skill (or, on a combined roll, every skill) the roll's Tick sets."""
+    """The skill (or, on a combined roll, every skill) the roll's Tick sets."""
     keys = imp.tick_keys(conn, roll) or [roll.subject_key or ""]
     return " + ".join(skill_name(conn, k, lang) for k in keys)
 
@@ -135,12 +135,12 @@ def tick_line(conn, roll: Roll, lang: str) -> Optional[str]:
     """The roll message's line once its skill is ticked (by this roll or before it), else None."""
     if not imp.shows_ticked(conn, roll):
         return None
-    keys = [k for k in imp.tick_keys(conn, roll) if imp.is_ticked(conn, roll.investigator_id, k)]   # batch 16 R
+    keys = [k for k in imp.tick_keys(conn, roll) if imp.is_ticked(conn, roll.investigator_id, k)]
     return render("b3_ticked_line", lang, skill=" + ".join(skill_name(conn, k, lang) for k in keys))
 
 
 def _unheld_lines(db_path: str, roll_id: int, lang: str) -> list:
-    """Fix FX16 B-3: a line per subject whose own result earned a tick that could not be set, with the reason."""
+    """A line per subject whose own result earned a tick that could not be set, with the reason."""
     with get_conn(db_path) as conn:
         roll = RollService(conn)._get(int(roll_id))
         return [render("fx16b_tick_unheld", lang, localized_names(conn), skill=skill_name(conn, k, lang), why=why)
@@ -157,7 +157,7 @@ async def _tick(db_path: str, interaction, roll_id: int, question):
         await _private(interaction, f"⚠️ {render('b3_tick_not_yours', lang)}")
         return None
     except CharacterError as e:
-        lines = _unheld_lines(db_path, roll_id, lang)      # fix FX16 B-3: which skill, and why
+        lines = _unheld_lines(db_path, roll_id, lang)      # which skill, and why
         await _private(interaction, "\n".join(f"⚠️ {x}" for x in lines) if lines else
                        f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
         return None
@@ -190,13 +190,13 @@ async def press_tick(view, interaction) -> None:
     from apps.discord_bot.pulp_next import hold
     hold(new_view, message)
     view.stop()
-    lines = _unheld_lines(view.db_path, roll.id, _lang(view.db_path, interaction))     # fix FX16 B-3: a skill the press could not tick
+    lines = _unheld_lines(view.db_path, roll.id, _lang(view.db_path, interaction))     # a skill the press could not tick
     if lines:
         await interaction.followup.send("\n".join(f"⚠️ {x}" for x in lines)[:2000], ephemeral=True)
 
 
 class OpposedTickView(QuestionView):
-    """Lane B3: the comparison message of an opposed roll carries the Tick for the side that earns it."""
+    """The comparison message of an opposed roll carries the Tick for the side that earns it."""
 
     def __init__(self, db_path: str, rolls, text: str, lang: str):
         super().__init__(timeout=imp.TICK_WINDOW_SECONDS)
@@ -220,7 +220,7 @@ class OpposedTickView(QuestionView):
             fits = len(self.text) + 1 + len(line) <= 2000
             if fits and line:
                 self.text += "\n" + line
-            # fx12c, R2: the comparison's other buttons (the attacker swap) stay
+            # the comparison's other buttons (the attacker swap) stay
             await interaction.response.edit_message(content=self.text, view=self if self.children else None)
             if line and not fits:
                 await interaction.followup.send(line, allowed_mentions=discord.AllowedMentions.none())
@@ -255,9 +255,9 @@ def development_text(conn, dev: imp.Development, lang: str) -> str:
         lines.append(f"• {line}")
     for key, why in dev.skipped:
         lines.append("• " + render("fx17a2_skipped", lang, localized_names(conn), skill=key, why=why))
-    if dev.san_rolled and getattr(dev, "san_held", False):        # batch 14 S-1: Permanently insane holds
+    if dev.san_rolled and getattr(dev, "san_held", False):        # Permanently insane holds
         lines.append(render("b14s_dev_san_held" if dev.campaign_id is not None else "fx14m_dev_san_held_carried", lang,
-                            name=inv.name, rolled=dev.san_rolled, san=dev.san_before))     # fix run FX14M: carried
+                            name=inv.name, rolled=dev.san_rolled, san=dev.san_before))     # carried
     elif dev.san_rolled and dev.san_before is not None:
         gained = (dev.san_after or 0) - dev.san_before
         if gained != dev.san_rolled:
@@ -314,7 +314,7 @@ class DevelopmentView(QuestionView):
         async def cb(interaction) -> None:
             from apps.discord_bot.pulp_cog import send_parts
             lang = _lang(self.db_path, interaction)
-            with get_conn(self.db_path) as conn:            # closing sweep K, K-3: the campaign has ended since
+            with get_conn(self.db_path) as conn:            # the campaign has ended since
                 from cocbot.campaigns.service import CampaignService
                 camp = CampaignService(conn)._campaign(self.campaign_id)
             if camp is not None and camp.status != "active":
@@ -327,7 +327,7 @@ class DevelopmentView(QuestionView):
             except CharacterError as e:
                 await _private(interaction, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
                 return
-            helper = self_help_view(self.db_path, self.campaign_id, inv_id, self.lang)    # sweep K: then self-help
+            helper = self_help_view(self.db_path, self.campaign_id, inv_id, self.lang)    # then self-help
             await send_parts(interaction, text, public=True, allowed_mentions=discord.AllowedMentions.none(),
                              view=helper)
             button = self.buttons.get(inv_id)
@@ -341,7 +341,7 @@ class DevelopmentView(QuestionView):
         return cb
 
 
-# --- sweep K: self-help, once per phase, after the skill rolls (cocbot.campaigns.self_help) -------------------------
+# --- self-help, once per phase, after the skill rolls (cocbot.campaigns.self_help) -------------------------
 def self_help_text(res, lang: str) -> str:
     """The public post of a self-help roll or its skip."""
     from cocbot.ui.keeper_text import resource_name
@@ -361,27 +361,27 @@ def self_help_text(res, lang: str) -> str:
     else:
         lines.append(render("sw_k_sh_loss", lang))
         lines.append(render("rs3_involuntary", lang))
-        if getattr(res, "halved", False):       # fix FX16N, N-2 (Keeper Rulebook p. 169)
+        if getattr(res, "halved", False):       # (Keeper Rulebook p. 169)
             lines.append(render("b16n_hardened_halved", lang, name=res.name, rolled=1,
                                 loss=res.san_before - res.san_after))
     if res.san_after != res.san_before:
-        if res.san_after < res.san_before:      # fix run FX13K, K-4: downtime, not a game day's loss
-            # fix run FX13X, X-3: at 0 it brings Permanently insane (said below), so not "brings no insanity"
+        if res.san_after < res.san_before:      # downtime, not a game day's loss
+            # at 0 it brings Permanently insane (said below), so not "brings no insanity"
             lines.append(render("fx13k_sh_downtime" if res.san_after > 0 else "fx13x_sh_downtime_zero", lang))
     elif res.success:
         lines.append(render("sw_k_sh_at_max", lang, max=res.maximum))
-    if getattr(res, "permanent", False):        # fix run FX13K, K-2
+    if getattr(res, "permanent", False):
         lines.append(render("fx13k_sh_permanent_now", lang, name=res.name))
         if res.ruleset == "pulp":
             lines.append(render("fx18z_blaze", lang))
-    if getattr(res, "hardened_set", False):     # fix FX16N, N-2
+    if getattr(res, "hardened_set", False):
         lines.append(render("b16n_hardened_set", lang, name=res.name))
     if res.key and res.success:
         lines.append(render("sw_k_sh_insanity_ended" if res.insanity_ended else "sw_k_sh_no_insanity", lang,
                             name=res.name))
     elif res.key:
         lines.append(render("sw_k_sh_key_lost", lang, name=res.name))
-        if getattr(res, "key_cleared", False):  # fix run FX13K, K-5: the mark leaves the sheet and the PDF
+        if getattr(res, "key_cleared", False):  # the mark leaves the sheet and the PDF
             lines.append(render("fx13k_sh_key_cleared", lang, box=label(f"b1_box_{box}", lang, 200)))
     elif not res.success:
         lines.append(render("sw_k_sh_revise", lang))
@@ -391,7 +391,7 @@ def self_help_text(res, lang: str) -> str:
 
 
 class SelfHelpView(QuestionView):
-    """Sweep K: on a participant's development post, "Self-help", "Self-help with the key connection" and "Skip"; for
+    """On a participant's development post, "Self-help", "Self-help with the key connection" and "Skip"; for
     the player or a Keeper, once (the writer refuses a second time in the same phase, after a restart too)."""
 
     def __init__(self, db_path: str, campaign_id: int, investigator_id: int, lang: str, key_box: Optional[str] = None,
@@ -400,12 +400,12 @@ class SelfHelpView(QuestionView):
         self.phase = phase
         self.db_path, self.campaign_id, self.investigator_id, self.lang = db_path, campaign_id, investigator_id, lang
         self.message = None
-        self.key_box = key_box              # closing sweep P, P-5: the connection the key button names (None: none)
-        self.key_text = key_text            # fix run FXCLS, S-3: and that box's text then
+        self.key_box = key_box              # the connection the key button names (None: none)
+        self.key_text = key_text            # and that box's text then
         for code, emoji, style, key, skip in (("sw_k_sh_btn", "🕯️", discord.ButtonStyle.primary, False, False),
                                               ("sw_k_sh_btn_key", "💞", discord.ButtonStyle.primary, True, False),
                                               ("sw_k_sh_btn_skip", None, discord.ButtonStyle.secondary, False, True)):
-            if key and key_box:                 # fix run FX13K, K-5: the connection the sheet marks, by name
+            if key and key_box:                 # the connection the sheet marks, by name
                 text = label("fx13k_sh_btn_key_named", lang, 80, box=label(f"b1_box_{key_box}", lang, 60))
             else:
                 text = label(code, lang, 80)
@@ -437,7 +437,7 @@ class SelfHelpView(QuestionView):
                 await _private(interaction, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
                 return
             text = self_help_text(res, self.lang)
-            view = None                         # fix run FX13K, K-4: downtime: no day's total, no insanity check
+            view = None                         # downtime: no day's total, no insanity check
             self.stop()
             message = getattr(interaction, "message", None)
             if message is not None:
@@ -466,7 +466,7 @@ def self_help_view(db_path: str, campaign_id: Optional[int], investigator_id: in
 
 
 def _with_used(text: str, used, lang: str) -> str:
-    """lane IN: the phase's post says which tallies of a horror fell by 1 (none to say: as before)."""
+    """The phase's post says which tallies of a horror fell by 1 (none to say: as before)."""
     if used is None:
         return text
     counted, rows = used
@@ -474,10 +474,10 @@ def _with_used(text: str, used, lang: str) -> str:
         return f"{text}\n{render('in_dev_again', lang)}"
     if not rows:
         return text
-    def fell(one: str) -> str:              # B10 fix, T9: in the reader's language, one tally a line (split at lines)
+    def fell(one: str) -> str:              # in the reader's language, one tally a line (split at lines)
         items = ["• " + render("fx_y_dev_item_over" if r.after > r.cap else "in_dev_item", one, name=r.name,
                                creature=r.creature, before=r.before, after=r.after, cap=r.cap)
-                 for r in rows]             # fix run Y, Y7: never "14/8"
+                 for r in rows]             # never "14/8"
         return "\n".join([render("in_dev_fell", one, items="").rstrip(), *items])
     said = f"{fell('en')}\n{fell('zh')}" if lang == "both" else fell(lang)
     return f"{text}\n{said}"
@@ -501,7 +501,7 @@ async def keeper_development(interaction, ctx, camp) -> None:
                 if inv is not None:
                     people.append((inv.id, inv.name))
             used = None
-            if here is not None and here.id == camp.id and people:     # lane IN: every tally of a horror falls by 1
+            if here is not None and here.id == camp.id and people:     # every tally of a horror falls by 1
                 from cocbot.campaigns.sanity_used import development_phase
                 used = development_phase(conn, interaction.user.id, camp.id, [i for i, _ in people])
                 from apps.discord_bot.sanity_day_views import post_recovery, recovery_offers
@@ -521,7 +521,7 @@ async def keeper_development(interaction, ctx, camp) -> None:
     none = discord.AllowedMentions.none()
     for n in range(0, len(people), BUTTONS_PER_MESSAGE):
         view = DevelopmentView(ctx.db_path, camp.id, people[n:n + BUTTONS_PER_MESSAGE], ctx.lang)
-        if n == 0:                          # B10 fix, T9: a long list of tallies goes on in more messages, not cut
+        if n == 0:                          # a long list of tallies goes on in more messages, not cut
             from apps.discord_bot.sanity_day_views import send_parts
             sent = await send_parts(interaction.response.send_message, interaction.followup.send,
                                     _with_used(render("b3_dev_open", ctx.lang, campaign=camp.name) + "\n"
@@ -533,7 +533,7 @@ async def keeper_development(interaction, ctx, camp) -> None:
         hold(view, sent)
     await post_recovery(interaction, offers)
     if used is not None and not used[0]:
-        # fix run FX13K, K-8: the command run again in the same phase (its buttons live in memory only) offers
+        # the command run again in the same phase (its buttons live in memory only) offers
         # self-help again to each participant who has not taken or skipped it; the skill rolls are not offered twice
         # here (each participant's button above rolls only the ticks still standing)
         for inv_id, name in people:

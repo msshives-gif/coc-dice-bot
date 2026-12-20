@@ -33,7 +33,7 @@ log = logging.getLogger(__name__)
 PANEL_TIMEOUT = 15 * 60  # ephemeral interaction tokens live 15 minutes
 
 # "Finish unchecked" (no occupation chosen) only certifies the characteristics: its message is
-# cocbot.i18n "b16p1_finished_basic" (batch 16 P1-6: in the viewer's language).
+# cocbot.i18n "b16p1_finished_basic" (in the viewer's language).
 
 
 @dataclass(frozen=True)
@@ -76,14 +76,14 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     from cocbot.ui.keeper_text import campaign_sheet_note
     cctx = campaign_context_for(svc, inv, channel_id)
     shown = with_own_language(cctx.investigator if cctx is not None else inv)
-    from cocbot.campaigns.creation import hp_in_force      # closing sweep K, K-7: the hit points Finish writes
-    shown = hp_in_force(svc.conn, shown)                    # fix run FXCLP, P-3: one reading with the PDF and Finish
+    from cocbot.campaigns.creation import hp_in_force      # the hit points Finish writes
+    shown = hp_in_force(svc.conn, shown)                    # one reading with the PDF and Finish
     names = skill_display_names(svc.conn, shown.skills.keys())
     from cocbot.specializations import names_for         # a specialization: the family in the viewer's language
     names.update(names_for(svc.conn, list(shown.skills), lang, investigator=shown))
-    ticks = mark_ticks(svc.conn, inv.id, names, lang)       # lane B3: ticked skills marked in the list
+    ticks = mark_ticks(svc.conn, inv.id, names, lang)       # ticked skills marked in the list
     active = svc.active(inv.owner_user_id, guild_id)
-    from cocbot.ui.creation_text import occupation_title           # sweep P: the occupation whose rules were checked
+    from cocbot.ui.creation_text import occupation_title           # the occupation whose rules were checked
     embed = build_sheet_embed(shown, names, active_here=bool(active and active.id == inv.id), lang=lang,
                               occupation=occupation_title(svc.conn, shown, lang))
     if ticks is not None:
@@ -91,10 +91,10 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     notes = creation_notes_field(svc.conn, shown, lang)      # stored when creation was finished from Review
     if notes is not None:
         embed.add_field(name=notes[0], value=notes[1], inline=False)
-    made_for = made_for_field(svc.conn, inv, lang)          # lane Ha: in any channel, draft or finished
+    made_for = made_for_field(svc.conn, inv, lang)          # in any channel, draft or finished
     if made_for is not None:
         embed.add_field(name=made_for[0], value=made_for[1], inline=False)
-    if inv.imported_sheet:                                  # batch 16, lane I: a draft made from an imported sheet
+    if inv.imported_sheet:                                  # a draft made from an imported sheet
         from cocbot.export.sheet_import import sheet_field
         imported = sheet_field(svc.conn, inv, lang)
         if imported is not None:
@@ -104,22 +104,22 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
         names = ({c: ", ".join(x.shown(c) for x in conditions) for c in ("en", "zh")} if lang == "both" and conditions
                  else [x.shown(lang) for x in conditions])      # the bot's conditions in the reader's language
         title, text = campaign_sheet_note(cctx.campaign.name, names, lang)
-        from cocbot.campaigns.sanity_day import day_line     # lane S2: Sanity lost today, for the player too
+        from cocbot.campaigns.sanity_day import day_line     # Sanity lost today, for the player too
         text = f"{text}\n{day_line(svc.conn, cctx.campaign.id, inv.id, lang)}"[:1024]
         embed.add_field(name=title, value=text, inline=False)
-        from cocbot.pulp.states import keys_of, mark_sheet      # lane S1, H4: the states beside HP
+        from cocbot.pulp.states import keys_of, mark_sheet      # the states beside HP
         mark_sheet(embed, keys_of(conditions), lang)
-    else:                                                   # batch 14, lane M: marks carried, read only
+    else:                                                   # marks carried, read only
         from cocbot.campaigns.carried import sheet_line
         carried = sheet_line(svc.conn, inv.id, lang)
         if carried is not None:
             embed.add_field(name=carried[0], value=carried[1], inline=False)
-    from apps.discord_bot.sheet_rest_views import add_main_parts      # lane B1: money, weapons, fellows, portrait
+    from apps.discord_bot.sheet_rest_views import add_main_parts      # money, weapons, fellows, portrait
     return add_main_parts(svc.conn, embed, shown, lang)
 
 
 def mark_ticks(conn, investigator_id: int, names: Dict[str, str], lang: str) -> Optional[Tuple[str, str]]:
-    """Lane B3: the investigator's ticked skills marked 📈 in ``names`` (the skills list), and the "Improvement ticks"
+    """The investigator's ticked skills marked 📈 in ``names`` (the skills list), and the "Improvement ticks"
     field naming every ticked skill with its value now (a skill at its base is not in the list); None: no ticks. The
     player's sheet and the Keeper's draw it the same way."""
     from apps.discord_bot.improvement_views import skill_name
@@ -136,7 +136,7 @@ def mark_ticks(conn, investigator_id: int, names: Dict[str, str], lang: str) -> 
 
 
 def low_hp_line(conn, inv: Investigator, lang: str) -> Optional[str]:
-    """Closing sweep K, K-7: for a Pulp draft made for a Pulp campaign, the hit points that campaign's rule gives it at
+    """For a Pulp draft made for a Pulp campaign, the hit points that campaign's rule gives it at
     Finish (said when the rule is low-pulp hit points, or when it overrides the draft's own low-pulp switch); None
     otherwise."""
     from cocbot.campaigns.creation import hp_in_force, low_hp_in_force
@@ -149,7 +149,7 @@ def low_hp_line(conn, inv: Investigator, lang: str) -> Optional[str]:
 
 
 def made_for_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, str]]:
-    """lane Ha: the campaign the investigator was made for (a draft: with the cap in force); None: no campaign."""
+    """The campaign the investigator was made for (a draft: with the cap in force); None: no campaign."""
     from cocbot.campaigns.creation import creation_rules
     from cocbot.i18n import label, render
     from cocbot.ui.keeper_text import skill_cap_msg
@@ -158,7 +158,7 @@ def made_for_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, st
         return None
     if inv.status == STATUS_DRAFT:
         value = render("ha_sheet_value_draft", lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
-        hp = low_hp_line(conn, inv, lang)            # closing sweep K, K-7: why the sheet shows these hit points
+        hp = low_hp_line(conn, inv, lang)            # why the sheet shows these hit points
         if hp:
             value += " · " + hp
     else:
@@ -171,7 +171,7 @@ def creation_notes_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[s
     from cocbot.i18n import Msg, decode_msgs, label, localized_names
     from cocbot.ui.creation_text import creation_notes_text
     notes = decode_msgs(inv.creation_notes)
-    from cocbot import specializations as specs          # fx13p: read now, from the sheet as it is
+    from cocbot import specializations as specs          # read now, from the sheet as it is
     live = [Msg("fx13p_own_dup", name=specs.display_names(conn, fam, label), own=inv.own_language)
             for key, fam, label, *_ in specs.carried(conn, specs.own_language_twins(conn, inv, list(inv.skills)))]
     if not notes and not live:
@@ -196,7 +196,7 @@ def error_text(err: Exception, ctx: Optional[Ctx] = None) -> str:
     payload = err.args[0] if err.args else str(err)
     if isinstance(payload, Msg):
         from cocbot.ui.pulp_text import readable_rulesets
-        readable = readable_rulesets(payload)          # ruleset codes shown as names (fix round FX3)
+        readable = readable_rulesets(payload)          # ruleset codes shown as names
         if ctx is not None and ctx.lang != "en":
             with get_conn(ctx.db_path) as conn:
                 return f"⚠️ {localize(readable, ctx.lang, localized_names(conn))}"
@@ -284,7 +284,7 @@ class OwnedModal(announcer.Modal):
 
     def compare_first(self) -> None:
         """StaleScreen when the screen this form was opened from is out of date (check_current): before what was
-        typed is judged, so that is what the player hears first (Z2). A form with no revision compares nothing."""
+        typed is judged, so that is what the player hears first. A form with no revision compares nothing."""
         if self.investigator_id is not None:
             with service(self.ctx) as svc:
                 check_current(svc.conn, self.investigator_id, self.rev)
@@ -337,15 +337,15 @@ class BioModal(OwnedModal):
     def __init__(self, ctx: Ctx, inv: Optional[Investigator] = None, from_panel: bool = True,
                  ruleset: Optional[str] = None, campaign_id: Optional[int] = None, campaign_choices: int = 0,
                  campaign_name: Optional[str] = None, ruleset_asked: Optional[str] = None):
-        from cocbot.i18n import label as _label45        # batch 16 P1-6: the title in the viewer's language
+        from cocbot.i18n import label as _label45        # the title in the viewer's language
         super().__init__(ctx, _label45("b16p1_new_inv_title", ctx.lang, 45) if inv is None
                          else _label45("b16p1_bio_title", ctx.lang, 45, name=inv.name),
                          None if inv is None else inv.id, from_panel, None if inv is None else inv.rev)
         self.ruleset = ruleset      # new investigators only; None = default_ruleset()
-        # lane Ha, new investigators only: the campaign /character create decided, and how many it could choose from
+        # new investigators only: the campaign /character create decided, and how many it could choose from
         self.campaign_id, self.campaign_choices = campaign_id, campaign_choices
-        self.campaign_name, self.campaign_gone = campaign_name, False      # lane Ha2: closed before the form came back
-        self.ruleset_asked = ruleset_asked      # lane Hr: the ruleset option the campaign's replaced (None: none)
+        self.campaign_name, self.campaign_gone = campaign_name, False      # closed before the form came back
+        self.ruleset_asked = ruleset_asked      # the ruleset option the campaign's replaced (None: none)
         self.name_input = _text("Name", inv.name if inv else None, required=True, max_length=64)
         self.occupation_input = _text("Occupation", inv.occupation if inv else None, placeholder="e.g. Antiquarian")
         self.age_input = _text("Age", inv.age if inv else None, max_length=3, placeholder="15-89 is typical")
@@ -355,12 +355,12 @@ class BioModal(OwnedModal):
             self.add_item(item)
 
     def bio_values(self) -> dict:
-        """lane AG: what the form saves on an existing investigator (the Age step's question repeats it)."""
+        """What the form saves on an existing investigator (the Age step's question repeats it)."""
         return dict(name=self.name_input.value, occupation=self.occupation_input.value, age=self.age_input.value,
                     residence=self.residence_input.value, birthplace=self.birthplace_input.value)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        if self.investigator_id is not None:      # lane AG: an age change that undoes an applied band asks first
+        if self.investigator_id is not None:      # an age change that undoes an applied band asks first
             self.compare_first()
             from apps.discord_bot.age_views import asks_first
             if await asks_first(interaction, self.ctx, self.investigator_id, self.rev, self.bio_values(),
@@ -374,7 +374,7 @@ class BioModal(OwnedModal):
         if self.investigator_id is None:
             inv = svc.create(self.ctx.owner_id, self.name_input.value, self.ruleset,
                              creation_campaign_id=self.campaign_id, **bio)
-            # lane Ha2: gone or archived since the command: the service made it for no campaign (Ha3: its rule)
+            # gone or archived since the command: the service made it for no campaign (its rule)
             self.campaign_gone = self.campaign_id is not None and inv.creation_campaign_id is None
             # First investigator in this context becomes active automatically.
             if svc.active(self.ctx.owner_id, self.ctx.guild_id) is None:
@@ -388,22 +388,22 @@ class BioModal(OwnedModal):
         from apps.discord_bot.pulp_creation_views import rules_name
         rules = render("pc_created_rules", self.ctx.lang, rules=rules_name(inv.ruleset, self.ctx.lang))
         from apps.discord_bot.campaign_choice_views import created_campaign_line, created_override_line
-        if self.campaign_gone:          # lane Ha2
+        if self.campaign_gone:
             line = render("ha_created_gone", self.ctx.lang, campaign=self.campaign_name or "?")
         else:
-            line = created_campaign_line(self.ctx, inv, self.campaign_choices)      # lane Ha
+            line = created_campaign_line(self.ctx, inv, self.campaign_choices)
         if line:
             rules += "\n" + line
-        if self.ruleset_asked:          # lane Hr
+        if self.ruleset_asked:
             rules += "\n" + created_override_line(self.ctx.lang, inv, self.ruleset_asked, self.campaign_name or "?",
                                                    self.campaign_gone)
         if inv.is_pulp:
             from apps.discord_bot.pulp_creation_views import knacks_text
             from cocbot.campaigns.creation import talents_in_force
-            with get_conn(self.ctx.db_path) as conn:      # lane Ha2: the number of talents THIS draft takes
+            with get_conn(self.ctx.db_path) as conn:      # the number of talents THIS draft takes
                 knacks = knacks_text(talents_in_force(conn, inv), self.ctx.lang)
             return render("pc_created_pulp", self.ctx.lang, name=inv.name, knacks=knacks) + "\n" + rules
-        return render("b16p1_created_draft", self.ctx.lang, name=inv.name) + "\n" + rules    # batch 16 P1-6
+        return render("b16p1_created_draft", self.ctx.lang, name=inv.name) + "\n" + rules
 
     def created_screen(self, inv: Investigator) -> Tuple[discord.Embed, discord.ui.View]:
         """A new Pulp hero opens on the first creation step, the archetype (docs/PULP.md 1.1); a standard
@@ -426,7 +426,7 @@ class CharacteristicsModal(Question, OwnedModal):
                 label, placeholder = characteristic_input(inv, key, ctx.lang)
             else:
                 label = f"{'Luck' if key == 'LUCK' else key} (RAW roll: {formulas[key]})"
-                placeholder = generation.characteristic_range(inv, key)     # fix FX16N, N-1: 0-200 for POW, SIZ
+                placeholder = generation.characteristic_range(inv, key)     # 0-200 for POW, SIZ
             ti = _text(label, current, max_length=3, placeholder=placeholder)
             self.inputs[key] = ti
             self.add_item(ti)
@@ -470,7 +470,7 @@ class ResourcesModal(Question, OwnedModal):
         mp_label = f"MP (max {d.mp_max}; blank = full)" if d.mp_max is not None else "MP (set POW first)"
         self.hp_input = _text(hp_label, inv.hp_current, max_length=3)
         self.mp_input = _text(mp_label, inv.mp_current, max_length=3)
-        # closing sweep P, P-4: a draft's blank SAN keeps following starting Sanity; a finished one's blank is POW now
+        # a draft's blank SAN keeps following starting Sanity; a finished one's blank is POW now
         # (less an experience package's Sanity), as the writer restores it
         from cocbot.characters.models import STATUS_DRAFT
         from cocbot.i18n import label as _label
@@ -533,10 +533,10 @@ class EditorView(Question, OwnedView):
     LAYOUT = (
         ("archetype_button", "roll_button", "arrange_button", "talents_button", "creation_button"),
         ("bio_button", "chars1_button", "chars2_button", "skill_button", "resources_button"),
-        # lane Ha: Campaign (drafts only) fits row 2: a draft shows Rules or Pulp options, never both, and Finish
+        # Campaign (drafts only) fits row 2: a draft shows Rules or Pulp options, never both, and Finish
         # stays last
         ("select_button", "rules_button", "pulp_options_button", "campaign_button", "archive_button", "finish_button"),
-        ("story_button", "point_buy_button", "quick_fire_button"),   # lane B1; sweep P: drafts' other methods
+        ("story_button", "point_buy_button", "quick_fire_button"),   # drafts' other methods
     )
 
     def __init__(self, ctx: Ctx, inv: Investigator, confirm: Optional[str] = None, in_campaign: bool = False):
@@ -547,7 +547,7 @@ class EditorView(Question, OwnedView):
         self.playing = self._playing(ctx, inv)
         from cocbot.i18n import label as _label
         if in_campaign:
-            # HP/MP/SAN/Luck of a participant are changed with /adjust in its campaign's channel (lane Rs1)
+            # HP/MP/SAN/Luck of a participant are changed with /adjust in its campaign's channel
             self.resources_button.disabled = True
             self.resources_button.label = _label("un_btn_adjust_here", ctx.lang, self.LABEL_MAX)
         elif self.playing:
@@ -612,7 +612,7 @@ class EditorView(Question, OwnedView):
         self.arrange_button.label = _label("arr_btn", ctx.lang, self.LABEL_MAX)
         self.finish_button.label = _label("btn_finish_unchecked", ctx.lang, self.LABEL_MAX)
         self.story_button.label = _label("b1_btn_story", ctx.lang, self.LABEL_MAX)
-        self.point_buy_button.label = _label("sw_p_btn_point_buy", ctx.lang, self.LABEL_MAX)     # sweep P
+        self.point_buy_button.label = _label("sw_p_btn_point_buy", ctx.lang, self.LABEL_MAX)
         self.quick_fire_button.label = _label("sw_p_btn_quick_fire", ctx.lang, self.LABEL_MAX)
         if not draft or inv.is_pulp:
             self.remove_item(self.point_buy_button)       # the Pulp book gives no point buy (cocbot.mechanics.methods)
@@ -621,7 +621,7 @@ class EditorView(Question, OwnedView):
         if not draft or arrangement.live_rolls(inv) is None:
             self.remove_item(self.arrange_button)     # nothing the bot rolled is on the sheet to rearrange
         self.campaign_button.label = _label("ha_btn_campaign", ctx.lang, self.LABEL_MAX)
-        if not draft or not self._campaign_control(ctx, inv):     # lane Ha2: no campaign to choose, none held
+        if not draft or not self._campaign_control(ctx, inv):     # no campaign to choose, none held
             self.remove_item(self.campaign_button)
         if not draft:
             self.remove_item(self.roll_button)
@@ -638,7 +638,7 @@ class EditorView(Question, OwnedView):
         if confirm == "archive":
             self.archive_button.label = "Confirm archive"
             self.archive_button.style = discord.ButtonStyle.danger
-        if confirm == "finish":          # finishing as a basic sheet, either ruleset (FX15, F11)
+        if confirm == "finish":          # finishing as a basic sheet, either ruleset
             from cocbot.i18n import label
             self.finish_button.label = label("pc_btn_finish_basic_confirm", ctx.lang, self.LABEL_MAX)
             self.finish_button.style = discord.ButtonStyle.danger
@@ -688,7 +688,7 @@ class EditorView(Question, OwnedView):
 
     @discord.ui.button(label="Roll", style=discord.ButtonStyle.secondary, emoji="🎲", row=0)
     async def roll_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        self._compare_first()               # it reads the sheet to decide whether to roll now (X2)
+        self._compare_first()               # it reads the sheet to decide whether to roll now
         inv = self._fresh()
         has_values = any(v is not None for v in inv.characteristics.values()) or inv.luck is not None
         no_core = inv.is_pulp and not inv.core_characteristic      # docs/PULP.md 1.3: the archetype picks it
@@ -696,7 +696,7 @@ class EditorView(Question, OwnedView):
             embed, _ = render_panel(self.ctx, inv.id)
             view = EditorView(self.ctx, inv, confirm="roll", in_campaign=self._in_campaign())
             from cocbot.i18n import render as _render
-            content = _render("b16p1_roll_replaces", self.ctx.lang)                  # batch 16 P1-6
+            content = _render("b16p1_roll_replaces", self.ctx.lang)
             if no_core:
                 from cocbot.i18n import label, render
                 content = render("pc_roll_no_arch", self.ctx.lang, formula=generation.CORE_FORMULA)
@@ -717,12 +717,12 @@ class EditorView(Question, OwnedView):
 
     @discord.ui.button(label="Point buy", style=discord.ButtonStyle.secondary, emoji="🧮", row=3)
     async def point_buy_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        from apps.discord_bot.char_methods import MethodModal       # sweep P
+        from apps.discord_bot.char_methods import MethodModal
         await interaction.response.send_modal(MethodModal(self.ctx, self._fresh(), "point_buy"))
 
     @discord.ui.button(label="Quick fire", style=discord.ButtonStyle.secondary, emoji="⚡", row=3)
     async def quick_fire_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        from apps.discord_bot.char_methods import MethodModal       # sweep P
+        from apps.discord_bot.char_methods import MethodModal
         await interaction.response.send_modal(MethodModal(self.ctx, self._fresh(), "quick_fire"))
 
     @discord.ui.button(label="Rearrange", style=discord.ButtonStyle.secondary, emoji="🔀", row=0)
@@ -737,7 +737,7 @@ class EditorView(Question, OwnedView):
     @discord.ui.button(label="HP·MP·SAN", style=discord.ButtonStyle.secondary, emoji="❤️", row=1)
     async def resources_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if self._in_campaign() or self._playing(self.ctx, self.inv):
-            # changed with /adjust in the campaign's channel now (Z5): this editor was drawn before the hero joined
+            # changed with /adjust in the campaign's channel now: this editor was drawn before the hero joined
             self._compare_first()
             await refresh_panel(interaction, self.ctx, self.inv.id)
             return
@@ -768,11 +768,11 @@ class EditorView(Question, OwnedView):
             await open_creation(interaction, self.ctx, self.inv.id, "review")
             return
         if self.confirm == "finish":
-            self._compare_first()           # the second press finishes; it reads the sheet first (X2)
+            self._compare_first()           # the second press finishes; it reads the sheet first
         fresh = self._fresh()
         if self.confirm != "finish":
-            # Both rulesets confirm first (fix round F11): a basic sheet skips the creation checks; say
-            # which (Pulp: fix round FX15), and how to get them.
+            # Both rulesets confirm first: a basic sheet skips the creation checks; say
+            # which (Pulp), and how to get them.
             from cocbot.i18n import render
             embed, _ = render_panel(self.ctx, fresh.id)
             view = EditorView(self.ctx, fresh, confirm="finish", in_campaign=self._in_campaign())
@@ -783,16 +783,16 @@ class EditorView(Question, OwnedView):
                 content = render("pc_basic_finish_warning", self.ctx.lang, requirements=requirements)
             else:
                 content = render("basic_finish_warning", self.ctx.lang)
-            if fresh.imported_sheet:          # batch 16, lane I: the warnings it finishes with, by their number
+            if fresh.imported_sheet:          # the warnings it finishes with, by their number
                 from cocbot.export.sheet_import import finish_warnings, kind_label, warning_lines
                 from cocbot.i18n import localize
                 with service(self.ctx) as svc:
                     n = len(finish_warnings(svc.conn, fresh))
                     lines = warning_lines(svc.conn, fresh, "en" if self.ctx.lang == "both" else self.ctx.lang, 1200)
-                content = "\n".join([render("b16i_editor_finish", self.ctx.lang, n=n,     # FX15I, I-8: the list too
+                content = "\n".join([render("b16i_editor_finish", self.ctx.lang, n=n,     # the list too
                                             kind={c: localize(kind_label(fresh), c) for c in ("en", "zh")}),
                                      *lines, content])
-            if fresh.experience_package:          # lane X: the package's age is checked at Finish
+            if fresh.experience_package:          # the package's age is checked at Finish
                 from cocbot.characters import experience
                 from cocbot.i18n import localize
                 p = experience.package(fresh.experience_package)
@@ -807,7 +807,7 @@ class EditorView(Question, OwnedView):
             saved = svc.finish_copy
         if inv.creation_validated:
             from apps.discord_bot.creation_views import CREATION_FINISHED_MESSAGE, creation_finished_text
-            from cocbot.i18n import render as _render                 # batch 16 P1-6: in the viewer's language
+            from cocbot.i18n import render as _render                 # in the viewer's language
             message = (creation_finished_text(inv.name, self.ctx.lang, True) if inv.is_pulp
                        else _render("ag_creation_finished", self.ctx.lang, name=inv.name))
         else:
@@ -854,12 +854,12 @@ class EditorView(Question, OwnedView):
     @discord.ui.button(label="Pulp options", style=discord.ButtonStyle.secondary, emoji="⚙️", row=2)
     async def pulp_options_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         from apps.discord_bot.pulp_creation_views import show_options
-        await show_options(interaction, self.ctx, self.inv.id)     # in a campaign or not: read there (Z5)
+        await show_options(interaction, self.ctx, self.inv.id)     # in a campaign or not: read there
 
     # row 3 while every button is first added (six would not fit row 2); _lay_out moves it to row 2 (LAYOUT)
     @discord.ui.button(label="Campaign", style=discord.ButtonStyle.secondary, emoji="🎯", row=3)
     async def campaign_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        from apps.discord_bot.campaign_choice_views import show_campaign_choice     # lane Ha
+        from apps.discord_bot.campaign_choice_views import show_campaign_choice
         await show_campaign_choice(interaction, self.ctx, self.inv.id, "editor")
 
     def _fresh(self) -> Investigator:
@@ -868,7 +868,7 @@ class EditorView(Question, OwnedView):
 
     def _in_campaign(self) -> bool:
         """Whether the hero plays in this channel's campaign now, read from storage: a screen this editor draws
-        again or opens shows what the current sheet allows, not what this one did when it was drawn (Z5)."""
+        again or opens shows what the current sheet allows, not what this one did when it was drawn."""
         with service(self.ctx) as svc:
             return campaign_context_for(svc, svc.get(self.ctx.owner_id, self.inv.id), self.ctx.channel_id) is not None
 
@@ -992,7 +992,7 @@ class ConfirmDeleteView(OwnedView):
         self.stop()
 
 
-# --- after Finish (lane Un-b) -------------------------------------------------------------------------
+# --- after Finish -------------------------------------------------------------------------
 
 def finish_copy_line(inv: Investigator, saved: object, lang: str) -> str:
     """The Finish message's line about the as-created copy (``InvestigatorService.finish_copy``): saved, how to
@@ -1051,7 +1051,7 @@ class JoinOfferView(Question, OwnedView):
                 return
             await interaction.response.edit_message(content=text, view=None)
             self.stop()
-            await announce(interaction, self.ctx.db_path, campaign_id, post, self.ctx.lang)     # lane Un-c
+            await announce(interaction, self.ctx.db_path, campaign_id, post, self.ctx.lang)
         return join
 
 

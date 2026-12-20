@@ -1,8 +1,8 @@
-"""Lane Rd: /roll's sums of terms (`1d3+1d4`, `1D10+1D6+2`, `1d8+db`), rolled term by term.
+"""/roll's sums of terms (`1d3+1d4`, `1D10+1D6+2`, `1d8+db`), rolled term by term.
 
 Every `/roll` expression comes here, `d20` and `2d6-1` too, and shows each term's dice before the total (the owner,
 2026-12-18: "don't bias toward keeping things familiar"). The parser here is /roll's own: nothing else
-calls it (`/check` reads no dice expression; the Sanity loss of lane Rs3 has its own parser).
+calls it (`/check` reads no dice expression; the Sanity loss has its own parser).
 
 A term is dice (`d6`, `2d6`, any case), a whole number, or `db`: the rolling investigator's damage bonus
 (`damage_bonus_and_build`), a number or dice, possibly negative. Half a damage bonus (`db/2`) is not offered: nothing in

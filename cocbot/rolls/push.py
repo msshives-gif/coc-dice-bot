@@ -36,8 +36,8 @@ def _luck_paid(conn, roll: Roll) -> bool:
 
 
 def _combat(conn, roll: Roll) -> bool:
-    """A Fighting or Firearms skill (any specialization: their categories), Dodge or Artillery (closing sweep C, C-11:
-    Keeper Rulebook p. 59): never pushed."""
+    """A Fighting or Firearms skill (any specialization: their categories), Dodge or Artillery
+    (Keeper Rulebook p. 59): never pushed."""
     if roll.subject_kind != "skill" or not roll.subject_key:
         return False
     if roll.subject_key in ("dodge", "artillery"):
@@ -47,8 +47,8 @@ def _combat(conn, roll: Roll) -> bool:
 
 
 def _attack(conn, roll: Roll) -> bool:
-    """Sweep C: a check made as an attack though its skill is not a combat one: asked at a range (/check range:), or
-    a Throw made with a weapon (batch 15, lane W: the weapon picked before the roll, cocbot.combat_pick; "No weapon"
+    """A check made as an attack though its skill is not a combat one: asked at a range (/check range:), or
+    a Throw made with a weapon (the weapon picked before the roll, cocbot.combat_pick; "No weapon"
     is an ordinary Throw: ours)."""
     from cocbot.combat import range_of
     if roll.subject_kind != "skill" or roll.investigator_id is None:
@@ -117,7 +117,7 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
 
 
 def _suspended_die(conn, first: Roll) -> int:
-    """Fix run Y, Y6: 1 when the first roll had a talent's automatic bonus die and the hero's talents are suspended by
+    """1 when the first roll had a talent's automatic bonus die and the hero's talents are suspended by
     Amnesia now but were not then (the push is rolled as a first roll would be now: no talent die); else 0."""
     from cocbot.pulp.amnesia import held, held_at
     if first.investigator_id is None or held(conn, first.investigator_id) is None:
@@ -130,7 +130,7 @@ def _suspended_die(conn, first: Roll) -> int:
 
 
 def _psychic_line(svc: RollService, user_id: object, roll_id: int) -> None:
-    """Fix run Y, Y6: a pushed campaign roll of a psychic skill by a hero without the talent writes the Keeper's line,
+    """A pushed campaign roll of a psychic skill by a hero without the talent writes the Keeper's line,
     as the first roll does (cocbot.pulp.roll_talents._psychic_line)."""
     from cocbot.pulp.spend_warnings import PSYCHIC_EVENT, psychic_untalented
     roll = svc._get(roll_id)
@@ -155,7 +155,7 @@ def push(svc: RollService, user_id: object, roll_id: int, line: str) -> PushOutc
     conn.execute("BEGIN IMMEDIATE")
     try:
         first = svc.get(user_id, roll_id)
-        from cocbot.campaigns.standing import require_roll  # fix run FX13X, X-1: an ended campaign, a hero gone
+        from cocbot.campaigns.standing import require_roll  # an ended campaign, a hero gone
         require_roll(conn, first)
         why = refusal(svc, first)
         if why is not None:

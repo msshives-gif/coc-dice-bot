@@ -1,4 +1,4 @@
-"""Lane Nt: a /pulp table result carried through (docs/PULP.md "Table results carried through").
+"""A /pulp table result carried through (docs/PULP.md "Table results carried through").
 
 The result names the investigator it is about (`investigator:`: a Keeper names a participant of this channel's campaign;
 anyone else gets their own investigator here) and carries the next steps its entry's data names, each a button that
@@ -10,7 +10,7 @@ works once:
 * **Add as condition**: a Keeper-panel condition made from the entry and the rolled duration; a phobia or mania is
   named by the Keeper in a one-line form.
 * **Add <talent> to <name>**: the `/pulp talent_add` of a talent the table selected, pressed by its player.
-* T6: on a participant's roll whose declared insane talent failed with a bout due (Insane recall), **Roll the bout**
+* on a participant's roll whose declared insane talent failed with a bout due (Insane recall), **Roll the bout**
   for the Keeper: the bout table, about that investigator, and the fixed Sanity loss through the campaign's writer;
   once per roll (a campaign event keyed to the roll).
 
@@ -76,14 +76,14 @@ def require_insane_offer(conn, campaign_id, iid, channel_id, event_id) -> None:
 
 
 def _suspends(db_path: str, target: Target) -> bool:
-    """B10 fix, T6: a bout's Amnesia sets the bot's own condition (its own buttons) for this target."""
+    """A bout's Amnesia sets the bot's own condition (its own buttons) for this target."""
     from cocbot.pulp.amnesia import applies
     with get_conn(db_path) as conn:
         return applies(conn, target.campaign_id, target.inv)
 
 
 def no_pulp_talents(db_path: str, target: Optional[Target]) -> bool:
-    """Fix run Y, Y7: whether a bout's Amnesia is worded for an investigator with no pulp talents to lose (a standard 7e
+    """Whether a bout's Amnesia is worded for an investigator with no pulp talents to lose (a standard 7e
     investigator anywhere, or anyone in a standard 7e campaign); False with no target (nobody named)."""
     if target is None:
         return False
@@ -171,14 +171,14 @@ def _pow_line(old: int, new: int, lang: str) -> str:
 
 
 def battered_to(halve_from: Optional[int], now: int) -> int:
-    """Batch 16 S-3 (Pulp Cthulhu p. 76, Keeper Rulebook p. 159): the hit points Battered brings the investigator down
+    """(Pulp Cthulhu p. 76, Keeper Rulebook p. 159): the hit points Battered brings the investigator down
     to: half (rounded down) at onset or, without history, at the bout roll, never below 1
     (ours: the books are silent on a halving that would reach 0, and it is not a hit)."""
     return max(1, TE.halved(int(now if halve_from is None else halve_from)))
 
 
 def _insanity_gone(conn, target: Target, insanity: Optional[int]) -> bool:
-    """Batch 16 S-3: the insanity mark held when the bout was rolled is no longer held (reverted in the history, or
+    """The insanity mark held when the bout was rolled is no longer held (reverted in the history, or
     lifted)."""
     if insanity is None or target.campaign_id is None:
         return False
@@ -216,9 +216,9 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                   insanity: Optional[int] = None, previous_event=None, *, channel=None, bout=None, over=None,
                   tx=None, reduce=None
                   ) -> str | PendingBout:
-    """T3: write the changes and return the text to post. In a campaign: current values through `keeper_adjust` (the
+    """Write the changes and return the text to post. In a campaign: current values through `keeper_adjust` (the
     actor must be one of its Keepers; logged in its history), POW through the sheet's writer and a history line.
-    Outside one: the actor must own the investigator; the sheet's writers. Raises the writers' refusals. Lanes S1, S2:
+    Outside one: the actor must own the investigator; the sheet's writers. Raises the writers' refusals.
     ``views`` gets the views the post carries: a dying hero's buttons (pulp_next.dying_view) and a Sanity loss's
     (sanity_day_views.follow), when there are any."""
     from cocbot.characters.service import InvestigatorService
@@ -249,7 +249,7 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                     "IS NOT NULL AND NOT EXISTS (SELECT 1 FROM battered_applications WHERE previous_event=e.event_id)",
                     (previous_event, target.campaign_id, inv.id)).fetchone():
                 raise InvalidState(Msg("nb_used"))
-            if _insanity_gone(conn, target, insanity):      # batch 16 S-3: the bout's insanity is no longer held
+            if _insanity_gone(conn, target, insanity):      # the bout's insanity is no longer held
                 raise InvalidState(Msg("b16s_battered_gone", name=inv.name))
             raw = {}
             for c in current:
@@ -302,7 +302,7 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 text = result_text(res, lang, insanity_line=news is None)
                 if text:
                     lines.append(text)
-                if halving:             # batch 15 J-2: a standard 7e campaign's Battered (Keeper Rulebook p. 159)
+                if halving:             # a standard 7e campaign's Battered (Keeper Rulebook p. 159)
                     from cocbot.rulesets import PULP
                     std = svc.channel_rules(target.campaign_id)[1].ruleset != PULP
                     lines.append(render("b15j_battered_7e" if std else "sw_w_battered", lang, name=inv.name))
@@ -318,7 +318,7 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 old, top = resource_value(inv, c.field), resource_max(inv, c.field)
                 if old is None or top is None:
                     raise InvalidState(Msg("resource_unknown_max", field=c.field.upper()))
-                if c.halve and c.field == "hp":            # batch 16 S-3: down to half of the HP at the roll
+                if c.halve and c.field == "hp":            # down to half of the HP at the roll
                     lines.append(render("fx17c2_hp_roll", lang, hp=old if halve_from is None else halve_from))
                     new = battered_to(halve_from, old)
                     if old <= new:
@@ -349,12 +349,12 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
         if pow_change is not None:
             isvc = InvestigatorService(conn)
             old = int(inv.characteristics.get("POW") or 0)
-            top = generation.investigator_max(inv, "POW")     # fix FX16N, N-1: a finished hero's POW may pass 99
+            top = generation.investigator_max(inv, "POW")     # a finished hero's POW may pass 99
             new = max(generation.CHARACTERISTIC_MIN, min(max(top, old), old + pow_change.delta))
             if new != old:
                 from cocbot.campaigns.sheet_log import followed
                 before = isvc.get(inv.owner_user_id, inv.id)
-                with followed():                # fix run FXCLP, P-4: what follows is the table result's, written below
+                with followed():                # what follows is the table result's, written below
                     isvc.set_characteristics(inv.owner_user_id, inv.id, {"POW": new})
                 if target.campaign_id is not None:
                     svc = CampaignService(conn)
@@ -387,7 +387,7 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
 
 
 class PickModal(QuestionModal):
-    """T4: the Keeper names the phobia or mania (one line); the condition is added on submit."""
+    """The Keeper names the phobia or mania (one line); the condition is added on submit."""
 
     def __init__(self, parent: "TableNextView", button: discord.ui.Button, pick: str, room: int):
         super().__init__(title=label(f"nt_pick_{pick}", parent.lang, 45))
@@ -427,16 +427,16 @@ class TableNextView(QuestionView):
         if self.changes and not elsewhere:
             self.apply_button = self._button(label("nt_btn_apply", lang, 80, name=target.name), "📝",
                                              self._apply, discord.ButtonStyle.danger)
-        from cocbot.pulp.amnesia import BOUT_TABLES as _BOUTS, is_amnesia     # lane Am: the bot sets its own
+        from cocbot.pulp.amnesia import BOUT_TABLES as _BOUTS, is_amnesia     # the bot sets its own
         amnesia = any(is_amnesia(k, entry) for k in _BOUTS) and _suspends(db_path, target)
         if entry.condition is not None and target.campaign_id is not None and not amnesia:
             self.condition_button = self._button(label("nt_btn_condition", lang, 80), "📌", self._condition,
                                                  discord.ButtonStyle.secondary)
-        self.robbed_button = None               # batch 16 S-7 (P p. 76, K p. 160): Robbed's Luck roll, for the player
+        self.robbed_button = None               # (P p. 76, K p. 160): Robbed's Luck roll, for the player
         if entry.luck_roll and not elsewhere:
             self.robbed_button = self._button(label("b16s_btn_robbed", lang, 80), "🍀", self._robbed,
                                               discord.ButtonStyle.primary)
-        self.pick_button = None                 # sweep S, S5: roll the new phobia or mania on its list
+        self.pick_button = None                 # roll the new phobia or mania on its list
         if self.condition_button is not None and entry.condition.pick:
             self.pick_button = self._button(label(f"sw_s_btn_roll_{entry.condition.pick}", lang, 80), "🎲",
                                             self._roll_pick, discord.ButtonStyle.secondary)
@@ -519,7 +519,6 @@ class TableNextView(QuestionView):
         return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=self.lang,
                    channel_id=getattr(interaction, "channel_id", None))
 
-    # --- T3 -------------------------------------------------------------------------------------------------------
 
     async def _answer_bout(self, interaction, question, over):
         await self._apply(interaction, self.apply_button, question, over)
@@ -624,7 +623,7 @@ class TableNextView(QuestionView):
         await announcer.post(interaction, text, join_views(*views))
         await self._done(getattr(question, "source_press", None) if question else interaction, b)
 
-    # --- batch 16 S-7: Robbed's Luck roll ------------------------------------------------------------------------
+    # --- Robbed's Luck roll ------------------------------------------------------------------------
     async def _robbed(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
         """The hero's player makes the Luck roll Robbed names (an ordinary Luck check, as Amnesia's crisis roll): a
         success, the Treasured Possession was not taken; a failure, it was (the bot's reading of the roll's sense)."""
@@ -657,7 +656,6 @@ class TableNextView(QuestionView):
             log.warning("Could not post the Robbed Luck roll's reading")
         await self._done(interaction, b)
 
-    # --- T4 -------------------------------------------------------------------------------------------------------
     def _length(self) -> Optional[str]:
         d = TE.duration(self.entry, self.rolled)
         lang = "en" if self.lang == "both" else self.lang
@@ -669,13 +667,13 @@ class TableNextView(QuestionView):
             return
         cond = self.entry.condition
         if cond.pick:
-            # fix FX13S: a phobia or mania outlasts the bout: named without the bout's length
+            # a phobia or mania outlasts the bout: named without the bout's length
             await interaction.response.send_modal(PickModal(self, b, cond.pick, TE.pick_room(cond.label, None)))
             return
         await self.add_condition(interaction, b, None)
 
     async def _roll_pick(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
-        """Sweep S, S5: 1D100 on the phobia or mania list (Keeper Rulebook pp. 160-161), posted with its own "Add as
+        """1D100 on the phobia or mania list (Keeper Rulebook pp. 160-161), posted with its own "Add as
         condition", which adds this result's condition named with it (the free-text way stays on this post)."""
         if not await self._keeper_only(interaction):
             return
@@ -716,8 +714,8 @@ class TableNextView(QuestionView):
         base = self.entry.condition.label
         from cocbot.pulp.amnesia import BOUT_TABLES as _BOUTS, is_amnesia
         if any(is_amnesia(k, self.entry) for k in _BOUTS) and no_pulp_talents(self.db_path, self.target):
-            base = self.entry.name              # fix run Y, Y7: no pulp talents to lose, none named
-        # fix FX13S: a phobia or mania (an entry with a pick) outlasts the bout, so its condition carries no bout length
+            base = self.entry.name              # no pulp talents to lose, none named
+        # a phobia or mania (an entry with a pick) outlasts the bout, so its condition carries no bout length
         text = TE.condition_label(base, picked, None if self.entry.condition.pick else self._length())
         self.used.add(id(b))
         try:
@@ -729,12 +727,11 @@ class TableNextView(QuestionView):
             await reply_error(interaction, e, self._ctx(interaction))
             return
         added = ""
-        if self.entry.condition.pick in ("phobia", "mania"):     # closing sweep S, S-8: its effect while insane
+        if self.entry.condition.pick in ("phobia", "mania"):     # its effect while insane
             added += "\n" + render(f"cs_s_{self.entry.condition.pick}_note", self.lang, name=self.target.name)
         await announcer.post(interaction, added)
         await self._done(interaction, b)
 
-    # --- T5 -------------------------------------------------------------------------------------------------------
     def _talent(self, key: str, kind: str):
         async def cb(interaction: discord.Interaction, b: discord.ui.Button) -> None:
             from cocbot.pulp.service import PulpService
@@ -758,7 +755,7 @@ class TableNextView(QuestionView):
                 return
             await announcer.post(interaction)
             await self._done(interaction, b)
-            from apps.discord_bot.pulp_talent_choice import ask_choice          # lane Hc: its choice, asked now
+            from apps.discord_bot.pulp_talent_choice import ask_choice          # its choice, asked now
             await ask_choice(interaction, self.db_path, self.lang, self.target.inv.id, change.talent_key,
                              public=self.target.campaign_id is not None)
         return cb
@@ -793,7 +790,7 @@ def table_view(db_path: str, lang: str, target: Optional[Target], entry: Optiona
     return view if view.offers else None
 
 
-# --- T6: Roll the bout ------------------------------------------------------------------------------------------------
+# --- Roll the bout ------------------------------------------------------------------------------------------------
 
 BOUT_TABLES = ("bout_real_time", "bout_summary")
 
@@ -879,10 +876,10 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
 
     temporary: list = []
     from cocbot.mechanics import dice as _dice
-    recall_hours = _dice.roll_dice(1, 10)[0]       # sweep S, S10: rolled now, used only for a hero not insane
+    recall_hours = _dice.roll_dice(1, 10)[0]       # rolled now, used only for a hero not insane
 
     def after(svc: CampaignService, camp, inv, changes) -> None:
-        # sweep S, S10: a hero who was not insane becomes temporarily insane (Pulp Cthulhu p. 77), set here once
+        # a hero who was not insane becomes temporarily insane (Pulp Cthulhu p. 77), set here once
         insane = svc.conn.execute("SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND "
                                   "bot_key IN ('indefinite', 'temporary', 'permanent') AND removed_at IS NULL",
                                   (cid, iid)).fetchone() is not None
@@ -905,7 +902,7 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     try:
         with parent.bout_decision.answering(interaction, table_key) as conn:
             res = quick_adjust(conn, interaction.user.id, resolve, raw, name, after=after,
-                               rolled=True)        # fix FX16N, N-2: the talent's own loss: Mythos Hardened halves it
+                               rolled=True)        # the talent's own loss: Mythos Hardened halves it
             # Recall's own point can also cross the daily threshold. That later mark did not cause this bout.
             target = Target(res.investigator, cid, temporary[0][1].event_id if temporary else None,
                             repeat_loss=None if temporary else res.san_event)
@@ -919,19 +916,19 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         return
     lines = [table_text(tr, lang, campaign=True, rolled=rolled, about=target.name,
                         standard=no_pulp_talents(parent.db_path, target))]
-    if temporary:                                   # sweep S, S10
+    if temporary:
         from cocbot.pulp.states import condition_name
         hours, ins = temporary[0]
         lines.append(render("sw_s_recall_temporary", lang, name=target.name, hours=hours,
                             label=condition_name(None, ins.key, ins.label, lang)))
     view = table_view(parent.db_path, lang, target, tr.entry, rolled)
-    if res.changes:       # lane S2: the fixed loss's day total, insanity and Roll INT (sanity_day_views)
+    if res.changes:       # the fixed loss's day total, insanity and Roll INT (sanity_day_views)
         from apps.discord_bot.sanity_day_views import follow, with_lines
-        # fix FX13S: Insane recall's point is part of the bout just rolled (Pulp Cthulhu p. 77): no second bout
+        # Insane recall's point is part of the bout just rolled (Pulp Cthulhu p. 77): no second bout
         extra, view, news = follow(parent.db_path, interaction.user.id, cid, iid, res.san_event, lang, host=view,
                                    part_of_bout=True, assessed=assessed)
         lines.append(with_lines(result_text(res, lang, insanity_line=news is None), extra, res.reason))
-    elif res.halved:      # fix FX16N, N-2: Mythos Hardened halved the point to nothing: said
+    elif res.halved:      # Mythos Hardened halved the point to nothing: said
         lines.append(result_text(res, lang))
     lines[1:1] = am_lines
     if am_view is not None:

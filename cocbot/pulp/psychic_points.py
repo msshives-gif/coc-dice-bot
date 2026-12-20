@@ -1,4 +1,4 @@
-"""Batch 16, lane H: points in a psychic skill need the Psychic Power talent (docs/PULP.md 1.17).
+"""Points in a psychic skill need the Psychic Power talent (docs/PULP.md 1.17).
 
 Pulp Cthulhu p. 20 (the Mystic: such heroes take the Psychic talent, which is what lets them put points into a psychic
 skill), p. 25 (the talent gives the one power chosen), pp. 33 and 86 (the other routes take it too). So for every Pulp

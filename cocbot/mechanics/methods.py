@@ -1,4 +1,4 @@
-"""Sweep P: the other ways to set characteristics at creation, beside rolling and typing (docs/ROLLS.md
+"""The other ways to set characteristics at creation, beside rolling and typing (docs/ROLLS.md
 "Characteristics: point buy and quick fire").
 
 * Point buy, standard 7e (Keeper Rulebook p. 48; Investigator Handbook p. 60): 460 points over the eight

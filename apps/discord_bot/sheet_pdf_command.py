@@ -1,4 +1,4 @@
-"""Lane P: `/character pdf` and `/keeper pdf`: the investigator as the official form-fillable sheet, filled in
+"""`/character pdf` and `/keeper pdf`: the investigator as the official form-fillable sheet, filled in
 (cocbot.export.sheet_pdf), sent privately as a file with a few lines on what the sheet could not take."""
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def not_ready(kind: str, lang: str, folder=None) -> Optional[str]:
 
 def notes(conn, values: sp.SheetValues, result: Optional[sp.FillResult], lang: str, keeper: bool = False) -> List[str]:
     """What did not fit or could not be drawn: skills past the slots (with their values), weapons past the rows,
-    the portrait, text cut short, text the sheet's font cannot draw; lane P2: the identity boxes left blank for want
+    the portrait, text cut short, text the sheet's font cannot draw; the identity boxes left blank for want
     of a value, with where each is set (for a Keeper: that the player sets them)."""
     from cocbot.i18n import skill_names
     from cocbot.specializations import names_for
@@ -85,7 +85,7 @@ def notes(conn, values: sp.SheetValues, result: Optional[sp.FillResult], lang: s
     return out
 
 
-# lane P2, L6: the game system of the sheet filled, in the file's name. discord.py passes the name through as given
+# the game system of the sheet filled, in the file's name. discord.py passes the name through as given
 # (discord/file.py: only a leading "SPOILER_" is taken off); Discord keeps letters, digits, "_", "-" and "." and
 # changes the rest (the library's File.uri note), so the parts are joined with those alone.
 SYSTEM_IN_NAME = {"standard": "Call-of-Cthulhu-7e", "pulp": "Pulp-Cthulhu"}

@@ -68,7 +68,7 @@ def luck_recovery(luck: int, rng, lucky: bool = False) -> LuckRecovery:
 def luck_recovery_7e(luck: int, rng) -> LuckRecovery:
     """Standard 7e (Keeper Rulebook p. 99, with the optional rule for spending Luck): after a session roll
     1D100 as for an improvement check; above current Luck gains 1D10, otherwise nothing. Luck is capped at 99.
-    No talent adds to it (lane Lk, our reading: the campaign's 7e rule decides, a Pulp hero's Lucky included).
+    No talent adds to it (our reading: the campaign's 7e rule decides, a Pulp hero's Lucky included).
 
     Dice order: the D100, then the D10 when it beat Luck.
     """
@@ -80,7 +80,7 @@ def luck_recovery_7e(luck: int, rng) -> LuckRecovery:
 
 
 def _talent_effect(talent_key: str, name: str):
-    """A value the code uses from a talent's data/pulp effects (the one source, T1)."""
+    """A value the code uses from a talent's data/pulp effects (the one source)."""
     t = data.talent(talent_key)
     if t is None or name not in t.effects:
         raise ValueError(f"talents.json: {talent_key} has no effect {name!r}")
@@ -162,7 +162,7 @@ def wound_outcome(max_hp: int, current_hp: int, damage: int) -> WoundOutcome:
     * one hit of at least half the maximum while still above 0: con_roll (CON roll to stay conscious);
     * otherwise: hurt.
     "Half" is compared exactly (damage x 2 >= maximum), so 11 is half of 22 and 12 is the least half of 23.
-    Hit points stored above the maximum count as the maximum (CX9).
+    Hit points stored above the maximum count as the maximum.
     """
     max_hp, current_hp, damage = int(max_hp), int(current_hp), int(damage)
     if max_hp < 1 or damage < 0 or current_hp < 0:
@@ -232,7 +232,7 @@ def random_talents(n: int, rng, exclude: Iterable[str] = ()) -> List[RolledTalen
     """docs/PULP.md 1.8: 1D4 for the table, then 1D10 for the talent; a duplicate (or a key in
     ``exclude``) is re-rolled, both dice again. Dice order: D4, D10 per attempt.
 
-    CX14: only talents not in ``exclude`` can come up, so at most that many are returned (fewer
+    only talents not in ``exclude`` can come up, so at most that many are returned (fewer
     than ``n`` when fewer remain; none, with no dice rolled, when every talent is excluded)."""
     n = int(n)
     if not 0 <= n <= 40:
@@ -274,7 +274,7 @@ def talents_in_force(archetype: Optional["data.Archetype"], allowed: Optional[in
 
 def required_talents(archetype: Optional["data.Archetype"], allowed: Optional[int] = None) -> Tuple[str, ...]:
     """The talents a hero must take at creation (1.9: Cold Blooded and Mystic), only when at least one
-    talent is allowed (FX9). The one rule for the creation check and the Talents screen (CX15)."""
+    talent is allowed. The one rule for the creation check and the Talents screen."""
     if archetype is None or talents_in_force(archetype, allowed) < 1:
         return ()
     return tuple(archetype.required_talents)
@@ -294,8 +294,8 @@ def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.A
                     allowed: Optional[int] = None, bound: bool = False) -> Tuple[List[Msg], List[Msg]]:
     """Problems with a hero's creation talents (1.8, 1.9, 1.20): (errors, warnings).
 
-    ``bound`` (sweep O): a draft whose campaign decides the number. More than it is then an error naming the talents
-    to drop; fewer is an error too (batch fifteen C: the campaign's number is exact at every N, 0 meaning none).
+    ``bound``: a draft whose campaign decides the number. More than it is then an error naming the talents
+    to drop; fewer is an error too (the campaign's number is exact at every N, 0 meaning none).
 
     Errors block finishing: fewer than ``allowed`` talents (None: the archetype's number, else 2),
     or an archetype's required talent missing (Cold Blooded: Hardened, Mystic: Psychic Power) when at
@@ -306,13 +306,13 @@ def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.A
     have = len(list(dict.fromkeys(creation_talents)))
     errors: List[Msg] = []
     warnings: List[Msg] = []
-    if bound and have > n:          # sweep O: a draft made for a campaign follows its number; say which to drop
+    if bound and have > n:          # a draft made for a campaign follows its number; say which to drop
         names = ", ".join(data.talent(k).name if data.talent(k) else k for k in dict.fromkeys(creation_talents))
         errors.append(Msg("sw_o_talents_over", have=have, n=n, drop=have - n, talents=names))
     elif have < n:
-        errors.append(Msg("u1_talents_too_few_1" if n == 1 else "talents_too_few", have=have, n=n))   # lane U1
+        errors.append(Msg("u1_talents_too_few_1" if n == 1 else "talents_too_few", have=have, n=n))
     elif have > n:
-        warnings.append(Msg("ha_warn_talents_over_1" if have == 1 else "warn_talents_over", have=have, n=n))   # Ha3
+        warnings.append(Msg("ha_warn_talents_over_1" if have == 1 else "warn_talents_over", have=have, n=n))
     errors.extend(missing_required_talents(creation_talents, archetype, n))
     return errors, warnings
 
@@ -324,7 +324,7 @@ CORE_VALUES = tuple(range(CORE_MIN, CORE_MAX + 1, 5))     # every value the core
 
 
 def core_value_unusual(value: Optional[int]) -> bool:
-    """CX12: a core value the core dice cannot give. Only a warning (the Keeper may agree to it):
+    """A core value the core dice cannot give. Only a warning (the Keeper may agree to it):
     whether the value was rolled as the core is the stored ``core_pending`` flag, not the value."""
     return value is not None and int(value) not in CORE_VALUES
 
@@ -377,7 +377,7 @@ def talent_parts(key: str) -> Tuple["data.Part", ...]:
 
 
 def talent_key_for(text: object, keys: Iterable[str]) -> Optional[str]:
-    """Lane T4, W7: which of the talents "keys" (pulp or insane) a talent typed as text names: its key or its display
+    """Which of the talents "keys" (pulp or insane) a talent typed as text names: its key or its display
     name, compared without case, spacing or punctuation ("Insane strength", "insane_strength", "Tough Guy"). None
     when it names none of them. The talents have English names only, so this covers every name the bot shows."""
     def norm(s: object) -> str:
@@ -400,7 +400,7 @@ class HeldPart:
     part: "data.Part"
 
 
-# sweep O: the catalogue's fixed firearm and melee skills (migrations 002, 113; cocbot.specializations.slot_families).
+# the catalogue's fixed firearm and melee skills (migrations 002, 113; cocbot.specializations.slot_families).
 # A part on every one of them is a part on any firearm (or melee) skill, so it is on a Firearms or Fighting
 # specialization a player named as well ("Firearms (Air Rifle)", "Fighting (Bayonet)"). tests/test_pulp_talent_parts.py
 # checks these lists against the catalogue.
@@ -416,10 +416,10 @@ def check_parts(talent_keys: Iterable[str], subject_kind: str, subject_key: Opti
     """(automatic, manual) parts of the held talents, pulp and insane, whose "check:" moments name this
     /check subject. ``subject_kind`` is "skill" (a skill key; a family skill covers its specializations) or
     "characteristic" (STR..EDU, SAN, LUCK as /check names them); a numeric target gets nothing. Creation
-    parts never match (they have no moments). Insane talents have manual parts only (T3). ``alias``: the named
+    parts never match (they have no moments). Insane talents have manual parts only. ``alias``: the named
     roll the player typed (CheckTarget.alias, "idea" or "know"); a part whose ``except`` lists it does not
-    match (lane T2, U7: Sharp Witted is on INT but not on Idea). A part with the any_skill_check moment matches
-    every skill subject (lane T3, V3: Insane recall)."""
+    match (Sharp Witted is on INT but not on Idea). A part with the any_skill_check moment matches
+    every skill subject (Insane recall)."""
     if subject_kind not in ("skill", "characteristic") or not subject_key:
         return (), ()
     key = subject_key.upper() if subject_kind == "characteristic" else subject_key
@@ -428,25 +428,25 @@ def check_parts(talent_keys: Iterable[str], subject_kind: str, subject_key: Opti
     auto: List[HeldPart] = []
     manual: List[HeldPart] = []
     for tk in dict.fromkeys(talent_keys):
-        chosen = getattr(tk, "note", None)      # lane Hc: the held talent's choice (characters.models.HeldTalent)
+        chosen = getattr(tk, "note", None)      # the held talent's choice (characters.models.HeldTalent)
         if tk == PSYCHIC_TALENT and chosen != key:
             continue                            # p. 25: only the named power has a cost
         for p in talent_parts(tk):
             subjects = p.subjects
             if alias and alias in p.except_aliases:
                 continue
-            if p.chosen and chosen:             # lane Hc: Fast Load is on the chosen firearm only, any firearm
+            if p.chosen and chosen:             # Fast Load is on the chosen firearm only, any firearm
                 if key == chosen or family == chosen:       # skill, a named one too ("Firearms (Crossbow)")
                     (auto if p.mode == "auto" else manual).append(HeldPart(tk, p))
                 continue
             if key in subjects or (family and family in subjects) or (
-                    family in FAMILY_MEMBERS and FAMILY_MEMBERS[family] <= set(subjects)) or (   # sweep O
-                    subject_kind == "skill" and data.ANY_SKILL_CHECK in p.on):   # lane T3, V3: any skill roll
+                    family in FAMILY_MEMBERS and FAMILY_MEMBERS[family] <= set(subjects)) or (
+                    subject_kind == "skill" and data.ANY_SKILL_CHECK in p.on):   # any skill roll
                 (auto if p.mode == "auto" else manual).append(HeldPart(tk, p))
     return tuple(auto), tuple(manual)
 
 
-# Where each moment is used (T2f; the talent_luck refusal names them, T2b). Slash commands are not translated.
+# Where each moment is used (the talent_luck refusal names them). Slash commands are not translated.
 MOMENT_COMMANDS: Dict[str, Tuple[str, ...]] = {
     "check": ("/check",), "talent_luck": ("/pulp talent_luck",), "wound": ("/pulp wound",),
     "sanity_loss": ("/pulp sanity",), "heal": ("/pulp heal",),
@@ -486,7 +486,7 @@ def check_modifiers(talent_keys: Iterable[str], subject_kind: str, subject_key: 
     return (1 if applied else 0), applied, reminders
 
 
-# --- talent effects on a roll (lane T2; docs/PULP.md "Talents in play") --------------------------------------
+# --- talent effects on a roll (docs/PULP.md "Talents in play") --------------------------------------
 # One step easier: Extreme -> Hard -> Regular (only above Regular). Bonus and penalty dice net against each other;
 # MAX_DICE is the bot's limit on that net count.
 EASIER = {"extreme": "hard", "hard": "regular"}
@@ -516,15 +516,15 @@ def with_effect(effect: str, net: int, difficulty: str) -> Tuple[int, str]:
 
 
 def keeper_choice(apply: Sequence[str]) -> bool:
-    """Lane Tk: a part whose data gives two effects (Scary, Shadow, Handy: one level easier or a bonus die, as the
+    """A part whose data gives two effects (Scary, Shadow, Handy: one level easier or a bonus die, as the
     Keeper decides). The one decision for every reader: such a part is used only before the roll (no button after it;
     the service refuses applying it), and who settles its effect is decided by roll_talents.settle."""
     return len(apply) >= 2
 
 
 def after_roll_effect(apply: Sequence[str], net: int, difficulty: str) -> Optional[str]:
-    """Lane T4, W1: the one effect a part can give after the roll is seen (its button), or None. A part with one
-    effect gives it when it is possible. Lane Tk: a part with two (keeper_choice) gives none after the roll: it is
+    """The one effect a part can give after the roll is seen (its button), or None. A part with one
+    effect gives it when it is possible. A part with two (keeper_choice) gives none after the roll: it is
     named before the roll with `/check declare:`."""
     if keeper_choice(apply):
         return None
@@ -534,7 +534,7 @@ def after_roll_effect(apply: Sequence[str], net: int, difficulty: str) -> Option
 
 
 def applied_tens(tens: Sequence[int], net: int, effect: str, extra_tens: Optional[int] = None) -> Tuple[List[int], int]:
-    """The tens dice and net count of a roll after a talent applied to it once rolled (U4): a bonus die at a net
+    """The tens dice and net count of a roll after a talent applied to it once rolled: a bonus die at a net
     count of zero or more rolls one more tens die (``extra_tens``) and appends it; at a negative count, and for
     a dropped penalty die, the last tens die is dropped; one step easier leaves the dice alone."""
     tens = list(tens)

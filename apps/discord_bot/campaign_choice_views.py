@@ -1,4 +1,4 @@
-"""lane Ha: the campaign a draft is made for (docs/PULP.md "Making a character for a campaign").
+"""The campaign a draft is made for (docs/PULP.md "Making a character for a campaign").
 
 One small screen, opened from the sheet editor's Campaign button (drafts) and from the Pulp options panel: a select
 of the campaigns the player may make an investigator for here, plus "No campaign", saving on selection
@@ -27,7 +27,7 @@ OPTIONS_MAX = 25               # Discord select-menu limit: "No campaign" and 24
 
 
 def _rules_msg(ruleset: str) -> Msg:
-    """A ruleset's name as a message: a parameter of another message is rendered in each language with it (Ha3)."""
+    """A ruleset's name as a message: a parameter of another message is rendered in each language with it."""
     return Msg("pc_rules_pulp" if ruleset == PULP else "pc_rules_coc7e")
 
 
@@ -48,7 +48,7 @@ def created_campaign_line(ctx: Ctx, inv: Investigator, choices: int) -> Optional
         cr = creation_rules(conn, inv)
     if cr.campaign is not None:
         text = render("ha_created_for", ctx.lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
-        from cocbot.campaigns.creation import low_hp_in_force      # closing sweep K, K-7: from the start
+        from cocbot.campaigns.creation import low_hp_in_force      # from the start
         with get_conn(ctx.db_path) as conn:
             if low_hp_in_force(conn, inv):
                 text += "\n" + render("cs_k_created_low_hp", ctx.lang, campaign=cr.campaign.name)
@@ -61,7 +61,7 @@ def created_campaign_line(ctx: Ctx, inv: Investigator, choices: int) -> Optional
 
 
 def created_override_line(lang: str, inv: Investigator, asked: str, campaign: str, gone: bool) -> str:
-    """lane Hr, after /character create: the ruleset option asked for was replaced by the campaign's, which the
+    """After /character create: the ruleset option asked for was replaced by the campaign's, which the
     investigator uses, and how to get one of the asked ruleset (No campaign, or a campaign that takes it). When the
     campaign closed before the form came back the investigator keeps the ruleset decided at the command, and the
     line names the draft's control that changes it (Rules on the sheet editor; Switch in Pulp options)."""
@@ -73,7 +73,7 @@ def created_override_line(lang: str, inv: Investigator, asked: str, campaign: st
 
 
 def campaign_control_shown(conn, inv: Investigator, user_id: object, guild_id: Optional[object]) -> bool:
-    """lane Ha2: whether a screen offers the Campaign control: on a draft made for a campaign, or for a player who
+    """Whether a screen offers the Campaign control: on a draft made for a campaign, or for a player who
     has a campaign to choose here. Otherwise the screens are as they were before campaigns reached creation."""
     if inv.status != STATUS_DRAFT:
         return False
@@ -82,7 +82,7 @@ def campaign_control_shown(conn, inv: Investigator, user_id: object, guild_id: O
 
 def shown_campaigns(listed: Sequence[CreationCampaign], current: Optional[int]) -> List[CreationCampaign]:
     """The campaigns the select holds (24 at most, beside "No campaign"): the first by name, and always the draft's
-    own campaign when it is among those the player may choose (lane Ha2)."""
+    own campaign when it is among those the player may choose."""
     shown = list(listed)[:OPTIONS_MAX - 1]
     if current is not None and current not in {c.id for c in shown}:
         mine = [c for c in listed if c.id == current]
@@ -115,7 +115,7 @@ def render_campaign_choice(ctx: Ctx, investigator_id: int, origin: str = "editor
     if not listed:
         lines.append(render("ha_campaign_none_here", lang))
     hidden = len(listed) - len(shown_campaigns(listed, camp.id if camp is not None else None))
-    if hidden > 0:          # lane Ha2: the select holds 24; say how many it leaves out
+    if hidden > 0:          # the select holds 24; say how many it leaves out
         lines.append(render("ha_campaign_more_hidden", lang, n=hidden))
     e = discord.Embed(title=render("ha_campaign_title", lang, name=inv.name)[:256], description="\n".join(lines)[:4096],
                       color=discord.Color.dark_gold())
@@ -172,7 +172,7 @@ class CampaignChoiceView(OwnedView):
             from apps.discord_bot.pulp_creation_views import render_options
             try:
                 embed, view = render_options(self.ctx, self.inv.id)
-            except CharacterError:      # lane Ha2: no Pulp options for this draft now (switched elsewhere): the editor
+            except CharacterError:      # no Pulp options for this draft now (switched elsewhere): the editor
                 await refresh_panel(interaction, self.ctx, self.inv.id)
                 return
             await interaction.response.edit_message(content=None, embed=embed, view=view)

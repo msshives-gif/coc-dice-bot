@@ -141,7 +141,7 @@ def resolve_skill(
 
 
 def _by_normal_form(c: sqlite3.Connection, q: str, primary: str) -> Optional[SkillDef]:
-    """sweep P: a name or alias written with other spacing or punctuation ("Language (Own)" for "Language(Own)"):
+    """A name or alias written with other spacing or punctuation ("Language (Own)" for "Language(Own)"):
     the one skill whose name has the same normal form (cocbot.specializations.normal_form); None when none or
     several do."""
     from cocbot.specializations import normal_form

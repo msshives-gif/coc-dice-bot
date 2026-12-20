@@ -1,4 +1,4 @@
-"""Lane Nt: what a /pulp table result sets in motion (docs/PULP.md "Table results carried through").
+"""What a /pulp table result sets in motion (docs/PULP.md "Table results carried through").
 
 Pure: the entry's own data (data/pulp/tables.json: `dice`, `changes`, `condition`) and the dice rolled for it. The dice an
 entry names are rolled when it comes up, after the table's own die, in the order the data lists them. Who may apply
@@ -135,7 +135,7 @@ def insanity_hp(conn, campaign_id, investigator_id, condition_id, current=None):
     return int(hp[0]) if str(hp[0]).isdigit() else None
 
 
-# --- T6: a declared insane talent that failed and calls for a bout ------------------------------------------------
+# --- a declared insane talent that failed and calls for a bout ------------------------------------------------
 
 def bout_due(conn, roll) -> Optional[Tuple[str, "data.Part"]]:
     """(talent key, part): the declared part on this roll's chain whose failure calls for a bout of madness and is due on the roll as

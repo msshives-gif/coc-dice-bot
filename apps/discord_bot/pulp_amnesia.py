@@ -1,4 +1,4 @@
-"""Lane Am: the post of a bout's Amnesia in a campaign, and its buttons (cocbot.pulp.amnesia; docs/PULP.md "Talents
+"""The post of a bout's Amnesia in a campaign, and its buttons (cocbot.pulp.amnesia; docs/PULP.md "Talents
 suspended").
 
 A bout rolled about a participant (the Keeper's "Roll the bout" on a roll or on an INT roll's success, or /pulp table
@@ -82,7 +82,7 @@ class AmnesiaView(QuestionView):
                    channel_id=getattr(interaction, "channel_id", None))
 
     def _gone(self) -> str:
-        """This post's suspension is no longer held: replaced by a later bout's (B10 fix, T6: still held, say how it
+        """This post's suspension is no longer held: replaced by a later bout's (still held, say how it
         ends), or removed."""
         from cocbot.i18n import Msg, localize
         with get_conn(self.db_path) as conn:
@@ -98,7 +98,7 @@ class AmnesiaView(QuestionView):
         message = getattr(interaction, "message", None) or self.message
         if message is not None:
             from apps.discord_bot.pulp_next import shown_view
-            try:                        # B10 fix, T6: on a joined post the other buttons stay as they are
+            try:                        # on a joined post the other buttons stay as they are
                 await message.edit(view=shown_view(self))
             except discord.HTTPException:
                 log.warning("Could not disable the Amnesia buttons")

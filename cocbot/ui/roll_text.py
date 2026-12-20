@@ -13,7 +13,7 @@ from cocbot.rolls.service import LuckStatus, Roll, RollEvent
 
 
 def difficulty_name(difficulty: str, lang: str) -> str:
-    if difficulty.startswith("aug_"):           # fix FX15C, C-5: a Luck option of an augmented use (cocbot.pulp.augment)
+    if difficulty.startswith("aug_"):           # a Luck option of an augmented use (cocbot.pulp.augment)
         return render(f"fx15c_luck_{difficulty}", lang)
     return render(f"diff_{difficulty}", lang)
 
@@ -87,7 +87,7 @@ def option_label(option: LuckOption, luck: int, lang: str, combined=None) -> str
 
 def luck_prompt(status: LuckStatus, lang: str, campaign_name: Optional[str]) -> str:
     roll = status.roll
-    versus = getattr(status, "versus", None)        # fix run FX14L, FL-7: Insane language prices against 75
+    versus = getattr(status, "versus", None)        # Insane language prices against 75
     lines = [render("luck_prompt", lang, id=roll.id, subject=roll.subject_label, natural=f"{roll.natural:02d}",
                     target=roll.target if versus is None else versus, luck=status.current_luck)]
     combined = getattr(status, "combined", None)
@@ -97,7 +97,7 @@ def luck_prompt(status: LuckStatus, lang: str, campaign_name: Optional[str]) -> 
                  render(f"b16r_luck_{combined.mode}", lang)]
     elif versus is not None and versus != roll.target:
         lines.append(render("fx14l_luck_versus", lang, versus=versus, target=roll.target))
-    augmented = getattr(status, "augmented", None)      # fix FX15C, C-5
+    augmented = getattr(status, "augmented", None)
     if augmented is not None:
         lines.append(render("fx15c_luck_aug", lang, fifth=augmented[0], mythos=augmented[1]))
     lines += [f"• {option_label(o, status.current_luck or 0, lang, roll if combined else None)}" for o in status.options]
