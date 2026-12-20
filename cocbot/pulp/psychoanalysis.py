@@ -68,13 +68,23 @@ def patients(conn, roll) -> list:
     return [svc._view(svc._participant(roll.campaign_id, iid)) for (iid,) in rows if int(iid) != roll.investigator_id]
 
 
+def as_psy(roll, fumble: bool = False):
+    """Fix FX16 B-1 and B-1b: the roll as Treat and the fumble's harm read it: its Psychoanalysis, in either position of
+    a combined roll; for Treat when that skill and the verdict both succeeded, for the fumble's harm (``fumble``) when
+    that skill's own comparison is a fumble (cocbot.rolls.combined.as_skill); None otherwise."""
+    from cocbot.rolls.combined import as_skill
+    return as_skill(roll, (SKILL,), fumble=fumble)
+
+
 def offer_treat(conn, roll) -> bool:
     from cocbot.pulp.augment import succeeded     # batch 16 S-1: an augmented use's own result governs
+    roll = as_psy(roll)
     return (_scope(roll) and succeeded(conn, roll) and not is_fumble(roll) and not treat_done(conn, roll.id)
             and bool(patients(conn, roll)))
 
 
 def offer_fumble(conn, roll) -> bool:
+    roll = as_psy(roll, fumble=True)
     return _scope(roll) and is_fumble(roll) and not fumble_done(conn, roll.id) and bool(patients(conn, roll))
 
 
@@ -181,7 +191,10 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
     ``anyway`` (the second press)."""
     from cocbot.campaigns.quick_adjust import quick_adjust
     from cocbot.rolls.service import RollService
-    roll = RollService(conn)._get(int(roll_id))
+    raw = RollService(conn)._get(int(roll_id))
+    roll = as_psy(raw)                          # fix FX16 B-1: a combined roll's Psychoanalysis and the verdict
+    if raw is not None and roll is None and getattr(raw, "combined", None) is not None:
+        raise InvalidState(Msg("am_psy_not_success"))
     if roll is None or not _scope(roll) or str(roll.user_id) != str(user_id):
         raise NotFound(Msg("roll_not_found"))
     from cocbot.pulp.augment import succeeded     # batch 16 S-1: an augmented use's own result governs
@@ -237,7 +250,7 @@ def apply_fumble(conn, keeper_id: object, roll_id: int, patient_id: int, rng) ->
     treating them again."""
     from cocbot.campaigns.quick_adjust import quick_adjust
     from cocbot.rolls.service import RollService
-    roll = RollService(conn)._get(int(roll_id))
+    roll = as_psy(RollService(conn)._get(int(roll_id)), fumble=True)     # fix FX16 B-1b: its own fumble
     if roll is None or not _scope(roll) or not is_fumble(roll):
         raise NotFound(Msg("roll_not_found"))
     loss = int(rng.randint(1, LOSS_DIE))

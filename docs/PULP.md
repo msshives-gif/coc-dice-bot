@@ -2216,7 +2216,7 @@ Other limits:
 - combined rolls (batch 16 R; docs/ROLLS.md section 15): the readings past "one roll, two values, both or either" are
   the bot's own (difficulty and dice on the one roll, push allowed, Luck to the value the verdict needs, a tick per skill
   that succeeded). A Keeper's party prompt cannot carry a second subject. Telekinesis with Throw is one roll against
-  both, not pushed, its cost asked as for any Telekinesis roll; the target's Dodge against it and the thrown object's
+  both (any combined roll with a psychic power needs both: `need:either` is refused, fix FX16 B-2), not pushed, its cost asked as for any Telekinesis roll; the target's Dodge against it and the thrown object's
   damage are the Keeper's (the bot does not compare a combined roll with an opposed one). A combined roll is never an
   opposed roll, an attack, or a declared or after-roll talent; a CON roll the bot judges (docs "Rolls the bot judges")
   made as a combined roll follows the verdict. Only two subjects: three or more are made as two rolls by the Keeper.

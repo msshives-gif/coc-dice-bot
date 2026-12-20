@@ -101,6 +101,51 @@ def natural_verdict(roll) -> SuccessLevel:
     return _pick(natural_levels(roll), roll.combined.mode)
 
 
+def as_skill(roll, keys, fumble: bool = False):
+    """Fix FX16 B-1 and B-1b, the bot's own reading: the roll as an offer that belongs to ONE skill reads it (Heal for
+    First Aid or Medicine, Treat and the fumble's harm for Psychoanalysis, the fatal choice of a fumbled or failed pushed
+    First Aid). ``keys``: the skill keys the offer belongs to, or a test of a key. A plain roll: itself when its skill
+    is one of them, else None. A combined roll: that skill in either position, seen as a roll of it alone. For a
+    success's offer and a failed push's consequence, only when its own result and the verdict agree: both succeeded (its
+    level the LOWER of the skill's own and the verdict's) or both failed (the skill's own level). ``fumble``: for a
+    fumble's consequence, which belongs to the skill it is printed for: when that skill's own comparison is a fumble,
+    whatever the verdict. None when the skill is not a subject or the condition is not met."""
+    if roll is None:
+        return None
+    has = keys if callable(keys) else (lambda k: k in keys)
+    c = getattr(roll, "combined", None)
+    if c is None:
+        return roll if roll.subject_kind == "skill" and roll.subject_key and has(roll.subject_key) else None
+    import dataclasses
+    from cocbot.rolls.rules import meets
+    verdict = verdict_level(roll)
+    ok = meets(verdict, roll.difficulty)
+    (first, second), (n_first, n_second) = levels(roll), natural_levels(roll)
+    subjects = [(roll.subject_kind, roll.subject_key, roll.subject_label, roll.target, first, n_first),
+                (c.kind, c.key, c.label, c.target, second, n_second)]
+    for kind, key, label, target, own, natural in subjects:
+        if kind != "skill" or not key or not has(key):
+            continue
+        if fumble:
+            if SuccessLevel.FUMBLE not in (own, natural):
+                continue
+            level = own
+        elif meets(own, roll.difficulty) != ok:
+            continue
+        else:
+            level = (own if _rank(own) <= _rank(verdict) else verdict) if ok else own
+        return dataclasses.replace(roll, subject_kind="skill", subject_key=key, subject_label=label, target=int(target),
+                                   natural_level=natural, effective_level=level, combined=None)
+    return None
+
+
+def psychic_either(first, second, mode: str) -> bool:
+    """Fix FX16 B-2 (Pulp Cthulhu p. 85: Telekinesis with Throw succeeds only under both; the bot's reading: any combined
+    roll with a psychic power): "either is enough" asked for a roll that includes a psychic power skill."""
+    from cocbot.pulp.psychic import costs
+    return mode == EITHER and any(t.kind == "skill" and t.key in costs() for t in (first, second))
+
+
 def deciding_target(roll) -> int:
     """The value the verdict needs, so the one Luck is priced against: the lower when both are needed, the higher
     when either is enough."""
@@ -237,6 +282,6 @@ def tag(roll, lang: str) -> Optional[str]:
     return render(f"b16r_tag_{c.mode}", lang, subject=c.label, target=c.target)
 
 
-__all__ = ["BOTH", "Combined", "EITHER", "MODES", "deciding_target", "levels", "lines", "natural_levels",
-           "natural_verdict", "not_with", "plan_refusal", "psychic_first", "push_refusal", "read", "second_earns",
+__all__ = ["BOTH", "Combined", "EITHER", "MODES", "as_skill", "deciding_target", "levels", "lines", "natural_levels",
+           "natural_verdict", "not_with", "plan_refusal", "psychic_either", "psychic_first", "push_refusal", "read", "second_earns",
            "shown_level", "store", "tag", "verdict_level"]

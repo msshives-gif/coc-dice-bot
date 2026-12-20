@@ -74,6 +74,14 @@ def tick_line(conn, roll: Roll, lang: str) -> Optional[str]:
     return render("b3_ticked_line", lang, skill=" + ".join(skill_name(conn, k, lang) for k in keys))
 
 
+def _unheld_lines(db_path: str, roll_id: int, lang: str) -> list:
+    """Fix FX16 B-3: a line per subject whose own result earned a tick that could not be set, with the reason."""
+    with get_conn(db_path) as conn:
+        roll = RollService(conn)._get(int(roll_id))
+        return [render("fx16b_tick_unheld", lang, skill=skill_name(conn, k, lang), why=localize(why, lang))
+                for k, why in imp.unheld(conn, roll)]
+
+
 async def _tick(db_path: str, interaction, roll_id: int):
     """The press itself: the roll when the tick was set now; None when the presser was answered privately."""
     lang = _lang(db_path, interaction)
@@ -84,7 +92,9 @@ async def _tick(db_path: str, interaction, roll_id: int):
         await _private(interaction, f"⚠️ {render('b3_tick_not_yours', lang)}")
         return None
     except CharacterError as e:
-        await _private(interaction, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
+        lines = _unheld_lines(db_path, roll_id, lang)      # fix FX16 B-3: which skill, and why
+        await _private(interaction, "\n".join(f"⚠️ {x}" for x in lines) if lines else
+                       f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
         return None
     if not new:
         with get_conn(db_path) as conn:
@@ -110,6 +120,9 @@ async def press_tick(view, interaction) -> None:
     from apps.discord_bot.pulp_next import hold
     hold(new_view, message)
     view.stop()
+    lines = _unheld_lines(view.db_path, roll.id, _lang(view.db_path, interaction))     # fix FX16 B-3: a skill the press could not tick
+    if lines:
+        await interaction.followup.send("\n".join(f"⚠️ {x}" for x in lines)[:2000], ephemeral=True)
 
 
 class OpposedTickView(discord.ui.View):

@@ -488,6 +488,15 @@ class RollService:
             option = dataclasses.replace(option, level=luck_adjusted_level(option.effective, roll.target,
                                                                            roll.rules.to_check_rules(), roll.difficulty))
         before = int(status.current_luck)  # type: ignore[arg-type]
+        shown, reason = (roll.effective_level.name, option.level.name), None
+        if roll.combined is not None:       # fix FX16 B-4: the change is recorded, and told the History, as the verdict
+            from cocbot.rolls.combined import title, verdict_level
+            from cocbot.i18n import render
+            now = dataclasses.replace(roll, luck_spent=option.cost, effective=option.effective,
+                                      effective_level=option.level)
+            shown = (verdict_level(roll).name, verdict_level(now).name)
+            reason = render("fx16b_luck_reason", "en", id=roll.id, subject=title(roll),
+                            level=render(f"lvl_{shown[1]}", "en"))[:200]
         if roll.luck_scope != "campaign":
             touch(self.conn, roll.investigator_id, expect_rev)    # the personal sheet's Luck changes
         cur = self.conn.execute(
@@ -498,7 +507,7 @@ class RollService:
             raise InvalidState(Msg("roll_changed"))
         if roll.luck_scope == "campaign":
             after = self.campaigns.spend_luck_in_tx(user_id, roll.campaign_id, roll.investigator_id, option.cost,
-                                                    before, roll.id)
+                                                    before, roll.id, reason=reason)
         else:
             cur = self.conn.execute(
                 "UPDATE investigators SET luck=luck-?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
@@ -510,8 +519,8 @@ class RollService:
         self.conn.execute(
             "INSERT INTO roll_events (roll_id, actor_user_id, kind, old_effective, new_effective, old_level, "
             "new_level, luck_before, luck_after, request_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (roll.id, str(user_id), "luck_spent", roll.effective, option.effective, roll.effective_level.name,
-             option.level.name, before, after, None if request_id is None else str(request_id)))
+            (roll.id, str(user_id), "luck_spent", roll.effective, option.effective, shown[0],
+             shown[1], before, after, None if request_id is None else str(request_id)))
         from cocbot.rolls.improvement import withdraw_unearned      # lane B3: Luck can cost the roll its tick
         withdrawn = withdraw_unearned(self.conn, roll.id)
         return SpendResult(self._get(roll.id), option, before, after, tick_withdrawn=withdrawn)  # type: ignore[arg-type]

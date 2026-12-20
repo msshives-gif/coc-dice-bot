@@ -1249,7 +1249,7 @@ class CampaignService:
         return None if r is None else r[0]
 
     def spend_luck_in_tx(self, user_id: object, campaign_id: int, investigator_id: int, amount: int,
-                         expected_luck: int, roll_id: int) -> int:
+                         expected_luck: int, roll_id: int, reason: Optional[str] = None) -> int:
         """Deduct the investigator's Luck for a Luck spend on a campaign roll. Runs inside the caller's transaction.
 
         The update only applies if Luck still equals ``expected_luck``; otherwise
@@ -1265,8 +1265,8 @@ class CampaignService:
         if cur.rowcount != 1:
             raise InvalidState(Msg("luck_changed"))
         new = int(expected_luck) - int(amount)
-        self._log(campaign_id, user_id, "luck_spend", investigator_id, "luck", expected_luck, new, None,
-                  ref_id=int(roll_id))
+        self._log(campaign_id, user_id, "luck_spend", investigator_id, "luck", expected_luck, new, reason,
+                  ref_id=int(roll_id))      # fix FX16 B-4: a combined roll's verdict after it, as its post says
         return new
 
     def active_participants(self, campaign_id: int) -> List[Participant]:

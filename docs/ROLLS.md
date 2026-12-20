@@ -803,8 +803,23 @@ say nothing more of such a roll; everything below past that is the bot's reading
 * **Luck.** Priced against the value the verdict needs: the lower when both are needed, the nearer (the higher) when
   either is enough; the prompt says which. Every other Luck rule and limit is unchanged; the roll row keeps the first
   subject's own level at the bought number.
-* **Ticks.** Each skill that itself succeeded on the roll earns its check by `improvement_check_earned` (so under Pulp
-  rules no tick once Luck was spent, the bonus-die rule, the campaign's tick rule); one **Tick** button ticks every
-  skill the roll earned, and Luck or a replacement takes back each one it no longer earns. A characteristic earns
-  none, as always.
+* **Ticks.** Each skill that itself succeeded on the roll earns its check by `improvement_check_earned` (so no tick
+  once Luck was spent, in either ruleset: Keeper Rulebook p. 99, Pulp Cthulhu p. 61; the bonus-die rule, the campaign's
+  tick rule); one **Tick** button ticks every skill the roll earned, and Luck or a replacement takes back each one it no
+  longer earns. A characteristic earns none, as always. At the press both subjects are treated alike: an untrained
+  specialization whose definition was tidied away since the roll is named again from the roll for either subject; a
+  skill that earned its check but cannot be held now is named in the reply with the reason.
+* **What belongs to one skill.** An offer that belongs to ONE skill, in either position (`as_skill`), follows that
+  skill: a success's offer (Heal for First Aid or Medicine, Treat for Psychoanalysis) is made when that skill and the
+  verdict both succeeded, and a heal reads the LOWER of the skill's own level and the verdict's (so an Extreme heal needs
+  that skill at Extreme, and the verdict too when both are needed); a fumble's consequence (the fatal choice of a
+  fumbled First Aid, the harm of a fumbled Psychoanalysis) when that skill's own comparison is a fumble, whatever the
+  verdict (the post shows each comparison); a failed push's consequence (the fatal choice of a failed pushed First Aid)
+  when the pushed roll failed for the verdict and for that skill. Each press reads the roll again by its id. No weapon is asked on
+  a combined roll, so no **Roll damage** follows one.
+* **Psychic powers.** A combined roll that includes a psychic power succeeds only when both do (Pulp Cthulhu p. 85, for
+  Telekinesis with Throw; the bot's reading extends it to every power): `need:either` with one is refused in words,
+  in either order.
+* **Records.** `/rolls`, its detail and the Luck change in it name the verdict, as the post does; the campaign History's
+  Luck line on a combined roll says the verdict after it.
 * **Talents.** No talent part is applied to a combined roll after it (no buttons; the command refuses in words).

@@ -85,7 +85,8 @@ def _ago(minutes: int) -> Msg:
 
 
 def _level(roll) -> Msg:
-    return Msg(f"lvl_{roll.effective_level.name}")
+    from cocbot.rolls.combined import shown_level       # fix FX16 B-4: a combined roll's verdict
+    return Msg(f"lvl_{shown_level(roll).name}")
 
 
 # --- 2.4 ignoring a fumble ----------------------------------------------------------------------------------------

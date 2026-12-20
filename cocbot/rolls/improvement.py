@@ -209,19 +209,48 @@ def _begin(conn: sqlite3.Connection) -> None:
 def _named_again(conn: sqlite3.Connection, roll: Roll) -> None:
     """sweep O: a specialization rolled untrained ("/check Survival (Sea)": cocbot.characters.check_target) has a
     definition only while something uses it, so another writer may have tidied it away since the roll; its tick, the
-    first use, names it again from the roll's own label. No commit (the caller's transaction)."""
+    first use, names it again from the roll's own label. Fix FX16 B-3: the label without its detail ("(base)"), and
+    on a combined roll both subjects alike. No commit (the caller's transaction)."""
     from cocbot import specializations as specs
-    key = roll.subject_key
-    if roll.subject_kind != "skill" or not specs.family_of(key):
-        return
-    if conn.execute("SELECT 1 FROM skill_defs WHERE key = ?", (key,)).fetchone():
-        return
-    parsed = specs.parse_name(conn, roll.subject_label)
-    if parsed is not None and specs.key_for(*parsed) == key:
-        try:
-            specs.ensure(conn, *parsed)
-        except ValidationError:
-            pass
+    from cocbot.rolls.combined import first_name
+    names = [(roll.subject_key, first_name(roll))] if roll.subject_kind == "skill" else []
+    c = getattr(roll, "combined", None)
+    if c is not None and c.kind == "skill":
+        names.append((c.key, c.label))
+    for key, name in names:
+        if not key or not specs.family_of(key):
+            continue
+        if conn.execute("SELECT 1 FROM skill_defs WHERE key = ?", (key,)).fetchone():
+            continue
+        parsed = specs.parse_name(conn, name)
+        if parsed is not None and specs.key_for(*parsed) == key:
+            try:
+                specs.ensure(conn, *parsed)
+            except ValidationError:
+                pass
+
+
+def unheld(conn: sqlite3.Connection, roll: Roll) -> list:
+    """Fix FX16 B-3: [(skill key, why: a Msg)] for each subject whose own result earns a tick on this roll but that the
+    investigator cannot hold now (holding_refusal), so the Tick press says which and why instead of dropping it."""
+    if roll is None or roll.investigator_id is None:
+        return []
+    inv = repo.get(conn, int(roll.investigator_id))
+    if inv is None:
+        return []
+    earned = [roll.subject_key] if roll.subject_key and earns(conn, roll) else []
+    c = getattr(roll, "combined", None)
+    if c is not None:
+        from cocbot.rolls.combined import second_earns
+        if second_earns(roll):
+            earned.append(c.key)
+    kept = set(tick_keys(conn, roll))
+    out = []
+    for key in earned:
+        why = None if key in kept else holding_refusal(conn, inv, key)
+        if why is not None:
+            out.append((key, why))
+    return out
 
 
 def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
@@ -389,5 +418,5 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
 
 
 __all__ = ["Development", "Gain", "TICK_WINDOW_SECONDS", "before_phase", "develop", "earns", "holding_refusal", "is_ticked", "offer",
-           "opposed_earns", "qualifies", "set_tick", "tick_keys", "shows_ticked", "tick_from_roll", "ticked", "ticks",
+           "opposed_earns", "qualifies", "set_tick", "tick_keys", "unheld", "shows_ticked", "tick_from_roll", "ticked", "ticks",
            "withdraw_unearned"]

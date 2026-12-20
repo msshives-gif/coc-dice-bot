@@ -786,6 +786,8 @@ def combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang: str):
     if why is not None:
         raise InvalidState(Msg(why))
     first, second = plan.target, other.target
+    if CR.psychic_either(first, second, args.need):     # fix FX16 B-2: a psychic power needs both (P p. 85)
+        raise InvalidState(Msg("fx16b_psychic_both"))
     if CR.psychic_first(first, second):
         plan, first, second = other, second, first
     label = second.label

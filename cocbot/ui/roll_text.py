@@ -95,8 +95,9 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None, ve
         result += f" → {roll.effective:02d} 🍀{roll.luck_spent}"
     verdict = "✅" if roll.met and not verdict_note else "❌"
     level = level_name(roll.headline, lang)
-    if roll.headline != roll.effective_level:
-        level += f" ({level_name(roll.effective_level, lang)})"
+    from cocbot.rolls.combined import shown_level       # fix FX16 B-4: a combined roll's verdict, as its post says
+    if roll.headline != shown_level(roll):
+        level += f" ({level_name(shown_level(roll), lang)})"
     if verdict_note:
         level = render(f"fx12b_rolls_{verdict_note}", lang, level=level_name(roll.effective_level, lang))
     tags = []
@@ -137,7 +138,11 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
                            candidates=", ".join(f"{c:02d}" for c in d.get("candidates", [])), ones=d.get("ones"))
     else:
         dice_text = f"{roll.natural:02d}"
-    dice_text += f" → {level_name(roll.natural_level, lang)}"
+    natural = roll.natural_level
+    if getattr(roll, "combined", None) is not None:     # fix FX16 B-4: the verdict of the dice as rolled
+        from cocbot.rolls.combined import natural_verdict
+        natural = natural_verdict(roll)
+    dice_text += f" → {level_name(natural, lang)}"
     context = [campaign_name or render("rolls_personal", lang)]
     if roll.rules_version:
         context.append(f"rules v{roll.rules_version}")
@@ -151,6 +156,7 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
     from cocbot.rolls.combined import lines as combined_lines
     if getattr(roll, "combined", None) is not None:      # batch 16 R: the same verdict the post shows
         fields.append(("🎯", "\n".join(combined_lines(roll, lang))))
+    c = getattr(roll, "combined", None)
     if roll.subject_kind == "skill":
         # lane T5, Y4: the reason is rendered per language inside the line, so bilingual mode says it once
         params: dict = {}
@@ -183,11 +189,13 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
             code = "rolls_improvement_no"
         imp = {c: render(code, c, **params) for c in ("en", "zh")}
         fields.append(("📈", render("rolls_improvement", line_lang, status=imp)))
-        c = getattr(roll, "combined", None)
-        if c is not None and c.kind == "skill":                  # batch 16 R: the second skill, by its own result
-            from cocbot.rolls.combined import second_earns
-            fields.append(("📈", render("b16r_second_tick_yes" if second_earns(roll) else "b16r_second_tick_no",
-                                       lang, skill=c.label)))
+    if c is not None and c.kind == "skill":     # batch 16 R: the second skill, by its own result (fix FX16 B-4: whatever
+        from cocbot.rolls.combined import natural_levels, second_earns      # the first subject is; Luck said as Luck)
+        from cocbot.rolls.rules import meets
+        code = ("b16r_second_tick_yes" if second_earns(roll) else
+                "fx16b_second_tick_luck" if roll.luck_spent and meets(natural_levels(roll)[1], roll.difficulty)
+                else "b16r_second_tick_no")
+        fields.append(("📈", render(code, lang, skill=c.label)))
     if status is not None:
         code = "rolls_luck_available" if status.eligible else status.reason      # fix Z: each language its own
         state = {c: render(code, c) for c in ("en", "zh")}

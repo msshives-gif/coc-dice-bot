@@ -112,8 +112,16 @@ def succeeded(conn, roll) -> bool:
     return _succeeded(conn, roll)
 
 
+def heal_roll(roll):
+    """Fix FX16 B-1: the roll as its healing reads it: its First Aid or Medicine, in either position of a combined roll,
+    at the lower of that skill's level and the verdict's (cocbot.rolls.combined.as_skill); None: none to heal with."""
+    from cocbot.rolls.combined import as_skill
+    return as_skill(roll, HEAL_SKILLS)
+
+
 def offer_heal(conn, roll) -> bool:
-    if not ((_ours(conn, roll) or _std_campaign_roll(roll)) and roll.subject_kind == "skill"
+    roll = heal_roll(roll)
+    if roll is None or not ((_ours(conn, roll) or _std_campaign_roll(roll)) and roll.subject_kind == "skill"
             and roll.subject_key in HEAL_SKILLS and succeeded(conn, roll) and not heal_done(conn, roll.id)):
         return False
     return roll.luck_scope != "campaign" or bool(heal_candidates(conn, roll))
@@ -259,11 +267,23 @@ def _std_state_roll(roll, keys) -> bool:
 FATAL_EVENT = "first_aid_fatal"     # sweep W, W3: a fumbled or failed pushed First Aid applied to a dying patient
 
 
+def first_aid_roll(roll):
+    """Fix FX16 B-1b: the roll as the fatal choice reads it: First Aid's own fumble first, else First Aid and the verdict
+    agreeing (cocbot.rolls.combined.as_skill)."""
+    from cocbot.rolls.combined import as_skill
+    fumbled = as_skill(roll, ("first_aid",), fumble=True)
+    if fumbled is not None and fumbled.natural_level == SuccessLevel.FUMBLE:
+        return fumbled
+    return as_skill(roll, ("first_aid",))
+
+
 def fatal_kind(conn, roll) -> Optional[str]:
     """Sweep W, W3 (Pulp Cthulhu p. 66): "fumble" or "push" when this First Aid roll, in a Pulp campaign with a
     participant marked Dying, fumbled or failed as a pushed roll: for a dying patient that means death. None
-    otherwise."""
-    if (roll.campaign_id is None or roll.luck_scope != "campaign" or roll.subject_kind != "skill"
+    otherwise. Fix FX16 B-1b: a combined roll's First Aid in either position: its own comparison a fumble, or (pushed)
+    it and the verdict both failed (cocbot.rolls.combined.as_skill)."""
+    roll = first_aid_roll(roll)
+    if (roll is None or roll.campaign_id is None or roll.luck_scope != "campaign" or roll.subject_kind != "skill"
             or roll.subject_key != "first_aid" or roll.replaced_by is not None or roll.rules.ruleset != PULP):
         return None
     kind = ("fumble" if roll.natural_level == SuccessLevel.FUMBLE else
@@ -307,6 +327,8 @@ async def press_fatal(parent, interaction: discord.Interaction, lang: str) -> No
         svc = CampaignService(conn)
         keeper = roll is not None and svc.role_of(roll.campaign_id, interaction.user.id) in KEEPER_ROLES
         live = roll is not None and offer_fatal(conn, roll)
+        if live:                                        # fix FX16 B-1b: the First Aid's own result names the kind
+            roll = first_aid_roll(roll) or roll
         people = [svc._view(p) for p in svc.active_participants(roll.campaign_id)] if keeper and live else []
         people = [i for i in people if DYING in held(conn, roll.campaign_id, i.id)]
     if not keeper:
@@ -483,8 +505,9 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
     if why is not None:
         await _say(interaction, f"⚠️ {render(why, lang)}")
         return
+    roll = heal_roll(roll)                      # fix FX16 B-1: the healing skill's own result and level
     with get_conn(parent.db_path) as conn:      # batch 16 S-1: read again at the press (an augmented use's own result)
-        ok = succeeded(conn, roll)
+        ok = roll is not None and succeeded(conn, roll)
     if not ok:
         await _say(interaction, f"⚠️ {render('b16s_not_success', lang)}")
         return
@@ -547,6 +570,9 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
     roll = RollService(conn)._get(int(roll_id))
     if roll is None or roll.luck_scope != "campaign" or str(roll.user_id) != str(user_id):
         raise NotFound(Msg("roll_not_found"))
+    roll = heal_roll(roll)                      # fix FX16 B-1: the healing skill's own result and level
+    if roll is None:
+        raise InvalidState(Msg("b16s_not_success"))
     extreme = roll.effective_level in (SuccessLevel.EXTREME, SuccessLevel.CRITICAL)
     # lane S3: the 7e amounts and states (cocbot.campaigns.wounds), by the campaign's ruleset now, whatever it was when
     # the skill was rolled
@@ -572,7 +598,8 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
     def resolve(svc):
         if heal_done(svc.conn, roll.id):
             raise InvalidState(Msg("nb_heal_done"))
-        if not succeeded(svc.conn, roll):               # batch 16 S-1: an augmented use's own result governs
+        now = heal_roll(RollService(svc.conn)._get(roll.id))      # fix FX16 B-1: read again under the write lock
+        if now is None or not succeeded(svc.conn, now):     # batch 16 S-1: an augmented use's own result governs
             raise InvalidState(Msg("b16s_not_success"))
         ctx = svc.context(user_id, channel_id)
         if ctx is None or ctx.campaign.id != roll.campaign_id or ctx.investigator.id != roll.investigator_id:
@@ -1816,9 +1843,10 @@ async def post_undone(interaction: discord.Interaction, db_path: str, u, lang: s
 async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lang: str) -> None:
     """N6: the public roll message could not be edited after Luck changed the roll: a short correction in the channel;
     when that fails too, the player is told the table did not get it."""
+    from cocbot.rolls.combined import shown_level       # fix FX16 B-4: a combined roll's verdict, as its post says
     text = render("nb_luck_correction", lang, who=who, id=roll.id, subject=roll.subject_label,
                   natural=f"{roll.natural:02d}", effective=f"{roll.effective:02d}",
-                  level=render(f"lvl_{roll.effective_level.name}", lang))
+                  level=render(f"lvl_{shown_level(roll).name}", lang))
     try:
         await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
         return
