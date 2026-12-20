@@ -415,6 +415,7 @@ class CreationService:
             if inv.occupation_id and self.has_occupation_progress(inv) and not force:
                 raise InvalidState(Msg("confirm_occupation_change"))
             self.conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id,))
+            self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))   # fx16d
             self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0 WHERE investigator_id=?",
                               (inv.id,))
             self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? "
@@ -579,6 +580,8 @@ class CreationService:
     def _drop_occupation_points(self, investigator_id: int, skill_key: str, occ: Occupation, picks) -> None:
         if skill_key in occupation_skills(occ, picks):
             return
+        self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=? AND skill_key=?",   # fx16d
+                          (investigator_id, skill_key))
         self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0 "
                           "WHERE investigator_id=? AND skill_key=?", (investigator_id, skill_key))
         self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND skill_key=? "
@@ -1041,7 +1044,8 @@ class CreationService:
             c.errors.append(Msg("int_overspent", n=c.interest_spent - m.interest_budget))
         elif c.interest_remaining:
             c.warnings.append(Msg("b15c_warn_others", n=-(-c.interest_remaining // m.boost), **m.params()))
-        f = QS.fit(QS.values_now(self.conn, inv, occ), occ.credit_max, m)
+        left = QS.left_out(self.conn, inv, occupation_skills(occ, load_picks(self.conn, inv.id)))   # fix FX16 D
+        f = QS.fit(QS.values_now(self.conn, inv, occ), occ.credit_max, m, left)
         c.errors += QS.problems(f, complete=True)
         c.errors += QS.other_problems(c.rows, names, m)
         import dataclasses
@@ -1060,8 +1064,9 @@ class CreationService:
         manual = self.unreconciled(inv)
         errors: List[Msg] = []
         changes: List[Tuple[str, int, int]] = []
-        at_base: List[str] = []
-        below: Dict[str, int] = {}          # lane B16 P2: a value given to a skill that starts above it
+        # fx16d: the values given to skills that start at or above them (no points say which), as stored, then as typed
+        stored = QS.held_values(self.conn, inv, current, bases, list(occ_keys))
+        held: Dict[str, int] = dict(stored)
         final = dict(current)
         for key, value in values.items():
             v = int(value)
@@ -1078,15 +1083,9 @@ class CreationService:
             if base is None:
                 errors.append(Msg("base_unknown", names, skill=key))
                 continue
-            if v and v < int(base):
-                # lane B16 P2 (Pulp Cthulhu p. 41 sets the values directly and does not say what a base above the
-                # value does; the bot's reading): the value is given and used up, and the skill keeps its higher base
-                below[key] = v
             if v and key == QS.CREDIT_RATING and not occ.credit_min <= v <= occ.credit_max:
                 errors.append(Msg("credit_range", value=v, min=occ.credit_min, max=occ.credit_max))   # fx15c: as Review
                 continue
-            if v and v == int(base):        # fx15c: a value equal to the base is a placement that adds nothing
-                at_base.append(key)
             if key in manual:
                 errors.append(Msg("reconcile_first", names, skill=key, value=manual[key]))
                 continue
@@ -1099,10 +1098,23 @@ class CreationService:
             if new_o != old_o:
                 changes.append((key, old_o, new_o))
                 final[key] = (new_o, old_i)
+            # fx15c, lane B16 P2 (the books set the values straight and do not say what a base at or above the value
+            # does; the bot's reading): the value is given and used up, and the skill keeps its base. fx16d: kept as given
+            # (0: the skill is given no value, so it is not counted as taking one it starts at)
+            if v <= int(base) and key in occ_keys and not specs.is_family(key) and key != QS.CREDIT_RATING:
+                held[key] = v
+            else:
+                held.pop(key, None)
         m = QS.method(inv)
-        f = QS.fit(QS.assigned_values(final, bases, occ.credit_max, occ_keys, at_base, below, m), occ.credit_max, m)
+        after = QS.assigned_values(final, bases, occ.credit_max, occ_keys, held, m)
+        f = QS.fit(after, occ.credit_max, m)
         errors += QS.problems(f, complete=False)
-        return SimpleNamespace(changes=changes, errors=errors, fit=f)
+        before = QS.assigned_values(current, bases, occ.credit_max, occ_keys, stored, m)
+        pointed = {k for k, _, _ in changes}
+        moved = [(k, before.get(k), after.get(k)) for k in dict.fromkeys(list(before) + list(after))
+                 if k not in pointed and before.get(k) != after.get(k)]
+        return SimpleNamespace(changes=changes, errors=errors, fit=f, held=held, moved=moved, bases=bases,
+                               write_held=held != stored)
 
     def set_quick_skills(self, actor_id: object, investigator_id: int, values: Dict[str, int],
                          pending: Sequence[Tuple[str, str, str]] = (), expect_rev: Optional[int] = None) -> Investigator:
@@ -1120,11 +1132,14 @@ class CreationService:
             result = self.preview_quick(inv, resolved)
             if result.errors:
                 raise QuickRejected(result)
-        if not result.changes:
+        if not result.changes and not result.write_held:
             self.conn.rollback()
             return inv
         try:
             self._hold_skill_mode(inv)
+            self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))   # fx16d
+            self.conn.executemany("INSERT INTO investigator_quick_values (investigator_id, skill_key, value) "
+                                  "VALUES (?, ?, ?)", [(inv.id, k, v) for k, v in result.held.items()])
             for key, _, new_o in result.changes:
                 self.conn.execute("DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
                                   "AND source='manual' AND specialization=''", (inv.id, key))
@@ -1151,6 +1166,7 @@ class CreationService:
             expect_rev = None                   # the same press: its first write took the revision
         with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:   # fx15x, X-4: the choice kept
             repo.update(self.conn, inv.id, {"quick_skills": 1})
+            self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))   # fx16d
             self.conn.commit()
         return self.investigators.get(actor_id, investigator_id)
 

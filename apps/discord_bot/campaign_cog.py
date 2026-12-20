@@ -970,7 +970,15 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
 
         from apps.discord_bot.keeper_views import ConfirmView
-        await interaction.response.send_message(prompt[:2000], view=ConfirmView(ctx, confirm, cancel), ephemeral=True)
+        from cocbot.ui.pulp_text import split_message
+        parts = split_message(prompt) or [""]       # fix FX16 D: in parts at line ends, nothing cut; the buttons last
+        view = ConfirmView(ctx, confirm, cancel)
+        for n, part in enumerate(parts):
+            last = {"view": view} if n == len(parts) - 1 else {}
+            if n == 0:
+                await interaction.response.send_message(part, ephemeral=True, **last)
+            else:
+                await interaction.followup.send(part, ephemeral=True, **last)
 
     sheet.autocomplete("investigator")(_adjust_investigators)
     low_hp.autocomplete("investigator")(_adjust_investigators)

@@ -181,7 +181,7 @@ def insert(conn: sqlite3.Connection, owner_user_id: str, fields: Mapping[str, ob
 # Everything an investigator's sheet is made of besides its own row (lane Un-b: copies). Not the campaign
 # tables, the active selections or the play history: a copy is in no campaign and has no history.
 SHEET_TABLES = ("investigator_skills", "investigator_occupation_picks", "investigator_skill_points",
-                "investigator_talents", "investigator_weapons")
+                "investigator_talents", "investigator_weapons", "investigator_quick_values")   # fx16d
 # Columns of the investigators row a copy does not take from its source.
 _NOT_COPIED = {"investigator_id", "owner_user_id", "name", "status", "status_before_archive", "archived_at",
                "created_at", "updated_at", "rev"}

@@ -119,6 +119,28 @@ class ModernSwitchTests(Base):
         self.assertEqual(codes(self.refused(i, {"computer_use": (0, 20)})), ["b16h_modern_refused"])
         self.occ.allocate_batch(ALICE, i, {"computer_use": (0, 5)})
 
+    def test_a_modern_occupation_finishes_quick_fire_with_the_switch_off(self):
+        """Fix FX16 D (a defect met in review): a standard quick-fire Hacker, switch off, cannot give its fixed
+        Computer Use and Electronics a value; the step leaves them out and two values may stay, so it finishes."""
+        from cocbot import specializations as specs
+        from cocbot.occupations.rules import occupation_skills, pick_positions
+        from cocbot.occupations.service import load_picks
+        i = self.hero(self.campaign(cap=99), occupation=None)
+        self.inv.set_characteristics(ALICE, i, {"STR": 80, "CON": 70, "SIZ": 60, "DEX": 60, "APP": 50, "INT": 50,
+                                                "POW": 50, "EDU": 40, "LUCK": 50})
+        self.inv.update_bio(ALICE, i, age=30)
+        self.occ.set_occupation(ALICE, i, "hacker")
+        occ = self.occ.occupation_of(self.get(i))
+        for s, p in pick_positions(occ):
+            opts = self.occ.pick_options(self.get(i), s, p)
+            self.occ.set_pick(ALICE, i, s, p, next(o for o in opts if not specs.is_family(o)))
+        six = [k for k in occupation_skills(occ, load_picks(self.conn, i))
+               if k not in ("credit_rating", "computer_use", "electronics")]
+        self.occ.set_quick_skills(ALICE, i, dict(zip(six, (70, 60, 60, 50, 50, 50)), credit_rating=40))
+        self.occ.allocate_batch(ALICE, i, {k: (None, 20) for k in ("climb", "swim", "jump", "stealth")})
+        self.assertEqual([x for x in codes(self.review(i).errors) if x], [])
+        self.inv.finalize(ALICE, i, confirm_unspent=True)
+
 # --- invariant 2: the stored rule -------------------------------------------------------------------------------
 class RuleTests(Base):
     def test_a_rules_row_from_before_the_cap_reads_80(self):

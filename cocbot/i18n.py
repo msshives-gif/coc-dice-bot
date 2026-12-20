@@ -5695,8 +5695,8 @@ CATALOG: Dict[str, tuple] = {
         "角色卡上的消费水平为\"{text}\"：未导入。机器人的消费水平随信誉而定（当前 {bot}）；如现金和资产不同，请在编辑器中设置。"),
     "b16p2_n_combat_settings": ("The sheet has no box for armour, a weapon's magazine size or whether it impales: they were not imported (a weapon named as in the weapons list takes the list's). Set them again in the editor's Weapons page (its Armour button for armour).",
         "角色卡上没有护甲、武器弹匣容量或是否贯穿的栏位：这些未导入（与武器列表同名的武器采用列表中的设定）。请在编辑器的“武器”页面中重新设置（护甲用其“护甲”按钮）。"),
-    "b16p2_quick_kept": ("{skill} takes the {value} and keeps its higher starting value {base} (Pulp Cthulhu p. 41 sets the values straight and does not say what a higher base does: the bot's reading).",
-        "{skill}使用了 {value}，并保留其更高的起始值 {base}（《Pulp Cthulhu》第 41 页直接设定数值，未说明基础值更高时如何处理：此为机器人的解读）。"),
+    "b16p2_quick_kept": ("{skill} takes the {value} and keeps its higher starting value {base} ({book}: the values are set straight, and nothing says what a higher base does: the bot's reading).",
+        "{skill}使用了 {value}，并保留其更高的起始值 {base}（{book}：直接设定数值，未说明基础值更高时如何处理：此为机器人的解读）。"),
     "b16p2_qf_book_pulp": ("Pulp Cthulhu p. 41", "《Pulp Cthulhu》第 41 页"),
     "b16p2_qf_book_7e": ("Keeper Rulebook p. 48, Investigator Handbook p. 60", "《守秘人规则书》第 48 页，《调查员手册》第 60 页"),
     "b16p2_qf_archetype": ("Archetype points as usual.", "原型点数照常。"),
@@ -5714,6 +5714,19 @@ CATALOG: Dict[str, tuple] = {
     "b16p2_krb_missionary": ("The bot follows the Investigator Handbook (p. 84: EDU × 2 + APP × 2); the Keeper Rulebook's sample (p. 41) takes EDU × 4.",
         "机器人采用《调查员手册》（第 84 页：教育 × 2 + 外貌 × 2）；《守秘人规则书》的示例（第 41 页）为教育 × 4。"),
     # --- END b16p2 ---------------------------------------------------------------------------------------------------
+    # --- BEGIN fx16d: fix run FX16, lane D (quick fire reads back what was entered) ----------------------------------
+    "fx16d_change_held": ("{skill} stays at {total}: it takes the value {value}", "{skill} 保持 {total}：取得数值 {value}"),
+    "fx16d_change_unheld": ("{skill} stays at {total}: the value {value} it took is given back",
+                            "{skill} 保持 {total}：交还其取得的数值 {value}"),
+    "fx16d_quick_modern": ("{skills}: this is a modern occupation and the campaign's modern-game switch is off, so these skills take no value; the step leaves them out and {n} of the values may stay ungiven (the bot's reading).",
+                           "{skills}：这是现代职业，而团的现代游戏开关未开启，因此这些技能不取数值；此步骤略过它们，可有 {n} 个数值不分配（机器人的解读）。"),
+    "fx16d_pool_unused": ("{n} of them may stay ungiven (modern-only skills left out: the modern-game switch is off)",
+                          "其中 {n} 个可不分配（略过现代技能：现代游戏开关未开启）"),
+    "fx16d_pool_left": ("**Quick-fire values** all given that the step asks ✓ · {values} left ungiven (modern-only skills left out: the modern-game switch is off)",
+                        "**速攻数值** 此步骤所需均已给出 ✓ · {values} 未分配（略过现代技能：现代游戏开关未开启）"),
+    "fx16d_err_unassigned": ("Quick-fire values not given yet: {values}. {n} of them may stay ungiven (skills left out while the modern-game switch is off); give {more} more.",
+                             "尚未给出的速攻数值：{values}。其中 {n} 个可不分配（现代游戏开关未开启时略过的技能）；还需再给 {more} 个。"),
+    # --- END fx16d ---------------------------------------------------------------------------------------------------
     # --- BEGIN b16n: batch 16, lane N (Sanity awards, magic points, POW and SIZ, Mythos Hardened) -------------------
     "b16n_btn_award": ("Set an award",
         "设置奖励"),
@@ -5887,7 +5900,8 @@ def fallback_name(key: str) -> str:
 _QUICK_DEFAULTS = {"book": {"en": "Pulp Cthulhu p. 41", "zh": "《Pulp Cthulhu》第 41 页"}, "others": 5, "boost": 20}
 _PARAM_DEFAULTS = {c: _QUICK_DEFAULTS for c in ("b15c_err_unfit", "b15c_err_unassigned", "b15c_err_other_occ",
                                                 "b15c_err_other_boost", "b15c_occ_by_form", "b15c_warn_others",
-                                                "b15c_how", "b15c_how_text", "b15c_ou_points", "fx15c_switch_text")}
+                                                "b15c_how", "b15c_how_text", "b15c_ou_points", "fx15c_switch_text",
+                                                "b16p2_quick_kept")}
 
 
 def _render_one(code: str, lang: str, params: Mapping[str, Any], names: Optional[NamesByLang]) -> str:

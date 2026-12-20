@@ -68,7 +68,7 @@ def pool_code(kind: str, pool: str) -> str:
 
 def pool_left(check, pool: str) -> Optional[int]:
     if pool == "quick":
-        return len(check.quick.missing)
+        return len(check.quick.owed)           # fix FX16 D: values that may stay (skills left out) are not owed
     if pool == "occupation":
         return check.occupation_remaining
     if pool == "interest":
@@ -107,7 +107,10 @@ def interest_rows(r: R, check) -> list:
 
 def box_keys(r: R, check, pool: str) -> List[str]:
     """The skills a pool's box is filled with, in the order the overview lists them."""
-    if pool in ("occupation", "quick"):
+    if pool == "quick":                 # fix FX16 D: a skill that can take no value is left out of the box
+        gone = set(getattr(check.quick, "left_out", ()) or ())
+        return [row.key for row in occupation_rows(check) if row.key not in gone]
+    if pool == "occupation":
         return [row.key for row in occupation_rows(check)]
     if pool == "interest":
         return [row.key for row in interest_rows(r, check)]
@@ -128,10 +131,7 @@ def box_text(r: R, check, pool: str) -> str:
     if pool == "quick":             # batch fifteen C
         from cocbot.pulp import quick_skills
         lines.append(render("b15c_note_box", lg, array=quick_skills.method(r.inv).array))
-        occ = r.svc.occupation_of(r.inv)
-        if occ is not None:                 # lane B16 P2
-            lines += [render("b16p2_quick_kept", lg, skill=names.get(k, k), value=v, base=b)
-                      for k, v, b in quick_skills.kept_above(r.svc.conn, r.inv, occ)]
+        occ = r.svc.occupation_of(r.inv)    # fx16d: a skill keeping its higher base is said on the overview and the
         if occ is not None and quick_skills.low_credit(occ.credit_max, quick_skills.method(r.inv).values):
             lines.append(render("b15c_note_low", lg, lo=occ.credit_min, hi=occ.credit_max))
         return "\n".join(lines)[:BOX_MAX]
@@ -232,6 +232,7 @@ class Change:
     old_total: Optional[int]
     new_total: Optional[int]
     deltas: List[Tuple[str, int]]        # (pool, points added or removed)
+    given: Optional[Tuple[Optional[int], Optional[int]]] = None   # fx16d: a quick-fire value held without points (before, after)
 
 
 @dataclass
@@ -243,6 +244,7 @@ class Outcome:
     balances: List[Tuple[str, int, int, int]] = field(default_factory=list)    # (pool, budget, before, after)
     errors: List[object] = field(default_factory=list)
     expect: Dict[str, Tuple[Optional[int], Optional[int]]] = field(default_factory=dict)
+    notes: List[object] = field(default_factory=list)                 # fx16d: what the preview explains (not refusals)
 
 
 def _proposals(pool: str, entries: Dict[str, object]) -> dict:
@@ -285,6 +287,16 @@ def evaluate(svc, inv, pool: str, proposals: dict, pending: Sequence[tuple] = ()
             for key, old, new in res.changes:
                 t = total(key)
                 out.changes.append(Change(key, t, None if t is None else t + new - old, [("quick", new - old)]))
+            done = {ch.key for ch in out.changes}
+            for key, before, after in res.moved:        # fx16d: a value taken by a skill that keeps its base
+                if key not in done:
+                    t = total(key)
+                    out.changes.append(Change(key, t, t, [], (before, after)))
+            from cocbot.pulp import quick_skills
+            book = Msg(quick_skills.method(inv).book)
+            names = skill_names(conn, "en")
+            out.notes = [Msg("b16p2_quick_kept", {k: names.get(k, k)}, skill=k, value=v, base=res.bases[k], book=book)
+                         for k, v in res.held.items() if v and v < int(res.bases[k])]
         elif pool in ("occupation", "interest", BOTH):
             res = svc.preview_batch(inv, proposals, MODE_SET)
             for ch in res.changes:
@@ -347,10 +359,18 @@ def _delta_text(lang: str, deltas: Sequence[Tuple[str, int]]) -> str:
 def change_lines(lang: str, names: Dict[str, str], changes: Sequence[Change]) -> List[str]:
     """"Listen 20 → 60 (+40 occupation)" for each skill that changes."""
     lang = _lg(lang)
-    return ["• " + render("pts_change", lang, skill=names.get(ch.key, ch.key),
-                          old="?" if ch.old_total is None else ch.old_total,
-                          new="?" if ch.new_total is None else ch.new_total, delta=_delta_text(lang, ch.deltas))
-            for ch in changes]
+    out = []
+    for ch in changes:
+        total = "?" if ch.old_total is None else ch.old_total
+        if ch.given is not None and not ch.deltas:      # fx16d: a value held without points
+            before, after = ch.given
+            out.append("• " + (render("fx16d_change_held", lang, skill=names.get(ch.key, ch.key), total=total, value=after)
+                               if after else
+                               render("fx16d_change_unheld", lang, skill=names.get(ch.key, ch.key), total=total, value=before)))
+            continue
+        out.append("• " + render("pts_change", lang, skill=names.get(ch.key, ch.key), old=total,
+                                 new="?" if ch.new_total is None else ch.new_total, delta=_delta_text(lang, ch.deltas)))
+    return out
 
 
 def balance_lines(lang: str, outcome: Outcome) -> List[str]:
@@ -370,6 +390,8 @@ def preview_text(r: R, outcome: Outcome, unread: Sequence[Tuple[int, str, object
     parts = [r.t("pts_preview_head", pool=pool_name)]
     lines = change_lines(r.lang, r.names, outcome.changes)
     parts.append("\n".join(lines) if lines else r.t("pts_no_change"))
+    if outcome.notes:                   # fx16d: said here, where the box's help is, not inside the box
+        parts.append("\n".join(f"ℹ️ {localize(n, r.lang, nbl)}" for n in outcome.notes))
     if outcome.balances:
         parts.append("\n".join(balance_lines(r.lang, outcome)))
     if outcome.errors:
@@ -651,8 +673,11 @@ def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
         how = [r.t("b15c_how_text", array=m.array, **m.params())]
         if m.archetype:
             how.append(r.t("b16p2_qf_archetype"))
+        if check.quick.left_out:            # fix FX16 D: the occupation's modern-only skills, switch off
+            how.append(r.t("fx16d_quick_modern", skills=", ".join(r.names.get(k, k) for k in check.quick.left_out),
+                           n=len(check.quick.left_out)))
         if occ is not None:                 # lane B16 P2: a value given to a skill that starts above it
-            how += [r.t("b16p2_quick_kept", skill=r.names.get(k, k), value=v, base=b)
+            how += [r.t("b16p2_quick_kept", skill=r.names.get(k, k), value=v, base=b, book=Msg(m.book))
                     for k, v, b in quick_skills.kept_above(r.svc.conn, r.inv, occ)]
         e.add_field(name=r.t("b15c_how_field")[:256], inline=False, value="\n".join(how)[:1024])
     from cocbot.pulp import quick_skills as _qs

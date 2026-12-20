@@ -237,8 +237,11 @@ def quick_line(quick, lang: str) -> str:
     """batch fifteen C: the quick-fire values given and still to give (cocbot.pulp.quick_skills.Fit), and what a low
     Credit Rating leaves to share."""
     text = (render("b15c_pool_quick", lang, given=", ".join(map(str, quick.given)) or "—",
-                   left=", ".join(map(str, quick.missing))) if quick.missing
+                   left=", ".join(map(str, quick.missing))) if getattr(quick, "owed", quick.missing)
             else render("b15c_pool_quick_done", lang))
+    if getattr(quick, "left_out", ()) and quick.missing:      # fix FX16 D: values that may stay ungiven
+        text = (text + " · " + render("fx16d_pool_unused", lang, n=len(quick.left_out)) if quick.owed
+                else render("fx16d_pool_left", lang, values=", ".join(map(str, quick.missing))))
     if quick.spare:
         from cocbot.pulp.quick_skills import PULP_METHOD
         text += " · " + render("b15c_pool_spare", lang, cr=min((quick.method or PULP_METHOD).values) - quick.spare, extra=quick.extra,

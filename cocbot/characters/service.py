@@ -827,6 +827,7 @@ class InvestigatorService:
             if plan.drop_occupation:
                 conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id,))
                 conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=?", (inv.id,))
+                conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))   # fx16d
             for table in ("investigator_occupation_picks", "investigator_skill_points", "investigator_skills"):
                 conn.execute(f"DELETE FROM {table} WHERE investigator_id=? AND skill_key IN ({_OTHER_RULESET_SKILLS})",
                              (inv.id, plan.ruleset))

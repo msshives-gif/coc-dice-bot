@@ -7,7 +7,8 @@ way:
 * VALUES (80, 70, 70, 60, 60, 50, 50, 50, 40), each used once, go to eight of the occupation's skills and Credit
   Rating, set straight to the value whatever the skill's base. They are stored as occupation points (the value less
   the base), so the sheet, /check and Finish read them as any other points; the occupation formula's budget does
-  not apply.
+  not apply. Fix FX16 D: a value given to a skill that starts at or above it adds no points, so it is stored on its
+  own (held_values, migration 141) and reads back as given.
 * Credit Rating: where the occupation's range ends below the lowest value (40), Credit Rating takes that value's
   place at a figure inside the range, and what it leaves of the 40 is shared out on top of the eight others' values
   (the book's direction; how it is checked is ours: Credit Rating is always counted as given, and the eight must
@@ -130,9 +131,16 @@ class Fit:
     spare: Optional[int]            # low Credit Rating: what Credit Rating leaves of its value to share (else None)
     others: int = 0                 # skills holding the +20 (filled in by the caller)
     method: Optional["Method"] = None   # lane B16 P2: the numbers judged against (None: Pulp's)
+    left_out: Tuple[str, ...] = ()  # fix FX16 D: occupation skills that can take no value (left_out): as many values may stay
+
+    @property
+    def owed(self) -> Tuple[int, ...]:
+        """The values still to give that Review asks for: none while no more are missing than skills left out."""
+        return self.missing if len(self.missing) > len(self.left_out) else ()
 
 
-def fit(assigned: Mapping[str, int], credit_max: int, m: Optional[Method] = None) -> Fit:
+def fit(assigned: Mapping[str, int], credit_max: int, m: Optional[Method] = None,
+        left_out: Sequence[str] = ()) -> Fit:
     """Match the values given (skill key -> value) to the array. Each value takes the highest free array value not
     above it; with a Credit Rating range reaching 40 a value must be one of the array's exactly, and Credit Rating is
     one of the nine. With a lower range the lowest value is Credit Rating's, and the eight may sit above their array
@@ -159,7 +167,8 @@ def fit(assigned: Mapping[str, int], credit_max: int, m: Optional[Method] = None
         extra += v - slot
     if low:
         given.append(min(VALUES))
-    return Fit(tuple(sorted(given, reverse=True)), tuple(free), tuple(unfit), extra, spare, method=m)
+    return Fit(tuple(sorted(given, reverse=True)), tuple(free), tuple(unfit), extra, spare, method=m,
+               left_out=tuple(left_out))
 
 
 def problems(f: Fit, complete: bool) -> List[Msg]:
@@ -173,7 +182,10 @@ def problems(f: Fit, complete: bool) -> List[Msg]:
                        left=", ".join(map(str, f.missing)) or "—", book=Msg(m.book)))
     if f.spare is not None and f.extra > f.spare:
         out.append(Msg("b15c_err_extra", extra=f.extra, spare=f.spare))
-    if complete and f.missing:
+    if complete and f.owed and f.left_out:          # fix FX16 D
+        out.append(Msg("fx16d_err_unassigned", values=", ".join(map(str, f.missing)), n=len(f.left_out),
+                       more=len(f.missing) - len(f.left_out)))
+    elif complete and f.owed:
         out.append(Msg("b15c_err_unassigned", values=", ".join(map(str, f.missing)), array=array, book=Msg(m.book)))
     elif complete and f.spare is not None and f.extra < f.spare:
         out.append(Msg("b15c_err_spare", spare=f.spare, extra=f.extra))
@@ -197,22 +209,21 @@ def other_problems(rows, names: Optional[Mapping[str, str]] = None, m: Optional[
 
 
 def assigned_values(points: Mapping[str, Tuple[int, int]], bases: Mapping[str, Optional[int]],
-                    credit_max: int, occ_keys: Sequence[str] = (), at_base: Sequence[str] = (),
-                    below: Optional[Mapping[str, int]] = None, meth: Optional[Method] = None) -> Dict[str, int]:
+                    credit_max: int, occ_keys: Sequence[str] = (), held: Optional[Mapping[str, int]] = None,
+                    meth: Optional[Method] = None) -> Dict[str, int]:
     """skill key -> the value given, read from the occupation points held now (base + points); a low-range
     Credit Rating is always counted (its value may be 0).
 
-    fx15c: a value equal to a skill's base adds no points, so nothing is stored for it. ``at_base``: skills given
-    their base on the screen being judged. Then, read from the present state, an array value still free is counted
-    as given to an occupation skill (``occ_keys``) that holds no value and already starts at it or above it (Language
-    (Own) at EDU 90 takes the 80): that skill keeps its own value (the bot's reading; lane B16 P2: the one starting
-    lowest of those that can take it). ``below``: skills given a value under their base on the screen being judged."""
+    fx15c: a value equal to a skill's base adds no points, and lane B16 P2: one below it keeps the base, so the points
+    cannot say which value such a skill took. fx16d: ``held``, the values the player gave those skills, as stored
+    (held_values) or as on the screen being judged. Then, for a draft saved before those were stored, an array value
+    still free is counted as given to an occupation skill (``occ_keys``) that holds no value and already starts at it
+    or above it (Language (Own) at EDU 90 takes the 80): that skill keeps its own value (the bot's reading; lane B16
+    P2: the one starting lowest of those that can take it)."""
     out = {k: int(bases.get(k) or 0) + int(o) for k, (o, _) in points.items() if o}
-    for k in at_base:
-        if k not in out and bases.get(k) is not None:
-            out[k] = int(bases[k])
-    for k, v in dict(below or {}).items():
-        if k not in out:
+    held = dict(held or {})
+    for k, v in held.items():
+        if k not in out and v:
             out[k] = int(v)
     meth = meth or PULP_METHOD
     if low_credit(credit_max, meth.values) and CREDIT_RATING not in out:
@@ -220,10 +231,38 @@ def assigned_values(points: Mapping[str, Tuple[int, int]], bases: Mapping[str, O
     if occ_keys:
         from cocbot import specializations as specs
         for want in fit(out, credit_max, meth).missing:
-            free = [k for k in sorted(occ_keys) if k not in out and k != CREDIT_RATING and not specs.is_family(k)
+            free = [k for k in sorted(occ_keys) if k not in out and k not in held and k != CREDIT_RATING   # fx16d: 0 typed
+                    and not specs.is_family(k)
                     and bases.get(k) is not None and int(bases[k]) >= want]
             if free:
                 out[min(free, key=lambda k: int(bases[k]))] = want
+    return out
+
+
+def left_out(conn, inv, occ_keys: Sequence[str]) -> Tuple[str, ...]:
+    """Fix FX16 D: the occupation's skills that can take no quick-fire value: modern-only ones while the campaign's
+    modern-game switch is off (cocbot.campaigns.modern; Hacker and Computer Programmer have Computer Use and
+    Electronics as fixed skills). The step leaves them out, and as many values may stay ungiven (the bot's reading)."""
+    from cocbot.campaigns import modern
+    gone = modern.hidden(conn, inv)
+    return tuple(k for k in dict.fromkeys(occ_keys) if k in gone and k != CREDIT_RATING)
+
+
+def held_values(conn, inv, points: Mapping[str, Tuple[int, int]], bases: Mapping[str, Optional[int]],
+                occ_keys: Sequence[str]) -> Dict[str, int]:
+    """fx16d: skill key -> the value the player gave an occupation skill that starts at or above it (no points hold
+    it: investigator_quick_values, migration 141), 0 for one the player gave no value (it is not then counted as
+    taking a value it starts at), for each row that still fits the draft: the skill is still one of the occupation's,
+    holds no occupation points, and its base has not dropped below the value."""
+    from cocbot import specializations as specs
+    keys = set(occ_keys)
+    out: Dict[str, int] = {}
+    for k, v in conn.execute("SELECT skill_key, value FROM investigator_quick_values WHERE investigator_id=?",
+                             (inv.id,)):
+        base = bases.get(k)
+        if (k in keys and k != CREDIT_RATING and not specs.is_family(k) and base is not None
+                and not points.get(k, (0, 0))[0] and int(v) <= int(base)):
+            out[k] = int(v)
     return out
 
 
@@ -241,9 +280,11 @@ def values_now(conn, inv, occ) -> Dict[str, int]:
     already start at a free value)."""
     from cocbot.occupations.rules import occupation_skills
     from cocbot.occupations.service import creation_bases, load_picks, load_points
-    return assigned_values(load_points(conn, inv.id), creation_bases(conn, inv), occ.credit_max,
-                           occupation_skills(occ, load_picks(conn, inv.id)), meth=method(inv))
+    points, bases = load_points(conn, inv.id), creation_bases(conn, inv)
+    keys = occupation_skills(occ, load_picks(conn, inv.id))
+    return assigned_values(points, bases, occ.credit_max, keys, held_values(conn, inv, points, bases, keys),
+                           meth=method(inv))
 
 
 __all__ = ["CREDIT_RATING", "Fit", "INTEREST_BUDGET", "Method", "OTHER_BOOST", "OTHER_SKILLS", "PULP_METHOD", "STANDARD",
-           "VALUES", "applies", "array", "assigned_values", "before_age", "method", "fit", "kept_above", "low_credit", "other_problems", "problems", "values_now"]
+           "VALUES", "applies", "array", "assigned_values", "before_age", "method", "fit", "held_values", "kept_above", "left_out", "low_credit", "other_problems", "problems", "values_now"]

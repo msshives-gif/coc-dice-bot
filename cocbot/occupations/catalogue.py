@@ -328,10 +328,13 @@ def find(conn: sqlite3.Connection, user_id: object, ref: str, ruleset: Optional[
     for occ in every:
         if s.lower() in (occ.key, occ.name_en.lower()) or s == (occ.name_zh or ""):
             return occ
-    # sweep O: then the books' other names; closing sweep K, K-11: then a part of an entry's name ("Explorer" for
-    # "Explorer (Classic)", "Gangster" for "Gangster-Gangster Underling"). Two entries or more at a step: the player is asked
-    # which (by full name), unless a Pulp hero's Pulp-era entries are fewer (they come first, as in search)
-    for matches in ([o for o in every if s.lower() in (a.lower() for a in o.aliases)],
+    # fix FX16 D: then a group's name (GROUPS) gives every entry of the group; sweep O: then the books' other names;
+    # closing sweep K, K-11: then a part of an entry's name ("Explorer" for "Explorer (Classic)"). Two entries or more
+    # at a step: the player is asked which (by full name), unless a Pulp hero's Pulp-era entries are fewer (they come
+    # first, as in search)
+    group = GROUPS.get(" ".join(s.lower().replace("-", " ").split()), ())
+    for matches in ([o for o in every if o.key in group],
+                    [o for o in every if s.lower() in (a.lower() for a in o.aliases)],
                     [o for o in every if s.lower() in _name_parts(o.name_en)]):
         if _is_pulp_ruleset(ruleset) and any(o.era == PULP_ERA for o in matches):
             matches = [o for o in matches if o.era == PULP_ERA]
@@ -341,6 +344,30 @@ def find(conn: sqlite3.Connection, user_id: object, ref: str, ruleset: Optional[
             from cocbot.characters.service import NotFound
             raise NotFound(Msg("cs_k_occ_which", ref=s[:60], options=", ".join(f"**{o.name_en}**" for o in matches[:15])))   # lane B16 P2: the 11 criminals
     return None
+
+
+# Fix FX16 D: the books' occupation groups, one heading over several entries (Investigator Handbook pp. 70-93; Pulp
+# Cthulhu pp. 24, 29: Actor and Gangster). A group's name is never one entry's: typed, it lists them all and asks
+# which. An entry whose own name is its group's (Pilot, Photographer; a Pulp hero's Sailor, Criminal, Laborer) is
+# found by that name first, and a Pulp hero is offered the Pulp list's matching entries of a group the Pulp book does
+# not have (Driver, Journalist, Police) (both the bot's readings). Keys: lower case, a hyphen read as a space.
+GROUPS: Dict[str, Tuple[str, ...]] = {
+    "actor": ("actor_film_actor", "actor_theater_actor", "pulp_actor_film", "pulp_actor_stage_and_radio"),
+    "computer programmer/technician/hacker": ("programmer_electronic_engineer", "hacker"),
+    "criminal": ("criminals_lone_criminals", "criminal_assassin", "criminals_bank_robbers", "criminals_thugs",
+                 "criminal_thief", "criminal_fraudster", "criminal_stolen_goods_dealer", "criminal_forger",
+                 "criminal_female_burglar_classic", "criminal_smuggler", "criminal_gangster"),
+    "driver": ("driver_private_driver", "driver_driver", "driver_taxi_driver", "pulp_chauffeur", "pulp_get_away_driver"),
+    "gangster": ("gangster_gangster_boss", "gangster_henchman", "pulp_gangster_boss", "pulp_gangster_underling"),
+    "journalist": ("reporter_investigative_reporter", "reporter_correspondent", "pulp_investigative_journalist",
+                   "pulp_reporter"),
+    "laborer": ("worker_unskilled_laborer", "worker_lumberjack", "worker_miner"),
+    "police": ("police_detective", "police_patrol", "pulp_police_detective", "pulp_beat_cop"),
+    "police detective/officer": ("police_detective", "police_patrol", "pulp_police_detective", "pulp_beat_cop"),
+    "sailor": ("seafarers_civilian_ship_seafarers", "seafarers_warship_seafarers"),
+    "white collar worker": ("white_collar_workers_clerks_supervisors",
+                            "white_collar_workers_middle_and_senior_management_personnel"),
+}
 
 
 def _name_parts(name: str) -> Tuple[str, ...]:

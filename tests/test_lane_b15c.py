@@ -121,11 +121,29 @@ class QuickFireSkillsTests(unittest.TestCase):
         c = self.review(i)
         self.assertEqual(([x for x in codes(c.errors) if x], c.quick.missing, c.unspent), ([], (), (0, 0)))
 
-    def test_a_credit_rating_below_forty_shares_the_rest(self):
-        """Hobo (Credit Rating 0-5): Credit Rating sits in its range and what it leaves of 40 goes on the eight."""
-        i, eight = self.hero("pulp_hobo")
-        values = dict(zip(eight, (80, 70, 70, 60, 60, 50, 50, 50)), credit_rating=5)
+    def test_a_credit_rating_below_forty_shares_the_rest_and_reads_back_where_it_went(self):
+        """Credit Rating sits in its range and what it leaves of 40 goes on the eight. Fix FX16 D (a defect met at
+        the table): Author, EDU 90, Credit Rating 30, the 10 it leaves on Language (Own) at 50, under its base 90:
+        the saved values read back as given (they are stored; the points cannot say), so Review and Finish pass."""
+        from cocbot.pulp import quick_skills as QS
+        i = self.inv.create(ALICE, "Ann", "pulp").id
+        PulpService(self.conn).set_archetype(ALICE, i, "scholar")
+        self.inv.set_characteristics(ALICE, i, dict(QUICK, EDU="90", DEX="40"))
+        self.inv.update_bio(ALICE, i, age=30)
+        PulpService(self.conn).set_creation_talents(ALICE, i, ["keen_vision", "lucky"])
+        self.svc.set_occupation(ALICE, i, "pulp_author")
+        occ = self.svc.occupation_of(self.inv.get(ALICE, i))
+        for s, p in pick_positions(occ):
+            opts = self.svc.pick_options(self.inv.get(ALICE, i), s, p)
+            pick = next((o for o in opts if not specs.is_family(o) and o != "language_own"), None)
+            self.svc.set_pick(ALICE, i, s, p, pick or specs.ensure(self.conn, opts[0], "French"))
+        eight = [k for k in occupation_skills(occ, load_picks(self.conn, i)) if k not in ("credit_rating", "language_own")]
+        values = dict(zip(eight, (80, 70, 70, 60, 60, 50, 50)), language_own=50, credit_rating=30)
         self.svc.set_quick_skills(ALICE, i, values)
         self.assertIn("b15c_err_spare", codes(self.review(i).errors))
-        self.svc.set_quick_skills(ALICE, i, {eight[0]: 115})          # 80 + the 35 Credit Rating leaves
-        self.assertEqual([c for c in codes(self.review(i).errors) if c.startswith("b15c")], [])
+        self.svc.set_quick_skills(ALICE, i, {"language_own": 60})
+        inv = self.inv.get(ALICE, i)
+        self.assertEqual(QS.values_now(self.conn, inv, occ), dict(values, language_own=60))
+        self.assertEqual([c for c in codes(self.review(i).errors) if c and c.startswith("b15c")], [])
+        self.svc.allocate_batch(ALICE, i, {k: (None, 20) for k in ("climb", "swim", "jump", "stealth", "listen")})
+        self.inv.finalize(ALICE, i, confirm_unspent=True)
