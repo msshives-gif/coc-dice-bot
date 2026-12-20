@@ -121,6 +121,13 @@ def _error_fix(r: R, m) -> Optional[Fix]:
         return Fix(line, _btn(r, "u5_fix_talent_1" if n == 1 else "u5_fix_talent_n", n=n), _step("talents"), 2)
     if code == "talent_required_missing":
         return Fix(line, _btn(r, "u5_fix_take_talent", talent=p.get("key")), _step("talents"), 2)
+    if code in ("b16h_psy_stop_talent", "b16h_psy_stop_power"):     # batch 16, lane H: psychic points (P pp. 20, 25)
+        from cocbot.pulp import data as pulp_data
+        t = pulp_data.talent("psychic_power")
+        if code == "b16h_psy_stop_talent":
+            return Fix(line, _btn(r, "u5_fix_take_talent", talent=t.name), _step("talents"), 2)
+        return Fix(line, _btn(r, "u5_fix_choice", talent=t.name, what=_both("u5_what_power")),
+                   ("choice", "psychic_power"), 2, True)
     if code in ("manual_mythos", "manual_value"):
         return Fix(line + " " + r.t("u5_use_menu"), None, None, 4)
     if code == "occ_overspent":
@@ -297,7 +304,8 @@ def findings(r: R, check) -> Findings:
     warned = []
     if r.inv.imported_sheet:          # batch 16, lane I: only what stops every draft stops it; the rest are warnings
         from cocbot.export import sheet_import as si
-        warned = si.finish_warnings(r.svc.conn, r.inv)
+        warned = [w for w in si.finish_warnings(r.svc.conn, r.inv)     # batch 16, lane H: a stop is listed once,
+                  if getattr(w[0], "code", None) not in si.HARD]       # with the stops
         errors = [e for e in errors if getattr(e, "code", None) in si.HARD]
         f.imported = len(warned)
         from cocbot.characters.service import UNSPENT_NOTE_CODES      # read from the values instead (finish_warnings)

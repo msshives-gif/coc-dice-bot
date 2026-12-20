@@ -79,7 +79,8 @@ REPLACED = frozenset({"manual_value", "manual_mythos", "credit_range", "over_max
                       "b15c_err_other_occ", "b15c_err_other_boost", "int_overspent",
                       # fx15x, X-3: nor are the +20s (the import holds no interest points); also kept from the notes
                       "b15c_warn_others"})
-HARD = frozenset({"enter_characteristics", "sw_p_con_zero", "sw_p_san_zero"})     # stop Finish for every draft
+HARD = frozenset({"enter_characteristics", "sw_p_con_zero", "sw_p_san_zero",     # stop Finish for every draft
+                  "b16h_psy_stop_talent", "b16h_psy_stop_power"})     # batch 16, lane H: psychic points (zero_stops)
 
 
 class ImportRefused(Exception):
@@ -1021,6 +1022,8 @@ def live_warnings(conn, inv) -> List[Tuple[Msg, str]]:
         if k in skills and bases.get(k) is not None and skills[k] < int(bases[k]):
             out.append((Msg("b16i_w_below_base", skill=k, value=skills[k], base=int(bases[k])), GO_ALLOC))
     out += _derived_lines(conn, inv, record(inv).get("printed") or {})
+    from cocbot.pulp.psychic_points import stops        # batch 16, lane H: held, named, and Finish refused (zero_stops)
+    out += [(m, GO_TALENTS) for m in stops(inv)]
     from cocbot.campaigns.creation import hp_in_force
     out += current_lines(hp_in_force(conn, inv))
     return out

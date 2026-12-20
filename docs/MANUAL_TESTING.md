@@ -1090,3 +1090,17 @@ Follow the steps in order: each leaves things as the next one expects.
   Erin (SAN 42, Cthulhu Mythos 40): a failed loss of 6 takes her to 36 unhalved and says she is now hardened; the next is
   halved. Switch the option off and on: the reply names who is marked. Move Ada to another campaign: the mark arrives.
   Repeat the halving at #lamp.
+### Batch sixteen, lane H: psychic points need the talent; the modern-game switch (A a player; K the Keeper of Lamp, a standard 7e campaign, and Masks, a Pulp campaign)
+1. A: `/character create campaign:Masks` a Pulp Mystic, no talents yet; on Archetype points give Telekinesis 20.
+   - [ ] Refused in words naming the Psychic Power talent and the Talents step; nothing saved. Same from the interest box.
+2. A: take Psychic Power (power not named yet), give Telekinesis 20 again; then name Divination as its power.
+   - [ ] The 20 is taken; after naming Divination, Review lists under what stops Finish "Telekinesis is at 20, but the Psychic Power talent names Divination…" with **Choose Psychic Power's power**; **Finish** does not finish. Raising Telekinesis is refused; lowering it to 0 is not.
+3. A: `/character import` a Pulp sheet with Telekinesis 40 and the talent box cleared.
+   - [ ] The draft keeps Telekinesis 40; the editor's Imported sheet list and Review name it, with **Take Psychic Power**; Finish is refused until the talent is taken or the value is 0.
+4. A: a standard 7e draft for Lamp, occupation Scientist; open the Choices step, the skills panel with Show all skills, and `/check comp`.
+   - [ ] Library Use is the only choice where the book offers Computer Use or Library Use; Computer Use and Electronics are listed nowhere; interest points on Computer Use are refused naming `/keeper rules modern:`.
+5. K: `/keeper rules campaign:Lamp modern:True`.
+   - [ ] The reply ends "modern game: Computer Use and Electronics offered"; the table hears "modern game off → on"; A's Choices step and autocomplete now offer Computer Use, and points on it are taken. In Masks the same switch offers Electronics (Computer Use is offered in Pulp either way).
+6. K: `modern:False` again.
+   - [ ] A's Computer Use with points stays on the sheet and in autocomplete; raising it is refused, lowering it is not.
+7. Steps 1, 4 and 5 once more in 简体中文.

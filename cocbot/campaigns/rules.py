@@ -31,7 +31,8 @@ _FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending", "rulese
            "pulp_avoid_death", "pulp_halve_san", "pulp_fumble_cost", "allow_other_ruleset", "skill_cap", "talent_pick",
            "improvement_on",
            "experience_packages", "age_modifiers", "pulp_low_hp",
-           "mythos_hardened")
+           "mythos_hardened",
+           "modern_game")          # batch 16, lane H: the modern-game switch (cocbot/campaigns/modern.py)
 # The four fields upstream's profile has (28dc1fe). The fork's fields are left out of the stored JSON
 # while they hold their defaults, so a standard 7e profile stays readable by upstream code.
 _UPSTREAM_FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending")
@@ -62,6 +63,7 @@ class CampaignRules:
     age_modifiers: bool = True         # lane AG: standard 7e drafts take the age table at creation (docs/ROLLS.md)
     pulp_low_hp: bool = False          # sweep P: Pulp drafts made for it finish with (CON+SIZ)/10 hit points (P p. 42)
     mythos_hardened: bool = False      # batch 16 N-4: Mythos Hardened, both rulesets (Keeper Rulebook p. 169)
+    modern_game: bool = False          # batch 16, lane H: modern-only skills offered (Keeper Rulebook p. 56; off: 1920s/1930s)
 
     def to_check_rules(self) -> CheckRules:
         return CheckRules(
@@ -118,6 +120,8 @@ def validate(values: Mapping[str, Any]) -> CampaignRules:
                  "pulp_low_hp", "mythos_hardened"):
         if not isinstance(getattr(rules, name), bool):
             raise RulesError(Msg("rules_flag", name=name))
+    if not isinstance(rules.modern_game, bool):          # batch 16, lane H
+        raise RulesError(Msg("rules_flag", name="modern_game"))
     if not _is_int(rules.pulp_fumble_cost) or rules.pulp_fumble_cost not in PULP_FUMBLE_COSTS:
         raise RulesError(Msg("rules_fumble_cost", modes=", ".join(map(str, PULP_FUMBLE_COSTS))))
     lo, hi = SKILL_CAP_RANGE

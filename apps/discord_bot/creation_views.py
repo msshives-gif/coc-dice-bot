@@ -1097,7 +1097,8 @@ def set_show_all_skills(ctx: Ctx, value: bool) -> None:
 def _skills_blocks(r: R, check, occ, full: bool, form_keys: Sequence[str], limits: Sequence[int],
                    total: int) -> List[str]:
     """The skills panel as text blocks (cocbot.ui.skills_panel.pack) for this hero's screen."""
-    offered = all_skill_keys(r.svc.conn, r.inv.ruleset) + specs.held(r.svc.conn, r.inv.id)
+    from cocbot.campaigns import modern          # batch 16, lane H: modern-only skills not offered (switch off)
+    offered = modern.offered(r.svc.conn, r.inv, all_skill_keys(r.svc.conn, r.inv.ruleset)) + specs.held(r.svc.conn, r.inv.id)
     rows, unknown = skills_panel.panel_rows(check.rows, skill_bases(r.svc.conn, r.inv), offered, r.names, full,
                                             current=r.inv.skills)
     credit = (occ.credit_min, occ.credit_max) if occ is not None else None
@@ -1173,7 +1174,8 @@ async def submit_batch(view: StepView, interaction: discord.Interaction,
 def _interest_picker_step(r: R, check, mode: str, page: int, category: Optional[str], query: str,
                           ppage: int, origin: str = "overview", last: Optional[str] = None,
                           named_specs: Pending = ()) -> Tuple[discord.Embed, discord.ui.View]:
-    offered = set(all_skill_keys(r.svc.conn, r.inv.ruleset))      # Pulp-only skills for Pulp heroes only
+    from cocbot.campaigns import modern                            # batch 16, lane H: not the modern-only ones (off)
+    offered = set(modern.offered(r.svc.conn, r.inv, all_skill_keys(r.svc.conn, r.inv.ruleset)))   # Pulp-only: Pulp only
     offered.update(specs.held(r.svc.conn, r.inv.id))               # and the hero's own specializations
     keys = [k for k in r.names if k != CTHULHU_MYTHOS and k in offered]
     pp = picker_page(keys, build_search_index(r.svc.conn), category, query, ppage)

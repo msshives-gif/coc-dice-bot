@@ -204,6 +204,7 @@ class PanelScreenTests(unittest.TestCase):
         with get_conn(self.db) as conn:
             # lane S: and the hero's own specialization (Language (Latin)), which general lists leave out
             names, keys = skill_names(conn, "en"), all_skill_keys(conn, "pulp") + ["language_foreign__latin"]
+            keys.remove("electronics")      # batch 16, lane H: modern-only, not offered without a modern-game campaign
         self.assertEqual(sorted(shown), sorted(names[k] for k in keys))        # each skill once, nothing else
         self.assertIn("Telekinesis **0** · base 0", text)                    # a Pulp-only skill (docs/PULP.md 1.16)
         self.assertNotIn("more", text.split("\n")[-1])

@@ -95,7 +95,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         with get_conn(self.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
             offered = set(all_skill_keys(conn, ruleset))     # Pulp-only skills for Pulp heroes only
+            from cocbot.campaigns import modern              # batch 16, lane H: not the modern-only ones (switch off)
             if inv is not None:
+                offered -= modern.hidden(conn, inv)
                 offered.update(held(conn, inv.id))           # and the hero's own specializations
             found = search_skills(conn, current, 25, lang, only=offered)   # others never take a place
         return [app_commands.Choice(name=label[:100], value=key) for key, label in found[:25]]

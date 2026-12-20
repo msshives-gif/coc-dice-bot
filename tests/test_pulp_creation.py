@@ -313,17 +313,30 @@ class ArchetypePointTests(Base):
         self.assertEqual(self.skills(self.hero.id)["climb"], 20 + 40)
 
 
-    def test_unlock_needs_talent_is_a_warning(self):
-        """docs/PULP.md 1.17: Lore and the psychic skills need their talent; a warning, not an error. Lane S:
-        the points go on a Lore specialization (Lore itself takes none)."""
+    def test_psychic_points_need_the_talent(self):
+        """docs/PULP.md 1.17 (batch 16, lane H; Pulp Cthulhu pp. 20, 25): points on a psychic skill are refused without
+        the Psychic Power talent, or off the power it names; a draft that holds them anyway is stopped at Finish. Lore
+        without its talent stays a warning (lane S: on a Lore specialization)."""
+        from cocbot.characters.service import zero_stops
         from cocbot.specializations import ensure
+        with self.assertRaises(BatchRejected) as e:
+            self.svc.allocate_batch(ALICE, self.hero.id, {"telekinesis": (0, 10)})
+        self.assertEqual(codes(e.exception.result.errors), ["b16h_psy_give_talent"])
         dream = ensure(self.svc.conn, "lore", "Dream")
-        self.svc.allocate_batch(ALICE, self.hero.id, {dream: (0, 10), "telekinesis": (0, 10)})
-        c = self.svc.check(ALICE, self.hero.id)
-        self.assertEqual(codes(c.warnings).count("warn_needs_talent"), 2)
-        self.assertNotIn("warn_needs_talent", codes(c.errors))
+        self.svc.allocate_batch(ALICE, self.hero.id, {dream: (0, 10)})
+        self.assertEqual(codes(self.svc.check(ALICE, self.hero.id).warnings).count("warn_needs_talent"), 1)
         self.pulp.set_creation_talents(ALICE, self.hero.id, ["lore", "psychic_power"])
-        self.assertNotIn("warn_needs_talent", codes(self.svc.check(ALICE, self.hero.id).warnings))
+        self.svc.allocate_batch(ALICE, self.hero.id, {"telekinesis": (0, 10)})        # no power named yet: allowed
+        self.pulp.set_talent_choice(ALICE, self.hero.id, "psychic_power", "divination")
+        hero = lambda: self.inv_svc.get(ALICE, self.hero.id)                          # noqa: E731
+        self.assertEqual(codes(zero_stops(hero())), ["b16h_psy_stop_power"])
+        with self.assertRaises(BatchRejected) as e:
+            self.svc.allocate_batch(ALICE, self.hero.id, {"telekinesis": (0, 20)})
+        self.assertEqual(codes(e.exception.result.errors), ["b16h_psy_give_power"])
+        self.pulp.set_creation_talents(ALICE, self.hero.id, ["lore"])
+        self.assertEqual(codes(zero_stops(hero())), ["b16h_psy_stop_talent"])
+        self.svc.allocate_batch(ALICE, self.hero.id, {"telekinesis": (0, 0)})         # taking points off: never refused
+        self.assertEqual(zero_stops(hero()), [])
 
 
 class FinalizeTests(Base):

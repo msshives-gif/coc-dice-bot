@@ -614,7 +614,9 @@ def overview_lines(r: R, check, occ, full: bool) -> List[str]:
         lines += [r.t("pts_head_other")] + [_row_line(r, row, bases, credit) for row in others]
     if full:
         listed = shown | {row.key for row in others}
-        rest = [k for k in dict.fromkeys(all_skill_keys(r.svc.conn, r.inv.ruleset) + specs.held(r.svc.conn, r.inv.id))
+        from cocbot.campaigns import modern      # batch 16, lane H: modern-only skills not offered (switch off)
+        rest = [k for k in dict.fromkeys(modern.offered(r.svc.conn, r.inv, all_skill_keys(r.svc.conn, r.inv.ruleset))
+                                         + specs.held(r.svc.conn, r.inv.id))
                 if k not in listed]
         rest.sort(key=lambda k: r.names.get(k, k))
         lines.append(r.t("pts_head_rest"))

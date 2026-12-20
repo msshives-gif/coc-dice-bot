@@ -302,7 +302,8 @@ def zero_stops(inv: Investigator) -> list:
         out.append(Msg("sw_p_san_zero", san=int(inv.san)))
     elif inv.is_complete and starting_sanity(inv) is not None and int(starting_sanity(inv)) <= 0:
         out.append(Msg("sw_p_san_zero", san=int(starting_sanity(inv))))     # fx13p: the starting Sanity Finish
-    return out                                                                # stores, whatever Sanity was typed
+    from cocbot.pulp.psychic_points import stops          # batch 16, lane H: psychic points need the talent (P p. 20)
+    return out + stops(inv)                                                   # stores, whatever Sanity was typed
 
 
 def starting_sanity(inv: Investigator) -> Optional[int]:
@@ -944,6 +945,12 @@ class InvestigatorService:
             if specs.is_family(sd.key) and n > ceiling:
                 from cocbot.occupations.rules import name_first
                 raise ValidationError(name_first(sd.key, names))
+        if n is not None and inv.status == STATUS_DRAFT and not inv.imported_sheet and \
+                n > max(int(inv.skills.get(sd.key) or 0), int(skill_bases(self.conn, inv).get(sd.key) or 0)):
+            from cocbot.occupations.service import gate_refusal       # batch 16, lane H: as points given (an import
+            why = gate_refusal(self.conn, inv, sd.key, names)          # holds its values: Finish stops instead)
+            if why is not None:
+                raise ValidationError(why)
         if inv.status == STATUS_DRAFT and inv.occupation_id:
             # Occupation-based creation: every skill value must come from points, so
             # hand-entered values would bypass the rules. Progression edits resume

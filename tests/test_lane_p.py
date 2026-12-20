@@ -24,7 +24,7 @@ class SheetValuesTests(unittest.TestCase):
                 inv = svc.create(ALICE, "Bea", ruleset="pulp")
                 svc.set_characteristics(ALICE, inv.id, FULL)
                 for skill, value in (("Language (French)", 60), ("Pilot (Boat)", 35), ("Chemistry", 50),
-                                     ("Sword", 50), ("Axe", 45), ("Hypnosis", 40), ("Electronics", 35),
+                                     ("Sword", 50), ("Axe", 45), ("Hypnosis", 40), ("Anthropology", 35),
                                      ("Lore (Dream)", 25), ("Library Use", 70)):
                     svc.set_skill(ALICE, inv.id, skill, value)
                 values = sp.sheet_values(conn, svc.get(ALICE, inv.id), ["lore__dream", "axe"])
@@ -32,8 +32,9 @@ class SheetValuesTests(unittest.TestCase):
         self.assertEqual((t["skill_language_other_1_name"], t["skill_language_other_1"]), ("French", "60"))
         self.assertEqual((t["skill_pilot_name"], t["skill_science_1_name"], t["skill_fighting_1_name"]),
                          ("Boat", "Chemistry", "Sword"))
-        # the Pulp sheet has one Fighting slot and three custom lines: Axe, Hypnosis, Electronics; Lore overflows
-        self.assertEqual([t[f"skill_custom_{n}_name"] for n in (1, 2, 3)], ["Axe", "Hypnosis", "Electronics"])
+        # the Pulp sheet has one Fighting slot and three custom lines: Axe, Hypnosis, Anthropology; Lore overflows
+        # (batch 16, lane H: Anthropology in place of Electronics, which a Pulp draft takes only in a modern game)
+        self.assertEqual([t[f"skill_custom_{n}_name"] for n in (1, 2, 3)], ["Axe", "Hypnosis", "Anthropology"])
         self.assertEqual(t["skill_library_use"], "70")
         self.assertEqual(t["skill_cthulhu_mythos"], "0")
         self.assertEqual(values.overflow, [("lore__dream", 25)])

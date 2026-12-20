@@ -404,6 +404,8 @@ def change_choices(db_path: str, interaction: discord.Interaction, current: str)
             from cocbot.rulesets import default_ruleset
             offered = set(all_skill_keys(conn, inv.ruleset if inv is not None else default_ruleset()))
             if inv is not None:
+                from cocbot.campaigns import modern      # batch 16, lane H: not the modern-only skills (switch off)
+                offered -= modern.hidden(conn, inv)
                 for stat in CHANGE_CHARS:
                     en, zh = STAT_LABELS[stat]
                     value = inv.characteristics.get(stat)
@@ -617,7 +619,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                            packages="Investigators may take an experience package at creation (default yes)",
                            age="Standard 7e: the age table changes characteristics at creation (default yes)",
                            low_hp="Pulp option: low-pulp hit points, (CON+SIZ)/10, for drafts made for it (default no)",
-                           mythos_hardened="Mythos Hardened: Cthulhu Mythos above Sanity halves every later loss (default no)")
+                           mythos_hardened="Mythos Hardened: Cthulhu Mythos above Sanity halves every later loss (default no)",
+                           modern="Modern-day game: offer Computer Use and Electronics (default no: 1920s and Pulp)")
     @app_commands.choices(fumble=FUMBLE_CHOICES, ruleset=RULESET_CHOICES,
                           luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES, talent_pick=TALENT_PICK_CHOICES,
                           improvement=IMPROVEMENT_CHOICES)
@@ -639,7 +642,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                     packages: Optional[bool] = None,
                     age: Optional[bool] = None,
                     low_hp: Optional[bool] = None,
-                    mythos_hardened: Optional[bool] = None) -> None:
+                    mythos_hardened: Optional[bool] = None,
+                    modern: Optional[bool] = None) -> None:
         ctx = self.ctx(interaction)
         pulp = {"ruleset": ruleset.value if ruleset else None, "luck_cap": luck_cap.value if luck_cap else None,
                 "pulp_talents": talents, "pulp_avoid_death": certain_death, "pulp_halve_san": halve_sanity,
@@ -650,7 +654,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 "experience_packages": packages,                                   # lane X
                 "age_modifiers": age,                                              # lane AG
                 "pulp_low_hp": low_hp,                                             # sweep P
-                "mythos_hardened": mythos_hardened}                                # batch 16 N-4
+                "mythos_hardened": mythos_hardened,                                # batch 16 N-4
+                "modern_game": modern}                                             # batch 16, lane H
         changing = (critical_max is not None or fumble is not None
                     or luck_spending is not None or any(v is not None for v in pulp.values()))
         try:

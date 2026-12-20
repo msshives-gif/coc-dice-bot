@@ -181,6 +181,9 @@ def subject_choices(conn, lang: str, current: str, inv, ruleset: str,
     from cocbot.occupations.service import all_skill_keys
     choices: List[app_commands.Choice[str]] = []
     offered = set(all_skill_keys(conn, ruleset))
+    if inv is not None:                  # batch 16, lane H: not the modern-only skills while the switch is off
+        from cocbot.campaigns import modern
+        offered -= modern.hidden(conn, inv)
     cur = current.strip().lower()
     if inv is not None:
         by = skill_names_by_lang(conn)

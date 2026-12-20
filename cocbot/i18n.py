@@ -5724,6 +5724,22 @@ CATALOG: Dict[str, tuple] = {
     "b16n_pulp_hardened": ("**{name}** is Mythos Hardened: a loss of {loss} is halved once, to **{half}**, and Luck does not halve it again (Keeper Rulebook p. 169; the bot's reading). Enter it with `/adjust san:-{half}`, or use the Resilient talent here on the halved loss.",
         "**{name}** 为神话坚定：{loss} 点损失减半一次为 **{half}**，幸运不能再次减半（守秘人规则书第 169 页；本机器人的解读）。请用 `/adjust san:-{half}` 录入，或在此对减半后的损失使用坚韧天赋。"),
     # --- END b16n ---------------------------------------------------------------------------------------------------
+    # --- batch 16, lane H: psychic points need the talent; the modern-game switch -------------------------------------
+    "b16h_skill": ("{skill}", "{skill}"),
+    "b16h_psy_give_talent": ("{skill} takes points only for a hero holding the Psychic Power talent (Pulp Cthulhu pp. 20, 25). Take the talent on the Talents step first. Nothing was saved.",
+        "只有持有“超能力”天赋的英雄才能在{skill}上分配点数（《Pulp Cthulhu》第 20、25 页）。请先在“天赋”步骤中选择该天赋。未保存任何内容。"),
+    "b16h_psy_give_power": ("{skill} takes no points: the Psychic Power talent names {power}, and it gives that one power (Pulp Cthulhu p. 25). Choose {skill} as the talent's power first, or put the points on {power}. Nothing was saved.",
+        "{skill}不能分配点数：“超能力”天赋选定的是{power}，该天赋只给予这一项能力（《Pulp Cthulhu》第 25 页）。请先将天赋的能力改为{skill}，或把点数分配到{power}上。未保存任何内容。"),
+    "b16h_psy_stop_talent": ("{skill} is at {value}, but this hero does not hold the Psychic Power talent, which psychic skills need (Pulp Cthulhu pp. 20, 25). Take the talent, or bring {skill} back to 0.",
+        "{skill}为 {value}，但该英雄未持有超能力技能所需的“超能力”天赋（《Pulp Cthulhu》第 20、25 页）。请选择该天赋，或将{skill}恢复为 0。"),
+    "b16h_psy_stop_power": ("{skill} is at {value}, but the Psychic Power talent names {power}, and it gives that one power (Pulp Cthulhu p. 25). Choose {skill} as the talent's power, or bring {skill} back to 0.",
+        "{skill}为 {value}，但“超能力”天赋选定的是{power}，该天赋只给予这一项能力（《Pulp Cthulhu》第 25 页）。请将天赋的能力改为{skill}，或将{skill}恢复为 0。"),
+    "b16h_modern_refused": ("{skill} is a skill of modern-day games only (Keeper Rulebook p. 56), and no campaign of this character has the Keeper's modern-game switch on (`/keeper rules modern:`), so it takes no points here.",
+        "{skill}是仅用于现代背景游戏的技能（《守秘人规则书》第 56 页），而该角色所在的战役都未开启守秘人的现代游戏开关（`/keeper rules modern:`），因此此处不能为其分配点数。"),
+    "sw_k_rule_modern_game": ("modern game", "现代游戏"),
+    "b16h_rules_modern": ("modern game: Computer Use and Electronics offered", "现代游戏：提供电脑使用与电子学"),
+    "b16h_rules_modern_pulp": ("modern game: Electronics offered", "现代游戏：提供电子学"),
+    # --- END b16h ----------------------------------------------------------------------------------------------------
 }
 
 # Params holding canonical skill keys, localized at render time.

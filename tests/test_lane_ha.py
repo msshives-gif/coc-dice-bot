@@ -98,6 +98,27 @@ class Base(unittest.TestCase):
         return self.conn.execute("SELECT rev FROM investigators WHERE investigator_id=?", (i,)).fetchone()[0]
 
 
+
+class ModernSwitchTests(Base):
+    def test_modern_only_skills_follow_the_campaign_switch(self):
+        """Batch 16, lane H (Keeper Rulebook p. 56; Pulp Cthulhu pp. 35-36): with the modern-game switch off, Computer
+        Use and Electronics (Pulp: Electronics only) are not offered and take no points; on, as before; a value held
+        stays offered once the switch goes off again, and may be lowered but not raised."""
+        from cocbot.campaigns import modern
+        cid = self.campaign()
+        i = self.hero(cid, occupation="scientist")
+        self.assertEqual(modern.hidden(self.conn, self.get(i)), {"computer_use", "electronics"})
+        self.assertNotIn("computer_use", self.occ.pick_options(self.get(i), 1, 0))
+        self.assertEqual(codes(self.refused(i, {"computer_use": (0, 10)})), ["b16h_modern_refused"])
+        p = self.hero(self.campaign(ruleset="pulp"), ruleset="pulp", occupation="pulp_occultist", archetype="adventurer")
+        self.assertEqual(modern.hidden(self.conn, self.get(p)), {"electronics"})
+        self.camps.set_rules(KEEPER, cid, modern_game=True)
+        self.occ.allocate_batch(ALICE, i, {"computer_use": (0, 10)})
+        self.camps.set_rules(KEEPER, cid, modern_game=False)
+        self.assertEqual(modern.hidden(self.conn, self.get(i)), {"electronics"})
+        self.assertEqual(codes(self.refused(i, {"computer_use": (0, 20)})), ["b16h_modern_refused"])
+        self.occ.allocate_batch(ALICE, i, {"computer_use": (0, 5)})
+
 # --- invariant 2: the stored rule -------------------------------------------------------------------------------
 class RuleTests(Base):
     def test_a_rules_row_from_before_the_cap_reads_80(self):

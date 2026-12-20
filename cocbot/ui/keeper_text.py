@@ -38,6 +38,8 @@ def rules_summary(rules: CampaignRules, lang: str) -> str:
         text += " · " + render("ag_rules_off", lang)
     if rules.pulp_low_hp and rules.ruleset == PULP:                 # sweep P: said only when on (cs K, K-9: Pulp only)
         text += " · " + render("sw_p_rules_low_hp", lang)
+    if rules.modern_game:                                            # batch 16, lane H: said only when on
+        text += " · " + render("b16h_rules_modern_pulp" if rules.ruleset == PULP else "b16h_rules_modern", lang)
     if rules.ruleset != PULP and rules.luck_spending:                # lane Lk: standard 7e Luck recovery comes with it
         text += " · " + render("lk_rules_recovery", lang)
     if getattr(rules, "mythos_hardened", False):                     # batch 16 N-4: said only when on

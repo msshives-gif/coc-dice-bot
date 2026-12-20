@@ -523,7 +523,10 @@ class PulpDiscordTests(unittest.TestCase):
             conn.commit()
             svc = InvestigatorService(conn)
             from cocbot.specializations import is_family       # lane F (F3): a family's own skill takes no value
-            for key in [r[0] for r in conn.execute("SELECT key FROM skill_defs ORDER BY key") if not is_family(r[0])][:70]:
+            from cocbot.occupations.service import gate_refusal    # batch 16, lane H: not the skills a draft is refused
+            hero = svc.get(ALICE, inv_id)
+            for key in [r[0] for r in conn.execute("SELECT key FROM skill_defs ORDER BY key") if not is_family(r[0])
+                        and gate_refusal(conn, hero, r[0]) is None][:70]:
                 svc.set_skill(ALICE, inv_id, key, 55)
         for lang in LANGS:
             embed, view = self.build(lambda: render_panel(self.ctx(lang), inv_id))

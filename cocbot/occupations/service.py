@@ -267,6 +267,16 @@ def unlock_warnings(conn: sqlite3.Connection, skill_keys: Sequence[str], talent_
     return out
 
 
+def gate_refusal(conn: sqlite3.Connection, inv: Investigator, key: str,
+                 names: Optional[Dict[str, str]] = None) -> Optional[Msg]:
+    """Batch 16, lane H: the words refusing creation points given now on ``key``: a psychic skill without the Psychic
+    Power talent or its power (cocbot.pulp.psychic_points), a modern-only skill while the campaign's modern-game switch
+    is off (cocbot.campaigns.modern); None when allowed. Asked only of a rise: points taken off are never refused."""
+    from cocbot.campaigns import modern
+    from cocbot.pulp import psychic_points
+    return psychic_points.refusal(inv, key, names) or modern.refusal(conn, inv, key, names)
+
+
 def load_manual_values(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, int]:
     """Skill values typed in by hand (Milestone 1 style), not produced by points."""
     rows = conn.execute(
@@ -580,7 +590,10 @@ class CreationService:
         picks = load_picks(self.conn, inv.id)
         opts = slot_options(occ.slots[slot_index], all_skill_keys(self.conn, inv.ruleset), specs.slot_families(self.conn))
         used = set(fixed_taken(occ)) | {k for pos, k in picks.items() if pos != (slot_index, pick_index)}
-        return [k for k in opts if k not in used]
+        from cocbot.campaigns import modern            # batch 16, lane H: modern-only skills not offered (switch off),
+        gone = modern.hidden(self.conn, inv)           # unless it is this pick already
+        mine = picks.get((slot_index, pick_index))
+        return [k for k in opts if k not in used and (k not in gone or k == mine)]
 
     # --- allocation --------------------------------------------------------------
     def allocate(self, actor_id: object, investigator_id: int, skill: str,
@@ -629,13 +642,25 @@ class CreationService:
                                     cap=cap)
             if QS.applies(inv, self.conn):
                 self._quick_batch(occ, inv, result, names)
+            self._gate_batch(inv, result, names)                # batch 16, lane H
             return result
         result = evaluate_batch(occ, load_picks(self.conn, inv.id), current, proposals,
                                 skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names, cap=cap,
                                 archetype_points=_extra_points(self.conn, inv))    # lane X: package points count
         if QS.applies(inv, self.conn):      # lane B16 P2: a standard quick-fire draft, as a Pulp one
             self._quick_batch(occ, inv, result, names)
+        self._gate_batch(inv, result, names)                    # batch 16, lane H
         return result
+
+    def _gate_batch(self, inv: Investigator, result, names: Dict[str, str]) -> None:
+        """Batch 16, lane H: a rise of the points on a psychic skill the hero may not hold, or on a modern-only skill
+        with the switch off, is refused in words (gate_refusal); the whole batch is then refused, nothing saved."""
+        for ch in result.changes:
+            new, old = ch.new, ch.old
+            if (sum(new) if isinstance(new, tuple) else new) > (sum(old) if isinstance(old, tuple) else old):
+                why = gate_refusal(self.conn, inv, ch.key, names)
+                if why is not None and why not in result.errors:
+                    result.errors.append(why)
 
     def allocate_batch(self, actor_id: object, investigator_id: int,
                        proposals: Dict[str, Tuple[Optional[int], Optional[int]]],
@@ -851,7 +876,9 @@ class CreationService:
         c.warnings.extend(warnings)
         spent = [k for k in dict.fromkeys(list(points) + list(arch_points))
                  if sum(points.get(k, (0, 0))) + arch_points.get(k, 0) > 0]
-        c.warnings.extend(unlock_warnings(self.conn, spent, inv.talents, names))
+        from cocbot.pulp import psychic_points          # batch 16, lane H: psychic points stop Finish (zero_stops)
+        c.warnings.extend(unlock_warnings(self.conn, [k for k in spent if k not in psychic_points.psychic_keys()],
+                                          inv.talents, names))
         # FX10: one psychic skill per Psychic Power talent (p. 25); the routes of p. 86 get a note
         psychic = set(pulp_data.expand_skills(["@psychic"], self.conn))
         on = [k for k in spent if k in psychic]
@@ -864,13 +891,7 @@ class CreationService:
                                   allowed=held * pulp_rules.PSYCHIC_SKILLS_PER_TALENT))
         if (held or on) and not pulp_rules.psychic_route_ok(inv.archetype_key, occupation_key):
             c.warnings.append(Msg("warn_psychic_route"))
-        chosen = [getattr(t, "note", None) for t in inv.talents if t == pulp_rules.PSYCHIC_TALENT]
-        chosen = [k for k in chosen if k]
-        for k in (on if chosen else []):        # sweep S, S11: the talent names one power (p. 25)
-            if k not in chosen:
-                from cocbot.i18n import fallback_name
-                c.warnings.append(Msg("sw_s_warn_psychic_other", names, skill=k,
-                                      power=(names or {}).get(chosen[0]) or fallback_name(chosen[0])))
+        # sweep S, S11's note on points off the talent's power is now a stop of Finish (batch 16, lane H: zero_stops)
 
     def next_step(self, inv: Investigator) -> str:
         if inv.missing_characteristics:
@@ -917,10 +938,12 @@ class CreationService:
         for k, v in load_package_points(self.conn, inv.id).items():
             o, i = others.get(k, (0, 0))
             others[k] = (o, i + v)
-        return evaluate_archetype_batch(archetype_skill_keys(self.conn, inv, list(proposals)),
-                                        load_archetype_points(self.conn, inv.id),
-                                        others, proposals, skill_bases(self.conn, inv),
-                                        arch.bonus_points, mode, SKILL_MAX, names, cap=self.creation_cap(inv))
+        result = evaluate_archetype_batch(archetype_skill_keys(self.conn, inv, list(proposals)),
+                                          load_archetype_points(self.conn, inv.id),
+                                          others, proposals, skill_bases(self.conn, inv),
+                                          arch.bonus_points, mode, SKILL_MAX, names, cap=self.creation_cap(inv))
+        self._gate_batch(inv, result, names)                    # batch 16, lane H
+        return result
 
     def allocate_archetype(self, actor_id: object, investigator_id: int, proposals: Dict[str, Optional[int]],
                            mode: str = MODE_SET, pending: Sequence[Tuple[str, str, str]] = (),
@@ -1069,6 +1092,10 @@ class CreationService:
                 continue
             old_o, old_i = current.get(key, (0, 0))
             new_o = max(0, v - int(base)) if v else 0
+            why = gate_refusal(self.conn, inv, key, names) if new_o > old_o else None
+            if why is not None:                         # batch 16, lane H
+                errors.append(why)
+                continue
             if new_o != old_o:
                 changes.append((key, old_o, new_o))
                 final[key] = (new_o, old_i)
@@ -1177,6 +1204,9 @@ class CreationService:
                 raise InvalidState(Msg("base_unknown", names, skill=sd.key))
             if sd.key == CTHULHU_MYTHOS:
                 raise ValidationError(Msg("mythos_cannot_convert"))
+            why = gate_refusal(self.conn, inv, sd.key, names) if value > int(base) else None
+            if why is not None:                         # batch 16, lane H
+                raise ValidationError(why)
             # archetype points already on the skill are part of the value (FX4)
             arch_on = _extra_points(self.conn, inv).get(sd.key, 0)      # archetype and package points (lane X)
             needed = value - int(base) - arch_on

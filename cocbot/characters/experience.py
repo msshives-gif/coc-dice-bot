@@ -190,7 +190,8 @@ def allowed_keys(conn: sqlite3.Connection, inv: Investigator, named: Sequence[st
     t = taken(conn, inv)
     if t is None:
         return []
-    offered = set(all_skill_keys(conn, inv.ruleset))
+    from cocbot.campaigns import modern          # batch 16, lane H: not the modern-only skills (switch off)
+    offered = set(all_skill_keys(conn, inv.ruleset)) - modern.hidden(conn, inv)
     mine = list(dict.fromkeys([*specs.held(conn, inv.id), *named]))
     tokens: List[str] = []
     for e in t.skills:
@@ -512,6 +513,7 @@ class ExperienceService:
                          for e in result.errors]
         if result.changes:
             result.errors += group_problems(self.conn, t, result.final_points, names)
+        creation._gate_batch(inv, result, names)                 # batch 16, lane H
         return result
 
     def allocate(self, actor_id: object, investigator_id: int, proposals: Mapping[str, Optional[int]],
