@@ -1104,3 +1104,21 @@ Follow the steps in order: each leaves things as the next one expects.
 6. K: `modern:False` again.
    - [ ] A's Computer Use with points stays on the sheet and in autocomplete; raising it is refused, lowering it is not.
 7. Steps 1, 4 and 5 once more in 简体中文.
+### Batch sixteen, lane D: dual wielding, throws, assault rifles, slugs, the firearms reference (A a player, B a player; Masks a Pulp campaign at #table with A's Ada, Brawl 60, Handgun 45, Throw 70, Rifle/Shotgun 80, Submachine Gun 47, STR 60, a Kitchen knife, a .38 revolver `1 (3)` with 6 rounds, an AK-47 `1 or burst 3/auto` with 30; Lamp a standard 7e campaign with B's Bob, the same)
+1. A: `/check Brawl dual:True weapon:Kitchen knife`, then `difficulty:Hard`.
+   - [ ] Two tens dice (one penalty die); a line says the die is the option's and the fumble band: 96-100 (needed 60), then 90-100 (needed 30); a 91 at Hard is a fumble.
+2. A: `/check Handgun dual:True shots:2 weapon:.38 revolver`.
+   - [ ] Each shot shows two tens dice, not three; the head says one penalty die on every shot; ammo 6 -> 4.
+3. B in Lamp: `/check Brawl dual:True`; A: `dual:True` on Dodge, on Throw, and with `bullets:5`.
+   - [ ] Each refused in words; nothing in `/rolls`.
+4. A: `/check Throw range:Long weapon:Knife`, then `range:Very long`.
+   - [ ] Long: one penalty die, Regular difficulty, the line gives 12 and 30 yards and 6 lb; very long is refused.
+5. A: `/check Rifle/Shotgun bullets:8 weapon:AK-47`, then without `bullets`.
+   - [ ] Automatic: Submachine Gun 47, volleys of 4, a line says why; the tick is Submachine Gun. Single: Rifle/Shotgun 80.
+6. A: `/check Machine Gun weapon:Browning Auto Rifle M1918` (from the list).
+   - [ ] Rolled with Rifle/Shotgun, the line saying why.
+7. A: `/check Rifle/Shotgun range:Long weapon:20-gauge shotgun with slugs`, then `shots:2` with it.
+   - [ ] Hard at long range, base range 50 yards; an Extreme hit impales; two shots ask one target or two.
+8. B: `/pulp reference topic:Firearms circumstances` in English, then 简体中文 and both.
+   - [ ] Its first line says the bot adds none of these dice; Pulp's differences marked; each part under 2,000 characters.
+9. Steps 1, 4 and 5 once more in 简体中文.

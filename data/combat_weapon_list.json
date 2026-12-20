@@ -954,6 +954,25 @@
    "price_p": 20
   },
   {
+   "id": "g20_slug",
+   "kind": "shotgun",
+   "en": "20-gauge shotgun with slugs (2 barrels)",
+   "zh": "20号霰弹枪（双管，独头弹）",
+   "skill": "rifle_shotgun",
+   "damage": "1D10+4",
+   "range": "50 yards",
+   "attacks": "1 or 2",
+   "ammo": "2",
+   "malfunction": 100,
+   "impales": "yes",
+   "db": "none",
+   "books": "KP",
+   "pages": "K406 P262",
+   "era": "1920s-1930s",
+   "price_k": null,
+   "price_p": null
+  },
+  {
    "id": "g16",
    "kind": "shotgun",
    "en": "16-gauge shotgun (2 barrels)",
@@ -971,6 +990,25 @@
    "era": "1920s-1930s",
    "price_k": 40,
    "price_p": 20
+  },
+  {
+   "id": "g16_slug",
+   "kind": "shotgun",
+   "en": "16-gauge shotgun with slugs (2 barrels)",
+   "zh": "16号霰弹枪（双管，独头弹）",
+   "skill": "rifle_shotgun",
+   "damage": "1D10+5",
+   "range": "50 yards",
+   "attacks": "1 or 2",
+   "ammo": "2",
+   "malfunction": 100,
+   "impales": "yes",
+   "db": "none",
+   "books": "KP",
+   "pages": "K406 P262",
+   "era": "1920s-1930s",
+   "price_k": null,
+   "price_p": null
   },
   {
    "id": "g12",
@@ -995,6 +1033,28 @@
    }
   },
   {
+   "id": "g12_slug",
+   "kind": "shotgun",
+   "en": "12-gauge shotgun with slugs (2 barrels)",
+   "zh": "12号霰弹枪（双管，独头弹）",
+   "skill": "rifle_shotgun",
+   "damage": "1D10+6",
+   "range": "50 yards",
+   "attacks": "1",
+   "ammo": "2",
+   "malfunction": 100,
+   "impales": "yes",
+   "db": "none",
+   "books": "KP",
+   "pages": "K406 P262",
+   "era": "1920s-1930s",
+   "price_k": null,
+   "price_p": null,
+   "k": {
+    "attacks": "1 or 2"
+   }
+  },
+  {
    "id": "g12_pump",
    "kind": "shotgun",
    "en": "12-gauge shotgun (pump)",
@@ -1014,6 +1074,25 @@
    "price_p": 25
   },
   {
+   "id": "g12_pump_slug",
+   "kind": "shotgun",
+   "en": "12-gauge shotgun with slugs (pump)",
+   "zh": "12号霰弹枪（泵动，独头弹）",
+   "skill": "rifle_shotgun",
+   "damage": "1D10+6",
+   "range": "50 yards",
+   "attacks": "1",
+   "ammo": "5",
+   "malfunction": 100,
+   "impales": "yes",
+   "db": "none",
+   "books": "KP",
+   "pages": "K406 P262",
+   "era": "1930s",
+   "price_k": null,
+   "price_p": null
+  },
+  {
    "id": "g12_semi",
    "kind": "shotgun",
    "en": "12-gauge shotgun (semi-auto)",
@@ -1031,6 +1110,28 @@
    "era": "1930s",
    "price_k": 45,
    "price_p": 30,
+   "k": {
+    "attacks": "1 (2)"
+   }
+  },
+  {
+   "id": "g12_semi_slug",
+   "kind": "shotgun",
+   "en": "12-gauge shotgun with slugs (semi-auto)",
+   "zh": "12号霰弹枪（半自动，独头弹）",
+   "skill": "rifle_shotgun",
+   "damage": "1D10+6",
+   "range": "50 yards",
+   "attacks": "2",
+   "ammo": "5",
+   "malfunction": 100,
+   "impales": "yes",
+   "db": "none",
+   "books": "KP",
+   "pages": "K406 P262",
+   "era": "1930s",
+   "price_k": null,
+   "price_p": null,
    "k": {
     "attacks": "1 (2)"
    }
@@ -1059,6 +1160,25 @@
    ]
   },
   {
+   "id": "g12_sawed_slug",
+   "kind": "shotgun",
+   "en": "12-gauge sawed-off with slugs (2 barrels)",
+   "zh": "12号短管霰弹枪（双管，独头弹）",
+   "skill": "rifle_shotgun",
+   "damage": "1D10+6",
+   "range": "50 yards",
+   "attacks": "1 or 2",
+   "ammo": "2",
+   "malfunction": 100,
+   "impales": "yes",
+   "db": "none",
+   "books": "KP",
+   "pages": "K406 P262",
+   "era": "1920s-1930s",
+   "price_k": null,
+   "price_p": null
+  },
+  {
    "id": "g10",
    "kind": "shotgun",
    "en": "10-gauge shotgun (2 barrels)",
@@ -1080,6 +1200,26 @@
    "k": {
     "damage": "4D6+2/2D6+1/1D4"
    }
+  },
+  {
+   "id": "g10_slug",
+   "kind": "shotgun",
+   "en": "10-gauge shotgun with slugs (2 barrels)",
+   "zh": "10号霰弹枪（双管，独头弹）",
+   "skill": "rifle_shotgun",
+   "damage": "1D10+7",
+   "range": "50 yards",
+   "attacks": "1 or 2",
+   "ammo": "2",
+   "malfunction": 100,
+   "impales": "yes",
+   "db": "none",
+   "books": "KP",
+   "pages": "K406 P262",
+   "era": "1920s-1930s",
+   "price_k": null,
+   "price_p": null,
+   "rare": true
   },
   {
    "id": "beretta_1938a",

@@ -135,12 +135,25 @@ def _range_line(conn, roll, lang: str) -> Optional[str]:
     if band is None:
         return None
     pick = _pick(conn, roll)
+    if roll.subject_key == C.THROW_SKILL:               # batch 16, lane D: a Throw by its own entry
+        inv = _investigator(conn, int(roll.investigator_id)) if roll.investigator_id is not None else None
+        return throw_range_line(band, (inv.characteristics or {}).get("STR") if inv is not None else None,
+                                inv.name if inv is not None else "?", lang)
     if pick is not None and pick.range:
         where = render("cb_base_range_one", lang, weapon=pick.name, range=pick.range)
     else:
         where = render("cb_base_range_none", lang)
     shot = pick is not None and C.spreading_shot(pick.skill or roll.subject_key, pick.damage)
     return render("cb_range_line", lang, band=band_label(band, shot, lang), where=where)
+
+
+def throw_range_line(band: str, strength, name: str, lang: str) -> str:
+    """Batch 16, lane D (Keeper Rulebook p. 77): a Throw's range line: the band as the entry has it, and the distances
+    for the thrower's STR (yards; feet for an object over STR/10 pounds)."""
+    got = C.throw_distances(strength)
+    where = render("b16d_throw_where", lang, name=name, str=strength, base=got[0], far=got[1], heavy=got[2]) \
+        if got is not None else render("b16d_throw_where_none", lang)
+    return render("cb_range_line", lang, band=render(f"b16d_throw_band_{band}", lang), where=where)
 
 
 def band_label(band: str, shot: bool, lang: str) -> str:
@@ -187,6 +200,14 @@ def result_lines(conn, roll, lang: str) -> List[str]:
             out.append(clear)
     elif saw is not None:                                # closing sweep C, C-9
         out.append(saw)
+    from cocbot.combat_skill import why_line            # batch 16, lane D: the skill a fire mode uses, and why
+    why = why_line(conn, roll, lang)
+    if why:
+        out.append(why)
+    from cocbot.combat_dual import line as dual_line    # batch 16, lane D: the option's die and fumble band
+    dual = dual_line(conn, roll, lang)
+    if dual:
+        out.append(dual)
     hh = heavy_hitter_line(conn, roll, lang) if choices else None
     if hh:
         out.append(hh)
@@ -699,6 +720,9 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
         where = render("cb_base_range_one", lang, weapon=d.weapon_name, range=det["base_range"]) \
             if d.weapon_name and det.get("base_range") else render("cb_base_range_none", lang)
         lines.append(render("cb_range_line", lang, band=render(f"cb_band_{band}", lang), where=where))
+    if det.get("skill_from"):                            # batch 16, lane D: an assault rifle on burst
+        lines.append(render("b16d_skill_auto", lang, weapon=d.weapon_name, used=skill,
+                            own=(det.get("skill_from_names") or {}).get(lang) or det["skill_from"]))
     lines += [_volley_line(v, lang) for v in det["volleys"]]
     lines += _ignored_lines(d, lang)
     if det.get("stopped"):
@@ -760,6 +784,9 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         raise InvalidState(Msg("cb_auto_no_declare"))
     from apps.discord_bot.roll_views import args_pick
     pick = args_pick(conn, plan, args, lang)             # batch 15, lane W: the weapon picked before the volleys
+    from cocbot.combat_skill import AUTO, switched       # batch 16, lane D: an assault rifle on burst: Submachine Gun
+    plan = switched(conn, plan, pick, AUTO, user_id, guild_id, channel_id, lang, args.hidden)
+    target = plan.target
     weapon = pick.weapon() if pick is not None else None
     if (weapon is None and target.key not in C.AUTO_SKILLS) or \
             (weapon is not None and not C.automatic(weapon.skill_key, weapon.attacks)):
@@ -840,7 +867,10 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                   "stopped": stopped, "formula": weapon.damage if weapon else "", "extreme_any": bool(extreme_any),
                   "used": C.formula_text(terms) if terms else "", "unreadable": weapon is not None and terms is None,
                   "impales": imp, "family": fam, "imp_src": imp_src,
-                  **({"imp_name": [imp_row["match"], imp_row["match_zh"]]} if imp_row else {})}
+                  **({"imp_name": [imp_row["match"], imp_row["match_zh"]]} if imp_row else {}),
+                  **({"skill_from": pick.skill, "skill_from_names": {code: skill_name(conn, pick.skill, code)
+                                                                     for code in ("en", "zh")}}
+                     if pick is not None and pick.skill and pick.skill != target.key else {})}
         if weapon is None:
             detail["ammo"] = "hand"
         elif ammo is not None:
@@ -925,7 +955,8 @@ def _shot_line(v: dict, lang: str) -> str:
 def _shots_lines(d: C.Damage, lang: str) -> List[str]:
     det = d.detail
     skill = (det.get("skill_names") or {}).get(lang) or det.get("skill") or ""
-    dice_ = render("b15a_shots_same" if det.get("same_target") else
+    dice_ = render("b16d_shots_dual" if det.get("dual") else       # batch 16, lane D
+                   "b15a_shots_same" if det.get("same_target") else
                    "b15a_shots_two" if det.get("same_target") is False else
                    "sw_d_shots_rapid" if det.get("rapid_fire") else
                    "sw_d_shots_penalty" if det.get("penalty") else
@@ -933,10 +964,18 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
     lines = [render("sw_d_shots_head", lang, hero=det.get("hero") or "?", weapon=d.weapon_name, n=det["n"],
                     skill=skill, value=det.get("value") or 0, dice=dice_)]
     band = det.get("band")
+    if band and det.get("throw"):                        # batch 16, lane D: a Throw by its own entry
+        lines.append(throw_range_line(band, det.get("throw_str"), det.get("hero") or "?", lang))
+        band = None
     if band:
         where = render("cb_base_range_one", lang, weapon=d.weapon_name, range=det["base_range"]) \
             if det.get("base_range") else render("cb_base_range_none", lang)
         lines.append(render("cb_range_line", lang, band=band_label(band, _det_shot(det), lang), where=where))
+    if det.get("skill_from"):                            # batch 16, lane D: a machine gun's single shots
+        lines.append(render("b16d_skill_single", lang, weapon=d.weapon_name, used=skill,
+                            own=(det.get("skill_from_names") or {}).get(lang) or det["skill_from"]))
+    if det.get("dual"):                                  # batch 16, lane D: the option's die and fumble band
+        lines.append(render("b16d_dual_shots_band", lang, need=det["dual_need"], low=C.dual_fumble_min(det["dual_need"])))
     if det.get("rapid_off"):                             # fx13c: Rapid Fire held, left out, and why
         lines.append(render("fx13c_left_out", lang, talent=render("fx13c_rapid_name", lang),
                             why=render(f"fx13c_off_{det['rapid_off']}", lang)))
@@ -1054,6 +1093,9 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     n = int(args.shots)
     from apps.discord_bot.roll_views import args_pick
     pick = args_pick(conn, plan, args, lang)             # batch 15, lane W: the weapon picked before the shots
+    from cocbot.combat_skill import SINGLE, switched     # batch 16, lane D: a machine gun's single shots: Rifle
+    plan = switched(conn, plan, pick, SINGLE, user_id, guild_id, channel_id, lang, args.hidden)
+    target = plan.target
     weapon = pick.weapon() if pick is not None else None
     if weapon is None:
         raise InvalidState(Msg("b15w_shots_weapon"))
@@ -1084,8 +1126,12 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
         # fx13c: the question every talent use asks (cocbot.combat.talent_off), and /check talents:False
         rapid_off = "switch" if args.talents is False else C.talent_off(conn, inv, plan.rules.ruleset, "rapid_fire")
         rapid = rapid_off is None
+    dual = bool(getattr(args, "dual", False))
+    if dual:                    # batch 16, lane D (Pulp Cthulhu p. 71): the option's one die (in args) on every shot
+        penalty, second_penalty, rapid, rapid_off = False, False, False, None
     spread = C.spreading_shot(weapon.skill_key or target.key, weapon.damage)     # batch 16, C2-5
-    bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty, spread)
+    bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty, spread,
+                               throw=target.key == C.THROW_SKILL)     # batch 16, lane D
     if penalty and not rapid:
         from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
         bp = max(-MAX_BONUS_PENALTY_DICE, bp - 1)
@@ -1144,7 +1190,14 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                   "share": share, "share_src": share_src,
                   **({"imp_name": [imp_row["match"], imp_row["match_zh"]]} if imp_row else {}),
                   **({"same_target": bool(same_target)} if two_shot else {}),
-                  **({"spread": True} if spread else {})}
+                  **({"spread": True} if spread else {}),
+                  **({"skill_from": pick.skill, "skill_from_names": {code: skill_name(conn, pick.skill, code)
+                                                                     for code in ("en", "zh")}}
+                     if pick.skill and pick.skill != target.key else {}),
+                  **({"throw": True, "throw_str": (inv.characteristics or {}).get("STR")}
+                     if target.key == C.THROW_SKILL else {}),
+                  **({"dual": True, "dual_need": int(target.value) if difficulty == "regular" else
+                      int(target.value) // (2 if difficulty == "hard" else 5)} if dual else {})}
         if ammo is not None:
             cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
                                (str(ammo - fired), live.id, live.ammo))
@@ -1199,11 +1252,15 @@ async def several_shots(db_path: str, interaction: discord.Interaction, args, la
     await send_post(interaction, text, view, ephemeral=plan.private, allowed_mentions=discord.AllowedMentions.none())
 
 
-def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str, shot: bool = False) -> Tuple[int, str]:
+def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str, shot: bool = False,
+              throw: bool = False) -> Tuple[int, str]:
     """The dice and the required difficulty a range band gives a check (Keeper Rulebook p. 112): long range Hard, very
     long Extreme (never lower than asked), point-blank a bonus die. Batch 16, C2-5: ``shot``, a shotgun firing shot
-    (cocbot.combat.spreading_shot; Keeper Rulebook p. 65): no rise at long or very long range, the damage band falls."""
+    (cocbot.combat.spreading_shot; Keeper Rulebook p. 65): no rise at long or very long range, the damage band falls.
+    Batch 16, lane D: ``throw``, a Throw roll, by its own entry (Keeper Rulebook p. 77; cocbot.combat.throw_band_dice)."""
     from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
+    if throw:
+        return C.throw_band_dice(band, bonus_penalty, difficulty)
     order = ("regular", "hard", "extreme")
     bp = int(bonus_penalty)
     if shot and band in ("long", "very_long"):

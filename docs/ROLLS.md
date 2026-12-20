@@ -463,7 +463,8 @@ What decides what:
   hit applied keeps the armour it was applied with, on the post and in its total; armour typed afterwards is for the
   hits still to apply.
 - **Range** (p. 112): `/check range:` on a Firearms or Throw check (refused on any other): long range requires Hard,
-  very long Extreme (never lower than the difficulty asked), point-blank adds a bonus die. Batch 16, C2-5 (Keeper
+  very long Extreme (never lower than the difficulty asked), point-blank adds a bonus die (batch 16, lane D: a Throw
+  follows its own entry instead, "Throw by its own entry" below). Batch 16, C2-5 (Keeper
   Rulebook pp. 65, 406; Investigator Handbook p. 107): a shotgun firing shot (a Rifle/Shotgun weapon whose damage goes
   by range, `4D6/2D6/1D6`) keeps the difficulty asked at long and very long range; only its damage band falls, and
   the range line says so; it needs no Extreme there, so the very-long impale rule below does not touch it. A slug (one
@@ -581,7 +582,7 @@ What decides what:
   **Pick from list**: browse by kind (melee and thrown, handguns, rifles, shotguns, submachine guns, machine guns,
   explosives and other) or search by name (English or Chinese, any part), see a card of what will be filled in, and
   **Add to sheet**. `data/combat_weapon_list.json` holds the 71 weapons of the 1920s and 1930s from both books' tables
-  (names and numbers; the Chinese names are ours); weapons of modern days only are left out, and so are the rows used
+  (names and numbers; the Chinese names are ours), and beside each shotgun its slug load (batch 16, lane D, below); weapons of modern days only are left out, and so are the rows used
   with Demolitions or Electrical Repair (the pipe bomb, the blasting cap), skills the weapon question does not ask
   about. Batch 16, C2-7: Mace spray (Keeper Rulebook p. 401, Fighting (Brawl), "Stun": the bot rolls nothing for it
   and the damage post says to roll it by hand) is on the list; a weapon its table gives as one use (the shuriken)
@@ -697,6 +698,48 @@ What decides what:
   them with a new `/check` while the round allows (ours). On a comparison or a set's post the offer keeps the limits of
   section 2 (the latest roll or newest set, the 30 minutes, no hit of the set applied, no damage rolled from the
   comparison), at the press and again at the confirmation; once one fails the button refuses in words (fix run FX15L).
+- **Throw by its own entry** (batch 16, lane D; Keeper Rulebook p. 77, Investigator Handbook p. 119): `range:` on a
+  Throw check is the skill's two distances, not the firearms ladder: `normal` the base distance (STR/5 yards), `long`
+  the extended one (up to STR/2 yards) with one penalty die and the difficulty unchanged. `very_long` and
+  `point_blank` are bands the entry does not have: refused in words, nothing rolled. The range line names the band
+  and the distances for the thrower's STR (rounded down: ours), and that an object over STR/10 pounds goes the same
+  numbers in feet; the bot knows no object's weight, so the table says which. Several throws (`shots:`) take the same
+  rule. Every thrown row of both weapons tables (Keeper Rulebook pp. 401-405, Pulp Cthulhu pp. 256-261) gives its
+  range as STR/5 yards, the entry's base; a sheet weapon's own typed range is not read for a Throw (ours: the entry
+  decides, and it is the same figure the tables give). Keeper Rulebook p. 108 says a thrown attack's difficulty is set
+  as a firearm's; the bot follows the skill's own entry, as the owner decided ("Throws should be made faithful").
+- **Assault rifles and machine guns** (batch 16, lane D; Keeper Rulebook pp. 65, 406; `cocbot/combat_skill.py`): a
+  weapon of the Rifle/Shotgun skill fired with `bullets:` (a burst or full auto) is rolled with the firer's Submachine
+  Gun value, and its full-auto volleys are sized from that value; its single shots and `shots:` stay Rifle/Shotgun.
+  The mirror case: a weapon of the Machine Gun skill fired as a single shot or `shots:` is rolled with Rifle/Shotgun;
+  its bursts stay Machine Gun. The weapon question is answered with the weapon's own skill; the roll, its Luck, its
+  tick and the volley size follow the skill used, and the post says which and why. It needs no campaign switch. Not
+  built: a machine pistol fired from the Handgun skill (Keeper Rulebook p. 65 puts every machine pistol under
+  Submachine Gun; Investigator Handbook p. 107 its bursts): the player rolls Submachine Gun.
+- **Dual wielding** (batch 16, lane D; Pulp Cthulhu p. 71, an optional rule; `cocbot/combat_dual.py`): `/check
+  dual:True` is one hand's attack of a pair: both hands hold guns, or both hold melee weapons (fists count: Unarmed). Each hand is
+  its own `/check`, with its own skill and weapon, so the roll, its ammunition and its damage follow their usual rules
+  (ours: one weapon question per attack). The option adds one penalty die; with `shots:` every shot takes that one die
+  and no other for the number of shots (the page applies the several-shots rule to every bullet: one die each), a
+  shotgun's one-target answer and Rapid Fire included (ours: the option's die is not the handgun's several-shots die
+  that Rapid Fire removes). The fumble band follows the number the roll has to reach: 96-100 at 50 or more, 90-100
+  below 50 (ours: the campaign's own fumble setting does not narrow it); a malfunction stays at the gun's own number.
+  The weapon picked is stored marked dual, so a talent applied after the roll keeps the band. The post says which die
+  and which band came from the option. Refused in words, nothing rolled: outside a Pulp game (the Keeper Rulebook,
+  pp. 112-114 and 127, has no rule for a weapon in each hand), on any roll but a Fighting or Firearms attack (Dodge,
+  Throw, a bow, a plain skill), with no weapon, with `bullets:` (the page speaks of single and several shots; ours),
+  with `also:`, or when the roll already has the most penalty dice. The Keeper decides which guns may be paired (the
+  page leaves shotguns to the Keeper); the bot allows any.
+- **Shotgun slugs in the list** (batch 16, lane D; Keeper Rulebook p. 406, Pulp Cthulhu p. 262): beside each shotgun,
+  the same gun loaded with slugs: 1D10 plus 7, 6, 5 or 4 (for the 10-, 12-, 16- and 20-gauge in that order), base range 50
+  yards, impales yes, no price (no table gives one). Their names hold "slug", so they are asked the one-target question
+  on two shots, and as one damage figure they follow the ordinary range rule. The sawed-off's slug load takes the same
+  50 yards (ours: the line gives one range for every gauge).
+- **Firearms circumstances** (batch 16, lane D; Keeper Rulebook pp. 112-114, 119, 126-128; Pulp Cthulhu p. 65):
+  `/pulp reference topic:Firearms circumstances`, for both rulesets, lists the dice or difficulty each circumstance
+  gives (aiming, point-blank, cover and concealment, prone, a moving or small target, loading and firing in one round,
+  several handgun shots, firing into a melee and who a fumble hits, diving for cover, bracing) with its page, and
+  marks Pulp's differences. No mechanism: the dice are typed on `/check`, as its first line says.
 
 ## 14. Point buy and quick fire (sweep P, `cocbot/mechanics/methods.py`)
 

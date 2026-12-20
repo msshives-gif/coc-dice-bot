@@ -22,7 +22,8 @@ from cocbot.rulesets import PULP
 TABLES = ("bout_real_time", "bout_summary", "insane_talents", "failed_casting", "random_talents",
           "bout_real_time_7e", "bout_summary_7e", "phobias", "manias")      # sweep S: the 7e bouts and the lists
 REFERENCE_TOPICS = ("luck", "healing", "dying", "combat", "psychic", "casting", "dual_wielding", "mooks", "cash",
-                    "sanity")
+                    "sanity", "firearms")
+_REF_KEYS = {"firearms": ("b16d_reftopic_firearms", "b16d_ref_firearms", "b16d_ref_title")}  # batch 16 D: both rulesets
 TALENT_KINDS = ("pulp", "insane")
 
 
@@ -1116,8 +1117,9 @@ def pulp_event_detail(kind: str, detail: Optional[str], lang: str) -> str:
 # --- reference (own words; docs/PULP.md "ref" items) ---------------------------------------------------
 
 def reference_text(topic: str, lang: str) -> str:
-    title = render("pp_ref_title", lang, topic=render(f"pp_reftopic_{topic}", lang))
-    return title + "\n" + render(f"pp_ref_{topic}", lang)
+    name_key, text_key, title_key = _REF_KEYS.get(topic, (f"pp_reftopic_{topic}", f"pp_ref_{topic}", "pp_ref_title"))
+    title = render(title_key, lang, topic=render(name_key, lang))
+    return title + "\n" + render(text_key, lang)
 
 
 __all__ = [

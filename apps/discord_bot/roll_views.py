@@ -689,6 +689,7 @@ class CheckArgs:
     same_target: Optional[bool] = None      # batch 15, lane A: a shotgun's two shots at one target (True) or two
     also: Optional[str] = None              # batch 16 R: a combined roll's second subject (cocbot.rolls.combined)
     need: str = "both"                      # batch 16 R: both must succeed, or either is enough
+    dual: bool = False                      # batch 16, lane D: one hand's attack under dual wielding (cocbot.combat_dual)
 
 
 class PickNeeded(Exception):
@@ -703,7 +704,16 @@ class PickNeeded(Exception):
 def args_pick(conn, plan, args: CheckArgs, lang: str):
     """Batch 15, lane W: the weapon for this roll: the one picked, else the one /check weapon: names (refused in words
     when it names none that fits), else None for a roll that is not asked; raises PickNeeded for a weapon-skill roll
-    by an investigator with neither."""
+    by an investigator with neither. Batch 16, lane D: under the dual-wielding option the roll is checked first and
+    the weapon marked (cocbot.combat_dual)."""
+    if getattr(args, "dual", False):
+        from cocbot import combat_dual as DW
+        DW.before_pick(conn, plan)
+        return DW.after_pick(conn, plan, _args_pick(conn, plan, args, lang))
+    return _args_pick(conn, plan, args, lang)
+
+
+def _args_pick(conn, plan, args: CheckArgs, lang: str):
     from cocbot import combat_pick as P
     if args.pick is not None:
         return args.pick
@@ -826,11 +836,14 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
                 raise InvalidState(Msg("cb_range_not_ranged", skill=plan.target.label))
         # batch 15, lane W: asked before anything is rolled (batch 16 R: a combined roll takes no weapon)
         pick = args_pick(conn, plan, args, lang) if also is None else None
+        from cocbot.combat_skill import SINGLE, switched      # batch 16, lane D: a machine gun's single shot: Rifle
+        plan = switched(conn, plan, pick, SINGLE, user_id, guild_id, channel_id, lang, args.hidden)
         if args.range:                      # batch 16, C2-5: a shotgun's shot keeps its difficulty (the pick's damage)
             from apps.discord_bot.combat_views import band_dice
             from cocbot import combat
             shot = pick is not None and combat.spreading_shot(pick.skill or plan.target.key, pick.damage)
-            bonus_penalty, difficulty = band_dice(args.range, bonus_penalty, difficulty, shot)
+            bonus_penalty, difficulty = band_dice(args.range, bonus_penalty, difficulty, shot,
+                                                  throw=plan.target.key == combat.THROW_SKILL)    # batch 16, lane D
         if pick is not None:                        # batch 15, lane A: an empty gun is refused before the dice
             from cocbot.combat_ammo import refuse_empty
             inv = plan.target.investigator

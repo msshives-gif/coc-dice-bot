@@ -42,6 +42,7 @@ class Pick:
     impales: Optional[int] = None
     db_share: Optional[str] = None
     listed: bool = False        # batch 16, lane C1: a sheet weapon reached through the list's entry of its name
+    dual: bool = False          # batch 16, lane D: made under the dual-wielding option (Pulp Cthulhu p. 71)
 
     @property
     def armed(self) -> bool:
@@ -204,7 +205,7 @@ def of_roll(conn: sqlite3.Connection, roll_id: Optional[int]) -> Optional[Pick]:
     snap = json.loads(r[4] or "{}")
     fields = {k: snap.get(k) for k in ("skill", "damage", "attacks", "range", "ammo", "malfunction", "impales",
                                        "db_share")}
-    return Pick(r[0], r[3] or "", None if r[1] is None else int(r[1]), r[2], **fields)
+    return Pick(r[0], r[3] or "", None if r[1] is None else int(r[1]), r[2], **fields, dual=bool(snap.get("dual")))
 
 
 def live_weapon(conn: sqlite3.Connection, investigator_id: Optional[int], pick: Optional[Pick]):

@@ -1,0 +1,83 @@
+"""Batch 16, lane D: dual wielding (Pulp Cthulhu p. 71), a Throw by its own entry (Keeper Rulebook p. 77), an assault
+rifle on automatic fire rolled with Submachine Gun (Keeper Rulebook pp. 65, 406).
+
+Ada (Pulp, STR 60) plays in Masks (Pulp) at TABLE; Bob (standard 7e) in Lamp. Expected values are worked out by hand
+from the dice fed in (d100: the units die first, then one tens die per bonus or penalty die and one more).
+"""
+import unittest
+
+from tests import test_lane_rs as rs
+from tests import test_pulp_discord_play as play
+from tests.test_discord_layer import HAVE_DISCORD
+from tests.test_lane_rs import ALICE, BOB, LAMP_CH, TABLE
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class LaneDTests(rs.RsBase):
+    def setUp(self):
+        super().setUp()
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_rest import SheetRestService
+        with self.conn() as c:
+            s, w = InvestigatorService(c), SheetRestService(c)
+            for k, v in (("Brawl", 60), ("Handgun", 45), ("Throw", 70), ("Rifle/Shotgun", 80), ("Submachine Gun", 47)):
+                s.set_skill(ALICE, self.ada_id, k, v)
+            w.add_weapon(ALICE, self.ada_id, name="Kitchen knife", skill="Brawl", damage="1D4+DB")
+            w.add_weapon(ALICE, self.ada_id, name=".38 revolver", skill="Handgun", damage="1D10", attacks="1 (3)", ammo="6")
+            w.add_weapon(ALICE, self.ada_id, name="Knife", skill="Throw", damage="1D4+DB")
+            w.add_weapon(ALICE, self.ada_id, name="AK-47", skill="Rifle/Shotgun", damage="2D6+1",
+                         attacks="1 or burst 3/auto", ammo="30")
+            w.add_weapon(BOB, self.bob_id, name="Kitchen knife", skill="Brawl", damage="1D4+DB")
+
+    def check(self, uid, ch, skill, *dice, **opts):
+        play.feed(*dice)
+        i = play.it(uid, ch)
+        self.arun(self.bot.tree.get_command("check").callback(i, skill, **opts))
+        return play.text_of(i.response.calls[0])
+
+    def rolls(self):
+        return self.q("SELECT subject_key, natural, natural_level, difficulty, bonus_penalty FROM rolls ORDER BY roll_id")
+
+    def test_dual_wielding_penalty_die_and_fumble_band(self):
+        # Brawl 60 at Hard needs 30 (below 50): 90-100 fumbles; units 1, tens 9 and 2 -> 91 with the penalty die
+        text = self.check(ALICE, TABLE, "Brawl", 1, 9, 2, dual=True, weapon="Kitchen knife",
+                          difficulty=play.choice("hard"))
+        self.assertIn("fumbles on 90-100 (the roll needed 30)", text)
+        # two shots: one penalty die each, not two (units, two tens dice per shot): 12 hits (1D10 [3]), then 59
+        # misses; 6 rounds -> 4
+        self.check(ALICE, TABLE, "Handgun", 2, 1, 0, 3, 9, 0, 5, dual=True, shots=2, weapon=".38 revolver")
+        self.assertEqual(self.rolls(), [("brawl", 91, "FUMBLE", "hard", -1), ("handgun", 12, "HARD", "regular", -1),
+                                        ("handgun", 59, "FAIL", "regular", -1)])
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.38 revolver'"), [("4",)])
+        # a talent applied later re-judges the roll: the band is kept from the stored pick
+        from cocbot.combat import chainsaw_level
+        from cocbot.combat_pick import of_roll
+        from cocbot.mechanics.checks import CheckRules, SuccessLevel
+        with self.conn() as c:
+            self.assertTrue(of_roll(c, 1).dual)
+            self.assertEqual(chainsaw_level(of_roll(c, 1), 92, 30, CheckRules(), SuccessLevel.FAIL), SuccessLevel.FUMBLE)
+        # standard 7e: refused, nothing rolled
+        self.assertIn("not offered in a standard 7e game", self.check(BOB, LAMP_CH, "Brawl", 1, 1, 1, dual=True,
+                                                                     weapon="Kitchen knife"))
+        self.assertEqual(len(self.rolls()), 3)
+
+    def test_a_throw_by_its_own_entry(self):
+        # long: the extended distance, one penalty die, Regular (not Hard); very long: refused
+        text = self.check(ALICE, TABLE, "Throw", 1, 3, 2, range=play.choice("long"), weapon="Knife")
+        self.assertIn("base up to 12 yards, extended up to 30 yards", text)
+        self.assertEqual(self.rolls(), [("throw", 31, "HARD", "regular", -1)])
+        self.assertIn("Nothing was rolled", self.check(ALICE, TABLE, "Throw", 1, 3, range=play.choice("very_long"),
+                                                       weapon="Knife"))
+        self.assertEqual(len(self.rolls()), 1)
+
+    def test_an_assault_rifle_on_automatic_fire_uses_submachine_gun(self):
+        # 8 bullets: Submachine Gun 47, volleys of 4 (not Rifle/Shotgun 80's 8); a 60 misses at 47
+        text = self.check(ALICE, TABLE, "Rifle/Shotgun", 0, 6, 0, 3, *([2] * 10), bullets=8, weapon="AK-47")
+        self.assertIn("Submachine Gun 47, volleys of 4", text)
+        self.assertEqual([r[:3] for r in self.rolls()], [("submachine_gun", 60, "FAIL"), ("submachine_gun", 30, "SUCCESS")])
+        self.check(ALICE, TABLE, "Rifle/Shotgun", 0, 6, weapon="AK-47")           # a single shot stays Rifle/Shotgun
+        self.assertEqual(self.rolls()[-1][:3], ("rifle_shotgun", 60, "SUCCESS"))
+
+
+if __name__ == "__main__":
+    unittest.main()

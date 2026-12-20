@@ -175,11 +175,57 @@ def chainsaw_fumbled(natural: int, basis: int, rules) -> bool:
 
 def chainsaw_level(pick, natural: int, required: int, rules, level):
     """C-9: the level of a roll made with a chainsaw (batch 15, lane W: the weapon picked before the roll,
-    cocbot.combat_pick): a fumble across the doubled range."""
+    cocbot.combat_pick): a fumble across the doubled range. Batch 16, lane D: a roll made under the dual-wielding
+    option (the pick marked dual): a fumble across that option's band (dual_fumble_min)."""
     from cocbot.mechanics.checks import SuccessLevel
-    if level in (SuccessLevel.FUMBLE, SuccessLevel.CRITICAL) or pick is None or not is_chainsaw(pick.name):
+    if level in (SuccessLevel.FUMBLE, SuccessLevel.CRITICAL) or pick is None:
+        return level
+    if getattr(pick, "dual", False) and dual_fumbled(natural, required, rules):
+        return SuccessLevel.FUMBLE
+    if not is_chainsaw(pick.name):
         return level
     return SuccessLevel.FUMBLE if chainsaw_fumbled(natural, required, rules) else level
+
+
+THROW_SKILL = "throw"
+
+
+def throw_band_dice(band: Optional[str], bonus_penalty: int, difficulty: str) -> Tuple[int, str]:
+    """Batch 16, lane D (Keeper Rulebook p. 77, Investigator Handbook p. 119): a Throw roll's range by the skill's own
+    entry, not the firearms ladder: normal is the base distance (STR/5 yards), long the extended one (to STR/2 yards)
+    with one penalty die and no rise in difficulty. Very long and point-blank are bands the entry does not have: refused
+    in words (InvalidState), nothing rolled."""
+    from cocbot.characters.service import InvalidState
+    from cocbot.i18n import Msg
+    from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
+    bp = int(bonus_penalty)
+    if band in ("very_long", "point_blank"):
+        raise InvalidState(Msg("b16d_throw_band"))
+    if band == "long":
+        if bp <= -MAX_BONUS_PENALTY_DICE:
+            raise InvalidState(Msg("b16d_dual_most_dice"))
+        bp -= 1
+    return bp, difficulty
+
+
+def throw_distances(strength: Optional[int]) -> Optional[Tuple[int, int, int]]:
+    """Batch 16, lane D (Keeper Rulebook p. 77): (base STR/5, extended STR/2, the heavy-object weight STR/10 in pounds)
+    for a STR, rounded down (ours); None without a STR."""
+    if strength is None:
+        return None
+    s = int(strength)
+    return s // 5, s // 2, s // 10
+
+
+def dual_fumble_min(required: int) -> int:
+    """Batch 16, lane D (Pulp Cthulhu p. 71, an optional rule): the lowest fumble of an attack made with a weapon in
+    each hand, by the number the roll has to reach (the skill after the difficulty): 96 when that is 50 or more, 90
+    below 50. The campaign's own fumble setting does not narrow it (ours: the option was chosen for this attack)."""
+    return 96 if int(required) >= 50 else 90
+
+
+def dual_fumbled(natural: int, required: int, rules) -> bool:
+    return int(natural) > int(rules.critical_max) and int(natural) >= dual_fumble_min(required)
 
 
 def impales_why(fam: Optional[str], skill_key: Optional[str], name: str, setting: Optional[int],

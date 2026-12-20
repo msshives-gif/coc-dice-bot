@@ -67,7 +67,7 @@ _TOPIC_NAMES = {
     "luck": "Luck spends and limits", "healing": "Healing", "dying": "Wounds and dying",
     "combat": "Combat tweaks", "psychic": "Psychic powers", "casting": "Casting",
     "dual_wielding": "Dual wielding", "mooks": "Mooks", "cash": "Cash and assets",
-    "sanity": "Insanity",
+    "sanity": "Insanity", "firearms": "Firearms circumstances (both rulesets)",
 }
 TOPIC_CHOICES = [app_commands.Choice(name=_TOPIC_NAMES[t], value=t) for t in REFERENCE_TOPICS]
 # lane Nt: random talents come from no table entry; their buttons need only the talents
@@ -512,7 +512,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 if not cur or cur in talent_display(k).lower()][:25]
 
     # --- reference ("ref" items in docs/PULP.md) -------------------------------------------------------
-    @app_commands.command(name="reference", description="Short reminders of Pulp rules the bot does not automate")
+    @app_commands.command(name="reference", description="Short reminders of rules the bot does not automate (Pulp; firearms for both rulesets)")
     @app_commands.describe(topic="Which rules")
     @app_commands.choices(topic=TOPIC_CHOICES)
     async def reference(self, interaction: discord.Interaction, topic: app_commands.Choice[str]) -> None:

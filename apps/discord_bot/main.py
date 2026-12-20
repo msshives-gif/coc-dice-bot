@@ -38,7 +38,7 @@ DIFFICULTY_CHOICES = [app_commands.Choice(name="Regular", value="regular"),
 NEED_CHOICES = [app_commands.Choice(name="Both must succeed", value="both"),     # batch 16 R: a combined roll
                 app_commands.Choice(name="Either is enough", value="either")]
 RANGE_CHOICES = [app_commands.Choice(name="Normal (base range)", value="normal"),
-                 app_commands.Choice(name="Long (up to twice: Hard)", value="long"),
+                 app_commands.Choice(name="Long (up to twice: Hard; a Throw: extended, a penalty die)", value="long"),
                  app_commands.Choice(name="Very long (up to four times: Extreme)", value="very_long"),
                  app_commands.Choice(name="Point-blank (a bonus die)", value="point_blank")]
 
@@ -253,12 +253,13 @@ def register_commands(bot: CocBot) -> None:
         hidden="Only you see the result (a campaign's players cannot use it in the campaign's channels)",
         declare="Pulp heroes: a talent to use on this roll, said before it (pick from the list; Luck costs are paid)",
         opposed="Start an opposed roll: anyone else presses Roll against to roll the other side (no difficulty)",
-        range="Firearms, Throw, bows: the range band (long: Hard, very long: Extreme, point-blank: a bonus die)",
+        range="Firearms, bows: the range band; Throw: normal (STR/5 yd) or long (to STR/2 yd, a penalty die)",
         bullets="Automatic fire (Submachine Gun, Machine Gun, burst or auto weapons): how many bullets",
         shots="Several shots in one round with one weapon (a handgun's 1 (3), a shotgun's 1 or 2): how many",
         weapon="The weapon (asked otherwise): one of your sheet's weapons, or one from the full list",
         also="Combined roll: a second skill or characteristic of yours the same one roll is compared with",
         need="Combined roll: both must succeed (default), or either is enough",
+        dual="Pulp: one hand's attack with a weapon in each hand (a penalty die, wider fumbles; p. 71)",
     )
     @app_commands.choices(difficulty=DIFFICULTY_CHOICES, range=RANGE_CHOICES, need=NEED_CHOICES)
     async def check(
@@ -276,6 +277,7 @@ def register_commands(bot: CocBot) -> None:
         weapon: Optional[str] = None,
         also: Optional[str] = None,
         need: Optional[app_commands.Choice[str]] = None,
+        dual: bool = False,
     ) -> None:
         from cocbot.i18n import render
         from cocbot.preferences import get_language
@@ -285,6 +287,14 @@ def register_commands(bot: CocBot) -> None:
                          need=need.value if need else "both")
         with get_conn(bot.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+        if dual:                                # batch 16, lane D: dual wielding (Pulp Cthulhu p. 71)
+            from cocbot.combat_dual import with_args
+            refused = with_args(args, bullets=bool(bullets))
+            if refused is not None:
+                await interaction.response.send_message(f"❌ {render(refused, lang)}", ephemeral=True)
+                return
+            import dataclasses
+            args = dataclasses.replace(args, dual=True, bonus_penalty=args.bonus_penalty - 1)
         if args.also:                           # batch 16 R: a combined roll is no attack, no opposed roll, no talent
             from cocbot.rolls.combined import not_with
             with_ = not_with(opposed=opposed, bullets=bullets, shots=bool(shots and shots > 1), range=range,

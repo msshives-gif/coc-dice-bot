@@ -1020,7 +1020,7 @@ mention them: offering them to Pulp heroes as well is **ours**.
 | 2.19 | Development phase: self-help success +1D10 SAN, failure -1 SAN; key connection gives a bonus die and ends indefinite insanity; rare award of a new talent | 69 | assist (talents are added or removed later with `/pulp talent_add` and `/pulp talent_remove`, on finished heroes only: a draft's talents belong to the Talents step. Each change is written to the history of every active campaign the hero plays in, and announced at the table when made in a campaign channel; the receipt says it was written to the history (lane Wn) |
 | 2.20 | Optional Luck limits: cap of 10 or 25 Luck per roll; fumble/malfunction avoidance off or 25 Luck; Sanity halving off; Avoiding Certain Death off | 70 | auto (campaign rules; the per-roll cap also works as a house rule in a standard 7e campaign) |
 | 2.21 | Optional: Keeper grants a flat 10, 20 or 30 Luck instead of the recovery roll; Luck awards during play | 70 | assist (Keeper adjust, existing) |
-| 2.22 | Optional: dual wielding (penalty die on every attack; fumble on 96-100 with a target of 50+, 90-100 below 50) | 71 | ref |
+| 2.22 | Optional: dual wielding (penalty die on every attack; fumble on 96-100 with a target of 50+, 90-100 below 50) | 71 | yes: `/check dual:True`, one hand per check (docs/ROLLS.md "Dual wielding") |
 | 2.23 | Optional: dodge fumble/critical consequences, critical benefits, alcohol table, alternative NPC Luck, Mythos gain in development | 70-73 | none |
 
 ### States the bot holds
@@ -2199,3 +2199,9 @@ Other limits:
   on). A character imported from a sheet keeps a typed Computer Use or Electronics value, and so shows it. A typed
   `/check Computer Use` still rolls at the base (the skill is not offered, not forbidden). Which campaigns decide is
   ours: the one the character was made for and every active one it plays in; one with the switch on is enough.
+- batch 16, lane D (dual wielding, throws, assault rifles; docs/ROLLS.md section 13): a dual-wielded attack is one
+  `/check dual:True` per hand; the bot does not check that the two attacks fall in one round or that two weapons were
+  used, and it allows any pair of guns (the page leaves which to the Keeper). Rapid Fire does not remove the option's
+  penalty die, and the campaign's fumble setting does not narrow the option's fumble band (both ours). A Throw's range
+  is the skill's entry; the object's weight, and so yards or feet, is the table's call, and a sheet weapon's typed range
+  is not read for a Throw. A machine pistol fired from the Handgun skill is not switched to Submachine Gun.
