@@ -175,7 +175,7 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
         # lanes S1, S2: a dying hero's or a Sanity loss's buttons, on the last message of a long post (send_parts)
         from apps.discord_bot.sanity_day_views import send_parts
         if here is not None and str(here) == target:
-            await announcer.post(interaction, text, view)
+            await announcer.post(interaction, text, view, signed=True)
         else:
             client = interaction.client
             channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
@@ -243,7 +243,7 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
                 text = post[1]
                 if "event" in data and not announcer.Receipt().ids:
                     text = t(ctx, "con1d_revert", event=data["event"]) + text
-                await announcer.post(it, text, *post[2:])
+                await announcer.post(it, text, *post[2:], signed=True)
             else:
                 await announce(it, ctx.db_path, post[0], post[1], ctx.lang, *post[2:])
 
@@ -518,7 +518,7 @@ def restore_console(conn, ctx, q):
     if q["kind"] == "bout":
         async def announce_loss(it, out, said):
             line, view = (said, None) if out is None else (said + "\n" + out[0], out[1])
-            await announcer.post(it, line, view)
+            await announcer.post(it, line, view, signed=True)
         typed = TypedLoss(db, ctx.lang, data["name"], write, announce_loss, campaign_id=cid, investigator_id=iid,
                           player_id=data["player"], san=data["san"], ready=ready, expected_bout=q["bout_id"],
                           details=data)
@@ -633,7 +633,7 @@ class AdjustModal(KeeperModal):
                         done, news = self._write(tx, raw, reason, expected)
                     post, view = self._post(done, news, getattr(interaction, "id", ""))
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "kp_applied"))
-                    await announcer.post(interaction, post, view)
+                    await announcer.post(interaction, post, view, signed=True)
                     return
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
@@ -680,7 +680,7 @@ class AdjustModal(KeeperModal):
 
         async def post(it: discord.Interaction, out, said: str) -> None:
             text, view = (said, None) if out is None else (f"{said}\n{out[0]}", out[1])
-            await announcer.post(it, text, view)
+            await announcer.post(it, text, view, signed=True)
         with campaigns(self.ctx) as svc:
             player = svc.entry(actor, self.campaign_id, self.investigator_id).participant.user_id
         lines = list(zip(changes, change_lines(changes, self.ctx.lang)))
@@ -791,7 +791,7 @@ class ChangeModal(KeeperModal):
         await show(interaction, self.ctx, lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id),
                    content=t(self.ctx, "kp_applied"))
         if post:
-            await announcer.post(interaction, post)
+            await announcer.post(interaction, post, signed=True)
 
 
 class ConditionModal(KeeperModal):

@@ -2510,3 +2510,11 @@ Other limits:
   development phase that was held before migration 179 is still read as older than it; nobody has yet played the
   party prompt through to a waiting roll, pushed a waiting roll to a fumble, or spent Luck on a volley while a damage
   question was open (the reviewers named these as not covered).
+- found by the light review of the consolidation (one module each for a roll's outcome, a hit, a waiting question and
+  the sheet announcer) and left (accepted): a psychic cost that was waiting when its hero was marked Dead stays closed
+  when the Keeper reverts that death (take the magic points with `/keeper adjust`); a "killing blow?" question left
+  unanswered for more than 30 days refuses and asks for a new ruling, although the injury still stands; a question
+  that was waiting under a release before the question store existed is not offered again after the upgrade (as after
+  any restart of those releases); a plain SQLite shell cannot change a finished investigator (docs/ARCHITECTURE.md
+  shows the hand repair); nobody has yet submitted the sheet editor from a DM, played a concealed Keeper roll that
+  changes a sheet, or pressed two copies of one button at the same moment against the real Discord.

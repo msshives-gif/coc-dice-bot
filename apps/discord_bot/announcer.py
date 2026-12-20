@@ -30,10 +30,11 @@ def _mark(path, ids, delivery, late=False, attack=None):
 
 
 def _lines(conn, rows, *, it=None, late=False, asked=None):
-    """Discord identifies the caller on the public command reply, but not a separate post."""
-    standalone = late or (it is not None and (
-        it.response.is_done() or getattr(it, "message", None) is not None
-        or getattr(it, "type", None) in (discord.InteractionType.component, discord.InteractionType.modal_submit)))
+    """Name the actor where nothing the table can see does: a late line, a press on a private panel, a command
+    that already answered. A public command reply and a press on a public post say who acted by themselves."""
+    source = getattr(it, "message", None)
+    private_source = bool(getattr(getattr(source, "flags", None), "ephemeral", False))
+    standalone = late or (it is not None and (private_source or (source is None and it.response.is_done())))
     by_id = {row["id"]: row for row in rows}
     for line, ids in lines(conn, rows, late=late, asked=asked):
         if line and standalone:
@@ -105,10 +106,12 @@ def _sender(it):
     return it.followup.send if it.response.is_done() else it.response.send_message
 
 
-async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=None):
+async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=None, signed=False):
     """Attach the change to a ruling or button. Plain changes can wait for finish()."""
     from apps.discord_bot.sanity_day_views import send_parts
-    receipt = receipt or Receipt(it)
+    # A post with its own first line (a hit applied, a heal, a ruling) says what was done. A bare change is signed,
+    # and so is a post from the Keeper's private panels (signed=True), where nothing else names the Keeper.
+    receipt = receipt or Receipt(it if signed or not text.strip() else None)
     body = receipt.with_text(text)
     if not body:
         return

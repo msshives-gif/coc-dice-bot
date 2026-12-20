@@ -1247,6 +1247,7 @@ CATALOG: Dict[str, tuple] = {
     "nb_cheat_death_san": ("🧠 A Sanity roll follows for the brush with death (Roll Sanity below).",
                            "🧠 濒死经历之后需进行一次理智检定（见下方“进行理智检定”）。"),
     "nb_used": ("This button has been used already.", "此按钮已被使用过。"),
+    "fxc_form_replaced": ("This form was replaced by a newer one or closed. Open it again.", "此表单已被较新的表单取代或已关闭，请重新打开。"),
     "con1c_zero": ("The hit or injury at 0 HP has changed. Ask for a new ruling.",
                    "生命值为 0 时的攻击或伤势已变，请重新裁定。"),
     "fxcb_personal_changed": ("That injury has changed. Use `/adjust` to ask for a new ruling.",

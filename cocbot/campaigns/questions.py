@@ -254,6 +254,8 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
         if q and q["status"] == "stale" and allowed(tx, q, actor, channel):
             # Explain a still-invalid premise on another copy without reopening the row.
             check(tx, q, selected, answer=answer)
+        if q and q["status"] == "withdrawn" and q["kind"].startswith(("keeper.", "sheet.")):
+            raise InvalidState(Msg("fxc_form_replaced"))
         if not q or q["status"] != "open":
             raise InvalidState(Msg("nb_used"))
         if not allowed(tx, q, actor, channel):
