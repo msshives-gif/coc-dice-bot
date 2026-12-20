@@ -569,13 +569,13 @@ class TableNextView(discord.ui.View):
         self.used.add(id(b))
         try:
             with get_conn(self.db_path) as conn:
-                CampaignService(conn).add_condition(interaction.user.id, self.target.campaign_id, self.target.inv.id,
-                                                    text)
+                condition = CampaignService(conn).add_condition(interaction.user.id, self.target.campaign_id,
+                                                                self.target.inv.id, text)
         except CharacterError as e:
             self.used.discard(id(b))
             await reply_error(interaction, e, self._ctx(interaction))
             return
-        added = render("nt_condition_added", self.lang, name=self.target.name, label=text)
+        added = render("nt_condition_added", self.lang, name=self.target.name, label=condition.shown(self.lang))
         if self.entry.condition.pick in ("phobia", "mania"):     # closing sweep S, S-8: its effect while insane
             added += "\n" + render(f"cs_s_{self.entry.condition.pick}_note", self.lang, name=self.target.name)
         await interaction.response.send_message(added)

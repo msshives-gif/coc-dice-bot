@@ -3,7 +3,7 @@ in (docs/PULP.md "Sanity over a day", "Bouts of madness").
 
 * Tables (data/pulp/tables.json): a Pulp campaign rolls Pulp Cthulhu's bout tables (pp. 75-76); a standard 7e campaign
   the Keeper Rulebook's (pp. 157, 159), kept as our own one-line summaries. The phobia and mania lists (Keeper Rulebook
-  pp. 160-161) are names only. Each of these entries carries its Chinese under "zh".
+  pp. 160-161) carry names in both languages and have short meanings in the message catalog.
 * The bout record: a bout rolled for a participant (a loss post's bout buttons, Insane recall's Roll the bout, a
   Keeper's /pulp table bout naming them) is a "sanity_bout" campaign event (Insane recall's is its own "pulp_bout").
   The bot keeps no round clock: a bout is taken as possibly still running until the game day ends or the Keeper says
@@ -14,8 +14,10 @@ in (docs/PULP.md "Sanity over a day", "Bouts of madness").
 from __future__ import annotations
 
 import sqlite3
+from functools import lru_cache
 from typing import Optional, Tuple
 
+from cocbot.i18n import Msg, render
 from cocbot.pulp import data
 from cocbot.rulesets import PULP
 
@@ -64,9 +66,34 @@ def localized(table_key: str, entry, lang: str) -> Optional[Tuple[str, str, str]
 
 
 def pick_name(pick: str, entry, lang: str) -> str:
-    """A rolled phobia or mania named in the reader's language (both: "English / 中文")."""
+    """Store just the name. Conditions have a 40-character limit and can outlive a language change."""
     loc = localized(PICK_TABLES[pick], entry, lang)
     return loc[1] if loc is not None else entry.name
+
+
+@lru_cache(maxsize=1)
+def _pick_codes():
+    codes = {}
+    for kind, key in PICK_TABLES.items():
+        for row in data._raw("tables.json")["tables"][key]["entries"]:
+            for name in (row["name"], row["zh"]["name"]):
+                codes[kind, name.casefold()] = f"fx18y_{key}_{row['roll'][0]}"
+    codes["mania", "acromania"] = codes["mania", "acromania (heights)"]  # old conditions and History
+    return codes
+
+
+def explained_condition(label: str, lang: str) -> str:
+    """Only expand a complete table name under its own heading. Leave a Keeper's notes intact."""
+    from cocbot.campaigns.carried import CONDITION_HEADS
+    for kind, heads in CONDITION_HEADS.items():
+        for head in heads:
+            if label.casefold().startswith(head):
+                name = label[len(head):].lstrip(" :：-")
+                code = _pick_codes().get((kind, name.casefold()))
+                if code:
+                    return render("fx18y_named", "zh" if lang == "zh" else "en", name=label,
+                                  meaning=render(code, lang))
+    return label
 
 
 def triggers(conn, campaign_id, investigator_id, *, fighting=False) -> Tuple[str, ...]:
@@ -85,13 +112,12 @@ def triggers(conn, campaign_id, investigator_id, *, fighting=False) -> Tuple[str
 
 def trigger_names(labels, lang: str, room: int = 400) -> str:
     from cocbot.campaigns.carried import CONDITION_HEADS
-    from cocbot.i18n import render
     if not labels:
         return ""
     counts, names = [], []
     for kind in PICK_TABLES:
-        group = [s[len(head):].lstrip(" :：-") for s in labels for head in CONDITION_HEADS[kind]
-                 if s.lower().startswith(head)]
+        group = [explained_condition(s, lang)[len(head):].lstrip(" :：-")
+                 for s in labels for head in CONDITION_HEADS[kind] if s.lower().startswith(head)]
         if group:
             code = kind if len(group) == 1 else PICK_TABLES[kind]
             counts.append(render("fx17d2_" + code, lang, n=len(group)))
@@ -102,7 +128,6 @@ def trigger_names(labels, lang: str, room: int = 400) -> str:
 
 def trigger_line(conn, lang: str, *rolls, room: int = 1024) -> str:
     """One Keeper ruling per post, even on a combined check or a two-sided comparison."""
-    from cocbot.i18n import render
     from cocbot.rolls.rules import NO_DICE_SUBJECTS
     from cocbot.combat import attack_case
     from cocbot.rolls.push import _attack, _combat
@@ -189,6 +214,30 @@ def record_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: Optiona
     conn.commit()
 
 
+def bout_result(stored: str) -> str:
+    """Explain a bout in History and when asking if it ended. Insane Recall logs the title instead of the key."""
+    title, _, name = stored.rpartition(": ")
+    tables = data.tables()
+    for key in BOUT_TABLES_PULP + BOUT_TABLES_7E:
+        table = tables[key]
+        if title not in (key, table.name):
+            continue
+        entry = next((e for e in table.entries if e.name == name), None)
+        if entry is None:
+            break
+        zh = localized(key, entry, "zh")
+        if zh:
+            return Msg("fx18y_bout", table={"en": table.name, "zh": zh[0]}, entry={"en": name, "zh": zh[1]},
+                       summary={"en": entry.summary, "zh": zh[2]})
+        summary = entry.summary
+        if name == "Amnesia":  # The event doesn't say whether the hero had talents to lose.
+            summary = Msg("fx18y_amnesia")
+        elif key == "bout_summary" and name == "Battered":
+            summary = Msg("fx17c2_battered_summary")
+        return Msg("fx18y_bout", table=table.name, entry=name, summary=summary)
+    return stored
+
+
 def open_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
               before: Optional[int] = None) -> Optional[Tuple[int, str]]:
     """(event id, what was rolled) of the latest bout rolled for the participant in their game day now (before the
@@ -207,8 +256,7 @@ def open_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
     over = conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (BOUT_OVER, int(r[0]))).fetchone()
     if over is not None:
         return None
-    what = str(r[1] or "")              # "table_key: Entry", or Insane recall's "Table name: Entry"
-    return int(r[0]), what.rsplit(": ", 1)[-1]
+    return int(r[0]), bout_result(str(r[1] or ""))
 
 
 def typed_loss_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
@@ -260,5 +308,6 @@ def end_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inves
 
 
 __all__ = ["BOUT_EVENT", "BOUT_OVER", "BOUT_TABLES_7E", "BOUT_TABLES_PULP", "PICK_TABLES", "bout_rolled", "bout_tables",
-           "button_code", "claim_bout", "end_bout", "is_bout_table", "localized", "log_bout", "open_bout", "pick_name",
+           "bout_result", "button_code", "claim_bout", "end_bout", "explained_condition", "is_bout_table", "localized",
+           "log_bout", "open_bout", "pick_name",
            "record_bout", "trigger_line", "trigger_names", "triggers", "typed_loss_bout"]

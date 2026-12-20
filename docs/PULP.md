@@ -460,10 +460,11 @@ who names no one gets a plain result. The result names that investigator. What a
   to pushes, replacements and Luck, including open menus (our order of play, Pulp Cthulhu pp. 60, 77).
   Old Pulp offers, including the bout, injury, Insane Constitution and fight controls, check the campaign’s
   current rules at the press. A change to standard 7e cancels those offers.
-- **Roll a phobia** / **Roll a mania** (sweep S): a bout result that gives a new phobia or mania (Pulp's and the 7e
-  tables') carries, beside **Add as condition**, a button that rolls 1D100 on the Keeper Rulebook's list (pp. 160-161,
-  names only, English and Chinese); its post has its own **Add as condition**, which adds the bout's condition named
-  with the rolled one ("Phobia: Claustrophobia", no bout length: fix FX13S); the free-text form stays. Closing sweep S: a
+- **Bout results.** History and the question about whether a bout has ended show the table, result and its meaning.
+- **Roll a phobia** / **Roll a mania**. Both rulesets offer a 1D100 roll on the Keeper Rulebook list (pp. 160–161)
+  beside **Add as condition**. The result gives the name and a short meaning in English or Chinese.
+  Its own **Add as condition** saves the name without a duration. Conditions, History and roll reminders
+  explain matching names, including earlier rolls. The Keeper can still enter a custom description. A
   phobia or mania added as a condition this way (rolled or typed) is posted with one line of what it does while the
   investigator is insane (Keeper Rulebook pp. 159, 162); the Keeper applies it. `/pulp table` also rolls either
   list, and the two standard 7e bout tables (item 3.8).
@@ -1291,7 +1292,7 @@ campaign holds on a participant belong to the investigator, not the campaign:
 - The sheet PDF shows the marks in force (the campaign's for a participant, else the carried ones; fix run FX14M): it
   ticks the blank sheet's own boxes for Major Wound, Unconscious, Dying, temporary and indefinite insanity, adds a
   phobia or mania held as a condition (identified by the same English or Chinese prefixes as roll reminders)
-  after what the player wrote in the Phobias and manias box, and names the rest
+  after what the player wrote in the Phobias and manias box, includes meanings when they fit, and names the rest
   (Dead, Stabilised, Permanently insane, any other typed condition) as the first line of its story box.
 - Existing data: marks of participants who were already in a campaign when this was built stay there; marks left
   behind in a campaign before it (by a hero who left earlier) stay in that campaign and are not carried.
@@ -2308,8 +2309,8 @@ Other limits:
   the table agrees (batch 14 S-1); a Console's Adjust form whose bout question is answered **The bout is over** writes
   its whole change with no second confirmation (batch 14 S-2, ours: the question names the change); the standard 7e Battered result's **Apply** (batch 15 J-2), like
   Pulp's, is held in memory: once per post, and gone after a restart (the Keeper then halves by hand with
-  `/keeper adjust`); a rolled phobia or mania is named
-  in the condition in the Keeper's language (English in bilingual mode); Pulp's own bout entries stay English data,
+  `/keeper adjust`); a rolled phobia or mania keeps its name in the Keeper's language (English in bilingual mode)
+  with the meaning shown in the reader's language. Pulp's own bout entries stay English data,
   the 7e tables and the two lists carry Chinese too.
 - the rest of character creation (sweep P): a weapon saved before sweep P with attacks typed as `1/2` was saved as
   attacks 1 and ammo 2 and stays so until edited (the bot cannot tell it from a weapon really typed that way); a box

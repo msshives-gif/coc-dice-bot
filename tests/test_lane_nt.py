@@ -60,6 +60,26 @@ class LaneNtTests(rs.RsBase):
                          [(self.ada_id, "Rage, 5 rounds")])
         self.assertIn("used already", self.press(view.condition_button))
 
+    def test_rolled_phobia_explains_the_trigger_after_the_bout_post(self):
+        from cocbot.campaigns.service import CampaignService
+        view = self.table("bout_real_time", 9, 3, inv="Ada")
+        play.feed(1)
+        pick = play.it(KEEPER, TABLE, message=Message())
+        self.arun(view.pick_button.callback(pick))
+        post = pick.response.calls[0]
+        self.assertIn("bathing", play.text_of(post))
+        self.press(post[2]["view"].children[0])
+        condition, = CampaignService(self.reader).conditions(self.cid, self.ada_id)
+        self.assertEqual(condition.label, "Phobia: Ablutophobia")
+        self.assertIn("bathing", condition.shown("en"))
+
+    def test_a_bout_in_history_explains_what_the_hero_did(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.ui.keeper_text import history_text
+        self.table("bout_real_time", 8, 2, inv="Ada")
+        events = CampaignService(self.reader).history(KEEPER, self.cid, self.ada_id)
+        self.assertIn("opposite", history_text(events, "en"))
+
 
 if __name__ == "__main__":
     unittest.main()

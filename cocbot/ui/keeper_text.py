@@ -146,7 +146,15 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
         stored = decode_msgs(ev.new_value)                 # the line in the reader's language
         if stored:
             params["new"] = localize(stored[0], lang)
+    if ev.kind in ("sanity_bout", "pulp_bout"):
+        from cocbot.campaigns.sanity_bouts import bout_result
+        params["new"] = bout_result(params["new"])
     cond_keys = getattr(ev, "cond_keys", None)
+    if ev.kind == "b14m_carried":
+        from cocbot.campaigns.sanity_bouts import explained_condition
+        params["new"] = ", ".join(explained_condition(s, lang) for s in params["new"].split(", "))
+    elif cond_keys is None and ev.field == "condition":
+        cond_keys = (None, None)
     if cond_keys is not None or ev.kind == "sanity_insanity" or ev.kind == "sanity_withdrawn":
         # lanes S1, S2: a condition the bot set, named by its key in the reader's language
         from cocbot.pulp.states import condition_name

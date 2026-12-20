@@ -221,6 +221,14 @@ def _raw(name: str) -> dict:
     data = json.loads((data_dir() / name).read_text(encoding="utf-8"))
     if data.get("schema") != 1:
         raise ValueError(f"{name}: unsupported schema {data.get('schema')}")
+    if name == "tables.json":
+        # Keep both the typed entries and the localized table posts on the same catalog meanings.
+        from cocbot.i18n import render
+        for key in ("phobias", "manias"):
+            for row in data["tables"][key]["entries"]:
+                code = f"fx18y_{key}_{row['roll'][0]}"
+                row["summary"] = render(code, "en")
+                row["zh"]["summary"] = render(code, "zh")
     return data
 
 

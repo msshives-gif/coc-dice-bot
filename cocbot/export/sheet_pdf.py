@@ -112,6 +112,7 @@ class SheetValues:
     occupation_key: Optional[str] = None
     believer: Optional[bool] = None
     armour: Optional[int] = None                         # neither official sheet has a box for it
+    compact_phobias: Optional[str] = None                # keep all names if their meanings would overflow
 
     def metadata(self) -> Dict[str, str]:
         out = {OCCUPATION_META: self.occupation_key} if self.occupation_key else {}
@@ -322,8 +323,12 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     boxes, phobias, marks_line = pdf_marks(conn, inv.id)
     v.checks.update(boxes)
     if phobias:
+        from cocbot.campaigns.sanity_bouts import explained_condition
         fld = BACKSTORY_FIELDS["phobias"]
-        t[fld] = "\n".join(s for s in (t.get(fld, ""), *phobias) if s)
+        written = t.get(fld, "")
+        v.compact_phobias = "\n".join(s for s in (written, *phobias) if s)
+        explained = [explained_condition(p, "zh" if lang == "zh" else "en") for p in phobias]
+        t[fld] = "\n".join(s for s in (written, *explained) if s)
     story = "\n\n".join(s for s in (marks_line, package_line(conn, inv), rest.my_story) if s)
     if story:
         v.flows.append((story, STORY_FIELDS))
@@ -605,6 +610,14 @@ def _fill(blank: Path, values: SheetValues, cjk_font: Optional[Path]) -> FillRes
     use_cjk = cjk_font is not None and Path(cjk_font).is_file()
 
     text = {k: s for k, s in values.text.items() if s and k in known}
+    fld = BACKSTORY_FIELDS["phobias"]
+    if values.compact_phobias and fld in text and fld in layout and text[fld] != values.compact_phobias:
+        box = layout[fld]
+        drawn = ("\n" if box[3] else "") + text[fld]
+        fits = (_fits(m, drawn, box, MIN_SIZE)[0] if m.drawable(drawn)
+                else use_cjk and _cjk_fit(drawn, box)[2])
+        if not fits:
+            text[fld] = values.compact_phobias
     start: Dict[str, float] = {}          # the size a box's fitting starts from, when not its own
     # text run over two boxes: the largest size at which the first box's share and the rest both fit
     for whole, boxes in values.flows:

@@ -133,13 +133,13 @@ def _detail(svc, campaign_id: int, investigator_id: int, state_key: Optional[str
     return carried_as if carried_as not in (None, "{}") else None
 
 
-def names(marks: Sequence[Mark], lang: str) -> object:
+def names(marks: Sequence[Mark], lang: str, *, compact: bool = False) -> object:
     """The marks' names joined, in the reader's language (a dict of both for "both", as render takes it)."""
     if lang == "both":
-        return {c: names(marks, c) for c in ("en", "zh")}
+        return {c: names(marks, c, compact=compact) for c in ("en", "zh")}
     out: List[str] = []
     for m in marks:
-        n = m.name(lang)
+        n = m.label if compact and _phobia(m) else m.name(lang)
         if n not in out:
             out.append(n)
     return ("、" if lang == "zh" else ", ").join(out)
@@ -163,7 +163,8 @@ def take(svc, campaign_id: int, investigator_id: int, actor_id: object) -> List[
                          "WHERE condition_id=?", (str(actor_id), int(cond)))
         out.append(Mark(label, state_key, bot_key))
     if out:
-        svc._log(campaign_id, actor_id, EVENT, investigator_id, "condition", None, names(out, "en")[:200])
+        # Keep the limited event space for names. History supplies the meanings in the reader's language.
+        svc._log(campaign_id, actor_id, EVENT, investigator_id, "condition", None, names(out, "en", compact=True)[:200])
     return out
 
 

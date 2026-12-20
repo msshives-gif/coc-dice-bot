@@ -780,7 +780,7 @@ class ConditionModal(KeeperModal):
         why = f" — _{escape_markdown(reason)}_" if reason else "."
         await announce(interaction, self.ctx.db_path, self.campaign_id,          # lane Un-c, C3
                        t(self.ctx, "un_post_condition_add", keeper=mention(interaction.user.id), name=self.name,
-                         campaign=camp.name, label=cond.label, reason=why), self.ctx.lang)
+                         campaign=camp.name, label=cond.shown(self.ctx.lang), reason=why), self.ctx.lang)
 
 
 # --- history and reverts ---------------------------------------------------------------------
@@ -930,9 +930,10 @@ def _revert_what(ev, lang: str) -> str:
         return render("ev_resource", lang, field=resource_name(ev.field, lang), old=ev.old_value, new=ev.new_value) + extra
     if ev.field == "hit":                       # a hit on a hero at 0
         return render("ev_hp_hit", lang, new=ev.old_value) + extra
-    if ev.cond_keys is not None:                # a condition the bot set, named in the reader's language
+    if ev.cond_keys is not None or ev.field == "condition":
         from cocbot.pulp.states import condition_text
-        name = condition_text(ev.cond_keys[0], ev.cond_keys[1], ev.new_value or ev.old_value or "", lang)
+        state, bot = ev.cond_keys or (None, None)
+        name = condition_text(state, bot, ev.new_value or ev.old_value or "", lang)
         return render("ev_condition_add" if ev.new_value else "ev_condition_remove", lang,
                       **({"new": f"`{name}`"} if ev.new_value else {"old": f"`{name}`"}))
     if ev.new_value:

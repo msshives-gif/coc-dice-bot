@@ -73,8 +73,8 @@ class Shape(unittest.TestCase):
             for e in tab.entries:
                 with self.subTest(table=key, roll=e.low):
                     self.assertTrue(e.name)
-                    if key in ("phobias", "manias"):        # sweep S: names only
-                        continue
+                    if key in ("phobias", "manias"):
+                        self.assertLessEqual(len(e.summary.split()), 5)
                     self.assertTrue(0 < len(e.summary) <= 200)
 
     def test_talent_effect_keys(self):

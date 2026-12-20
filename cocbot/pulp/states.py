@@ -712,7 +712,7 @@ def judge_con_roll(conn, roll) -> Optional[str]:
 
 def condition_name(state_key: Optional[str], bot_key: Optional[str], label: str, lang: str) -> object:
     """A condition the bot set, named by its key in the reader's language (a dict of both languages for "both", so
-    each language's line uses its own name); a Keeper's own condition as it was typed."""
+    each language's line uses its own name). A recognized phobia or mania also shows its meaning."""
     if state_key in KEYS:
         return {c: state_name(state_key, c) for c in ("en", "zh")} if lang == "both" else state_name(state_key, lang)
     if bot_key in ("indefinite", "permanent", "temporary"):
@@ -732,7 +732,8 @@ def condition_name(state_key: Optional[str], bot_key: Optional[str], label: str,
         if lang == "both":
             return {c: render(code, c, **params) for c in ("en", "zh")}
         return render(code, lang, **params)
-    return label
+    from cocbot.campaigns.sanity_bouts import explained_condition
+    return explained_condition(label, lang)
 
 
 def condition_text(state_key: Optional[str], bot_key: Optional[str], label: str, lang: str) -> str:
