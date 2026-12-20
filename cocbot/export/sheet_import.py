@@ -3,7 +3,7 @@ a sheet"; docs/PULP.md section 7 for what it cannot read).
 
 Three parts, each usable alone:
 
-* ``fields_from_pdf``: the form field values of an attached PDF, read with pypdf (the library the export already
+* ``fields_from_pdf``: form values and the occupation metadata of an attached PDF, read with pypdf (the library the export already
   uses) from memory: values only, nothing rendered, nothing run, nothing kept. Anything that is not one of the two
   sheets the export fills is refused in words (ImportRefused).
 * ``read_fields``: a plain mapping of field name to value, read with the export's own field map
@@ -28,6 +28,7 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.export import sheet_pdf as sp
 from cocbot.i18n import Msg, decode_msgs, encode_msgs
+from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
 
 log = logging.getLogger(__name__)
 
@@ -79,8 +80,7 @@ REPLACED = frozenset({"manual_value", "manual_mythos", "credit_range", "over_max
                       "b15c_err_other_occ", "b15c_err_other_boost", "int_overspent",
                       # fx15x, X-3: nor are the +20s (the import holds no interest points); also kept from the notes
                       "b15c_warn_others"})
-HARD = frozenset({"enter_characteristics", "sw_p_con_zero", "sw_p_san_zero",     # stop Finish for every draft
-                  "b16h_psy_stop_talent", "b16h_psy_stop_power"})     # batch 16, lane H: psychic points (zero_stops)
+HARD = frozenset({"enter_characteristics", "sw_p_con_zero", "sw_p_san_zero"}) | PSYCHIC_STOPS
 
 
 def hard_stops(inv):
@@ -126,6 +126,7 @@ def fields_from_pdf(data: bytes) -> Dict[str, str]:
         if reader.is_encrypted:
             raise ImportRefused("b16i_encrypted")
         raw = reader.get_fields() or {}
+        occupation_key = (reader.metadata or {}).get(sp.OCCUPATION_META)
     except ImportRefused:
         raise
     except Exception as e:                  # a damaged or hostile file: a refusal in words, never a traceback
@@ -136,7 +137,10 @@ def fields_from_pdf(data: bytes) -> Dict[str, str]:
     out: Dict[str, str] = {}
     for name, f in raw.items():
         value = f.get("/V") if hasattr(f, "get") else None
-        out[str(name)[:200]] = _plain(value, VALUE_MAX + 1)     # lane B16 P2: one more, so a cut value is said
+        if name != sp.OCCUPATION_META:
+            out[str(name)[:200]] = _plain(value, VALUE_MAX + 1)     # one more, so a cut value is said
+    if isinstance(occupation_key, str) and len(occupation_key) <= 200:
+        out[sp.OCCUPATION_META] = occupation_key
     return out
 
 
@@ -183,6 +187,7 @@ class SheetRead:
     fellows: List[str] = field(default_factory=list)
     spending: str = ""
     arithmetic: List[str] = field(default_factory=list)  # halves and fifths that do not follow their value
+    occupation_key: str = ""
 
 
 def place(fld: str) -> str:
@@ -263,6 +268,7 @@ def read_fields(fields: Mapping[str, object]) -> SheetRead:
                 r.arithmetic.append(place(f"{name}_{suffix}"))
 
     r.name = _text(fields, "investigator_name")
+    r.occupation_key = _text(fields, sp.OCCUPATION_META)
     birth, home = ("investigator_residence", "investigator_birthplace") if kind == "pulp" else \
         ("investigator_birthplace", "investigator_residence")          # the Pulp sheet's two are printed swapped
     for key, fld in (("occupation", "investigator_occupation"), ("age", "investigator_age"),
@@ -529,7 +535,7 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
 
     # the occupation
     if read.bio.get("occupation"):
-        _occupation(conn, svc, actor_id, iid, read.bio["occupation"], read.kind, note, attempt)
+        _occupation(conn, svc, actor_id, iid, read.bio["occupation"], read.kind, note, attempt, read.occupation_key)
 
     # current hit points, magic points and Sanity (Luck went with the characteristics)
     pending = _current(svc, actor_id, iid, read, note, attempt)
@@ -749,7 +755,7 @@ def _own_name(conn, label: str) -> Optional[str]:
     return f"{row[0]} ({label})" if row else None
 
 
-def _occupation(conn, svc, actor_id, iid, text, kind, note, attempt) -> None:
+def _occupation(conn, svc, actor_id, iid, text, kind, note, attempt, occupation_key) -> None:
     """The occupation through the catalogue's own name matching (either language, the books' other names); a title
     the export wrote as "Title (rules: Occupation)" keeps the title. No match: the typed title is kept and noted."""
     from cocbot.characters.service import NotFound
@@ -762,8 +768,24 @@ def _occupation(conn, svc, actor_id, iid, text, kind, note, attempt) -> None:
     if m:
         title, rules = m.group(1).strip(), m.group(2).strip()
         rules = re.sub(r"\s*\[[^\]]*\]$", "", rules)       # an era or homebrew tag
+    # Treat metadata as a hint only among visible entries matching the field as it reads now.
+    entries = catalogue.search(conn, actor_id, "", 1000, ruleset=ruleset)
+    exact = [o for o in entries if rules.casefold() in (o.name_en.casefold(), (o.name_zh or "").casefold())]
+    occ = next((o for o in exact if sp.occupation_ref(o) == occupation_key), None)
+    if occ is None and exact:
+        occ = exact[0]
+        standard = next((o for o in exact if not o.is_homebrew and o.era != catalogue.PULP_ERA), None)
+        if occ.era == catalogue.PULP_ERA and standard:
+            from cocbot.i18n import occupation_name
+            note(GO_OCC, "fx17a3_lists", selected=occ.id,
+                 pulp={lang: occupation_name(occ, lang) for lang in ("en", "zh")},
+                 standard={lang: occupation_name(standard, lang) for lang in ("en", "zh")})
+        group = catalogue.group_keys(rules)
+        if group and any(o.key in group and o.id != occ.id for o in entries):
+            note(GO_OCC, "fx17a3_group", selected=occ.id, entry=occ.name_en)
     try:
-        occ = catalogue.find(conn, actor_id, rules, ruleset=ruleset)
+        if occ is None:
+            occ = catalogue.find(conn, actor_id, rules, ruleset=ruleset)
     except NotFound as e:
         attempt(GO_BIO, "occupation", svc.update_bio, actor_id, iid, occupation=title)
         note(GO_OCC, "b16i_n_occupation_which", text=_short(text), reason=_reason(e))
@@ -938,8 +960,7 @@ def _list_entry(exact, ruleset) -> Optional[Dict[str, object]]:
 # --- what Review lists and Finish keeps --------------------------------------------------------------------------
 
 def stored_notes(inv) -> List[Tuple[Msg, str]]:
-    """The import's notes, less those the draft no longer needs: the occupation's once one is chosen, the
-    archetype's once one is (read now)."""
+    """Hide resolved notes. An ambiguous occupation stays flagged until the player switches entries."""
     rec = record(inv)
     msgs = decode_msgs(json.dumps(rec.get("notes") or []))
     gos = list(rec.get("go") or [])
@@ -947,7 +968,8 @@ def stored_notes(inv) -> List[Tuple[Msg, str]]:
     for i, m in enumerate(msgs):
         go = gos[i] if i < len(gos) else ""
         if go == GO_OCC and getattr(inv, "occupation_id", None):
-            continue
+            if getattr(m, "params", {}).get("selected") != inv.occupation_id:
+                continue
         if go == GO_ARCH and getattr(inv, "archetype_key", None):
             continue
         out.append((m, go))

@@ -104,13 +104,13 @@ class PulpMessagesTests(unittest.TestCase):
 
         self.assertNotIn("warn_psychic_unused", codes())                      # no talent, no reminder
         PulpService(conn).set_creation_talents(ALICE, inv.id, ["psychic_power", "quick_healer"])
+        PulpService(conn).set_talent_choice(ALICE, inv.id, "psychic_power", "clairvoyance")
         self.assertIn("warn_psychic_unused", codes())
         text = [str(w) for w in svc.check_for(svc.investigators.get(ALICE, inv.id)).warnings
                 if getattr(w, "code", None) == "warn_psychic_unused"][0]
         self.assertIn("0 of 1 has points", text)
         svc.allocate_batch(ALICE, inv.id, {"clairvoyance": (None, 30)})
         self.assertNotIn("warn_psychic_unused", codes())                      # a power is funded
-        self.assertNotIn("warn_psychic_many", codes())
         conn.close()
 
 

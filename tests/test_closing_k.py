@@ -46,7 +46,11 @@ class ClosingKTests(unittest.TestCase):
             catalogue.find(self.conn, ALICE, "Sailor", ruleset="coc7e")
         self.assertEqual(asked.exception.args[0].code, "cs_k_occ_which")
         self.assertEqual(catalogue.find(self.conn, ALICE, "Explorer", ruleset="coc7e").key, "explorer_classic")
-        self.assertEqual(catalogue.find(self.conn, ALICE, "Sailor", ruleset="pulp").key, "pulp_sailor")
+        with self.assertRaisesRegex(NotFound, "Sailor.*Naval"):
+            catalogue.find(self.conn, ALICE, "Sailor", ruleset="pulp")
+        with self.assertRaisesRegex(NotFound, "Photographer.*Photojournalist"):
+            catalogue.find(self.conn, ALICE, "Photographer")
+        self.assertEqual(catalogue.find(self.conn, ALICE, "Photojournalist").key, "photojournalist")
 
     def test_leave_refuses_in_a_players_words_before_asking(self):
         from apps.discord_bot.campaign_cog import _leaving

@@ -885,15 +885,10 @@ class CreationService:
         c.warnings.extend(unlock_warnings(self.conn, [k for k in spent if k not in psychic_points.psychic_keys()],
                                           inv.talents, names))
         # FX10: one psychic skill per Psychic Power talent (p. 25); the routes of p. 86 get a note
-        psychic = set(pulp_data.expand_skills(["@psychic"], self.conn))
-        on = [k for k in spent if k in psychic]
-        held = sum(1 for t in inv.talents if t == pulp_rules.PSYCHIC_TALENT)
-        if held and len(on) > held * pulp_rules.PSYCHIC_SKILLS_PER_TALENT:
-            c.warnings.append(Msg("warn_psychic_many", n=len(on), allowed=held * pulp_rules.PSYCHIC_SKILLS_PER_TALENT))
-        if held and len(on) < held * pulp_rules.PSYCHIC_SKILLS_PER_TALENT:
-            # the talent with no power funded (book pp. 25, 34): a reminder, since a power may be left at 0
-            c.warnings.append(Msg("warn_psychic_unused", n=len(on),
-                                  allowed=held * pulp_rules.PSYCHIC_SKILLS_PER_TALENT))
+        on = {k for k in psychic_points.psychic_keys() if (inv.skills.get(k) or 0) > 0}
+        held = pulp_rules.PSYCHIC_TALENT in inv.talents
+        if held and psychic_points.chosen(inv.talents) not in on:
+            c.warnings.append(Msg("warn_psychic_unused", n=0, allowed=pulp_rules.PSYCHIC_SKILLS_PER_TALENT))
         if (held or on) and not pulp_rules.psychic_route_ok(inv.archetype_key, occupation_key):
             c.warnings.append(Msg("warn_psychic_route"))
         # sweep S, S11's note on points off the talent's power is now a stop of Finish (batch 16, lane H: zero_stops)
@@ -1047,11 +1042,23 @@ class CreationService:
         elif c.interest_remaining:
             c.warnings.append(Msg("b15c_warn_others", n=-(-c.interest_remaining // m.boost), **m.params()))
         left = QS.left_out(self.conn, inv, occupation_skills(occ, load_picks(self.conn, inv.id)))   # fix FX16 D
-        f = QS.fit(QS.values_now(self.conn, inv, occ), occ.credit_max, m, left)
+        assigned = QS.values_now(self.conn, inv, occ)
+        high = []
+        for row in c.rows:
+            if not row.is_occupation_skill or row.key == QS.CREDIT_RATING or row.key in left:
+                continue
+            value = assigned.get(row.key)
+            if value and value <= row.base:
+                c.warnings.append(Msg("fx17a3_move", names, skill=row.key, value=value, base=row.base))
+            elif not value and row.base >= max(m.values):
+                # No value in this array can raise the skill. Leave one free instead of inventing a placement.
+                high.append(row.key)
+        f = QS.fit(assigned, occ.credit_max, m, left + tuple(high))
         c.errors += QS.problems(f, complete=True)
         c.errors += QS.other_problems(c.rows, names, m)
         import dataclasses
-        c.quick = dataclasses.replace(f, others=sum(1 for r in c.rows if r.interest_points and not r.is_occupation_skill))
+        c.quick = dataclasses.replace(f, high_bases=tuple(high),
+                                      others=sum(1 for r in c.rows if r.interest_points and not r.is_occupation_skill))
 
     def preview_quick(self, inv: Investigator, values: Dict[str, int]) -> SimpleNamespace:
         """What saving quick-fire values (skill key -> the value; 0: none) would do, nothing written: changes as
@@ -1085,6 +1092,9 @@ class CreationService:
             if base is None:
                 errors.append(Msg("base_unknown", names, skill=key))
                 continue
+            if v and v <= int(base):
+                errors.append(Msg("fx17a3_base", names, skill=key, base=int(base), value=v))
+                continue
             if v and key == QS.CREDIT_RATING and not occ.credit_min <= v <= occ.credit_max:
                 errors.append(Msg("credit_range", value=v, min=occ.credit_min, max=occ.credit_max))   # fx15c: as Review
                 continue
@@ -1092,7 +1102,7 @@ class CreationService:
                 errors.append(Msg("reconcile_first", names, skill=key, value=manual[key]))
                 continue
             old_o, old_i = current.get(key, (0, 0))
-            new_o = max(0, v - int(base)) if v else 0
+            new_o = v - int(base) if v else 0
             why = gate_refusal(self.conn, inv, key, names) if new_o > old_o else None
             if why is not None:                         # batch 16, lane H
                 errors.append(why)
@@ -1100,18 +1110,12 @@ class CreationService:
             if new_o != old_o:
                 changes.append((key, old_o, new_o))
                 final[key] = (new_o, old_i)
-            # fx15c, lane B16 P2 (the books set the values straight and do not say what a base at or above the value
-            # does; the bot's reading): the value is given and used up, and the skill keeps its base. fx16d: kept as given
-            # (0: the skill is given no value, so it is not counted as taking one it starts at)
-            if v <= int(base) and key in occ_keys and not specs.is_family(key) and key != QS.CREDIT_RATING:
-                held[key] = v
-            else:
-                held.pop(key, None)
+            held.pop(key, None)  # zero clears an old placement, a positive value replaces it with real points
         m = QS.method(inv)
-        after = QS.assigned_values(final, bases, occ.credit_max, occ_keys, held, m)
+        after = QS.assigned_values(final, bases, occ.credit_max, held, m)
         f = QS.fit(after, occ.credit_max, m)
         errors += QS.problems(f, complete=False)
-        before = QS.assigned_values(current, bases, occ.credit_max, occ_keys, stored, m)
+        before = QS.assigned_values(current, bases, occ.credit_max, stored, m)
         pointed = {k for k, _, _ in changes}
         moved = [(k, before.get(k), after.get(k)) for k in dict.fromkeys(list(before) + list(after))
                  if k not in pointed and before.get(k) != after.get(k)]

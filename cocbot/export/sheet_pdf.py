@@ -22,6 +22,7 @@ from cocbot.characters.models import Investigator
 from cocbot.rulesets import PULP
 
 SHEET_FILES = {"standard": "standard.pdf", "pulp": "pulp.pdf"}
+OCCUPATION_META = "/CoCOccupation"
 CJK_FONT_FILE = "cjk.ttf"
 
 # --- the two sheets' layouts (field names are the sheets' own identifiers) --------------------------------------
@@ -107,6 +108,7 @@ class SheetValues:
     extra_weapons: List[str] = field(default_factory=list)          # weapon names past the sheet's rows
     portrait: bool = False                               # a portrait link the sheet does not get
     blank: List[str] = field(default_factory=list)       # lane P2: BLANK_IDENTITY keys with no value on the sheet
+    occupation_key: Optional[str] = None
 
 
 def _put_skill(v: SheetValues, part: str, value: int, name: Optional[str] = None) -> None:
@@ -171,6 +173,11 @@ def slot_group(key: str, category: Optional[str]) -> str:
     return CATEGORY_SLOT.get(category or "", "custom")
 
 
+def occupation_ref(occ) -> str:
+    """Portable catalogue key, or a local id for homebrew whose key embeds a Discord user id."""
+    return f"homebrew:{occ.id}" if occ.is_homebrew else occ.key
+
+
 def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Sequence[str] = (),
                  lang: str = "en") -> SheetValues:
     """Every field's value for ``inv`` (the values the viewer is shown: a campaign's own where it plays in one);
@@ -191,6 +198,10 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     shown_occupation = occupation_title(conn, inv, lang if lang in ("en", "zh") else "en", tags=False)
     if shown_occupation:
         t["investigator_occupation"] = shown_occupation
+        from cocbot.occupations import catalogue
+        occ = catalogue.get(conn, inv.occupation_id) if inv.occupation_id else None
+        if occ:
+            v.occupation_key = occupation_ref(occ)
     if inv.age is not None:
         t["investigator_age"] = str(inv.age)
     if inv.pronouns:
@@ -573,6 +584,8 @@ def _fill(blank: Path, values: SheetValues, cjk_font: Optional[Path]) -> FillRes
     from pypdf import PdfWriter
     from pypdf.generic import NameObject, TextStringObject
     writer = PdfWriter(clone_from=str(blank))
+    if values.occupation_key:
+        writer.add_metadata({OCCUPATION_META: values.occupation_key})
     known = set(writer.get_fields() or {})
     layout = _layout(writer)
     m = _Metrics(writer)

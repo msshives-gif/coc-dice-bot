@@ -802,9 +802,10 @@ any other method.
   applies age after the array), are the standard array takes the same step with that book's numbers (Keeper Rulebook
   p. 48, Investigator Handbook p. 60): 70, 60, 60, 50, 50, 50, 40, 40, 40 over eight occupation skills and Credit
   Rating, set as the skill's value, the same Credit Rating rule below 40, and four other skills at +20 as interest.
-  The same readings as the Pulp step hold (**ours**): a value below a skill's base is given and the skill keeps its
-  base; a free value counts on an occupation skill already at or above it; the step is the draft's stored choice,
-  with the same switch for a draft holding points.
+  In both rulesets a value must exceed the skill's base for this character (**ours**). The form asks the player
+  to place a lower or equal value on another skill. If even the highest value cannot raise a skill, one value
+  may stay unused. Review flags old placements at or below base for moving and still allows Finish.
+  The draft keeps its choice of step, with the same switch for a draft holding points.
 - A campaign cannot yet limit which methods its drafts use (it would be a new campaign rule with its own checks on
   every creation screen).
 

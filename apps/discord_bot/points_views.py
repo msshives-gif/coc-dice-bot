@@ -107,8 +107,8 @@ def interest_rows(r: R, check) -> list:
 
 def box_keys(r: R, check, pool: str) -> List[str]:
     """The skills a pool's box is filled with, in the order the overview lists them."""
-    if pool == "quick":                 # fix FX16 D: a skill that can take no value is left out of the box
-        gone = set(getattr(check.quick, "left_out", ()) or ())
+    if pool == "quick":                 # Hide modern-only skills, but let a player enter a value above a high base.
+        gone = set(check.quick.left_out) - set(check.quick.high_bases) if check.quick else set()
         return [row.key for row in occupation_rows(check) if row.key not in gone]
     if pool == "occupation":
         return [row.key for row in occupation_rows(check)]
@@ -131,7 +131,7 @@ def box_text(r: R, check, pool: str) -> str:
     if pool == "quick":             # batch fifteen C
         from cocbot.pulp import quick_skills
         lines.append(render("b15c_note_box", lg, array=quick_skills.method(r.inv).array))
-        occ = r.svc.occupation_of(r.inv)    # fx16d: a skill keeping its higher base is said on the overview and the
+        occ = r.svc.occupation_of(r.inv)
         if occ is not None and quick_skills.low_credit(occ.credit_max, quick_skills.method(r.inv).values):
             lines.append(render("b15c_note_low", lg, lo=occ.credit_min, hi=occ.credit_max))
         return "\n".join(lines)[:BOX_MAX]
@@ -292,11 +292,9 @@ def evaluate(svc, inv, pool: str, proposals: dict, pending: Sequence[tuple] = ()
                 if key not in done:
                     t = total(key)
                     out.changes.append(Change(key, t, t, [], (before, after)))
-            from cocbot.pulp import quick_skills
-            book = Msg(quick_skills.method(inv).book)
             names = skill_names(conn, "en")
-            out.notes = [Msg("b16p2_quick_kept", {k: names.get(k, k)}, skill=k, value=v, base=res.bases[k], book=book)
-                         for k, v in res.held.items() if v and v < int(res.bases[k])]
+            out.notes = [Msg("fx17a3_move", names, skill=k, value=v, base=res.bases[k])
+                         for k, v in res.held.items() if v and k not in proposals]
         elif pool in ("occupation", "interest", BOTH):
             res = svc.preview_batch(inv, proposals, MODE_SET)
             for ch in res.changes:
@@ -673,12 +671,12 @@ def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
         how = [r.t("b15c_how_text", array=m.array, **m.params())]
         if m.archetype:
             how.append(r.t("b16p2_qf_archetype"))
-        if check.quick.left_out:            # fix FX16 D: the occupation's modern-only skills, switch off
-            how.append(r.t("fx16d_quick_modern", skills=", ".join(r.names.get(k, k) for k in check.quick.left_out),
-                           n=len(check.quick.left_out)))
-        if occ is not None:                 # lane B16 P2: a value given to a skill that starts above it
-            how += [r.t("b16p2_quick_kept", skill=r.names.get(k, k), value=v, base=b, book=Msg(m.book))
-                    for k, v, b in quick_skills.kept_above(r.svc.conn, r.inv, occ)]
+        modern = [k for k in check.quick.left_out if k not in check.quick.high_bases]
+        if modern:
+            how.append(r.t("fx16d_quick_modern", skills=", ".join(r.names.get(k, k) for k in modern), n=len(modern)))
+        how += [r.t("fx17a3_high", skill=r.names.get(row.key, row.key), base=row.base)
+                for row in check.rows if row.key in check.quick.high_bases]
+        how += [localize(w, r.lang, r.nbl) for w in check.warnings if getattr(w, "code", None) == "fx17a3_move"]
         e.add_field(name=r.t("b15c_how_field")[:256], inline=False, value="\n".join(how)[:1024])
     from cocbot.pulp import quick_skills as _qs
     switch = getattr(check, "quick", None) is None and _qs.array(r.inv)    # fx15c: points held keep the budgets

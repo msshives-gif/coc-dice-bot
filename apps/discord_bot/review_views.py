@@ -22,6 +22,7 @@ from cocbot.characters.service import CharacterError
 from cocbot.i18n import label, localize, render
 from cocbot.occupations.rules import choice_count, named_slot
 from cocbot.occupations.service import load_picks, skill_bases
+from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
 from apps.discord_bot.creation_standing import balance, fit
 from cocbot.ui.creation_text import occupation_label
 
@@ -121,7 +122,7 @@ def _error_fix(r: R, m) -> Optional[Fix]:
         return Fix(line, _btn(r, "u5_fix_talent_1" if n == 1 else "u5_fix_talent_n", n=n), _step("talents"), 2)
     if code == "talent_required_missing":
         return Fix(line, _btn(r, "u5_fix_take_talent", talent=p.get("key")), _step("talents"), 2)
-    if code in ("b16h_psy_stop_talent", "b16h_psy_stop_power"):     # batch 16, lane H: psychic points (P pp. 20, 25)
+    if code in PSYCHIC_STOPS:
         from cocbot.pulp import data as pulp_data
         t = pulp_data.talent("psychic_power")
         if code == "b16h_psy_stop_talent":
@@ -165,7 +166,7 @@ def _warning_fix(r: R, m) -> Fix:
         return Fix(line, _btn(r, "u5_fix_spend_occ", n=p.get("n")), ALLOC, 5)
     if code == "warn_int_unspent":
         return Fix(line, _btn(r, "u5_fix_spend_int", n=p.get("n")), ALLOC, 5)
-    if code == "b15c_warn_others":                  # batch fifteen C: the five +20s
+    if code in ("b15c_warn_others", "fx17a3_move"):
         return Fix(line, _btn(r, "u5_fix_points"), ALLOC, 5)
     if code == "warn_arch_unspent":
         return Fix(line, _btn(r, "u5_fix_spend_arch", n=p.get("n")), ARCH_POINTS, 6)
@@ -319,7 +320,14 @@ def findings(r: R, check) -> Findings:
     f.stops = sorted(stops, key=lambda x: x.order)                  # in the order next_step would visit them
     warnings = [_warning_fix(r, w) for w in check.warnings]
     reminders, f.optional = _story_fixes(r)
-    f.notes = [x for x in warnings if x.go] + _choice_fixes(r) + reminders + [x for x in warnings if not x.go]
+    choices = _choice_fixes(r)
+    # A draft can hold points in several powers. List each problem, but ask for the single choice only once.
+    power = [x for x in f.stops if x.go == ("choice", "psychic_power")]
+    if power:
+        choices = [x for x in choices if x.go != power[0].go]
+        for extra in power[1:]:
+            extra.button = None
+    f.notes = [x for x in warnings if x.go] + choices + reminders + [x for x in warnings if not x.go]
     f.notes += _low_hp_notes(r)                                     # sweep P
     f.notes = _import_fixes(r, warned) + f.notes                    # batch 16, lane I
     f.keeper_notes = len(check.warnings) + len(warned)

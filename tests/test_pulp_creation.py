@@ -326,7 +326,11 @@ class ArchetypePointTests(Base):
         self.svc.allocate_batch(ALICE, self.hero.id, {dream: (0, 10)})
         self.assertEqual(codes(self.svc.check(ALICE, self.hero.id).warnings).count("warn_needs_talent"), 1)
         self.pulp.set_creation_talents(ALICE, self.hero.id, ["lore", "psychic_power"])
-        self.svc.allocate_batch(ALICE, self.hero.id, {"telekinesis": (0, 10)})        # no power named yet: allowed
+        with self.assertRaises(BatchRejected) as e:
+            self.svc.allocate_batch(ALICE, self.hero.id, {"telekinesis": (0, 10), "medium": (0, 10)})
+        self.assertIn("fx17a3_unnamed", codes(e.exception.result.errors))
+        self.pulp.set_talent_choice(ALICE, self.hero.id, "psychic_power", "telekinesis")
+        self.svc.allocate_batch(ALICE, self.hero.id, {"telekinesis": (0, 10)})
         self.pulp.set_talent_choice(ALICE, self.hero.id, "psychic_power", "divination")
         hero = lambda: self.inv_svc.get(ALICE, self.hero.id)                          # noqa: E731
         self.assertEqual(codes(zero_stops(hero())), ["b16h_psy_stop_power"])

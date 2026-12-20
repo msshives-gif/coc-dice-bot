@@ -5,10 +5,9 @@ cocbot.mechanics.methods.quick_fire) and whose step is the quick-fire one (appli
 way:
 
 * VALUES (80, 70, 70, 60, 60, 50, 50, 50, 40), each used once, go to eight of the occupation's skills and Credit
-  Rating, set straight to the value whatever the skill's base. They are stored as occupation points (the value less
-  the base), so the sheet, /check and Finish read them as any other points; the occupation formula's budget does
-  not apply. Fix FX16 D: a value given to a skill that starts at or above it adds no points, so it is stored on its
-  own (held_values, migration 141) and reads back as given.
+  Rating. A new placement must raise the skill above its base. It is stored as occupation points (the value less
+  the base), so the sheet, /check and Finish read it as any other points. The occupation formula's budget does
+  not apply. Older placements at or below base still count for Finish (held_values, migration 141).
 * Credit Rating: where the occupation's range ends below the lowest value (40), Credit Rating takes that value's
   place at a figure inside the range, and what it leaves of the 40 is shared out on top of the eight others' values
   (the book's direction; how it is checked is ours: Credit Rating is always counted as given, and the eight must
@@ -132,6 +131,7 @@ class Fit:
     others: int = 0                 # skills holding the +20 (filled in by the caller)
     method: Optional["Method"] = None   # lane B16 P2: the numbers judged against (None: Pulp's)
     left_out: Tuple[str, ...] = ()  # fix FX16 D: occupation skills that can take no value (left_out): as many values may stay
+    high_bases: Tuple[str, ...] = ()  # among left_out, those already at or above the highest array value
 
     @property
     def owed(self) -> Tuple[int, ...]:
@@ -209,17 +209,12 @@ def other_problems(rows, names: Optional[Mapping[str, str]] = None, m: Optional[
 
 
 def assigned_values(points: Mapping[str, Tuple[int, int]], bases: Mapping[str, Optional[int]],
-                    credit_max: int, occ_keys: Sequence[str] = (), held: Optional[Mapping[str, int]] = None,
+                    credit_max: int, held: Optional[Mapping[str, int]] = None,
                     meth: Optional[Method] = None) -> Dict[str, int]:
     """skill key -> the value given, read from the occupation points held now (base + points); a low-range
     Credit Rating is always counted (its value may be 0).
 
-    fx15c: a value equal to a skill's base adds no points, and lane B16 P2: one below it keeps the base, so the points
-    cannot say which value such a skill took. fx16d: ``held``, the values the player gave those skills, as stored
-    (held_values) or as on the screen being judged. Then, for a draft saved before those were stored, an array value
-    still free is counted as given to an occupation skill (``occ_keys``) that holds no value and already starts at it
-    or above it (Language (Own) at EDU 90 takes the 80): that skill keeps its own value (the bot's reading; lane B16
-    P2: the one starting lowest of those that can take it)."""
+    Count old zero-point placements only when actually recorded. A high base alone proves no placement."""
     out = {k: int(bases.get(k) or 0) + int(o) for k, (o, _) in points.items() if o}
     held = dict(held or {})
     for k, v in held.items():
@@ -228,14 +223,6 @@ def assigned_values(points: Mapping[str, Tuple[int, int]], bases: Mapping[str, O
     meth = meth or PULP_METHOD
     if low_credit(credit_max, meth.values) and CREDIT_RATING not in out:
         out[CREDIT_RATING] = int(bases.get(CREDIT_RATING) or 0)
-    if occ_keys:
-        from cocbot import specializations as specs
-        for want in fit(out, credit_max, meth).missing:
-            free = [k for k in sorted(occ_keys) if k not in out and k not in held and k != CREDIT_RATING   # fx16d: 0 typed
-                    and not specs.is_family(k)
-                    and bases.get(k) is not None and int(bases[k]) >= want]
-            if free:
-                out[min(free, key=lambda k: int(bases[k]))] = want
     return out
 
 
@@ -266,25 +253,15 @@ def held_values(conn, inv, points: Mapping[str, Tuple[int, int]], bases: Mapping
     return out
 
 
-def kept_above(conn, inv, occ) -> List[Tuple[str, int, int]]:
-    """Lane B16 P2: (skill key, the value given, its base) for each occupation skill given a value below the base it
-    starts at: it keeps the base (assigned_values)."""
-    from cocbot.occupations.service import creation_bases
-    bases = creation_bases(conn, inv)
-    return [(k, v, int(bases[k])) for k, v in values_now(conn, inv, occ).items()
-            if bases.get(k) is not None and int(bases[k]) > v]
-
-
 def values_now(conn, inv, occ) -> Dict[str, int]:
-    """skill key -> the quick-fire value each occupation skill holds now (assigned_values, with the skills that
-    already start at a free value)."""
+    """Skill key to the quick-fire value actually placed, including legacy placements."""
     from cocbot.occupations.rules import occupation_skills
     from cocbot.occupations.service import creation_bases, load_picks, load_points
     points, bases = load_points(conn, inv.id), creation_bases(conn, inv)
     keys = occupation_skills(occ, load_picks(conn, inv.id))
-    return assigned_values(points, bases, occ.credit_max, keys, held_values(conn, inv, points, bases, keys),
+    return assigned_values(points, bases, occ.credit_max, held_values(conn, inv, points, bases, keys),
                            meth=method(inv))
 
 
 __all__ = ["CREDIT_RATING", "Fit", "INTEREST_BUDGET", "Method", "OTHER_BOOST", "OTHER_SKILLS", "PULP_METHOD", "STANDARD",
-           "VALUES", "applies", "array", "assigned_values", "before_age", "method", "fit", "held_values", "kept_above", "left_out", "low_credit", "other_problems", "problems", "values_now"]
+           "VALUES", "applies", "array", "assigned_values", "before_age", "method", "fit", "held_values", "left_out", "low_credit", "other_problems", "problems", "values_now"]

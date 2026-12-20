@@ -61,9 +61,8 @@ class QuickFireSkillsTests(unittest.TestCase):
         self.svc.set_occupation(ALICE, i, "pulp_hobo", force=True)
         self.assertFalse(any(o for o, _ in load_points(self.conn, i).values()))
 
-    def test_a_value_at_the_base_counts_and_a_draft_holding_points_keeps_the_budgets(self):
-        """Fix FX15C, lane B16 P2 (Pulp Cthulhu p. 41). Professor, EDU 90: Language (Own), starting above the 80,
-        takes it and keeps its 90 (the bot's reading), so the other eight values finish the step. Gangster Boss (Credit
+    def test_a_high_base_takes_no_value_and_a_draft_holding_points_keeps_the_budgets(self):
+        """Professor, EDU 90: Language (Own) cannot take even the 80. Gangster Boss (Credit
         Rating 60-95): 40 refused at the step.
         A draft on the array holding formula points keeps the budgets until its player switches."""
         i = self.inv.create(ALICE, "Prof", "pulp").id
@@ -77,11 +76,9 @@ class QuickFireSkillsTests(unittest.TestCase):
                                              "accounting": 60, "acting": 50, "anthropology": 50, "appraise": 50,
                                              "credit_rating": 40})
         c = self.review(i)
-        self.assertEqual(([x for x in codes(c.errors) if x and x.startswith("b15c")], c.quick.missing), ([], ()))
-        self.svc.set_quick_skills(ALICE, i, {"language_own": 80})             # given, not refused
-        from cocbot.characters.sheet_rest import skill_values
-        self.assertEqual((skill_values(self.conn, self.inv.get(ALICE, i), ["language_own"]), self.review(i).quick.missing),
-                         ({"language_own": 90}, ()))
+        self.assertEqual((c.quick.missing, c.quick.owed), ((80,), ()))
+        with self.assertRaisesRegex(QuickRejected, "90.*80"):
+            self.svc.set_quick_skills(ALICE, i, {"language_own": 80})
         g, _ = self.hero("pulp_gangster_boss")
         with self.assertRaises(QuickRejected) as refused:
             self.svc.set_quick_skills(ALICE, g, {"credit_rating": 40})
@@ -122,9 +119,8 @@ class QuickFireSkillsTests(unittest.TestCase):
         self.assertEqual(([x for x in codes(c.errors) if x], c.quick.missing, c.unspent), ([], (), (0, 0)))
 
     def test_a_credit_rating_below_forty_shares_the_rest_and_reads_back_where_it_went(self):
-        """Credit Rating sits in its range and what it leaves of 40 goes on the eight. Fix FX16 D (a defect met at
-        the table): Author, EDU 90, Credit Rating 30, the 10 it leaves on Language (Own) at 50, under its base 90:
-        the saved values read back as given (they are stored; the points cannot say), so Review and Finish pass."""
+        """A saved placement under base can carry Credit Rating's remainder. Review suggests moving it but
+        still counts it towards the array and lets the old draft finish."""
         from cocbot.pulp import quick_skills as QS
         i = self.inv.create(ALICE, "Ann", "pulp").id
         PulpService(self.conn).set_archetype(ALICE, i, "scholar")
@@ -138,10 +134,12 @@ class QuickFireSkillsTests(unittest.TestCase):
             pick = next((o for o in opts if not specs.is_family(o) and o != "language_own"), None)
             self.svc.set_pick(ALICE, i, s, p, pick or specs.ensure(self.conn, opts[0], "French"))
         eight = [k for k in occupation_skills(occ, load_picks(self.conn, i)) if k not in ("credit_rating", "language_own")]
-        values = dict(zip(eight, (80, 70, 70, 60, 60, 50, 50)), language_own=50, credit_rating=30)
+        values = dict(zip(eight, (80, 70, 70, 60, 60, 50, 50)), credit_rating=30)
         self.svc.set_quick_skills(ALICE, i, values)
         self.assertIn("b15c_err_spare", codes(self.review(i).errors))
-        self.svc.set_quick_skills(ALICE, i, {"language_own": 60})
+        self.conn.execute("INSERT INTO investigator_quick_values VALUES (?, 'language_own', 60)", (i,))
+        self.conn.commit()
+        self.assertIn("fx17a3_move", codes(self.review(i).warnings))
         inv = self.inv.get(ALICE, i)
         self.assertEqual(QS.values_now(self.conn, inv, occ), dict(values, language_own=60))
         self.assertEqual([c for c in codes(self.review(i).errors) if c and c.startswith("b15c")], [])

@@ -328,21 +328,15 @@ class TalentsAllowedTests(Base):
 # --- FX10 Psychic Power gives one psychic skill ---------------------------------------------------------
 
 class PsychicTests(Base):
-    def test_points_on_more_psychic_skills_than_talents_warn(self):
+    def test_a_named_power_still_warns_outside_the_usual_routes(self):
         hero = self.draft()
         self.author(hero)
         self.pulp.set_archetype(ALICE, hero.id, "beefcake")
         self.pulp.set_creation_talents(ALICE, hero.id, ["psychic_power", "keen_vision"])
+        self.pulp.set_talent_choice(ALICE, hero.id, "psychic_power", "medium")
         self.svc.allocate_batch(ALICE, hero.id, {"medium": (0, 10)})
         w = codes(self.svc.check(ALICE, hero.id).warnings)
-        self.assertNotIn("warn_psychic_many", w)
         self.assertIn("warn_psychic_route", w)                         # Beefcake Author: not a psychic route
-        self.svc.allocate_batch(ALICE, hero.id, {"psychometry": (0, 10)})        # planted: two, one more than 1
-        many = [m for m in self.svc.check(ALICE, hero.id).warnings if m.code == "warn_psychic_many"]
-        self.assertEqual((many[0].params["n"], many[0].params["allowed"]), (2, 1))
-        self.svc.allocate_batch(ALICE, hero.id, {"clairvoyance": (0, 5)})
-        many = [m for m in self.svc.check(ALICE, hero.id).warnings if m.code == "warn_psychic_many"]
-        self.assertEqual(many[0].params["n"], 3)
 
     def test_route_archetype_or_occupation(self):
         self.assertTrue(R.psychic_route_ok("mystic", "pulp_author"))

@@ -3,9 +3,8 @@
 Pulp Cthulhu p. 20 (the Mystic: such heroes take the Psychic talent, which is what lets them put points into a psychic
 skill), p. 25 (the talent gives the one power chosen), pp. 33 and 86 (the other routes take it too). So for every Pulp
 hero: creation points (and a hand-entered value on a draft) in a psychic skill are refused when given unless the hero
-holds the talent, and, once the talent names its power, for any other psychic skill (the same test as a roll of it:
-cocbot.pulp.psychic.other_power). A draft already holding such a value is stopped at Finish (zero_stops) until the
-talent is taken or the value removed. Finished heroes keep existing values. A new assignment needs the same talent
+holds the talent and it names that skill. A draft already holding such a value is stopped at Finish (zero_stops) until the
+talent names the skill or the value is removed. Finished heroes keep existing values. A new assignment needs the same talent
 or a Keeper override.
 """
 from __future__ import annotations
@@ -24,20 +23,25 @@ def psychic_keys() -> tuple:
     return tuple(costs())
 
 
-def _chosen(talents) -> List[str]:
-    return [n for n in (getattr(t, "note", None) for t in talents if t == TALENT) if n]
+def chosen(talents) -> Optional[str]:
+    """The single power on the talent, if already chosen."""
+    return next((getattr(t, "note", None) for t in talents if t == TALENT), None)
 
 
 def problem(inv, key: str) -> Optional[str]:
-    """Why ``inv`` may not hold points in psychic skill ``key``: "talent" (not held), "power" (the talent names another
-    power); None when allowed or not a psychic skill."""
-    if not getattr(inv, "is_pulp", False) or key not in psychic_keys():
+    """Missing talent, unnamed power or different power. None when allowed or not a psychic skill."""
+    if not getattr(inv, "is_pulp", False):
+        return None
+    powers = psychic_keys()
+    if key not in powers:
         return None
     talents = list(getattr(inv, "talents", None) or ())
     if TALENT not in talents:
         return "talent"
-    chosen = _chosen(talents)
-    if chosen and key not in chosen:
+    power = chosen(talents)
+    if power not in powers:
+        return "unnamed"
+    if key != power:
         return "power"
     return None
 
@@ -47,9 +51,11 @@ def refusal(inv, key: str, names=None) -> Optional[Msg]:
     why = problem(inv, key)
     if why == "talent":
         return Msg("fx17a2_talent" if inv.status == STATUS_READY else "b16h_psy_give_talent", names or {}, skill=key)
+    if why == "unnamed":
+        return Msg("fx17a3_unnamed_ready" if inv.status == STATUS_READY else "fx17a3_unnamed", names or {}, skill=key)
     if why == "power":
         return Msg("fx17a2_power" if inv.status == STATUS_READY else "b16h_psy_give_power", names or {},
-                   skill=key, power=Msg("b16h_skill", skill=_chosen(inv.talents)[0]))
+                   skill=key, power=Msg("b16h_skill", skill=chosen(inv.talents)))
     return None
 
 
@@ -65,12 +71,14 @@ def stops(inv) -> List[Msg]:
         why = problem(inv, key)
         if why == "talent":
             out.append(Msg("b16h_psy_stop_talent", skill=key, value=int(value)))
+        elif why == "unnamed":
+            out.append(Msg("fx17a3_stop_unnamed", skill=key, value=int(value)))
         elif why == "power":
             out.append(Msg("b16h_psy_stop_power", skill=key, value=int(value),
-                           power=Msg("b16h_skill", skill=_chosen(inv.talents)[0])))
+                           power=Msg("b16h_skill", skill=chosen(inv.talents))))
     return out
 
 
-STOP_CODES = frozenset({"b16h_psy_stop_talent", "b16h_psy_stop_power"})
+STOP_CODES = frozenset({"b16h_psy_stop_talent", "b16h_psy_stop_power", "fx17a3_stop_unnamed"})
 
-__all__ = ["STOP_CODES", "TALENT", "problem", "psychic_keys", "refusal", "stops"]
+__all__ = ["STOP_CODES", "TALENT", "chosen", "problem", "psychic_keys", "refusal", "stops"]

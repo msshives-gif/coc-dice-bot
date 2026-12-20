@@ -283,6 +283,10 @@ def _match(query: str) -> Tuple[str, tuple]:
     somewhere in the names, in any order ("investigator private", "police detective")."""
     q = (query or "").strip().lower()
     sql, params = f"(? = '' OR {_ONE})", [q, q, (query or "").strip(), q.replace(" ", "_"), _alias_like(q)]
+    group = group_keys(q)
+    if group:   # Include members whose names do not contain the heading, even in autocomplete.
+        sql = f"({sql} OR key IN ({','.join('?' for _ in group)}))"
+        params.extend(group)
     words = [w for w in re.findall(r"[^\W_]+", q) if len(w) > 1]
     if len(words) > 1:
         sql = f"({sql} OR ({' AND '.join(_ONE for _ in words)}))"
@@ -334,13 +338,22 @@ def count_visible(conn: sqlite3.Connection, user_id: object, query: str = "", ru
 
 
 def find(conn: sqlite3.Connection, user_id: object, ref: str, ruleset: Optional[str] = None) -> Optional[Occupation]:
-    """By id (from autocomplete), exact key, or exact English/Chinese name, among the entries
-    offered under ``ruleset`` (see ``search``; a Pulp hero finds the Pulp entry first)."""
+    """An id selects one card. A typed heading asks which card, even if one has that exact name.
+    Other keys and exact names follow the ruleset's usual order (Pulp entries first for Pulp heroes)."""
     s = (ref or "").strip()
     if s.isdigit():
         occ = get(conn, int(s))
         return occ if occ and visible_to(occ, user_id) and not occ.retired and offered(occ, ruleset) else None
     every = search(conn, user_id, "", limit=1000, ruleset=ruleset)
+    group = group_keys(s)
+    if group and any(o.name_en.lower() == s.lower() for o in every):
+        members = [o for o in every if o.key in group or o.name_en.lower() == s.lower()]
+        if len(members) > 1:
+            from cocbot.characters.service import NotFound
+            from cocbot.ui.creation_text import occupation_label
+            options = {lang: ", ".join(f"**{occupation_label(o, lang)}**" for o in members[:15])
+                       for lang in ("en", "zh")}
+            raise NotFound(Msg("fx17a3_heading", ref=s[:60], options=options))
     for occ in every:
         if s.lower() in (occ.key, occ.name_en.lower()) or s == (occ.name_zh or ""):
             return occ
@@ -348,7 +361,6 @@ def find(conn: sqlite3.Connection, user_id: object, ref: str, ruleset: Optional[
     # closing sweep K, K-11: then a part of an entry's name ("Explorer" for "Explorer (Classic)"). Two entries or more
     # at a step: the player is asked which (by full name), unless a Pulp hero's Pulp-era entries are fewer (they come
     # first, as in search)
-    group = GROUPS.get(" ".join(s.lower().replace("-", " ").split()), ())
     for matches in ([o for o in every if o.key in group],
                     [o for o in every if s.lower() in (a.lower() for a in o.aliases)],
                     [o for o in every if s.lower() in _name_parts(o.name_en)]):
@@ -363,10 +375,8 @@ def find(conn: sqlite3.Connection, user_id: object, ref: str, ruleset: Optional[
 
 
 # Fix FX16 D: the books' occupation groups, one heading over several entries (Investigator Handbook pp. 70-93; Pulp
-# Cthulhu pp. 24, 29: Actor and Gangster). A group's name is never one entry's: typed, it lists them all and asks
-# which. An entry whose own name is its group's (Pilot, Photographer; a Pulp hero's Sailor, Criminal, Laborer) is
-# found by that name first, and a Pulp hero is offered the Pulp list's matching entries of a group the Pulp book does
-# not have (Driver, Journalist, Police) (both the bot's readings). Keys: lower case, a hyphen read as a space.
+# Cthulhu pp. 24, 29: Actor and Gangster). A heading that is also an entry name asks which, including the exact
+# entry. A menu selection by id always opens just that card.
 GROUPS: Dict[str, Tuple[str, ...]] = {
     "actor": ("actor_film_actor", "actor_theater_actor", "pulp_actor_film", "pulp_actor_stage_and_radio"),
     "computer programmer/technician/hacker": ("programmer_electronic_engineer", "hacker"),
@@ -378,12 +388,18 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
     "journalist": ("reporter_investigative_reporter", "reporter_correspondent", "pulp_investigative_journalist",
                    "pulp_reporter"),
     "laborer": ("worker_unskilled_laborer", "worker_lumberjack", "worker_miner"),
+    "photographer": ("photographer", "photojournalist", "pulp_photographer"),
+    "pilot": ("pilot", "aerobatic_pilot_classic", "pulp_aviator"),
     "police": ("police_detective", "police_patrol", "pulp_police_detective", "pulp_beat_cop"),
     "police detective/officer": ("police_detective", "police_patrol", "pulp_police_detective", "pulp_beat_cop"),
     "sailor": ("seafarers_civilian_ship_seafarers", "seafarers_warship_seafarers"),
     "white collar worker": ("white_collar_workers_clerks_supervisors",
                             "white_collar_workers_middle_and_senior_management_personnel"),
 }
+
+
+def group_keys(ref: str) -> Tuple[str, ...]:
+    return GROUPS.get(" ".join(ref.lower().replace("-", " ").split()), ())
 
 
 def _name_parts(name: str) -> Tuple[str, ...]:
@@ -441,6 +457,6 @@ def create_homebrew(conn: sqlite3.Connection, owner_user_id: object, name: str,
 
 __all__ = [
     "CATEGORY_OPTIONS", "CatalogueError", "NOT_SELECTABLE", "Occupation", "SlotDef",
-    "count_visible", "create_homebrew", "find", "get", "offered", "parse_formula_choice", "search",
+    "count_visible", "create_homebrew", "find", "get", "group_keys", "offered", "parse_formula_choice", "search",
     "sync_all", "sync_builtin", "visible_to", "configured_pulp_catalogue_path",
 ]
