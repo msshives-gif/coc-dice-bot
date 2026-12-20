@@ -53,20 +53,23 @@ class CheckPlan:
         return rules_note(self.campaign.name, self.rules_version, self.rules)
 
 
-def rules_note(campaign_name: str, version: Optional[int], rules: CampaignRules, luck: bool = True) -> str:
-    """``luck``: whether the roll this note is for can take Luck ("Luck spending on" is named only then)."""
-    parts = [f"{campaign_name} · rules v{version}"]
-    extras = ["Pulp Cthulhu"] if rules.ruleset == PULP else []
+def rules_note(campaign_name: str, version: Optional[int], rules: CampaignRules, luck: bool = True,
+               lang: str = "en") -> str:
+    """``luck``: whether the roll this note is for can take Luck ("Luck spending on" is named only then). ``lang``
+    (batch 16 P1-6): the viewer's language."""
+    from cocbot.i18n import render
+    parts = [f"{campaign_name} · {render('b16p1_note_version', lang, v=version)}"]
+    extras = [render("b16p1_note_pulp", lang)] if rules.ruleset == PULP else []
     if rules.critical_max > 1:
-        extras.append(f"critical 01-{rules.critical_max:02d}")
+        extras.append(render("b16p1_note_critical", lang, n=f"{rules.critical_max:02d}"))
     if rules.fumble == "only_100":
-        extras.append("fumble 100 only")
+        extras.append(render("b16p1_note_fumble100", lang))
     if rules.luck_spending and luck:
-        extras.append("Luck spending on")
+        extras.append(render("b16p1_note_luck_on", lang))
     if rules.luck_cap and luck:
-        extras.append(f"Luck cap {rules.luck_cap}")
+        extras.append(render("b16p1_note_luck_cap", lang, n=rules.luck_cap))
     if rules.allow_other_ruleset:
-        extras.append("other rulesets allowed")
+        extras.append(render("b16p1_note_other", lang))
     if extras:
         parts.append(", ".join(extras))
     return " · ".join(parts)

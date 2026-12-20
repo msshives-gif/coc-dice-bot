@@ -119,9 +119,23 @@ def _age(roll: Roll, now: Optional[datetime]) -> float:
     return ((now or _utcnow()) - _parse_ts(roll.created_at)).total_seconds()
 
 
+def before_phase(conn: sqlite3.Connection, roll: Roll) -> bool:
+    """Batch 16 P1-3: the roll was made before its campaign's latest development phase (the "development_phase" event
+    /keeper development logs, cocbot.campaigns.sanity_used), so it earns nothing in a later one (Keeper Rulebook
+    p. 94: the checks of an adventure are rolled in its development phase). A roll outside a campaign: never."""
+    if roll.campaign_id is None:
+        return False
+    from cocbot.campaigns.sanity_used import DEVELOPMENT_PHASE
+    row = conn.execute(
+        "SELECT 1 FROM campaign_events e JOIN rolls r ON r.roll_id = ? WHERE e.campaign_id = ? AND e.kind = ? "
+        "AND e.reverted_by_event_id IS NULL AND julianday(e.created_at) >= julianday(r.created_at) LIMIT 1",
+        (int(roll.id), int(roll.campaign_id), DEVELOPMENT_PHASE)).fetchone()
+    return row is not None
+
+
 def offer(conn: sqlite3.Connection, roll: Roll, now: Optional[datetime] = None) -> bool:
     """Whether the roll's message carries the Tick button now."""
-    return (qualifies(conn, roll) and _age(roll, now) <= TICK_WINDOW_SECONDS
+    return (qualifies(conn, roll) and _age(roll, now) <= TICK_WINDOW_SECONDS and not before_phase(conn, roll)
             and not is_ticked(conn, roll.investigator_id, roll.subject_key))      # type: ignore[arg-type]
 
 
@@ -196,10 +210,14 @@ def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
         from cocbot.campaigns.standing import require_roll  # fix run FX13X, X-1: an ended campaign, a hero gone
         require_roll(conn, roll)
         _named_again(conn, roll)
+        if roll.luck_spent:                             # batch 16 P1-7 (KRB p. 99; Pulp Cthulhu p. 61)
+            raise InvalidState(Msg("b16p1_tick_luck"))
         if not qualifies(conn, roll):
             raise InvalidState(Msg("b3_tick_not_earned"))
         if _age(roll, now) > TICK_WINDOW_SECONDS:
             raise InvalidState(Msg("b3_tick_expired"))
+        if before_phase(conn, roll):                    # batch 16 P1-3
+            raise InvalidState(Msg("b16p1_tick_before_phase"))
         inv = repo.get(conn, int(roll.investigator_id))            # type: ignore[arg-type]
         new = _mark(conn, inv, roll.subject_key, True, roll.id)      # type: ignore[arg-type]
         if new:
@@ -343,6 +361,6 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
     return Development(inv, tuple(gains), before, after, campaign_id, tuple(skipped), maximum, held)
 
 
-__all__ = ["Development", "Gain", "TICK_WINDOW_SECONDS", "develop", "earns", "holding_refusal", "is_ticked", "offer",
+__all__ = ["Development", "Gain", "TICK_WINDOW_SECONDS", "before_phase", "develop", "earns", "holding_refusal", "is_ticked", "offer",
            "opposed_earns", "qualifies", "set_tick", "shows_ticked", "tick_from_roll", "ticked", "ticks",
            "withdraw_unearned"]

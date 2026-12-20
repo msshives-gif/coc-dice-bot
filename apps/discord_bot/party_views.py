@@ -165,6 +165,17 @@ class LossModal(discord.ui.Modal):
         self.loss = discord.ui.TextInput(label=label("rs3_field", panel.ctx.lang, 45), placeholder="0/1D6",
                                          max_length=MAX_LOSS_TEXT, default=panel.loss or None)
         self.add_item(self.loss)
+        # batch 16 P1-1: the creature, optional, as the Sanity loss form's own box (getting used to a horror, Keeper
+        # Rulebook p. 169): each prompted roll's loss then goes through the same allowance
+        from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT, known_names
+        with get_conn(panel.ctx.db_path) as conn:
+            known = known_names(conn, panel.ro.campaign_id)
+        lang = panel.ctx.lang
+        hint = ", ".join(known) if known else label("in_field_creature_hint", lang, 100)
+        self.creature = discord.ui.TextInput(label=label("in_field_creature", lang, 45), required=False,
+                                             max_length=MAX_CREATURE_TEXT, default=panel.creature or None,
+                                             placeholder=hint if len(hint) <= 100 else hint[:99] + "…")
+        self.add_item(self.creature)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         from cocbot.campaigns.sanity_loss import parse_loss
@@ -177,7 +188,14 @@ class LossModal(discord.ui.Modal):
             await reply_error(interaction, e, self.panel.ctx)
             return
         self.panel.loss = " ".join(str(self.loss.value).split())
-        await _private(interaction, render("b15r_loss_set", lang, loss=self.panel.loss))
+        from cocbot.campaigns.sanity_used import creature_shown, shown_as
+        typed = creature_shown(getattr(self.creature, "value", None))
+        with get_conn(self.panel.ctx.db_path) as conn:      # the campaign's own spelling when it names one used
+            self.panel.creature = shown_as(conn, self.panel.ro.campaign_id, typed) if typed else None
+        text = render("b15r_loss_set", lang, loss=self.panel.loss)
+        if self.panel.creature:
+            text += "\n" + render("b16p1_loss_creature", lang, creature=self.panel.creature)
+        await _private(interaction, text)
 
 
 class ReadoutView(OwnedView):
@@ -189,6 +207,7 @@ class ReadoutView(OwnedView):
         self.bot, self.ro = bot, ro
         self.picked: List[int] = []
         self.difficulty, self.bp, self.loss = "regular", 0, None
+        self.creature: Optional[str] = None             # batch 16 P1-1: the creature the loss is to (optional)
         lang = ctx.lang
         rows = ro.rows[:SELECT_MAX]
         self.pick = discord.ui.Select(placeholder=label("b15r_pick_ph", lang, 150), min_values=1,
@@ -345,7 +364,8 @@ class ReadoutView(OwnedView):
         if lowest is None:
             await _private(interaction, f"⚠️ {render('b15r_none_able', self.ctx.lang, people=_names(down, self.ctx.lang, marks=True) or '—')}")
             return
-        await self._post(interaction, ro, [lowest], down, [], group="picked" if self.picked else True)
+        await self._post(interaction, ro, [lowest], down, [], group="picked" if self.picked else True,
+                         among=[r.investigator_id for r in among] if self.picked else None)
 
     async def _hidden(self, interaction: discord.Interaction) -> None:
         """R-3: the concealed check (`/keeper check`) for one picked participant, with the prompt's options."""
@@ -361,39 +381,51 @@ class ReadoutView(OwnedView):
                             str(self.ro.campaign_id))
 
     async def _post(self, interaction, ro: Readout, rows: List[Row], down: List[Row], cannot: List[Row],
-                    group: bool = False, confirmed: bool = False) -> None:
+                    group: bool = False, confirmed: bool = False, among: Optional[List[int]] = None) -> None:
         """The one public post in the campaign's channel, naming and pinging the prompted players. confirmed: the
         press is the private question's Confirm, which closes the question and posts as a follow-up."""
         difficulty = "regular" if ro.no_dice else self.difficulty
         bp = 0 if ro.no_dice else self.bp
         loss = self.loss if ro.sanity else None
         view = PromptView(self.bot, self.ctx.db_path, ro, interaction.user.id, rows, difficulty, bp, loss, group,
-                          down, cannot, self.ctx.lang)
-        from apps.discord_bot.pulp_next import hold
+                          down, cannot, self.ctx.lang, creature=self.creature if loss else None, among=among)
+        from apps.discord_bot.sanity_day_views import send_parts
         users = [discord.Object(id=int(r.user_id)) for r in rows]
         mentions = discord.AllowedMentions(users=users, everyone=False, roles=False)
+
+        async def later(part, **kw):
+            return await interaction.followup.send(part, wait=True, **kw)
+        # batch 16 P1-4: a long post goes in parts split at line ends (nobody's line cut), the Roll button on the last
         if confirmed:
             await interaction.response.edit_message(content=render("b15r_posted", self.ctx.lang), view=None)
-            sent = await interaction.followup.send(view.text(), view=view, allowed_mentions=mentions, wait=True)
+            await send_parts(later, later, view.text(), view, allowed_mentions=mentions)
         else:
-            sent = await interaction.response.send_message(view.text(), view=view, allowed_mentions=mentions)
-        hold(view, sent)
+            await send_parts(interaction.response.send_message, later, view.text(), view, allowed_mentions=mentions)
 
 
 class PromptView(discord.ui.View):
     """The public roll prompt: Roll, once per prompted player, runs that player's own /check."""
 
     def __init__(self, bot, db_path: str, ro: Readout, keeper_id: object, rows: List[Row], difficulty: str, bp: int,
-                 loss: Optional[str], group: bool, down: List[Row], cannot: List[Row], lang: str):
+                 loss: Optional[str], group: bool, down: List[Row], cannot: List[Row], lang: str,
+                 creature: Optional[str] = None, among: Optional[List[int]] = None):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
+        # batch 16 P1-2: a group Luck roll's group (the investigators picked; None: everyone), read again at the press,
+        # and the one the post first named when the lowest Luck has changed since (who rolls instead is said)
+        self.among = None if among is None else set(int(i) for i in among)
+        self.instead_of: Optional[Row] = None
         self.bot, self.db_path, self.ro, self.keeper_id = bot, db_path, ro, keeper_id
+        self.creature = creature                        # batch 16 P1-1: the loss is to this creature (or None)
         self.difficulty, self.bp, self.loss, self.group, self.lang = difficulty, bp, loss, group, lang
         self.prompted: Dict[str, Row] = {r.user_id: r for r in rows}
         self.down, self.cannot = down, cannot
         self.rolled: Dict[str, Optional[int]] = {}      # user id -> the roll (None: being rolled now)
         self.asking: Dict[str, discord.ui.View] = {}    # fix FX15P: user id -> the weapon question open for their roll
         self.message = None
+        self.earlier_messages: list = []                # batch 16 P1-4: the post's parts before the one with Roll
+        self.later_messages: list = []                  # and the parts sent after it when the post grew
         self._channel = None
+        self._regrouped = False
         self.roll_button = discord.ui.Button(label=label("b15r_btn_roll", lang, 80), emoji="🎲",
                                              style=discord.ButtonStyle.primary)
         self.roll_button.callback = self._roll  # type: ignore[assignment]
@@ -415,6 +447,12 @@ class PromptView(discord.ui.View):
                             how=_how(lang, self.difficulty, self.bp), who=who)]
         if self.loss:
             lines.append(render("b15r_prompt_loss", lang, loss=self.loss))
+            if self.creature:
+                lines.append(render("b16p1_prompt_creature", lang, creature=self.creature))
+        if self.instead_of is not None:
+            now = next(iter(self.prompted.values()))
+            lines.append(render("b16p1_group_instead", lang, old=self.instead_of.name, new=now.name,
+                                who=f"<@{now.user_id}>"))
         if self.down:
             lines.append(render("b15r_left_out", lang, people=_names(self.down, lang, marks=True)))
         if self.cannot:
@@ -427,7 +465,7 @@ class PromptView(discord.ui.View):
             lines.append(render("b15r_waiting", lang, list=", ".join(waiting)))
         if not waiting:
             lines.append(render("b15r_all_rolled", lang))
-        return "\n".join(lines)[:TEXT_MAX]
+        return "\n".join(lines)          # batch 16 P1-4: never cut; posted and redrawn in parts (_redraw)
 
     def _refusal(self, uid: str, lang: Optional[str] = None) -> Optional[str]:
         """Why this press (or this weapon answer) rolls nothing for prompted player uid (in the presser's language), or
@@ -469,9 +507,51 @@ class PromptView(discord.ui.View):
         if self.loss:
             notes.append(self._write_loss(interaction, int(roll.id), row))
 
+    def _regroup(self, interaction, lang: str) -> Optional[str]:
+        """Batch 16 P1-2: a group Luck roll not yet rolled: its group read again now (Keeper Rulebook p. 90: the lowest
+        Luck rolls). When someone else now has the lowest, they are the one prompted, and the post says so. A refusal
+        in words when the group cannot be read again (nothing is rolled), else None."""
+        if not self.group or self.rolled:
+            return None
+        from cocbot.campaigns.party import readout
+        try:
+            with get_conn(self.db_path) as conn:
+                ro = readout(conn, self.keeper_id, self.ro.campaign_id, self.ro.what,
+                             getattr(interaction, "guild_id", None))
+        except (CharacterError, CheckTargetError):
+            return render("b16p1_group_unread", lang)
+        among = [r for r in ro.rows if self.among is None or r.investigator_id in self.among]
+        named = next(iter(self.prompted.values()))
+        now = ro.lowest(among)
+        if now is None:
+            return render("b15r_none_able", lang, people=_names([r for r in among if r.down], lang, marks=True) or "—")
+        same = next((r for r in among if r.investigator_id == named.investigator_id and not r.down
+                     and r.value is not None and r.value <= now.value), None)    # a tie keeps the one named
+        self.ro, self.down = ro, [r for r in among if r.down]
+        if same is not None:
+            self.prompted = {same.user_id: same}
+            return None
+        self.instead_of = self.instead_of or named
+        self.prompted = {now.user_id: now}
+        self._regrouped = True
+        return None
+
     async def _roll(self, interaction: discord.Interaction) -> None:
         uid = str(interaction.user.id)
         self._channel = getattr(interaction, "channel_id", None)
+        self._regrouped = False
+        lang = _lang(self.db_path, interaction)
+        why = self._regroup(interaction, lang)
+        if why is not None:
+            await _private(interaction, f"⚠️ {why}")
+            return
+        if self._regrouped:                             # the post names who rolls now
+            await self._redraw(SimpleNamespace(message=getattr(interaction, "message", None) or self.message))
+            if uid not in self.prompted and not self._is_keeper(uid):
+                now = next(iter(self.prompted.values()))
+                await _private(interaction, "⚠️ " + render("b16p1_group_instead", lang, old=self.instead_of.name,
+                                                            new=now.name, who=f"<@{now.user_id}>"))
+                return
         if uid not in self.prompted and self._is_keeper(uid):      # batch 15 J-4: the roll of a player not here
             await self._keeper_press(interaction)
             return
@@ -500,7 +580,8 @@ class PromptView(discord.ui.View):
                     del self.rolled[uid]
             if self.rolled.get(uid) is None:
                 return
-            await self._redraw(SimpleNamespace(message=getattr(interaction, "message", None) or self.message))
+            await self._redraw(SimpleNamespace(message=getattr(interaction, "message", None) or self.message),
+                               it.followup.send)
             await self._say_loss(it, notes)
         asked = await picking(self.db_path, interaction, CheckArgs(self.ro.what, self.bp, self.difficulty), lang, go)
         if asked is not None:
@@ -580,26 +661,46 @@ class PromptView(discord.ui.View):
             if roll is None:
                 return
             await after_check(self.db_path, it, roll, lang, box.get("j"))
-            await self._redraw(prompt)
+            await self._redraw(prompt, it.followup.send)
             await self._say_loss(it, notes)
         asked = await picking(self.db_path, interaction, args, lang, go)
         if asked is not None:
             self.asking[uid] = asked
 
-    async def _redraw(self, interaction) -> None:
+    async def _redraw(self, interaction, send=None) -> None:
+        """The post redrawn. Batch 16 P1-4: its text split at line ends over the post's messages in order (the parts
+        before the Roll button's message, that message, the parts sent after it); a part more than the post has is sent
+        with send (the pressing interaction's follow-up), so no line is dropped."""
+        from apps.discord_bot.sanity_day_views import _editable
+        from cocbot.ui.pulp_text import split_message
         everyone = all(self.rolled.get(u) is not None for u in self.prompted)
         if everyone:
             self.stop()
         target = getattr(interaction, "message", None) or self.message
         if target is None:
             return
-        try:
-            kw = {"content": self.text(), "allowed_mentions": discord.AllowedMentions.none()}
-            if everyone:
-                kw["view"] = None
-            await target.edit(**kw)
-        except discord.HTTPException:
-            log.warning("campaign %s: could not update the roll prompt", self.ro.campaign_id)
+        parts = split_message(self.text()) or [""]
+        earlier = list(getattr(self, "earlier_messages", None) or [])
+        slots = [*earlier, target, *self.later_messages]
+        none = discord.AllowedMentions.none()
+        for n, msg in enumerate(slots):
+            if msg is None:                             # a part that cannot be edited stays as it was
+                continue
+            try:
+                kw = {"content": parts[n] if n < len(parts) else "—", "allowed_mentions": none}
+                if everyone and n == len(earlier):
+                    kw["view"] = None
+                await msg.edit(**kw)
+            except discord.HTTPException:
+                log.warning("campaign %s: could not update the roll prompt", self.ro.campaign_id)
+        for part in parts[len(slots):]:
+            if send is None:
+                log.warning("campaign %s: a part of the roll prompt had nowhere to go", self.ro.campaign_id)
+                break
+            try:
+                self.later_messages.append(_editable(await send(part, allowed_mentions=none, wait=True)))
+            except discord.HTTPException:
+                log.warning("campaign %s: could not post a part of the roll prompt", self.ro.campaign_id)
 
     def _write_loss(self, interaction, roll_id: int, row: Row):
         """The loss set on the prompt, entered for this roll by the Sanity loss form's writer (write_loss), the Keeper
@@ -612,7 +713,7 @@ class PromptView(discord.ui.View):
         try:
             if bout_running(self.db_path, self.keeper_id, roll_id, self.loss) is not None:
                 return render("b15r_loss_bout", lang, name=row.name), None
-            return write_loss(self.db_path, self.keeper_id, roll_id, self.loss, None, lang)
+            return write_loss(self.db_path, self.keeper_id, roll_id, self.loss, self.creature, lang)
         except SL.AlreadyApplied:
             return None
         except CharacterError as e:

@@ -255,14 +255,14 @@ class EligibilityTests(Base):
         status = self.rolls.luck_status(ALICE, self.check(ALICE, "STR", 45, difficulty="extreme").id)
         self.assertEqual([o.difficulty for o in status.options], ["extreme"])
 
-    def test_upgrade_spend_keeps_natural_success_and_improvement(self):
+    def test_upgrade_spend_keeps_natural_success_and_loses_improvement(self):
         self.inv.set_skill(ALICE, self.ada.id, "Spot Hidden", 60)
         roll = self.check(ALICE, "Spot Hidden", 45)
         self.assertTrue(roll.improvement_eligible)
         r = self.rolls.spend_luck(ALICE, roll.id, "hard", request_id="u-1").roll
         self.assertEqual((r.natural, r.natural_level, r.effective, r.effective_level, r.luck_spent),
                          (45, SuccessLevel.SUCCESS, 30, SuccessLevel.HARD, 15))
-        self.assertTrue(r.improvement_eligible)              # natural success, upgraded: check kept
+        self.assertFalse(r.improvement_eligible)             # batch 16 P1-7, KRB p. 99: Luck spent, no check
         self.assertEqual(self.personal_luck(), 35)
         with self.assertRaises(InvalidState):                 # still one spend per roll
             self.rolls.spend_luck(ALICE, roll.id, "extreme", request_id="u-2")

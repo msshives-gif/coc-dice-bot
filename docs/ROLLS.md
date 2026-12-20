@@ -8,7 +8,7 @@ This section describes the bot as this design found it; the sections after it ar
 
 * `/check` (`apps/discord_bot/main.py`) calls `plan_check()` (`cocbot/campaigns/checks.py`), which picks the target, investigator, rule profile and visibility. It then rolls with `d100_check_details()`, builds an embed and posts it (ephemeral when the campaign's rolls were private; this fork no longer has that setting, section 6).
 * Nothing about the roll is stored, except a one-line `campaign_events` row of kind `roll` for private campaign rolls (`record_private_roll`). That row is free text and cannot drive later decisions.
-* Luck lives in `investigators.luck`, one value per investigator. While it plays in a campaign it changes only through `CampaignService` in that campaign's channels (audited, Keeper-revertible); otherwise through the player's own sheet and rolls.
+* Luck lives in `investigators.luck`, one value per investigator. While it plays in a campaign it changes only through `CampaignService` in that campaign's channels (audited; a typed Luck change is Keeper-revertible, a Luck spend on a roll is not: the Keeper corrects it with **Adjust**, section on Luck spending below); otherwise through the player's own sheet and rolls.
 * `success_level()` already takes a `CheckRules` (critical range, fumble rule).
 
 Gaps: no roll identity, no record of dice/target/rules, no required difficulty, no way to attach later actions (Luck, pushing) to a roll.
@@ -24,7 +24,6 @@ Luck spending is an **optional rule** in the 7th-edition Keeper Rulebook (p. 99,
 | Luck may not be spent on Luck rolls, damage rolls or Sanity rolls | Keeper Rulebook p. 99, quoted on Chaosium's official forum (BRP Central, "A question re spending Luck") |
 | A player may only spend Luck on their own dice rolls | same |
 | Luck can upgrade an existing success: Regular → Hard, Hard → Extreme | Chaosium, *The Lightless Beacon*, p. 7 (identified by the project owner; I could not open the scenario from this environment) |
-| A natural success that Luck upgrades still earns its skill improvement check | Chaosium staff ruling (Nick Brooke, Community Ambassador, Chaosium Inc.) on BRP Central, "Pass skill, but use luck to improve… check box or not?": "They'd have got the check for a normal success. So yes." |
 | 100 is always a fumble; 96–99 also fumble when the number the roll had to reach (the target for Regular, half for Hard, a fifth for Extreme) is below 50. `roll_level` decides it for the result, the Luck offer, talents and `/rolls` | Keeper Rulebook pp. 90–91 (checked against the book) |
 | A success earns an improvement check only when the roll used no bonus die (the net dice as rolled, after talents); Credit Rating and Cthulhu Mythos never earn one | Keeper Rulebook p. 94; p. 61 (checked against the book) |
 | Sanity and Luck rolls take no bonus or penalty dice. The bot rolls the dice asked for and adds a line saying so (the books leave rare exceptions to the Keeper); on a Sanity roll the line names the one exception the book gives, a bonus die for self-help with the key connection | Keeper Rulebook pp. 154, 169; Investigator Handbook p. 220 (checked against the books) |
@@ -40,7 +39,6 @@ Luck spending is an **optional rule** in the 7th-edition Keeper Rulebook (p. 99,
 | A pushed roll cannot be changed with Luck | Roll20 "Using Luck"; secondary summaries | no primary core text read |
 | Criticals and fumbles cannot be altered by Luck (natural fumbles, including 96–99 when the number to reach is below 50) | secondary summaries; Roll20 says a natural 100 cannot be avoided on non-combat skills | no primary core text read |
 | Luck lowered into the critical range is at most an Extreme success | Roll20 "Using Luck" (Pulp text) | Pulp source only — conservative reading |
-| No improvement check when Luck turns a failure into a success | Keeper Rulebook p. 99 (checked against the book): a roll changed by spending Luck earns no skill improvement check | read literally it would also deny the upgrade case, which the staff ruling above allows — we follow the staff ruling |
 | Only skills earn improvement checks; characteristic, Luck, SAN and numeric rolls never do | the improvement rules apply to skills (the investigator sheet has check boxes only beside skills) | not a quoted source (the Credit Rating and Cthulhu Mythos exceptions are in the publisher-confirmed table) |
 | One Luck spend per roll, only on the latest roll, within 30 minutes | project choice ("spent right after the roll") | not a rulebook figure |
 
@@ -59,12 +57,12 @@ Every restriction lives in `cocbot/rolls/rules.py` (`upgrade_targets`, `luck_opt
 
 ### Improvement checks
 
-`Roll.improvement_eligible` is decided by the **natural** result: a skill roll earns a check when the dice alone met the required difficulty. So:
+`Roll.improvement_eligible` is decided by the **natural** result: a skill roll earns a check when the dice alone met the required difficulty and no Luck was spent on it. Batch 16 (the owner chose the books, Keeper Rulebook p. 99 and Pulp Cthulhu p. 61, over a Chaosium staff ruling on BRP Central that let a raised success keep its check): any Luck spent withholds the check in both rulesets, and the roll's **Tick** press says so. So:
 
 | Roll | Improvement check |
 |---|---|
 | Skill, natural success at the required level | ✔ |
-| Same, then upgraded with Luck (Regular → Hard) | ✔ (staff ruling) |
+| Same, then upgraded with Luck (Regular → Hard) | ✘ (KRB p. 99; Pulp p. 61) |
 | Skill, natural failure turned into a success with Luck | ✘ (KRB p. 99) |
 | Skill, natural Regular success when Hard was required, raised to Hard with Luck | ✘ (the required level was bought) |
 | Skill, a pushed roll that succeeds | ✔ (judged like any roll) |
@@ -78,7 +76,7 @@ Every restriction lives in `cocbot/rolls/rules.py` (`upgrade_targets`, `luck_opt
 
 ### Improvement: ticks and the development phase (lane B3, `cocbot/rolls/improvement.py`)
 
-* **The tick.** A roll that earns a check offers its roller a **Tick <skill>** button for 30 minutes (once: a ticked skill offers nothing and the message says it is ticked). It is never set without the press. It is stored in a table of its own (`investigator_ticks`, migration 114), never as a skill value: ticking a skill at its base writes no value, so the skill stays untrained and a derived base (Dodge from DEX) still follows its characteristic; a tick outlives its skill's value being changed or cleared; `/character copy` starts with no ticks. Only for the roller's own finished investigator, on a skill it can hold. A specialization rolled untrained (`/check Survival (Sea)` with no sheet holding it: at its family's base, docs/PULP.md "Specializations") can be ticked too: the tick names it again if a save tidied its definition away meanwhile (sweep O). On an opposed roll the comparison message carries it: under the book's rule for the winning side only (no side on an impasse, nothing before the answer).
+* **The tick.** A roll that earns a check offers its roller a **Tick <skill>** button for 30 minutes (once: a ticked skill offers nothing and the message says it is ticked). It is never set without the press. It is stored in a table of its own (`investigator_ticks`, migration 114), never as a skill value: ticking a skill at its base writes no value, so the skill stays untrained and a derived base (Dodge from DEX) still follows its characteristic; a tick outlives its skill's value being changed or cleared; `/character copy` starts with no ticks. Only for the roller's own finished investigator, on a skill it can hold. A specialization rolled untrained (`/check Survival (Sea)` with no sheet holding it: at its family's base, docs/PULP.md "Specializations") can be ticked too: the tick names it again if a save tidied its definition away meanwhile (sweep O). On an opposed roll the comparison message carries it: under the book's rule for the winning side only (no side on an impasse, nothing before the answer). Batch 16: a roll made before its campaign's latest development phase (the one `/keeper development` logs) earns no tick afterwards: its button, pressed later, refuses in words and changes nothing (KRB p. 94: an adventure's checks are rolled in its development phase; reading the phase from the campaign's history is the bot's). Outside a campaign there is no such phase to read.
 * **Taken back.** A tick set by a roll's button is withdrawn when that roll stops earning it (Luck spent on it afterwards under Pulp, or under the house rule; a talent applied after it, which replaces it), and the Luck receipt or the roll's message says so. A tick set by hand or by another roll is not touched.
 * **The campaign's rule** (`/keeper rules improvement:`, `CampaignRules.improvement_on`): `success` (the default and the book's rule, KRB p. 94) or `failure`, a house rule: a FAILED skill roll offers the tick and a success does not, with the same exclusions (no bonus die, never Credit Rating or Cthulhu Mythos) and, our reading, never on a fumble or a roll that took any Luck. Ours too: under the house rule an opposed roll is judged like any other, once answered: a side whose own roll failed earns the tick whoever won, on an impasse as well, and a side that succeeded but lost earns nothing. The rule is part of the roll's stored rules snapshot, so `/rolls roll:N` reads the rule the roll was made under (and, on an opposed roll, the comparison). Outside a campaign the book's rule.
 * **By hand.** `/character tick skill: ticked:` sets or clears a tick on a finished investigator; setting one is refused where `/character skill` would refuse the skill (another ruleset's skill, such as a Pulp-only skill on a standard 7e investigator; a family's own skill such as the generic Survival) and for Credit Rating and Cthulhu Mythos. The sheet and the Keeper's sheet mark ticked skills with 📈 and list every tick with its value in an "Improvement ticks" field.
@@ -91,6 +89,8 @@ Stored targets range from 0 to 999 (migration 014; databases that applied its fi
 **Luck recovery** (standard 7e, Keeper Rulebook p. 99, part of the optional rule for spending Luck; lane Lk): after each session 1D100 for each investigator, as for an improvement check: above current Luck adds 1D10, equal or under adds nothing; Luck never passes 99, and starting Luck plays no part. In a campaign the Keeper rolls it for the whole table with `/keeper luck_recovery` (only while the campaign's Luck spending is on; docs/CAMPAIGNS.md section 5); outside campaigns the player rolls it with `/pulp recover`. Pulp's own recovery (2D10+10 or 1D10+5, at the start of a session) is in docs/PULP.md 2.9.
 
 Out of scope here: Luck to halve Sanity loss, Luck in combat (fumble/malfunction ignore), Luck rolls themselves.
+
+**Idea rolls** (batch 16; Keeper Rulebook pp. 90, 199-200). `/check Idea` (or `灵感`) is rolled against INT as an INT roll is, with no mechanism of its own; the roll's post carries one line in our words saying how an Idea roll differs (the clue comes either way, the result says how; the highest INT rolls; Hard by default, Regular or Extreme by how plainly the clue was given). The difficulty stays the one the player asks. The line is on the post as first sent (a redraw after Luck is spent draws the roll from its stored record, which does not keep the typed name: docs/PULP.md section 7).
 
 ## 3. Required difficulty
 
@@ -240,7 +240,7 @@ Our readings, where the book leaves room:
 - a Critical on the week's roll counts as an Extreme success;
 - a hit on an investigator already at 0 is judged as any hit (more than the maximum: Dead; a Major Wound: marked, and dying); regular damage then does nothing more. One that sets a state is logged as a history line of its own ("a hit of N at 0 HP"), as in Pulp: the states are keyed to it, and reverting it takes them away and puts back the Dying a killing hit replaced;
 - a plain `/check CON` posted by a dying or stabilised investigator in its campaign counts as the roll the state calls for (the dying roll, or the hourly one); the buttons read the states again at each press and refuse a roll no longer due;
-- the dying, hourly and Major Wound CON rolls follow their final result: Luck spent on a failed one takes back what the failure set (Dead, Unconscious, the hourly roll's lost hit point), says so in public and on the roll; a Keeper may press the player's button and roll it for them in the open (no Luck on that roll). A later hit does not cancel a Major Wound's CON roll still owed (p. 120): the later hit's post offers it again (docs/PULP.md "Rolls the bot judges").
+- the dying, hourly and Major Wound CON rolls follow their final result: Luck spent on a failed one takes back what the failure set (Dead, Unconscious, the hourly roll's lost hit point), says so in public and on the roll; a Keeper may press the player's button and roll it for them in the open (it is still the player's roll: the player may spend Luck on it, the Keeper never can). A later hit does not cancel a Major Wound's CON roll still owed (p. 120): the later hit's post offers it again (docs/PULP.md "Rolls the bot judges").
 
 ## 12. Age at creation (lane AG)
 

@@ -510,11 +510,13 @@ def needs_pulp_text(inv: Investigator, campaign_name: Optional[str], lang: str) 
 
 # --- confirmations (2.2-2.6, talents 1.8) ----------------------------------------------------------
 
-def confirm_text(p, lang: str, talents: Sequence[str] = ()) -> str:
+def confirm_text(p, lang: str, talents: Sequence[str] = (), manual: bool = True) -> str:
     """The confirmation for one Luck action, with its arithmetic, from ``PulpService.preview`` (a
     PulpPreview: the plan the action would execute, computed by the action's own terms). The
     service raised any refusal before this point and decides again on Confirm. ``talents``: the hero's held talents,
-    whose manual parts at the sanity_loss moment follow a Sanity confirmation (lane T3, V3: Hardened)."""
+    whose manual parts at the sanity_loss moment follow a Sanity confirmation (lane T3, V3: Hardened). manual=False
+    (batch 16 P1-6): a talent's payment whose manual part the caller does itself (Tough Guy paid on the hit's own post)
+    names no step for the player."""
     campaign = keeper_applies(context=p.campaign_name)       # lane T4, W4: set only for a participant's action
     name, luck, cost, after = p.investigator_name, p.luck, p.cost, p.luck_after
     if p.kind == "scratch":
@@ -556,7 +558,7 @@ def confirm_text(p, lang: str, talents: Sequence[str] = ()) -> str:
         if getattr(p, "talent_roll", None) is not None:      # fx13c: Heavy Hitter names the attack it goes to
             lines.append(render("fx13c_hh_for", lang, id=p.talent_roll, subject=p.talent_roll_subject or "?",
                                 natural=f"{int(p.talent_roll_natural or 0):02d}"))
-        rest = talent_luck_lines(key, lang, campaign)
+        rest = talent_luck_lines(key, lang, campaign) if manual else []
         if rest:
             lines += [render("pp_confirm_talent_yours", lang)] + rest
         body = "\n".join(lines)
@@ -581,7 +583,7 @@ def talent_luck_lines(key: str, lang: str, campaign: bool = False) -> List[str]:
 # --- outcomes (numbers from the service result) ----------------------------------------------------
 
 def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: Sequence[str] = (),
-                 insanity_line: bool = True) -> str:
+                 insanity_line: bool = True, manual: bool = True) -> str:
     """Public text for a PulpActionResult of the six Luck actions; a Sanity receipt ends with the held talents'
     manual parts at the sanity_loss moment (lane T3, V3: Hardened)."""
     k = res.kind
@@ -624,7 +626,8 @@ def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: S
         done = [render("pp_done_talent", data_lang(lang), tag=tag("auto"), talent=talent_display(key), **common)]
         if getattr(res, "talent_roll", None) is not None:    # fx13c: the attack the payment went to
             done.append(render("fx13c_hh_done_for", lang, id=res.talent_roll))
-        text = "\n".join(done + talent_luck_lines(key, lang, keeper_applies(context=campaign_name)))
+        text = "\n".join(done + (talent_luck_lines(key, lang, keeper_applies(context=campaign_name)) if manual
+                                  else []))       # batch 16 P1-6: as confirm_text's manual
     else:  # pragma: no cover - programming error
         raise ValueError(k)
     text += state_lines(getattr(res, "states", ()), lang)       # lane S1: e.g. Avoiding Certain Death ends Dying

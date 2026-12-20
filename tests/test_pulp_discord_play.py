@@ -249,7 +249,7 @@ class PulpDiscordTests(unittest.TestCase):
 
     def test_improvement_wording_for_an_upgraded_natural_success(self):
         """B1 carry-over: a natural success that Luck only upgraded. Pulp: no check, reason = Luck spent.
-        Standard 7e control: the check is kept (existing staff ruling)."""
+        Standard 7e: no check either (batch 16 P1-7, Keeper Rulebook p. 99), reason = Luck spent."""
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Spot Hidden", 60)
@@ -263,7 +263,7 @@ class PulpDiscordTests(unittest.TestCase):
             self.arun(pkw["view"].option_buttons[0].callback(it(uid)))   # Hard: 10 Luck
         self.assertIn("Luck was spent on this roll (Pulp rule)", self.rolls_detail(ALICE, 1))
         self.assertNotIn("reached with Luck", self.rolls_detail(ALICE, 1))
-        self.assertIn("Improvement check: earned", self.rolls_detail(BOB, 2))
+        self.assertIn("Luck was spent on this roll (Keeper Rulebook p. 99)", self.rolls_detail(BOB, 2))
 
 
     # --- 3. /pulp Luck spends (2.2-2.6, talents) ------------------------------------------------------------

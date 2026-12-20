@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Sequence
+from typing import Mapping, Optional, Sequence
 
 import discord
 
@@ -86,6 +86,13 @@ class CheckEmbedInput:
     level_override: Optional[SuccessLevel] = None   # Luck-adjusted level (the rolled number stays shown)
     extra_lines: Sequence[str] = ()                 # required difficulty, Luck spent
     roll_id: Optional[int] = None
+    # fork, batch 16 P1-6: the words in the viewer's language (keys of _WORDS); None: English, as upstream
+    words: Optional[Mapping[str, str]] = None
+
+
+_WORDS = {"target": "Target", "hard": "Hard", "extreme": "Extreme", "base": "Base", "mod": "Mod", "bonus": "Bonus",
+          "penalty": "Penalty", "dice": "Dice", "pushed": "Pushed", "luck_spent": "Luck Spent", "luck_now": "Luck Now",
+          "notes": "Notes", "check_by": "Check by {actor}", "roll_no": "Roll #{id}"}
 
 
 def build_check_embed_old(inp: CheckEmbedInput) -> discord.Embed:
@@ -93,30 +100,32 @@ def build_check_embed_old(inp: CheckEmbedInput) -> discord.Embed:
             else _success_band(inp.rolled, inp.skill_value, inp.rules))
     emoji = _emoji_for_band(band)
     color = _color_for_band(band)
+    w = {**_WORDS, **(inp.words or {})}
+    shown_band = w.get(band, band)
 
     extreme = inp.skill_value // 5
     hard = inp.skill_value // 2
 
-    title = f"{emoji} {inp.skill_name_display} — {band}"
+    title = f"{emoji} {inp.skill_name_display} — {shown_band}"
     desc_lines = []
 
     # Big “roll vs target” line (old-style readability)
     # Big roll number as its own line
     desc_lines.append(f"## 🎲 `{inp.rolled:02d}`")
-    desc_lines.append(f"**Target:** `{inp.skill_value}`")
+    desc_lines.append(f"**{w['target']}:** `{inp.skill_value}`")
 
     # Tier thresholds in one tight line
-    desc_lines.append(f"**Hard:** `{hard}`   **Extreme:** `{extreme}`")
+    desc_lines.append(f"**{w['hard']}:** `{hard}`   **{w['extreme']}:** `{extreme}`")
 
     # Optional base/mod display (keeps it readable, not spammy)
     if inp.base_value is not None or inp.mod_total is not None:
         desc_lines.append(
-            f"**Base:** `{_fmt_int(inp.base_value)}`   **Mod:** `{_fmt_int(inp.mod_total)}`"
+            f"**{w['base']}:** `{_fmt_int(inp.base_value)}`   **{w['mod']}:** `{_fmt_int(inp.mod_total)}`"
         )
 
     # Bonus/Penalty “candidate rolls” line (this is the part most newer embeds make ugly)
     if inp.bp_mode in ("bonus", "penalty") and inp.bp_dice > 0:
-        mode = "Bonus" if inp.bp_mode == "bonus" else "Penalty"
+        mode = w["bonus"] if inp.bp_mode == "bonus" else w["penalty"]
         if inp.bp_candidates:
             # Example: [42, 12, 72] -> show and indicate chosen
             parts = []
@@ -125,31 +134,31 @@ def build_check_embed_old(inp: CheckEmbedInput) -> discord.Embed:
                     parts.append(f"`{r:02d}`*")
                 else:
                     parts.append(f"`{r:02d}`")
-            desc_lines.append(f"**{mode} Dice ({inp.bp_dice}):** " + " ".join(parts))
+            desc_lines.append(f"**{mode} {w['dice']} ({inp.bp_dice}):** " + " ".join(parts))
         else:
-            desc_lines.append(f"**{mode} Dice:** `{inp.bp_dice}`")
+            desc_lines.append(f"**{mode} {w['dice']}:** `{inp.bp_dice}`")
 
     # Pushed / luck lines (short)
     flags = []
     if inp.pushed:
-        flags.append("**Pushed**")
+        flags.append(f"**{w['pushed']}**")
     if inp.luck_spent > 0:
         if inp.luck_after is None:
-            flags.append(f"**Luck Spent:** `{inp.luck_spent}`")
+            flags.append(f"**{w['luck_spent']}:** `{inp.luck_spent}`")
         else:
-            flags.append(f"**Luck Spent:** `{inp.luck_spent}` → **Luck Now:** `{inp.luck_after}`")
+            flags.append(f"**{w['luck_spent']}:** `{inp.luck_spent}` → **{w['luck_now']}:** `{inp.luck_after}`")
     if flags:
         desc_lines.append(" • ".join(flags))
 
     if inp.notes:
-        desc_lines.append(f"**Notes:** {inp.notes}")
+        desc_lines.append(f"**{w['notes']}:** {inp.notes}")
     desc_lines.extend(inp.extra_lines)
 
     e = discord.Embed(title=title, description="\n".join(desc_lines), color=color)
-    footer = f"Check by {inp.actor_name}"
+    footer = w["check_by"].format(actor=inp.actor_name)
     if inp.context_note:
         footer += f" · {inp.context_note}"
     if inp.roll_id is not None:
-        footer += f" · Roll #{inp.roll_id}"
+        footer += " · " + w["roll_no"].format(id=inp.roll_id)
     e.set_footer(text=footer)
     return e

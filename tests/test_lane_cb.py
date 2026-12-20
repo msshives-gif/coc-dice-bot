@@ -139,7 +139,8 @@ class CombatTests(rs.RsBase):
         self.assertEqual(len(shown), 2)
         self.assertIs(typed.followup.calls[-1][1]["view"], view)
         self.assertIsNone(modal.message.edits[-1]["view"])
-        self.assertEqual("\n".join(shown), damage_text(view._damage(), "en"))
+        from apps.discord_bot.combat_views import luck_on       # batch 16 P1-6: the Luck line only with its button
+        self.assertEqual("\n".join(shown), damage_text(view._damage(), "en", luck=luck_on(view)))
 
     def test_a_replaced_roll_keeps_its_range(self):
         # very long range, a penalty die: 02 and 72, the 72 stands (a failure); Beady Eye removes the penalty die, so

@@ -1090,10 +1090,17 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
     roll = out.roll
     if judge is not None:
         judge(roll)
-    line = render("b14l_keeper_rolled" if args is None else "b15j_keeper_rolled", lang, name=roll.investigator_name or "?",
-                  keeper=mention(interaction.user.id), player=mention(r[0]))
-    embed = roll_embed(db_path, roll, interaction.user.display_name, lang, extra_lines=[line])
     view = roll_view(db_path, roll, interaction.user.display_name, lang)
+    code = "b14l_keeper_rolled"
+    if args is not None:            # batch 16 P1-6: the line names only the Luck and Push buttons this post carries
+        kids = list(getattr(view, "children", None) or [])
+        luck = getattr(view, "luck_button", None) in kids if kids else False
+        push = getattr(view, "push_button", None) in kids if kids else False
+        code = {(True, True): "b15j_keeper_rolled", (True, False): "b16p1_keeper_rolled_luck",
+                (False, True): "b16p1_keeper_rolled_push", (False, False): "b16p1_keeper_rolled_none"}[(luck, push)]
+    line = render(code, lang, name=roll.investigator_name or "?", keeper=mention(interaction.user.id),
+                  player=mention(r[0]))
+    embed = roll_embed(db_path, roll, interaction.user.display_name, lang, extra_lines=[line])
     kwargs = {"embed": embed, "allowed_mentions": discord.AllowedMentions.none()}
     if view is not None:
         kwargs["view"] = view

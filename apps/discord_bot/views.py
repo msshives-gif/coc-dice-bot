@@ -28,13 +28,8 @@ log = logging.getLogger(__name__)
 
 PANEL_TIMEOUT = 15 * 60  # ephemeral interaction tokens live 15 minutes
 
-# "Finish unchecked" (no occupation chosen) only certifies the characteristics.
-FINISHED_MESSAGE = (
-    "✅ **{name}**'s basic sheet is complete: all characteristics and Luck are filled in, "
-    "so the bot can use it for checks. No occupation was chosen, so occupation and skill-point "
-    "rules were **not** checked (use **Occupation & skills** on a draft for that). "
-    "Age adjustments are not automated; confirm them with your Keeper."
-)
+# "Finish unchecked" (no occupation chosen) only certifies the characteristics: its message is
+# cocbot.i18n "b16p1_finished_basic" (batch 16 P1-6: in the viewer's language).
 
 
 @dataclass(frozen=True)
@@ -321,7 +316,9 @@ class BioModal(OwnedModal):
     def __init__(self, ctx: Ctx, inv: Optional[Investigator] = None, from_panel: bool = True,
                  ruleset: Optional[str] = None, campaign_id: Optional[int] = None, campaign_choices: int = 0,
                  campaign_name: Optional[str] = None, ruleset_asked: Optional[str] = None):
-        super().__init__(ctx, "New investigator" if inv is None else f"Biography — {inv.name}"[:45],
+        from cocbot.i18n import label as _label45        # batch 16 P1-6: the title in the viewer's language
+        super().__init__(ctx, _label45("b16p1_new_inv_title", ctx.lang, 45) if inv is None
+                         else _label45("b16p1_bio_title", ctx.lang, 45, name=inv.name),
                          None if inv is None else inv.id, from_panel, None if inv is None else inv.rev)
         self.ruleset = ruleset      # new investigators only; None = default_ruleset()
         # lane Ha, new investigators only: the campaign /character create decided, and how many it could choose from
@@ -385,9 +382,7 @@ class BioModal(OwnedModal):
             with get_conn(self.ctx.db_path) as conn:      # lane Ha2: the number of talents THIS draft takes
                 knacks = knacks_text(talents_in_force(conn, inv), self.ctx.lang)
             return render("pc_created_pulp", self.ctx.lang, name=inv.name, knacks=knacks) + "\n" + rules
-        return (f"✅ Created **{inv.name}** as a draft. Next: enter or roll characteristics, then "
-                f"**Occupation & skills** to choose an occupation and spend skill points. "
-                f"Everything saves as you go, so you can stop and continue later.\n" + rules)
+        return render("b16p1_created_draft", self.ctx.lang, name=inv.name) + "\n" + rules    # batch 16 P1-6
 
     def created_screen(self, inv: Investigator) -> Tuple[discord.Embed, discord.ui.View]:
         """A new Pulp hero opens on the first creation step, the archetype (docs/PULP.md 1.1); a standard
@@ -651,7 +646,8 @@ class EditorView(OwnedView):
         if (has_values or no_core) and self.confirm != "roll":
             embed, _ = render_panel(self.ctx, inv.id)
             view = EditorView(self.ctx, inv, confirm="roll", in_campaign=self._in_campaign())
-            content = "This replaces every characteristic and Luck. Click again to confirm."
+            from cocbot.i18n import render as _render
+            content = _render("b16p1_roll_replaces", self.ctx.lang)                  # batch 16 P1-6
             if no_core:
                 from cocbot.i18n import label, render
                 content = render("pc_roll_no_arch", self.ctx.lang, formula=generation.CORE_FORMULA)
@@ -668,8 +664,7 @@ class EditorView(OwnedView):
             return
         from cocbot.i18n import render
         await refresh_panel(interaction, self.ctx, inv.id,
-                            content="🎲 Rolled with the standard method: 3D6×5 (STR, CON, DEX, APP, POW, Luck), "
-                                    "(2D6+6)×5 (SIZ, INT, EDU).\n" + render("arr_hint", self.ctx.lang))
+                            content=render("b16p1_rolled_standard", self.ctx.lang) + "\n" + render("arr_hint", self.ctx.lang))
 
     @discord.ui.button(label="Point buy", style=discord.ButtonStyle.secondary, emoji="🧮", row=3)
     async def point_buy_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
@@ -758,10 +753,12 @@ class EditorView(OwnedView):
             saved = svc.finish_copy
         if inv.creation_validated:
             from apps.discord_bot.creation_views import CREATION_FINISHED_MESSAGE, creation_finished_text
+            from cocbot.i18n import render as _render                 # batch 16 P1-6: in the viewer's language
             message = (creation_finished_text(inv.name, self.ctx.lang, True) if inv.is_pulp
-                       else CREATION_FINISHED_MESSAGE.format(name=inv.name))
+                       else _render("ag_creation_finished", self.ctx.lang, name=inv.name))
         else:
-            message = FINISHED_MESSAGE.format(name=inv.name)
+            from cocbot.i18n import render as _render
+            message = _render("b16p1_finished_basic", self.ctx.lang, name=inv.name)
         if inv.is_pulp and not inv.creation_validated:
             from cocbot.i18n import render
             message += "\n" + render("pc_basic_finished_unchecked", self.ctx.lang)

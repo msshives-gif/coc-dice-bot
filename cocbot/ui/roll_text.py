@@ -160,8 +160,8 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
             code = "b3_improvement_house"
         elif roll.luck_spent and roll.rules.ruleset == PULP:     # docs/PULP.md 2.8: any Luck spent
             code = "pp_improvement_no_luck"
-        elif roll.met and roll.luck_spent:
-            code = "rolls_improvement_no_luck"
+        elif roll.luck_spent:                                    # batch 16 P1-7: any Luck spent (KRB p. 99)
+            code = "b16p1_improvement_no_luck"
         else:
             code = "rolls_improvement_no"
         imp = {c: render(code, c, **params) for c in ("en", "zh")}

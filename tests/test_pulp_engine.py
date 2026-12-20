@@ -216,7 +216,7 @@ class LuckRuleTests(unittest.TestCase):
     def test_p62_luck_spent_earns_no_improvement_check_under_pulp(self):
         # natural Regular success upgraded to Hard with Luck
         self.assertFalse(improvement_check_earned("skill", "original", L.SUCCESS, "regular", 15, "pulp"))
-        self.assertTrue(improvement_check_earned("skill", "original", L.SUCCESS, "regular", 15, "coc7e"))  # control
+        self.assertFalse(improvement_check_earned("skill", "original", L.SUCCESS, "regular", 15, "coc7e"))  # KRB p. 99
         self.assertTrue(improvement_check_earned("skill", "original", L.SUCCESS, "regular", 0, "pulp"))
         self.assertTrue(improvement_check_earned("skill", "original", L.SUCCESS, "regular"))
         self.assertFalse(improvement_check_earned("skill", "original", L.FAIL, "regular", 2, "coc7e"))
@@ -278,7 +278,7 @@ class RollServiceTests(unittest.TestCase):
                          (7, L.EXTREME, 60, 4))
 
     def test_p62_pulp_roll_upgraded_with_luck_is_not_improvement_eligible(self):
-        for name, ruleset, expected in (("Dirk", "pulp", False), ("Ada", "coc7e", True)):
+        for name, ruleset, expected in (("Dirk", "pulp", False), ("Ada", "coc7e", False)):     # KRB p. 99 too
             with self.subTest(ruleset=ruleset):
                 inv = self.ready(name, ruleset)
                 self.inv.set_skill(ALICE, inv.id, "Spot Hidden", 60)

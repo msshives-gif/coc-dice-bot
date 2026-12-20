@@ -102,7 +102,7 @@ class _PlayBase(unittest.TestCase):
     pass
 
 
-for _name in ("setUp", "tearDown", "arun", "conn", "keeper_cmd", "campaign"):
+for _name in ("setUp", "tearDown", "arun", "conn", "keeper_cmd", "campaign", "check"):
     setattr(_PlayBase, _name, getattr(play.PulpDiscordTests, _name))
 
 
@@ -128,6 +128,23 @@ class DevelopmentChannelTests(_PlayBase):
         self.assertIn("no longer one of the campaign's", args[0])
         with self.conn() as c:
             self.assertEqual(list(ticked(c, self.ada_id)), ["spot_hidden"])
+
+    def test_a_roll_made_before_the_development_phase_earns_no_tick_after_it(self):
+        """Batch 16 P1-3 (KRB p. 94): a success rolled before /keeper development, its Tick pressed after the phase, is
+        refused in words and ticks nothing; a success rolled after the phase ticks."""
+        from cocbot.characters.service import InvalidState
+        from cocbot.rolls.improvement import tick_from_roll, ticked
+        self.campaign()
+        old = self.check(play.ALICE, "Spot Hidden", 2, 1, channel=play.TABLE)["view"].roll_id
+        self.keeper_cmd("development", play.it(play.KEEPER, play.TABLE))
+        with self.conn() as c:
+            with self.assertRaises(InvalidState) as e:
+                tick_from_roll(c, play.ALICE, old)
+            self.assertEqual(e.exception.args[0].code, "b16p1_tick_before_phase")
+            self.assertEqual(ticked(c, self.ada_id), {})
+        new = self.check(play.ALICE, "Spot Hidden", 2, 1, channel=play.TABLE)["view"].roll_id
+        with self.conn() as c:
+            self.assertTrue(tick_from_roll(c, play.ALICE, new)[1])
 
 
 if __name__ == "__main__":

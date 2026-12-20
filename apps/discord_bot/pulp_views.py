@@ -200,8 +200,10 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         after = lambda res: SoakView(ctx, soak, key, getattr(res, "event_id", None))  # noqa: E731
     outcome = lambda res: outcome_text(res, ctx.lang, camp, held)  # noqa: E731
     if soak and not receipt:        # batch 15, lane T: paid on the hit's own post, which takes the points off
-        prompt += "\n\n" + render("b15t_on_post", ctx.lang)
-        outcome = lambda res: f"{outcome_text(res, ctx.lang, camp, held)}\n{render('b15t_on_post', ctx.lang)}"  # noqa: E731
+        # batch 16 P1-6: no "press Enter the damage" step here (the hit's own post does it)
+        prompt = confirm_text(plan, ctx.lang, held, manual=False) + "\n\n" + render("b15t_on_post", ctx.lang)
+        outcome = lambda res: (f"{outcome_text(res, ctx.lang, camp, held, manual=False)}\n"  # noqa: E731
+                               f"{render('b15t_on_post', ctx.lang)}")
     if soak and receipt and in_tx is None and hero.ctx is not None:   # fix run FX15T, T-2: one payment open at a time
         from cocbot.characters.service import InvalidState
         from cocbot.i18n import Msg

@@ -284,18 +284,22 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
 
 async def _post_to(interaction: discord.Interaction, target: Optional[str], text: str, lang: str) -> None:
     """Sweep K: one public line in a channel found before the action (a campaign that has ended has no channel
-    left to look up); the actor is told privately when it could not be posted, as announce tells them."""
+    left to look up); the actor is told privately when it could not be posted, as announce tells them. Batch 16
+    P1-4: a text past 2,000 characters goes in parts split at line ends (cocbot.ui.pulp_text.split_message)."""
     import logging
+    from cocbot.ui.pulp_text import split_message
     try:
         if target is None:
             raise LookupError("no linked channel")
         here = getattr(interaction, "channel_id", None)
         if here is not None and str(here) == str(target):
-            await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
+            send = interaction.followup.send
         else:
             client = interaction.client
             channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
-            await channel.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
+            send = channel.send
+        for part in split_message(text) or [""]:
+            await send(part, allowed_mentions=discord.AllowedMentions.none())
         return
     except Exception:                                   # noqa: BLE001 - the action stands; say so
         logging.getLogger(__name__).info("public line not posted", exc_info=True)
@@ -946,8 +950,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                                                           id=done.id)[:2000], embed=None, view=None)
             post = render("sw_k_ended_post", ctx.lang, keeper=mention(it.user.id), campaign=done.name, n=len(freed))
             post += "\n" + render("fx13k_ended_post_more", ctx.lang, closed=closed)
-            if carries:
-                post = "\n".join([post, *carries])[:2000]
+            if carries:                                 # batch 16 P1-4: sent in parts (_post_to), nothing cut
+                post = "\n".join([post, *carries])
             await _post_to(it, target, post, ctx.lang)
 
         async def cancel(it: discord.Interaction) -> None:

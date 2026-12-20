@@ -477,11 +477,22 @@ def _armour_tail(total: int, armour: Optional[int], lang: str, own: bool = False
     return " " + render("cb_through_own" if own else "cb_through", lang, armour=armour, left=C.through(total, armour))
 
 
-def damage_text(d: C.Damage, lang: str) -> str:
-    """The damage post (one weapon's hit, or automatic fire's summary)."""
-    return "\n".join(per_lang(lang, lambda l: (_auto_lines if d.detail.get("auto") else
-                                               _shots_lines if d.detail.get("shots") else _damage_lines)(d, l)
-                              + _tough_lines(d.detail, l)))
+def damage_text(d: C.Damage, lang: str, luck: bool = True) -> str:
+    """The damage post (one weapon's hit, or automatic fire's summary). luck (batch 16 P1-6): False when the post
+    carries no Spend Luck button (luck_on), so no line sends anyone to one."""
+    def lines(l: str) -> List[str]:
+        out = (_auto_lines if d.detail.get("auto") else _shots_lines if d.detail.get("shots") else _damage_lines)(d, l)
+        if not luck:
+            foot = (render("b15l_auto_foot", l), render("b15l_shots_foot", l))
+            out = [x for x in out if x not in foot]
+        return out + _tough_lines(d.detail, l)
+    return "\n".join(per_lang(lang, lines))
+
+
+def luck_on(view) -> bool:
+    """Batch 16 P1-6: the damage post's view carries the Spend Luck button of a set of shots or volleys."""
+    b = getattr(view, "set_luck_button", None)
+    return view is not None and b is not None and b in view.children
 
 
 def _tough_lines(det: dict, lang: str) -> List[str]:
@@ -1090,11 +1101,11 @@ async def several_shots(db_path: str, interaction: discord.Interaction, args, la
         if not await empty_reply(db_path, interaction, e, lang):     # lane A: an empty gun offers Reload
             await _say(interaction, _err(e, lang))
         return
-    text = damage_text(dmg, lang)
     if not new:
-        await _say(interaction, f"{render('cb_replayed', lang)}\n{text}")
+        await _say(interaction, f"{render('cb_replayed', lang)}\n{damage_text(dmg, lang, luck=False)}")
         return
     view = damage_view(db_path, dmg, lang, plan.private)
+    text = damage_text(dmg, lang, luck=luck_on(view))      # batch 16 P1-6
     await send_post(interaction, text, view, ephemeral=plan.private, allowed_mentions=discord.AllowedMentions.none())
 
 
@@ -1130,11 +1141,11 @@ async def auto_fire(db_path: str, interaction: discord.Interaction, args, lang: 
         if not await empty_reply(db_path, interaction, e, lang):     # batch 15, lane A: an empty gun offers Reload
             await _say(interaction, _err(e, lang))
         return
-    text = damage_text(dmg, lang)
     if not new:
-        await _say(interaction, f"{render('cb_replayed', lang)}\n{text}")
+        await _say(interaction, f"{render('cb_replayed', lang)}\n{damage_text(dmg, lang, luck=False)}")
         return
     view = damage_view(db_path, dmg, lang, plan.private)
+    text = damage_text(dmg, lang, luck=luck_on(view))      # batch 16 P1-6
     await send_post(interaction, text, view, ephemeral=plan.private, allowed_mentions=discord.AllowedMentions.none())
 
 
@@ -1158,11 +1169,11 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, bonus
         if again is not None:
             await again(interaction)
         return
-    text = damage_text(dmg, lang)
     if not new:
-        await _say(interaction, f"{render('cb_already', lang)}\n{text}")
+        await _say(interaction, f"{render('cb_already', lang)}\n{damage_text(dmg, lang, luck=False)}")
         return
     view = damage_view(parent.db_path, dmg, lang, private)
+    text = damage_text(dmg, lang, luck=luck_on(view))      # batch 16 P1-6
     kw = {"allowed_mentions": discord.AllowedMentions.none()}
     await send_parts(interaction.response.send_message, interaction.followup.send, text, view, ephemeral=private, **kw)
 
@@ -1328,7 +1339,8 @@ class DamageView(discord.ui.View):
             self.tough.place(self)
         try:
             self.message, self.earlier_messages = await redraw_post(
-                message, self.earlier_messages, damage_text(d, self.lang), self if self.children else None, send,
+                message, self.earlier_messages, damage_text(d, self.lang, luck=luck_on(self)),
+                self if self.children else None, send,
                 self.lang)
         except discord.HTTPException:
             log.warning("Could not redraw damage post %s", self.damage_id)

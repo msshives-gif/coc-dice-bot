@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from cocbot.mechanics.checks import CheckRules, SuccessLevel, success_level
-from cocbot.rulesets import PULP, normalize
 
 REGULAR, HARD, EXTREME = "regular", "hard", "extreme"
 DIFFICULTIES = (REGULAR, HARD, EXTREME)
@@ -105,15 +104,12 @@ def improvement_check_earned(subject_kind: str, attempt: str, natural_level: Suc
 
     * Only skills improve through checks: characteristic, Luck, SAN and plain
       numeric rolls never earn one.
-    * The success must come from the dice: a failure turned into a success with
-      Luck earns nothing (Keeper Rulebook p. 99).
-    * A natural success that Luck upgrades (e.g. Regular → Hard) keeps its check
-      (Chaosium staff ruling on BRP Central) — so the natural result decides.
+    * A roll with any Luck spent earns nothing, in both rulesets: a failure Luck turned into a success and a success
+      Luck raised alike (Keeper Rulebook p. 99; Pulp Cthulhu p. 61; batch 16 P1-7, the owner chose the books over the
+      staff ruling the bot followed before).
     * A pushed roll is judged like any other: its success earns a check as usual (lane Pp; docs/ROLLS.md).
     * A roll made with a bonus die (the net dice as rolled, after talents) earns nothing; Credit Rating and
       Cthulhu Mythos never earn one (KRB p. 94).
-    * Pulp Cthulhu: a roll with any Luck spent earns no check, even a natural
-      success that Luck only upgraded (docs/PULP.md 2.8).
     * Talents (lane T2, from the talent rows): a roll replaced by another (a talent applied after it)
       earns nothing; a roll made with a talent part marked no_improvement (Master of Disguise's die
       bought with Luck) earns nothing (docs/PULP.md "Talents in play").
@@ -125,7 +121,7 @@ def improvement_check_earned(subject_kind: str, attempt: str, natural_level: Suc
     if on == "failure":
         return (subject_kind == "skill" and not luck_spent and natural_level != SuccessLevel.FUMBLE
                 and not meets(natural_level, difficulty))
-    if luck_spent and normalize(ruleset) == PULP:
+    if luck_spent:                                      # batch 16 P1-7: both books
         return False
     return subject_kind == "skill" and meets(natural_level, difficulty)
 

@@ -139,15 +139,27 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         rules=roll.rules.to_check_rules(),
         # lane Po: an opposed roll takes no Luck, so its note does not name Luck spending
         context_note=(rules_note(name, roll.rules_version, roll.rules,
-                                 luck=luck_kind_reason(roll.facts()) is None and roll.opposed_of is None)
+                                 luck=luck_kind_reason(roll.facts()) is None and roll.opposed_of is None, lang=lang)
                       if name else None),
         # a missed required level: a failure (fx12c, R5: a fumble keeps its heading)
         level_override=_FAIL if verdict_note and roll.headline != _Level.FUMBLE else roll.headline,
         extra_lines=([outside] if outside else []) + result_lines(roll, lang) + talent_lines + steps
         + natural_one_lines(roll, lang) + list(extra_lines),
         roll_id=roll.id,
+        words=check_words(lang),
     )
     return build_check_embed_old(inp)
+
+
+def check_words(lang: str):
+    """Batch 16 P1-6: the roll embed's words in the viewer's language (cocbot.ui.check_embed_old._WORDS); None for
+    English, which is upstream's own text."""
+    if lang == "en":
+        return None
+    from cocbot.ui.check_embed_old import _BAND_LABELS, _WORDS
+    words = {k: render(f"b16p1_w_{k}", lang) for k in _WORDS}
+    words.update({band: render(f"b16p1_band_{level.name}", lang) for level, band in _BAND_LABELS.items()})
+    return words
 
 
 def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optional["LuckButtonView"]:
@@ -719,7 +731,11 @@ def natural_one_lines(roll, lang: str) -> list:
 
 
 def difficulty_dropped_line(args, roll, lang: str) -> list:
-    """Sweep S, S9: the line a /check of SAN or Luck asked at Hard or Extreme carries (empty otherwise)."""
+    """Sweep S, S9: the line a /check of SAN or Luck asked at Hard or Extreme carries (empty otherwise). Batch 16
+    P1-5: a check typed as Idea carries the line saying what an Idea roll is (Keeper Rulebook pp. 90, 199-200)."""
+    from cocbot.characters.check_target import named_roll_for
+    if roll is not None and named_roll_for(str(getattr(args, "target_or_skill", "") or "")) == "idea":
+        return [render("b16p1_idea", lang)]           # INT: never a Luck or Sanity roll
     if getattr(args, "difficulty", "regular") == "regular" or roll is None or roll.subject_kind != "characteristic":
         return []
     from cocbot.rolls.rules import NO_DICE_SUBJECTS

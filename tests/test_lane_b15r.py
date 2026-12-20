@@ -82,6 +82,61 @@ class PartyPromptTests(rs.RsBase):
         self.assertEqual(self.q("SELECT count(*) FROM rolls"), [(1,)])
         self.assertEqual(self.q("SELECT san_current FROM investigators WHERE investigator_id=?", self.ada_id), [(39,)])
 
+    def test_a_sanity_prompt_with_a_creature_counts_toward_getting_used_to_it(self):
+        # batch 16 P1-1 (Keeper Rulebook p. 169): Ada has lost 4 of at most 4 to a Ghoul through the ordinary form; a
+        # prompt with 0/1D4 to "ghoul" then enters a fumble's 4 through the same allowance: SAN stays where it was
+        from cocbot.campaigns.sanity_loss import apply_loss
+        from cocbot.campaigns.sanity_used import tally_of
+        play.feed(9, 9)
+        first = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(first, "SAN", 0, None, True))
+        with self.conn() as c:
+            roll_id = c.execute("SELECT max(roll_id) FROM rolls").fetchone()[0]
+            apply_loss(c, KEEPER, roll_id, "0/1D4", creature="Ghoul")
+        san = self.q("SELECT san_current FROM investigators WHERE investigator_id=?", self.ada_id)
+        view = self.readout("SAN")
+        view.picked = [self.ada_id]
+        from apps.discord_bot.party_views import LossModal
+        from tests.test_discord_layer import set_input
+        modal = LossModal(view)
+        set_input(modal.loss, "0/1D4")
+        set_input(modal.creature, "ghoul")
+        self.arun(modal.on_submit(play.it(KEEPER, TABLE)))
+        self.assertEqual(view.creature, "Ghoul")
+        p = play.it(KEEPER, TABLE)
+        self.arun(view._prompt_picked(p))
+        post = p.response.calls[0][2]["view"]
+        self.assertIn("*Ghoul*", post.text())
+        i = self.press(post, ALICE, 9, 9)
+        self.assertIn("is used to *Ghoul*", "\n".join(a[0] for a, k in i.followup.calls))
+        self.assertEqual(self.q("SELECT san_current FROM investigators WHERE investigator_id=?", self.ada_id), san)
+        with self.conn() as c:
+            self.assertEqual(tally_of(c, self.cid, self.ada_id, "Ghoul").lost, 4)
+
+    def test_a_group_luck_roll_is_made_by_whoever_has_the_lowest_luck_at_the_press(self):
+        # batch 16 P1-2 (Keeper Rulebook p. 90): Erin is left out (Dying), so Ada alone is the group at the post; once
+        # Erin is no longer Dying and Ada's Luck is above Erin's 40, Ada's press is refused naming Erin, and Erin's rolls
+        from cocbot.pulp import states
+        from cocbot.campaigns.service import CampaignService
+        view = self.readout("Luck")
+        p = play.it(KEEPER, TABLE)
+        self.arun(view._group(p))
+        post = p.response.calls[0][2]["view"]
+        self.assertEqual(list(post.prompted), [str(ALICE)])
+        with self.conn() as c:
+            c.execute("UPDATE investigators SET luck = 80 WHERE investigator_id=?", (self.ada_id,))
+            c.execute("UPDATE investigators SET luck = 40 WHERE investigator_id=?", (self.erin_id,))
+            c.commit()
+            c.execute("BEGIN IMMEDIATE")
+            dying = states.held(c, self.cid, self.erin_id)[states.DYING]
+            states._remove(CampaignService(c), self.cid, self.erin_id, dying, KEEPER, ("Erin", str(ERIN)))
+            c.commit()
+        refused = self.press(post, ALICE, 3, 6)
+        self.assertIn("rolls for the group instead of **Ada**", play.text_of(refused.response.calls[0]))
+        self.assertEqual(self.q("SELECT roll_id FROM rolls"), [])
+        self.press(post, ERIN, 3, 6)
+        self.assertEqual(self.q("SELECT investigator_id, subject_key, target FROM rolls"), [(self.erin_id, "LUCK", 40)])
+
     def test_a_weapon_prompt_counts_the_roll_made_at_the_weapon_answer(self):
         # fix FX15P: Ada's press asks the weapon; a second press while it is open opens no second question; the answer
         # rolls and counts as her one roll, so her next press and the Keeper's (Erin, Dying, is left out) roll nothing
