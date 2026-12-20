@@ -26,6 +26,7 @@ from cocbot.characters.models import (
 )
 from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill, skill_display_names
+from cocbot.i18n import Msg
 from cocbot.mechanics import generation
 from cocbot.mechanics.derived import CHARACTERISTICS, compute_derived
 from cocbot.rulesets import PULP, default_ruleset, normalize
@@ -930,6 +931,10 @@ class InvestigatorService:
             done = self._set_skill(inv, actor_id, skill, value, specs, base)
         return self._follow(actor_id, inv, done)
 
+    def _restricted_raise(self, why: Msg) -> None:
+        """The authorized Keeper writer reports this same reason in the post instead."""
+        raise ValidationError(Msg("fx17a2_refused", why=why))
+
     def _set_skill(self, inv: Investigator, actor_id: object, skill: str, value: object, specs,
                    base: object = None) -> Investigator:
         # A refusal names the skill in the viewer's language, not in the language it was typed in (sd.display_name):
@@ -960,12 +965,16 @@ class InvestigatorService:
             if specs.is_family(sd.key) and n > ceiling:
                 from cocbot.occupations.rules import name_first
                 raise ValidationError(name_first(sd.key, names))
-        if n is not None and inv.status == STATUS_DRAFT and not (inv.imported_sheet and _SHEET_VALUES.get()) and \
-                n > max(int(inv.skills.get(sd.key) or 0), int(skill_bases(self.conn, inv).get(sd.key) or 0)):
-            from cocbot.occupations.service import gate_refusal       # batch 16, lane H: as points given (the import
-            why = gate_refusal(self.conn, inv, sd.key, names)          # writing the sheet's values: Finish stops)
-            if why is not None:
-                raise ValidationError(why)
+            # Drafts count points above base. Finished sheets compare with the actual stored value, even a zero.
+            draft = inv.status == STATUS_DRAFT
+            importing = draft and inv.imported_sheet and _SHEET_VALUES.get()
+            if not importing and n > (ceiling if draft else (inv.skills.get(sd.key) or 0)):
+                from cocbot.occupations.service import gate_refusal
+                why = gate_refusal(self.conn, inv, sd.key, names)
+                if why is not None:
+                    if draft:
+                        raise ValidationError(why)
+                    self._restricted_raise(why)
         if inv.status == STATUS_DRAFT and inv.occupation_id:
             # Occupation-based creation: every skill value must come from points, so
             # hand-entered values would bypass the rules. Progression edits resume

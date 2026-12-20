@@ -667,6 +667,9 @@ def keeper_change_text(conn, res, keeper: object, lang: str) -> str:
         why = f" — _{escape_markdown(res.reason)}_" if res.reason else ""
         lines = [render("sw_k_kc_post", code, keeper=mention(keeper), name=res.name, what=what, old=res.old,
                         new=res.new, diff=f"{diff:+d}", reason=why)]
+        if res.skill_warning:
+            from cocbot.i18n import localized_names
+            lines.append(render("fx17a2_warning", code, localized_names(conn), why=res.skill_warning))
         for f, a, b in res.follows:
             name = render(f if f.startswith("fx13k_") else f"sw_k_kc_f_{f}", code)     # FX13K, K-7: a skill raised
             lines.append("• " + render("sw_k_kc_follow", code, what=name,

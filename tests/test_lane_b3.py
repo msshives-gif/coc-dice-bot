@@ -108,6 +108,31 @@ for _name in ("setUp", "tearDown", "arun", "conn", "keeper_cmd", "campaign", "ch
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class DevelopmentChannelTests(_PlayBase):
+    def test_restricted_skills_need_a_keeper_but_a_roll_can_improve_an_existing_value(self):
+        from cocbot.characters.service import InvestigatorService, ValidationError
+        from cocbot.rolls.improvement import develop, set_tick, tick_from_roll
+        cid = self.campaign()
+        with self.conn() as c:
+            svc = InvestigatorService(c)
+            with self.assertRaisesRegex(ValidationError, "Psychic Power.*keeper change"):
+                svc.set_skill(ALICE, self.ada_id, "Telekinesis", 65)
+            with self.assertRaisesRegex(ValidationError, "modern-game switch"):
+                svc.set_skill(ALICE, self.ada_id, "Electronics", 68)
+        post = self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Divination", "62")
+        self.assertIn("Psychic Power", play.text_of(post))
+        self.assertFalse(post[2].get("ephemeral"))
+        with self.conn() as c:
+            svc = InvestigatorService(c)
+            svc.set_skill(ALICE, self.ada_id, "Divination", 50)
+            with self.assertRaises(ValidationError):
+                svc.set_skill(ALICE, self.ada_id, "Divination", 51)
+            with self.assertRaises(ValidationError):
+                set_tick(c, ALICE, self.ada_id, "Divination", True)
+            roll = self.check(ALICE, "Divination", 2, 2, channel=TABLE)["view"].roll_id
+            tick_from_roll(c, ALICE, roll)
+            develop(c, ALICE, self.ada_id, SeqRandom([98, 4]), campaign_id=cid, channel_id=TABLE)
+            self.assertEqual(svc.get(ALICE, self.ada_id).skills["divination"], 54)
+
     def test_development_only_in_the_campaigns_channels(self):
         """Lane B5, K3: refused outside a channel linked to the campaign, and a press there too; nothing changes."""
         from cocbot.rolls.improvement import set_tick, ticked

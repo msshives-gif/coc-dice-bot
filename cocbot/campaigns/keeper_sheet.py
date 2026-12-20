@@ -37,6 +37,10 @@ class _AsOwner(InvestigatorService):
     def __init__(self, conn: sqlite3.Connection, owner: str):
         super().__init__(conn)
         self._owner = owner
+        self.skill_warning: Optional[Msg] = None
+
+    def _restricted_raise(self, why: Msg) -> None:
+        self.skill_warning = why
 
     def get(self, actor_id: object, investigator_id: int, include_archived: bool = True) -> Investigator:
         return super().get(self._owner, investigator_id, include_archived)
@@ -63,6 +67,7 @@ class KeeperChange:
     con_zero: bool = False
     dead_set: bool = False
     hardened: bool = False          # batch 16 N-4: the change made the hero Mythos Hardened (cocbot.campaigns.hardened)
+    skill_warning: Optional[Msg] = None
 
 
 @dataclass(frozen=True)
@@ -138,6 +143,12 @@ def _follows(conn: sqlite3.Connection, before: Investigator, after: Investigator
 
 def keeper_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, what: object,
                   value: object, reason: Optional[str] = None) -> KeeperChange:
+    from cocbot.pulp.one_tx import one_tx
+    with one_tx(conn) as tx:
+        return _keeper_change(tx, actor_id, campaign_id, investigator_id, what, value, reason)
+
+
+def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, reason) -> KeeperChange:
     from cocbot.db import repo_investigators as repo
     from cocbot.occupations.service import skill_bases
     svc = CampaignService(conn)
@@ -193,7 +204,7 @@ def keeper_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
     return KeeperChange(campaign_id, camp.name, inv.id, inv.name, kind, key, old, new, n if relative else None,
                         clean, tuple(_follows(conn, before, after)) + tuple(raised),
                         tuple((f, ev) for f, _, _, ev in fol.lowered), fol.permanent, fol.con_zero, fol.dead_set,
-                        fol.hardened)
+                        fol.hardened, writer.skill_warning)
 
 
 def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, writer: InvestigatorService,

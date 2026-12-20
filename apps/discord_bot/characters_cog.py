@@ -248,7 +248,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         try:
             inv = self._resolve(interaction, investigator)
             lang = self.ctx(interaction).lang
-            with service(self.ctx(interaction)) as svc:
+            with service(self.ctx(interaction), atomic=True) as svc:
                 from cocbot.specializations import names_for, own_language_label
                 own = own_language_label(svc.conn, skill)     # "Language (Own) (English)": its name
                 # read before the save, which may remove a specialization's definition (its last value)
@@ -284,7 +284,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         ctx = self.ctx(interaction)
         try:
             inv = self._resolve(interaction, investigator)
-            with service(ctx) as svc:
+            with service(ctx, atomic=True) as svc:
                 inv, key, changed = set_tick(svc.conn, interaction.user.id, inv.id, skill, ticked)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)

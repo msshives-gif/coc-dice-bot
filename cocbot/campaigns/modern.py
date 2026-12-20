@@ -12,6 +12,7 @@ from __future__ import annotations
 import sqlite3
 from typing import FrozenSet, Iterable, List, Optional
 
+from cocbot.characters.models import STATUS_READY
 from cocbot.i18n import Msg
 from cocbot.rulesets import COC7E, PULP, normalize
 
@@ -69,11 +70,10 @@ def offered(conn: sqlite3.Connection, inv, keys: Iterable[str]) -> List[str]:
 
 
 def refusal(conn: sqlite3.Connection, inv, key: str, names=None) -> Optional[Msg]:
-    """The words refusing creation points (or a hand-entered value on a draft) on a modern-only skill while the switch
-    is off; None when allowed."""
+    """Why this modern skill cannot take new points with the switch off, or None when allowed."""
     if key not in modern_only(inv.ruleset) or modern_on(conn, inv):
         return None
-    return Msg("b16h_modern_refused", names or {}, skill=key)
+    return Msg("fx17a2_modern" if inv.status == STATUS_READY else "b16h_modern_refused", names or {}, skill=key)
 
 
 __all__ = ["MODERN_ONLY", "campaign_ids", "hidden", "modern_on", "modern_only", "offered", "refusal"]

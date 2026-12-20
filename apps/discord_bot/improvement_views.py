@@ -12,7 +12,7 @@ import discord
 
 from cocbot.characters.service import CharacterError, NotFound
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, render
+from cocbot.i18n import label, localize, localized_names, render
 from cocbot.rolls import improvement as imp
 from cocbot.rolls.service import Roll, RollService
 
@@ -78,7 +78,7 @@ def _unheld_lines(db_path: str, roll_id: int, lang: str) -> list:
     """Fix FX16 B-3: a line per subject whose own result earned a tick that could not be set, with the reason."""
     with get_conn(db_path) as conn:
         roll = RollService(conn)._get(int(roll_id))
-        return [render("fx16b_tick_unheld", lang, skill=skill_name(conn, k, lang), why=localize(why, lang))
+        return [render("fx16b_tick_unheld", lang, localized_names(conn), skill=skill_name(conn, k, lang), why=why)
                 for k, why in imp.unheld(conn, roll)]
 
 
@@ -168,7 +168,7 @@ def opposed_tick_view(db_path: str, out, text: str, lang: str) -> Optional[Oppos
 # --- the development phase ---------------------------------------------------------------------------------------
 def development_text(conn, dev: imp.Development, lang: str) -> str:
     inv = dev.investigator
-    if not dev.gains:
+    if not dev.gains and not dev.skipped:
         return render("b3_dev_none", lang, name=inv.name)
     lines = [render("b3_dev_title", lang, name=inv.name)]
     for g in dev.gains:
@@ -178,8 +178,8 @@ def development_text(conn, dev: imp.Development, lang: str) -> str:
         if g.sanity:
             line += render("b3_dev_line_san", lang, san=g.sanity)
         lines.append(f"• {line}")
-    for key in dev.skipped:
-        lines.append(f"• {render('b3_dev_line_skipped', lang, skill=skill_name(conn, key, lang))}")
+    for key, why in dev.skipped:
+        lines.append("• " + render("fx17a2_skipped", lang, localized_names(conn), skill=key, why=why))
     if dev.san_rolled and getattr(dev, "san_held", False):        # batch 14 S-1: Permanently insane holds
         lines.append(render("b14s_dev_san_held" if dev.campaign_id is not None else "fx14m_dev_san_held_carried", lang,
                             name=inv.name, rolled=dev.san_rolled, san=dev.san_before))     # fix run FX14M: carried

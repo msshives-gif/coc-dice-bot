@@ -52,15 +52,21 @@ def ticked(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, int]:
 
 
 def is_ticked(conn: sqlite3.Connection, investigator_id: int, skill_key: str) -> bool:
-    return skill_key in ticked(conn, investigator_id)
+    """A manual tick that development would skip must not hide a fresh roll's Tick button."""
+    marks = ticks(conn, investigator_id)
+    if skill_key not in marks:
+        return False
+    if marks[skill_key] is not None:
+        return True
+    inv = repo.get(conn, investigator_id)
+    return inv is not None and holding_refusal(conn, inv, skill_key) is None
 
 
-def holding_refusal(conn: sqlite3.Connection, inv: Investigator, key: str) -> Optional[Msg]:
-    """Why this investigator cannot hold (so cannot tick, nor develop) the skill, as `/character skill` refuses it;
-    None when it can: a skill of another ruleset (Pulp-only skills for a standard 7e investigator), a family's own
-    skill (the generic Survival: a specialization is named instead), and the skills that never earn a tick."""
+def holding_refusal(conn: sqlite3.Connection, inv: Investigator, key: str, *, earned: bool = False) -> Optional[Msg]:
+    """Why this investigator cannot tick or develop the skill. Only a tick backed by a roll may improve
+    an existing value that the player could no longer assign by hand."""
     from cocbot.db.repo_skill_defs import skill_display_names
-    from cocbot.occupations.service import skill_offered
+    from cocbot.occupations.service import gate_refusal, skill_offered
     from cocbot.specializations import is_family
     if key in NO_IMPROVEMENT_SKILLS:
         return Msg("b3_tick_never", skill=key)
@@ -72,6 +78,10 @@ def holding_refusal(conn: sqlite3.Connection, inv: Investigator, key: str) -> Op
     from cocbot.specializations import own_language_twins, own_twin_msg
     if own_language_twins(conn, inv, [key]):      # fx13p: Language (English) for an English speaker: one language,
         return own_twin_msg(conn, inv, key)       # one score (Language (Own) is ticked and developed instead)
+    if inv.status == STATUS_READY:                # imports copy the paper ticks onto a draft
+        why = gate_refusal(conn, inv, key, earned=earned)
+        if why is not None:
+            return Msg("fx17a2_refused", why=why)
     return None
 
 
@@ -123,7 +133,7 @@ def _holds(conn: sqlite3.Connection, roll: Roll, key: str) -> bool:
     inv = repo.get(conn, int(roll.investigator_id))
     if inv is None or str(inv.owner_user_id) != str(roll.user_id) or inv.status != STATUS_READY:
         return False
-    if holding_refusal(conn, inv, key) is not None:
+    if holding_refusal(conn, inv, key, earned=True) is not None:
         return False
     from cocbot.combat import roll_malfunction
     if roll_malfunction(conn, roll) is not None:      # sweep C: the gun did not fire: no tick
@@ -162,11 +172,13 @@ def shows_ticked(conn: sqlite3.Connection, roll: Roll) -> bool:
 
 
 def _mark(conn: sqlite3.Connection, inv: Investigator, key: str, on: bool, roll_id: Optional[int] = None) -> bool:
-    """Set or clear the tick (no skill row is written). Whether anything changed. A tick already there keeps the roll
-    that set it (or none: by hand)."""
+    """Set or clear a tick. Only a manual tick that no longer qualifies can be replaced by a roll."""
     if on:
         cur = conn.execute("INSERT OR IGNORE INTO investigator_ticks (investigator_id, skill_key, roll_id) "
                            "VALUES (?, ?, ?)", (inv.id, key, roll_id))
+        if not cur.rowcount and roll_id is not None and not is_ticked(conn, inv.id, key):
+            cur = conn.execute("UPDATE investigator_ticks SET roll_id=? WHERE investigator_id=? AND skill_key=? "
+                               "AND roll_id IS NULL", (roll_id, inv.id, key))
     else:
         cur = conn.execute("DELETE FROM investigator_ticks WHERE investigator_id=? AND skill_key=?", (inv.id, key))
         from cocbot.specializations import drop_unused
@@ -247,7 +259,7 @@ def unheld(conn: sqlite3.Connection, roll: Roll) -> list:
     kept = set(tick_keys(conn, roll))
     out = []
     for key in earned:
-        why = None if key in kept else holding_refusal(conn, inv, key)
+        why = None if key in kept else holding_refusal(conn, inv, key, earned=True)
         if why is not None:
             out.append((key, why))
     return out
@@ -328,7 +340,7 @@ class Development:
     san_before: Optional[int] = None
     san_after: Optional[int] = None
     campaign_id: Optional[int] = None
-    skipped: Tuple[str, ...] = ()       # ticks it could not roll (holding_refusal): cleared, nothing rolled
+    skipped: Tuple[Tuple[str, Msg], ...] = ()       # skill and reason at the press, cleared without rolling
     san_max: Optional[int] = None
     san_held: bool = False              # batch 14 S-1: the 2D6 was not written (Permanently insane holds)
 
@@ -375,10 +387,12 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
             conn.commit()
             return Development(inv, (), campaign_id=campaign_id)
         touch(conn, inv.id)
+        sources = ticks(conn, inv.id)
         gains, skipped = [], []
         for key, value in marks.items():
-            if holding_refusal(conn, inv, key) is not None:
-                skipped.append(key)             # a tick it cannot roll (another ruleset's skill, a family's own)
+            why = holding_refusal(conn, inv, key, earned=sources[key] is not None)
+            if why is not None:
+                skipped.append((key, why))
                 continue
             d = int(rng.randint(1, 100))
             die = int(rng.randint(1, 10)) if d > value or d > 95 else 0

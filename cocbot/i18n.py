@@ -5811,6 +5811,17 @@ CATALOG: Dict[str, tuple] = {
     "b16h_rules_modern": ("modern game: Computer Use and Electronics offered", "现代游戏：提供电脑使用与电子学"),
     "b16h_rules_modern_pulp": ("modern game: Electronics offered", "现代游戏：提供电子学"),
     # --- END b16h ----------------------------------------------------------------------------------------------------
+    "fx17a2_talent": ("This hero lacks the Psychic Power talent required for {skill}.",
+        "{skill}需要“超能力”天赋。这位英雄没有该天赋。"),
+    "fx17a2_power": ("This hero's Psychic Power talent covers only {power}. It does not cover {skill}.",
+        "这位英雄的“超能力”天赋只适用于{power}，不适用于{skill}。"),
+    "fx17a2_modern": ("{skill} is a modern skill. The modern-game switch (`/keeper rules modern:`) is off for this character.",
+        "{skill}是现代技能。该角色的现代游戏开关（`/keeper rules modern:`）未开启。"),
+    "fx17a2_refused": ("{why} Ask the Keeper to set this skill with `/keeper change`.",
+        "{why}请让守秘人用 `/keeper change` 设置这项技能。"),
+    "fx17a2_warning": ("⚠️ Keeper override. {why}", "⚠️ 守秘人已破例修改。{why}"),
+    "fx17a2_skipped": ("{skill} was skipped and its tick cleared. {why}",
+        "已跳过{skill}并清除其成长标记。{why}"),
     # --- b16d: dual wielding, throws, assault rifles, slugs, firearms reference (batch 16, lane D) ------------------
     "b16d_dual_not_7e": ("Dual wielding is an optional rule of Pulp Cthulhu (p. 71); the Keeper Rulebook has none for a weapon in each hand, so it is not offered in a standard 7e game. Nothing was rolled: roll the attack as usual, with any dice the Keeper gives.",
         "双持是《Pulp Cthulhu》的可选规则（第 71 页）；《守秘人规则书》没有双手各持一件武器的规则，因此标准 7 版游戏中不提供。未进行任何掷骰：请照常进行攻击，并加上守秘人给出的奖励骰或惩罚骰。"),

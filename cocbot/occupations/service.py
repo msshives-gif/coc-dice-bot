@@ -268,12 +268,14 @@ def unlock_warnings(conn: sqlite3.Connection, skill_keys: Sequence[str], talent_
 
 
 def gate_refusal(conn: sqlite3.Connection, inv: Investigator, key: str,
-                 names: Optional[Dict[str, str]] = None) -> Optional[Msg]:
-    """Batch 16, lane H: the words refusing creation points given now on ``key``: a psychic skill without the Psychic
+                 names: Optional[Dict[str, str]] = None, *, earned: bool = False) -> Optional[Msg]:
+    """Why new points on ``key`` need a Keeper override: a psychic skill without the Psychic
     Power talent or its power (cocbot.pulp.psychic_points), a modern-only skill while the campaign's modern-game switch
     is off (cocbot.campaigns.modern); None when allowed. Asked only of a rise: points taken off are never refused."""
     from cocbot.campaigns import modern
     from cocbot.pulp import psychic_points
+    if earned and (inv.skills.get(key) or 0) > 0:   # a roll earned improvement on a value the sheet already holds
+        return None
     return psychic_points.refusal(inv, key, names) or modern.refusal(conn, inv, key, names)
 
 

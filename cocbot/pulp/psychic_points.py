@@ -5,12 +5,14 @@ skill), p. 25 (the talent gives the one power chosen), pp. 33 and 86 (the other 
 hero: creation points (and a hand-entered value on a draft) in a psychic skill are refused when given unless the hero
 holds the talent, and, once the talent names its power, for any other psychic skill (the same test as a roll of it:
 cocbot.pulp.psychic.other_power). A draft already holding such a value is stopped at Finish (zero_stops) until the
-talent is taken or the value removed. A finished hero is never touched.
+talent is taken or the value removed. Finished heroes keep existing values. A new assignment needs the same talent
+or a Keeper override.
 """
 from __future__ import annotations
 
 from typing import List, Optional
 
+from cocbot.characters.models import STATUS_READY
 from cocbot.i18n import Msg
 
 TALENT = "psychic_power"
@@ -41,12 +43,13 @@ def problem(inv, key: str) -> Optional[str]:
 
 
 def refusal(inv, key: str, names=None) -> Optional[Msg]:
-    """The words refusing points given now (None: allowed)."""
+    """The reason for a finished sheet, or the draft's instructions for fixing it (None: allowed)."""
     why = problem(inv, key)
     if why == "talent":
-        return Msg("b16h_psy_give_talent", names or {}, skill=key)
+        return Msg("fx17a2_talent" if inv.status == STATUS_READY else "b16h_psy_give_talent", names or {}, skill=key)
     if why == "power":
-        return Msg("b16h_psy_give_power", names or {}, skill=key, power=Msg("b16h_skill", skill=_chosen(inv.talents)[0]))
+        return Msg("fx17a2_power" if inv.status == STATUS_READY else "b16h_psy_give_power", names or {},
+                   skill=key, power=Msg("b16h_skill", skill=_chosen(inv.talents)[0]))
     return None
 
 

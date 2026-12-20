@@ -205,7 +205,7 @@ Start with P's investigator at full HP in Masks (#table). Note P's HP, MP, SAN a
 - [ ] Masks (batch 14 S-1): K `/keeper adjust san:0` on P's hero → *Permanently insane*. K `san:+5`, P `/adjust san:+5`, the Console's Adjust `+5` and a Pulp **Treat** → each refused in words naming the Console, SAN stays 0. A development phase where a skill reaches 90 → the 2D6 is shown, "not written". K removes *Permanently insane* on the Console → `san:+5` works.
 - [ ] Masks (batch 14 S-2): right after K rolled a bout for P's hero, K `/keeper adjust san:-3` → K alone sees the bout question, SAN unchanged; **The bout is over** → the loss post. Again with P `/adjust san:-3` → the question is in the channel; P pressing it is refused; K **Still in the bout** → nothing written. The Console's Adjust `-2` → the same private question.
 - [ ] Masks (batch 14 S-3): P `/adjust san:-6`; K presses **Roll INT: <P's>** → an INT check posted naming K as the presser, read for P's hero as usual.
-- [ ] Masks: P's hero with Psychic Power: Divination and points in Telekinesis → Review warns; `/check Telekinesis` carries no **Pay the cost** and says the talent gives Divination.
+- [ ] Masks, finished hero with Psychic Power for Divination. P cannot add Telekinesis. K sets it with `/keeper change` and the post names Divination. `/check Telekinesis` carries no **Pay the cost** and says the talent gives Divination.
 
 ### Language and persistence
 - [ ] With `/language` 简体中文, the console, confirmations and errors are Chinese; Bilingual shows both.
@@ -1105,6 +1105,8 @@ Follow the steps in order: each leaves things as the next one expects.
 6. K: `modern:False` again.
    - [ ] A's Computer Use with points stays on the sheet and in autocomplete; raising it is refused, lowering it is not.
 7. Steps 1, 4 and 5 once more in 简体中文.
+8. With the switch off, try Electronics on a finished sheet in Lamp and Masks. Try Telekinesis on a finished Masks hero without Psychic Power.
+   - [ ] The player gets the reason and a pointer to `/keeper change`. The Keeper can set the value and the public post gives the warning. The player can lower it or set it to 0. A successful roll on the existing positive value still offers **Tick**.
 ### Batch sixteen, lane D: dual wielding, throws, assault rifles, slugs, the firearms reference (A a player, B a player; Masks a Pulp campaign at #table with A's Ada, Brawl 60, Handgun 45, Throw 70, Rifle/Shotgun 80, Submachine Gun 47, STR 60, a Kitchen knife, a .38 revolver `1 (3)` with 6 rounds, an AK-47 `1 or burst 3/auto` with 30; Lamp a standard 7e campaign with B's Bob, the same)
 1. A: `/check Brawl dual:True weapon:Kitchen knife`, then `difficulty:Hard`.
    - [ ] Two tens dice (one penalty die); a line says the die is the option's and the fumble band: 96-100 (needed 60), then 90-100 (needed 30); a 91 at Hard is a fumble.

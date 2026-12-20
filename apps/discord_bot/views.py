@@ -8,7 +8,7 @@ owner, even though panels are sent ephemerally.
 from __future__ import annotations
 
 import logging
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from typing import Dict, Iterator, Optional, Tuple
 
@@ -42,9 +42,10 @@ class Ctx:
 
 
 @contextmanager
-def service(ctx: Ctx) -> Iterator[InvestigatorService]:
-    with get_conn(ctx.db_path) as conn:
-        yield InvestigatorService(conn)
+def service(ctx: Ctx, *, atomic: bool = False) -> Iterator[InvestigatorService]:
+    from cocbot.pulp.one_tx import one_tx
+    with get_conn(ctx.db_path) as conn, (one_tx(conn) if atomic else nullcontext(conn)) as tx:
+        yield InvestigatorService(tx)
 
 
 def campaign_context_for(svc: InvestigatorService, inv: Investigator, channel_id: Optional[int]):
@@ -254,6 +255,8 @@ def _text(label: str, default: Optional[object] = None, *, required: bool = Fals
 
 
 class OwnedModal(discord.ui.Modal):
+    atomic = False
+
     def __init__(self, ctx: Ctx, title: str, investigator_id: Optional[int] = None, from_panel: bool = True,
                  rev: Optional[int] = None):
         super().__init__(title=title, timeout=PANEL_TIMEOUT)
@@ -287,7 +290,7 @@ class OwnedModal(discord.ui.Modal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.compare_first()
         try:
-            with service(self.ctx) as svc:
+            with service(self.ctx, atomic=self.atomic) as svc:
                 inv = await self.apply(svc)
                 from cocbot.campaigns.keeper_sheet import follow_lines       # closing sweep P, P-1
                 notice = "\n".join(follow_lines(svc.conn, getattr(svc, "sheet_follow", None), inv.name,
@@ -418,6 +421,8 @@ class CharacteristicsModal(OwnedModal):
 
 
 class SkillModal(OwnedModal):
+    atomic = True  # read the current skill, write it and log any follow-up together
+
     def __init__(self, ctx: Ctx, inv: Investigator):
         super().__init__(ctx, f"Skill — {inv.name}"[:45], inv.id, rev=inv.rev)
         from cocbot.i18n import label
