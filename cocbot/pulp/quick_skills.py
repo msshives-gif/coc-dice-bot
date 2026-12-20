@@ -11,7 +11,7 @@ way:
 * Credit Rating: where the occupation's range ends below the lowest value (40), Credit Rating takes that value's
   place at a figure inside the range, and what it leaves of the 40 is shared out on top of the eight others' values
   (the book's direction; how it is checked is ours: Credit Rating is always counted as given, and the eight must
-  carry the other values plus exactly that remainder).
+  carry the other values plus that remainder unless a high base strands a value).
 * OTHER_SKILLS non-occupation skills get OTHER_BOOST each, as personal interest points (OTHER_SKILLS x OTHER_BOOST is
   the interest budget); the archetype's bonus points stay as for any Pulp hero.
 
@@ -131,7 +131,7 @@ class Fit:
     others: int = 0                 # skills holding the +20 (filled in by the caller)
     method: Optional["Method"] = None   # lane B16 P2: the numbers judged against (None: Pulp's)
     left_out: Tuple[str, ...] = ()  # fix FX16 D: occupation skills that can take no value (left_out): as many values may stay
-    high_bases: Tuple[str, ...] = ()  # among left_out, those already at or above the highest array value
+    high_bases: Tuple[str, ...] = ()  # among left_out, those at or above every remaining value
 
     @property
     def owed(self) -> Tuple[int, ...]:
@@ -140,7 +140,7 @@ class Fit:
 
 
 def fit(assigned: Mapping[str, int], credit_max: int, m: Optional[Method] = None,
-        left_out: Sequence[str] = ()) -> Fit:
+        left_out: Sequence[str] = (), occupation_bases: Optional[Mapping[str, Optional[int]]] = None) -> Fit:
     """Match the values given (skill key -> value) to the array. Each value takes the highest free array value not
     above it; with a Credit Rating range reaching 40 a value must be one of the array's exactly, and Credit Rating is
     one of the nine. With a lower range the lowest value is Credit Rating's, and the eight may sit above their array
@@ -167,8 +167,13 @@ def fit(assigned: Mapping[str, int], credit_max: int, m: Optional[Method] = None
         extra += v - slot
     if low:
         given.append(min(VALUES))
+    # Count only empty slots. An old or now-hidden placement already consumed its value.
+    hidden = tuple(k for k in left_out if k not in assigned)
+    high = tuple(k for k, base in (occupation_bases or {}).items()
+                 if free and k not in assigned and k not in left_out and k != CREDIT_RATING
+                 and base is not None and base >= free[0])
     return Fit(tuple(sorted(given, reverse=True)), tuple(free), tuple(unfit), extra, spare, method=m,
-               left_out=tuple(left_out))
+               left_out=hidden + high, high_bases=high)
 
 
 def problems(f: Fit, complete: bool) -> List[Msg]:
@@ -187,7 +192,7 @@ def problems(f: Fit, complete: bool) -> List[Msg]:
                        more=len(f.missing) - len(f.left_out)))
     elif complete and f.owed:
         out.append(Msg("b15c_err_unassigned", values=", ".join(map(str, f.missing)), array=array, book=Msg(m.book)))
-    elif complete and f.spare is not None and f.extra < f.spare:
+    elif complete and f.spare is not None and f.extra < f.spare and not f.high_bases:
         out.append(Msg("b15c_err_spare", spare=f.spare, extra=f.extra))
     return out
 

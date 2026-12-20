@@ -215,7 +215,7 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
             for c in current:
                 if c.halve and c.field == "hp":
                     old = resource_value(inv, c.field) or 0
-                    onset = TE.insanity_hp(conn, target.campaign_id, inv.id, insanity)
+                    onset = TE.insanity_hp(conn, target.campaign_id, inv.id, insanity, old)
                     base = onset if onset is not None else halve_from
                     lines.append(render("fx17c2_hp_onset" if onset is not None else "fx17c2_hp_roll", lang,
                                         hp=old if base is None else base))

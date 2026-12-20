@@ -284,6 +284,17 @@ def check(conn: sqlite3.Connection, inv: Investigator, c, points: Mapping[str, i
         c.warnings.append(Msg("xp_warn_unspent", n=c.package_unspent))
 
 
+def belief_at_finish(conn, inv: Investigator) -> bool:
+    """A bot PDF can carry a later conversion, even for a Scholar."""
+    if inv.imported_sheet:
+        from cocbot.export.sheet_import import record
+        saved = record(inv).get("believer")
+        if isinstance(saved, bool):
+            return saved
+    choice = taken(conn, inv) if inv.experience_package == MYTHOS else None
+    return not never_believer(inv) and (choice is None or choice.believer)
+
+
 def never_believer(inv: Investigator) -> bool:
     """sweep O: a Pulp hero whose archetype always starts as a non-believer (the Scholar, Pulp Cthulhu p. 21): the
     Mythos package's believer answer is not offered, and current Sanity is not lowered for it."""

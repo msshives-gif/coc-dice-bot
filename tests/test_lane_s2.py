@@ -78,6 +78,42 @@ class LaneS2Tests(rs.RsBase):
         self.assertIn("Cthulhu Mythos 5 → 6", play.text_of(self.press(mythos, KEEPER).response.calls[0]))
         self.assertEqual(self.inv().derived().san_max, 93)
 
+    def test_belief_cost_precedes_the_award_for_the_same_shock(self):
+        self.put(san=60)
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Believer", "no")
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "4")
+        buttons = self.adjust(san="-6")[2]["view"].buttons
+        play.feed(3, 2, 7)
+        onset = self.press(buttons.int_button, ALICE).followup.calls[-1][1]["view"].buttons
+        self.press(onset.mythos_button, KEEPER)
+        self.press(buttons.belief_button, KEEPER)
+        self.assertEqual((self.inv().skills["cthulhu_mythos"], self.values()[2], self.lost_today()), (9, 50, (10, 12)))
+
+    def test_voluntary_belief_waits_for_the_keeper_during_a_bout(self):
+        from apps.discord_bot.belief_views import choose
+        from apps.discord_bot.views import Ctx
+        from cocbot.campaigns.sanity_bouts import record_bout
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Believer", "no")
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "6")
+        record_bout(self.reader, KEEPER, self.cid, self.ada_id, "bout_real_time", "Amnesia")
+        i = self.it(ALICE, TABLE)
+        ctx = Ctx(db_path=self.db, owner_id=ALICE, guild_id=i.guild_id, channel_id=TABLE, lang="en")
+        self.arun(choose(i, ctx, self.ada_id))
+        asked = self.press(i.response.calls[0][2]["view"].confirm_button, ALICE)
+        self.assertFalse(self.inv().believer)
+        self.press(asked.response.calls[0][2]["view"].still_button, KEEPER)
+        self.assertEqual((self.inv().believer, self.values()[2]), (True, 45))
+
+    def test_reverting_zero_cost_belief_reopens_the_loss_button(self):
+        from cocbot.campaigns.service import CampaignService
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Believer", "no")
+        button = self.adjust(san="-1")[2]["view"].buttons.belief_button
+        self.press(button, KEEPER)
+        CampaignService(self.reader).revert(KEEPER, self.cid, self.last_event())
+        self.assertFalse(self.inv().believer)
+        self.press(button, KEEPER)
+        self.assertEqual((self.inv().believer, self.values()[2]), (True, 44))
+
     def test_one_change_carries_the_dying_buttons_and_roll_int(self):
         """Lane MS: one /adjust that leaves Ada dying (a hit of 12 from 10, half of 24 or more, to 0) and loses 6 Sanity
         is one post with both sets of buttons, each still for Ada's player only; using one leaves the other live; a

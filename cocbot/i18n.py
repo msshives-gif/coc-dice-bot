@@ -344,8 +344,8 @@ CATALOG: Dict[str, tuple] = {
     "condition_not_found": ("Condition not found (it may already be removed).", "找不到该状态（可能已被移除）。"),
     "event_not_found": ("History entry not found.", "找不到该历史记录。"),
     "already_reverted": ("That change was already reverted.", "该更改已被撤销。"),
-    "not_revertible": ("Only resource and condition changes can be reverted (not reverts themselves).",
-                       "只能撤销数值和状态的更改（撤销操作本身不能再撤销）。"),
+    "not_revertible": ("History can revert resource changes, conditions and belief conversions. A revert cannot itself be reverted.",
+                       "历史记录可撤销数值变动、状态变动和转为信徒的操作。撤销操作本身不能再撤销。"),
     "changed_since": ("{field} changed again since (now {current}, that change set {expected}); "
                       "adjust it directly instead.",
                       "{field} 之后已再次更改（当前 {current}，该记录设为 {expected}）；请直接调整。"),
@@ -5508,11 +5508,13 @@ CATALOG: Dict[str, tuple] = {
     "b16b_dead_taken_off": ("They have been taken off the post, so nobody else is caught by them.",
         "已从该消息上移除这些按钮，以免他人再按。"),
     "b16b_dead_by_hand": ("Nothing changed. Never repeat a roll because a button expired. Use the original result.\n"
+                          "• **Belief** — use `/keeper change` for Believer and `/keeper adjust` for any Sanity still owed.\n"
                           "• For unrolled attack damage, open `/rolls roll:<number>` in the attack’s channel for **Roll damage**.\n"
                           "• **Heal**, **Treat** or **Treat anyway** — the Keeper applies the HP or Sanity change with `/keeper adjust`. Use `/roll` only for dice still due.\n"
                           "• **Tough Guy** — the Keeper checks History in `/keeper panel`, then uses `/keeper adjust` for any outstanding Luck cost and HP correction. Count each payment and reduction once.\n"
                           "• **Wakes up** — the Keeper removes Unconscious in `/keeper panel`. Use that panel for other conditions too.",
         "没有发生变动。按钮失效时切勿重掷，请沿用原结果。\n"
+        "• **信仰**用 `/keeper change` 修改信徒状态，用 `/keeper adjust` 补扣应失的理智。\n"
         "• 攻击尚未掷伤害时，在原频道用 `/rolls roll:<编号>` 找回**掷伤害**按钮。\n"
         "• **治疗**、**心理分析**或**仍要治疗**时，守秘人用 `/keeper adjust` 调整生命值或理智值。只有尚未掷的骰子才用 `/roll`。\n"
         "• **硬汉（Tough Guy）**由守秘人先在 `/keeper panel` 核对历史，再用 `/keeper adjust` 补扣未付的幸运或修正生命值。费用和减伤各计一次。\n"
@@ -5844,6 +5846,17 @@ CATALOG: Dict[str, tuple] = {
                          "用**设置奖励**让每位收到提示的玩家增加幸运（数值或骰子），最高 99。团体幸运仍是检定。"),
     "fx17c3_believer": ("Mythos believer", "神话信徒"),
     "fx17c3_nonbeliever": ("Mythos non-believer", "不相信神话"),
+    "fx17y_at_loss": ("The encounter cost uses Cthulhu Mythos {used}, the score at the original loss. The sheet now shows {sheet}.",
+                      "遭遇代价按最初损失理智时的克苏鲁神话 {used} 计算。角色卡现值为 {sheet}。"),
+    "fx17y_bout": ("Either answer confirms belief. Only an ended bout allows the Sanity loss.",
+                   "两种回答都会确认信仰。只有发作已结束才扣除理智。"),
+    "fx17y_protected": ("**{name}** is still in the bout and loses no Sanity (Keeper Rulebook p. 156).",
+                        "**{name}** 仍在疯狂发作，不损失理智（守秘人规则书第156页）。"),
+    "fx17y_restored": ("Non-belief restored.", "已恢复不相信神话的状态。"),
+    "fx17y_assumed": ("The PDF did not record belief. Assumed {state}. After Finish the Keeper can set Believer with `/keeper change`.",
+                      "PDF 未记录信仰，默认状态为「{state}」。完成后守秘人可用 `/keeper change` 修改信徒状态。"),
+    "fx17y_late": ("That loss belongs to an earlier game day. Use `/keeper change` for Believer and `/keeper adjust` for any Sanity still owed.",
+                   "该损失属于之前的游戏日。请用 `/keeper change` 修改信徒状态，用 `/keeper adjust` 补扣应失的理智。"),
     "fx17c3_change": ("Believer (yes / no)", "信徒（是 / 否）"),
     "fx17c3_answer": ("Use yes or no for Believer.", "信徒请填写是或否。"),
     "fx17c3_unchanged": ("The sheet already shows that belief.", "角色卡上的信念已是该状态。"),
@@ -5942,12 +5955,13 @@ CATALOG: Dict[str, tuple] = {
     "b16h_rules_modern": ("modern game: Computer Use, Electronics and modern weapons offered", "现代游戏：提供电脑使用、电子学和现代武器"),
     "b16h_rules_modern_pulp": ("modern game: Electronics and modern weapons offered", "现代游戏：提供电子学和现代武器"),
     # --- END b16h ----------------------------------------------------------------------------------------------------
-    "fx17a3_base": ("{skill} already has a base of {base}. Place {value} on another skill. Nothing was saved.",
-                    "{skill}的基础值已达 {base}。请把 {value} 分给其他技能。未保存任何改动。"),
+    "fx17y_none": ("none", "无"),
+    "fx17y_base": ("{skill} has base {base}, so {value} cannot raise it. Remaining values that fit it: {higher}. Empty skills that can take {value}: {places}. Nothing was saved.",
+                   "{skill} 的基础值为 {base}，分配 {value} 无法提高。此技能可用的剩余数值：{higher}。能分配 {value} 的空缺技能：{places}。未保存。"),
     "fx17a3_move": ("{skill} has a base of {base}. Move the old value {value} to another skill. You can still finish.",
                     "{skill}的基础值为 {base}。请将原先的 {value} 移至其他技能。仍可完成创建。"),
-    "fx17a3_high": ("{skill} starts at {base}. No quick-fire value can raise it, so one value may stay unused.",
-                    "{skill}的基础值为 {base}。所有速攻数值都无法提高它，可留出一个数值不分配。"),
+    "fx17a3_high": ("{skill} starts at {base}. No remaining quick-fire value can raise it, so one value may stay unused.",
+                    "{skill}的基础值为 {base}。剩余速攻数值都无法提高它，可留出一个数值不分配。"),
     "fx17a3_heading": ("Which `{ref}` entry do you mean? {options}. Pick the entry from the Occupation search menu.",
                        "你指的是“{ref}”下的哪个职业？{options}。请在职业搜索菜单中选择。"),
     "fx17a3_lists": ("The sheet could mean {pulp} [Pulp] or {standard} [standard 7e]. I used {pulp} [Pulp]. To switch, open Occupation and take the standard entry.",

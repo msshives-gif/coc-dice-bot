@@ -3,7 +3,7 @@ a sheet"; docs/PULP.md section 7 for what it cannot read).
 
 Three parts, each usable alone:
 
-* ``fields_from_pdf``: form values and the occupation metadata of an attached PDF, read with pypdf (the library the export already
+* ``fields_from_pdf``: form values and metadata of an attached PDF, read with pypdf (the library the export already
   uses) from memory: values only, nothing rendered, nothing run, nothing kept. Anything that is not one of the two
   sheets the export fills is refused in words (ImportRefused).
 * ``read_fields``: a plain mapping of field name to value, read with the export's own field map
@@ -127,6 +127,7 @@ def fields_from_pdf(data: bytes) -> Dict[str, str]:
             raise ImportRefused("b16i_encrypted")
         raw = reader.get_fields() or {}
         occupation_key = (reader.metadata or {}).get(sp.OCCUPATION_META)
+        belief = (reader.metadata or {}).get(sp.BELIEF_META)
     except ImportRefused:
         raise
     except Exception as e:                  # a damaged or hostile file: a refusal in words, never a traceback
@@ -137,10 +138,12 @@ def fields_from_pdf(data: bytes) -> Dict[str, str]:
     out: Dict[str, str] = {}
     for name, f in raw.items():
         value = f.get("/V") if hasattr(f, "get") else None
-        if name != sp.OCCUPATION_META:
+        if name not in (sp.OCCUPATION_META, sp.BELIEF_META):
             out[str(name)[:200]] = _plain(value, VALUE_MAX + 1)     # one more, so a cut value is said
     if isinstance(occupation_key, str) and len(occupation_key) <= 200:
         out[sp.OCCUPATION_META] = occupation_key
+    if isinstance(belief, str) and belief in ("0", "1"):
+        out[sp.BELIEF_META] = belief
     return out
 
 
@@ -188,6 +191,7 @@ class SheetRead:
     spending: str = ""
     arithmetic: List[str] = field(default_factory=list)  # halves and fifths that do not follow their value
     occupation_key: str = ""
+    believer: Optional[bool] = None
 
 
 def place(fld: str) -> str:
@@ -269,6 +273,7 @@ def read_fields(fields: Mapping[str, object]) -> SheetRead:
 
     r.name = _text(fields, "investigator_name")
     r.occupation_key = _text(fields, sp.OCCUPATION_META)
+    r.believer = {"0": False, "1": True}.get(_text(fields, sp.BELIEF_META))
     birth, home = ("investigator_residence", "investigator_birthplace") if kind == "pulp" else \
         ("investigator_birthplace", "investigator_residence")          # the Pulp sheet's two are printed swapped
     for key, fld in (("occupation", "investigator_occupation"), ("age", "investigator_age"),
@@ -499,6 +504,15 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
     if read.kind == "pulp" and read.archetype:
         _archetype(conn, actor_id, iid, read.archetype, note, attempt)
 
+    believer = read.believer
+    if believer is None:
+        from cocbot.characters.experience import belief_at_finish
+        believer = belief_at_finish(conn, svc.get(actor_id, iid))
+        state = Msg("fx17c3_believer" if believer else "fx17c3_nonbeliever")
+        notes.insert(0, ("", Msg("fx17y_assumed", state=state)))
+    else:
+        rec["believer"] = believer
+
     # characteristics and Luck, each within the bot's range
     from cocbot.mechanics import generation
     chars: Dict[str, object] = {}
@@ -560,13 +574,16 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
     rec["current"] = pending
     rec["notes"] = json.loads(encode_msgs([m for _, m in notes]) or "[]")
     rec["go"] = [g for g, _ in notes]
-    _save_record(svc, actor_id, iid, rec)
+    _save_record(svc, actor_id, iid, rec, believer)
     return ImportResult(svc.get(actor_id, iid), [m for _, m in notes], taken)
 
 
-def _save_record(svc, actor_id: object, iid: int, rec: Mapping[str, object]) -> None:
+def _save_record(svc, actor_id: object, iid: int, rec: Mapping[str, object], believer: Optional[bool] = None) -> None:
     with svc.writing(actor_id, iid) as inv:
-        svc._write(inv, {"imported_sheet": record_text(rec)})
+        changes: Dict[str, object] = {"imported_sheet": record_text(rec)}
+        if believer is not None:
+            changes["believer"] = int(believer)
+        svc._write(inv, changes)
 
 
 def _short_to(text: object, n: int) -> str:
@@ -586,7 +603,8 @@ def record_text(rec: Mapping[str, object]) -> str:
         rec["cut"] = int(rec.get("cut") or 0) + 1
         text = json.dumps(rec, ensure_ascii=False)
     if len(text) > RECORD_MAX:              # nothing left to drop but the bot's own parts: keep the kind and count
-        text = json.dumps({"kind": rec.get("kind"), "notes": [], "go": [], "cut": int(rec.get("cut") or 0)},
+        text = json.dumps({"kind": rec.get("kind"), "believer": rec.get("believer"),
+                           "notes": [], "go": [], "cut": int(rec.get("cut") or 0)},
                           ensure_ascii=False)
     return text
 

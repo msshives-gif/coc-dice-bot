@@ -825,6 +825,8 @@ class HistoryView(OwnedView):
                              if svc.last_permanent_set else "")
                 if svc.last_hardened_withdrawn:
                     permanent += "\n" + t(self.ctx, "fx17c_hardened_back", name=self.names.get(ev.investigator_id, "?"))
+                if svc.last_belief_restored and ev.field == "san":
+                    permanent += "\n" + t(self.ctx, "fx17y_restored")
                 if svc.last_arrived_kept:       # fix run FX14M: the marks that arrived with a later join stay
                     from cocbot.campaigns.carried import names as mark_names
                     permanent += "\n" + t(self.ctx, "fx14m_revert_arrived_kept",
@@ -882,6 +884,8 @@ def _state_text(changes, lang: str) -> str:
 
 def _revert_what(ev, lang: str) -> str:
     """What a revert event set back, in words (lane Un-c, C3)."""
+    if ev.field == "believer":
+        return render("fx17y_restored", lang)
     extra = (" · " + render("ev_resource", lang, field=resource_name("mp", lang), old=0, new=ev.mp_before)
              if ev.mp_before is not None else "")
     if ev.field in RESOURCES:

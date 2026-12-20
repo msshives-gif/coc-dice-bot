@@ -132,8 +132,9 @@ class Event:
 
     @property
     def revertible(self) -> bool:
-        return (self.kind in ("resource", "condition_add", "condition_remove", "hp_hit", RECOVERY_EVENT,
-                              SAN_OUTSIDE_DAY)
+        conversion = self.kind == "belief" and self.belief_source is not None
+        return ((conversion or self.kind in ("resource", "condition_add", "condition_remove", "hp_hit",
+                                             RECOVERY_EVENT, SAN_OUTSIDE_DAY))
                 and self.reverted_by_event_id is None and self.reverts_event_id is None)
 
     @property
@@ -914,12 +915,19 @@ class CampaignService:
     last_arrival = None         # batch 14, lane M: what the last join set from the marks carried (carried.Arrival)
     last_withdrawn = None       # lane S2: what the last revert of a SAN change did to the insanities (sanity_day.Settled)
     last_hardened_withdrawn = False
+    last_belief_restored = False
     last_permanent_set = False  # fix run FX13X, X-2: the last revert set Permanently insane (Sanity 0)
     last_arrived_kept: tuple = ()   # fix run FX14M: a revert of a line from before the hero's last join: the marks that
                                     # arrived with that join, which it leaves (carried.Mark)
 
+    def later_belief(self, investigator_id: int, event_id: int) -> bool:
+        """A conversion or Keeper correction that still stands on this sheet."""
+        return self.conn.execute("SELECT 1 FROM campaign_events WHERE investigator_id=? AND event_id>? "
+                                 "AND reverted_by_event_id IS NULL AND (kind='belief' OR belief_source IS NOT NULL)",
+                                 (investigator_id, event_id)).fetchone() is not None
+
     def revert(self, actor_id: object, campaign_id: int, event_id: int, reason: Optional[str] = None) -> Event:
-        """Undo one resource/condition event by recording a new, opposite event.
+        """Undo a resource change, condition change or conversion by recording a new, opposite event.
 
         Refused if the value changed again since (so a later change is never
         silently overwritten), if the event was already reverted, or if it is
@@ -931,6 +939,7 @@ class CampaignService:
         reason = self._clean_reason(reason)
         self.last_states, self.last_withdrawn = (), None
         self.last_hardened_withdrawn = False
+        self.last_belief_restored = False
         self.last_arrived_kept = ()
         self.last_permanent_set = False     # fix run FX13X, X-2: this revert set Permanently insane (Sanity 0)
         ev = self._event(campaign_id, event_id)
@@ -959,13 +968,21 @@ class CampaignService:
                 self._set_value(campaign_id, ev.investigator_id, "mp", ev.mp_before, actor_id)
             if ev.belief_source is not None:
                 # Do not undo a subsequent correction of belief.
-                if not self.conn.execute("SELECT 1 FROM campaign_events WHERE investigator_id=? AND event_id>? "
-                                         "AND (kind='belief' OR belief_source IS NOT NULL)",
-                                         (ev.investigator_id, ev.id)).fetchone():
+                if not self.conn.in_transaction:
+                    self.conn.execute("BEGIN IMMEDIATE")
+                if self._event(campaign_id, ev.id).reverted_by_event_id is not None:
+                    raise InvalidState(Msg("already_reverted"))
+                if not self.later_belief(ev.investigator_id, ev.id):
                     from cocbot.characters.service import touch
                     touch(self.conn, ev.investigator_id)
                     self.conn.execute("UPDATE investigators SET believer=0 WHERE investigator_id=?", (ev.investigator_id,))
-            if ev.kind in ("resource", RECOVERY_EVENT, SAN_OUTSIDE_DAY):      # lane Lk: a Luck recovery's gain too
+                    self.last_belief_restored = True
+            if ev.kind == "belief":
+                if not self.last_belief_restored:
+                    raise InvalidState(Msg("fx17c3_stale"))
+                new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "believer", 1, 0,
+                                   reason, reverts=ev.id)
+            elif ev.kind in ("resource", RECOVERY_EVENT, SAN_OUTSIDE_DAY):      # lane Lk: a Luck recovery's gain too
                 p = self._participant(campaign_id, ev.investigator_id)
                 current = getattr(p, ev.field)
                 if str(current) != ev.new_value:

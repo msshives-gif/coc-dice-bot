@@ -1043,22 +1043,21 @@ class CreationService:
             c.warnings.append(Msg("b15c_warn_others", n=-(-c.interest_remaining // m.boost), **m.params()))
         left = QS.left_out(self.conn, inv, occupation_skills(occ, load_picks(self.conn, inv.id)))   # fix FX16 D
         assigned = QS.values_now(self.conn, inv, occ)
-        high = []
+        bases = {}
         for row in c.rows:
             if not row.is_occupation_skill or row.key == QS.CREDIT_RATING or row.key in left:
                 continue
             value = assigned.get(row.key)
+            bases[row.key] = row.base
             if value and value <= row.base:
                 c.warnings.append(Msg("fx17a3_move", names, skill=row.key, value=value, base=row.base))
-            elif not value and row.base >= max(m.values):
-                # No value in this array can raise the skill. Leave one free instead of inventing a placement.
-                high.append(row.key)
-        f = QS.fit(assigned, occ.credit_max, m, left + tuple(high))
+        f = QS.fit(assigned, occ.credit_max, m, left, bases)
+        for key in f.high_bases:
+            c.warnings.append(Msg("fx17a3_high", names, skill=key, base=bases[key]))
         c.errors += QS.problems(f, complete=True)
         c.errors += QS.other_problems(c.rows, names, m)
         import dataclasses
-        c.quick = dataclasses.replace(f, high_bases=tuple(high),
-                                      others=sum(1 for r in c.rows if r.interest_points and not r.is_occupation_skill))
+        c.quick = dataclasses.replace(f, others=sum(1 for r in c.rows if r.interest_points and not r.is_occupation_skill))
 
     def preview_quick(self, inv: Investigator, values: Dict[str, int]) -> SimpleNamespace:
         """What saving quick-fire values (skill key -> the value; 0: none) would do, nothing written: changes as
@@ -1076,6 +1075,7 @@ class CreationService:
         # fx16d: the values given to skills that start at or above them (no points say which), as stored, then as typed
         stored = QS.held_values(self.conn, inv, current, bases, list(occ_keys))
         held: Dict[str, int] = dict(stored)
+        refused = {}
         final = dict(current)
         for key, value in values.items():
             v = int(value)
@@ -1093,7 +1093,7 @@ class CreationService:
                 errors.append(Msg("base_unknown", names, skill=key))
                 continue
             if v and v <= int(base):
-                errors.append(Msg("fx17a3_base", names, skill=key, base=int(base), value=v))
+                refused[key] = v
                 continue
             if v and key == QS.CREDIT_RATING and not occ.credit_min <= v <= occ.credit_max:
                 errors.append(Msg("credit_range", value=v, min=occ.credit_min, max=occ.credit_max))   # fx15c: as Review
@@ -1113,7 +1113,19 @@ class CreationService:
             held.pop(key, None)  # zero clears an old placement, a positive value replaces it with real points
         m = QS.method(inv)
         after = QS.assigned_values(final, bases, occ.credit_max, held, m)
-        f = QS.fit(after, occ.credit_max, m)
+        left = QS.left_out(self.conn, inv, sorted(occ_keys))
+        offered = {k: bases.get(k) for k in sorted(occ_keys) if k not in left}
+        f = QS.fit(after, occ.credit_max, m, left, offered)
+        for key, value in refused.items():
+            higher = [str(v) for v in f.missing if v > bases[key]]
+            targets = [k for k, base in offered.items()
+                       if k not in after and k not in manual and base is not None and base < value
+                       and (k != QS.CREDIT_RATING or occ.credit_min <= value <= occ.credit_max)
+                       and gate_refusal(self.conn, inv, k, names) is None]
+            places = {lang: ", ".join(skill_display_names(self.conn, targets, lang).values())
+                      for lang in ("en", "zh")} if targets else Msg("fx17y_none")
+            errors.append(Msg("fx17y_base", names, skill=key, base=bases[key], value=value,
+                              higher=", ".join(higher) or Msg("fx17y_none"), places=places))
         errors += QS.problems(f, complete=False)
         before = QS.assigned_values(current, bases, occ.credit_max, stored, m)
         pointed = {k for k, _, _ in changes}

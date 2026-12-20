@@ -166,11 +166,13 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     elif ev.kind == "revert" and ev.field in RESOURCES:
         what = render("ev_resource", lang, field=resource_name(ev.field, lang), old=ev.old_value, new=ev.new_value)
         text = f"{render(code, lang, **params)}: {what}"
+    elif ev.kind == "revert" and ev.field == "believer":
+        text = render(code, lang, **params) + " · " + render("fx17y_restored", lang)
     elif ev.kind == "revert":
         text = render(code, lang, **params)
     elif ev.kind == "belief":
         from cocbot.campaigns.belief import status
-        text = status(ev.new_value == "1", lang) + (f" (#{ev.ref_id})" if ev.ref_id else "")
+        text = status(ev.new_value == "1", lang) + (f" (#{ev.belief_source})" if ev.belief_source else "")
     elif ev.kind in ("resource", "luck_award"):
         text = render("ev_resource", lang, field=resource_name(ev.field or "", lang) if ev.field in RESOURCES else ev.field,
                       old=ev.old_value, new=ev.new_value)
@@ -182,7 +184,7 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     if ev.mp_before is not None:
         old, new = (0, ev.mp_before) if ev.kind == "revert" else (ev.mp_before, 0)
         text += " · " + render("ev_resource", lang, field=resource_name("mp", lang), old=old, new=new)
-    if ev.belief_source is not None:
+    if ev.belief_source is not None and ev.kind != "belief":
         text += " · " + render("fx17c3_believer", lang) + (f" (#{ev.belief_source})" if ev.belief_source else "")
     if ev.pulp_detail and ev.field == "luck":
         # DX2: the Pulp outcome the Keeper acts on (or would have seen in the public post), from the stored event

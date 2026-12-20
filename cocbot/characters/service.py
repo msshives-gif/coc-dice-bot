@@ -1139,8 +1139,7 @@ class InvestigatorService:
         talents: Dict[str, object] = {"hp_current": inv.hp, "mp_current": inv.mp, "san_current": inv.san,
                                       "luck_starting": inv.luck}      # lane P2: kept apart from later changes
         from cocbot.characters import experience
-        package = experience.taken(self.conn, inv) if inv.experience_package == experience.MYTHOS else None
-        talents["believer"] = int(not experience.never_believer(inv) and (package is None or package.believer))
+        talents["believer"] = int(experience.belief_at_finish(self.conn, inv))
         if starting_sanity(inv) is not None:                    # sweep K: starting Sanity too (migration 127)
             talents["san_starting"] = starting_sanity(inv)
         if low is not None:

@@ -34,7 +34,8 @@ class QuickFireSkillsTests(unittest.TestCase):
         occ = self.svc.occupation_of(self.inv.get(ALICE, i))
         for s, p in pick_positions(occ):
             opts = self.svc.pick_options(self.inv.get(ALICE, i), s, p)
-            self.svc.set_pick(ALICE, i, s, p, next(o for o in opts if not specs.is_family(o)))
+            pick = next((o for o in opts if not specs.is_family(o)), None)
+            self.svc.set_pick(ALICE, i, s, p, pick or specs.ensure(self.conn, opts[0], "French"))
         keys = occupation_skills(occ, load_picks(self.conn, i))
         return i, [k for k in keys if k != "credit_rating"]
 
@@ -136,7 +137,7 @@ class QuickFireSkillsTests(unittest.TestCase):
         eight = [k for k in occupation_skills(occ, load_picks(self.conn, i)) if k not in ("credit_rating", "language_own")]
         values = dict(zip(eight, (80, 70, 70, 60, 60, 50, 50)), credit_rating=30)
         self.svc.set_quick_skills(ALICE, i, values)
-        self.assertIn("b15c_err_spare", codes(self.review(i).errors))
+        self.assertFalse(self.review(i).errors)
         self.conn.execute("INSERT INTO investigator_quick_values VALUES (?, 'language_own', 60)", (i,))
         self.conn.commit()
         self.assertIn("fx17a3_move", codes(self.review(i).warnings))
@@ -144,4 +145,13 @@ class QuickFireSkillsTests(unittest.TestCase):
         self.assertEqual(QS.values_now(self.conn, inv, occ), dict(values, language_own=60))
         self.assertEqual([c for c in codes(self.review(i).errors) if c and c.startswith("b15c")], [])
         self.svc.allocate_batch(ALICE, i, {k: (None, 20) for k in ("climb", "swim", "jump", "stealth", "listen")})
+        self.inv.finalize(ALICE, i, confirm_unspent=True)
+
+    def test_only_values_that_cannot_raise_an_empty_skill_may_stay_unused(self):
+        i, skills = self.hero("pulp_author", dict(QUICK, EDU="70", CON="40"))
+        skills.remove("language_own")
+        self.svc.set_quick_skills(ALICE, i, dict(zip(skills, (80, 70, 70, 60, 60, 50)), credit_rating=30))
+        self.assertTrue(self.review(i).quick.owed)
+        self.svc.set_quick_skills(ALICE, i, {skills[-1]: 50})
+        self.assertEqual(self.review(i).quick.missing, (50,))
         self.inv.finalize(ALICE, i, confirm_unspent=True)

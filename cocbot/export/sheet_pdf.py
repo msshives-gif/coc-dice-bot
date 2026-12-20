@@ -23,6 +23,7 @@ from cocbot.rulesets import PULP
 
 SHEET_FILES = {"standard": "standard.pdf", "pulp": "pulp.pdf"}
 OCCUPATION_META = "/CoCOccupation"
+BELIEF_META = "/CoCBeliever"
 CJK_FONT_FILE = "cjk.ttf"
 
 # --- the two sheets' layouts (field names are the sheets' own identifiers) --------------------------------------
@@ -109,6 +110,13 @@ class SheetValues:
     portrait: bool = False                               # a portrait link the sheet does not get
     blank: List[str] = field(default_factory=list)       # lane P2: BLANK_IDENTITY keys with no value on the sheet
     occupation_key: Optional[str] = None
+    believer: Optional[bool] = None
+
+    def metadata(self) -> Dict[str, str]:
+        out = {OCCUPATION_META: self.occupation_key} if self.occupation_key else {}
+        if self.believer is not None:
+            out[BELIEF_META] = "1" if self.believer else "0"
+        return out
 
 
 def _put_skill(v: SheetValues, part: str, value: int, name: Optional[str] = None) -> None:
@@ -188,7 +196,9 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     from cocbot.campaigns.creation import hp_in_force       # fix run FXCLP, P-3: the hit points the sheet shows
     inv = hp_in_force(conn, inv)
     kind = sheet_kind(inv)
-    v = SheetValues(kind)
+    from cocbot.characters.experience import belief_at_finish
+    from cocbot.characters.models import STATUS_DRAFT
+    v = SheetValues(kind, believer=belief_at_finish(conn, inv) if inv.status == STATUS_DRAFT else inv.believer)
     t = v.text
 
     # identity (the Pulp sheet's Birthplace and Residence fields sit under each other's printed label)
@@ -584,8 +594,7 @@ def _fill(blank: Path, values: SheetValues, cjk_font: Optional[Path]) -> FillRes
     from pypdf import PdfWriter
     from pypdf.generic import NameObject, TextStringObject
     writer = PdfWriter(clone_from=str(blank))
-    if values.occupation_key:
-        writer.add_metadata({OCCUPATION_META: values.occupation_key})
+    writer.add_metadata(values.metadata())
     known = set(writer.get_fields() or {})
     layout = _layout(writer)
     m = _Metrics(writer)

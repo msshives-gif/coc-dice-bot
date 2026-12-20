@@ -107,8 +107,8 @@ def bout_condition(conn, campaign_id, investigator_id, onset=None, before=None):
     return row[0] if row else None
 
 
-def insanity_hp(conn, campaign_id, investigator_id, condition_id):
-    """The first later HP change starts at the value held at onset. Reverts are changes in their own right."""
+def insanity_hp(conn, campaign_id, investigator_id, condition_id, current=None):
+    """Reconstruct onset from standing changes. Without any, HP has held steady."""
     if condition_id is None:
         return None
     row = conn.execute("SELECT event_id FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
@@ -118,11 +118,14 @@ def insanity_hp(conn, campaign_id, investigator_id, condition_id):
         return None
     args = (campaign_id, investigator_id, row[0])
     changes = (" FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND field='hp' "
-               "AND kind IN ('resource','pulp_hp','revert') AND event_id")
+               "AND kind IN ('resource','pulp_hp') AND reverted_by_event_id IS NULL "
+               "AND reverts_event_id IS NULL AND event_id")
     hp = conn.execute("SELECT old_value" + changes + ">? ORDER BY event_id LIMIT 1", args).fetchone()
     if not hp:
         hp = conn.execute("SELECT new_value" + changes + "<? ORDER BY event_id DESC LIMIT 1", args).fetchone()
-    return int(hp[0]) if hp and str(hp[0]).isdigit() else None
+    if not hp:
+        return current
+    return int(hp[0]) if str(hp[0]).isdigit() else None
 
 
 # --- T6: a declared insane talent that failed and calls for a bout ------------------------------------------------

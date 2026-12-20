@@ -256,9 +256,9 @@ class SanityButtons:
 
     async def _belief(self, interaction, button):
         from apps.discord_bot.belief_views import convert
-        if await convert(interaction, self._ctx(interaction), self.investigator_id, encounter=self.news,
-                         private_loss=self.private_loss):
-            await self._spent(interaction, button)
+        # History can undo belief while this post lives. Check its standing lines on every press.
+        await convert(interaction, self._ctx(interaction), self.investigator_id, encounter=self.news,
+                      private_loss=self.private_loss)
 
     def _button(self, text: str, emoji: str, cb, style) -> discord.ui.Button:
         b = discord.ui.Button(label=text, emoji=emoji, style=style)

@@ -22,8 +22,7 @@ def as_fields(conn, inv):
     sheet's own present."""
     v = sp.sheet_values(conn, inv, list(ticked(conn, inv.id)))
     fields = dict(v.text)
-    if v.occupation_key:
-        fields[sp.OCCUPATION_META] = v.occupation_key
+    fields.update(v.metadata())
     fields.update({box: "/Yes" for box in v.checks})
     for whole, boxes in v.flows:
         fields[boxes[0]] = whole
@@ -186,6 +185,17 @@ class ImportTests(unittest.TestCase):
         hand = si.import_sheet(self.conn, ALICE, si.read_fields(fields)).investigator
         self.assertEqual(catalogue.get(self.conn, hand.occupation_id).credit_max, 80)
         self.assertIn("fx17a3_lists", [m.code for m, _ in si.stored_notes(hand)])
+
+    def test_nonbelief_survives_finish_and_a_hand_sheet_explains_the_default(self):
+        from dataclasses import replace
+        draft = self.svc.create(ALICE, "Ada", "coc7e", age=30)
+        self.svc.set_characteristics(ALICE, draft.id, CHARS)
+        fields = as_fields(self.conn, replace(self.svc.finalize(ALICE, draft.id), believer=False))
+        new = si.import_sheet(self.conn, ALICE, si.read_fields(fields)).investigator
+        self.assertFalse(self.svc.finalize(ALICE, new.id, confirm_unspent=True).believer)
+        fields.pop(sp.BELIEF_META)
+        hand = si.import_sheet(self.conn, ALICE, si.read_fields(fields))
+        self.assertIn("fx17y_assumed", [m.code for m in hand.notes])
 
     def test_the_pdf_layer_reads_text_and_check_box_values_and_refuses_what_is_not_a_sheet(self):
         fields = {name: "" for name in si.SIGNATURE["standard"] + si.COMMON}
