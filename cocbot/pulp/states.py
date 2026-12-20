@@ -615,10 +615,10 @@ def judge_dying_roll(conn, roll, force: bool = False) -> Optional[str]:
                      ref_id=int(roll.id))
             conn.commit()
             return STALE
-        outcome = "held" if roll.met else "died"
+        from cocbot.pulp import judged
+        outcome = "held" if judged.regular(roll) else "died"
         svc._log(roll.campaign_id, roll.user_id, DYING_ROLL, roll.investigator_id, "con", None, outcome,
                  ref_id=int(roll.id))
-        from cocbot.pulp import judged       # sweep W, W1: Luck or a push that makes it a success undoes the death
         judged.judge(svc, roll, judged.DYING, roll.campaign_id, roll.investigator_id,
                      lambda: dying_failed(svc, roll.campaign_id, roll.investigator_id, roll.user_id))
     except Exception:
@@ -707,7 +707,7 @@ def judge_con_roll(conn, roll) -> Optional[str]:
         conn.rollback()
         raise
     conn.commit()
-    return "held" if roll.met else "failed"
+    return "held" if J.regular(roll) else "failed"
 
 
 def condition_name(state_key: Optional[str], bot_key: Optional[str], label: str, lang: str) -> object:

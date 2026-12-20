@@ -113,6 +113,24 @@ class PartyPromptTests(rs.RsBase):
         with self.conn() as c:
             self.assertEqual(tally_of(c, self.cid, self.ada_id, "Ghoul").lost, 4)
 
+    def test_group_luck_01_improves_only_the_roller_once_even_after_revert(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        p = play.it(KEEPER, TABLE)
+        self.arun(self.readout("Luck")._group(p))
+        roll = self.press(p.response.calls[0][2]["view"], ALICE, 1, 0)
+        button = roll.response.calls[0][2]["view"].pow_button
+        inv = InvestigatorService(self.reader)
+        inv.set_characteristics(ALICE, self.ada_id, {"POW": 99})
+        play.feed(96, 6)
+        self.arun(button.callback(play.it(KEEPER, TABLE)))
+        ada = inv.get(ALICE, self.ada_id)
+        self.assertEqual((ada.characteristics["POW"], ada.derived().mp_max), (105, 21))
+        svc = CampaignService(self.reader)
+        svc.revert(KEEPER, self.cid, svc.history(KEEPER, self.cid, self.ada_id)[0].id)
+        self.arun(button.callback(play.it(ALICE, TABLE)))
+        self.assertEqual(inv.get(ALICE, self.ada_id).characteristics["POW"], 99)
+
     def test_a_group_luck_roll_is_made_by_whoever_has_the_lowest_luck_at_the_press(self):
         # batch 16 P1-2 (Keeper Rulebook p. 90): Erin is left out (Dying), so Ada alone is the group at the post; once
         # Erin is no longer Dying and Ada's Luck is above Erin's 40, Ada's press is refused naming Erin, and Erin's rolls

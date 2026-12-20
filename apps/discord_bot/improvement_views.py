@@ -20,6 +20,35 @@ log = logging.getLogger(__name__)
 DEVELOPMENT_WINDOW_SECONDS = 12 * 60 * 60       # the phase's message answers for a session's evening
 
 
+def pow_button(db_path, roll_id, lang, private):
+    from cocbot.rolls.luck_pow import improve
+    button = discord.ui.Button(label=label("fx18v_pow_btn", lang, 80), style=discord.ButtonStyle.primary)
+
+    async def press(interaction):
+        try:
+            with get_conn(db_path) as conn:
+                name, old, check, gain, new, before, after = improve(conn, interaction.user.id, roll_id, interaction.id)
+        except CharacterError as e:
+            await _private(interaction, localize(e.args[0], _lang(db_path, interaction)))
+            return
+        text = render("fx18v_pow_roll", lang, name=name, id=roll_id, check=check, old=old)
+        text += " " + (render("fx18v_pow_gain", lang, gain=gain, old=old, new=new, before=before, after=after)
+                       if gain else render("fx18v_pow_none", lang))
+        if gain and new < old + gain:
+            text += " " + render("fx18v_pow_cap", lang, cap=new)
+        await interaction.response.send_message(text, ephemeral=private, allowed_mentions=discord.AllowedMentions.none())
+        view = button.view
+        if view is not None and getattr(interaction, "message", None) is not None:
+            view.remove_item(button)
+            try:
+                await interaction.message.edit(view=view if view.children else None)
+            except discord.HTTPException:
+                log.warning("Could not remove the POW button for roll %s", roll_id)
+
+    button.callback = press
+    return button
+
+
 def _lang(db_path: str, interaction) -> str:
     from apps.discord_bot.roll_views import _lang as lang_of
     return lang_of(db_path, interaction.user.id, getattr(interaction, "locale", None))
@@ -266,7 +295,8 @@ def self_help_text(res, lang: str) -> str:
     from cocbot.ui.keeper_text import resource_name
     if res.skipped:
         return render("sw_k_sh_skipped", lang, name=res.name)
-    rolled = (render("sw_k_sh_rolled_bonus", lang, roll=f"{res.roll:02d}", dice=", ".join(f"{c:02d}" for c in
+    code = "fx18v_sh_roll" if len(res.candidates) == 3 else "sw_k_sh_rolled_bonus"
+    rolled = (render(code, lang, roll=f"{res.roll:02d}", dice=", ".join(f"{c:02d}" for c in
                                                                                          res.candidates),
                      san=res.target)
               if res.key else render("sw_k_sh_rolled", lang, roll=f"{res.roll:02d}", san=res.target))
@@ -313,8 +343,9 @@ class SelfHelpView(discord.ui.View):
     the player or a Keeper, once (the writer refuses a second time in the same phase, after a restart too)."""
 
     def __init__(self, db_path: str, campaign_id: int, investigator_id: int, lang: str, key_box: Optional[str] = None,
-                 key_text: Optional[str] = None):
+                 key_text: Optional[str] = None, *, phase=None, extra_for=None):
         super().__init__(timeout=DEVELOPMENT_WINDOW_SECONDS)
+        self.phase = phase
         self.db_path, self.campaign_id, self.investigator_id, self.lang = db_path, campaign_id, investigator_id, lang
         self.message = None
         self.key_box = key_box              # closing sweep P, P-5: the connection the key button names (None: none)
@@ -329,19 +360,24 @@ class SelfHelpView(discord.ui.View):
             b = discord.ui.Button(label=text, emoji=emoji, style=style)
             b.callback = self._press(key, skip)  # type: ignore[assignment]
             self.add_item(b)
+        if extra_for is not None:
+            b = discord.ui.Button(label=label("fx18v_sh_btn", lang, 80))
+            b.callback = self._press(True, False, extra_for)
+            self.add_item(b)
 
     async def on_timeout(self) -> None:
         from apps.discord_bot.pulp_next import drop_buttons
         await drop_buttons(self)
 
-    def _press(self, key: bool, skip: bool):
+    def _press(self, key: bool, skip: bool, extra_for=None):
         async def cb(interaction) -> None:
             from cocbot.campaigns.self_help import self_help
             lang = _lang(self.db_path, interaction)
             try:
                 with get_conn(self.db_path) as conn:
                     res = self_help(conn, interaction.user.id, self.campaign_id, self.investigator_id, key, skip,
-                                    offered_box=self.key_box, offered_text=self.key_text)
+                                    offered_box=self.key_box, offered_text=self.key_text, offered_phase=self.phase,
+                                    extra_for=extra_for)
             except CharacterError as e:
                 await _private(interaction, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
                 return
@@ -364,13 +400,14 @@ def self_help_view(db_path: str, campaign_id: Optional[int], investigator_id: in
     """The offer, when the participant has not had self-help in the campaign's latest phase."""
     if campaign_id is None:
         return None
-    from cocbot.campaigns.self_help import key_text, marked_key, phase_event, used
+    from cocbot.campaigns.self_help import extra_die_for, key_text, marked_key, phase_event, used
     with get_conn(db_path) as conn:
         phase = phase_event(conn, campaign_id)
         if phase is None or used(conn, campaign_id, investigator_id, phase):
             return None
         box, text = marked_key(conn, investigator_id), key_text(conn, investigator_id)
-    return SelfHelpView(db_path, campaign_id, investigator_id, lang, box, text)
+        extra_for = extra_die_for(conn, campaign_id, investigator_id)
+    return SelfHelpView(db_path, campaign_id, investigator_id, lang, box, text, phase=phase, extra_for=extra_for)
 
 
 def _with_used(text: str, used, lang: str) -> str:

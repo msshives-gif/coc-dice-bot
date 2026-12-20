@@ -776,7 +776,8 @@ def int_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str) ->
     """Batch 16 S-10: Luck or a push made the loss's failed INT roll a success: temporarily insane for 1D10 hours, as
     a success at once would have been, once (INT_LUCK). Inside the caller's transaction. Returns (the loss event, the
     reading); None: nothing to settle."""
-    if roll is None or not roll.met:
+    from cocbot.pulp.judged import regular
+    if roll is None or not regular(roll):
         return None
     rec = int_record(conn, roll)
     if rec is None or rec[4] or int_later(conn, roll) is not None:
@@ -858,7 +859,8 @@ def judge_typed_int(conn: sqlite3.Connection, roll, lang: str, typed: Optional[s
     if news is None or not news.int_roll or news.int_rolled:
         return None
     try:
-        int_result(conn, roll.user_id, news, roll.id, bool(roll.met), lang)
+        from cocbot.pulp.judged import regular
+        int_result(conn, roll.user_id, news, roll.id, regular(roll), lang)
     except CharacterError:
         return None
     return news

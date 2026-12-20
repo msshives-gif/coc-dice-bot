@@ -920,6 +920,8 @@ def _state_text(changes, lang: str) -> str:
 
 def _revert_what(ev, lang: str) -> str:
     """What a revert event set back, in words (lane Un-c, C3)."""
+    if ev.field == "pow":
+        return render("ev_pulp_pow", lang, old=ev.old_value, new=ev.new_value)
     if ev.field == "believer":
         return render("fx17y_restored", lang)
     extra = (" · " + render("ev_resource", lang, field=resource_name("mp", lang), old=0, new=ev.mp_before)

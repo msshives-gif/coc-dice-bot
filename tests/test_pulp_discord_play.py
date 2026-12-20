@@ -407,8 +407,8 @@ class PulpDiscordTests(unittest.TestCase):
         text = text_of(self.pulp_cmd("table", it(ALICE), choice("insane_talents")))
         self.assertIn("Insane skill augmentation", text)
         self.assertIn("talent_add kind:insane", text)
-        feed(4)
-        self.assertIn("Failed Casting", text_of(self.pulp_cmd("table", it(ALICE), choice("failed_casting"))))
+        feed(4, 7)
+        self.assertIn("12 yards", text_of(self.pulp_cmd("table", it(ALICE), choice("failed_casting"))))
         feed(2, 5)                                                     # Robbed: then its 1D10 hours
         self.assertIn("Summary", text_of(self.pulp_cmd("table", it(ALICE), choice("bout_summary"))))
         feed(1, 1, 1, 1, 3, 2)                                         # Keen Vision; a repeat; then table 3 roll 2

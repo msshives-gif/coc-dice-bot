@@ -134,7 +134,7 @@ class Event:
     def revertible(self) -> bool:
         conversion = self.kind == "belief" and self.belief_source is not None
         return ((conversion or self.kind in ("resource", "condition_add", "condition_remove", "hp_hit",
-                                             RECOVERY_EVENT, SAN_OUTSIDE_DAY))
+                                             RECOVERY_EVENT, SAN_OUTSIDE_DAY, "fx18v_pow"))
                 and self.reverted_by_event_id is None and self.reverts_event_id is None)
 
     @property
@@ -1028,7 +1028,10 @@ class CampaignService:
                     touch(self.conn, ev.investigator_id)
                     self.conn.execute("UPDATE investigators SET believer=0 WHERE investigator_id=?", (ev.investigator_id,))
                     self.last_belief_restored = True
-            if ev.kind == "belief":
+            if ev.kind == "fx18v_pow":
+                from cocbot.rolls.luck_pow import revert
+                new_id = revert(self, actor_id, ev, reason)
+            elif ev.kind == "belief":
                 if not self.last_belief_restored:
                     raise InvalidState(Msg("fx17c3_stale"))
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "believer", 1, 0,

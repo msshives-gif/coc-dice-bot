@@ -110,6 +110,7 @@ class PulpActionResult:
     talents_suspended: bool = False           # lane Am: Quick Healer (heal) or Lucky (recovery) held, not counted
     medicine_success: bool = False            # heal: natural healing with a successful daily Medicine roll
     medicine_already_given: bool = False
+    medicine_treated_today: bool = False
     applied: Optional[bool] = None            # heal: True when the HP were written (False only on events before lane Rs2)
     talent_key: Optional[str] = None
     talent_roll: Optional[int] = None         # fx13c: Heavy Hitter: the attack roll the payment belongs to
@@ -1078,15 +1079,18 @@ class PulpService:
             from cocbot.pulp.amnesia import held as suspension      # lane Am: not applied while suspended
             off = quick and kind == "natural" and suspension(self.conn, hero.inv.id) is not None
             quick = quick and not off
-            from cocbot.pulp.judged import medicine_given
+            from cocbot.pulp.judged import medicine_status
             daily = bool(medicine_success) and kind == "natural"
-            given = daily and hero.ctx is not None and medicine_given(self.conn, hero.ctx.campaign.id, hero.inv.id)
-            h = R.healing(kind, rng, extreme=bool(extreme), quick_healer=quick, medicine_success=daily and not given)
+            treated = given = False
+            if daily and hero.ctx is not None:
+                _, treated, given = medicine_status(self.conn, hero.ctx.campaign.id, hero.inv.id)
+            bonus = daily and not treated and not given
+            h = R.healing(kind, rng, extreme=bool(extreme), quick_healer=quick, medicine_success=bonus)
             after = max(hp, min(hp_max, hp + h.amount))     # CX2: a gain is never negative, never past the maximum
             return {"luck_after": luck, "hp_before": hp, "hp_after": after, "hp_max": hp_max, "dice": h.dice,
                     "heal": after - hp, "heal_kind": kind, "heal_amount": h.amount, "quick_healer": quick,
                     "talents_suspended": off,
-                    "medicine_success": daily and not given, "medicine_already_given": given,
+                    "medicine_success": bonus, "medicine_already_given": given, "medicine_treated_today": treated,
                     "applied": True}
         return self._run(actor_id, guild_id, channel_id, "heal", request_id, plan, expect_rev=expect_rev)
 

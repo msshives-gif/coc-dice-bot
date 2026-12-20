@@ -153,8 +153,13 @@ class PostConcealedView(discord.ui.View):
         self.add_item(self.post_button)
         from apps.discord_bot.pulp_run_views import controls
         from cocbot.rolls.service import RollService
+        from cocbot.rolls.luck_pow import available
+        from apps.discord_bot.improvement_views import pow_button
         with get_conn(db_path) as conn:
-            draw = controls(conn, RollService(conn)._get(roll_id), db_path, lang)
+            roll = RollService(conn)._get(roll_id)
+            if available(conn, roll):
+                self.add_item(pow_button(db_path, roll_id, lang, True))
+            draw = controls(conn, roll, db_path, lang)
             if draw:
                 draw(self)
 
@@ -176,10 +181,17 @@ class PostConcealedView(discord.ui.View):
         from apps.discord_bot.pulp_run_views import controls
         with get_conn(self.db_path) as conn:
             draw = controls(conn, roll, self.db_path, ctx.lang)
+            from cocbot.rolls.luck_pow import available
+            pow_check = available(conn, roll)
         buttons = {}
+        if draw or pow_check:
+            from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+            buttons["view"] = discord.ui.View(timeout=LUCK_WINDOW_SECONDS)
         if draw:
-            buttons["view"] = discord.ui.View()
             draw(buttons["view"])
+        if pow_check:
+            from apps.discord_bot.improvement_views import pow_button
+            buttons["view"].add_item(pow_button(self.db_path, roll.id, ctx.lang, False))
         try:
             if target is None:
                 raise LookupError("no linked channel")

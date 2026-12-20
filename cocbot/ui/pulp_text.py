@@ -897,6 +897,12 @@ def table_extra_lines(entry, rolled: Sequence, about: Optional[str], lang: str) 
     from cocbot.pulp import table_effects as TE
     lines = [about_line(about, lang)] if about else []
     for r in rolled:
+        if r.id == "usual_duration":
+            lines.append(render("fx18v_duration", lang, hours=r.total))
+            continue
+        if r.id == "radius":
+            lines.append(render("fx18v_radius", lang, die=r.dice[0], yards=r.total))
+            continue
         how = f"{r.roll} ({'+'.join(str(d) for d in r.dice)})" if len(r.dice) > 1 else r.roll
         lines.append(render("nt_dice", lang, dice=how, what=dice_unit(r.unit, r.total, lang)))
     changes = TE.changes(entry, rolled)

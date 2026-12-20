@@ -89,6 +89,24 @@ class ClosingSTests(rs.RsBase):
         self.assertIn("already had Medicine", play.text_of(asked.response.calls[0]))
         self.assertEqual(self.values(self.bob_id, self.lamp)[0], 10)
 
+    def test_the_medicine_option_preserves_only_base_healing_on_treatment_day(self):
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+        self.put(hp=10)
+        self.medicine(ERIN, TABLE, self.ada_id)
+        self.pulp_cmd("heal", play.it(ALICE, TABLE), play.choice("natural"), medicine=True)
+        self.assertEqual(self.values()[0], 16)  # 10 + 4 treatment + 2 rest
+
+    def test_keeper_can_award_a_second_die_for_recovery_with_the_key_connection(self):
+        from apps.discord_bot.improvement_views import self_help_view
+        from cocbot.campaigns.sanity_used import development_phase
+        self.kadjust(san="-10")
+        development_phase(self.reader, KEEPER, self.cid, [self.ada_id])
+        button = self_help_view(self.db, self.cid, self.ada_id, "en").children[-1]
+        self.arun(button.callback(play.it(ALICE, TABLE)))
+        play.feed(5, 9, 8, 2, 6)  # only the extra die passes 35
+        self.arun(button.callback(play.it(KEEPER, TABLE)))
+        self.assertEqual(self.values()[2], 41)
+
     def test_continued_medicine_and_natural_healing_share_one_point_in_either_order(self):
         self.put(hp=10)
         self.medicine(ERIN, TABLE, self.ada_id)  # 14 after treatment

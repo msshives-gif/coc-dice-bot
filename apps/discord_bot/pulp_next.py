@@ -211,6 +211,8 @@ def result_lines(conn, roll, lang: str):
     out += roll_lines(conn, roll, lang)     # lane Np, Ps: the cost as it stands (or still owed after a failed roll)
     from cocbot.campaigns.sanity_day import int_record      # batch 16 S-10: the loss's INT roll, said before any Luck
     rec = int_record(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
+    if rec is not None or (roll.subject_key == "CON" and (judged is not None or dying in ("held", "died"))):
+        out.append(render("fx18v_regular", lang, target=roll.target))
     if rec is not None:             # fix FX16C, FC-4: a failure's line names only the Luck and Push its post carries
         code = "b16s_int_note_insane" if rec[4] else _int_note(conn, roll)
         out.append(render(code, lang, name=roll.investigator_name or "?"))
@@ -229,8 +231,14 @@ def result_lines(conn, roll, lang: str):
 
 def psychic_warnings(conn, roll, lang: str):
     """The same notice on a check's own post and on the answering side of a contest."""
+    from cocbot.pulp.psychic import FAILED, costs, paid
     from cocbot.pulp.spend_warnings import psychic_untalented
     out = []
+    if (roll.rules.ruleset == PULP and roll.subject_kind == "skill" and roll.subject_key in costs()
+            and roll.replaced_by is None and succeeded(conn, roll)):
+        payment = paid(conn, roll)
+        if payment is None or payment.con != FAILED:
+            out.append(render(f"fx18v_{roll.subject_key}", lang))
     if psychic_untalented(conn, roll):      # lane Wn, W4: informs (the campaign history has it too); refuses nothing
         from cocbot.pulp.psychic import held_power
         power = held_power(conn, roll.investigator_id)
@@ -268,7 +276,7 @@ def judged_lines(conn, roll, lang: str):
             out.append(render("sw_w_undo_partial", lang, name=name))
         return out
     if rid != roll.id:                  # a push or a replacement that did not make it a success
-        return [render("sw_w_push_failed", lang, name=name)] if j.failed and not roll.met else None
+        return [render("sw_w_push_failed", lang, name=name)] if j.failed and not J.regular(roll) else None
     if j.kind == J.PSYCHIC:             # its outcome is in the cost's lines (pulp_psychic.roll_lines)
         return None
     tail: list = []

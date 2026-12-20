@@ -63,11 +63,19 @@ def _top(conn) -> int:
     return int(r[0])
 
 
+def regular(roll) -> bool:
+    """A waiting roll keeps the chosen percentile dice. Even the fumble boundary uses the full target."""
+    from cocbot.rolls.rules import meets, roll_level
+    if roll.difficulty == "regular":
+        return roll.met
+    return meets(roll_level(roll.effective, roll.target, "regular", roll.rules.to_check_rules()), "regular")
+
+
 def judge(svc, roll, kind: str, campaign_id: int, investigator_id: int, fail: Optional[Callable[[], object]] = None):
     """Record the judgement of the roll: a success "held"; a failure runs fail (the state writer) and records the
     history lines it wrote. Returns what fail returned (None on a success). Inside the caller's transaction."""
     start = _top(svc.conn)
-    out = fail() if (fail is not None and not roll.met) else None
+    out = fail() if (fail is not None and not regular(roll)) else None
     record(svc, roll, kind, campaign_id, investigator_id, start)
     return out
 
@@ -81,8 +89,9 @@ def record(svc, roll, kind: str, campaign_id: int, investigator_id: int, start: 
         "SELECT event_id FROM campaign_events WHERE event_id > ? AND campaign_id=? AND investigator_id=? AND "
         "(kind IN ('condition_add', 'condition_remove') OR (kind='resource' AND field='hp')) ORDER BY event_id",
         (int(start), int(campaign_id), int(investigator_id))).fetchall()
-    lines = [int(r[0]) for r in rows] if not roll.met else []
-    svc._log(campaign_id, roll.user_id, JUDGED, investigator_id, kind, json.dumps(lines), HELD if roll.met else FAILED,
+    passed = regular(roll)
+    lines = [] if passed else [int(r[0]) for r in rows]
+    svc._log(campaign_id, roll.user_id, JUDGED, investigator_id, kind, json.dumps(lines), HELD if passed else FAILED,
              ref_id=int(roll.id))
 
 
@@ -129,7 +138,7 @@ def undo(svc, roll, actor_id: object, how: str) -> Optional[Undone]:
     undone, or the roll is not a success). Inside the caller's transaction."""
     from cocbot.pulp import states as S
     conn = svc.conn
-    if not roll.met:
+    if not regular(roll):
         return None
     rid = root_of(conn, roll)
     j = judged(conn, rid)
@@ -192,7 +201,7 @@ def undo(svc, roll, actor_id: object, how: str) -> Optional[Undone]:
 def undo_now(conn, roll, actor_id: object, how: str) -> Optional[Undone]:
     """undo() in a transaction of its own (the Luck spend, the push and the talent replacement are written first)."""
     from cocbot.campaigns.service import CampaignService
-    if roll is None or not roll.met:
+    if roll is None or not regular(roll):
         return None
     if conn.in_transaction:
         conn.commit()
@@ -291,7 +300,7 @@ def medicine_heals(conn, campaign_id: int, investigator_id: int) -> Tuple[Medici
     return tuple(out)
 
 
-def medicine_given(conn, campaign_id: int, investigator_id: int) -> bool:
+def _medicine_given(conn, campaign_id: int, investigator_id: int, heals) -> bool:
     """One daily bonus per patient, shared by Heal and natural healing.
 
     The first treatment is separate. A new wound permits another treatment
@@ -315,7 +324,16 @@ def medicine_given(conn, campaign_id: int, investigator_id: int) -> bool:
             if saved.get("heal_kind") == "natural" and saved.get("medicine_success"):
                 return True
     # Earlier Heal posts did not distinguish a daily point from a treatment.
-    return any(h.event_id > start for h in medicine_heals(conn, campaign_id, investigator_id)[1:])
+    return any(h.event_id > start for h in heals[1:])
+
+
+def medicine_status(conn, campaign_id: int, investigator_id: int):
+    """Standing treatment, whether it was today, and whether today's daily point was already given."""
+    from cocbot.campaigns.sanity_day import current_day
+    heals = medicine_heals(conn, campaign_id, investigator_id)
+    first = heals[0] if heals else None
+    today = first is not None and first.event_id > current_day(conn, campaign_id)[0]
+    return first, today, _medicine_given(conn, campaign_id, investigator_id, heals)
 
 
 def medicine_point(conn, campaign_id: int, investigator_id: int, name: str) -> Optional[MedicineHeal]:
@@ -324,17 +342,14 @@ def medicine_point(conn, campaign_id: int, investigator_id: int, name: str) -> O
     Medicine point (+1 to the day's natural healing). Refused in words (InvalidState): on the treatment's own game
     day (the bot's reading: the book's daily point follows in the days after the treatment), and a second point in
     one game day (the campaign's `/keeper day`)."""
-    from cocbot.campaigns.sanity_day import current_day
     from cocbot.characters.service import InvalidState
     from cocbot.i18n import Msg
-    heals = medicine_heals(conn, campaign_id, investigator_id)
-    if not heals:
+    first, today, given = medicine_status(conn, campaign_id, investigator_id)
+    if first is None:
         return None
-    day_event, _ = current_day(conn, campaign_id)
-    first = heals[0]
-    if first.event_id > day_event:
+    if today:
         raise InvalidState(Msg("fxcls_med_treated_today", name=name, source=first.source))
-    if medicine_given(conn, campaign_id, investigator_id):
+    if given:
         raise InvalidState(Msg("fxcls_med_point_had", name=name))
     return first
 
@@ -407,6 +422,6 @@ def push_refusal(conn, roll) -> Optional[str]:
 
 
 __all__ = ["CON", "DYING", "HOURLY", "JUDGED", "PSYCHIC", "Judged", "KINDS", "LUCK", "MAJOR_CON", "MedicineHeal", "PUSH", "TALENT",
-           "UNDONE", "medicine_heals", "medicine_point",
+           "UNDONE", "medicine_heals", "medicine_point", "medicine_status", "regular",
            "Undone", "first_of", "judge", "judged", "later_change", "push_refusal", "record", "root_of", "stands_after", "undo",
            "undo_now"]

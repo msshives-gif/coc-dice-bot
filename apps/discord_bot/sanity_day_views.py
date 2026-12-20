@@ -432,7 +432,7 @@ class SanityButtons:
                     claimed = claim_bout(conn, interaction.user.id, self.campaign_id, self.investigator_id, key,
                                          tr.entry.name, self.loss_event)
                     if claimed:
-                        extras = TE.roll_extras(tr.entry, rng())
+                        extras = TE.roll_extras(tr, rng())
                         am_lines, am_view = amnesia_post(self.db_path, interaction.user.id, target, key,
                                                         tr.entry, extras, self.lang, tx=conn)
             except CharacterError as e:

@@ -159,7 +159,11 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     elif ev.kind == "dying_roll" and ev.new_value == "stale":     # fix run X: the Dying mark no longer fitted
         params["new"] = {c: render("fx_x_ev_dying_stale", c, hp=ev.old_value) for c in ("en", "zh")}
     code = f"ev_{ev.kind}"
-    if ev.kind == "fx18q_treated":
+    if ev.kind == "fx18v_pow":
+        text = render(ev.kind, lang, id=ev.ref_id, old=ev.old_value, new=ev.new_value)
+    elif ev.kind == "revert" and ev.field == "pow":
+        text = render(code, lang, **params) + " · " + render("ev_pulp_pow", lang, **params)
+    elif ev.kind == "fx18q_treated":
         text = render(ev.kind, lang, id=ev.ref_id)
     elif ev.kind in ("fx17c2_died", "fx17c2_spared"):
         text = render(ev.kind, lang, name=ev.new_value)

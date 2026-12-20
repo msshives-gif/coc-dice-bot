@@ -288,7 +288,9 @@ def heal_notes(conn: sqlite3.Connection, res, user_id: object) -> List[Msg]:
     start = _start_point(conn, cid, res.investigator_id)
     r = conn.execute("SELECT created_at FROM campaign_events WHERE event_id=?", (start,)).fetchone()
     out: List[Msg] = []
-    if res.medicine_already_given:
+    if res.medicine_treated_today:
+        out.append(Msg("fx18v_med_today", name=res.investigator_name))
+    elif res.medicine_already_given:
         out.append(Msg("fx17c_med_given", name=res.investigator_name))
     elif res.medicine_success and not days_kept(conn, cid):
         out.append(Msg("fx17c_med_untracked", name=res.investigator_name))

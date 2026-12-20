@@ -108,6 +108,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         _, display = _talents(conn, roll)
         from apps.discord_bot.pulp_next import result_lines as next_lines
         steps = next_lines(conn, roll, lang)                  # lane Nb: a next step taken on the roll
+        one_lines = natural_one_lines(roll, lang, conn)
         from cocbot.pulp.table_effects import bout_done
         bout = roll.campaign_id is not None and bout_done(conn, roll.id)
         from apps.discord_bot.improvement_views import tick_line
@@ -153,7 +154,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         # a missed required level: a failure (fx12c, R5: a fumble keeps its heading)
         level_override=level,
         extra_lines=([outside] if outside else []) + result_lines(roll, lang) + talent_lines + steps
-        + natural_one_lines(roll, lang) + list(extra_lines),
+        + one_lines + list(extra_lines),
         roll_id=roll.id,
         words=check_words(lang),
     )
@@ -219,20 +220,26 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         sanity = can_offer(conn, roll)          # lane Rs3: a participant's Sanity check, its loss not yet entered
         from apps.discord_bot.pulp_table_next import offer_bout
         bout = offer_bout(conn, roll)           # lane Nt, T6: a declared insane talent failed, a bout due
+        from cocbot.rolls.luck_pow import available
+        pow_check = available(conn, roll)
     if recovery:
-        if not (fatal or injury or failed_therapy or psyf or bout or run_buttons):
+        if not (fatal or injury or failed_therapy or psyf or bout or run_buttons or pow_check):
             return None
         eligible = sanity = push = heal = tick = treat = False
         fumble, psychic, damage = 0, "", ()
         display = dataclasses.replace(display, buttons=())
     if (not eligible and not display.buttons and not sanity and not push and not fumble and not heal and not bout
             and not psychic and not tick and not treat and not psyf and not failed_therapy
-            and not damage and not fatal and not run_buttons and not injury):
+            and not damage and not fatal and not run_buttons and not injury and not pow_check):
         return None
     view = LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
                           push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick, treat=treat,
                           psy_fumble=psyf, damage=damage, fatal=fatal, injury=injury)
     view.recovery = recovery
+    if pow_check:
+        from apps.discord_bot.improvement_views import pow_button
+        view.pow_button = pow_button(db_path, roll.id, lang, roll.private)
+        view.add_item(view.pow_button)
     if patient is not None:
         from apps.discord_bot.pulp_next import treat_recorded
 
@@ -524,9 +531,9 @@ class PushModal(discord.ui.Modal):
             with get_conn(p.db_path) as conn, one_tx(conn) as tx:
                 out = push(RollService(tx), user, p.roll_id, str(self.line.value))
                 new = out.roll
-                undone = J.undo(CampaignService(tx), new, user, J.PUSH) if new.met else None
+                undone = J.undo(CampaignService(tx), new, user, J.PUSH)
                 from cocbot.campaigns.sanity_day import int_resettle    # batch 16 S-10: the loss's INT roll
-                int_now = int_resettle(tx, new, user, p.lang) if new.met else None
+                int_now = int_resettle(tx, new, user, p.lang)
                 rec = WD.luck_resettle(tx, new, user, actor_lang(p.db_path, interaction)) if new.met else None
                 psy = psychic_resettle(tx, user, interaction.guild_id, channel, new,
                                        reason=render("b15j_ps_reason_push", p.lang, id=new.id)) if new.met else None
@@ -659,9 +666,9 @@ class LuckConfirmView(discord.ui.View):
                     result = RollService(tx).spend_luck(user, self.roll.id, difficulty, request_id=interaction.id,
                                                         expected_version=self.version)
                     r = result.roll
-                    undone = J.undo(CampaignService(tx), r, user, J.LUCK) if r.met else None
+                    undone = J.undo(CampaignService(tx), r, user, J.LUCK)
                     from cocbot.campaigns.sanity_day import int_resettle    # batch 16 S-10: the loss's INT roll
-                    int_now = int_resettle(tx, r, user, self.lang) if r.met else None
+                    int_now = int_resettle(tx, r, user, self.lang)
                     rec = WD.luck_resettle(tx, r, user, actor_lang(self.db_path, interaction))
                     psy = psychic_resettle(tx, user, interaction.guild_id, channel, r,
                                            reason=render("b14l_ps_reason", self.lang, id=r.id))
@@ -807,12 +814,16 @@ def regular_only(target) -> bool:
     return getattr(target, "kind", None) == "characteristic" and str(getattr(target, "key", "")).upper() in NO_DICE_SUBJECTS
 
 
-def natural_one_lines(roll, lang: str) -> list:
+def natural_one_lines(roll, lang: str, conn=None) -> list:
     """Closing sweep S, S-7: a natural 01 on a Luck or Sanity roll carries one reminder of what the book gives for it
-    (Keeper Rulebook pp. 179 and 419 for Luck, p. 169 for Sanity); the bot does nothing more."""
+    (Keeper Rulebook pp. 179 and 419 for Luck, p. 169 for Sanity)."""
     if roll is None or roll.subject_kind != "characteristic" or int(roll.natural or 0) != 1:
         return []
     key = str(roll.subject_key).upper()
+    if key == "LUCK" and conn is not None:
+        from cocbot.rolls.luck_pow import available
+        if not available(conn, roll):
+            return [render("fx18v_pow_used", lang)]
     return ([render("cs_s_luck_01", lang)] if key == "LUCK" else [render("cs_s_san_01", lang)] if key == "SAN" else [])
 
 

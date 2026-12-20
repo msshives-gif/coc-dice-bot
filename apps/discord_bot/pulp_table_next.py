@@ -658,7 +658,7 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         return
     talent_key, part = due
     tr = R.roll_table(table_key, rng())
-    rolled = TE.roll_extras(tr.entry, rng())
+    rolled = TE.roll_extras(tr, rng())
     cid, iid = roll.campaign_id, roll.investigator_id
     table_name = data.tables()[table_key].name
 

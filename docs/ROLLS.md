@@ -26,7 +26,7 @@ Luck spending is an **optional rule** in the 7th-edition Keeper Rulebook (p. 99,
 | Luck can upgrade an existing success: Regular → Hard, Hard → Extreme | Chaosium, *The Lightless Beacon*, p. 7 (identified by the project owner; I could not open the scenario from this environment) |
 | 100 is always a fumble; 96–99 also fumble when the number the roll had to reach (the target for Regular, half for Hard, a fifth for Extreme) is below 50. `roll_level` decides it for the result, the Luck offer, talents and `/rolls` | Keeper Rulebook pp. 90–91 (checked against the book) |
 | A success earns an improvement check only when the roll used no bonus die (the net dice as rolled, after talents); Credit Rating and Cthulhu Mythos never earn one | Keeper Rulebook p. 94; p. 61 (checked against the book) |
-| Sanity rolls refuse typed bonus and penalty dice before rolling. Self-help with the key connection adds its own bonus die. Luck rolls still take the dice requested and show a warning. | Keeper Rulebook pp. 154, 167, 169, Investigator Handbook p. 220, Pulp Cthulhu p. 72 (optional second die handled at the table) |
+| Sanity rolls refuse typed bonus and penalty dice before rolling. Self-help with the key connection adds its own bonus die. Luck rolls still take the dice requested and show a warning. | Keeper Rulebook pp. 154, 167, 169, Investigator Handbook p. 220, Pulp Cthulhu p. 72 (a Keeper can grant the optional second die for recovery from indefinite insanity) |
 | Sanity and Luck rolls take no difficulty level: they are made against the current value. A `/check` (or the Keeper's concealed `/keeper check`: fix FX13S) of SAN or Luck asked at Hard or Extreme is rolled at Regular and its post says so (sweep S; before, a Hard success short of the level was read as a failure and took the failure's loss) | Keeper Rulebook p. 154; Investigator Handbook p. 220 |
 
 ### Unresolved rulebook interpretations (check against a licensed Keeper Rulebook before release)
@@ -159,7 +159,13 @@ Triggers make `natural`, `natural_level`, `target`, `difficulty`, dice, subject,
 
 Other next steps on a result (a Pulp hero's): a fumbled Fighting or Firearms check carries **Ignore the fumble**, a successful First Aid or Medicine check **Heal** (docs/PULP.md 2.4, 2.15; `apps/discord_bot/pulp_next.py`).
 
-A natural 01 on a Luck or Sanity check, in either ruleset, carries one reminder line (closing sweep S): for Luck, the chance to raise POW (Keeper Rulebook pp. 179, 419), which the bot neither rolls nor applies; for Sanity, that an investigator who lost a key connection may name a new one (p. 169).
+In either ruleset a natural 01 on Luck offers **Roll POW improvement** or instructions for rolling by hand
+(Keeper Rulebook pp. 179, 419). The player or a Keeper can press once. A 1D100 above current POW or at least
+96 adds 1D10 POW permanently, up to the sheet limit. Maximum MP follows POW. A failed attempt also uses the
+button. History can undo a campaign gain while POW still matches, without reopening the roll (migration 165).
+Only the investigator rolling for a group gets the chance. A personal roll is the player’s to use.
+A gain on a personal roll goes into the sheet’s active campaign History, if any. A natural 01 on Sanity reminds the player that a
+lost key connection can be replaced (p. 169).
 
 Eligibility (`luck_eligibility`): investigator-linked skill or characteristic check; not Luck, SAN or pushed; natural result not a fumble and not already Extreme or Critical; Luck spending allowed by the rule profile; one spend per roll; enough Luck for at least the cheapest level. The offered levels are those at or above the required difficulty **and** better than the natural result, so a failure can be bought up to the requirement and an existing success can be upgraded.
 

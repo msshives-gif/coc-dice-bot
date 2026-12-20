@@ -21,10 +21,11 @@ class RolledDice:
     roll: str                   # "1D10"
     unit: str
     dice: Tuple[int, ...]
+    modifier: int = 0
 
     @property
     def total(self) -> int:
-        return sum(self.dice)
+        return sum(self.dice) + self.modifier
 
 
 def roll_dice(expr: str, rng) -> Tuple[int, ...]:
@@ -34,9 +35,15 @@ def roll_dice(expr: str, rng) -> Tuple[int, ...]:
     return tuple(int(rng.randint(1, int(m.group(2)))) for _ in range(int(m.group(1))))
 
 
-def roll_extras(entry: "data.TableEntry", rng) -> Tuple[RolledDice, ...]:
-    """The dice the entry names, rolled now."""
-    return tuple(RolledDice(d.id, d.roll, d.unit, roll_dice(d.roll, rng)) for d in entry.dice)
+def roll_extras(tr, rng) -> Tuple[RolledDice, ...]:
+    """Roll the entry first, then any table-wide dice. A bout's elapsed time is separate from its lasting effects."""
+    rolls = [RolledDice(d.id, d.roll, d.unit, roll_dice(d.roll, rng)) for d in tr.entry.dice]
+    if tr.table_key in ("bout_summary", "bout_summary_7e") and not any(d.unit == "hours" for d in rolls):
+        rolls.append(RolledDice("usual_duration", "1D10", "hours", roll_dice("1D10", rng)))
+    elif tr.table_key == "failed_casting":
+        # P p. 83 leaves who is affected to the Keeper, without listing exceptions by table number.
+        rolls.append(RolledDice("radius", "1D10+5", "yards", roll_dice("1D10", rng), 5))
+    return tuple(rolls)
 
 
 def by_id(rolled: Sequence[RolledDice]) -> Dict[str, RolledDice]:

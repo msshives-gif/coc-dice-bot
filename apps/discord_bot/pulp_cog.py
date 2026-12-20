@@ -399,7 +399,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                               talents=[(r.key, "pulp") for r in rolled])
         else:
             tr = R.roll_table(table.value, rng())
-            extras = TE.roll_extras(tr.entry, rng())           # lane Nt, T1: the dice the entry names
+            extras = TE.roll_extras(tr, rng())
             from apps.discord_bot.pulp_table_next import no_pulp_talents     # fix run Y, Y7
             standard = (no_pulp_talents(self.db_path, target) if target is not None
                         else inv is not None and not inv.is_pulp)

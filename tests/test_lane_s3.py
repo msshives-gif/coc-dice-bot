@@ -26,6 +26,21 @@ class LaneS3Tests(rs.RsBase):
     def hit(self, typed):
         return self.kadjust("Bob", channel=LAMP_CH, hp=typed)
 
+    def test_typed_hard_failure_can_pass_the_waiting_roll(self):
+        self.fresh(12)
+        self.hit("-12")
+        play.feed(2, 4)  # 42 passes CON 55
+        i = play.it(BOB, LAMP_CH)
+        self.arun(self.bot.tree.get_command("check").callback(i, "CON", difficulty=play.choice("hard")))
+        self.assertIn("read at Regular", play.text_of(i.response.calls[0]))
+        self.assertIn("dying", self.states())
+        self.fresh(12)
+        self.kadjust("Bob", channel=LAMP_CH, san="-5")
+        play.feed(5, 5, 3)  # 55 passes INT 80
+        i = play.it(BOB, LAMP_CH)
+        self.arun(self.bot.tree.get_command("check").callback(i, "INT", difficulty=play.choice("hard")))
+        self.assertIn("temporarily insane", i.followup.calls[0][0][0])
+
     def test_each_kind_of_hit_sets_its_state(self):
         cases = [(12, ["-5"], []),
                  (12, ["-6"], ["major_wound"]),

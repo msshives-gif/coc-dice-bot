@@ -36,10 +36,10 @@ class SelfHelp:
     investigator_id: int
     name: str
     ruleset: str
-    key: bool                               # the time was spent with the key connection (one bonus die)
+    key: bool                               # the time was spent with the key connection
     skipped: bool = False
     roll: Optional[int] = None
-    candidates: Tuple[int, ...] = ()        # with the bonus die: both results
+    candidates: Tuple[int, ...] = ()        # all percentiles before choosing the best
     target: Optional[int] = None            # current Sanity when rolled
     success: bool = False
     die: int = 0                            # 6 (standard 7e) or 10 (Pulp)
@@ -94,8 +94,18 @@ def used(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, phase
 _ANY = object()
 
 
+def extra_die_for(conn, campaign_id, investigator_id):
+    """Pulp p. 72 concerns recovery from this particular indefinite insanity."""
+    from cocbot.campaigns.sanity_day import INDEFINITE
+    svc = CampaignService(conn)
+    if svc.channel_rules(campaign_id)[1].ruleset == PULP:
+        return next((c.id for c in svc.conditions(campaign_id, investigator_id) if c.bot_key == INDEFINITE), None)
+    return None
+
+
 def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, key: bool,
-              skip: bool = False, offered_box: object = _ANY, offered_text: object = _ANY) -> SelfHelp:
+              skip: bool = False, offered_box: object = _ANY, offered_text: object = _ANY, *,
+              offered_phase: Optional[int] = None, extra_for: Optional[int] = None) -> SelfHelp:
     """The roll (or the skip), written in one transaction that takes the write lock first. For the participant's
     player or a Keeper of the campaign, once per phase. offered_box (closing sweep P, P-5): the key connection the
     button offered (a box, or None for none marked then); with the key connection, a different mark now is refused
@@ -122,6 +132,12 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
         phase = phase_event(conn, campaign_id)
         if phase is None:
             raise InvalidState(Msg("sw_k_sh_no_phase"))
+        if offered_phase is not None and phase != offered_phase:
+            raise InvalidState(Msg("fx18v_phase"))
+        if extra_for is not None:
+            svc.require_keeper(actor_id, campaign_id)
+            if not key or skip or extra_die_for(conn, campaign_id, investigator_id) != extra_for:
+                raise InvalidState(Msg("fx18v_sh_stale"))
         if used(conn, campaign_id, investigator_id, phase):
             raise InvalidState(Msg("sw_k_sh_used", name=inv.name))
         from cocbot.pulp.psychoanalysis import permanently_insane
@@ -140,7 +156,8 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
         san = int(inv.san or 0)
         maximum = inv.derived().san_max
         die = 10 if rules.ruleset == PULP else 6
-        check, candidates = d100_check_details(san, 1 if key else 0, rules.to_check_rules())
+        bonus = 2 if extra_for is not None else int(key)
+        check, candidates = d100_check_details(san, bonus, rules.to_check_rules())
         success = check.level not in (SuccessLevel.FAIL, SuccessLevel.FUMBLE)
         gained = roll_dice(1, die)[0] if success else None
         from cocbot.campaigns import hardened as H      # fix FX16N, N-2: the failure's point is a loss the bot takes

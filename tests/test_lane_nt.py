@@ -29,12 +29,18 @@ class LaneNtTests(rs.RsBase):
     def sheet(self, iid):
         return self.q("SELECT san_current, char_pow FROM investigators WHERE investigator_id=?", iid)[0]
 
+    def test_the_bouts_usual_hours_fill_a_missing_duration_in_both_rulesets(self):
+        for key in ("bout_summary_7e", "bout_summary"):
+            play.feed(4, 7)
+            call = self.pulp_cmd("table", play.it(KEEPER, TABLE), play.choice(key))
+            self.assertIn("7 hours", play.text_of(call))
+
     def test_apply_changes_the_named_investigator_once(self):
         from cocbot.characters.service import InvestigatorService
         with self.conn() as conn:
             InvestigatorService(conn).set_characteristics(rs.ERIN, self.erin_id, {"POW": 99})
         ada, erin = self.sheet(self.ada_id), self.sheet(self.erin_id)
-        view = self.table("failed_casting", 16, 3, 4, inv="Erin")
+        view = self.table("failed_casting", 16, 3, 4, 2, inv="Erin")
         self.assertIn("Only this campaign's Keepers", self.press(view.apply_button, ALICE))
         self.assertEqual(self.sheet(self.erin_id), erin)
         self.assertIn("SAN 45 → 41", self.press(view.apply_button))
