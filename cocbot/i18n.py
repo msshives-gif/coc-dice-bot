@@ -2798,8 +2798,8 @@ CATALOG: Dict[str, tuple] = {
                           "ℹ️ 急救须在受伤后一小时内进行，每次受伤只能一次；再试一次即为孤注一掷（守秘人规则书第 120 页）。机器人不计时：由本桌判断。"),
     "s3_note_medicine": ("ℹ️ Medicine takes at least an hour, and is a Hard roll if not on the day of the injury (Keeper Rulebook p. 120). The bot keeps no clock: the table judges.",
                          "ℹ️ 医学至少需要一小时；若不在受伤当天进行则为困难检定（守秘人规则书第 120 页）。机器人不计时：由本桌判断。"),
-    "s3_day_rest_line": ("🛏️ Keeper: **A day's rest** below (or `/keeper rest`, once the button has gone) gives the day's natural healing to everyone due it, once for this day.",
-                         "🛏️ 守秘人：下方的**休息一天**（按钮消失后可用 `/keeper rest`）为符合条件的每个人进行当天的自然恢复，每天一次。"),
+    "s3_day_rest_line": ("🛏️ Keeper: **A day's rest** below (or `/keeper rest`, once the button no longer works) gives the day's natural healing to everyone due it, once for this day.",
+                         "🛏️ 守秘人：下方的**休息一天**（按钮失效后可用 `/keeper rest`）为符合条件的每个人进行当天的自然恢复，每天一次。"),
     "s3_btn_rest": ("A day's rest", "休息一天"),
     "s3_rest_head": ("🛏️ **A day's rest** (day {day}), given by {keeper}:", "🛏️ **休息一天**（第 {day} 天），由 {keeper} 发放："),
     "s3_rest_std_note": ("Standard 7e: 1 hit point a day for each investigator with no Major Wound (Keeper Rulebook p. 120); a Major Wound heals by the week (`/keeper recovery`).",
@@ -2890,11 +2890,11 @@ CATALOG: Dict[str, tuple] = {
     "s2_cond_temporary": ("Temporarily insane ({hours} hours)", "临时性疯狂（{hours} 小时）"),
     "s2_int_line": ("🧠 {loss} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. "
                     "A failure: they do not take in what they saw and stay sane; a success: temporarily insane, for "
-                    "1D10 hours. Keeper Rulebook pp. 155-156. Once the button has gone, make the ordinary INT check "
+                    "1D10 hours. Keeper Rulebook pp. 155-156. If **Roll INT** no longer works (its time is up or the bot restarted: a press then says so and takes it off), make the ordinary INT check "
                     "(`/check INT`): the Keeper then sets the condition from its result (the bot does not read it).",
                     "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）"
                     "检定。失败：未能理解所见之物，保持清醒；成功：陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。"
-                    "按钮消失后，请进行普通的智力检定（`/check INT`）：由守秘人根据结果设置状态（机器人不会读取该结果）。"),
+                    "若 **进行智力检定** 按钮已失效（时限已过或机器人已重启：此时按下会提示并将其移除），请进行普通的智力检定（`/check INT`）：由守秘人根据结果设置状态（机器人不会读取该结果）。"),
     "s2_int_line_done": ("🧠 {loss} Sanity lost at once (5 or more): the INT roll for this loss has been made.",
                          "🧠 一次失去 {loss} 点理智（5 点或以上）：此次损失的智力检定已经进行过了。"),
     "s2_indefinite": ("🌀 **{name} is indefinitely insane**: {lost} Sanity lost today, and a fifth of the {start} they "
@@ -4738,8 +4738,8 @@ CATALOG: Dict[str, tuple] = {
                          "🧠 一次失去 {loss} 点理智，但理智已降至 0：**{name}** 已永久疯狂，因此不再为临时性疯狂进行智力检定（守秘人规则书第 155-156 页）。"),
     "cs_s_int_at_zero_now": ("**{name}**'s Sanity is 0 now: permanently insane, so this INT roll for a temporary insanity is no longer made (Keeper Rulebook pp. 155-156). Nothing was rolled.",
                              "**{name}** 的理智现在为 0：已永久疯狂，因此不再进行这次针对临时性疯狂的智力检定（守秘人规则书第 155-156 页）。没有进行任何检定。"),
-    "cs_s_int_line_insane": ("🧠 {loss} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. A failure: they do not take in what they saw and avoid only the temporary insanity of this shock (the insanity said below stands); a success: temporarily insane as well, for 1D10 hours. Keeper Rulebook pp. 155-156. Once the button has gone, make the ordinary INT check (`/check INT`): the Keeper then sets the condition from its result (the bot does not read it).",
-                             "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）检定。失败：未能理解所见之物，只避免这次冲击带来的临时性疯狂（下面所说的疯狂仍然有效）；成功：同时陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。按钮消失后，请进行普通的智力检定（`/check INT`）：由守秘人根据结果设置状态（机器人不会读取该结果）。"),
+    "cs_s_int_line_insane": ("🧠 {loss} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. A failure: they do not take in what they saw and avoid only the temporary insanity of this shock (the insanity said below stands); a success: temporarily insane as well, for 1D10 hours. Keeper Rulebook pp. 155-156. If **Roll INT** no longer works (its time is up or the bot restarted: a press then says so and takes it off), make the ordinary INT check (`/check INT`): the Keeper then sets the condition from its result (the bot does not read it).",
+                             "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）检定。失败：未能理解所见之物，只避免这次冲击带来的临时性疯狂（下面所说的疯狂仍然有效）；成功：同时陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。若 **进行智力检定** 按钮已失效（时限已过或机器人已重启：此时按下会提示并将其移除），请进行普通的智力检定（`/check INT`）：由守秘人根据结果设置状态（机器人不会读取该结果）。"),
     "cs_s_recover_capped": (" (stopped at {max}: +{real})", "（止于 {max}：+{real}）"),
     "cs_s_luck_01": ("✨ A Luck roll of 01 exercises POW: roll 1D100, and above POW (or 96 or more) POW rises by 1D10 for good (Keeper Rulebook pp. 179, 419). The bot neither rolls it nor changes POW: roll it with `/roll 1d100`.",
                      "✨ 幸运检定掷出 01 可锻炼意志：掷 1D100，若高于意志（或为 96 及以上），意志永久提升 1D10（守秘人规则书第 179、419 页）。机器人不会代掷也不会修改意志：请用 `/roll 1d100` 掷骰。"),
@@ -5454,6 +5454,28 @@ CATALOG: Dict[str, tuple] = {
     "b16c1_added_fired": ("It holds {n} of {size} rounds: the {fired} just fired came out of it.",
         "其中有 {n}/{size} 发：刚才射出的 {fired} 发已扣除。"),
     # --- END b16c1 ---------------------------------------------------------------------------------------------------
+    # --- BEGIN b16b: batch 16, lane B (buttons that died with a restart; apps/discord_bot/dead_buttons.py) -----------
+    "b16b_dead_restarted": ("⌛ The bot has restarted since this post was made, so its buttons no longer work.",
+        "⌛ 这条消息发出后机器人已重启，因此它的按钮已失效。"),
+    "b16b_dead_expired": ("⌛ This post's buttons no longer work: their time is up.",
+        "⌛ 这条消息的按钮已失效：时限已过。"),
+    "b16b_dead_form": ("⌛ This form no longer works: the bot has restarted since it was opened, or its time is up. Nothing in it was saved.",
+        "⌛ 此表单已失效：打开后机器人已重启，或时限已过。其中的内容未被保存。"),
+    "b16b_dead_taken_off": ("They have been taken off the post, so nobody else is caught by them.",
+        "已从该消息上移除这些按钮，以免他人再按。"),
+    "b16b_dead_by_hand": ("Nothing was done. To do the same by hand:\n"
+                          "• a check: make it again with `/check` (an attack already rolled: `/rolls roll:<number>` in its channel gives its **Roll damage** again, so no second shot is spent);\n"
+                          "• damage: `/roll` (for example `1d10` or `1d6+db`);\n"
+                          "• hit points, Sanity, Luck or magic points: `/adjust` (a Keeper: `/keeper adjust`);\n"
+                          "• a condition: the Keeper sets or removes it on the Keeper Console (`/keeper panel`).",
+        "未执行任何操作。可手动完成同样的事：\n"
+        "• 检定：用 `/check` 重新进行（已掷出的攻击：在其频道用 `/rolls roll:<编号>` 可再次得到它的**掷伤害**按钮，不会再消耗一发）；\n"
+        "• 伤害：`/roll`（例如 `1d10` 或 `1d6+db`）；\n"
+        "• 生命值、理智、幸运或魔法值：`/adjust`（守秘人：`/keeper adjust`）；\n"
+        "• 状态：由守秘人在守秘人控制台（`/keeper panel`）设置或移除。"),
+    "b16b_rolls_damage_elsewhere": ("💥 No damage has been rolled from this attack yet: run `/rolls roll:{id}` in the channel it was rolled in for its **Roll damage** (the damage is posted there).",
+        "💥 这次攻击尚未掷伤害：请在掷出它的频道中运行 `/rolls roll:{id}` 以得到它的**掷伤害**按钮（伤害会发在那里）。"),
+    # --- END b16b ----------------------------------------------------------------------------------------------------
 }
 
 # Params holding canonical skill keys, localized at render time.

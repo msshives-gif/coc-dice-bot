@@ -49,6 +49,15 @@ class CocBot(commands.Bot):
         super().__init__(command_prefix=commands.when_mentioned, intents=intents,
                          allowed_mentions=discord.AllowedMentions.none())
         self.db_path = str(db_path or settings.DB_PATH)
+        self.b16b_started_at = discord.utils.utcnow()     # batch 16 B-1: posts made before this are a restart's
+
+    def dispatch(self, event_name: str, /, *args, **kwargs) -> None:
+        # batch 16 B-1: a press no live view answers is told so (apps/discord_bot/dead_buttons.py); checked here, in
+        # the same synchronous call in which discord.py handed the press to its view store
+        if event_name == "interaction" and args:
+            from apps.discord_bot.dead_buttons import catch
+            catch(self, args[0])
+        super().dispatch(event_name, *args, **kwargs)
 
     async def setup_hook(self) -> None:
         # Schema is always brought up to date before any command can run.
@@ -355,7 +364,16 @@ def register_commands(bot: CocBot) -> None:
         except CharacterError as e:
             await reply_error(interaction, e)
             return
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        kwargs = {"embed": embed, "ephemeral": True}
+        if roll is not None:            # batch 16 B-2: a stored attack's Roll damage, attached again
+            from apps.discord_bot.dead_buttons import damage_again
+            view, line = damage_again(bot.db_path, interaction.user.id, roll, getattr(interaction, "channel_id", None),
+                                      interaction.user.display_name, lang)
+            if view is not None:
+                kwargs["view"] = view
+            if line is not None:
+                kwargs["content"] = line
+        await interaction.response.send_message(**kwargs)
 
     @check.autocomplete("weapon")
     async def weapon_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:

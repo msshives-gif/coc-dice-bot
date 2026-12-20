@@ -1767,7 +1767,8 @@ Other limits:
 - a hero whose hit point maximum works out to 0 (very low CON and SIZ) gets a polite refusal from
   `/pulp wound`, Scratch, Avoiding Certain Death and `/pulp heal`;
 - a button that has stopped (the next-round button once used, a confirmation the bot refused) can still
-  look pressable; pressing it again gets Discord's "interaction failed" and changes nothing;
+  look pressable; pressing it again changes nothing: the bot says privately that the post's buttons no longer work
+  and takes them off it (batch 16 B-1, below);
 - if Discord refuses the bot's first reply to `/pulp talent_add` or `/pulp talent_remove`, the change is made
   (and written to the history of each active campaign the hero plays in) but no receipt is shown; if it refuses
   the first reply to `/pulp table`, nothing is stored and the result reaches no one, so the player rolls again;
@@ -1815,11 +1816,11 @@ Other limits:
   cannot be chosen on the Talents step, and the bot does not run psychic combat;
 - the talent buttons under a roll, like its Luck button, work for 30 minutes after the roll. After that a press
   changes nothing: the bot refuses it while the buttons still answer (each press keeps them answering for a
-  while longer), and once they have stopped answering, or after the bot restarts, Discord says the interaction
-  failed; the talent can still be declared on the next roll;
+  while longer), and once they have stopped answering, or after the bot restarts, a press is told privately that
+  they no longer work and they are taken off the post (batch 16 B-1); the talent can still be declared on the next roll;
 - a request waiting for the Keeper to pick the effect of Scary, Shadow or Handy ends 30 minutes after its message
-  was sent (a press then is refused, or, once its buttons have stopped answering, Discord says the interaction
-  failed) and is lost when the bot restarts: nothing was rolled, so the player makes the `/check` again;
+  was sent (a press then is refused, or, once its buttons have stopped answering, is told that they no longer
+  work, batch 16 B-1) and is lost when the bot restarts: nothing was rolled, so the player makes the `/check` again;
 - a roll press on such a request that fails in a way the bot did not foresee closes the request and tells the
   roller to look at `/rolls`, as the roll may have been recorded; when showing the result is what failed, the
   request's message can still show its buttons, and pressing them gets Discord's own failure message and rolls
@@ -2082,3 +2083,15 @@ Other limits:
   can show Apply again after overlapping presses (it refuses a second application); after repeated Discord failures a
   reply can say Apply is on the post when it is not (press the Luck button again); a storage failure in the middle of
   an augmented roll's Sanity loss, or of the quick-fire switch, can leave half of it written.
+- buttons after a restart (batch 16, lane B; apps/discord_bot/dead_buttons.py): no view survives a restart, so a post's
+  buttons from before it still show. A press on a button (or a form submitted) that no live view answers gets a
+  private reply in the presser's language saying the bot has restarted since the post, or that the buttons' time is
+  up, or for a form either of the two, with the commands that do the same by hand, and the post's buttons are all
+  taken off (a form only gets the reply). Which opening is said is read from when the post was made or last edited
+  against when this run of the bot started (ours). The bot reads discord.py's own private store of live views to know
+  that nothing answers (the library has no public way for a view that does not survive restarts); if a later
+  discord.py changes it, presses on dead posts go silent again, as before, and a live view's press is never answered
+  twice. What Discord shows for the private reply and for a post whose buttons were taken off has been run only
+  against the library, not a real client. `/rolls roll:<n>` on an attack whose damage was not rolled gives its
+  **Roll damage** again, in the roll's own channel only (elsewhere it says where), so the round already spent is not
+  spent twice; an old damage post's **Apply** is not given again: the Keeper applies with `/keeper adjust`.

@@ -1,0 +1,151 @@
+"""Batch 16, lane B: buttons that died with a restart (docs/PULP.md section 7).
+
+B-1. A press on a component (or a form submitted) that no live view of this process answers: the bot restarted since the
+post was made, or the view's time ran out. The presser is told so privately, in their language, with the commands that
+do the same by hand, and the dead buttons are taken off the post.
+
+How it knows nothing answers: discord.py 2.7.1's ConnectionState.parse_interaction_create hands a component interaction
+to its ViewStore (dispatch_view: a dynamic item whose pattern matches, else the item stored under the message's id, else
+under no id) and a form to it (dispatch_modal: by custom id), and only then dispatches the "interaction" event, all in one
+synchronous call: a view that takes the press has only had its task created, none of its code has run. CocBot.dispatch
+calls catch() at that moment and repeats the store's own lookup, so a press the store hands to a live view is never
+answered here, even when that view's callback stops the view before its first await. Interaction.response.is_done() is
+no help: it stays False while a live callback is still working. The store is private to discord.py (there is no public
+lookup of a non-persistent view): every read is guarded, and anything unexpected reads as "cannot tell", which says
+nothing (the behaviour before this lane), never a crash or a second answer.
+
+B-2. damage_again: the stored attack's Roll damage, attached again under /rolls roll:<n>.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Optional, Set
+
+import discord
+
+from cocbot.db.connection import get_conn
+from cocbot.i18n import render
+
+log = logging.getLogger("cocbot")
+
+_TASKS: Set[asyncio.Task] = set()
+
+
+def answered(client, interaction) -> Optional[bool]:
+    """True when a live view, form or dynamic item of the client's view store takes this interaction, False when none
+    does, None when it cannot be told (not a component or form, or the store is not as discord.py 2.7 keeps it)."""
+    try:
+        kind = interaction.type
+        if kind not in (discord.InteractionType.component, discord.InteractionType.modal_submit):
+            return None
+        store = getattr(getattr(client, "_connection", None), "_view_store", None)
+        views = getattr(store, "_views", None)
+        modals = getattr(store, "_modals", None)
+        dynamic = getattr(store, "_dynamic_items", None)
+        if not isinstance(views, dict) or not isinstance(modals, dict) or not isinstance(dynamic, dict):
+            return None
+        data = interaction.data if isinstance(interaction.data, dict) else {}
+        custom_id = data.get("custom_id")
+        if not isinstance(custom_id, str):
+            return None
+        if kind is discord.InteractionType.modal_submit:
+            return custom_id in modals
+        component_type = data.get("component_type")
+        if not isinstance(component_type, int):
+            return None
+        for pattern in dynamic:
+            if pattern.fullmatch(custom_id):
+                return True
+        key = (component_type, custom_id)
+        message = interaction.message
+        if message is not None and key in (views.get(message.id) or {}):
+            return True
+        return key in (views.get(None) or {})
+    except Exception:                      # noqa: BLE001 - a library change: say nothing, as before
+        log.exception("Could not tell whether a press has a live view")
+        return None
+
+
+def catch(client, interaction) -> None:
+    """Called synchronously as the "interaction" event is dispatched (CocBot.dispatch): a press nothing answers gets
+    its reply in a task of its own."""
+    if answered(client, interaction) is not False:
+        return
+    task = asyncio.get_running_loop().create_task(reply(client, interaction))
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+
+
+def _language(client, interaction) -> str:
+    try:
+        from cocbot.preferences import get_language
+        with get_conn(client.db_path) as conn:
+            return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+    except Exception:                      # noqa: BLE001 - the reply still goes, in the default language
+        log.exception("Could not read the presser's language")
+        return "en"
+
+
+def _why(client, interaction) -> str:
+    """Which of the three openings: a form, a post made before this process started, or a post whose time ran out."""
+    message = interaction.message
+    if interaction.type is discord.InteractionType.modal_submit or message is None:
+        return "b16b_dead_form"
+    started = getattr(client, "b16b_started_at", None)
+    shown = getattr(message, "edited_at", None) or message.created_at
+    if started is not None and shown < started:
+        return "b16b_dead_restarted"
+    return "b16b_dead_expired"
+
+
+async def reply(client, interaction) -> None:
+    lang = _language(client, interaction)
+    why = _why(client, interaction)
+    langs = ("en", "zh") if lang == "both" else (lang,)       # bilingual: the whole English text, then the Chinese
+
+    def text(removed: bool) -> str:
+        parts = []
+        for l in langs:
+            opening = render(why, l) + (f" {render('b16b_dead_taken_off', l)}" if removed else "")
+            parts.append(f"{opening}\n{render('b16b_dead_by_hand', l)}")
+        return "\n\n".join(parts)[:2000]
+    try:
+        if interaction.response.is_done():
+            return
+        if interaction.type is discord.InteractionType.component and interaction.message is not None:
+            try:
+                await interaction.response.edit_message(view=None)      # the dead buttons go from the post
+            except discord.HTTPException:
+                log.warning("Could not take dead buttons off a post")
+            else:
+                await interaction.followup.send(text(True), ephemeral=True)
+                return
+        await interaction.response.send_message(text(False), ephemeral=True)
+    except discord.HTTPException:
+        log.warning("Could not answer a press on a dead post")
+
+
+def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object, display_name: str, lang: str):
+    """B-2: (the roll's view carrying only its Roll damage, or None; a line to show instead, or None) for the caller's
+    own roll under /rolls roll:<n>. The view is the roll post's own (roll_views.LuckButtonView, its damage button and
+    present checks: damage_choices here, the roller, the campaign gate and roll_damage at the press, then the damage
+    post's Apply). Offered only while no damage was rolled from it, and only in the roll's own channel, where the damage
+    is posted (elsewhere a line says where); nothing else of the roll's post is attached again."""
+    from apps.discord_bot.combat_views import damage_choices
+    from apps.discord_bot.roll_views import LuckButtonView
+    from cocbot import combat as C
+    from cocbot.rolls.service import RollService
+    with get_conn(db_path) as conn:
+        roll = RollService(conn)._get(int(roll_id))
+        if roll is None or str(roll.user_id) != str(user_id):
+            return None, None
+        damage = damage_choices(conn, roll)
+        if not damage or C.damage_rolled(conn, roll.id) or C.before_picks(conn, roll):
+            return None, None
+    if roll.channel_id is None or str(roll.channel_id) != str(channel_id):
+        return None, render("b16b_rolls_damage_elsewhere", lang, id=roll.id)
+    return LuckButtonView(db_path, roll, display_name, lang, luck=False, damage=damage), None
+
+
+__all__ = ["answered", "catch", "damage_again", "reply"]

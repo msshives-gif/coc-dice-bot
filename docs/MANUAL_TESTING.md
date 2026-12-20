@@ -662,7 +662,7 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
 5. `/check intimidate difficulty:Hard` and `/check intimidate` (Regular): no Scary button under either result, and Scary's line says it works only when named before the roll in `/check declare:`. `/check STR` until one fails, then spend Luck on it first: the updated result has no Power Lifter button left (Luck spent ends applying talents).
    - [ ] `/check intimidate declare:scary` (Regular): rolled with a bonus die, a 🤖 Auto "declared before the roll" line, nobody asked. `/check intimidate difficulty:Hard declare:scary`: refused, listing `scary:intimidate:easier` and `scary:intimidate:bonus_die` (no campaign: the player names it); with `declare:scary:intimidate:easier` it rolls at Regular.
 6. `/check INT` adds Sharp Witted's die (🤖 Auto); `/check idea` shows no Sharp Witted line and adds no die.
-7. Wait 30 minutes after a roll (or restart the bot) and press a talent button: Discord says the interaction failed (or, if a button under the roll was pressed meanwhile, the bot refuses: within 30 minutes of the roll only); nothing changes.
+7. Wait 30 minutes after a roll (or restart the bot) and press a talent button: the bot says privately that the buttons no longer work (their time is up, or the bot restarted) and takes them off the post (or, if a button under the roll was pressed meanwhile, the bot refuses: within 30 minutes of the roll only); nothing changes.
 
 ### Talents: costs, who applies, more surfaces (A and K; a campaign channel C and a channel not linked to one)
 1. Away from C: add **Tough Guy**, **Hardened**, **Resilient**, **Resourceful**, **Psychic Power** and the insane talents **Insane recall**, **Insane language**, **Insane sense of direction** and **Insane strength**.
@@ -716,7 +716,7 @@ Follow the steps in order: each leaves things as the next one expects.
 9. Away from C, `/check intimidate difficulty:Hard hidden:true declare:scary`: refused, listing both effects (outside a campaign the player names it); with `declare:scary:intimidate:easier` it rolls privately at Regular, no request.
 10. A request; K runs `/keeper channel link:False` in C; A presses **Roll without the talent**.
    - [ ] Nothing is rolled; A is told privately that the channel is no longer the table of the request's campaign; the request becomes a line saying it no longer applies, with no buttons. K runs `/keeper channel link:True` in C.
-11. A request; K picks. Wait until 30 minutes after the request was posted and A presses **Roll with it**: refused privately ("This request has ended…"; or, if nobody pressed anything for those 30 minutes or the bot restarted, Discord says the interaction failed); nothing is rolled.
+11. A request; K picks. Wait until 30 minutes after the request was posted and A presses **Roll with it**: refused privately ("This request has ended…"; or, if nobody pressed anything for those 30 minutes or the bot restarted, the bot says privately that the buttons no longer work and takes them off); nothing is rolled.
 12. A and K set `/language` 简体中文, then bilingual: in each, a request, its buttons and its answers (a Keeper button pressed by A) are in that language, each language once per line. A cancels each request. Both set `/language` English again.
 13. K sets `/keeper rules talent_pick:The player picks`: the reply shows "the player picks the effect"; `/check intimidate difficulty:Hard declare:scary` is refused listing both effects; the `declare:` list shows both. K sets `/keeper rules talent_pick:The Keeper picks` again.
 14. K's own Pulp hero holding Scary, rolling in C: `declare:scary` at Hard is refused listing both effects (K names it), and `declare:scary:intimidate:easier` rolls with no request. Away from C, A's `declare:scary` at Hard: refused listing both.
@@ -1053,3 +1053,10 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Refused: 1 round left, 2 shots cannot be fired, 1 can; **Reload .38 revolver** fills it to 6.
 6. K: `/keeper party what:Handgun` for Ada, **Roll**, list .45, leave the add offer open; Ada leaves Masks and joins another campaign; K presses **Add to the sheet**. Same with an empty .38 and K's **Reload**.
    - [ ] Both refused in words; Ada's sheet unchanged.
+### Batch sixteen, lane B: buttons after a restart (A a player; Masks a Pulp campaign at #table C with A's Ada, a .38 revolver with rounds)
+1. A: `/check Handgun weapon:.38 revolver` until it hits; do not press **Roll damage**. Restart the bot.
+   - [ ] A presses **Roll damage**: a private reply says the bot has restarted since the post, lists `/check`, `/rolls roll:<number>`, `/roll`, `/adjust` / `/keeper adjust` and the Keeper Console, and the post's buttons are gone. No "This interaction failed".
+2. A: `/rolls roll:<that roll>` in C, then in another channel.
+   - [ ] In C the detail carries **Roll damage**; pressed, the damage is posted in C with **Apply to…** for K, and the round count is unchanged. Elsewhere a line says to run it in the roll's channel. After the damage, `/rolls` shows no button.
+3. A fresh roll's buttons are pressed as usual right after the restart: one answer each, no restart reply.
+4. Once more in 简体中文 for step 1.
