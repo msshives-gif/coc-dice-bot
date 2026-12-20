@@ -643,7 +643,8 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
   roll is never changed: the bot writes a new roll, copied from the old one, with the change (a bonus die: one
   more tens die rolled and added, or, when the roll had penalty dice, the last one dropped; one penalty die
   fewer: the last tens die dropped; one step easier: the same dice, the required difficulty one step lower),
-  and judges it by its dice as it would a fresh roll. The message then shows the new roll, the applied part
+  and judges it by its dice as it would a fresh roll. Count the talent before limiting the dice to two.
+  Going from three penalties to two keeps the same dice. The message then shows the new roll, the applied part
   (who applied it) and a new set of buttons. Only the player who rolled can press; the roll must be the hero's
   latest, within 30 minutes, with no Luck spent on it and not already replaced; a part is used once per chain
   of rolls. A replaced roll earns no improvement check and `/rolls` shows it as replaced; Luck can then be
@@ -1318,10 +1319,10 @@ roll to stay conscious and the 7e Major Wound's CON roll (Unconscious), and the 
 investigator (the hit point lost, Dying in place of Stabilised). The roll's own text says the outcome, so a press gives
 one answer.
 
-A typed check that settles a pending roll keeps its own difficulty for the check itself. The bot reads the
-chosen dice at Regular for dying, staying conscious after a Pulp hit, hourly CON and INT after Sanity loss
+When a typed check settles a pending roll, the bot makes and saves it at Regular and explains any change
+of difficulty. This covers dying, staying conscious after a Pulp hit, hourly CON and INT after Sanity loss
 (Keeper Rulebook pp. 120–121, 155–156 and Pulp pp. 66–67). Typed bonus and penalty dice still count.
-The 7e Major Wound, weekly recovery and psychic cost rolls use their own buttons.
+Luck on those pending checks can buy a pass only. The 7e Major Wound, weekly recovery and psychic cost rolls use their own buttons.
 
 - The outcome follows the roll's final result. Luck spent on a failed judged roll, or an
   after-roll talent that makes it a success takes back what the failure set (each line with a revert line of its own
@@ -1924,7 +1925,8 @@ Other limits:
   is held in memory only (after a restart it no longer answers, and nothing was rolled); a weapon cannot be changed
   after the roll. A plain number roll takes a list weapon. For an opposed NPC hit the Keeper enters the
   dice on the comparison. Fighting back deals ordinary damage even on an Extreme (Keeper Rulebook p. 103).
-  Whether a list weapon is on the sheet is told by its name for that skill, so a renamed copy is offered again; for
+  The sheet matches a list weapon by name and skill, including English and Chinese aliases for blasts. A copy
+  renamed beyond those names is offered again. For
   the same reason a list pick is taken as the sheet's own gun only by that name (batch 16, lane C1: a gun renamed on
   the sheet and picked from the list fires as a borrowed gun with no count);
 - combat, batch 15 lane A (ammunition, docs/ROLLS.md section 13): a gun already on a sheet has no magazine size until
@@ -1958,6 +1960,7 @@ Other limits:
   The period pipe bomb and blasting cap remain off the list. A choice of magazine sizes defaults to the first.
   **Full** uses the Minigun's listed capacity of 4,000 when the editable size is blank. Burn and stun are the
   Keeper's. For blasts the Keeper picks each hero's ring (pp. 260–262, Keeper Rulebook pp. 405–406).
+  The Keeper can resume with `/rolls roll:N` in the original channel, even after a restart.
   We use one total including any Extreme damage and round fractions down before armour (our reading).
   A shotgun's two shots asked to go at one target go to one participant on one post
   (batch 15, lane A); other shots can be split between targets at Apply, hit by hit. Heavy Hitter is paid after its melee hit and before its Roll damage (ours: the book ties the die to

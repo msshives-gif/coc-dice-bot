@@ -170,7 +170,7 @@ def resolve(conn: sqlite3.Connection, plan, value: str, lang: str = "en") -> Pic
 def from_list_or_sheet(conn: sqlite3.Connection, investigator_id: Optional[int], entry: dict, ruleset: Optional[str],
                        lang: str) -> Pick:
     """Batch 16, lane C1 (the bot's own reading): a list weapon the sheet already holds IS the sheet's weapon: a sheet
-    weapon for the entry's skill whose name is the entry's English or Chinese name (the sheet keeps no list id; the
+    weapon for the entry's skill whose name is the entry's English or Chinese name or blast alias (no list id; the
     same test as the add-to-sheet offer's) is picked as that sheet weapon (its count, its refusal when empty), marked
     listed. Otherwise the list weapon."""
     from cocbot import weapon_list as WL
@@ -180,7 +180,7 @@ def from_list_or_sheet(conn: sqlite3.Connection, investigator_id: Optional[int],
     v = WL.values(entry, ruleset)
     names = {str(v["en"]).strip().casefold(), str(v["zh"]).strip().casefold()}
     hit = next((w for w in sheet_weapons(conn, int(investigator_id), pick.skill or "")
-                if w.name.strip().casefold() in names), None)
+                if w.name.strip().casefold() in names or (WL.blast_radius(entry) and WL.named(entry, w.name))), None)
     if hit is None:
         return pick
     from dataclasses import replace
@@ -278,8 +278,12 @@ def check_replaced(conn: sqlite3.Connection, investigator_id: Optional[int], pic
 
 def on_sheet(conn: sqlite3.Connection, investigator_id: int, pick: Pick) -> bool:
     """W-4: a weapon of that name for that skill is on the sheet."""
-    low = (pick.name or "").strip().casefold()
-    return any(w.name.strip().casefold() == low for w in sheet_weapons(conn, investigator_id, pick.skill or ""))
+    from cocbot import weapon_list as WL
+    entry = WL.get(pick.list_id or "")
+    ws = sheet_weapons(conn, investigator_id, pick.skill or "")
+    if WL.blast_radius(entry):
+        return any(WL.named(entry, w.name) for w in ws)
+    return any(w.name.strip().casefold() == (pick.name or "").strip().casefold() for w in ws)
 
 
 def list_for_skill(skill_key: str, ruleset: Optional[str]) -> List[dict]:

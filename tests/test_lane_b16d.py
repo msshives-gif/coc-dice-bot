@@ -39,6 +39,17 @@ class LaneDTests(rs.RsBase):
         return self.q("SELECT subject_key, natural, natural_level, difficulty, bonus_penalty FROM rolls ORDER BY roll_id")
 
     def test_point_blank_depends_on_the_weapon(self):
+        from cocbot.weapon_list import long_weapon, weapons
+        for name in ("Short Magazine Lee-Enfield", ".22 Short rifle"):
+            self.assertTrue(long_weapon("rifle_shotgun", name), name)
+        self.assertTrue(long_weapon("bow", "Short bow"))
+        for name in ("截短霰弹枪", "锯管霰弹枪", "Coach gun (shortened)", "Sawed off", "Short 12-gauge"):
+            self.assertFalse(long_weapon("rifle_shotgun", name), name)
+        for row in weapons():
+            if row["skill"] in ("bow", "rifle_shotgun"):
+                for lang in ("en", "zh"):
+                    self.assertEqual(long_weapon(row["skill"], row[lang]),
+                                     row["id"] not in ("g12_sawed", "g12_sawed_slug"), row[lang])
         band = play.choice("point_blank")
         text = self.check(BOB, LAMP_CH, "Bow", 5, 6, 3, weapon="list:bow", range=band)
         self.assertIn("Keeper Rulebook p. 127", text)

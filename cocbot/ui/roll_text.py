@@ -229,7 +229,7 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
     from cocbot.rolls.combined import lines as combined_lines
     if getattr(roll, "combined", None) is not None:      # batch 16 R: the same verdict the post shows
         fields.append(("🎯", "\n".join(combined_lines(roll, lang))))
-    if roll.subject_kind == "skill":
+    if roll.subject_kind == "skill" and not (roll.opposed_of == roll.id and roll.opposed_by is None):
         fields.append(("📈", improvement_line(roll, lang, opposed_earns, verdict_note)))
     if c is not None and c.kind == "skill":     # batch 16 R: the second skill, by its own result (fix FX16 B-4: whatever
         from cocbot.rolls.combined import natural_levels, second_earns      # the first subject is; Luck said as Luck)

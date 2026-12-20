@@ -153,8 +153,10 @@ def before_phase(conn: sqlite3.Connection, roll: Roll) -> bool:
         return False
     from cocbot.campaigns.sanity_used import DEVELOPMENT_PHASE
     row = conn.execute(
-        "SELECT 1 FROM campaign_events e JOIN rolls r ON r.roll_id = ? WHERE e.campaign_id = ? AND e.kind = ? "
-        "AND e.reverted_by_event_id IS NULL AND julianday(e.created_at) >= julianday(r.created_at) LIMIT 1",
+        "SELECT 1 FROM campaign_events e JOIN rolls r ON r.roll_id = ? "
+        "LEFT JOIN development_roll_order d ON d.event_id=e.event_id WHERE e.campaign_id = ? AND e.kind = ? "
+        "AND e.reverted_by_event_id IS NULL AND (julianday(e.created_at) > julianday(r.created_at) OR "
+        "(julianday(e.created_at) = julianday(r.created_at) AND (d.event_id IS NULL OR r.roll_id <= d.last_roll_id))) LIMIT 1",
         (int(roll.id), int(roll.campaign_id), DEVELOPMENT_PHASE)).fetchone()
     return row is not None
 

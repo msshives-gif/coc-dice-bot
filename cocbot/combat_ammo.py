@@ -87,12 +87,21 @@ def reload_mode(conn, weapon) -> str:
 
 def spend_ammo(conn, live, before: int, fired: int) -> bool:
     """Deduct a shot or set in its transaction. Only a shot that fired consumes a +1 reminder."""
-    cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
+    cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo IS ?",
                        (str(before - fired), live.id, live.ammo))
     if cur.rowcount != 1:
         raise InvalidState(Msg("cb_ammo_changed"))
     return fired > 0 and conn.execute(
         "UPDATE investigator_weapons SET loaded_one=0 WHERE weapon_id=? AND loaded_one=1", (live.id,)).rowcount == 1
+
+
+def _available(live):
+    from cocbot import combat as C, weapon_list as WL
+    if not live.ammo:
+        entry = WL.matching(live.skill_key, live.name)
+        if WL.blast_radius(entry) and entry.get("single_use"):
+            return 1
+    return C.plain_ammo(live.ammo)
 
 
 def counted(conn: sqlite3.Connection, investigator_id: Optional[int], pick, skill_key: Optional[str] = None):
@@ -107,7 +116,7 @@ def counted(conn: sqlite3.Connection, investigator_id: Optional[int], pick, skil
     family = C.family(conn, pick.skill or skill_key)
     if not keeps_count(family, live.ammo_capacity, live.skill_key):
         return None
-    count = C.plain_ammo(live.ammo)
+    count = _available(live)
     if family == C.FIREARM and live.ammo_capacity == 1 and count == 0:
         from cocbot import weapon_list as WL
         entry = WL.matching(live.skill_key, live.name)
@@ -222,12 +231,11 @@ def take_fired(conn: sqlite3.Connection, roll_id: int, live, fired: int) -> Tupl
     """Fix run FX16 A, FA-3: inside the caller's transaction, the rounds an attack made with a gun from the list fired
     taken off the sheet gun of that name (never below 0), recorded on the attack's first roll as take_round records a
     round. (before, after)."""
-    from cocbot import combat as C
-    before = C.plain_ammo(live.ammo)
+    before = _available(live)
     if before is None:
         raise InvalidState(Msg("cb_ammo_changed"))
     after = max(0, before - int(fired))
-    cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
+    cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo IS ?",
                        (str(after), live.id, live.ammo))
     if cur.rowcount != 1:
         raise InvalidState(Msg("cb_ammo_changed"))

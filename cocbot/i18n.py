@@ -4255,6 +4255,9 @@ CATALOG: Dict[str, tuple] = {
         "**{name}** 已永久疯狂：在标准第七版中任何治疗都无效，调查员退出游戏（《守秘人规则书》第 164 页）。未进行任何掷骰。"),
     "sw_s_regular_only": ("ℹ️ Rolled at Regular: a Sanity or Luck roll is made against its current value and takes no difficulty level (Keeper Rulebook p. 154; Investigator Handbook p. 220).",
         "ℹ️ 按常规难度掷骰：理智检定与幸运检定以当前数值进行，不设难度等级（《守秘人规则书》第 154 页；《调查员手册》第 220 页）。"),
+    "fx18f1_catalogue": ("(weapons list)", "（武器列表）"),
+    "fx18f1_unknown_blast": ("Unknown blast radius. Apply covers one target. Pick the weapons list entry for blast rings.",
+                              "爆炸半径未知。应用仅限一个目标。请从武器列表选择对应武器以使用爆炸范围。"),
     "fx18w_luck_dice": ("Remove bonus or penalty dice from the Luck roll (Investigator Handbook p. 220). Nothing rolled.",
         "幸运检定不能指定奖励骰或惩罚骰（调查员手册第 220 页）。未掷骰。"),
     "fx18w_dice": ("Use a whole number, at most two bonus or two penalty dice (Keeper Rulebook p. 91). Nothing rolled.",
@@ -4275,6 +4278,16 @@ CATALOG: Dict[str, tuple] = {
         "本次检定是否受外表影响，由全桌裁定（Pulp 第 77 页）。"),
     "fx18w_zero": ("**{name}** · {n} damage at 0 HP. Killing blow? {who} No changes until the answer (Keeper Rulebook p. 120).",
         "**{name}** · 在 0 HP 时受到 {n} 点伤害。是致命一击吗？{who} 裁定前不作更改（守秘人规则书第 120 页）。"),
+    "fx18f1_dead": ("**{name}** is already Dead. No damage applied.", "**{name}** 已死亡。未应用伤害。"),
+    "fx18f1_group": ("**{name}** · {count} hits at 0 HP ({n} damage in all). Killing blow? One ruling covers all of them. {who}",
+                     "**{name}** · 0 HP 时共 {count} 次命中（合计 {n} 点伤害）。是致命一击吗？一次裁定适用于全部命中。{who}"),
+    "fx18f1_changed": ("The selected hits changed. Nothing applied. Press **Apply to…** again on the damage post.",
+                       "所选命中已更改。未应用伤害。请在伤害消息上再次按**应用到…**。"),
+    "fx18f1_retry": ("{why} Press **Apply to…** again on the damage post to check what remains.",
+                     "{why} 请在伤害消息上再次按**应用到…**，查看尚未结算的命中。"),
+    "fx18f1_amount": ("Damage after armour and Tough Guy changed from {old} to **{new}**. Used the new amount.",
+                      "扣除护甲和硬汉减伤后，伤害从 {old} 变为 **{new}**。已使用新数值。"),
+    "fx18f1_ignored": ("**{name}** · {share} ({raw}) ignored at 0 HP.", "**{name}** · {share}（{raw}），已在 0 HP 时忽略。"),
     "fx18w_keeper": ("Waiting for a Keeper.", "等待守秘人裁定。"),
     "fx18w_owner": ("The sheet owner decides.", "由角色卡主人裁定。"),
     "fx18w_ignore_btn": ("Ignore damage (usual)", "忽略伤害（通常）"),
@@ -4889,8 +4902,9 @@ CATALOG: Dict[str, tuple] = {
         "第二枚奖励骰仅适用于 Pulp 下同一次不定期疯狂的恢复（第 72 页）。"),
     "fx18v_phase": ("Use the self-help buttons for the latest development phase.",
         "请使用最新成长阶段的自助按钮。"),
-    "fx18v_regular": ("The waiting roll is read at Regular (target {target}).",
-        "待结算的检定按常规难度判定（目标值 {target}）。"),
+    "fx18f1_plain_luck": ("Only a Regular success matters for this roll.", "此检定只需普通成功。"),
+    "fx18v_regular": ("The waiting roll is always made and read at Regular (target {target}).",
+        "待结算的检定一律按常规难度掷骰并判定（目标值 {target}）。"),
     "fx18v_med_today": ("**{name}** had Medicine today. Natural healing still applies. The extra point starts next game day (`/keeper day`, Pulp p. 67).",
         "**{name}** 今天已接受医学治疗，仍可自然恢复。医学加成的 1 点从下一游戏日开始（`/keeper day`，Pulp 第 67 页）。"),
     "cs_s_luck_01": ("✨ A Luck roll of 01 exercises POW (Keeper Rulebook pp. 179, 419). Use the button once or roll by hand with `/roll 1d100`. Above POW or on 96–100, add 1D10 to POW permanently.",
@@ -5664,13 +5678,13 @@ CATALOG: Dict[str, tuple] = {
         "已从该消息上移除这些按钮，以免他人再按。"),
     "b16b_dead_by_hand": ("Nothing changed. Never repeat a roll because a button expired. Use the original result.\n"
                           "• **Belief** — use `/keeper change` for Believer and `/keeper adjust` for any Sanity still owed.\n"
-                          "• In the original channel open `/rolls roll:<number>` for **Roll damage**, Keeper **Hit/Miss**, fatal choices, injury, treatment records or bouts. Pick the patient again if asked.\n"
+                          "• In the original channel open `/rolls roll:<number>` for **Roll damage**, Keeper **Apply to…** for remaining blast shares, **Hit/Miss**, fatal choices, injury, treatment records or bouts. Pick the patient again if asked.\n"
                           "• **Heal**, **Treat** or **Treat anyway** — use `/keeper adjust` for HP or Sanity and `/roll` for dice still due. In standard 7e, adjusting HP alone is not First Aid for a dying patient. Give 1 temporary HP and mark Stabilised and Unconscious in `/keeper panel`. Track these manually. Roll CON hourly until Medicine succeeds. On failure take back that HP, replace Stabilised with Dying and roll CON each round.\n"
                           "• **Tough Guy** — the Keeper checks History in `/keeper panel`, then uses `/keeper adjust` for any outstanding Luck cost and HP correction. Count each payment and reduction once.\n"
                           "• **Wakes up** — the Keeper removes Unconscious in `/keeper panel`. Use that panel for other conditions too.",
         "没有发生变动。按钮失效时切勿重掷，请沿用原结果。\n"
         "• **信仰**用 `/keeper change` 修改信徒状态，用 `/keeper adjust` 补扣应失的理智。\n"
-        "• 在原频道用 `/rolls roll:<编号>` 找回**掷伤害**、守秘人**命中或未中**、生死裁定、伤害、治疗登记或疯狂发作按钮。按提示重新选择患者。\n"
+        "• 在原频道用 `/rolls roll:<编号>` 找回**掷伤害**、守秘人给剩余目标**应用爆炸伤害**、**命中或未中**、生死裁定、伤害、治疗登记或疯狂发作按钮。按提示重新选择患者。\n"
         "• **治疗**、**心理分析**或**仍要治疗**时，用 `/keeper adjust` 调整生命值或理智值，用 `/roll` 补掷。标准七版中，仅加生命值不能代替对濒死者的急救。给予1点临时生命值，在 `/keeper panel` 手动标记并追踪已稳定及昏迷。医学成功前每小时检定体质，失败则扣除该点，将已稳定改为濒死，改为每轮检定体质。\n"
         "• **硬汉（Tough Guy）**由守秘人先在 `/keeper panel` 核对历史，再用 `/keeper adjust` 补扣未付的幸运或修正生命值。费用和减伤各计一次。\n"
         "• **醒来**时，守秘人在 `/keeper panel` 移除昏迷状态。其他状态也可在这里处理。"),
@@ -6485,6 +6499,9 @@ CATALOG: Dict[str, tuple] = {
     "fx18x_quarter": ("Quarter", "四分之一"),
     "fx18x_ring": ("{share} ({amount})", "{share}（{amount}）"),
     "fx18x_pick": ("Choose the blast damage for **{name}** before armour.", "选择 **{name}** 扣除护甲前的爆炸伤害。"),
+    "fx18f1_resume": ("Keeper, resume this blast in this channel with `/rolls roll:{id}`.",
+                      "守秘人可在本频道用 `/rolls roll:{id}` 继续结算此次爆炸。"),
+    "fx18f1_complete": ("All current participants have had their share of this blast.", "本次爆炸已对所有当前参与者结算。"),
     "fx18x_taken": ("🩸 **{name}** · {share} ({raw}) → **{amount}** damage", "🩸 **{name}** · {share}（{raw}）→ 实受 **{amount}** 点伤害"),
     "fx18x_already": ("**{name}** has already taken this blast. Choose another participant.", "**{name}** 已结算这次爆炸，请选择其他参与者。"),
     "fx18u_rate": ("Allow {rounds} rounds per attack (Keeper pp. 401–406).", "每 {rounds} 轮攻击一次（守秘人规则书第401–406页）。"),

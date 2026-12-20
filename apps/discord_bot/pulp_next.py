@@ -1400,7 +1400,7 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
     try:
         _, out = run_check(db_path, r[0], interaction.guild_id, getattr(interaction, "channel_id", None),
                            args or CheckArgs("CON"), lang, None, pin=(int(campaign_id), int(investigator_id)),
-                           judge_dying=dying_roll)
+                           judge_dying=dying_roll, standard_actor=interaction.user.id if args and args.prompted else None)
     except RequestGone:                 # pressed outside the campaign's channels: the player's roll is made only there
         await _say(interaction, f"⚠️ {render('b14l_rec_channel', lang)}")
         return None
@@ -1414,7 +1414,10 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
         return None
     roll = out.roll
     if judge is not None:
-        judge(roll)
+        if args and args.prompted:
+            judge(roll, out.wound)
+        else:
+            judge(roll)
     view = roll_view(db_path, roll, interaction.user.display_name, lang)
     # batch 16 P1-6; fix FX16C, FC-4: every line names only the Luck and Push buttons this post carries (the party
     # prompt's, the CON buttons', and batch 16 S-10's line of the caller's own for the INT roll)

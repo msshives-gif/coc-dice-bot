@@ -250,7 +250,7 @@ def dual_fumbled(natural: int, required: int, rules) -> bool:
 
 
 def impales_why(fam: Optional[str], skill_key: Optional[str], name: str, setting: Optional[int],
-                formula: Optional[str] = None) -> Tuple[bool, str, Optional[dict]]:
+                formula: Optional[str] = None, *, ruleset=None) -> Tuple[bool, str, Optional[dict]]:
     """Whether a weapon can impale, and why (the source said on the damage post): 'sheet' (the player's yes/no on the
     weapon), 'name' (data/combat_weapons.json: shotgun shot, a crossbow, a garrote...; the entry third), 'shot' (a
     firearm with damage by range, 2D6/1D6/1D3: a shotgun's shot, ours), else 'family' (firearms and bows impale, not a
@@ -258,6 +258,10 @@ def impales_why(fam: Optional[str], skill_key: Optional[str], name: str, setting
     'none' for a weapon none of these makes impale."""
     if setting is not None:
         return bool(setting), "sheet", None
+    from cocbot import weapon_list as WL
+    entry = WL.matching(skill_key, name)
+    if WL.blast_radius(entry):
+        return WL.values(entry, ruleset)["impales"] == "yes", "catalogue", None
     row = weapon_default(name)
     if row is not None and row.get("impales") in ("yes", "no"):
         return row["impales"] == "yes", "name", row
@@ -422,7 +426,7 @@ def bonus_for(fam: Optional[str], damage_bonus: Optional[str]) -> Tuple[Optional
 
 
 def share_why(fam: Optional[str], terms: Sequence[Term], name: Optional[str],
-              setting: Optional[str] = None) -> Tuple[str, str]:
+              setting: Optional[str] = None, *, skill=None) -> Tuple[str, str]:
     """Sweep C: (the share of the damage bonus a weapon adds, why). A firearm adds none, even when its formula writes
     DB ('family'; the post says so). Else a formula that writes its damage bonus is used as written: DB full, half DB
     half ('formula'); a formula that writes none takes the weapon's entry in data/combat_weapons.json by name ('name':
@@ -435,6 +439,10 @@ def share_why(fam: Optional[str], terms: Sequence[Term], name: Optional[str],
         return ("full" if written == "db" else "half"), "formula"
     if setting in ("full", "half", "none"):              # sweep D: the weapon's own (from the weapons list)
         return setting, "sheet"
+    from cocbot import weapon_list as WL
+    entry = WL.matching(skill, name)
+    if WL.blast_radius(entry):
+        return entry["db"], "catalogue"
     row = weapon_default(name)
     if row is not None and row.get("db") in ("full", "half", "none"):
         return row["db"], "name"
@@ -1150,6 +1158,7 @@ class Damage:
     applied_by: Optional[str] = None
     ignored: Tuple[int, ...] = ()      # batch 15, lane L: rolls of a set whose jam or fumble was ignored with Luck (read)
     triggers: Tuple[str, ...] = ()
+    ignored_shares: Tuple[str, ...] = ()
 
     @property
     def hits(self) -> List[dict]:
@@ -1167,6 +1176,12 @@ def _damage(r) -> Damage:
 def _ignored(conn: sqlite3.Connection, d: Optional[Damage]) -> Optional[Damage]:
     """Batch 15, lane L (Pulp Cthulhu p. 61): the rolls of a set of shots or volleys whose fumble or jam was ignored
     with Luck (the spend's request id, apps/discord_bot/pulp_next.fumble_key), read as they stand."""
+    if d and d.detail.get("blast_yards"):
+        receipts = {v[0]: k for k, v in d.detail.get("tough", {}).items() if v[0] is not None}
+        if receipts:
+            rows = conn.execute("SELECT event_id FROM campaign_events WHERE kind='hp_hit' AND old_value='ignore' "
+                                f"AND event_id IN ({','.join('?' for _ in receipts)})", tuple(receipts))
+            d.ignored_shares = tuple(receipts[r[0]] for r in rows)
     if d is None or not (d.detail.get("shots") or d.detail.get("auto")):
         return d
     from cocbot.campaigns.sanity_bouts import triggers

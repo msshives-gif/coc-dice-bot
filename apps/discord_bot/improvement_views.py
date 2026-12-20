@@ -100,7 +100,7 @@ def missed_ticks(conn, roll, lang, verdict=None):
     from dataclasses import replace
     from cocbot.rolls.combined import levels, natural_levels
     from cocbot.ui.roll_text import improvement_line
-    if roll.investigator_id is None:
+    if roll.investigator_id is None or (roll.opposed_of == roll.id and roll.opposed_by is None):
         return []
     sides = [roll]
     if roll.combined:

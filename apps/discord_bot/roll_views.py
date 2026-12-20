@@ -123,7 +123,9 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         from cocbot.combat import combat_verdict
         verdict_note = combat_verdict(conn, roll)             # fx12b: a malfunction is never headed as a success
         from apps.discord_bot.improvement_views import missed_ticks
-        steps += missed_ticks(conn, roll, lang, verdict_note)
+        from cocbot.campaigns.concealed import concealed_campaign
+        if buttons or concealed_campaign(conn, roll.id) is None:
+            steps += missed_ticks(conn, roll, lang, verdict_note)
         from cocbot.pulp.psychoanalysis import as_psy
         from cocbot.pulp.augment import succeeded
         psy = as_psy(roll) if roll.rules.ruleset == "pulp" and not roll.replaced_by else None
@@ -902,7 +904,7 @@ def verify_request(conn, plan, pin, picker):
 def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel_id: Optional[object],
               args: CheckArgs, lang: str, request_id: Optional[object], *, declare: Optional[str] = None,
               keeper_picked: bool = False, pin: Optional[Tuple[int, int]] = None, picker: Optional[object] = None,
-              judge_dying: bool = True, tx=None):
+              judge_dying: bool = True, tx=None, standard_actor=None):
     """The one path of a /check (the command, and the request's "Roll with it" and "Roll without the talent"): the
     plan made now (the hero and the campaign's rules as they are), then RollTalentService.check. ``declare`` replaces
     the stored option (the request's buttons). Returns (plan, CheckOutcome); refusals raise as the command's do.
@@ -917,7 +919,7 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
     # A button that judges the roll in the same transaction supplies its one_tx connection.
     with (get_conn(db_path) if tx is None else nullcontext(tx)) as conn, ExitStack() as stack:
         plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
-        if judge_dying and tx is None and plan.target.key == "CON" and plan.context is not None:
+        if judge_dying and tx is None and plan.target.key in ("CON", "INT") and plan.context is not None:
             from cocbot.pulp.one_tx import one_tx
             conn = stack.enter_context(one_tx(conn))
             plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
@@ -930,7 +932,9 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
         if args.also and str(args.also).strip():    # batch 16 R: the second subject, read and checked before the dice
             plan, also = combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang)
         bonus_penalty, difficulty = args.bonus_penalty, args.difficulty
-        if regular_only(plan.target):           # sweep S, S9: Sanity and Luck rolls take no difficulty level
+        from cocbot.pulp.judged import waiting
+        if regular_only(plan.target) or (judge_dying and also is None and
+                                         waiting(conn, plan, args.target_or_skill, args.prompted)):
             difficulty = "regular"
         if args.range:                      # lane CB: a range band sets the difficulty or adds a bonus die
             from apps.discord_bot.combat_views import band_dice
@@ -964,16 +968,17 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
             from cocbot.pulp.states import judge_con_roll, judge_dying_roll
             if judge_dying_roll(conn, out.roll) is None:    # batch 16 S-2: or the CON roll to stay conscious
                 if out.roll.subject_key == "CON" and out.roll.rules.ruleset != "pulp":
-                    from apps.discord_bot.wound_views import judge_standard_dying
-                    judge_standard_dying(conn, out.roll)
+                    from apps.discord_bot.wound_views import judge_standard_check, judge_standard_dying
+                    if standard_actor is None:
+                        judge_standard_dying(conn, out.roll)
+                    else:
+                        wound = judge_standard_check(conn, out.roll, standard_actor, lang)
+                        out = dataclasses.replace(out, wound=wound)
                 else:
                     judge_con_roll(conn, out.roll)
             from cocbot.campaigns.sanity_day import judge_typed_int     # batch 16 S-10: or the loss's INT roll
-            try:                                # fix FX16C, FC-1: typed as INT itself, and not a party prompt's roll
-                if not getattr(args, "prompted", False):
-                    judge_typed_int(conn, out.roll, lang, typed=args.target_or_skill)
-            except Exception:                               # noqa: BLE001 - the roll stands; logged
-                log.warning("Could not read an INT check as the loss's roll (roll %s)", out.roll.id, exc_info=True)
+            if not getattr(args, "prompted", False):
+                judge_typed_int(conn, out.roll, lang, typed=args.target_or_skill)
         if getattr(out, "roll", None) is not None:      # batch 15 J-3: an augmented use's Sanity, once
             from cocbot.pulp.augment import settle as settle_augment
             try:

@@ -568,6 +568,8 @@ def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None, 
     radius = WL.blast_radius(WL.get(pick.list_id) if pick.list_id else WL.matching(pick.skill, name))
     if radius:
         detail["blast_yards"] = radius
+    elif WL.unknown_blast(pick.skill, name):
+        detail["unknown_blast"] = True
     if npc:
         detail["npc"] = True
     if opposed:
@@ -580,7 +582,8 @@ def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None, 
     if stray:                                            # batch 16, lane T: the missed shot hits something unwanted
         extreme = True
         detail["notes"].append("stray")
-    imp, imp_src, imp_row = C.impales_why(fam, pick.skill or roll.subject_key, name, setting, formula)
+    imp, imp_src, imp_row = C.impales_why(fam, pick.skill or roll.subject_key, name, setting, formula,
+                                         ruleset=roll.rules.ruleset)
     if weapon is None:
         imp_src = "unarmed"
     detail["impales"] = imp
@@ -597,7 +600,8 @@ def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None, 
     if len(alts) > 1:
         detail["notes"].append(f"alt:{idx}")
     inv = _investigator(conn, roll.investigator_id) if roll.investigator_id is not None else None
-    share, share_src = C.share_why(fam, terms, name, weapon.db_share if weapon is not None else None)
+    share, share_src = C.share_why(fam, terms, name, weapon.db_share if weapon is not None else None,
+                                    skill=pick.skill or roll.subject_key)
     if npc:                                              # W-5: the damage bonus the Keeper typed (blank: none)
         typed = (bonus_text or "").strip()
         bonus = C.db_terms(typed, share) if typed else []
@@ -693,6 +697,8 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None) -> s
         out = (_auto_lines if d.detail.get("auto") else _shots_lines if d.detail.get("shots") else _damage_lines)(d, l)
         if d.detail.get("weapon_skill") and d.weapon_name:
             out[1:1] = WL.conditions(WL.matching(d.detail["weapon_skill"], d.weapon_name), l)
+        if d.detail.get("unknown_blast") or WL.unknown_blast(d.detail.get("weapon_skill"), d.weapon_name or ""):
+            out.insert(1, render("fx18f1_unknown_blast", l))
         if d.detail.get("loaded_one"):
             out.append(render("fx17b3_load_fire", l))
         if not luck:
@@ -743,11 +749,14 @@ def _blast_lines(d, lang):
     radius, total = d.detail["blast_yards"], d.hits[0]["total"]
     lines = [render("fx18x_rings", lang, near=radius, mid=2 * radius, far=3 * radius,
                     full=total, half=total // 2, quarter=total // 4)]
+    if d.roll_id and d.campaign_id:
+        lines.append(render("fx18f1_resume", lang, id=d.roll_id))
     receipts = d.detail.get("tough", {})
     for key, (_, name, _, divisor) in d.detail.get("applied_hits", {}).items():
         # Tough Guy may have replaced this hero's hit since Apply. No receipt means nothing got through.
         hit = receipts.get(key)
-        lines.append(render("fx18x_taken", lang, name=name, share=render(BLAST_RINGS[divisor], lang),
+        lines.append(render("fx18f1_ignored" if key in d.ignored_shares else "fx18x_taken",
+                            lang, name=name, share=render(BLAST_RINGS[divisor], lang),
                             raw=total // divisor, amount=hit[1] - hit[2] if hit else 0))
     return lines
 
@@ -814,14 +823,15 @@ def assumed_line(det: dict, lang: str) -> Optional[str]:
     imp_name = (det.get("imp_name") or ["", ""])[1 if zh else 0]
     gap = "" if zh else " "
     imp = render("sw_c_imp_" + ("yes" if det.get("impales") else "no"), lang) + gap + \
-        render(f"sw_c_src_imp_{src}", lang, name=imp_name)
+        render("fx18f1_catalogue" if src == "catalogue" else f"sw_c_src_imp_{src}", lang, name=imp_name)
     parts = [imp]
     share = det.get("share")
     if share:
         sname = (det.get("share_name") or ["", ""])[1 if zh else 0]
         src_db = det.get('share_src') or 'family'
+        origin = {"sheet": "sw_d_src_db_sheet", "catalogue": "fx18f1_catalogue"}.get(src_db, f"sw_c_src_db_{src_db}")
         parts.append(render(f"sw_c_db_{share}", lang) + gap +
-                     render("sw_d_src_db_sheet" if src_db == "sheet" else f"sw_c_src_db_{src_db}", lang, name=sname,
+                     render(origin, lang, name=sname,
                             family=render(f"sw_c_fam_{det.get('family') or 'melee'}", lang)))
     return render("sw_c_assumed", lang, parts=" · ".join(parts))
 
@@ -1053,8 +1063,9 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         raise InvalidState(Msg("cb_ammo_short", weapon=weapon.name, ammo=ammo, bullets=bullets + yards))
     alts = C.parse_formula(weapon.damage) if weapon is not None else None
     terms = C.band_formula(alts, args.range or None)[0] if alts else None
-    imp, imp_src, imp_row = C.impales_why(fam, target.key, weapon.name if weapon else "",
-                                          weapon.impales if weapon else None, weapon.damage if weapon else None)
+    imp, imp_src, imp_row = C.impales_why(fam, pick.skill if weapon else target.key, weapon.name if weapon else "",
+                                          weapon.impales if weapon else None, weapon.damage if weapon else None,
+                                          ruleset=plan.rules.ruleset)
     svc = RollTalentService(conn)
     if conn.in_transaction:
         conn.commit()
@@ -1452,8 +1463,9 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
         bp = bp - 1
     alts = C.parse_formula(weapon.damage)
     terms = C.band_formula(alts, args.range or None)[0] if alts else None
-    imp, imp_src, imp_row = C.impales_why(fam, target.key, weapon.name, weapon.impales, weapon.damage)
-    share, share_src = C.share_why(fam, terms or [], weapon.name, weapon.db_share)
+    imp, imp_src, imp_row = C.impales_why(fam, pick.skill, weapon.name, weapon.impales, weapon.damage,
+                                          ruleset=plan.rules.ruleset)
+    share, share_src = C.share_why(fam, terms or [], weapon.name, weapon.db_share, skill=pick.skill)
     bonus = C.db_terms(inv.derived().damage_bonus, share)
     svc = RollTalentService(conn)
     if conn.in_transaction:
@@ -1767,12 +1779,20 @@ def _is_keeper(db_path: str, campaign_id: Optional[int], user_id: object) -> boo
         return CampaignService(conn).role_of(campaign_id, user_id) in KEEPER_ROLES
 
 
+def _tag_blast(items, damage_id):
+    # Preserve discord.py's random suffix so two menus for one blast remain separate.
+    for item in items:
+        item.custom_id = f"blast_apply:{damage_id}:{item.custom_id}"
+
+
 class DamageView(discord.ui.View):
     """The damage post's buttons: anyone sees them; each press decides who may act."""
 
-    def __init__(self, db_path: str, damage_id: int, lang: str, keeper: bool = True, tick_roll: Optional[int] = None):
+    def __init__(self, db_path: str, damage_id: int, lang: str, keeper: bool = True, tick_roll: Optional[int] = None,
+                 *, recovery=False):
         super().__init__(timeout=DAMAGE_WINDOW)
         self.db_path, self.damage_id, self.lang = db_path, damage_id, lang
+        self.tick_roll = tick_roll
         self.message = None
         self.earlier_messages: list = []
         self.armour_button = self.apply_button = self.tick_button = None
@@ -1789,11 +1809,15 @@ class DamageView(discord.ui.View):
         if keeper:
             from apps.discord_bot.pulp_tough_guy import About, ToughGuyButtons
             d = self._damage()
+            if d and d.detail.get("blast_yards"):
+                _tag_blast(self.children, damage_id)
+            if recovery:
+                self.remove_item(self.armour_button)
+                return
             if d is not None and d.campaign_id is not None:
                 self.tough = ToughGuyButtons(db_path, lang, About(d.campaign_id, damage_id=damage_id), self.redraw,
                                              row=1)
                 self.tough.place(self)
-        self.tick_roll = tick_roll
         if tick_roll is not None:
             from apps.discord_bot.improvement_views import tick_button
             from cocbot.rolls.service import RollService
@@ -1851,11 +1875,14 @@ class DamageView(discord.ui.View):
                 roster = CampaignService(conn).roster(interaction.user.id, d.campaign_id)
                 from cocbot.characters.sheet_rest import load
                 people = [(e.investigator.id, e.investigator.name, load(conn, e.investigator.id).armour) for e in roster]
+                if d.detail.get("blast_yards"):
+                    people = [p for p in people if str(p[0]) not in d.detail.get("applied_hits", {})]
         except CharacterError as e:
             await _say(interaction, _err(e, plang))
             return
         if not people:
-            await _say(interaction, f"⚠️ {render('cb_apply_nobody', plang)}")
+            code = "fx18f1_complete" if d.detail.get("blast_yards") else "cb_apply_nobody"
+            await _say(interaction, f"⚠️ {render(code, plang)}")
             return
         view = ApplyPickView(self, people, plang, offset)
         if offset:
@@ -2012,6 +2039,8 @@ class ApplyPickView(discord.ui.View):
             button = discord.ui.Button(label=label("fx18t_more_targets", lang, 80), row=1)
             button.callback = more
             self.add_item(button)
+        if d and d.detail.get("blast_yards"):
+            _tag_blast(self.children, d.id)
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         values = getattr(self.select, "values", None) or []
@@ -2116,19 +2145,51 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
     parent, lang = picker.parent, picker.lang
     picker.used = True
     actor = interaction.user.id
+    prefix = question = None
     try:
         with get_conn(parent.db_path) as db, one_tx(db) as conn:
-            outcome = apply_damage(conn, actor, parent.damage_id, investigator_id, hit_numbers, expect, offer=True, ring=ring)
+            try:
+                outcome = apply_damage(conn, actor, parent.damage_id, investigator_id, hit_numbers, expect,
+                                       offer=True, ring=ring)
+            except ZeroHits as zero:
+                # The provisional claim rolled back. Write through the hit that reached zero now.
+                first = zero.chosen.index(zero.hits[0][0])
+                if not first:
+                    raise
+                from apps.discord_bot.zero_hit import stamp
+                from cocbot.campaigns.service import CampaignService
+                prefix = apply_damage(conn, actor, parent.damage_id, investigator_id, zero.chosen[:first],
+                                      zero.expect, split=True)
+                live = CampaignService(conn).entry(actor, zero.cid, investigator_id).investigator
+                question = ZeroHits(live, prefix.damage, zero.chosen[first:], zero.amounts[first:], zero.hits,
+                                    stamp(conn, zero.cid, investigator_id))
+        if question:
+            raise question
     except PendingHit as pending:
         from apps.discord_bot.pulp_failures import HitChoice
         picker.stop()
 
         def write(tx, inv, reduce, hit=pending):
-            return apply_damage(tx, actor, parent.damage_id, inv.id, hit.chosen, hit.expect,
-                                reduce=reduce, amounts=hit.amounts, ring=ring)
+            try:
+                return apply_damage(tx, actor, parent.damage_id, inv.id, hit.chosen, hit.expect,
+                                    reduce=reduce, amounts=hit.amounts, ring=ring)
+            except InvalidState as exc:
+                why = exc.args[0]
+                if getattr(why, "code", None) in ("fx13y_hits_taken", "fx18x_already", "fx13y_barrels_one_target"):
+                    raise InvalidState(Msg("fx18f1_retry", why=why)) from exc
+                if getattr(why, "code", None) == "fx15l_hits_changed":
+                    raise InvalidState(Msg("fx18f1_changed")) from exc
+                raise
 
         async def post(it, result, note):
             text, view = applied_post(parent.db_path, result, lang, str(it.id))
+            if len(result.rows) == 1:
+                res = result.rows[0][4]
+                if res and res.zero_hit and res.ruleset != PULP and not res.states:
+                    note = ""  # already in the hit line
+            if result.changed:
+                old, new = result.changed
+                note = "\n".join(filter(None, (render("fx18f1_amount", lang, old=old, new=new), note)))
             await send_parts(it.response.send_message, it.followup.send, "\n".join(filter(None, (note, text))),
                              view, allowed_mentions=discord.AllowedMentions.none())
             await parent.redraw(parent.message, it.followup.send)
@@ -2151,6 +2212,11 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
             if len(pending.amounts) > 1:
                 text += "\n" + render("fx18p_many", lang)
         await interaction.response.edit_message(content=render("pp_posted", lang), view=None)
+        if prefix:
+            text_so_far, view = applied_post(parent.db_path, prefix, lang, str(interaction.id))
+            await send_parts(interaction.followup.send, interaction.followup.send, text_so_far, view,
+                             allowed_mentions=discord.AllowedMentions.none())
+            await parent.redraw(parent.message, interaction.followup.send)
         await interaction.followup.send(text, view=choice, allowed_mentions=discord.AllowedMentions.none())
         return
     except CharacterError as e:
@@ -2213,6 +2279,7 @@ class BlastPickView(discord.ui.View):
 
             button.callback = pick
             self.add_item(button)
+        _tag_blast(self.children, d.id)
 
 
 class AutoTargetPickView(discord.ui.View):
@@ -2274,7 +2341,8 @@ class HitPickView(discord.ui.View):
 
 class Applied:
     def __init__(self, damage: C.Damage, name: str, own: Optional[int], rows, campaign_id: int, investigator_id: int,
-                 soak: Optional[dict] = None):
+                 soak: Optional[dict] = None, changed=None):
+        self.changed = changed
         self.damage, self.name, self.own, self.rows = damage, name, own, rows
         self.campaign_id, self.investigator_id = campaign_id, investigator_id
         self.soak = soak            # sweep C: {"taken": n, "cost": Luck} a paid Tough Guy took off
@@ -2318,7 +2386,7 @@ def menu_expect(d: C.Damage, hit_numbers: Sequence[int] = ()) -> dict:
     return {"version": int(d.detail.get("luck_version") or 0), "hits": {int(n): _hit_id(d, n) for n in hit_numbers}}
 
 
-def _claim_hits(conn, d, actor_id, investigator_id, name, hit_numbers, ring):
+def _claim_hits(conn, d, actor_id, investigator_id, name, hit_numbers, ring, split=False):
     """Return hit numbers and totals for this Apply. A blast has one roll and one receipt per hero.
     Its applied_hits and tough keys are investigator ids, so History can free each independently."""
     applied = dict(d.detail.get("applied_hits") or {})
@@ -2345,7 +2413,8 @@ def _claim_hits(conn, d, actor_id, investigator_id, name, hit_numbers, ring):
         gone = [n for n in chosen if str(n) in applied]
         raise InvalidState(Msg("fx13y_hits_taken", hits=", ".join(str(n) for n in gone),
                                who=", ".join(dict.fromkeys(applied[str(n)][1] for n in gone))))
-    if d.detail.get("barrels") and (chosen != remaining or applied):   # fx13y: both barrels at one target
+    if d.detail.get("barrels") and ((chosen != remaining and not split)
+                                    or any(v[0] != investigator_id for v in applied.values())):
         raise InvalidState(Msg("fx13y_barrels_one_target"))
     if d.applied_to is None and (not chosen or any(n not in remaining for n in chosen)):
         raise InvalidState(Msg("fx13c_hits_taken"))
@@ -2361,7 +2430,7 @@ def _claim_hits(conn, d, actor_id, investigator_id, name, hit_numbers, ring):
 
 def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
                  hit_numbers: Optional[Sequence[int]] = None, expect: Optional[dict] = None, *,
-                 offer=False, reduce=None, amounts=None, ring=None) -> Applied:
+                 offer=False, reduce=None, amounts=None, ring=None, split=False) -> Applied:
     """The damage of a post applied to one active participant by a Keeper of its campaign: each hit, less the armour
     typed on the post and the participant's own armour, one call of the campaign's hit-point writer (quick_adjust, as
     /keeper adjust), in order, so the wound rules judge each hit. Once per damage post; fx13c: hit_numbers (1-based)
@@ -2378,6 +2447,11 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     svc = CampaignService(conn)
     svc.require_keeper(actor_id, d.campaign_id)
     entry = svc.entry(actor_id, d.campaign_id, investigator_id)      # an active participant
+    from cocbot.pulp import states
+    if (svc.channel_rules(d.campaign_id)[1].ruleset != PULP
+            and states.DEAD in states.held(conn, d.campaign_id, investigator_id)):
+        raise InvalidState(Msg("fx18f1_dead", name=entry.investigator.name))
+    changed = None
     own = load(conn, investigator_id).armour
     if conn.in_transaction:
         conn.commit()
@@ -2386,9 +2460,9 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
         d = free_reverted(conn, d.id) or d                # batch 16, C2-2: read as it stands, reverted hits free
         if expect is not None and (int(d.detail.get("luck_version") or 0) != int(expect.get("version") or 0) or any(
                 _hit_id(d, n) != want for n, want in (expect.get("hits") or {}).items())):
-            raise InvalidState(Msg("fx15l_hits_changed"))     # fix run FX15L, L-2: Luck changed the set since
+            raise InvalidState(Msg("fx18f1_changed" if amounts is not None else "fx15l_hits_changed"))
         before = dict(d.detail)
-        chosen, hits = _claim_hits(conn, d, actor_id, investigator_id, entry.investigator.name, hit_numbers, ring)
+        chosen, hits = _claim_hits(conn, d, actor_id, investigator_id, entry.investigator.name, hit_numbers, ring, split)
         soak = _paid_soak(conn, d, investigator_id)       # sweep C, batch 15 T: a paid Tough Guy, drawn on here
         left = 0
         reserved = None
@@ -2421,12 +2495,19 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
                 pending.append(amount - off)
                 room -= off
             if amounts is not None and amounts != pending:
-                raise InvalidState(Msg("fx15l_hits_changed"))
+                if reduce is None:  # a zero-HP ruling is tied to the exact amounts shown
+                    raise InvalidState(Msg("fx18f1_changed"))
+                # Same source hits, new armour or remaining Tough Guy allowance.
+                changed = (" + ".join(map(str, amounts)), " + ".join(map(str, pending)))
             if offer and any(pending) and svc.channel_rules(d.campaign_id)[1].ruleset != PULP:
                 from apps.discord_bot.zero_hit import stamp
+                from cocbot.campaigns.service import resource_max
                 hp = entry.investigator.hp
+                maximum = resource_max(entry.investigator, "hp")
                 questions = []
                 for n, loss in zip(chosen, pending):
+                    if hp and maximum and loss > maximum:
+                        break  # outright death, no ruling on subsequent hits
                     if hp == 0 and loss > 0:
                         questions.append((n, loss))
                     if hp is not None:
@@ -2497,7 +2578,7 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     if soak is not None and soak.get("left_out") is None:
         soak = dict(soak, taken=taken)
     return Applied(C.damage_by_id(conn, d.id), entry.investigator.name, own, rows, d.campaign_id, investigator_id,
-                   soak)
+                   soak, changed)
 
 
 def _name_of_conn(conn, investigator_id: int) -> str:
@@ -2586,6 +2667,9 @@ def _applied_lines(a: "Applied", lang: str, kept=(), tail: Optional[str] = None)
         lines.append(render("sw_c_soak_taken", lang, name=a.name, cost=a.soak["cost"], taken=a.soak.get("taken", 0),
                             most=a.soak["allowance"]))
     for n, total, after, amount, res in a.rows:
+        if res and res.zero_hit and res.ruleset != PULP and not res.states:
+            lines.append(render("fx18w_ignore", lang, n=amount))
+            continue
         prefix = render("cb_applied_hit", lang, n=n, total=total, amount=amount) if many else \
             render("cb_applied_one", lang, total=total, amount=amount)
         if res is None:

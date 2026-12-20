@@ -1560,6 +1560,16 @@
   },
   {
    "id": "dynamite",
+   "aliases": [
+    "Dynamite",
+    "Dynamite stick",
+    "Stick of dynamite",
+    "炸药棒",
+    "炸药",
+    "雷管炸药",
+    "炸藥棒",
+    "炸藥"
+   ],
    "kind": "other",
    "en": "Dynamite stick (blast 3 yd)",
    "zh": "炸药棒（爆炸半径3码）",
@@ -1583,6 +1593,13 @@
   },
   {
    "id": "grenade",
+   "aliases": [
+    "Hand grenade",
+    "Grenade",
+    "手榴弹",
+    "手雷",
+    "手榴彈"
+   ],
    "kind": "other",
    "en": "Hand grenade (blast 3 yd)",
    "zh": "手榴弹（爆炸半径3码）",
@@ -1617,7 +1634,10 @@
    "price_k": 1500,
    "price_p": 1500,
    "aliases": [
-    "75 mm field gun"
+    "75 mm field gun",
+    "Field gun",
+    "野战炮",
+    "野戰炮"
    ],
    "blast_yards": 2,
    "malfunction": 99,
@@ -1643,7 +1663,12 @@
    "price_k": null,
    "price_p": null,
    "aliases": [
-    "Antipersonnel mine"
+    "Antipersonnel mine",
+    "Mine",
+    "Landmine",
+    "Land mine",
+    "地雷",
+    "反步兵地雷"
    ],
    "blast_yards": 5,
    "single_use": true,
@@ -2525,7 +2550,11 @@
    "price_k": null,
    "price_p": null,
    "aliases": [
-    "M-79"
+    "M-79",
+    "M79",
+    "Grenade launcher",
+    "榴弹发射器",
+    "榴彈發射器"
    ],
    "blast_yards": 2
   },
@@ -2550,7 +2579,12 @@
    "aliases": [
     "C4",
     "C-4",
-    "plastic explosive"
+    "plastic explosive",
+    "Plastique",
+    "C4炸药",
+    "C-4塑胶炸药",
+    "塑胶炸药",
+    "塑膠炸藥"
    ],
    "blast_yards": 3,
    "single_use": true
@@ -2574,7 +2608,10 @@
    "price_k": null,
    "price_p": null,
    "aliases": [
-    "81 mm mortar"
+    "81 mm mortar",
+    "Mortar",
+    "迫击炮",
+    "迫擊炮"
    ],
    "blast_yards": 6
   },
@@ -2597,7 +2634,11 @@
    "price_k": null,
    "price_p": null,
    "aliases": [
-    "120 mm tank gun"
+    "120 mm tank gun",
+    "120mm tank gun",
+    "Tank gun",
+    "坦克炮",
+    "120毫米坦克炮"
    ],
    "blast_yards": 4
   },
@@ -2621,7 +2662,11 @@
    "price_p": null,
    "aliases": [
     "naval gun",
-    "5 inch gun"
+    "5 inch gun",
+    "5 inch naval gun",
+    "舰炮",
+    "艦炮",
+    "5英寸舰炮"
    ],
    "blast_yards": 4
   },
@@ -2645,7 +2690,10 @@
    "price_p": null,
    "aliases": [
     "M18A1",
-    "阔剑地雷"
+    "阔剑地雷",
+    "Claymore",
+    "阔剑",
+    "闊劍地雷"
    ],
    "blast_yards": 20,
    "single_use": true
@@ -2670,7 +2718,10 @@
    "price_p": null,
    "aliases": [
     "M72",
-    "light anti tank weapon"
+    "light anti tank weapon",
+    "M72 LAW",
+    "轻型反坦克武器",
+    "輕型反坦克武器"
    ],
    "blast_yards": 1,
    "single_use": true

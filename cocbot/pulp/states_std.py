@@ -188,6 +188,10 @@ def hit_at_zero(svc, campaign_id, investigator_id, maximum, loss, actor_id, reas
     from cocbot.characters.service import InvalidState
     from cocbot.i18n import Msg
     pending = getattr(svc.conn, "zero_rulings", None)
+    if not pending and DEAD in held(svc.conn, campaign_id, investigator_id):
+        # The preceding hit of this application already killed. Keep a reversible receipt.
+        return (), svc._log(campaign_id, actor_id, S.HIT_AT_ZERO, investigator_id, "hp", "ignore",
+                            loss, reason, ref_id=ref_id)
     if not pending or pending[:2] != (campaign_id, investigator_id) or not pending[2]:
         raise InvalidState(Msg("fx18w_need_answer"))
     amount, kill, keeper = pending[2].pop(0)

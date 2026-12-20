@@ -363,6 +363,7 @@ class CheckOutcome:
     roll: object                  # cocbot.rolls.service.Roll (None when a Keeper is asked first: ``ask``)
     replayed: bool = False
     ask: Optional[KeeperAsk] = None   # lane Tk, K5: nothing rolled; a Keeper picks the declared part's effect
+    wound: Optional[tuple] = None     # standard CON follow-up, settled with the roll
 
 
 @dataclass(frozen=True)
@@ -608,8 +609,8 @@ class RollTalentService:
                 raise InvalidState(Msg("fx17b2_needs_keeper"))
             capped = (net != _within(net) or (also is not None and other_net != _within(other_net))
                       or bool(carried and not carried.added and not carried.member))
-            net = _within(net)
-            roll = self.rolls.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=net,
+            roll = self.rolls.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id,
+                                         bonus_penalty=_within(net), raw_bp=net, other_bp=other_net if also else None,
                                          difficulty=difficulty, commit=False, pick=pick, also=also, capped=capped)
             RUNS.record(self.conn, carried, roll.id, user_id, talent_row=run_open is None)
             for h in auto:
@@ -654,7 +655,7 @@ class RollTalentService:
         if aug and (not carried or not plan.context):
             raise InvalidState(Msg("fx17b2_needs_keeper"))
         roll = self.rolls.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=_within(net),
-                                     difficulty=difficulty, commit=False, pick=pick, rounds=rounds,
+                                     difficulty=difficulty, commit=False, pick=pick, rounds=rounds, raw_bp=net,
                                      capped=net != _within(net) or bool(carried and not carried.added and not carried.member)
                                      or bool(auto and not added and talents_on))
         RUNS.record(self.conn, carried, roll.id, user_id)
@@ -813,11 +814,15 @@ class RollTalentService:
             why = self.refusal(old, talent_key, part_id, effect)
             if why is not None:
                 raise InvalidState(why)
-            extra = D.roll_d10() if effect == "bonus_die" and old.bonus_penalty >= 0 else None
-            tens, net = R.applied_tens(old.dice["tens"], old.bonus_penalty, effect, extra)
-            difficulty = R.EASIER[old.difficulty] if effect == "easier" else old.difficulty
+            raw = old.dice.get("raw_bp", old.bonus_penalty)
+            raw, difficulty = R.with_effect(effect, raw, old.difficulty)
+            net = _within(raw)
+            tens = old.dice["tens"]
+            if net != old.bonus_penalty:
+                extra = D.roll_d10() if old.bonus_penalty >= 0 else None
+                tens, net = R.applied_tens(tens, old.bonus_penalty, effect, extra)
             dice = D.bp_candidates_from(int(old.dice["ones"]), tens, net)
-            new_id = self.rolls.insert_replacement(old, dice, net, difficulty)
+            new_id = self.rolls.insert_replacement(old, dice, net, difficulty, raw_bp=raw)
             self._insert(new_id, talent_key, part_id, "applied", effect, 0, old.id, user_id, request_id)
             from cocbot.rolls.improvement import withdraw_unearned      # lane B3: the replaced roll's tick
             withdrawn = withdraw_unearned(self.conn, old.id)

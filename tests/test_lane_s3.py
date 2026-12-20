@@ -26,13 +26,14 @@ class LaneS3Tests(rs.RsBase):
     def hit(self, typed):
         return self.kadjust("Bob", channel=LAMP_CH, hp=typed)
 
-    def test_typed_hard_failure_can_pass_the_waiting_roll(self):
+    def test_typed_hard_is_dropped_before_a_waiting_roll(self):
         self.fresh(12)
         self.hit("-12")
         play.feed(2, 4)  # 42 passes CON 55
         i = play.it(BOB, LAMP_CH)
         self.arun(self.bot.tree.get_command("check").callback(i, "CON", difficulty=play.choice("hard")))
         self.assertIn("read at Regular", play.text_of(i.response.calls[0]))
+        self.assertNotIn("FAILURE", play.text_of(i.response.calls[0]))
         self.assertIn("dying", self.states())
         self.fresh(12)
         self.kadjust("Bob", channel=LAMP_CH, san="-5")
@@ -40,6 +41,7 @@ class LaneS3Tests(rs.RsBase):
         i = play.it(BOB, LAMP_CH)
         self.arun(self.bot.tree.get_command("check").callback(i, "INT", difficulty=play.choice("hard")))
         self.assertIn("temporarily insane", i.followup.calls[0][0][0])
+        self.assertEqual(self.q("SELECT difficulty FROM rolls"), [("regular",), ("regular",)])
 
     def test_each_kind_of_hit_sets_its_state(self):
         cases = [(12, ["-5"], []),
@@ -150,6 +152,23 @@ class LaneS3Tests(rs.RsBase):
             for ev in reversed(events):
                 CampaignService(c).revert(KEEPER, self.lamp, ev)
         self.assertEqual((self.values(self.bob_id)[0], self.states()), (12, []))
+
+    def test_automatic_fire_reaches_zero_then_asks_once(self):
+        from cocbot.characters.service import InvestigatorService
+        InvestigatorService(self.reader).set_skill(BOB, self.bob_id, "Submachine Gun", 63)
+        play.feed(1, 3, 10, 5, 4)  # 31, three hits for 12, 7 and 6
+        shot = play.it(BOB, LAMP_CH)
+        self.arun(self.bot.tree.get_command("check").callback(shot, "Submachine Gun", bullets=6, weapon="list:thompson"))
+        press = play.it(KEEPER, LAMP_CH)
+        self.arun(shot.response.calls[0][2]["view"].apply_button.callback(press))
+        menu = press.response.calls[0][2]["view"].select
+        menu._values = [str(self.bob_id)]
+        pick = play.it(KEEPER, LAMP_CH)
+        self.arun(menu.callback(pick))
+        self.assertIn("dying", self.states())
+        self.arun(pick.followup.calls[-1][1]["view"].kill.callback(play.it(KEEPER, LAMP_CH)))
+        self.assertIn("dead", self.states())
+        self.assertIn("already Dead", play.text_of(self.hit("-2")))
 
     def test_a_hit_at_zero_waits_for_the_keeper(self):
         self.fresh(12)

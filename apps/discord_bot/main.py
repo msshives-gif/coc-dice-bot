@@ -367,7 +367,7 @@ def register_commands(bot: CocBot) -> None:
             # for standard 7e; talents:false turns it off), all recorded with the roll in its transaction. Lane Tk: the
             # plan and the roll go through run_check, the path the Keeper's request rolls through too.
             plan, out = run_check(bot.db_path, interaction.user.id, interaction.guild_id, channel_id, args, lang,
-                                  getattr(interaction, "id", None))
+                                  getattr(interaction, "id", None), standard_actor=interaction.user.id)
         except CheckTargetError as e:
             from cocbot.i18n import localize
             await interaction.response.send_message(f"❌ {localize(e.args[0] if e.args else e, lang)}", ephemeral=True)
@@ -397,9 +397,9 @@ def register_commands(bot: CocBot) -> None:
         if stored is not None:
             stored(roll)
 
-        from apps.discord_bot.wound_views import after_check, judge_check   # lane S3; sweep W: judged before drawn
+        from apps.discord_bot.wound_views import after_check
         from apps.discord_bot.roll_views import difficulty_dropped_line     # sweep S, S9
-        judged_now = judge_check(bot.db_path, roll, interaction.user.id, lang)
+        judged_now = out.wound
         embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang,
                            extra_lines=difficulty_dropped_line(args, roll, lang))
         kwargs = {"embed": embed}

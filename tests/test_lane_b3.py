@@ -160,6 +160,19 @@ class DevelopmentChannelTests(_PlayBase):
         from cocbot.characters.service import InvalidState
         from cocbot.rolls.improvement import tick_from_roll, ticked
         self.campaign()
+        # Both rolls and the intervening phase receive exactly the same SQLite timestamp.
+        import sqlite3
+        from unittest.mock import patch
+        connect = sqlite3.connect
+        with self.conn() as c:
+            stamp = c.execute("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')").fetchone()[0]
+
+        def frozen(*args, **kwargs):
+            c = connect(*args, **kwargs)
+            c.create_function("strftime", 2, lambda *_: stamp)
+            return c
+
+        self.enterContext(patch("sqlite3.connect", frozen))
         old = self.check(play.ALICE, "Spot Hidden", 2, 1, channel=play.TABLE)["view"].roll_id
         self.keeper_cmd("development", play.it(play.KEEPER, play.TABLE))
         with self.conn() as c:

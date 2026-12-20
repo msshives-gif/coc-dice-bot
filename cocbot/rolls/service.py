@@ -218,8 +218,13 @@ def _roll(r: sqlite3.Row, conn: Optional[sqlite3.Connection] = None) -> Roll:
                 opposed_of=None if r[29] is None else int(r[29]))
 
 
-def _stored_dice(dice, readings, capped=False):
+def _stored_dice(dice, readings, capped=False, raw_bp=None, other_bp=None):
     data = {"candidates": dice.candidates, "tens": dice.tens_candidates, "ones": dice.ones}
+    from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
+    for key, count in (("raw_bp", raw_bp), ("other_bp", other_bp)):
+        if count is not None and abs(count) > MAX_BONUS_PENALTY_DICE:
+            data[key] = count
+            capped = True
     if capped:
         data["capped"] = True
     natural = dice.chosen
@@ -247,7 +252,7 @@ class RollService:
     def roll_check(self, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
                    channel_id: Optional[object] = None, bonus_penalty: int = 0,
                    difficulty: str = REGULAR, commit: bool = True, pick=None, rounds: bool = True,
-                   also=None, capped=False) -> Roll:
+                   also=None, capped=False, raw_bp=None, other_bp=None) -> Roll:
         """Roll the dice for ``plan`` and store the result permanently. ``commit=False``: the caller owns the
         transaction (a talent declared with the roll is paid and recorded in the same one, lane T2). Batch 15, lane W:
         ``pick`` is the weapon picked before the roll (cocbot.combat_pick), stored with it. Lane A: with ``rounds`` (a
@@ -268,7 +273,7 @@ class RollService:
         from cocbot.combat import chainsaw_level        # closing sweep C, C-9: a chainsaw's doubled fumble range
         level = chainsaw_level(pick, dice.chosen, threshold(int(target.value), difficulty), check_rules, level)
         scope = luck_scope(plan)
-        dice_json, natural = _stored_dice(dice, readings, capped)
+        dice_json, natural = _stored_dice(dice, readings, capped, raw_bp, other_bp)
         values = (str(user_id), inv.id if inv else None, inv.name if inv else None,
                   plan.campaign.id if plan.campaign else None,
                   None if channel_id is None else str(channel_id), None if guild_id is None else str(guild_id),
@@ -306,7 +311,7 @@ class RollService:
         return self._get(roll_id)  # type: ignore[return-value]
 
     def insert_replacement(self, old: Roll, dice: D100BPCandidates, bonus_penalty: int, difficulty: str, *,
-                           pushed_from: Optional[int] = None, readings=None) -> int:
+                           pushed_from: Optional[int] = None, readings=None, raw_bp=None, other_bp=None) -> int:
         """A NEW roll row copied from ``old`` (same roller, hero, subject, target, rules snapshot, visibility,
         campaign and Luck scope) with other dice or another required difficulty: a talent applied after the
         roll (lane T2, U4; the roll row itself never changes). Result and level follow from the dice as for a
@@ -324,7 +329,7 @@ class RollService:
         level = chainsaw_level(of_roll(self.conn, old.id), dice.chosen, threshold(int(old.target), difficulty),
                                old.rules.to_check_rules(), level)
         parent = pushed_from if pushed_from is not None else old.parent_roll_id
-        dice_json, natural = _stored_dice(dice, readings)
+        dice_json, natural = _stored_dice(dice, readings, raw_bp=raw_bp, other_bp=other_bp)
         cur = self.conn.execute(
             "INSERT INTO rolls (user_id, investigator_id, investigator_name, campaign_id, channel_id, guild_id, "
             "luck_scope, subject_kind, subject_key, subject_label, target, base_value, difficulty, "
@@ -472,6 +477,12 @@ class RollService:
                 why = int_later(self.conn, roll)
             if why is not None:
                 reason, options = why, []
+        from cocbot.pulp.judged import binary_roll
+        if options and binary_roll(self.conn, roll):
+            # At target 1, Pulp merges all three prices into one Extreme option.
+            options = [dataclasses.replace(o, difficulty="regular") for o in options if o.effective == roll.target]
+            if not options:
+                reason = "fx18f1_plain_luck"
         return LuckStatus(roll, reason, tuple(options), luck, versus, augmented, roll.combined)
 
     def luck_status(self, user_id: object, roll_id: int) -> LuckStatus:

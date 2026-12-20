@@ -103,13 +103,23 @@ async def reply(client, interaction) -> None:
     lang = _language(client, interaction)
     why = _why(client, interaction)
     langs = ("en", "zh") if lang == "both" else (lang,)       # bilingual: the whole English text, then the Chinese
+    view = line = None
+    custom = str((interaction.data or {}).get("custom_id", "")).split(":")
+    if len(custom) == 3 and custom[0] == "blast_apply" and custom[1].isdecimal() and len(custom[1]) <= 18:
+        from cocbot.combat import damage_by_id
+        with get_conn(client.db_path) as conn:
+            d = damage_by_id(conn, int(custom[1]))
+            if d and d.roll_id:
+                view, line = _blast_again(conn, client.db_path, interaction.user.id, d.roll_id,
+                                          interaction.channel_id, lang, d.id)
+    controls = {"view": view} if view else {}
 
     def text(removed: bool) -> str:
         parts = []
         for l in langs:
             opening = render(why, l) + (f" {render('b16b_dead_taken_off', l)}" if removed else "")
             parts.append(f"{opening}\n{render('b16b_dead_by_hand', l)}")
-        return "\n\n".join(parts)[:2000]
+        return ((line + "\n" if line else "") + "\n\n".join(parts))[:2000]
     try:
         if interaction.response.is_done():
             return
@@ -119,11 +129,38 @@ async def reply(client, interaction) -> None:
             except discord.HTTPException:
                 log.warning("Could not take dead buttons off a post")
             else:
-                await interaction.followup.send(text(True), ephemeral=True)
+                await interaction.followup.send(text(True), ephemeral=True, **controls)
                 return
-        await interaction.response.send_message(text(False), ephemeral=True)
+        await interaction.response.send_message(text(False), ephemeral=True, **controls)
     except discord.HTTPException:
         log.warning("Could not answer a press on a dead post")
+
+
+def _blast_again(conn, db_path, user_id, roll_id, channel_id, lang, damage_id=None):
+    """Return only the Keeper's Apply control, never somebody else's roll details."""
+    from apps.discord_bot.combat_views import DamageView, _blast_lines
+    from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+    from cocbot.combat import damage_by_id
+    svc = CampaignService(conn)
+    camp = svc.campaign_for_channel(channel_id)
+    if not camp or svc.role_of(camp.id, user_id) not in KEEPER_ROLES:
+        return None, None
+    rows = conn.execute("SELECT d.damage_id FROM combat_damage d JOIN rolls r ON r.roll_id=d.roll_id "
+                        "WHERE d.roll_id=? AND d.campaign_id=? AND r.campaign_id=? AND r.channel_id=? "
+                        "AND r.visibility='public'", (roll_id, camp.id, camp.id, str(channel_id)))
+    for row in rows:
+        if damage_id is not None and damage_id != row[0]:
+            continue
+        d = damage_by_id(conn, row[0])
+        if d and d.detail.get("blast_yards") and len(d.hits) == 1:
+            from cocbot.pulp.tough_guy import _standing
+            claimed = d.detail.get("applied_hits", {})
+            receipts = d.detail.get("tough", {})
+            for participant in svc.roster(user_id, camp.id):
+                key = str(participant.investigator.id)
+                if key not in claimed or not _standing(conn, receipts.get(key, [None])[0]):
+                    return DamageView(db_path, d.id, lang, recovery=True), _blast_lines(d, lang)[0]
+    return None, None
 
 
 def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object, display_name: str, lang: str):
@@ -137,6 +174,10 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
     from cocbot.rolls.service import RollService
     with get_conn(db_path) as conn:
         roll = RollService(conn)._get(int(roll_id))
+        if roll and not roll.private and roll.campaign_id and str(roll.channel_id) == str(channel_id):
+            blast, line = _blast_again(conn, db_path, user_id, roll.id, channel_id, lang)
+            if blast:
+                return blast, line
         # fix run FX16 A, FA-5: whoever may press Roll damage on the roll's own post (its roller, a Keeper who rolled
         # it for an absent player: combat_views.may_roll_damage), and the winning side of an opposed roll
         if roll is None or not may_roll_damage(conn, roll, user_id):

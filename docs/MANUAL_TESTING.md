@@ -1072,6 +1072,7 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Both refused in words; Ada's sheet unchanged.
 ### Batch sixteen, lane B: buttons after a restart (A a player; Masks a Pulp campaign at #table C with A's Ada, a .38 revolver with rounds)
    - [ ] Restart with a shot awaiting a ruling. A and K each open `/rolls roll:<n>` in C. Both see **Hit**, **Miss** and **End of fight**. Only K can give the ruling. Check the same lookup for fatal treatment, injury, month and bout choices.
+   - [ ] Apply a hand grenade to one hero. After a restart, K opens `/rolls roll:<n>` in C or presses the old **Apply to…**. The new Apply offers only heroes still waiting for their share.
 1. A: `/check Handgun weapon:.38 revolver` until it hits; do not press **Roll damage**. Restart the bot.
    - [ ] A presses **Roll damage**: a private reply says the bot has restarted since the post, says to keep the original roll, points to `/rolls roll:<number>` for damage and names `/roll`, `/keeper adjust` and `/keeper panel` for healing, treatment, Tough Guy and Wakes up, and the post's buttons are gone. No "This interaction failed".
 2. A: `/rolls roll:<that roll>` in C, then in another channel.

@@ -63,6 +63,37 @@ def _top(conn) -> int:
     return int(r[0])
 
 
+def waiting(conn, plan, typed, prompted=False) -> bool:
+    """Decide before drawing dice, under the same lock as the CON or INT judgement."""
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.pulp import states as S
+    if not plan.context or plan.private or plan.target.kind != "characteristic":
+        return False
+    cid, iid = plan.context.campaign.id, plan.context.investigator.id
+    if plan.target.key == "INT" and not prompted:
+        from cocbot.campaigns.sanity_day import int_due, typed_as_int
+        return typed_as_int(typed) and int_due(conn, cid, iid) is not None
+    if plan.target.key != "CON":
+        return False
+    h = S.held(conn, cid, iid)
+    if S.DYING in h or (S.STABILISED in h and plan.rules.ruleset != "pulp"):
+        return not S.unfit(CampaignService(conn), cid, iid)[0]
+    return S.con_roll_due(conn, cid, iid) is not None
+
+
+def binary_roll(conn, roll) -> bool:
+    """Only passing matters on these rolls. Higher levels buy no further consequence."""
+    if roll.campaign_id is None or roll.subject_kind != "characteristic":
+        return False
+    if roll.subject_key == "CON":
+        result = judged(conn, root_of(conn, roll))
+        return result is not None and result.kind in KINDS
+    if roll.subject_key == "INT":
+        from cocbot.campaigns.sanity_day import int_record
+        return int_record(conn, roll) is not None
+    return False
+
+
 def regular(roll) -> bool:
     """A waiting roll keeps the chosen percentile dice. Even the fumble boundary uses the full target."""
     from cocbot.rolls.rules import meets, roll_level

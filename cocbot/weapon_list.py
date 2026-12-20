@@ -75,12 +75,27 @@ def matching(skill: str, name: str) -> Optional[dict]:
 def long_weapon(skill: str, name: str, entry: Optional[dict] = None) -> bool:
     """Point-blank range (K p. 127). Use the picked weapon's own skill, even when firing switches skills.
     The two sawed-off loads are the list's only short shotguns. A folding stock alone doesn't shorten a barrel."""
-    if skill not in ("rifle_shotgun", "bow"):
-        return skill in ("machine_gun", "heavy_weapon", "flamethrower", "artillery")
+    if skill != "rifle_shotgun":
+        return skill in ("bow", "machine_gun", "heavy_weapon", "flamethrower", "artillery")
     row = entry or matching(skill, name)
     if row:
         return row["id"] not in ("g12_sawed", "g12_sawed_slug")
-    return not re.search(r"\bshort\b|\bsaw(?:n|ed)[\s‐‑–—-]*off\b|短管|短枪管|短槍管|[锯鋸]短", name, re.I)
+    # "Short" also occurs in cartridge and rifle names. An explicit rifle stays long.
+    if re.search(r"\b(?:rifle|carbine)\b|步[枪槍]|卡宾|卡賓", name, re.I):
+        return True
+    if re.search(r"\b(?:saw(?:n|ed)[\s‐‑–—-]*off|cut[\s‐‑–—-]*down|shortened)\b|"
+                 r"[锯鋸截](?:短|[枪槍]?管)|短[枪槍]?管", name, re.I):
+        return False
+    short = re.search(r"\bshort\b|短", name, re.I)
+    shotgun = re.search(r"\b(?:shot[\s-]*gun|coach gun|gauge|barrel(?:led|ed)?|bore)\b|"
+                        r"\b\d+\s*-?\s*(?:ga|gauge|bore)\b|[霰散][弹彈]|[猎獵][枪槍]|\d+\s*[号號]", name, re.I)
+    return not (short and shotgun)
+
+
+def unknown_blast(skill: str, name: str) -> bool:
+    return skill == "throw" and matching(skill, name) is None and bool(re.search(
+        r"grenade|bomb|dynamite|explosive|blast|plastique|\b(?:tnt|c-?4|mine)\b|"
+        r"[炸爆][药藥弹彈]|爆炸|榴[弹彈]|手雷|地雷|雷管", name, re.I))
 
 
 def blast_radius(entry: Optional[dict]) -> Optional[int]:

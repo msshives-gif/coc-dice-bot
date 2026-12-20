@@ -164,6 +164,15 @@ class CombatTests(rs.RsBase):
         from apps.discord_bot.combat_views import luck_on       # batch 16 P1-6: the Luck line only with its button
         self.assertEqual("\n".join(shown), damage_text(view._damage(), "en", luck=luck_on(view)))
 
+    def test_beady_eye_cancels_the_third_penalty_before_the_limit(self):
+        play.PulpDiscordTests.give(self, "beady_eye")
+        roll = self.check("Handgun", 1, 2, 3, 9, bonus_penalty=-2, dual=True, weapon=".38 revolver")
+        for _ in range(2):
+            button = roll.response.calls[0][2]["view"].apply_buttons[0]
+            roll = play.it(ALICE, TABLE)
+            self.arun(button.callback(roll))
+        self.assertEqual(self.q("SELECT natural FROM rolls ORDER BY roll_id"), [(91,), (91,), (31,)])
+
     def test_a_replaced_roll_keeps_its_range(self):
         # very long range, a penalty die: 02 and 72, the 72 stands (a failure); Beady Eye removes the penalty die, so
         # the 02 stands (Extreme met, not 01): the damage-by-range weapon does its very long 1D3, an ordinary hit
@@ -251,6 +260,24 @@ class CombatTests(rs.RsBase):
         self.assertIn("damage bonus: none (crossbow, from its name)", bolt)
         whip = play.text_of(self.damage(self.check("Brawl", 5, 0, weapon="Bullwhip"), "Bullwhip").response.calls[0])
         self.assertIn("1D3 max 3 + DB 1D2 max 2 = **5**", whip)
+
+    def test_armour_entered_while_the_con_question_is_open(self):
+        play.PulpDiscordTests.give(self, "insane_constitution", "insane", "insanity")
+        shot = self.check("Handgun", 1, 3, weapon=".38 revolver")
+        view = self.damage(shot, "revolver", 9).response.calls[0][2]["view"]
+        press = play.it(KEEPER, TABLE)
+        self.arun(view.apply_button.callback(press))
+        menu = press.response.calls[0][2]["view"].select
+        menu._values = [str(self.ada_id)]
+        pick = play.it(KEEPER, TABLE)
+        self.arun(menu.callback(pick))
+        armour = play.it(KEEPER, TABLE)
+        self.arun(view.armour_button.callback(armour))
+        modal = armour.response.calls[0][1][0]
+        set_input(modal.points, "1")
+        self.arun(modal.on_submit(play.it(KEEPER, TABLE)))
+        self.arun(pick.followup.calls[-1][1]["view"].take.callback(play.it(ALICE, TABLE)))
+        self.assertEqual(self.values()[0], 16)
 
     def test_a_paid_tough_guy_comes_off_the_attack_once(self):
         """Sweep C: the Keeper's Apply did not see a paid Tough Guy, so the hit went in whole (Pulp Cthulhu p. 24).
@@ -785,6 +812,22 @@ class CombatTests(rs.RsBase):
         self.assertIn("1D6 [3] + 1 = **4**", play.text_of(post.response.calls[0]))
         self.assertIsNotNone(post.response.calls[0][2]["view"].apply_button)
 
+    def test_typed_dynamite_uses_the_standard_blast_and_impale(self):
+        from cocbot.characters.sheet_rest import SheetRestService
+        from tests.test_lane_rs import BOB, LAMP_CH
+        SheetRestService(self.reader).add_weapon(BOB, self.bob_id, name="炸药", skill="Throw", damage="4D10")
+        roll = play.it(BOB, LAMP_CH)
+        play.feed(1, 0, 2, 2, 2, 2)
+        self.arun(self.bot.tree.get_command("check").callback(roll, "Throw", weapon="炸药"))
+        post = play.it(BOB, LAMP_CH, message=Message())
+        self.arun(roll.response.calls[0][2]["view"].damage_buttons[0].callback(post))
+        self.assertIn("3 yd **48**", play.text_of(post.response.calls[0]))
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='炸药'"), [("0",)])
+        retry = play.it(BOB, LAMP_CH)
+        self.arun(self.bot.tree.get_command("check").callback(retry, "Throw", weapon="list:dynamite"))
+        self.assertIn("炸药", play.text_of(retry.response.calls[0]))
+        self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(1,)])
+
     def test_one_grenade_can_hit_the_thrower_and_another_hero_once_each(self):
         from cocbot.characters.sheet_rest import SheetRestService
         SheetRestService(self.reader).set_armour(ERIN, self.erin_id, 2)
@@ -795,14 +838,21 @@ class CombatTests(rs.RsBase):
             press = play.it(KEEPER, TABLE)
             self.arun(view.apply_button.callback(press))
             menu = press.response.calls[0][2]["view"]
+            if iid == self.erin_id:
+                self.assertEqual([o.value for o in menu.select.options], [str(self.erin_id)])
             menu.select._values = [str(iid)]
             pick = play.it(KEEPER, TABLE)
             self.arun(menu.select.callback(pick))
             self.arun(pick.response.calls[0][2]["view"].children[ring].callback(play.it(KEEPER, TABLE)))
 
         apply(self.ada_id, 2)                             # 23 quartered to 5
+        recovered = play.it(KEEPER, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(recovered, roll=view._damage().roll_id))
+        view = recovered.response.calls[0][2]["view"]
         apply(self.erin_id, 1)                            # 11 less armour 2
-        apply(self.ada_id, 0)
+        done = play.it(KEEPER, TABLE)
+        self.arun(view.apply_button.callback(done))
+        self.assertNotIn("view", done.response.calls[0][2])
         self.assertEqual((self.values()[0], self.values(self.erin_id)[0]), (19, 15))
 
     def test_a_keepers_number_roll_with_a_list_weapon(self):

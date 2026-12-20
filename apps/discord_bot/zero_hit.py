@@ -1,4 +1,4 @@
-"""Keeper Rulebook p. 120. Defer the entire entry until the hits at zero are settled."""
+"""Keeper Rulebook p. 120. One ruling for all hits at zero in an application."""
 import json
 
 import discord
@@ -25,31 +25,41 @@ def typed_hits(conn, cid, inv, raw, short=0):
         return []
     hp = inv.hp
     hits = []
+    dead = states.DEAD in states.held(conn, cid, inv.id)
     if (raw.get("hp") or "").strip():
         target = parse_adjust({"hp": raw["hp"]}, {"hp": hp})["hp"]
+        if dead and target < hp:
+            raise InvalidState(Msg("fx18f1_dead", name=inv.name))
+        from cocbot.campaigns.service import resource_max
+        maximum = resource_max(inv, "hp")
+        if hp > 0 and maximum is not None and hp - target > maximum:
+            return []  # outright death, including before a magic-point shortfall
         if hp == 0 and target < 0:
             hits.append((None, -target))
         hp = max(0, target)
     if short and hp == 0:
+        if dead:
+            raise InvalidState(Msg("fx18f1_dead", name=inv.name))
         hits.append((None, short))
     return hits
 
 
 class ZeroChoice(discord.ui.View):
-    def __init__(self, db, lang, inv, cid, request, hits, seen, write=None, post=None, *, private=False,
-                 answers=()):
+    def __init__(self, db, lang, inv, cid, request, hits, seen, write=None, post=None, *, private=False):
         super().__init__(timeout=900)
         self.db, self.lang, self.inv, self.cid = db, lang, inv, cid
         self.request, self.hits, self.seen = str(request), hits, seen
         self.write, self.post, self.private = write, post, private
-        self.answers, self.used = answers, False
+        self.used = False
         self.ignore.label = label("fx18w_ignore_btn", lang, 80)
         self.kill.label = label("fx18w_kill_btn", lang, 80)
 
     def prompt(self):
-        source, n = self.hits[len(self.answers)]
+        source = self.hits[0][0]
+        n = sum(amount for _, amount in self.hits)
         who = render("fx18w_keeper" if self.cid else "fx18w_owner", self.lang)
-        question = render("fx18w_zero", self.lang, name=self.inv.name, n=n, who=who)
+        question = render("fx18f1_group" if len(self.hits) > 1 else "fx18w_zero", self.lang,
+                          name=self.inv.name, n=n, who=who, count=len(self.hits))
         return "\n".join(filter(None, (source, question)))
 
     @discord.ui.button(style=discord.ButtonStyle.primary)
@@ -62,8 +72,8 @@ class ZeroChoice(discord.ui.View):
 
     async def choose(self, it, kill):
         actor, iid, cid = it.user.id, self.inv.id, self.cid
-        answers = self.answers + ((self.hits[len(self.answers)][1], kill, actor),)
-        final = len(answers) == len(self.hits)
+        # Preserve each hit's receipt for History. Only the first can kill.
+        answers = [(amount, kill and i == 0, actor) for i, (_, amount) in enumerate(self.hits)]
         try:
             with get_conn(self.db) as db, one_tx(db) as tx:
                 if self.used:
@@ -74,27 +84,22 @@ class ZeroChoice(discord.ui.View):
                     if (live.hp != self.inv.hp or live.owner_user_id != self.inv.owner_user_id
                             or svc.channel_rules(cid)[1].ruleset == PULP or stamp(tx, cid, iid) != self.seen):
                         raise InvalidState(Msg("pulp_changed"))
-                if final:
-                    if not tx.execute("INSERT OR IGNORE INTO zero_hit_answers "
-                                      "(request_id,investigator_id,campaign_id,actor_user_id,answers) VALUES (?,?,?,?,?)",
-                                      (self.request, iid, cid, str(actor), json.dumps(answers))).rowcount:
-                        raise InvalidState(Msg("nb_used"))
-                    if cid:
-                        with states_std.rulings(tx, cid, iid, answers):
-                            result = self.write(tx)
-                    else:
-                        personal_answer(tx, actor, self.inv, self.request, kill)
+                if not tx.execute("INSERT OR IGNORE INTO zero_hit_answers "
+                                  "(request_id,investigator_id,campaign_id,actor_user_id,answers) VALUES (?,?,?,?,?)",
+                                  (self.request, iid, cid, str(actor), json.dumps(answers))).rowcount:
+                    raise InvalidState(Msg("nb_used"))
+                if cid:
+                    with states_std.rulings(tx, cid, iid, answers):
+                        result = self.write(tx)
+                else:
+                    personal_answer(tx, actor, self.inv, self.request, kill)
         except CharacterError as exc:
             await it.response.send_message(localize(exc.args[0], self.lang), ephemeral=True)
             return
         self.used = True
         self.stop()
-        if not final:
-            view = ZeroChoice(self.db, self.lang, self.inv, cid, self.request, self.hits, self.seen,
-                              self.write, self.post, private=self.private, answers=answers)
-            await it.response.send_message(view.prompt(), view=view, ephemeral=self.private)
-            return
-        note = "\n".join(render("fx18w_kill" if k else "fx18w_ignore", self.lang, n=n) for n, k, _ in answers)
+        note = render("fx18w_kill" if kill else "fx18w_ignore", self.lang,
+                      n=answers[0][0] if kill else sum(a[0] for a in answers))
         if cid:
             await self.post(it, result, note)
         else:
@@ -113,6 +118,8 @@ def personal_offer(conn, ctx, it, raw):
     if target >= 0:
         return None
     refuse_if_playing(conn, inv)
+    if conn.execute("SELECT 1 FROM carried_marks WHERE investigator_id=? AND state_key='dead'", (inv.id,)).fetchone():
+        raise InvalidState(Msg("fx18f1_dead", name=inv.name))
     return ZeroChoice(ctx.db_path, ctx.lang, inv, None, it.id, [(None, -target)], inv.rev, private=True)
 
 

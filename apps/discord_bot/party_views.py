@@ -730,7 +730,7 @@ class PromptView(discord.ui.View):
         from apps.discord_bot.pulp_next import keeper_con_roll
         from apps.discord_bot.roll_views import CheckArgs
         from apps.discord_bot.weapon_pick_views import picking
-        from apps.discord_bot.wound_views import after_check, judge_check
+        from apps.discord_bot.wound_views import after_check
         row = self.prompted[uid]
         why = self._keeper_refusal(interaction.user.id, uid, lang)
         if why is not None:
@@ -748,8 +748,8 @@ class PromptView(discord.ui.View):
             self.rolled[uid] = None
             box: dict = {}
 
-            def judged(rl) -> None:                     # before the roll is posted: judged, counted, its loss entered
-                box.update(j=judge_check(self.db_path, rl, keeper, lang))
+            def judged(rl, wound) -> None:
+                box.update(j=wound)
                 self._stored(uid, row, rl, it, notes)
             roll = None
             try:

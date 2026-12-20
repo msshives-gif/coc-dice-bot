@@ -167,20 +167,25 @@ def push(svc: RollService, user_id: object, roll_id: int, line: str) -> PushOutc
             raise InvalidState(why)
         suspended = _suspended_die(conn, first)
         from cocbot.pulp.roll_talents import _within
-        bp = first.bonus_penalty
+        raw = first.dice.get("raw_bp", first.bonus_penalty)
+        other = None
         also = first.combined
         if also is not None:
             from cocbot.rolls.combined import draw
+            other = first.dice.get("other_bp", also.bp)
             if suspended:
                 a, b = also.auto if "combined" in first.dice else (True, True)
-                bp -= a
-                also = replace(also, bp=also.bp - b, auto=(False, False))
-            bp, also = _within(bp), replace(also, bp=_within(also.bp))
+                raw -= a
+                other -= b
+                also = replace(also, auto=(False, False))
+            bp, also = _within(raw), replace(also, bp=_within(other))
             dice, readings = draw(bp, also)
         else:
-            bp = _within(bp - suspended)
+            raw -= suspended
+            bp = _within(raw)
             dice, readings = roll_d100_bonus_penalty_candidates(bp=bp), None
-        new_id = svc.insert_replacement(first, dice, bp, first.difficulty, pushed_from=first.id, readings=readings)
+        new_id = svc.insert_replacement(first, dice, bp, first.difficulty, pushed_from=first.id, readings=readings,
+                                        raw_bp=raw, other_bp=other)
         _psychic_line(svc, user_id, new_id)
         from cocbot.pulp.insane_failures import record_push
         record_push(conn, svc._get(new_id))

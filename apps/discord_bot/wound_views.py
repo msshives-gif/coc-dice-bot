@@ -341,46 +341,34 @@ def judge_standard_dying(conn, roll):
         judged.judge(svc, roll, judged.DYING, cid, iid, lambda: S.dying_failed(svc, cid, iid, roll.user_id))
 
 
-def judge_check(db_path: str, roll, actor_id: object, lang: str):
-    """Sweep W, W1/W9: before a plain /check CON by a 7e participant is drawn, it is judged as the roll its state calls
-    for (the dying roll when Dying, the hourly roll when Stabilised), so its text already shows the outcome. A mark that
-    no longer fits is removed instead (fix run X) and nothing is judged. Returns what after_check posts (None: not
-    such a roll)."""
-    try:
-        if not _plain_con(roll):
-            return None
-        from cocbot.pulp import judged
-        with get_conn(db_path) as conn:
-            saved = judged.judged(conn, roll.id)
-            if saved is not None and saved.kind == judged.DYING:
-                return ("dying", None)
-        h = _held(db_path, roll.campaign_id, roll.investigator_id)
-        kind = "dying" if S.DYING in h else "hourly" if S.STABILISED in h else None
-        if kind is None:
-            return None
-        keys, hp, name = write_states(db_path, lambda svc: S.drop_unfit(svc, roll.campaign_id, roll.investigator_id,
-                                                                        actor_id))
-        if keys:
-            return ("stale", S.unfit_line(name, hp, keys, lang))
-        if kind == "dying":
-            judge_dying(db_path, roll, actor_id, roll.campaign_id, roll.investigator_id)
-            return (kind, None)
-        from cocbot.preferences import get_language
-        with get_conn(db_path) as conn:
-            mine = get_language(conn, actor_id, None)
-        return (kind, judge_hourly(db_path, roll, actor_id, roll.campaign_id, roll.investigator_id,
-                                   render("s3_hourly_reason", mine)[:200]))
-    except Exception:                                   # noqa: BLE001 - the roll stands whatever happens here
-        log.warning("Could not judge a CON check as a wound's roll (roll %s)", getattr(roll, "id", None), exc_info=True)
+def judge_standard_check(conn, roll, actor_id, lang):
+    """Settle a typed CON check before releasing the lock that guarded its difficulty."""
+    if not _plain_con(roll):
         return None
+    from cocbot.pulp import judged
+    cid, iid = roll.campaign_id, roll.investigator_id
+    svc = CampaignService(conn)
+    h = S.held(conn, cid, iid)
+    if S.DYING not in h and S.STABILISED not in h:
+        return None
+    keys, hp, name = S.drop_unfit(svc, cid, iid, actor_id)
+    if keys:
+        return "stale", S.unfit_line(name, hp, keys, lang)
+    if S.DYING in h:
+        judged.judge(svc, roll, judged.DYING, cid, iid, lambda: S.dying_failed(svc, cid, iid, actor_id))
+        return "dying", None
+    from cocbot.preferences import get_language
+    reason = render("s3_hourly_reason", get_language(conn, actor_id, None))[:200]
+    return "hourly", judged.judge(svc, roll, judged.HOURLY, cid, iid,
+                                  lambda: S7.stabilised_failed(svc, cid, iid, actor_id, reason))
 
 
-async def after_check(db_path: str, interaction: discord.Interaction, roll, lang: str, judged_now=False) -> None:
+async def after_check(db_path: str, interaction: discord.Interaction, roll, lang: str, judged_now) -> None:
     """A plain /check CON (or Constitution) by a 7e participant in its campaign, posted publicly, counts as the CON roll
     its state calls for: the dying roll when Dying, the hourly roll when Stabilised. Anything else: nothing.
-    judged_now: judge_check's answer, given when it ran before the roll was drawn (False: judged here, now)."""
+    judged_now is the outcome saved with the check."""
     try:
-        pre = judge_check(db_path, roll, interaction.user.id, lang) if judged_now is False else judged_now
+        pre = judged_now
         if pre is None:
             return
         name = roll.investigator_name or "?"
