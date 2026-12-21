@@ -1,0 +1,317 @@
+"""python tools/moved.py BEFORE AFTER [MANIFEST]
+
+Check Python under apps, cocbot and scripts without importing it. Use relative
+paths, one move per line (# comments). For example:
+
+    cocbot/a.py::check -> cocbot/b.py::judge
+    cocbot/a.py::A.check -> cocbot/b.py::B.check
+    apps/a.py -> apps/b.py
+
+Members follow their class, definitions follow their module. A more specific
+line takes precedence. The empty manifest permits no moves. Compare complete
+ASTs except imports, source positions and references renamed by declared
+moves. Preserve the order of statements left in each scope. Imports are
+reported separately, including unexplained ones for review. Import edits
+alone are permitted if bindings still agree. Exit 0 for a match, 1 for
+differences, 2 for bad inputs.
+
+Checks lexical loads, including local imports, defaults and nested functions.
+This assumes ordinary static bindings. Review conditional or repeated binds,
+class namespaces, runtime attributes, star imports, strings, initialization
+order and side effects. A potential shadow with a still-active local import
+is advisory. Run the replay and cold-start checks too.
+"""
+import argparse
+import ast
+from collections import Counter, defaultdict
+import difflib
+from pathlib import Path
+import sys
+import time
+
+from bindings import references
+from imports import DEFINITIONS, Index, defined, edges, module_name
+
+FOLDERS = ("apps", "cocbot", "scripts")
+
+
+def read_moves(path):
+    moves = {}
+    if path:
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
+            line = line.partition("#")[0].strip()
+            if not line:
+                continue
+            pair = []
+            for item in line.split("->"):
+                file, sep, name = item.strip().partition("::")
+                if not file.endswith(".py") or (sep and not all(p.isidentifier() for p in name.split("."))):
+                    raise ValueError(f"bad manifest entry {line}")
+                pair.append(module_name(file) + sep + name)
+            old, new = pair
+            if old in moves or new in moves.values() or ("::" in old) != ("::" in new):
+                raise ValueError(f"ambiguous manifest entry {line}")
+            moves[old] = new
+    return moves
+
+
+def destination(key, moves):
+    mod, sep, name = key.partition("::")
+    prefix = name
+    while prefix:
+        if mod + sep + prefix in moves:
+            return moves[mod + sep + prefix] + name[len(prefix):]
+        prefix = prefix.rpartition(".")[0]
+    return moves.get(mod, mod) + sep + name
+
+
+def label(key, index):
+    mod, sep, name = key.partition("::")
+    return index.paths.get(mod, mod) + sep + name
+
+
+class StripImports(ast.NodeTransformer):
+    def visit_Import(self, node):
+        return None
+
+    visit_ImportFrom = visit_Import
+
+
+def parts(tree, mod):
+    """Keep repeated definitions (e.g. property setters) and unnamed statements."""
+    def split(body, parent):
+        counts = Counter()
+        for node in body:
+            names = list(defined(node))
+            name = ",".join(names) or "<statements>"
+            counts[name] += 1
+            key = parent + name
+            if counts[name] > 1:
+                key += f"#{counts[name]}"
+            yield key, node
+            if isinstance(node, ast.ClassDef):
+                members, node.body = node.body, []
+                yield from split(members, key + ".")
+    return dict(split(tree.body, mod + "::"))
+
+
+def owner(key):
+    mod, _, name = key.partition("::")
+    return mod + "::" + name.rpartition(".")[0]
+
+
+def syntax_diff(old, new):
+    def lines(node):
+        if node is None:
+            return []
+        return ast.unparse(node).replace(", '", ",\n'").splitlines()
+    diff = difflib.unified_diff(lines(old), lines(new), n=0, lineterm="")
+    shown = [s[:150] for s in diff if s.startswith(("+", "-")) and not s.startswith(("---", "+++"))]
+    if not shown:
+        return "  different AST structure"
+    sample = [s for sign in "-+" for s in [line for line in shown if line.startswith(sign)][:3]]
+    return "\n".join("  " + s for s in sample) + ("\n  ..." if len(shown) > len(sample) else "")
+
+
+def rename_definition(node, key, target):
+    if key == target:
+        return
+    name = target.split("::")[1].split(".")[-1].split("#")[0]
+    if isinstance(node, DEFINITIONS):
+        node.name = name
+    elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        if len(targets) == 1 and isinstance(targets[0], ast.Name):
+            targets[0].id = name
+
+
+def uses_of(node, uses):
+    # A qualified use can replace a bare name (and vice versa). Compare in
+    # source order so a changed AST depth cannot swap two occurrences.
+    return sorted((uses[n] for n in ast.walk(node) if n in uses),
+                  key=lambda u: (u.node.lineno, u.node.col_offset))
+
+
+def compare_uses(left, right, moves):
+    problems, replacements = set(), {}
+    for use, other in zip(left, right):
+        expected = destination(use.origin, moves)
+        if use.spelling.startswith(("self.", "cls.")) and expected == use.origin:
+            # An instance field is not a module binding. Keep its syntax,
+            # and only normalize a member rename declared in the manifest.
+            continue
+        if use.spelling == other.spelling:
+            if other.origin != expected:
+                problems.add(f"{use.spelling}: {use.origin} -> {other.origin}")
+        elif expected != use.origin and other.origin == expected:
+            replacements[use.node] = other.node
+        # Unmatched or unrelated names remain visible in the syntax diff.
+    return problems, replacements
+
+
+class ReplaceReferences(ast.NodeTransformer):
+    def __init__(self, replacements):
+        self.replacements = replacements
+
+    def visit(self, node):
+        if node in self.replacements:
+            return self.replacements[node]
+        return super().visit(node)
+
+
+def collect(index):
+    nodes, uses = {}, {}
+    for mod, tree in index.trees.items():
+        uses.update(references(index, mod))
+        StripImports().visit(tree)
+        nodes.update(parts(tree, mod))
+    return nodes, uses
+
+
+def compare(before, after, moves):
+    old, left = collect(before)
+    new, right = collect(after)
+    problems = []
+    for src, dst in moves.items():
+        if src not in old and src not in before.paths:
+            problems.append(f"missing manifest source {src}")
+        if dst not in new and dst not in after.paths:
+            problems.append(f"missing manifest target {dst}")
+    for m in before.paths:
+        if m in after.paths and before.paths[m] != after.paths[m] and moves.get(m) != m:
+            problems.append(f"undeclared module move {before.paths[m]} -> {after.paths[m]}")
+        if destination(m, moves) not in after.paths and not any(k.startswith(m + "::") for k in moves):
+            problems.append(f"removed module {before.paths[m]}")
+    for m in after.paths:
+        if m not in moves.values() and m not in before.paths and not any(k.startswith(m + "::") for k in moves.values()):
+            problems.append(f"added module {after.paths[m]}")
+    matched = set()
+    order = defaultdict(list)
+    for key, node in old.items():
+        target = destination(key, moves)
+        where = label(key, before)
+        if key != target:
+            where += " -> " + label(target, after)
+        if target not in new:
+            problems.append(f"removed {where}\n{syntax_diff(node, None)}")
+            continue
+        if target in matched:
+            problems.append(f"duplicate target {where}")
+        matched.add(target)
+        if destination(owner(key), moves) == owner(target):
+            order[owner(target)].append(target)
+        other = new[target]
+        changed, replacements = compare_uses(uses_of(node, left), uses_of(other, right), moves)
+        for message in sorted(changed):
+            problems.append(f"binding {where} {message}")
+        rename_definition(node, key, target)
+        if replacements:
+            node = ReplaceReferences(replacements).visit(node)
+        if ast.dump(node) != ast.dump(other):
+            problems.append(f"changed {where}\n{syntax_diff(node, other)}")
+    actual = defaultdict(list)
+    for key, node in new.items():
+        if key not in matched:
+            problems.append(f"added {label(key, after)}\n{syntax_diff(None, node)}")
+        elif key in order[owner(key)]:
+            actual[owner(key)].append(key)
+    for group, expected in order.items():
+        if expected != actual[group]:
+            problems.append(f"order {label(group, after)} " + next(
+                f"{a} -> {b}" for a, b in zip(expected, actual[group]) if a != b))
+    return problems
+
+
+def import_sites(index):
+    """Include non-import statements as landmarks for moves within a scope."""
+    sites = defaultdict(list)
+
+    def walk(parent, mod, scope):
+        group = sites[mod + "::" + scope]
+        for field, value in ast.iter_fields(parent):
+            if not isinstance(value, list):
+                continue
+            for node in value:
+                if isinstance(node, (ast.ImportFrom, ast.Import)):
+                    group.append((ast.unparse(node), node))
+                elif isinstance(node, (ast.stmt, ast.ExceptHandler, ast.match_case)):
+                    group.append(((field, type(node), getattr(node, "name", "")), None))
+                    if isinstance(node, DEFINITIONS):
+                        walk(node, mod, (scope + "." + node.name).lstrip("."))
+                    else:
+                        walk(node, mod, scope)
+                    group.append((("end", field), None))
+
+    for mod, tree in index.trees.items():
+        walk(tree, mod, "")
+    return sites
+
+
+def imports_report(before, after, moves):
+    old, new = import_sites(before), import_sites(after)
+    report, unexplained = [], []
+    reverse = {v: k for k, v in moves.items()}
+    for scope in sorted(old.keys() | new.keys()):
+        a, b = old[scope], new[scope]
+        left, right = [x for x, _ in a], [x for x, _ in b]
+        if left == right:
+            continue
+        diff = difflib.SequenceMatcher(None, left, right, autojunk=False)
+        for op, i, j, p, q in diff.get_opcodes():
+            if op == "equal":
+                continue
+            for sign, index, items, mapping, other in (
+                    ("-", before, a[i:j], moves, new), ("+", after, b[p:q], reverse, old)):
+                for text, node in items:
+                    if node is None:
+                        continue
+                    where = label(scope, index).removesuffix("::")
+                    line = f"{sign} {where}:{node.lineno} {text}"
+                    report.append(line)
+                    dest = destination(scope, mapping)
+                    if dest != scope and any(t == text for t, _ in other.get(dest, ())):
+                        continue
+                    mod = scope.partition("::")[0]
+                    extra = [k for e in edges(node, mod, index.paths) for k, v in e.names.items()
+                             if destination(v, mapping) == v and destination(e.target, mapping) == e.target]
+                    if extra:
+                        unexplained.append(line + " [" + ", ".join(extra) + "]")
+    for e in after.edges:
+        if not e.local:
+            continue
+        for name, origin in e.names.items():
+            new = after.bindings[e.source].get(name)
+            old = before.bindings.get(e.source, {}).get(name)
+            if new and new != old and after.resolve(new) != after.resolve(origin):
+                report.append(f"local shadows new global {after.paths[e.source]}::{e.scope} "
+                              f"{name}: {origin} -> {new} if lifted")
+    return report, unexplained
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("before", type=Path)
+    parser.add_argument("after", type=Path)
+    parser.add_argument("manifest", type=Path, nargs="?")
+    args = parser.parse_args()
+    start = time.perf_counter()
+    try:
+        moves = read_moves(args.manifest)
+        before, after = Index(args.before, FOLDERS), Index(args.after, FOLDERS)
+        imports, unexplained = imports_report(before, after, moves)
+        problems = compare(before, after, moves)
+    except (OSError, SyntaxError, ValueError) as exc:
+        parser.error(str(exc))
+    for src, dst in moves.items():
+        print(f"Declared {label(src, before)} -> {label(dst, after)}")
+    for title, entries in (("Imports", imports), ("Imports unexplained by manifest", unexplained),
+                           ("Differences", problems)):
+        if entries:
+            print(title)
+            print(*entries, sep="\n")
+    print(f"{len(moves)} declared, {len(problems)} differences, {time.perf_counter() - start:.2f}s")
+    return int(bool(problems))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

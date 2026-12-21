@@ -91,6 +91,16 @@ and what the database holds.
 - A refactoring must leave the recording identical. A behaviour change must explain every
   difference.
 
+## Moving code
+
+- `python tools/imports.py DIR --json graph.json` lists imports by name, cycles and conflicts to inspect before lifting an import.
+- `python tools/moved.py BEFORE AFTER MANIFEST` checks definitions and name bindings against the declared moves.
+- `python tools/catalogue_same.py BEFORE AFTER` compares both languages and the other catalogue data.
+- `python tools/cold_start.py DIR --json commands.json` checks fresh imports and restart lookups and records the offline command tree.
+
+A move lands with an identical replay, exit 0 from `moved.py` with its manifest, a passing
+`catalogue_same.py` and an unchanged command tree. Compare the two command files with an ordinary diff.
+
 ## Conventions for new code
 
 These apply to new code. Existing names are not renamed wholesale.
