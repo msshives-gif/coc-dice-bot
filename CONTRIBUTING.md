@@ -105,9 +105,11 @@ sequences. Use `--out .replay/upgrade.json` to inspect the replies and final sta
   - At definition time, including defaults, decorators, annotations and class bodies, the bare name must be bound exactly once.
   - Generic type parameters shadow module names in their scope.
   - Keep the original spelling for moves involving `apps/discord_bot/main.py` or `scripts/`. Running as `__main__` can create separate globals.
-  - A moved name may leave the source's existing `__all__` or join the destination's. Keep the remaining entries in order and ensure every entry resolves.
+  - A moved name may leave the source's existing `__all__` or join the destination's. A declared removal (`-`) may drop just its own entry. Keep all other entries in order and ensure every entry resolves.
   - Use `+ path.py::name` or `- path.py::name` for a new or gone definition or module assignment. Review the printed source and any logger changes.
   - Declare a matching `-` and `+` name as a move. If the two definitions are unrelated, end both lines with `distinct`.
+  - Use `~ path.py::module docstring` or `~ path.py::Outer.method docstring` with the BEFORE name (including nested functions). Review both texts. The docstring must change, appear or disappear. All other syntax and binding checks still apply.
+  - Never use `~` on a `.command` or `app_commands.context_menu` callback. Discord uses its docstring for the command description.
 - `python tools/catalogue_same.py BEFORE AFTER` compares both languages and the other catalogue data.
 - `python tools/cold_start.py DIR --json commands.json` checks fresh imports and restart lookups and records the offline command tree.
 

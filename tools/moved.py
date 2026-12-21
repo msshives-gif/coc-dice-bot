@@ -9,6 +9,8 @@ paths, one declaration per line (# comments). For example:
     cocbot/data.py::ROOT -> cocbot/io/data.py::ROOT path-checked
     + cocbot/b.py::log
     - cocbot/a.py::obsolete
+    ~ cocbot/a.py::module docstring
+    ~ cocbot/a.py::Outer.method docstring
 
 Members follow their class, definitions follow their module. A more specific
 line takes precedence. The empty manifest permits no moves. Compare complete
@@ -31,7 +33,8 @@ No such rewrite for apps/discord_bot/main.py or scripts/ because __main__
 and the imported module can have separate globals.
 The reverse applies on leaving M. Each rewrite is listed. A top-level move
 may drop its source name from an existing literal list or tuple __all__
-and add its destination name to another. Other entries keep their order.
+and add its destination name to another. A declared removal (-) may drop
+just its own entry too. Other entries keep their order and must resolve.
 The existing exception for a class renamed in place still applies.
 
 + and - declare a genuinely new or gone top-level definition or single-name
@@ -40,6 +43,12 @@ Read the full source printed for each. They do not authorize
 other binding changes. A moved body may use a declared new module logger
 initialized identically with logging.getLogger(__name__) in both modules.
 These uses are listed because the logger name changes.
+
+~ names the BEFORE module (use ::module) or a unique dotted definition,
+including nested functions. It prints both texts and permits only a changed,
+added or removed docstring. Unchanged text fails. All other syntax and
+binding checks still apply. Discord .command and app_commands.context_menu
+callbacks cannot use ~ because their docstrings supply command descriptions.
 
 Moving a use of __file__ across directories requires path-checked on the
 applicable line. It asserts the mover adjusted and verified the path. Only
@@ -65,20 +74,38 @@ import sys
 import time
 import tokenize
 
-from bindings import Classes, references
+from bindings import Classes, command_callback, references
 from imports import DEFINITIONS, Index, defined, edges, module_name
 
 FOLDERS = ("apps", "cocbot", "scripts")
 
 
+def manifest_key(item):
+    file, sep, name = item.strip().partition("::")
+    if not file.endswith(".py") or (sep and not all(p.isidentifier() for p in name.split("."))):
+        raise ValueError(f"bad manifest entry {item}")
+    return module_name(file) + sep + name
+
+
 def read_moves(path):
     moves = {}
     checked = set()
+    docs = set()
     added, gone, distinct = set(), set(), set()
     if path:
         for line in path.read_text(encoding="utf-8-sig").splitlines():
             line = line.partition("#")[0].strip()
             if not line:
+                continue
+            if line.startswith("~"):
+                sign, rest = line.split(maxsplit=1)
+                item, kind = rest.rsplit(None, 1)
+                if sign != "~" or kind != "docstring" or "::" not in item:
+                    raise ValueError(f"bad manifest entry {line}")
+                key = manifest_key(item).removesuffix("::module")
+                if key in docs:
+                    raise ValueError(f"duplicate declaration {line}")
+                docs.add(key)
                 continue
             if line.startswith(("+", "-")):
                 sign, item = line.split(maxsplit=1)
@@ -101,13 +128,7 @@ def read_moves(path):
             path_checked = words[-1] == "path-checked"
             if path_checked:
                 line = words[0]
-            pair = []
-            for item in line.split("->"):
-                file, sep, name = item.strip().partition("::")
-                if not file.endswith(".py") or (sep and not all(p.isidentifier() for p in name.split("."))):
-                    raise ValueError(f"bad manifest entry {line}")
-                pair.append(module_name(file) + sep + name)
-            old, new = pair
+            old, new = (manifest_key(item) for item in line.split("->"))
             if old in moves or new in moves.values() or ("::" in old) != ("::" in new):
                 raise ValueError(f"ambiguous manifest entry {line}")
             moves[old] = new
@@ -118,7 +139,7 @@ def read_moves(path):
     pairs = [(src, dst) for src in sorted(gone) for dst in sorted(added)
              if src.partition("::")[2] == dst.partition("::")[2]
              and not {src, dst} <= distinct]
-    return moves, checked, added, gone, pairs
+    return moves, checked, added, gone, pairs, docs
 
 
 def move_source(key, moves):
@@ -401,6 +422,57 @@ def module_loggers(old, added, left, right):
     return copies
 
 
+def doc_scopes(index, key):
+    """Follow lexical names through control flow as well as class/function bodies."""
+    def children(node):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, DEFINITIONS):
+                yield child
+            elif isinstance(child, (ast.stmt, ast.ExceptHandler, ast.match_case)):
+                yield from children(child)
+
+    mod, _, name = key.partition("::")
+    scopes = [index.trees[mod]] if mod in index.trees else []
+    if name:
+        for part in name.split("."):
+            scopes = [child for scope in scopes for child in children(scope) if child.name == part]
+    return scopes
+
+
+def docstring_changes(before, after, moves, docs, left, right, problems):
+    """Remove just the declared leading strings, before imports or class bodies are split off."""
+    def describe(key, index):
+        return label(key, index) + ("" if "::" in key else "::module")
+
+    def show(text):
+        return "<absent>" if text is None else text
+
+    report = []
+    for key in sorted(docs):
+        target = destination(key, moves)
+        where = describe(key, before)
+        if target != key:
+            where += " -> " + describe(target, after)
+        old, new = doc_scopes(before, key), doc_scopes(after, target)
+        if len(old) != 1 or len(new) != 1:
+            problems.append(f"{where}: missing or ambiguous docstring scope")
+            continue
+        a, b = old[0], new[0]
+        previous, current = ast.get_docstring(a, clean=False), ast.get_docstring(b, clean=False)
+        if previous == current:
+            problems.append(f"{where}: no docstring difference")
+            continue
+        if command_callback(a, left) or command_callback(b, right):
+            # Report the full texts below and count this difference exactly once.
+            problems.append(f"{where}: Discord uses the callback docstring as the command description")
+        report.append(f"{where}\nBefore:\n{show(previous)}\nAfter:\n{show(current)}")
+        if previous is not None:
+            a.body.pop(0)
+        if current is not None:
+            b.body.pop(0)
+    return report
+
+
 def collect(index, skip_docs, declarations):
     nodes = {}
     skip = set(declarations.values())
@@ -413,7 +485,7 @@ def collect(index, skip_docs, declarations):
     return nodes
 
 
-def compare(before, after, moves, checked, added, gone, problems):
+def compare(before, after, moves, checked, added, gone, docs, problems):
     left, right = references(before), references(after, FOLDERS, problems)
     registered, aliases, export_edits, logger_uses = [], [], [], []
     transfers = [(k, v) for k, v in moves.items() if "::" in k and "." in k.split("::")[1]
@@ -423,19 +495,22 @@ def compare(before, after, moves, checked, added, gone, problems):
         for src, dst in transfers:
             for change in member_changes(src, dst, a, b, moves):
                 problems.append(f"binding {label(src, before)} -> {label(dst, after)} {change}")
-    # Only a genuinely new module may gain a docstring. If the old module
-    # already had one, compare it as an ordinary statement.
+    # Only a genuinely new module may gain a docstring without a declaration.
     sources = {key.partition("::")[0] for key in moves.keys() | gone.keys()}
     destinations = {key.partition("::")[0] for key in set(moves.values()) | added.keys()}
-    skip_docs = destinations - before.paths.keys()
+    skip_docs = destinations - before.paths.keys() - {destination(k, moves) for k in docs}
     for src, dst in moves.items():
         if src in before.trees and ast.get_docstring(before.trees[src], clean=False) is not None:
             skip_docs.discard(dst)
+    doc_edits = docstring_changes(before, after, moves, docs, left[0], right[0], problems)
     old = collect(before, set(), gone)
     new = collect(after, skip_docs, added)
     loggers = module_loggers(old, added, left[0], right[0])
     exports = defaultdict(dict)
     leaving, entering = defaultdict(set), defaultdict(set)
+    for key in gone:
+        mod, _, name = key.partition("::")
+        leaving[mod].add(name)
     for src, dst in moves.items():
         if src not in old and src not in before.paths:
             problems.append(f"missing manifest source {src}")
@@ -510,7 +585,7 @@ def compare(before, after, moves, checked, added, gone, problems):
         if expected != actual[group]:
             problems.append(f"order {label(group, after)} " + next(
                 f"{a} -> {b}" for a, b in zip(expected, actual[group]) if a != b))
-    return registered, aliases, export_edits, logger_uses
+    return registered, aliases, export_edits, logger_uses, doc_edits
 
 
 def import_sites(index):
@@ -587,14 +662,15 @@ def main():
     args = parser.parse_args()
     start = time.perf_counter()
     try:
-        moves, checked, added, gone, pairs = read_moves(args.manifest)
+        moves, checked, added, gone, pairs, docs = read_moves(args.manifest)
         before, after = Index(args.before, FOLDERS), Index(args.after, FOLDERS)
         warnings = [f"{label(src, before)} -> {label(dst, after)}" for src, dst in pairs]
         problems = []
         added, additions = declarations(args.after, after, before, added, problems)
         gone, removals = declarations(args.before, before, after, gone, problems)
         imports, unexplained = imports_report(before, after, moves)
-        registered, aliases, exports, loggers = compare(before, after, moves, checked, added, gone, problems)
+        registered, aliases, exports, loggers, doc_edits = compare(
+            before, after, moves, checked, added, gone, docs, problems)
     except (OSError, SyntaxError, ValueError) as exc:
         parser.error(str(exc))
     for src, dst in moves.items():
@@ -602,6 +678,7 @@ def main():
     for title, entries in (("Imports", imports), ("Imports unexplained by manifest", unexplained),
                            ("Module alias rewrites", aliases),
                            ("__all__ departures and arrivals", exports),
+                           ("Declared docstring changes", doc_edits),
                            ("declared new", additions),
                            ("declared gone: a reader must agree", removals),
                            ("declared gone and declared new under one name: probably a move; "
@@ -612,7 +689,7 @@ def main():
         if entries:
             print(title)
             print(*entries, sep="\n")
-    count = len(moves) + len(added) + len(gone)
+    count = len(moves) + len(added) + len(gone) + len(docs)
     differences = len(problems) + len(warnings)
     print(f"{count} declared, {differences} differences, {time.perf_counter() - start:.2f}s")
     return int(bool(differences))

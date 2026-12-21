@@ -3,6 +3,11 @@
 Check project imports, module attributes and literal exports before stripping
 imports. Count module bindings separately from lexical uses so definition-time
 rewrites can reject repeated bindings. Type parameters have their own scope.
+
+moved.py may drop a declared removal's own __all__ entry. Remaining entries
+must still resolve in order. A ~ docstring declaration needs an actual edit,
+addition or deletion and leaves all other checks in force. Reject it on
+.command and app_commands.context_menu functions: Discord reads that text.
 """
 import ast
 import builtins
@@ -11,7 +16,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.util import resolve_name
 
-from imports import catches_import_error, defined, edges, targets
+from imports import FUNCTIONS, catches_import_error, defined, edges, targets
 
 
 @dataclass
@@ -430,6 +435,22 @@ def references(index, folders=(), problems=None):
         uses.update(visitor.uses)
         checks.update(visitor.checks)
     return uses, checks
+
+
+def command_callback(node, uses):
+    """Check both the decorator as written and its origin through imports."""
+    if not isinstance(node, FUNCTIONS):
+        return False
+    for decorator in node.decorator_list:
+        fn = decorator.func if isinstance(decorator, ast.Call) else decorator
+        if isinstance(fn, ast.Attribute) and fn.attr == "command":
+            return True
+        if fn in uses:
+            use = uses[fn]
+            if (use.origin.replace("::", ".").endswith((".command", ".app_commands.context_menu"))
+                    or use.spelling == "app_commands.context_menu"):
+                return True
+    return False
 
 
 def instance_fields(init):
