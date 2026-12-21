@@ -70,13 +70,22 @@ class InsaneTalentRunsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.dice(), [1, 1, 1])
 
     def test_keeper_recovers_pending_shot_by_number(self):
+        from cocbot.campaigns.questions import keeper_waiting
         self.partial_shot()
-        history = play.it(rs.KEEPER, TABLE)
-        self.arun(self.bot.tree.get_command("rolls").callback(history, 2))
+        def waiting():
+            return [q.kind for q in keeper_waiting(self.reader, self.cid, keeper=rs.KEEPER)]
+        def counts():
+            return self.q("SELECT count(*) FROM questions WHERE status='open'"), len(waiting())
+        before = counts()
+        for _ in range(3):
+            history = play.it(rs.KEEPER, TABLE)
+            self.arun(self.bot.tree.get_command("rolls").callback(history, 2))
+            self.assertEqual(counts(), before)
         buttons = history.response.calls[0][2]["view"].children
         judge = play.it(rs.KEEPER, TABLE)
         self.arun(next(b for b in buttons if b.label == "Hit").callback(judge))
         self.assertTrue(judge.response.calls[0][2]["view"].damage_buttons)
+        self.assertEqual(waiting(), ["run.end"])
 
     def test_pending_shot_does_not_hide_the_next_miss(self):
         buttons = self.partial_shot()
@@ -161,6 +170,8 @@ class InsaneTalentRunsTests(rs.KeeperAdjustBase):
         self.assertTrue(all(len(part) <= 2000 for part in parts))
         self.assertIn("ordinary Dodge leads to Extreme damage", "\n".join(parts))
         self.assertIn("脱离战斗失败不会造成伤害", "\n".join(parts))
+        panel = self.keeper_cmd("panel", play.it(rs.KEEPER, TABLE))[2]["embed"]
+        self.assertNotIn("hit or miss?", panel.description)
 
     def test_dodge_first_keeps_the_escape_warning_on_the_damage_post(self):
         from tests.test_opposed_rolls import OpposedRollsTests

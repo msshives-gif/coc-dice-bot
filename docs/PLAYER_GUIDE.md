@@ -9,6 +9,11 @@ Use the campaign channel. Results are public unless marked "only you". Buttons u
 - Weapons: 🎒 Story, gear, weapons → 🔫 Weapons → ➕ Add weapon or 📋 Pick from list.
 - Finish: ✅ Review & finish (full check), or ✅ Finish unchecked, then ✅ Confirm unchecked.
 - `/campaign join investigator:Ada`, then wait for the Keeper to approve you.
+- In a campaign channel, `/character view`, `pdf`, `edit`, `skill`, `tick`, `development` and `copy`
+  use whoever you play there. Otherwise they use your server choice or default. Name another
+  investigator to override this. For `creation`, `occupation` and `allocate`, select or name a draft.
+  The star in `/character list` marks who plays here. A different selection is shown separately.
+  Occupations use the draft's rules first. A Pulp-only preview requires a Pulp draft to take it.
 
 ## Rolling
 - `/check target_or_skill:Spot Hidden`. Add `difficulty:Hard`, and `bonus_penalty:1`
@@ -47,8 +52,8 @@ Use the campaign channel. Results are public unless marked "only you". Buttons u
 - Healing: the healer's First Aid or Medicine `/check`, then 🩹 Heal → the patient.
 - Standard 7e: a big hit is a Major Wound; First Aid leaves 1 HP, then 🩹 Roll CON (hourly)
   until Medicine succeeds. No Avoid death, no talents.
-- Sanity: the Keeper's prompt pings you; press 🎲 Roll and the bot enters the loss. 5 or more
-  lost: 🍀 Reduce with Luck first if you mean to, then 🎲 Roll INT: [you].
+- On a Sanity prompt, press 🎲 Roll. The bot enters a preset loss. Otherwise the Keeper enters it
+  on the roll. If you lose 5 or more, 🍀 Reduce with Luck first if you mean to, then 🎲 Roll INT.
 
 ## Changing your own numbers
 - `/adjust` changes your HP, MP, SAN or Luck. A sign changes (`hp:-3`, `luck:+2`); a bare
@@ -56,6 +61,8 @@ Use the campaign channel. Results are public unless marked "only you". Buttons u
   Currently 17.") → ✔️ Set or Cancel. To spend 2 MP, type `mp:-2`; regained MP, `mp:+1`.
 - The table sees every `/adjust`, `/pulp wound` and skill change ("Edits to this finished
   sheet are posted in this channel"); the Keeper can undo an `/adjust`.
+- If the bot says your adjustment was saved but the post failed, ask the Keeper to revert it in
+  History before you enter it again. Tell the Keeper if you already took a Sanity loss by hand.
 - Only you: sheet views (`/character view investigator:Ada`), forms, Luck prices, `/rolls`.
 - A secret roll: `hidden:True` is refused in the campaign channel. Roll in the private channel
   the Keeper links for you, without `hidden`: only you and the Keeper see it. A roll made

@@ -63,7 +63,7 @@ def readout_text(ro: Readout, lang: str) -> str:
         if lowest is not None and r.investigator_id == lowest.investigator_id:
             line += f" · 🍀 {render('b15r_tag_lowest', lang)}"
         lines.append(line)
-    help_lines = [render("b15r_help", lang)]
+    help_lines = [render("party_prompt_help" if ro.no_dice else "b15r_help", lang)]
     if ro.luck:
         help_lines.append(render("fx15p_help_group", lang))
         help_lines.append(render("fx17c3_luck_help", lang))

@@ -126,6 +126,14 @@ def channel_campaign(conn: sqlite3.Connection, channel_id: Optional[object]) -> 
     return campaign_for_creation(conn, int(r[0])) if r else None
 
 
+def pulp_occupation_fallback(conn, inv, channel_id):
+    """A standard draft may preview Pulp-only cards in its Pulp campaign's channel."""
+    if inv.status == STATUS_DRAFT and not inv.is_pulp and inv.creation_campaign_id:
+        camp = channel_campaign(conn, channel_id)
+        return bool(camp and camp.id == inv.creation_campaign_id and camp.ruleset == PULP)
+    return False
+
+
 def plan_creation(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object], channel_id: Optional[object],
                   option: Optional[str], ruleset: Optional[str]) -> CreationPlan:
     """/character create's campaign and ruleset, in this order: (1) the campaign option ("none": no campaign; a

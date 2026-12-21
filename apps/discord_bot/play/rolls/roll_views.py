@@ -108,7 +108,11 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         bout = offer_bout(conn, roll)           # a declared insane talent failed, a bout due
         pow_check = available(conn, roll)
     if recovery:
-        if not (fatal or injury or failed_therapy or psyf or bout or run_buttons or pow_check):
+        # Stored decisions already have their own controls in question_recovery.
+        # This extra view supplies only actions which do not register questions.
+        run_buttons = injury = None
+        bout = False
+        if not (fatal or failed_therapy or psyf or pow_check):
             return None
         eligible = sanity = push = heal = tick = treat = False
         fumble, psychic, damage = 0, "", ()
@@ -352,7 +356,7 @@ class LuckButtonView(QuestionView):
             with get_conn(self.db_path) as conn:
                 roll = RollService(conn)._get(self.roll_id)
             return roll_view(self.db_path, roll, self.display_name, self.lang) if roll is not None else None
-        await press_loss(interaction, self.db_path, self.roll_id, refresh)
+        await press_loss(interaction, self.db_path, self.roll_id, None if getattr(self, "recovery", False) else refresh)
 
     def _apply(self, choice, question):
         """A talent part applied after the roll: the service writes a new roll; the message shows

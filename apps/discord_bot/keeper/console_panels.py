@@ -50,7 +50,8 @@ def with_waiting(screen, view, items, start, rebuild):
     longest = max(len(decisions), len(rolls))
     if start >= longest:
         start = 0
-    heading = "\n".join(filter(None, (waiting_text(group, view.ctx.lang, start) for group in (decisions, rolls))))
+    heading = "\n".join(filter(None, (waiting_text(group, view.ctx.lang, start, channel_id=view.ctx.channel_id)
+                                      for group in (decisions, rolls))))
     body = heading + "\n\n" + screen.description
     if len(body) > 4096:  # a full roster can already occupy the whole description
         cut = body.rfind("\n", 0, 4096)

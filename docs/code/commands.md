@@ -42,8 +42,8 @@ name and description against Discord's upload limits.
 
 Autocomplete is defined next to the commands, not in one shared module. The shared pieces:
 
-- `/character`: `CharacterCog.live_autocomplete`, `archived_autocomplete`, `any_autocomplete` and
-  `skill_autocomplete` in `apps/discord_bot/sheet/characters_cog.py`, wired at the end of the class.
+- `/character`: `CharacterCog.live_autocomplete`, `archived_autocomplete`, `any_autocomplete`,
+  `skill_autocomplete` and `allocation_autocomplete` in `apps/discord_bot/sheet/characters_cog.py`, wired at the end of the class.
 - `/campaign` and `/keeper`: the campaign option uses `apps/discord_bot/campaigns/campaign_context.py::CampaignCogBase.keeper_campaigns`,
   `CampaignCogBase.primary_campaigns` or `CampaignCogBase.any_campaigns`. The investigator option of `/keeper adjust`, `sheet`,
   `low_hp`, `check`, `pdf` and `change` uses `apps/discord_bot/keeper/adjust_commands.py::investigator_choices`.
@@ -75,17 +75,17 @@ command; the file tests the function it calls.
 | create | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.create` | `cocbot/campaigns/creation.py::plan_creation`; the form's submit `apps/discord_bot/sheet/editor_views.py::BioModal.on_submit` calls `cocbot/characters/service.py::InvestigatorService.create` | `tests/test_creation_flow_ui.py` | The form is not stored. After it comes the editor (as `edit`) or, for Pulp, the archetype step (as `creation`) |
 | list | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.list_` | `apps/discord_bot/sheet/collection_views.py::render_collection` | `tests/test_discord_layer.py` | No (`CollectionView`) |
 | view | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.view` | `apps/discord_bot/sheet/sheet_embed.py::sheet_embed`, `apps/discord_bot/sheet/sheet_embed.py::build_sheet_embed` | `tests/test_creation_flow_ui.py` | No (`SheetPagesView`) |
-| pdf | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.pdf` | `apps/discord_bot/sheet/sheet_pdf_command.py::player_pdf`, `cocbot/export/sheet_pdf.py::fill` | `tests/test_sheet_pdf_layout.py` (service only) | No (a file) |
+| pdf | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.pdf` | `apps/discord_bot/sheet/sheet_pdf_command.py::player_pdf`, `cocbot/export/sheet_pdf.py::fill` | `tests/test_keeper_discord.py` | No (a file) |
 | import | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.import_` | `apps/discord_bot/sheet/sheet_import_command.py::import_command`, `cocbot/export/sheet_import.py::import_sheet` | `tests/test_character_sheet_import.py` (service only) | As `edit` (the reply carries the editor) |
 | edit | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.edit` | `apps/discord_bot/sheet/editor_views.py::render_panel`; each button calls `InvestigatorService` | `tests/test_discord_layer.py` | Yes: a draft's Roll button is `sheet.roll`; a Finish confirmation is `sheet.finish` (`apps/discord_bot/sheet/editor_views.py::EditorView`). The other buttons are not stored |
 | select | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.select` | `cocbot/characters/service.py::InvestigatorService.select` | `tests/test_discord_layer.py` | No |
 | unselect | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.unselect` | `cocbot/characters/service.py::InvestigatorService.clear_selection` | `tests/test_discord_layer.py` | No |
 | skill | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.skill` | `cocbot/characters/service.py::InvestigatorService.set_skill`; withdraws open `sheet.skill` forms (`cocbot/campaigns/questions.py::withdraw_forms`) | `tests/test_discord_layer.py` | No |
-| tick | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.tick` | `cocbot/rolls/improvement.py::set_tick` | `tests/test_skill_development.py` (service only) | No |
-| development | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.development` | `apps/discord_bot/play/rolls/improvement_views.py::run_development`, `cocbot/rolls/improvement.py::develop` | `tests/test_skill_development.py` (service only) | No (text only) |
+| tick | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.tick` | `cocbot/rolls/improvement.py::set_tick` | `tests/test_keeper_discord.py` | No |
+| development | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.development` | `apps/discord_bot/play/rolls/improvement_views.py::run_development`, `cocbot/rolls/improvement.py::develop` | `tests/test_keeper_discord.py` | No (text only) |
 | archive | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.archive` | `cocbot/characters/service.py::InvestigatorService.archive` | `tests/test_stale_screens.py` | No |
 | restore | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.restore` | `cocbot/characters/service.py::InvestigatorService.restore` | `tests/test_stale_screens.py` | No |
-| copy | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.copy` | `cocbot/characters/service.py::InvestigatorService.copy` | `tests/test_campaign_investigators.py` (service only) | No |
+| copy | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.copy` | `cocbot/characters/service.py::InvestigatorService.copy` | `tests/test_keeper_discord.py` | No |
 | delete | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.delete` | Confirm in `apps/discord_bot/sheet/collection_views.py::ConfirmDeleteView` calls `cocbot/characters/service.py::InvestigatorService.delete` | `tests/test_stale_screens.py` | No (`ConfirmDeleteView`, 120 seconds) |
 | creation | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.creation` | `apps/discord_bot/creation/creation_views.py::open_creation`, `cocbot/occupations/service.py::CreationService` | `tests/test_creation_review.py` | Only screens holding a waiting confirmation (Age, Review, experience package, Pulp archetype): `sheet.step` (`apps/discord_bot/creation/creation_views.py::_drawn`) |
 | occupation | `apps/discord_bot/sheet/characters_cog.py::CharacterCog.occupation` | `apps/discord_bot/creation/creation_views.py::render_step` (the card); Take calls `cocbot/occupations/service.py::CreationService.set_occupation` | `tests/test_discord_layer.py` | No |

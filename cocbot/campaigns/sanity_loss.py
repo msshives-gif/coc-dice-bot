@@ -240,13 +240,40 @@ def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime) -> None:
         raise InvalidState(Msg("rs3_left", name=roll.investigator_name or "?"))
 
 
-def check_press(conn: sqlite3.Connection, keeper_id: object, roll_id: int, now: Optional[datetime] = None):
+def pending_bout(conn, roll_id):
+    """Only the current bout can still claim a loss. Older decisions may be stale."""
+    row = conn.execute(
+        "SELECT question_id, campaign_id, investigator_id, bout_id FROM questions "
+        "WHERE roll_id=? AND kind='bout' AND status='open' AND json_type(snapshot,'$.data.loss') IS NOT NULL "
+        "ORDER BY question_id DESC LIMIT 1", (roll_id,)).fetchone()
+    if row:
+        from cocbot.campaigns.sanity_bouts import open_bout
+        current = open_bout(conn, row[1], row[2])
+        if current and current[0] == row[3]:
+            return row[0]
+    return None
+
+
+def check_press(conn: sqlite3.Connection, keeper_id: object, roll_id: int, now: Optional[datetime] = None,
+                *, decision=None):
     """The button press, before the form opens: the roll, or the refusal the writer would give."""
     roll = _roll(conn, roll_id)
     from cocbot.campaigns.standing import require_roll      # an ended campaign, a hero gone
     require_roll(conn, roll)
     _gate(CampaignService(conn), keeper_id, roll, now or _now())
+    pending = pending_bout(conn, roll_id)
+    if pending and pending != (decision or getattr(conn, "answering_id", None)):
+        raise InvalidState(Msg("fx18w_keeper"))
     return roll
+
+
+def can_enter(conn, keeper_id, roll_id: int, *, decision=None) -> bool:
+    """Use the actual button's gate for both the Console and recovered controls."""
+    try:
+        check_press(conn, keeper_id, roll_id, decision=decision)
+    except (AlreadyApplied, CharacterError):
+        return False
+    return True
 
 
 def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed: object,

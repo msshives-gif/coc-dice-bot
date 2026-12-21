@@ -64,6 +64,9 @@ Campaigns are not bound to one server: they are linked to *channels*, which may 
 * **While it plays, the numbers change only in the campaign.** `/adjust`, `/keeper adjust`, the panel, Luck spent on a roll and the Pulp actions in the campaign's channels change them, posted there and kept in the campaign history. Anywhere else (another channel, a direct message) its Pulp actions and Luck spends are refused, and the sheet editor's HP·MP·SAN form and the Luck field of its characteristics form are unavailable, saying to use `/adjust` in the campaign's channel. A check can still be rolled there; it just cannot take Luck. An investigator in no campaign is edited as before. When a negative MP adjustment exceeds the points held, the player or Keeper chooses **Pay HP** for the shortfall or **Stop at 0 MP** before anything changes (Keeper Rulebook p. 176). In both rulesets, `/adjust`, `/keeper adjust` and the Console’s Adjust form resolve any typed HP change first. Paying the shortfall then deals one hit for the points still missing at the press. The post reports a changed shortfall. The usual wound rules apply. One History entry and one Revert cover the MP and that hit together. If Insane constitution reduces it to zero, only the MP spend remains. Setting a value and paying for a Pulp psychic power keep their own rules.
 * **Maxima are never copied.** They are always derived from the characteristics, and current values are capped at the current maximum when read (same rule as M1). A later drop of a maximum lowers a value above it; a rise does not raise it.
 * **One read path:** `CampaignService.context(user, channel)` decides whether a request is "in campaign C" (which rules apply, where a change is logged). `/check`, the player's sheet in that channel, and the Keeper Console read the same investigator.
+* Without `investigator:`, `/character view`, `pdf`, `edit`, `skill`, `tick`, `development` and `copy` use the investigator playing here, then the server selection, then the default. Skill suggestions follow the same choice. A participant's development still requires `/keeper development`. Naming an investigator overrides the choice.
+* `/character creation`, `occupation` and `allocate` use the selected draft unless you name one. In `/character list`, the star marks who plays here. A different selection is shown separately. A server choice overrides your default until you clear it with `/character unselect`.
+* Occupation search and suggestions start with the draft's own ruleset. If a standard draft finds no match in its Pulp campaign's channel, it can preview Pulp occupations. Switch the draft to Pulp to take one.
 * In a campaign channel, the player's sheet carries a note naming the campaign. The editor's HP button is disabled there (labelled **Use /adjust here**) and in other channels while the investigator plays (§7).
 * An investigator that is active in a campaign cannot be archived or deleted until it leaves the campaign.
 * **Copies.** `/character copy` saves a separate investigator with the sheet (characteristics, skills, talents, weapons, story and gear) and its current values, but not the marks a campaign or the hero carries (conditions, Dead, the insanities) nor its improvement ticks, so a copy of a dead hero plays alive (batch 16, the owner's decision to keep this), in the source's state (a draft stays a draft), in no campaign and not active; nothing links it to the source afterwards. Finishing character creation also saves "<name> (as created)" with the archived investigators (`/character restore` brings it back). To play the same character in a second campaign, play a copy there. A hero finished in a campaign's channel by someone who does not run that campaign is offered a **Join** button that does what `/campaign join` does.
@@ -209,13 +212,19 @@ Keeper Rulebook p. 169 (Pulp Cthulhu's development phase points there too); `coc
     remain. The post and its target menus count once. A pending blast distance names the target,
     even before the first share. Track damage dealt to foes yourself. A hit applied and then reverted is
     not listed (`/rolls` still reopens it), and damage nobody applied within two hours leaves the list.
-  * Follow a linked question to its post. After a restart, use the displayed `/rolls roll:N` in the original
-    channel to reopen a roll’s controls. Some questions have no saved post or roll number.
-    A failed push or failed Sanity roll leaves a reminder for 30 minutes of real time from the roll.
-    The bot has no record of the consequence or involuntary action you chose, so the reminder stays
-    until then even if you have already ruled.
+  * If an adjustment was saved but its table post failed, the numbers may appear without the follow-up
+    buttons. Revert the change in **History**, then enter it again to get the questions.
+  * Follow a linked question to its post. Use `/rolls roll:N` in the indicated channel, or here if none
+    is shown. A Keeper can reopen **Sanity loss** there until the loss is recorded, including after
+    a restart. An open bout decision takes the place of the loss form. Answer it before making a
+    fresh entry. A manual adjustment has no link to the roll, so check History before charging a loss.
+    Some questions have no saved post or roll number. Reopening a roll adds no questions.
+    Failed pushes and failed Sanity rolls leave reminders for 30 minutes. A plain roll number and
+    channel identify the roll. The bot cannot tell when you have chosen a consequence or involuntary
+    action, so the reminder stays even after a loss is entered. Departed participants and damage
+    forms you cannot submit can also appear with a plain roll number.
   * The roster shows HP/MP/SAN/Luck and conditions per investigator, plus pending requests.
-  * Each investigator’s page offers **Adjust** (form showing current values, accepts `7`, `+2` or `-3`, optional reason), **Add/Remove condition**, **Sheet** (the whole sheet, privately), **Change sheet** (a skill, characteristic or talent, as `/keeper change`), **History** (with Revert), **Refresh** and **Back**.
+  * Each investigator’s page offers **Adjust** (form showing current values, accepts `7`, `+2` or `-3`, optional reason), **Add/Remove condition**, **Sheet** (the whole sheet with active conditions, privately), **Change sheet** (a skill, characteristic or talent, as `/keeper change`), **History** (with Revert), **Refresh** and **Back**.
 * All new text uses the existing `/language` preference (English / 简体中文 / bilingual), except the join note kept in the campaign history, which is stored in English.
 * **Pending answers** follow the original investigator, mark, event and bout. On a Sanity loss form,
   a typed adjustment or a Console change, a newer bout makes the older question stale. A stale

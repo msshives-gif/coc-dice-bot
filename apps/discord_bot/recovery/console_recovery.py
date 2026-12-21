@@ -6,7 +6,6 @@ import re
 from apps.discord_bot.keeper.console_history import HistoryView
 from apps.discord_bot.keeper.keeper_views import AdjustModal, DetailView, ask_confirmation, render_detail
 from apps.discord_bot.keeper.roster_views import RequestView
-from apps.discord_bot.posts import announcer
 from apps.discord_bot.keeper.console_panels import t
 from cocbot.campaigns.service import CampaignService
 from cocbot.db.connection import get_conn
@@ -44,22 +43,18 @@ def restore_console(conn, ctx, q):
         fields = {f: v for f, v in expected.items() if over or f != "san"}
         if fields:
             return modal._write(tx, {f: data["raw"][f] for f in fields}, data["reason"], fields)
-    def ready(written):
-        return modal._post(*written, data["request"])
     if q["kind"] == "bout":
         async def announce_loss(it, out, said):
-            line, view = (said, None) if out is None else (said + "\n" + out[0], out[1])
-            await announcer.post(it, line, view, signed=True)
+            await modal.post_bout(it, out, said, data["request"])
         typed = TypedLoss(db, ctx.lang, data["name"], write, announce_loss, campaign_id=cid, investigator_id=iid,
-                          player_id=data["player"], san=data["san"], ready=ready, expected_bout=q["bout_id"],
+                          player_id=data["player"], san=data["san"], expected_bout=q["bout_id"],
                           details=data)
         return BoutQuestionView(typed, cid, q["bout_id"], data["name"])
 
     async def ask(it):
         def action():
             with get_conn(db) as tx:
-                post, view = ready(write(tx))
-            return t(ctx, "kp_applied"), (cid, post, view)
+                return t(ctx, "kp_applied"), write(tx)
         await ask_confirmation(it, ctx, q["snapshot"]["prompt"], action, lambda: render_detail(ctx, cid, iid),
                                campaign=cid, investigator=iid, resources=expected, data=data)
     return resume(db, q, ctx.lang, ask)

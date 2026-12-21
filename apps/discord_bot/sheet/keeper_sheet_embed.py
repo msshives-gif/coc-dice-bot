@@ -9,6 +9,7 @@ from cocbot.db.repo_skill_defs import skill_display_names
 from cocbot.i18n import label as _label
 from cocbot.specializations import names_for
 from cocbot.ui.creation_text import occupation_title
+from cocbot.ui.keeper_text import sheet_conditions
 from cocbot.campaigns.sanity_day import day_line
 from cocbot.campaigns.sanity_used import tally_line
 from cocbot.pulp.states import keys_of, mark_sheet
@@ -17,7 +18,7 @@ from cocbot.pulp.states import keys_of, mark_sheet
 def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id: int, lang: str) -> discord.Embed:
     """The participant's sheet for a Keeper or assistant of the campaign (an active participant only): what the
     player's own sheet view shows (the campaign's values; the campaign note that tells the player how to change them is
-    left out, and the panel shows the conditions). Refusals raise as CampaignService.entry's do."""
+    left out). Refusals raise as CampaignService.entry's do."""
     from apps.discord_bot.sheet.sheet_embed import creation_notes_field, made_for_field, mark_ticks, with_own_language
     svc = CampaignService(conn)
     entry = svc.entry(actor_id, campaign_id, investigator_id)
@@ -32,11 +33,21 @@ def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id
     # Sanity lost today.
     today = (_label("s2_field_today", lang, 256),
              (day_line(conn, campaign_id, investigator_id, lang) + (f"\n{used}" if used else ""))[:1024])
-    for field in (ticks, creation_notes_field(conn, shown, lang), made_for_field(conn, shown, lang), today):
-        if field is not None:
-            embed.add_field(name=field[0], value=field[1], inline=False)
+    if entry.conditions:
+        conditions = entry.conditions
+        line = sheet_conditions(conditions, lang)
+        while len(line) > 1024:
+            conditions = conditions[:-1]
+            line = sheet_conditions(conditions, lang) + "…"
+        embed.description += "\n" + line
     # Show states beside HP.
     mark_sheet(embed, keys_of(entry.conditions), lang)
-    from apps.discord_bot.sheet.sheet_pages import add_main_parts
+    from apps.discord_bot.sheet.sheet_pages import _add_fitting, add_main_parts
+    # Reserve the condition names and HP marks before fitting skills, notes and ticks.
+    fields = [(f.name, f.value) for f in embed.fields]
+    embed.clear_fields()
+    fields.extend(f for f in (ticks, creation_notes_field(conn, shown, lang),
+                              made_for_field(conn, shown, lang), today) if f is not None)
+    _add_fitting(embed, fields, lang)
     # Include money, weapons, fellow investigators and portrait.
     return add_main_parts(conn, embed, shown, lang)

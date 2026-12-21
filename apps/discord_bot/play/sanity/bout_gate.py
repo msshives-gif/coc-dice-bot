@@ -38,7 +38,18 @@ async def ask_bout(interaction: discord.Interaction, modal: "SanityLossModal", f
     """The Keeper's private question (no Sanity is lost during a bout, Keeper Rulebook p. 156;
     the bot keeps no round clock), asked before anything is written."""
     name = modal.investigator_name
-    view = BoutQuestionView(modal, found[0], found[1], name)
+    try:
+        # Claim the form and ask under the same write lock, before either Keeper can submit again.
+        with modal.answering(interaction, "forward") as tx:
+            SL.check_press(tx, interaction.user.id, modal.roll_id)
+            view = BoutQuestionView(modal, found[0], found[1], name)
+    except SL.AlreadyApplied as e:
+        from apps.discord_bot.play.sanity.sanity_loss_views import _already
+        await replies.private(interaction, _already(e.loss, modal.lang, modal.db_path))
+        return
+    except CharacterError as e:
+        await replies.reply_error(interaction, e, modal.db_path)
+        return
     await view.present(interaction,
         render("fx13z_bout_question", modal.lang, name=name, bout=found[2], typed=str(modal.loss.value).strip()),
         ephemeral=True)
@@ -93,7 +104,10 @@ class BoutQuestionView(QuestionView):
         """The question answered: its buttons go, and it says which answer was given."""
         self.done = True
         self.stop()
-        await interaction.response.edit_message(content=render(code, self.lang, name=self.name), view=None)
+        try:
+            await interaction.response.edit_message(content=render(code, self.lang, name=self.name), view=None)
+        except discord.HTTPException:
+            log.exception("Could not close the answered bout question")
 
     async def _over(self, interaction: discord.Interaction) -> None:
         if not await self._gate(interaction):
@@ -144,13 +158,12 @@ class TypedLoss:
     have (a quiet Keeper's change stays private)."""
 
     def __init__(self, db_path: str, lang: str, name: str, write, post, *, campaign_id: int, investigator_id: int,
-                 player_id: object, san: str = "", ready=None, expected_bout=None, details=None):
+                 player_id: object, san: str = "", expected_bout=None, details=None):
         self.bout_data = details
         self.db_path, self.lang, self.investigator_name = db_path, lang, name
         self.campaign_id, self.investigator_id, self.player_id = int(campaign_id), int(investigator_id), str(player_id)
         self.write, self.post, self.san = write, post, san
         self.expected_bout = expected_bout
-        self.ready = ready      # what the write returned, read again once it is committed (the Console's post text)
 
     def recheck(self, conn, user_id: object) -> None:
         p = CampaignService(conn)._participant(self.campaign_id, self.investigator_id)
@@ -186,8 +199,6 @@ async def answer_typed(view: "BoutQuestionView", interaction: discord.Interactio
                 if over:
                     end_bout(tx, interaction.user.id, view.campaign_id, entry.investigator_id, view.bout_event)
                 res = entry.write(tx, over)
-            if res is not None and entry.ready is not None:
-                res = entry.ready(res)
     except CharacterError as e:
         await replies.reply_error(interaction, e, view.db_path)
         return

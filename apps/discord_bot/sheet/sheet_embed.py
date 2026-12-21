@@ -6,7 +6,6 @@ from typing import Dict, Mapping, Optional, Tuple
 
 import discord
 
-from apps.discord_bot.campaigns.campaign_context import campaign_context_for
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.db.repo_skill_defs import skill_display_names
@@ -71,14 +70,15 @@ def with_own_language(inv: Investigator) -> Investigator:
 def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[int],
                 channel_id: Optional[int] = None, lang: str = "en") -> discord.Embed:
     """The sheet; in a campaign channel the investigator plays in, with a note naming the campaign."""
-    cctx = campaign_context_for(svc, inv, channel_id)
+    playing = CampaignService(svc.conn).context(inv.owner_user_id, channel_id)
+    cctx = playing if playing and playing.investigator.id == inv.id else None
     shown = with_own_language(cctx.investigator if cctx is not None else inv)
     shown = hp_in_force(svc.conn, shown)                    # one reading with the PDF and Finish
     names = skill_display_names(svc.conn, shown.skills.keys())
     # Show each specialization's family in the viewer's language.
     names.update(names_for(svc.conn, list(shown.skills), lang, investigator=shown))
     ticks = mark_ticks(svc.conn, inv.id, names, lang)       # ticked skills marked in the list
-    active = svc.active(inv.owner_user_id, guild_id)
+    active = playing.investigator if playing else svc.active(inv.owner_user_id, guild_id)
     # Include the occupation used to check the rules.
     embed = build_sheet_embed(shown, names, active_here=bool(active and active.id == inv.id), lang=lang,
                               occupation=occupation_title(svc.conn, shown, lang))
@@ -96,9 +96,7 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
             embed.add_field(name=imported[0], value=imported[1], inline=False)
     if cctx is not None:
         conditions = CampaignService(svc.conn).conditions(cctx.campaign.id, inv.id)
-        names = ({c: ", ".join(x.shown(c) for x in conditions) for c in ("en", "zh")} if lang == "both" and conditions
-                 else [x.shown(lang) for x in conditions])      # the bot's conditions in the reader's language
-        title, text = campaign_sheet_note(cctx.campaign.name, names, lang)
+        title, text = campaign_sheet_note(cctx.campaign.name, conditions, lang)
         # Show today's Sanity loss to the player too.
         text = f"{text}\n{day_line(svc.conn, cctx.campaign.id, inv.id, lang)}"[:1024]
         embed.add_field(name=title, value=text, inline=False)

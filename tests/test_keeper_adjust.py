@@ -185,6 +185,26 @@ for _name in ("arun", "conn", "inv", "pulp_cmd", "keeper_cmd", "campaign"):
 
 class WhoTests(KeeperAdjustBase):
 
+    def test_heavy_bilingual_keeper_sheet_reserves_conditions(self):
+        from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.rolls.improvement import set_tick
+        svc = InvestigatorService(self.reader)
+        svc.update_bio(ALICE, self.ada_id, notes="n" * 1000)
+        for n in range(75):
+            name = f"Custom skill ({n}{'x' * 21})"
+            svc.set_skill(ALICE, self.ada_id, name, 43, base=1)
+            if n < 24:
+                set_tick(self.reader, ALICE, self.ada_id, name, True)
+        conditions = [str(n) + "c" * 39 for n in range(10)]
+        for name in conditions:
+            CampaignService(self.reader).add_condition(KEEPER, self.cid, self.ada_id, name)
+        sheet = keeper_sheet_embed(self.reader, KEEPER, self.cid, self.ada_id, "both")
+        self.assertLessEqual(len(sheet), 6000)
+        self.assertIn("Conditions: " + ", ".join(conditions), sheet.description)
+        self.assertIn("状态：" + ", ".join(conditions), sheet.description)
+
     def test_waiting_on_keeper_clears_after_ruling(self):
         self.adjust(BOB, LAMP_CH, san="-5")
         self.put(iid=self.bob_id, hp=0)

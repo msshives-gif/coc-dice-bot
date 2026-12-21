@@ -27,12 +27,24 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render, localize, label as _label, render as _render
 from cocbot.mechanics import generation, arrangement
 from cocbot.campaigns.creation import talents_in_force
+from cocbot.campaigns.checks import roller_investigator
 from cocbot.export.sheet_import import finish_warnings, kind_label, warning_lines
 from cocbot.pulp import data
 from cocbot.characters import experience
 
 # "Finish unchecked" (no occupation chosen) only certifies the characteristics: its message is
 # cocbot.i18n "b16p1_finished_basic" (in the viewer's language).
+
+
+def selection_notice(svc, ctx, inv, everywhere=False):
+    here = roller_investigator(svc.conn, ctx.owner_id, ctx.guild_id, ctx.channel_id)
+    key = "sheet_selected_default" if everywhere or ctx.guild_id is None else "sheet_selected_server"
+    notice = render(key, ctx.lang, name=inv.name)
+    if everywhere and ctx.guild_id is not None:
+        server = svc.selections(ctx.owner_id, ctx.guild_id).get("server")
+        if server and server.id != inv.id:
+            notice += " " + render("sheet_server_override", ctx.lang, name=server.name)
+    return notice + " " + render("sheet_check_kept", ctx.lang, name=here.name)
 
 
 def render_panel(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "EditorView"]:
@@ -481,9 +493,8 @@ class EditorView(Question, OwnedView):
     async def select_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         with service(self.ctx) as svc:
             inv = svc.select(self.ctx.owner_id, self.inv.id, self.ctx.guild_id, expect_rev=self.rev)
-        where = ("in this server (overrides your default here)" if self.ctx.guild_id
-                 else "as your default everywhere (servers with their own choice keep it)")
-        await refresh_panel(interaction, self.ctx, inv.id, content=f"⭐ **{inv.name}** is now active {where}.")
+            notice = selection_notice(svc, self.ctx, inv)
+        await refresh_panel(interaction, self.ctx, inv.id, content=notice)
 
     @discord.ui.button(label="Occupation & skills", style=discord.ButtonStyle.primary, emoji="🧭", row=0)
     async def creation_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:

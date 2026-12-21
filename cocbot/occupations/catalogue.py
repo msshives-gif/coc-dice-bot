@@ -323,6 +323,21 @@ def search(conn: sqlite3.Connection, user_id: object, query: str = "", limit: in
     return [_row_to_occupation(r) for r in rows]
 
 
+def for_investigator(conn, inv, channel_id, query, *, limit=None):
+    """Resolve one card or search up to limit entries, preferring the draft's own catalogue."""
+    from cocbot.campaigns.creation import pulp_occupation_fallback
+
+    def lookup(ruleset):
+        if limit is None:
+            return find(conn, inv.owner_user_id, query, ruleset=ruleset)
+        return search(conn, inv.owner_user_id, query, limit, ruleset=ruleset)
+
+    found = lookup(inv.ruleset)
+    if not found and pulp_occupation_fallback(conn, inv, channel_id):
+        return lookup(PULP)
+    return found
+
+
 def count_visible(conn: sqlite3.Connection, user_id: object, query: str = "", ruleset: Optional[str] = None) -> int:
     pulp = _is_pulp_ruleset(ruleset)
     era_filter = "" if pulp else "AND era IS NOT ?"

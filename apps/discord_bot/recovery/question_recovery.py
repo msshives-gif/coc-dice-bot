@@ -42,7 +42,7 @@ from cocbot.campaigns.lifecycle import check_end
 from cocbot.pulp.states import DYING, DEAD, Held
 from cocbot.pulp.amnesia import Suspension
 from cocbot.combat_pick import Pick
-from cocbot.campaigns.sanity_loss import stored
+from cocbot.campaigns.sanity_loss import can_enter, stored
 from cocbot.pulp.roll_talents import Choice
 from cocbot.pulp.psychic import AlreadyPaid, pending_gate
 from apps.discord_bot.posts.panels import Ctx
@@ -123,6 +123,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             q = store.get(conn, key)
             if not q or not store.allowed(conn, q, user, channel):
                 continue
+            if q["kind"] == "loss" or (q["kind"] == "bout" and "loss" in (q["snapshot"]["data"] or {})):
+                if not can_enter(conn, user, q["roll_id"], decision=key):
+                    continue
             # History can undo an application after the original post closed.
             # restore_damage checks the standing claims before offering Apply.
             if q["status"] != "open" and not (q["kind"] == "damage.post" and
@@ -187,7 +190,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             r = RollService(conn)._get(roll)
             if r and not r.private and str(r.channel_id) == str(channel):
                 root = roll_view(db_path, r, r.investigator_name, lang, recovery=True)
-                if root and not getattr(root, "run_buttons", None):
+                if root:
                     found.append((root, None))
                 elif not roll_is_damaged(conn, r, user):
                     from apps.discord_bot.play.rolls.roll_views import LuckButtonView

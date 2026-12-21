@@ -196,7 +196,7 @@ class PointsPreviewView(StepView):
             await show_preview(self, interaction, self.pool, self.text, reading=self.reading, outcome=fresh,
                                rev=None)
             return
-        content = receipt(self.ctx, self.investigator_id, self.outcome, names)
+        content = receipt(self.ctx, self.investigator_id, self.outcome, names, standalone=self.source == "command")
         if self.source == "command":
             await interaction.response.edit_message(content=content, embed=None, view=None)
             return
@@ -213,13 +213,15 @@ def receipt_names(ctx: Ctx, investigator_id: int, outcome: Outcome) -> Dict[str,
     return names
 
 
-def receipt(ctx: Ctx, investigator_id: int, outcome: Outcome, names: Dict[str, str]) -> str:
+def receipt(ctx: Ctx, investigator_id: int, outcome: Outcome, names: Dict[str, str], *, standalone=False) -> str:
     """After a save: what changed (whole lines, "… N more" when they do not all fit one message), then the
     balance block as it is now."""
     with creation(ctx) as (inv_svc, svc):
         inv = inv_svc.get(ctx.owner_id, investigator_id)
         block = balance(_r(ctx, svc, inv), svc.check_for(inv))
     head = render("pts_saved", ctx.lang)
+    if standalone:  # /character allocate removes the preview, including its investigator name.
+        head = f"**{inv.name}** · " + head
     room = MESSAGE - len(head) - len(block) - 2
     shown, _ = fit(change_lines(ctx.lang, names, outcome.changes), (room,), room,
                    render("pts_more", ctx.lang, n="{n}"))

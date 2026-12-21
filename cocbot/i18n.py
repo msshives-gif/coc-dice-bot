@@ -811,6 +811,18 @@ CATALOG: Dict[str, tuple] = {
                             "该调查员在本团游玩期间，请在本频道用 `/adjust` 更改其 HP、MP、理智和幸运；更改会公布在此处，"
                             "守秘人可以撤销。"),
     "sheet_conditions": ("Conditions: {labels}", "状态：{labels}"),
+    "occupation_needs_pulp": ("Switch this draft to Pulp to take this occupation.", "请先将此草稿切换为低俗规则，再选择此职业。"),
+    "sheet_selected_default": ("**{name}** is your default everywhere.", "**{name}** 已设为全局默认调查员。"),
+    "sheet_selected_server": ("Server choice **{name}**.", "本服务器选择 **{name}**。"),
+    "sheet_server_override": ("Server choice **{name}** still applies here. Clear with `/character unselect`.",
+                              "本服务器优先使用 **{name}**。用 `/character unselect` 清除。"),
+    "sheet_cleared_default": ("Default cleared.", "已清除默认调查员。"),
+    "sheet_no_default": ("No default to clear.", "未设置默认调查员。"),
+    "sheet_cleared_server": ("Server choice cleared.", "已清除本服务器的选择。"),
+    "sheet_no_server_choice": ("No server choice to clear.", "本服务器未选择调查员。"),
+    "sheet_check_kept": ("`/check` → **{name}**", "`/check` → **{name}**"),
+    "sheet_check_here": ("`/check` here now uses **{name}**.", "此处 `/check` 现使用 **{name}**。"),
+    "sheet_check_base": ("`/check` uses base values here.", "此处 `/check` 使用基础值。"),
     "kp_roster_title": ("🕯️ Keeper Console — {name}", "🕯️ 守秘人控制台 — {name}"),
     "kp_roster_empty": ("No investigators yet. Invite players with `/keeper invite`; they join with `/campaign join`.",
                         "暂无调查员。用 `/keeper invite` 邀请玩家，玩家用 `/campaign join` 加入。"),
@@ -916,6 +928,10 @@ CATALOG: Dict[str, tuple] = {
     "con1d_revert": ("Reverted #{event}", "已撤销 #{event}"),
     "con1d_private": ("Couldn’t post here. Only you can see this change.", "无法在这里发布。只有你能看到本次变更。"),
     "kp_applied": ("✅ Saved.", "✅ 已保存。"),
+    "adjust_saved": ("Saved, but the table post failed. Revert in History, then enter it again.",
+                     "已保存，但发帖失败。请在历史记录中撤销后重新输入。"),
+    "adjust_saved_player": ("Saved, but the table post failed. Ask the Keeper to revert it in History before you enter it again.",
+                            "已保存，但发帖失败。请先让守秘人在历史记录中撤销，再重新输入。"),
     "sheet_unchanged": ("Nothing changed on this sheet.", "这张角色卡没有变化。"),
     "kp_cancelled": ("Cancelled — nothing changed.", "已取消，未作任何更改。"),
     "kp_reverted": ("↩️ Change reverted.", "↩️ 已撤销更改。"),
@@ -5415,6 +5431,8 @@ CATALOG: Dict[str, tuple] = {
     "b15r_tag_lowest": ("lowest Luck: rolls for the group", "幸运最低：代表全队掷骰"),
     "b15r_help": ("Pick names, set the difficulty and dice, then **Prompt picked** or **Prompt everyone**: one post in this channel pings them, and each rolls their own `/check`. **Roll it hidden** rolls for one picked name where only you see it (`/keeper check`).",
                   "选择名字，设置难度和奖励/惩罚骰，然后按 **提示所选** 或 **提示全员**：本频道会发一条帖子提醒他们，每人各自进行自己的 `/check`。**暗骰** 为所选的一人掷骰，只有你能看到（`/keeper check`）。"),
+    "party_prompt_help": ("Pick names for **Prompt picked** or use **Prompt everyone**. Each player gets a ping and rolls their own `/check`. **Roll it hidden** rolls privately for one picked name.",
+                          "选择名字后按 **提示所选**，或按 **提示全员**。每人收到提醒后各自进行 `/check`。**暗骰** 为所选的一人掷骰，只有你能看到。"),
     "b15r_help_san": ("For Sanity, **Set the loss** first (as `0/1D6`): the bot then enters it for each roll from the prompt, as the roll's Sanity loss button would. A hidden Sanity roll takes no loss here: enter it with `/keeper adjust`.",
                       "理智检定请先按 **设置损失**（如 `0/1D6`）：之后机器人会为提示中的每次检定录入损失，与检定上的理智损失按钮相同。暗骰的理智检定在这里不录入损失：请用 `/keeper adjust` 录入。"),
     "b15r_help_no_dice": ("Party prompts roll Luck and Sanity at Regular with no bonus or penalty dice.",
@@ -5486,7 +5504,7 @@ CATALOG: Dict[str, tuple] = {
         "不记录弹药：{weapon} 来自武器列表，不在角色卡上。"),
     "b15a_w_capacity": ("Magazine {v}", "弹匣 {v}"),
     "b15a_w_tail_label": ("Attacks / ammo / malf. / impales / magazine", "次数 / 弹药 / 故障值 / 贯穿 / 弹匣"),
-    "b15a_w_tail_ph": ("Keep semicolons · 1 (3);6;100;yes;6 / 1;;;no;",
+    "b15a_w_tail_ph": ("Keep each ; · 1 (3);6;100;yes;6 / 1;;;no;",
         "保留分号 · 1 (3);6;100;yes;6 或 1;;;no;"),
     "b15a_targets_ask": ("Two shots with a shotgun: at one target, or at two? One target: no penalty die, and both hits go to one participant. Two targets: the second shot takes a penalty die (Keeper Rulebook p. 405, Pulp Cthulhu p. 261). Nothing is rolled until you answer.",
         "用霰弹枪射击两次：射向同一个目标，还是两个目标？同一目标：没有惩罚骰，两次命中都给同一名参与者。两个目标：第二枪带一个惩罚骰（守秘人规则书第 405 页、Pulp 克苏鲁第 261 页）。回答之前不会掷骰。"),
@@ -7088,22 +7106,26 @@ def timestamp(at: str | datetime | None, style: str = "f") -> str:
 
 
 def timestamp_boundary(text: str, limit: int) -> int:
-    """Move a split inside a Discord timestamp back to the opening bracket."""
-    start = text.rfind("<t:", 0, limit + 2)
-    if 0 <= start < limit:
-        stamp = re.match(r"<t:-?\d+:[a-zA-Z]>", text[start:])
-        if stamp and start + stamp.end() > limit:
+    """Move a split inside a timestamp, mention or custom emoji back to its opening bracket."""
+    start = text.rfind("<", 0, limit)
+    if start >= 0:
+        token = re.match(r"<(?:t:-?\d+(?::[a-zA-Z])?|[@#][!&]?\d+|a?:\w+:\d+)>", text[start:])
+        if token and start + token.end() > limit:
             return start
     return limit
 
 
 def trim_lines(text: str, limit: int, *, whole: bool = False) -> str:
-    """Mark omitted lines. Unless whole lines are required, keep the start of an oversized first line."""
+    """Prefer a whole line unless that would discard more than half the space."""
+    if limit <= 0:
+        return ""
     if len(text) <= limit:
         return text
     end = text.rfind("\n", 0, limit)
-    if end < 0:
-        end = 0 if whole else timestamp_boundary(text, limit - 1)
+    if whole:
+        end = max(0, end)
+    elif end * 2 < limit:
+        end = timestamp_boundary(text, limit - 1)
     return text[:end] + "…"
 
 

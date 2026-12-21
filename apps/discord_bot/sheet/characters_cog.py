@@ -14,10 +14,10 @@ from discord import app_commands
 from discord.ext import commands
 
 from apps.discord_bot.posts.panels import Ctx, ctx_for, service
-from apps.discord_bot.sheet.collection_views import ConfirmDeleteView, delete_warning, render_collection, scope_label
-from apps.discord_bot.sheet.editor_views import BioModal, render_panel
+from apps.discord_bot.sheet.collection_views import ConfirmDeleteView, delete_warning, render_collection
+from apps.discord_bot.sheet.editor_views import BioModal, render_panel, selection_notice
 from cocbot.characters.models import STATUS_DRAFT
-from cocbot.characters.service import CharacterError, GLOBAL_SCOPE, guild_scope
+from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_skill_defs import resolve_skill, search_skills
 from cocbot.i18n import render, label
@@ -27,6 +27,7 @@ from cocbot.occupations.service import all_skill_keys
 from cocbot.specializations import held
 from cocbot.campaigns import modern
 from cocbot.campaigns.creation import plan_creation, NO_CAMPAIGN_OPTION, choosable_campaigns
+from cocbot.campaigns.checks import roller_investigator
 from cocbot.rolls.improvement import set_tick
 from cocbot.skill_names import skill_name
 from cocbot.occupations import catalogue
@@ -78,19 +79,16 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     async def any_autocomplete(self, interaction: discord.Interaction, current: str):
         return await self._choices(interaction, current, archived=None)
 
-    def _ruleset_for(self, interaction: discord.Interaction) -> str:
-        """The ruleset of the investigator a command is about (its investigator option, else the active
-        one), for catalogue lookups; the default ruleset when there is none."""
-        ref = getattr(getattr(interaction, "namespace", None), "investigator", None)
-        try:
-            return self._resolve(interaction, ref or None).ruleset
-        except CharacterError:
-            return default_ruleset()
-
     async def skill_autocomplete(self, interaction: discord.Interaction, current: str):
+        return self._skills(interaction, current, creation=False)
+
+    async def allocation_autocomplete(self, interaction: discord.Interaction, current: str):
+        return self._skills(interaction, current, creation=True)
+
+    def _skills(self, interaction, current, *, creation):
         ref = getattr(getattr(interaction, "namespace", None), "investigator", None)
         try:
-            inv = self._resolve(interaction, ref or None)
+            inv = self._resolve(interaction, ref, creation=creation)
         except CharacterError:
             inv = None
         ruleset = inv.ruleset if inv is not None else default_ruleset()
@@ -103,12 +101,15 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             found = search_skills(conn, current, 25, lang, only=offered)   # others never take a place
         return [app_commands.Choice(name=label[:100], value=key) for key, label in found[:25]]
 
-    def _resolve(self, interaction: discord.Interaction, ref: Optional[str], include_archived: bool = False):
-        """Explicit reference, else the active investigator for this context."""
-        with service(self.ctx(interaction)) as svc:
+    def _resolve(self, interaction: discord.Interaction, ref: Optional[str], include_archived: bool = False,
+                 *, creation=False):
+        """An explicit choice wins. Creation needs the selection even while playing."""
+        ctx = self.ctx(interaction)
+        with service(ctx) as svc:
             if ref:
                 return svc.find(interaction.user.id, ref, include_archived=include_archived)
-            inv = svc.active(interaction.user.id, interaction.guild_id)
+            inv = (svc.active(ctx.owner_id, ctx.guild_id) if creation else
+                   roller_investigator(svc.conn, ctx.owner_id, ctx.guild_id, ctx.channel_id))
             if inv is None:
                 raise CharacterError("You have no active investigator here. Pick one with `/character select`, "
                                      "or name one in this command.")
@@ -198,37 +199,30 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         everywhere="Set your default for all servers and DMs. A server where you chose someone else keeps that choice.",
     )
     async def select(self, interaction: discord.Interaction, investigator: str, everywhere: bool = False) -> None:
+        ctx = self.ctx(interaction)
         try:
-            with service(self.ctx(interaction)) as svc:
+            with service(ctx) as svc:
                 inv = svc.find(interaction.user.id, investigator)
                 svc.select(interaction.user.id, inv.id, interaction.guild_id, everywhere=everywhere)
-                here, here_scope = svc.active_with_scope(interaction.user.id, interaction.guild_id)
+                notice = selection_notice(svc, ctx, inv, everywhere)
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
             return
-        scope = GLOBAL_SCOPE if everywhere or interaction.guild_id is None else guild_scope(interaction.guild_id)
-        msg = f"⭐ **{inv.name}** is now active {scope_label(scope)}."
-        if here is not None and here.id != inv.id and here_scope and here_scope.startswith("guild:"):
-            msg += (f"\nIn **this** server you previously chose **{here.name}**, and that still applies here. "
-                    f"Use `/character unselect` to clear it so your default is used.")
-        else:
-            msg += " `/check` will use their values here."
-        await replies.private(interaction, msg)
+        await replies.private(interaction, notice)
 
     @announcer.command(name="unselect", description="Clear your investigator choice for this server (or your default)")
     @app_commands.describe(everywhere="Clear your default for all servers instead of this server's choice")
     async def unselect(self, interaction: discord.Interaction, everywhere: bool = False) -> None:
-        with service(self.ctx(interaction)) as svc:
+        ctx = self.ctx(interaction)
+        with service(ctx) as svc:
             existed = svc.clear_selection(interaction.user.id, interaction.guild_id, everywhere=everywhere)
-            now = svc.active(interaction.user.id, interaction.guild_id)
-        what = "your default" if everywhere or interaction.guild_id is None else "this server's choice"
-        if not existed:
-            msg = f"There was no {what} to clear."
+            now = roller_investigator(svc.conn, ctx.owner_id, ctx.guild_id, ctx.channel_id)
+        if everywhere or ctx.guild_id is None:
+            key = "sheet_cleared_default" if existed else "sheet_no_default"
         else:
-            msg = f"Cleared {what}."
-        msg += (f" `/check` here now uses **{now.name}**." if now
-                else " You have no active investigator here; `/check` uses base values.")
-        await replies.private(interaction, msg)
+            key = "sheet_cleared_server" if existed else "sheet_no_server_choice"
+        check = render("sheet_check_here", ctx.lang, name=now.name) if now else render("sheet_check_base", ctx.lang)
+        await replies.private(interaction, render(key, ctx.lang) + " " + check)
 
     @announcer.command(name="skill", description="Set a trained skill value on an investigator")
     @app_commands.describe(skill="Skill name", value="Skill value (0-200); leave it out to clear the skill (back to base)",
@@ -265,7 +259,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         if not svc.sheet_changed:
             text = render("sheet_unchanged", lang)
         elif inv.status == "ready":
-            text = render("kp_applied", lang)
+            text = f"**{inv.name}** · " + render("kp_applied", lang)
         elif own is not None and value is None:          # only the own language's name changed
             text = render("b2_own_named", lang, name=inv.name, skill=shown)
         elif value is None:                     # cleared: the receipt names it as it was stored
@@ -289,7 +283,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             await replies.reply_error(interaction, e, ctx.db_path)
             return
         if changed:
-            await replies.private(interaction, render("kp_applied", ctx.lang))
+            await replies.private(interaction, f"**{inv.name}** · " + render("kp_applied", ctx.lang))
             return
         code = "b3_tick_unchanged_on" if ticked else "b3_tick_unchanged_off"
         with get_conn(self.db_path) as conn:
@@ -365,9 +359,14 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     # --- occupation-based creation ------------------------------
     async def occupation_autocomplete(self, interaction: discord.Interaction, current: str):
-        ruleset = self._ruleset_for(interaction)          # Pulp heroes see Pulp occupations first
+        ref = getattr(getattr(interaction, "namespace", None), "investigator", None)
+        try:
+            inv = self._resolve(interaction, ref, creation=True)
+        except CharacterError:
+            inv = None
         with get_conn(self.db_path) as conn:
-            found = catalogue.search(conn, interaction.user.id, current, 25, ruleset=ruleset)
+            found = (catalogue.for_investigator(conn, inv, getattr(interaction, "channel_id", None), current, limit=25)
+                     if inv else catalogue.search(conn, interaction.user.id, current, 25, ruleset=default_ruleset()))
             lang = replies.language(conn, interaction)
         return [app_commands.Choice(name=occupation_label(o, lang)[:100], value=str(o.id)) for o in found]
 
@@ -376,7 +375,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     async def creation(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
         ctx = self.ctx(interaction)
         try:
-            inv = self._resolve(interaction, investigator, include_archived=True)
+            inv = self._resolve(interaction, investigator, include_archived=True, creation=True)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
@@ -393,7 +392,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                          investigator: Optional[str] = None) -> None:
         ctx = self.ctx(interaction)
         try:
-            inv = self._resolve(interaction, investigator)
+            inv = self._resolve(interaction, investigator, creation=True)
             # the occupation's card with Take and Back, as the Occupation step shows it; nothing is set yet
             embed, view = render_step(ctx, inv.id, "occupation", card=occupation)
         except CharacterError as e:
@@ -415,7 +414,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             await replies.private(interaction, "Give occupation_points and/or interest_points.")
             return
         try:
-            inv = self._resolve(interaction, investigator)
+            inv = self._resolve(interaction, investigator, creation=True)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
@@ -428,7 +427,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     occupation.autocomplete("investigator")(live_autocomplete)
     occupation.autocomplete("occupation")(occupation_autocomplete)
     allocate.autocomplete("investigator")(live_autocomplete)
-    allocate.autocomplete("skill")(skill_autocomplete)
+    allocate.autocomplete("skill")(allocation_autocomplete)
     view.autocomplete("investigator")(live_autocomplete)
     pdf.autocomplete("investigator")(live_autocomplete)
     edit.autocomplete("investigator")(live_autocomplete)

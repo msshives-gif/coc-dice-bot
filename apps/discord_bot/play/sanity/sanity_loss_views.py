@@ -130,6 +130,11 @@ class SanityLossModal(QuestionModal):
     def recheck(self, conn, user_id: object) -> None:
         """The bout question's "The bout is over" (BoutQuestionView): the roll still open, its loss still not entered."""
         SL.check_press(conn, user_id, self.roll_id)
+        # Also retire forms opened before the decision and competing pre-upgrade copies.
+        conn.execute("UPDATE questions SET status='withdrawn', ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                     "WHERE roll_id=? AND status='open' AND question_id<>? AND (kind='loss' OR "
+                     "(kind='bout' AND json_type(snapshot,'$.data.loss') IS NOT NULL))",
+                     (self.roll_id, conn.answering_id))
 
     async def enter(self, interaction: discord.Interaction, said: Optional[str] = None,
                     actor: Optional[object] = None, bout=None) -> None:

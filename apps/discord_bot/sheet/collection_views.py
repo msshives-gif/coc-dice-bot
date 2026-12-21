@@ -12,7 +12,8 @@ from apps.discord_bot.posts.screen_tags import tag
 from apps.discord_bot.sheet.editor_views import render_panel
 from apps.discord_bot.sheet.sheet_embed import build_list_embed
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import CharacterError, GLOBAL_SCOPE, InvalidState
+from cocbot.campaigns.service import CampaignService
+from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.i18n import render
 from cocbot.ui.creation_text import occupation_title
 from cocbot.ui.sheet_text import build_list_page, selection_summary
@@ -24,11 +25,21 @@ def render_collection(ctx: Ctx, show_archived: bool = False, page: int = 0) -> T
         all_invs = svc.list(ctx.owner_id, include_archived=True)
         all_invs = [replace(i, occupation=occupation_title(svc.conn, i, ctx.lang))
                     if i.occupation_id and (show_archived or not i.is_archived) else i for i in all_invs]
-        active = svc.active(ctx.owner_id, ctx.guild_id)
-        sel = svc.selections(ctx.owner_id, ctx.guild_id)
+        playing = CampaignService(svc.conn).context(ctx.owner_id, ctx.channel_id)
+        if playing:
+            active = playing.investigator
+            summary = render("sheet_check_here", ctx.lang, name=active.name)
+            sel = svc.selections(ctx.owner_id, ctx.guild_id)
+            chosen = sel.get("server") or sel.get("default")
+            if chosen and chosen.id != active.id:
+                summary += "\n" + selection_summary(sel.get("server"), sel.get("default"),
+                                                   in_guild=ctx.guild_id is not None, campaign_lang=ctx.lang)
+        else:
+            active = svc.active(ctx.owner_id, ctx.guild_id)
+            sel = svc.selections(ctx.owner_id, ctx.guild_id)
+            summary = selection_summary(sel.get("server"), sel.get("default"), in_guild=ctx.guild_id is not None)
     shown = all_invs if show_archived else [i for i in all_invs if not i.is_archived]
     hidden = 0 if show_archived else sum(1 for i in all_invs if i.is_archived)
-    summary = selection_summary(sel.get("server"), sel.get("default"), in_guild=ctx.guild_id is not None)
     list_page = build_list_page(shown, active.id if active else None, page, summary)
     live = [i for i in all_invs if not i.is_archived]  # at most MAX_LIVE_INVESTIGATORS (25)
     view = CollectionView(ctx, live, show_archived, list_page.page, list_page.pages)
@@ -124,11 +135,3 @@ class ConfirmDeleteView(OwnedView):
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.edit_message(content="Cancelled.", view=None)
         self.stop()
-
-
-def scope_label(scope: str) -> str:
-    if scope == GLOBAL_SCOPE:
-        return "as your default everywhere (servers where you chose someone else keep that choice)"
-    if scope.startswith("guild:"):
-        return "in this server (overrides your default here)"
-    return scope

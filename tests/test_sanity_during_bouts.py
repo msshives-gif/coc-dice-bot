@@ -74,6 +74,21 @@ class SanityDuringBoutsTests(rs.KeeperAdjustBase):
         self.assertEqual([e[1:3] for e in self.events_since(last)],
                          [(str(CAROL), "sanity_bout_over"), (str(ALICE), "resource")])
 
+    def test_failed_bout_edit_keeps_followup_questions(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import discord
+        from cocbot.campaigns.sanity_bouts import record_bout
+        with self.conn() as c:
+            record_bout(c, KEEPER, self.cid, self.ada_id, "bout_real_time", "Rage")
+        question = self.kadjust(san="-9")[2]["view"]
+        over = play.it(KEEPER, TABLE)
+        failure = discord.HTTPException(SimpleNamespace(status=404, reason="Not Found"), "Unknown Message")
+        with patch.object(over.response, "edit_message", side_effect=failure):
+            self.arun(question.over_button.callback(over))
+        self.assertEqual(self.values()[2], 36)
+        self.assertIn(("int",), self.q("SELECT kind FROM questions WHERE status='open'"))
+
     def test_still_in_the_bout_enters_the_rest_quietly(self):
         """A quiet `/keeper adjust hp:-3 san:-2` from another channel during a bout: "Still in
         the bout" enters HP 24 -> 21 and not the Sanity loss (45 stays), and nothing of it is posted in public."""

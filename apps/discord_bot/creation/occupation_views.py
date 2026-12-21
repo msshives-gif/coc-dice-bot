@@ -325,6 +325,9 @@ def occupation_card(r: R, occ: Occupation, back: dict, pending: Optional[tuple] 
         take = label("ou_btn_take", r.lang, 80, name=short)
     view = OccupationCardView(r.ctx, r.inv.id, occ.id or None, pending, take, force=bool(text), back=back,
                               danger=bool(text))
+    if not catalogue.offered(occ, r.inv.ruleset):
+        view.take_button.disabled = True
+        e.description = f"## {name}\n" + r.t("occupation_needs_pulp")
     return e, view
 
 
@@ -340,7 +343,7 @@ def occupation_step(r: R, way: Optional[str] = None, query: str = "", browse: Op
     if pending:
         return occupation_card(r, _homebrew_occupation(pending), back, pending)
     if card is not None:
-        occ = catalogue.find(r.svc.conn, r.ctx.owner_id, str(card), ruleset=r.inv.ruleset)
+        occ = catalogue.for_investigator(r.svc.conn, r.inv, r.ctx.channel_id, str(card))
         if occ is None:
             raise NotFound(Msg("no_occupation_match", ref=repr(str(card))))
         return occupation_card(r, occ, back)
@@ -362,7 +365,7 @@ def occupation_step(r: R, way: Optional[str] = None, query: str = "", browse: Op
         if unmatched:                   # a suggestion no entry matches is said, not dropped
             status.append(once("cs_p_sugg_unmatched", r.lang, which=", ".join(unmatched)))
     elif way == "search":
-        shown = catalogue.search(r.svc.conn, r.ctx.owner_id, query, 1000, ruleset=r.inv.ruleset)
+        shown = catalogue.for_investigator(r.svc.conn, r.inv, r.ctx.channel_id, query, limit=1000)
         status.append(r.t("ou_status_search", query=query, n=len(shown)) if shown
                       else r.t("ou_status_no_match", query=query))
     elif way == "browse" and ranges:
@@ -485,7 +488,7 @@ class OccupationStepView(StepView):
             return
         with creation(self.ctx) as (inv_svc, svc):
             inv = inv_svc.get(self.ctx.owner_id, self.investigator_id)
-            found = catalogue.search(svc.conn, self.ctx.owner_id, query, 2, ruleset=inv.ruleset)
+            found = catalogue.for_investigator(svc.conn, inv, self.ctx.channel_id, query, limit=2)
         state = {"way": "search", "query": query, "browse": None, "page": 0}
         if len(found) == 1:
             state["card"] = found[0].id

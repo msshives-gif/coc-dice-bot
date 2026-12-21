@@ -115,6 +115,7 @@ class WaitingQuestion:
     message_id: str | None
     roll_id: int | None
     subject: str = ""
+    can_reopen: bool = True
 
     @property
     def player_roll(self) -> bool:
@@ -134,6 +135,15 @@ def _keeper_offer(conn, q, data, *, default=True):
         from cocbot.combat import attacker_swapped, defence_of
         # Choosing the attacker can settle the defence on the same post, and vice versa.
         return not attacker_swapped(conn, q["roll_id"]) and not defence_of(conn, q["roll_id"])
+    if q["kind"] == "run.verdict" and q["roll_id"]:
+        from cocbot.rolls.outcome import outcome
+        from cocbot.rolls.service import RollService
+        roll = RollService(conn)._get(q["roll_id"])
+        return roll is not None and outcome(roll).waiting
+    if q["kind"] == "roll.bout" and q["roll_id"]:
+        from cocbot.pulp.table_effects import bout_due, bout_done
+        from cocbot.rolls.service import RollService
+        return bool(bout_due(conn, RollService(conn)._get(q["roll_id"]))) and not bout_done(conn, q["roll_id"])
     if q["kind"] == "run.end" and q["roll_id"]:
         from cocbot.pulp import runs
         run = runs.of_roll(conn, q["roll_id"])
@@ -226,6 +236,7 @@ def _payments(conn, campaign_id, investigator_id):
 
 def _roll_reminders(conn, campaign_id, investigator_id, keeper):
     """These reminders live on the roll itself, without a separate question."""
+    from cocbot.campaigns.sanity_loss import can_enter
     from cocbot.rolls.opposed import can_answer
     from cocbot.rolls.outcome import outcome
     from cocbot.rolls.service import RollService
@@ -249,15 +260,18 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
             continue
         else:
             kind = "push_failed" if roll.attempt == "pushed" else "involuntary"
+        reopen = kind == "opposed" or (kind == "involuntary" and can_enter(conn, keeper, roll.id))
         yield WaitingQuestion(kind, roll.investigator_name, stored_time(roll.created_at),
-                              roll.guild_id, roll.channel_id, None, roll.id)
+                              roll.guild_id, roll.channel_id, None, roll.id, can_reopen=reopen)
 
 
 def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> list[WaitingQuestion]:
     """Private Console items in posting order. Never rebuild a view here."""
+    from cocbot.campaigns.sanity_loss import can_enter
     rows = conn.execute(
         "SELECT q.*, coalesce(i.name, r.investigator_name) AS name, "
-        "coalesce(c.guild_id, r.guild_id) AS guild_id, r.roll_id AS stored_roll "
+        "coalesce(c.guild_id, r.guild_id) AS guild_id, r.roll_id AS stored_roll, "
+        "coalesce(q.investigator_id,r.investigator_id) AS subject_id "
         "FROM questions q LEFT JOIN rolls r ON r.roll_id=q.roll_id AND r.channel_id=q.channel_id "
         "LEFT JOIN campaign_channels c ON c.campaign_id=q.campaign_id AND c.channel_id=q.channel_id "
         "LEFT JOIN investigators i ON i.investigator_id=coalesce(q.investigator_id,r.investigator_id) "
@@ -266,6 +280,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
         "ORDER BY utc_epoch(q.asked_at) NULLS LAST, q.question_id",
         (campaign_id, *KEEPER_AUDIENCES, investigator_id, investigator_id))
     items = list(_roll_reminders(conn, campaign_id, investigator_id, keeper))
+    losses = {item.roll_id for item in items if item.kind == "involuntary" and item.can_reopen}
     payments = dict(_payments(conn, campaign_id, investigator_id))
     repeats = set()
     for q in rows:
@@ -277,6 +292,17 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
         if not _keeper_offer(conn, q, data):
             continue
         kind = q["kind"]
+        if kind in ("run.verdict", "run.end"):
+            key = (kind, data["run"] if kind == "run.end" else q["roll_id"])
+            if key in repeats:
+                continue
+            repeats.add(key)
+        if kind == "loss" or (kind == "bout" and "loss" in data):
+            if kind == "loss" and q["roll_id"] in losses:
+                continue
+            if not can_enter(conn, keeper, q["roll_id"], decision=q["question_id"]):
+                continue
+            losses.add(q["roll_id"])
         if kind in DAMAGE_OFFERS:
             kind = _damage_waiting(conn, q)
             if not kind:
@@ -292,8 +318,21 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
             if payments.pop(q["investigator_id"], None) is None:
                 continue  # one payment can cover several hits
             kind, subject = "payment", str(data["left"])
+        reopen = True
+        # Ending a fight and choosing a damage target still work after the roller leaves.
+        needs_roller = kind != "run.end" and not (q["kind"] in DAMAGE_OFFERS and not q["investigator_id"])
+        if q["stored_roll"] and q["subject_id"] and needs_roller:
+            participant = CampaignService(conn)._participant(campaign_id, q["subject_id"])
+            reopen = bool(participant and participant.status == "active")
+        if q["stored_roll"] and kind in ("bonus", "npc"):
+            from cocbot.campaigns.standing import may_roll_damage
+            from cocbot.combat_damage import damage_choices
+            from cocbot.rolls.service import RollService
+            roll = RollService(conn)._get(q["stored_roll"])
+            reopen = reopen and may_roll_damage(conn, roll, keeper) and (
+                kind != "npc" or bool(damage_choices(conn, roll, opposed=True)))
         items.append(WaitingQuestion(kind, q["name"], stored_time(q["asked_at"]),
-                                     q["guild_id"], q["channel_id"], _post_id(q, data), q["stored_roll"], subject))
+                                     q["guild_id"], q["channel_id"], _post_id(q, data), q["stored_roll"], subject, reopen))
     items.extend(payments.values())
     # A roll precedes the questions it generated, even at the same millisecond.
     items.sort(key=lambda item: (item.asked_at is None, item.asked_at))

@@ -12,7 +12,7 @@ from typing import Callable, Dict, Tuple
 
 import discord
 
-from apps.discord_bot.play.wounds.adjust_post import post_content
+from apps.discord_bot.play.wounds.adjust_post import post_adjustment
 from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.keeper.console_panels import with_waiting, campaigns, show, t
@@ -60,7 +60,8 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
                            action: Callable[[], object], back: Callable[[], Tuple[discord.Embed, discord.ui.View]],
                            *, campaign=None, investigator=None, data=None, resources=None,
                            ) -> None:
-    """Ask for confirmation. ``action`` returns the success text or (text, (campaign, public line, ...))."""
+    """Return the action's success text to the Keeper. Optional post data holds the adjustment
+    result and Sanity news for Adjust, or (campaign, public line, ...) for other actions."""
 
     async def confirm(it: discord.Interaction) -> None:
         try:
@@ -70,16 +71,19 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
             await replies.reply_error(it, e, ctx.db_path)
             return
         done, post = done if isinstance(done, tuple) else (done, None)
+        if post is not None and data and "raw" in data:
+            result, news = post
+            return await post_adjustment(ctx.db_path, it, result, ctx.lang, True, assessed=news,
+                                         request=data["request"], refresh=lambda: show(it, ctx, back, content=done))
         await show(it, ctx, back, content=done)
         if post is not None:
-            if data and ("raw" in data or "event" in data):
+            if data and "event" in data:
                 text = post[1]
-                if "event" in data and not announcer.Receipt().ids:
+                if not announcer.Receipt().ids:
                     text = t(ctx, "con1d_revert", event=data["event"]) + text
                 await announcer.post(it, text, *post[2:], signed=True)
-                if "event" in data:
-                    from apps.discord_bot.play.combat.combat_views import show_revert
-                    await show_revert(ctx.db_path, data["event"])
+                from apps.discord_bot.play.combat.combat_views import show_revert
+                await show_revert(ctx.db_path, data["event"])
             else:
                 await announce(it, ctx.db_path, post[0], post[1], ctx.lang, *post[2:])
 
@@ -294,9 +298,9 @@ class AdjustModal(KeeperModal):
                 if not any(c.consequential for c in changes) and not zero:
                     with self.answering(interaction, "adjust") as tx:
                         done, news = self._write(tx, raw, reason, expected)
-                    post, view = self._post(done, news, getattr(interaction, "id", ""))
-                    await show(interaction, self.ctx, detail, content=t(self.ctx, "kp_applied"))
-                    await announcer.post(interaction, post, view, signed=True)
+                    await post_adjustment(self.ctx.db_path, interaction, done, self.ctx.lang, True, assessed=news,
+                                          request=getattr(interaction, "id", ""), refresh=lambda: show(
+                                              interaction, self.ctx, detail, content=t(self.ctx, "kp_applied")))
                     return
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
@@ -306,8 +310,7 @@ class AdjustModal(KeeperModal):
             with get_conn(self.ctx.db_path) as db:
                 with one_tx(db) as tx:
                     done, news = self._write(tx, raw, reason, expected)
-                post, view = self._post(done, news, getattr(interaction, "id", ""))
-            return t(self.ctx, "kp_applied"), (self.campaign_id, post, view)
+            return t(self.ctx, "kp_applied"), (done, news)
         lines = [t(self.ctx, "kp_confirm_changes", name=self.name), *change_lines(changes, self.ctx.lang)]
         if zero:
             lines.append("• " + self._zero_line(zero, self.ctx.lang))
@@ -336,12 +339,8 @@ class AdjustModal(KeeperModal):
                 return None
             return self._write(conn, {f: self.inputs[f].value for f in fields}, reason, fields)
 
-        def ready(written):
-            return self._post(*written, getattr(interaction, "id", ""))
-
         async def post(it: discord.Interaction, out, said: str) -> None:
-            text, view = (said, None) if out is None else (f"{said}\n{out[0]}", out[1])
-            await announcer.post(it, text, view, signed=True)
+            await self.post_bout(it, out, said, interaction.id)
         with campaigns(self.ctx) as svc:
             player = svc.entry(actor, self.campaign_id, self.investigator_id).participant.user_id
         lines = list(zip(changes, change_lines(changes, self.ctx.lang)))
@@ -350,7 +349,7 @@ class AdjustModal(KeeperModal):
                          + ([self._zero_line(zero, self.ctx.lang)] if zero else []))
         await ask_typed_bout(interaction, TypedLoss(self.ctx.db_path, self.ctx.lang, self.name, write, post,
                                                     campaign_id=self.campaign_id, investigator_id=self.investigator_id,
-                                                    player_id=player, san=san, ready=ready, expected_bout=bout[0],
+                                                    player_id=player, san=san, expected_bout=bout[0],
                                                     details=dict(console=True, actor=actor, request=interaction.id,
                                                         name=self.name, player=player, san=san, reason=reason,
                                                         raw={f:self.inputs[f].value for f in expected}, seen=expected,
@@ -384,9 +383,12 @@ class AdjustModal(KeeperModal):
                                expected=absolute_values(raw, expected))
         return assess_sanity_loss(tx, actor, result, self.ctx.lang)
 
-    def _post(self, result, news, key):
-        return post_content(self.ctx.db_path, result, self.ctx.lang, True, self.ctx.owner_id,
-                            str(key), assessed=news)
+    async def post_bout(self, it, written, said, request):
+        if written is None:
+            return await announcer.post(it, said, signed=True)
+        result, news = written
+        await post_adjustment(self.ctx.db_path, it, result, self.ctx.lang, True, actor=self.ctx.owner_id,
+                              said=said, assessed=news, request=request)
 
 
 def change_ruling(conn, res, lang):

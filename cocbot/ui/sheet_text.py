@@ -250,12 +250,20 @@ def _list_line(inv: Investigator, active_id: Optional[int]) -> str:
     return f"{star}**{inv.name}**{occ}  `#{inv.id}` · {status_badge(inv)}"
 
 
-def selection_summary(server: Optional[Investigator], default: Optional[Investigator], in_guild: bool) -> str:
+def selection_summary(server: Optional[Investigator], default: Optional[Investigator], in_guild: bool,
+                      *, campaign_lang: Optional[str] = None) -> str:
     """Explain which investigator /check uses here and why.
 
     A server-specific selection overrides the default; the default (set with
     ``everywhere:True``) applies wherever there is no server selection.
     """
+    if campaign_lang:  # A campaign hero already has the star. Label the selections by scope.
+        lines = []
+        if server:
+            lines.append(render("sheet_selected_server", campaign_lang, name=server.name))
+        if default and (not server or default.id != server.id):
+            lines.append(render("sheet_selected_default", campaign_lang, name=default.name))
+        return "\n".join(lines)
     if not in_guild:
         return f"**Default (everywhere):** {default.name if default else 'none — use `/character select`'}"
     if server is not None:

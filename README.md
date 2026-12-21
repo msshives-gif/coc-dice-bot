@@ -37,8 +37,8 @@ Built as a personal passion project to support real tabletop play rather than a 
   **Save choices**. A
   dedicated **Interest skills** screen lists your personal-interest skills to edit, remove or add, and
   **Edit one skill…** changes a single skill without paging through forms
-* The **Skill points** and **Review** screens show one alphabetical list of the investigator's skills, as
-  on a paper sheet (this fork): every occupation skill and every skill holding points, with its present
+* **Skill points** puts occupation skills first. **Review** lists skills alphabetically.
+  Both show every occupation skill and every skill holding points, with its present
   value, its base and where the points came from, and the Credit Rating range on that row. **Show all
   skills** adds the untouched skills. The point forms label each field with the skill's value and the
   points it has from that budget. On a Pulp hero's Skill points screen, **Review** opens the last

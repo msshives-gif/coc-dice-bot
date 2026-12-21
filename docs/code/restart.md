@@ -352,10 +352,13 @@ What it gathers, in this order:
    from the roll's current state. To these `recover` adds the winner's **Roll damage** on an opposed roll, and
    the shooter's Spend Luck on a set of shots (`recover_set_luck`) unless a `luck` question is already there.
    When it finds nothing for a Sanity roll, it tries the Reduce with Luck offer.
-2. When there is no open question, `_stored_controls` rebuilds the roll's own post view
+2. If no control came back for a public campaign Sanity roll, `_stored_controls` offers the Keeper
+   **Sanity loss** while `cocbot/campaigns/sanity_loss.py::can_enter` allows it. A pending bout
+   decision takes precedence over a second form. For other rolls it rebuilds the roll's own post view
    (`apps/discord_bot/play/rolls/roll_views.py::roll_view` with `recovery=True`) for a public campaign roll, or the
    **Roll damage** buttons of an attack whose damage was never rolled, refusing when the damage would be
-   refused. A comparison's damage comes from the opposed result.
+   refused. Recovery reuses stored questions for bouts, injuries and fight decisions.
+   A comparison's damage comes from the opposed result.
 3. For the roller, live Push, Luck, Heal and Treat buttons
    (`apps/discord_bot/play/rolls/roll_views.py::LuckButtonView`) when the roll is still eligible for them now. The
    30-minute window still applies.
@@ -384,7 +387,9 @@ pressing anything. It reads the database only and never rebuilds a view. It list
 `cocbot/ui/keeper_text.py::waiting_text` names each item with the text key `wl_` plus the kind with dots
 turned into underscores. There is no fallback: a kind in the list without its `wl_` key raises and breaks the
 panel. `cocbot/campaigns/questions.py::WaitingQuestion.player_roll` puts player rolls (`con.*`, `int`, `party`,
-`week`, `develop`, `preview`) in a group of their own.
+`week`, `develop`, `preview`) in a group of their own. `can_reopen` controls whether the Keeper sees
+`/rolls roll:N` or just the channel and roll number. Ending a fight and choosing a damage target
+remain possible after the roller leaves.
 
 ### The sheet outbox
 

@@ -35,6 +35,7 @@ from cocbot.rolls.opposed import can_answer
 from cocbot.rolls.service import RollService
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.campaigns.concealed import concealed_campaign
+from cocbot.campaigns.sanity_loss import can_enter, is_sanity_roll
 from cocbot.campaigns.standing import refusal, roll_campaign, may_roll_damage
 from cocbot.combat_luck import on_a_post
 from cocbot.rolls.push import can_push
@@ -189,12 +190,29 @@ async def reply(client, interaction) -> None:
     view, line = recover(client.db_path, interaction.user.id, getattr(interaction, "channel_id", None), lang,
                          custom=key)
     pressed_id = raw.split(":")
+    keep_loss = False
     if not view and not line and (pressed_id[0] in ("set.luck", "san.resilient") or len(pressed_id) == 1):
         from apps.discord_bot.recovery.play_control_recovery import recover_table_control
         if await recover_table_control(client.db_path, interaction, pressed_id, lang):
             return
     if (not view and not line and interaction.type is discord.InteractionType.component
             and (len(custom) == 1 or custom[0] == "concealed")):
+        # Sanity loss has no stored question until someone opens its form.
+        number = _roll_number(message)
+        if number and len(number) <= 18 and pressed and any(
+                getattr(pressed, "label", None) == label(code, loc, 80)
+                for code in ("rs3_btn_loss", "tr2_loss_receipt") for loc in ("en", "zh", "both")):
+            with get_conn(client.db_path) as conn:
+                roll = RollService(conn)._get(int(number))
+                view = _loss_control(conn, client.db_path, roll, interaction.user.id, interaction.channel_id, lang)
+                if not view and is_sanity_roll(roll) and roll.channel_id == str(interaction.channel_id):
+                    from cocbot.campaigns.sanity_loss import pending_bout
+                    if CampaignService(conn).role_of(roll.campaign_id, interaction.user.id) not in KEEPER_ROLES:
+                        keep_loss = True
+                        line = render("rs3_keeper_only", lang)
+                    elif pending_bout(conn, roll.id):
+                        keep_loss = True
+                        line = render("fx18w_keeper", lang)
         # Checks sent before Post it had a stable id still have a numbered footer.
         number = custom[1] if len(custom) == 2 and custom[0] == "concealed" else None
         if number and number.isdecimal() and len(number) <= 18:
@@ -260,7 +278,7 @@ async def reply(client, interaction) -> None:
     # would register callback-less buttons and prevent the next press reaching catch().
     shared = not private and any(getattr(item, "custom_id", None) != raw and not getattr(item, "disabled", False)
                                  for item in items)
-    if component and not shared and not opposed and custom[0] not in ("question", "san.reduce", "san.talent"):
+    if component and not keep_loss and not shared and not opposed and custom[0] not in ("question", "san.reduce", "san.talent"):
         try:
             await interaction.response.edit_message(view=None)      # the dead buttons go from the post
         except discord.HTTPException:
@@ -336,6 +354,14 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
         return Pages(offers, lang), line
 
 
+def _loss_control(conn, db_path, roll, user, channel, lang):
+    from apps.discord_bot.play.rolls.roll_views import LuckButtonView
+    if is_sanity_roll(roll) and roll.channel_id == str(channel) and can_enter(conn, user, roll.id):
+        view = LuckButtonView(db_path, roll, roll.investigator_name, lang, luck=False, sanity=True)
+        view.recovery = True
+        return view
+
+
 def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
     """Recover unrolled damage and outstanding rulings in the original channel.
     Only the roller or a campaign Keeper may retrieve the controls."""
@@ -347,6 +373,8 @@ def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
         return view, prompt
     with get_conn(db_path) as conn:
         roll = RollService(conn)._get(int(roll_id))
+        if is_sanity_roll(roll):
+            return _loss_control(conn, db_path, roll, user_id, channel_id, lang), None
         # whoever may press Roll damage on the roll's own post (its roller, a Keeper who rolled
         # it for an absent player: cocbot.campaigns.standing.may_roll_damage), and the winning side of an opposed roll
         if roll is None or not may_roll_damage(conn, roll, user_id):
@@ -359,8 +387,7 @@ def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
                 if recovered:
                     if outcome(roll).waiting:
                         return recovered, render("fx17b2_wait", lang, id=roll.id)
-                    if not getattr(recovered, "run_buttons", None):
-                        return recovered, None
+                    return recovered, None
         opposed = roll.opposed_of is not None
         damage = damage_choices(conn, roll, opposed)
         if not damage or C.damage_rolled(conn, roll.id):

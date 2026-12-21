@@ -59,6 +59,45 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         return self.q("SELECT actor_user_id, kind, field, old_value, new_value FROM campaign_events "
                       "WHERE event_id>? AND kind<>'roll' ORDER BY event_id", last)
 
+    def test_waiting_loss_reopens_in_original_channel_until_entered(self):
+        original = self.check(80)
+        other = play.LOUNGE
+        panel = self.keeper_cmd("panel", play.it(KEEPER, other), str(self.cid))[2]["embed"]
+        self.assertIn(f"<#{TABLE}>", panel.description)
+        self.assertIn(f"/rolls roll:{original.roll_id}", panel.description)
+        press = play.it(KEEPER, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(press, original.roll_id))
+        restored = press.response.calls[0][2]["view"]
+        self.enter(restored, "3")
+        self.assertEqual(self.values()[2], 42)
+        reminder = self.keeper_cmd("panel", play.it(KEEPER, TABLE))[2]["embed"].description
+        self.assertIn("involuntary action", reminder)
+        self.assertNotIn("/rolls", reminder)
+
+    def test_one_loss_decision_per_roll_during_a_bout(self):
+        call = self.adjust(san="-6")
+        play.feed(3, 2, 7)
+        roll = play.it(ALICE, TABLE, message=Message())
+        self.arun(call[2]["view"].buttons.int_button.callback(roll))
+        play.feed(2, 2, 2, 2)
+        self.arun(roll.followup.calls[-1][1]["view"].buttons.bout_buttons[0].callback(play.it(KEEPER, TABLE)))
+        original = self.check(80)
+        other = self.press(original, CAROL).response.calls[0][1][0]
+        decision = self.enter(original, "3")[0][2]["view"]
+        set_input(other.loss, "4")
+        submit = play.it(CAROL, TABLE)
+        self.arun(other.on_submit(submit))
+        self.assertIn("Waiting for a Keeper", play.text_of(submit.response.calls[0]))
+        history = play.it(CAROL, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(history, original.roll_id))
+        controls = history.response.calls[0][2]["view"]
+        self.assertEqual([b.label for b in controls.children], ["The bout is over", "Still in the bout: no loss"])
+        self.arun(decision.still_button.callback(play.it(KEEPER, TABLE)))
+        self.assertEqual(self.values()[2], 39)
+        fresh = self.enter(original, "4", uid=CAROL)[0][2]["view"]
+        self.arun(fresh.over_button.callback(play.it(CAROL, TABLE)))
+        self.assertEqual(self.values()[2], 35)
+
     def test_failed_check_the_keeper_enters_the_notation_once(self):
         last = self.last_event()
         view = self.check(80)

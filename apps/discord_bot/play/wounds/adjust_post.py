@@ -1,6 +1,8 @@
 """Post resource changes with the wound and Sanity controls they open."""
 from __future__ import annotations
 
+import logging
+import sqlite3
 from typing import Optional
 
 import discord
@@ -14,10 +16,31 @@ from cocbot.ui.quick_adjust_text import result_text, armour_note
 
 
 async def post_adjustment(db_path: str, interaction: discord.Interaction, res, lang: str, public: bool,
-                actor: Optional[object] = None, said: Optional[str] = None, followed=None,
-                tough: bool = True, console: bool = False, assessed=None) -> None:
+                actor: Optional[object] = None, said: Optional[str] = None,
+                tough: bool = True, console: bool = False, assessed=None, *, request=None, refresh=None) -> None:
+    """Only called after the adjustment commits. Retrying can duplicate questions."""
     actor = interaction.user.id if actor is None else actor
-    text, joined = post_content(db_path, res, lang, public, actor, str(interaction.id), followed, tough, assessed)
+    try:
+        key = interaction.id if request is None else request
+        text, joined = post_content(db_path, res, lang, public, actor, str(key),
+                                    tough=tough, assessed=assessed)
+        if refresh:
+            await refresh()
+        if request is not None:  # A signed post from the Console.
+            await announcer.post(interaction, "\n".join(filter(None, (said, text))), joined, signed=True, fallback=False)
+        else:
+            await _send(interaction, res, lang, public, said, text, joined, console, fallback=False)
+    except (sqlite3.OperationalError, discord.HTTPException, PermissionError):
+        logging.getLogger(__name__).exception("Posting a committed adjustment failed")
+        if not (res.written or res.states or res.hp_event_id):
+            notice = result_text(res, lang) or render("qa_nothing", lang)
+        else:
+            player = str(interaction.user.id) == str(res.investigator.owner_user_id)
+            notice = render("adjust_saved_player" if player else "adjust_saved", lang)
+        await replies.private(interaction, notice)
+
+
+async def _send(interaction, res, lang, public, said, text, joined, console=False, *, fallback=True):
     if console and not interaction.response.is_done():
         await replies.private(interaction, render("kp_applied", lang))
     # A stopped shortfall has its own line and no sheet write to annotate.
@@ -25,14 +48,14 @@ async def post_adjustment(db_path: str, interaction: discord.Interaction, res, l
     if not receipt.text and not public:
         await replies.private(interaction, "\n".join(filter(None, (said, text))))
     elif text or joined or said or (receipt.req and receipt.req.quiet) or any(c.stopped for c in res.changes):
-        await announcer.post(interaction, "\n".join(filter(None, (said, text))), joined, receipt=receipt)
+        await announcer.post(interaction, "\n".join(filter(None, (said, text))), joined, receipt=receipt, fallback=fallback)
 
 
-def post_content(db_path, res, lang, public, actor, key, followed=None, tough=True, assessed=None):
+def post_content(db_path, res, lang, public, actor, key, tough=True, assessed=None):
     from apps.discord_bot.play.wounds.wound_followups import con_view, dying_view
     from apps.discord_bot.posts.post_views import join_views
     from apps.discord_bot.play.sanity.sanity_day_views import follow, with_lines
-    lines, view, news = followed if followed is not None else follow(
+    lines, view, news = follow(
         db_path, actor, res.campaign.id, res.investigator.id, res.san_event, lang, public=public, assessed=assessed)
     states = res.states
     marks = None
@@ -74,4 +97,5 @@ def post_content(db_path, res, lang, public, actor, key, followed=None, tough=Tr
 async def post_result(db_path: str, interaction: discord.Interaction, res, lang: str, said: Optional[str] = None,
                       *, first_hit: bool = False) -> None:
     """Only the first application of a hit offers Tough Guy. Reductions keep the original controls."""
-    await post_adjustment(db_path, interaction, res, lang, public=True, said=said, tough=first_hit)
+    text, joined = post_content(db_path, res, lang, True, interaction.user.id, str(interaction.id), tough=first_hit)
+    await _send(interaction, res, lang, True, said, text, joined)

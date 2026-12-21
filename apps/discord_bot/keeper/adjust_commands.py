@@ -236,17 +236,16 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
             return assess_sanity_loss(conn, user, quick_adjust(conn, user, resolve, values, reason, **options), ctx.lang)
 
         async def post(it: discord.Interaction, out, said: str) -> None:
-            res, followed = out if out is not None else (None, None)
+            res, news = out if out is not None else (None, None)
             if res is None:
                 await _said(it, said, public=True)
             elif not res.changes:
                 await _said(it, f"{said}\n{render('qa_nothing', ctx.lang)}", public=False)
             else:
                 await post_adjustment(db_path, it, res, ctx.lang, public=res.posted or bool(res.states), actor=user, said=said,
-                            followed=followed)
+                            assessed=news)
         await ask_adjustment_bout(db_path, interaction, ctx, cid, iid, user, here.investigator.name, found, raw, write, post,
-                        public=True, reason=reason, origin=dict(keeper=False, quiet=False),
-                        ready=_ready(db_path, ctx.lang, user, lambda res: res.posted or bool(res.states)))
+                        public=True, reason=reason, origin=dict(keeper=False, quiet=False))
         return
     try:
         if here and hp and await typed_hit(ctx, interaction, here.campaign.id, here.investigator, raw, reason):
@@ -312,17 +311,16 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
             return assess_sanity_loss(conn, keeper, keeper_adjust(conn, keeper, camp.id, iid, values, reason, quiet, **options), ctx.lang)
 
         async def post(it: discord.Interaction, out, said: str) -> None:
-            res, followed = out if out is not None else (None, None)
+            res, news = out if out is not None else (None, None)
             if res is None:
                 await _said(it, said, public=public)
             elif not res.changes:
                 await _said(it, f"{said}\n{render('qa_nothing', ctx.lang)}", public=False)
             else:
                 await post_adjustment(db_path, it, res, ctx.lang, public=public and (res.posted or bool(res.states)),
-                            actor=keeper, said=said, followed=followed)
+                            actor=keeper, said=said, assessed=news)
         await ask_adjustment_bout(db_path, interaction, ctx, camp.id, iid, entry.participant.user_id, entry.investigator.name,
-                        found, raw, write, post, public=False, private_hit=not public, reason=reason, origin=dict(keeper=True, quiet=quiet),
-                        ready=_ready(db_path, ctx.lang, keeper, lambda res: public and (res.posted or bool(res.states))))
+                        found, raw, write, post, public=False, private_hit=not public, reason=reason, origin=dict(keeper=True, quiet=quiet))
         return
     await _keeper_write(db_path, interaction, ctx, keeper, channel, camp.id, iid, raw, reason, quiet, None,
                         expected=absolute_values(raw, seen(inv, raw)) if hp else None)
@@ -371,23 +369,8 @@ def assess_sanity_loss(conn, actor, res, lang):
     return res, assess(conn, actor, res.campaign.id, res.investigator.id, res.san_event, lang)
 
 
-def _ready(db_path: str, lang: str, actor: object, public_of):
-    """What follows from a typed Sanity loss (the day's total, an insanity it sets) is worked out
-    and written as soon as the answer's entry is committed, before any Discord call, as the Console's form does; a
-    failed edit of the question then loses only the message."""
-    from apps.discord_bot.play.sanity.sanity_day_views import follow
-
-    def ready(written):
-        res, news = written
-        if not res.changes:
-            return res, None
-        return res, follow(db_path, actor, res.campaign.id, res.investigator.id, res.san_event, lang,
-                           public=public_of(res), assessed=news)
-    return ready
-
-
 async def ask_adjustment_bout(db_path: str, interaction: discord.Interaction, ctx, campaign_id: int, investigator_id: int,
-                    player_id: object, name: str, found, raw, write, post, public: bool, ready=None,
+                    player_id: object, name: str, found, raw, write, post, public: bool,
                     private_hit=False, short=0, reason=None, origin=None) -> None:
     """Hold the whole typed entry until the Keeper answers about this bout."""
     from apps.discord_bot.play.sanity.bout_gate import TypedLoss, ask_typed_bout
@@ -411,14 +394,14 @@ async def ask_adjustment_bout(db_path: str, interaction: discord.Interaction, ct
 
     entry = TypedLoss(db_path, lang, name, write, post, campaign_id=campaign_id, investigator_id=investigator_id,
                       player_id=player_id, san=f"{resource_name('san', lang)} {str(raw.get('san') or '').strip()}",
-                      ready=ready, expected_bout=found[0],
+                      expected_bout=found[0],
                       details=dict(typed=True, name=name, raw=raw, seen=seen, actor=ctx.owner_id, guild=ctx.guild_id,
                                    channel=ctx.channel_id, origin=origin, short=short, reason=reason, private=private_hit,
                                    request=interaction.id, pending=bool(pending), player=player_id))
     rest = ", ".join(f"{resource_name(f, lang)} {v}" for f, v in given.items() if f != "san")
     if pending:
         question = _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, found, raw,
-                                 write, post, ready, private_hit, short, reason, origin)
+                                 write, post, private_hit, short, reason, origin)
         text = render("fx18f3_bout", lang, name=name, bout=found[1], typed=typed, rest=rest)
         text += details
         await question.present(interaction, text[:2000] if public else text, ephemeral=not public)
@@ -427,7 +410,7 @@ async def ask_adjustment_bout(db_path: str, interaction: discord.Interaction, ct
 
 
 def _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, found, raw,
-                  write, post, ready, private_hit, short, reason, origin):
+                  write, post, private_hit, short, reason, origin):
     db_path = ctx.db_path
     # The Keeper's answer selects the fields. Save the answer and those fields together on the hit press.
     from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
@@ -440,9 +423,6 @@ def _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, f
                 end_bout(tx, actor, campaign_id, investigator_id, found[0])
             return write(tx, over, values, **kwargs)
 
-        async def announce(press, result, note):
-            await post(press, ready(result) if ready else result, note)
-
         try:
             with question.answering(it, "over" if over else "still") as db:
                 entry.recheck(db, actor)
@@ -450,7 +430,7 @@ def _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, f
                 from apps.discord_bot.keeper.magic_point_shortfall import shortfall
                 current = shortfall(raw, target) if short else 0
                 offer = hit_choice(db, ctx, interaction, campaign_id, target, _without_san(raw, over),
-                                   enter, announce, private=private_hit, short=current, reason=reason, bout=found,
+                                   enter, post, private=private_hit, short=current, reason=reason, bout=found,
                                    origin=dict(**(origin or {}), over=over, keeper_answer=actor))
                 if not offer:
                     out = enter(db, _without_san(raw, over))
@@ -459,8 +439,8 @@ def _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, f
             return
         if not offer:
             await question._close(it, "fx14l_bout_over_closed" if over else "fx13z_bout_still_closed")
-            await announce(it, out, render("fx13z_bout_over_said" if over else "fx14l_bout_still_rest",
-                                          ctx.lang, name=name, san=entry.san))
+            await post(it, out, render("fx13z_bout_over_said" if over else "fx14l_bout_still_rest",
+                                       ctx.lang, name=name, san=entry.san))
             return
         view, text = offer
         await question._close(it, "fx18p_pending_all" if over else "fx18p_pending_rest")
@@ -516,7 +496,7 @@ def restore_adjustment(conn, db, q, lang):
         entry = TypedLoss(db, lang, data["name"], write, post, campaign_id=cid, investigator_id=iid,
                           player_id=data["player"], expected_bout=bout[0], details=data, san=raw["san"])
         if data["pending"]:
-            return _pending_bout(entry, ctx, request, cid, iid, target.name, bout, raw, write, post, None,
+            return _pending_bout(entry, ctx, request, cid, iid, target.name, bout, raw, write, post,
                                  private, data["short"], reason, origin)
         return BoutQuestionView(entry, cid, bout[0], target.name)
 

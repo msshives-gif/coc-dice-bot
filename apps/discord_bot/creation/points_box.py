@@ -316,7 +316,11 @@ def _apply_totals(conn, inv, pool: str, have: Dict[str, int], reading: Reading) 
     total = _totals(conn, inv, bases)
     for key, (n, line, target) in reading.totals.items():
         current = total(key)
-        if current is None or current == target:
+        if current is None:
+            reading.unread.append((n, line, Msg("base_unknown", skill=key)))
+            del reading.entries[key]
+            continue
+        if current == target:
             continue
         old = have.get(key, 0)
         typed = reading.entries[key]

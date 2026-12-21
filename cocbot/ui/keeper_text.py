@@ -72,12 +72,18 @@ def role_name(role: str, lang: str) -> str:
     return render(f"kp_role_{role}", lang)
 
 
-def campaign_sheet_note(campaign_name: str, condition_labels: Sequence[str], lang: str) -> Tuple[str, str]:
+def sheet_conditions(conditions, lang: str) -> str:
+    if not conditions:
+        return ""
+    labels = {c: ", ".join(x.shown(c) for x in conditions) for c in ("en", "zh")}
+    return render("sheet_conditions", lang, labels=labels)
+
+
+def campaign_sheet_note(campaign_name: str, conditions, lang: str) -> Tuple[str, str]:
     title = label("sheet_campaign_title", lang, 256, name=campaign_name)
     text = render("sheet_campaign_text", lang)
-    if condition_labels:            # a dict: each language's own names (both languages)
-        labels = condition_labels if isinstance(condition_labels, dict) else ", ".join(condition_labels)
-        text += "\n" + render("sheet_conditions", lang, labels=labels)
+    if conditions:
+        text += "\n" + sheet_conditions(conditions, lang)
     return title, text[:1024]
 
 
@@ -117,7 +123,7 @@ class Screen:
 WAITING_PAGE = 6
 
 
-def waiting_text(items: Sequence[WaitingQuestion], lang: str, start: int = 0) -> str:
+def waiting_text(items: Sequence[WaitingQuestion], lang: str, start: int = 0, *, channel_id=None) -> str:
     """One group on this page, with its own total and overflow."""
     if start >= len(items):
         return ""
@@ -126,13 +132,16 @@ def waiting_text(items: Sequence[WaitingQuestion], lang: str, start: int = 0) ->
     for item in items[start:start + WAITING_PAGE]:
         code = "wl_" + item.kind.replace(".", "_")
         phrase = render("sfa_payment", lang, left=item.subject) if item.kind == "payment" else render(code, lang)
-        if item.kind == "opposed":
-            phrase += f" <#{item.channel_id}>"
         if item.subject and item.kind != "payment":
             subject = " ".join(item.subject.split()).replace("`", "ʼ")
             phrase += " · `" + (subject if len(subject) <= 28 else subject[:27] + "…") + "`"
         age = timestamp(item.asked_at, "R")
-        roll = " · " + render("wl_roll", lang, n=item.roll_id) if item.roll_id else ""
+        roll = ""
+        if item.channel_id and (not item.can_reopen or str(channel_id) != str(item.channel_id)):
+            roll = f" · <#{item.channel_id}>"
+        if item.roll_id:
+            roll += " · " + (render("wl_roll", lang, n=item.roll_id) if item.can_reopen and item.channel_id
+                             else f"#{item.roll_id}")
         name = ""
         if item.name:
             clean = " ".join(item.name.split()).replace("`", "ʼ")

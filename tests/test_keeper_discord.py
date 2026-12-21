@@ -220,6 +220,7 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn("⚠️", args[0])
 
     def test_history_revert_with_confirmation(self):
+        from apps.discord_bot.recovery.question_recovery import recover
         from apps.discord_bot.keeper.console_history import render_history
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
@@ -234,6 +235,11 @@ class KeeperDiscordTests(unittest.TestCase):
         self.arun(view.revert_select.callback(click))
         confirm_view = click.response.calls[0][2]["view"]
         self.assertEqual(self.campaign_hp(cid), 3)
+        recovered, _ = self.build(lambda: recover(self.db, KEEPER, TABLE, "en",
+                                                   custom=confirm_view.confirm_button.custom_id))
+        resume = it(KEEPER)
+        self.arun(recovered.children[0].callback(resume))
+        self.assertIn("HP 12 → 3", resume.response.calls[0][2]["embed"].description)
         confirm = it(KEEPER)
         self.arun(confirm_view.confirm_button.callback(confirm))
         self.assertEqual(self.campaign_hp(cid), 12)
@@ -326,6 +332,107 @@ class KeeperDiscordTests(unittest.TestCase):
         approve = it(KEEPER)
         self.arun(request_view._approve(approve))
         self.assertIn("Ada", approve.response.calls[0][2]["embed"].description)
+
+    def test_bare_character_commands_follow_play_then_selection(self):
+        from unittest.mock import patch
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.rolls.improvement import ticked
+        self.setup_campaign()
+        with self.conn() as conn:
+            zoe = InvestigatorService(conn).copy(ALICE, self.ada_id, "Zoe")
+
+        async def pdf(interaction, db_path, lang, load):
+            with self.conn() as conn:
+                shown, _ = load(conn)
+            await interaction.response.send_message(shown.name)
+
+        chosen = self.call(self.characters, "select", it(ALICE), "Zoe")
+        self.assertIn("Ada", self.text_of(chosen))
+        for channel, name, iid, value in ((TABLE, "Ada", self.ada_id, 51), (LOUNGE, "Zoe", zoe.id, 62)):
+            def command(action, *args):
+                return self.call(self.characters, action, it(ALICE, channel), *args)
+
+            self.assertIn(name, command("view")[2]["embed"].title)
+            self.assertIn(name, command("edit")[2]["embed"].title)
+            with patch("apps.discord_bot.sheet.sheet_pdf_command.send_pdf", pdf):
+                self.assertEqual(self.text_of(command("pdf")), name)
+            self.assertIn(name, self.text_of(command("skill", "Listen", value)))
+            self.assertIn(name, self.text_of(command("tick", "Listen")))
+            with self.conn() as conn:
+                self.assertEqual(InvestigatorService(conn).get(ALICE, iid).skills["listen"], value)
+                self.assertIn("listen", ticked(conn, iid))
+            self.assertIn(name, self.text_of(command("copy")))
+            result = self.text_of(command("development"))
+            self.assertIn(name, result)
+            if channel == TABLE:
+                self.assertIn("/keeper development", result)
+        with self.conn() as conn:
+            self.assertIn("listen", ticked(conn, self.ada_id))
+            self.assertFalse(ticked(conn, zoe.id))
+        self.assertNotIn("Active here", self.call(self.characters, "view", it(ALICE), "Zoe")[2]["embed"].description)
+        self.assertIn("Ada", self.text_of(self.call(self.characters, "unselect", it(ALICE))))
+        self.assertIn("Ada", self.call(self.characters, "view", it(ALICE))[2]["embed"].title)
+
+    def test_creation_uses_selected_draft_and_its_campaign_catalogue(self):
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.service import CreationService
+        from tests.helpers import store_rules
+        cid = self.setup_campaign()
+        with self.conn() as conn:
+            store_rules(conn, cid, KEEPER, ruleset="pulp", allow_other_ruleset=True)
+            svc = InvestigatorService(conn)
+            draft = svc.create(ALICE, "Bea", ruleset="coc7e", creation_campaign_id=cid)
+            svc.set_characteristics(ALICE, draft.id, FULL)
+            CreationService(conn).set_occupation(ALICE, draft.id, "accountant")
+            svc.select(ALICE, draft.id, GUILD)
+            svc.set_skill(ALICE, self.ada_id, "Custom skill (Italian)", 41, base=1)
+        cog = self.characters
+        self.assertTrue(self.arun(cog.skill_autocomplete(it(ALICE), "Italian")))
+        self.assertFalse(self.arun(cog.allocation_autocomplete(it(ALICE), "Italian")))
+        self.assertFalse(self.arun(cog.occupation_autocomplete(it(ALICE, LOUNGE), "Beat Cop")))
+        cop, = self.arun(cog.occupation_autocomplete(it(ALICE), "Beat Cop"))
+        for action, args in (("creation", ()), ("occupation", (cop.value,)), ("allocate", ("Listen", None, 5))):
+            view = self.call(cog, action, it(ALICE), *args)[2]["view"]
+            self.assertEqual(view.investigator_id, draft.id)
+        card = self.call(cog, "occupation", it(ALICE), "Beat Cop")[2]
+        self.assertTrue(card["view"].take_button.disabled)
+        self.assertIn("Switch this draft to Pulp", card["embed"].description)
+        self.arun(card["view"].take_button.callback(it(ALICE)))
+        with self.conn() as conn:
+            inv = InvestigatorService(conn).get(ALICE, draft.id)
+            self.assertEqual(CreationService(conn).occupation_of(inv).key, "accountant")
+        reporter = self.call(cog, "occupation", it(ALICE), "Reporter")[2]["view"]
+        self.assertFalse(reporter.take_button.disabled)
+        with self.conn() as conn:
+            from cocbot.occupations import catalogue
+            self.assertNotEqual(catalogue.get(conn, reporter.occupation_id).era, catalogue.PULP_ERA)
+
+    def test_pulp_draft_can_take_beat_cop_in_a_standard_campaign(self):
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.service import CreationService
+        from tests.helpers import store_rules
+        cid = self.setup_campaign()
+        with self.conn() as conn:
+            store_rules(conn, cid, KEEPER, ruleset="coc7e", allow_other_ruleset=True)
+            svc = InvestigatorService(conn)
+            draft = svc.create(ALICE, "Bea", ruleset="pulp", creation_campaign_id=cid)
+            svc.set_characteristics(ALICE, draft.id, FULL)
+            svc.select(ALICE, draft.id, GUILD)
+        cop, = self.arun(self.characters.occupation_autocomplete(it(ALICE), "Beat Cop"))
+        card = self.call(self.characters, "occupation", it(ALICE), cop.value)[2]["view"]
+        self.assertFalse(card.take_button.disabled)
+        self.arun(card.take_button.callback(it(ALICE)))
+        with self.conn() as conn:
+            inv = InvestigatorService(conn).get(ALICE, draft.id)
+            self.assertEqual(CreationService(conn).occupation_of(inv).name_en, "Beat Cop")
+
+    def test_keeper_sheet_includes_active_conditions(self):
+        from cocbot.campaigns.service import CampaignService
+        cid = self.setup_campaign()
+        with self.conn() as conn:
+            CampaignService(conn).add_condition(KEEPER, cid, self.ada_id, "Gloat")
+        sheet = self.call(self.keeper_cog, "sheet", it(KEEPER), "Ada")[2]["embed"]
+        self.assertIn("Conditions: Gloat", sheet.description)
 
     def test_sheet_in_campaign_channel_shows_campaign_values(self):
         from apps.discord_bot.posts.panels import Ctx

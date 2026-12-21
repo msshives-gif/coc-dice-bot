@@ -142,6 +142,18 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 
 ### Single source of truth
 - [ ] After K sets P's HP to 5 in Masks: P's `/character view` in #table shows HP 5 and a "Campaign: Masks" note; in #lounge it shows HP 5 too, without the note.
+- [ ] With Ada playing in Masks, select Zoe. Check the reply, list star, bare sheet, PDF, editor, skill and tick receipts and copy in #table (Ada) and an unlinked channel (Zoe). In #table, development points to the Keeper and leaves both sheets alone. Unselect still names Ada there. Try an explicit Zoe.
+- [ ] Select a draft while playing another hero. The list shows both the star and selection. Set a different default and check the server override and `/character unselect` hint.
+- [ ] In a Pulp campaign, a standard draft gets standard Reporter and a disabled Beat Cop preview from command and screen. In a standard campaign allowing Pulp drafts, take Beat Cop on a Pulp draft.
+- [ ] Add Gloat alongside indefinite insanity. Compare the conditions on the player's sheet, `/keeper sheet` and the Console's **Sheet**.
+- [ ] On a bilingual sheet with long skill names, ticks and notes, add ten long conditions. Check all ten names fit whole and the embed stays within 6,000 characters.
+- [ ] Open the Console in a second channel. A failed push shows its number and channel. For a failed SAN roll, follow the command in the indicated channel. Restart and try the old button too. Enter the loss once. The reminder keeps the number and channel without the command. Rule on an opposed Dodge and refresh to check that the hit question disappears.
+- [ ] Compare `/keeper party` for Luck, SAN and Listen. Only Listen offers difficulty and dice and tells you to set them.
+- [ ] Edit a Dodge total before entering DEX alongside a valid change. Check the unread line and disabled Save. On a recovered History confirmation press **Resume** and check that the original change is explained.
+- [ ] Enter a loss during a bout. Another Keeper can answer the same decision through `/rolls` but cannot enter a competing loss. After **Still in the bout**, a fresh entry works. Check expired and used forms after restart and try the shared button as a player first.
+- [ ] Reopen an augmented shot three times. The waiting list stays put. Rule Hit and check for one end-of-fight entry. Push a failed Insane Recall successfully and check that its bout disappears.
+- [ ] Check a departed target, another Keeper's damage bonus and NPC damage after Luck switches the winner. The affected entries show no command.
+- [ ] On a saved adjustment with a failed post, check the private instruction. Revert in History and re-enter once to restore the follow-ups. Luck 99 +1 should report the maximum instead.
 - [ ] In #table, P's sheet editor shows the HP button disabled, labelled **Use /adjust here**; in #lounge it is disabled too (**Campaign: /adjust**), and the INT-Luck button is **INT-EDU**, with no Luck field.
 - [ ] P's `/check luck` in #table and in #lounge uses the same Luck; the footer names "Masks · rules vN" only in #table, and the #lounge roll offers no Luck spend.
 - [ ] P tries to join a second campaign with the same investigator: refused, saying to leave Masks first.
