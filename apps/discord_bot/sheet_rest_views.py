@@ -564,7 +564,8 @@ class WeaponModal(RestModal):
         self.range_input = self.add_text(label("b1_w_range_what", ctx.lang, 45), w.range if w else None,
                                          max_length=sr.WEAPON_TEXT_MAX)
         self.tail_input = self.add_text(label("b15a_w_tail_label", ctx.lang, 45), tail, max_length=70,
-                                        placeholder=label("b15a_w_tail_ph", ctx.lang, 100))
+                                        placeholder=label("b15a_w_tail_ph", ctx.lang, 100),
+                                        description=label("hint_weapon_slots", ctx.lang, 100))
 
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
         return render_weapons(self.ctx, self.investigator_id)    # type: ignore[arg-type]

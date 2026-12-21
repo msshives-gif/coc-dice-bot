@@ -374,7 +374,8 @@ class MythosModal(OwnedModal):
         self.parent = parent
         tag_form(self, parent)
         self.value = self.add_text(label("xp_mythos_value", lang, 45), max_length=2,
-                                   placeholder=label("xp_mythos_ph", lang, 100, roll=xp.MYTHOS_SUGGESTED))
+                                   placeholder=label("xp_mythos_ph", lang, 100, roll=xp.MYTHOS_SUGGESTED),
+                                   description=label("hint_mythos_value", lang, 100))
         if getattr(parent, "never_believer", False):     # the Scholar is never a believer, so the answer is not asked
             self.believer = None
             self.add_text(label("sw_o_scholar_field", lang, 45), max_length=1,
@@ -408,7 +409,8 @@ class PackagePointsModal(OwnedModal):
         for key in parent.keys:             # always the number of package points the skill is to hold (set)
             _, current, total = parent.values.get(key, (0, 0, 0))
             field = points_field_label(lang, parent.names.get(key, key), total, "package", current)
-            ti = self.add_text(field, current, max_length=3, placeholder=label("xp_ph", lang, 100))
+            ti = self.add_text(field, current, max_length=3, placeholder=label("xp_ph", lang, 100),
+                               description=label("hint_package_points", lang, 100))
             self.inputs[key] = (ti, current)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:

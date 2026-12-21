@@ -7071,6 +7071,27 @@ CATALOG: Dict[str, tuple] = {
         "重伤已解除"),
     "tr2_major_stays": ("Major Wound remains",
         "仍有重伤"),
+
+    "hint_point_buy_characteristics": ("Spend up to 460 across eight stats, 15–90 per stat.",
+        "八项属性各填 15–90，合计不超过 460。"),
+    "hint_weapon_slots": ("Five slots in order. Two semicolons skip a middle slot.",
+        "按顺序填五项，中间空一项就连写两个分号。"),
+    "hint_adjust_resource": ("Leave blank for no change. 7 sets, +2 adds, -3 subtracts.",
+        "留空不改。7 设值，+2 加，-3 减。"),
+    "hint_change_sheet_value": ("Set to 60, adjust by +5/-3, or add/remove a Pulp talent.",
+        "60 设值，正负号增减。低俗可增删天赋。"),
+    "hint_skill_base": ("New Fighting/Firearms need a base. Custom defaults to 1.",
+        "新增格斗、射击必填。自定义默认 1。"),
+    "hint_mythos_value": ("Enter the agreed value. Leave blank to use the first roll.",
+        "填商定值，留空则掷骰并沿用首次结果。"),
+    "hint_sanity_loss": ("Use a number or dice. For two losses, use success/failure.",
+        "填数值或骰式。两项按成功/失败填写。"),
+    "hint_damage_armour": ("Extra armour only. Apply also deducts armour on the sheet.",
+        "只填额外护甲，结算时另扣卡上护甲。"),
+    "hint_npc_damage_formula": ("Put any bonus last as dice or a number and tick its box.",
+        "如有加值，末尾填骰式或数字并勾选最后一项。"),
+    "hint_package_points": ("Set this skill’s share of the package. Clear to assign zero.",
+        "填分给此技能的经历点，清空归零。"),
 }
 
 # Params holding canonical skill keys, localized at render time.

@@ -313,6 +313,14 @@ class LocalizationTests(unittest.TestCase):
             for lang in ("en", "zh", "both"):
                 self.assertTrue(render(code, lang, **params), (code, lang))
 
+    def test_form_hints_fit_one_line(self):
+        for code in CATALOG:
+            if code.startswith("hint_"):
+                for lang in ("en", "zh", "both"):
+                    text = render(code, lang)
+                    self.assertLessEqual(len(text), 100, (code, lang))
+                    self.assertNotIn("\n", text, (code, lang))
+
     def test_msg_is_english_string_and_localizes(self):
         m = Msg("over_max", {"listen": "Listen"}, skill="listen", total=105, max=99)
         self.assertEqual(m, "Listen would be 105; the maximum is 99.")

@@ -356,7 +356,8 @@ class NpcDamageModal(QuestionModal):
         self.parent = parent
         damage_form(self, parent, "npc")
         self.formula = self.add_text(label("fx18x_dice", lang, 45), required=True, max_length=200,
-                                     placeholder=label("fx18x_example", lang, 100))
+                                     placeholder=label("fx18x_example", lang, 100),
+                                     description=label("hint_npc_damage_formula", lang, 100))
         if not hasattr(discord.ui, "Checkbox"):  # discord.py 2.6
             self.impales, self.last_bonus = [
                 self.add_text(label(key, lang, 45), max_length=1, placeholder=label("fx18x_mark", lang, 100))
@@ -2152,6 +2153,7 @@ class ArmourModal(QuestionModal):
         self.parent, self.lang, self.message = parent, lang, message
         self.points = self.add_text(label("cb_armour_field", lang, 45), max_length=2,
                                     placeholder=label("cb_armour_ph", lang, 100),
+                                    description=label("hint_damage_armour", lang, 100),
                                     default=None if current is None else str(current))
         d = parent._damage()
         if d:

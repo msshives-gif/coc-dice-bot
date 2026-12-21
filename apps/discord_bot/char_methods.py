@@ -59,7 +59,9 @@ class MethodModal(OwnedModal):
         start = text if text is not None else M.starting_text(method, inv.ruleset, inv.core_characteristic,
                                                                inv.characteristics)
         self.box = self.add_text(label("sw_p_m_label", lang, 45), required=True, default=start[:200], max_length=200,
-                                 placeholder=ph, style=discord.TextStyle.paragraph)
+                                 placeholder=ph, style=discord.TextStyle.paragraph,
+                                 description=label("hint_point_buy_characteristics", lang, 100)
+                                 if method == M.POINT_BUY else None)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.compare_first()

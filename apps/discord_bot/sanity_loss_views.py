@@ -124,7 +124,7 @@ class SanityLossModal(QuestionModal):
         if spared:                                  # a line of text above the boxes
             self.add_item(discord.ui.TextDisplay(spared[:4000]))
         self.loss = self.add_text(label("rs3_field", lang, 45), required=True, placeholder="0/1D6",
-                                  max_length=SL.MAX_LOSS_TEXT)
+                                  max_length=SL.MAX_LOSS_TEXT, description=label("hint_sanity_loss", lang, 100))
         # optional; blank, everything as before. A modal box cannot offer a list: the names already used in
         # the campaign are its placeholder, and the post names them on a typo-looking near match.
         from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT

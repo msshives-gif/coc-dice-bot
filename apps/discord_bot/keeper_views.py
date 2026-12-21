@@ -619,7 +619,8 @@ class AdjustModal(KeeperModal):
         for f in RESOURCES:
             v, m = self.seen[f], resource_max(inv, f)
             title = f"{resource_name(f, ctx.lang)} ({'—' if v is None else v}" + (f"/{m}" if m is not None else "") + ")"
-            ti = self.add_text(title[:45], max_length=4, placeholder=hint)
+            ti = self.add_text(title[:45], max_length=4, placeholder=hint,
+                               description=label("hint_adjust_resource", ctx.lang, 100))
             self.inputs[f] = ti
         self.reason = self.add_text(label("kp_reason", ctx.lang, 45), max_length=200,
                                     placeholder=label("tr3_adjust_public", ctx.lang, 100))
@@ -822,7 +823,8 @@ class ChangeModal(KeeperModal):
         self.what = self.add_text(label("fx18z_modal", ctx.lang, 45), required=True, max_length=80,
                                   placeholder=label("fx18z_example", ctx.lang, 100))
         self.value = self.add_text(label("fx18z_field", ctx.lang, 45), required=True, max_length=150,
-                                   placeholder=label("fx18z_value", ctx.lang, 100))
+                                   placeholder=label("fx18z_value", ctx.lang, 100),
+                                   description=label("hint_change_sheet_value", ctx.lang, 100))
         self.reason = self.add_text(label("kp_reason", ctx.lang, 45), max_length=200,
                                     placeholder=label("tr3_change_public", ctx.lang, 100))
 

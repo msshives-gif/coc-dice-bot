@@ -449,7 +449,8 @@ class SkillModal(Question, OwnedModal):
         hint = "0-200" if inv.status == STATUS_DRAFT else label("tr3_skill_public", ctx.lang, 100)
         self.value_input = self.add_text(label("sheet_skill_value", ctx.lang, 45), max_length=3, placeholder=hint)
         self.base_input = self.add_text(label("b2_base_label", ctx.lang, 45), max_length=2,
-                                        placeholder=label("b2_base_form_ph", ctx.lang, 100))
+                                        placeholder=label("b2_base_form_ph", ctx.lang, 100),
+                                        description=label("hint_skill_base", ctx.lang, 100))
         self.ask(ctx.db_path, "sheet.skill", "opener", user=ctx.owner_id, investigator=inv.id,
                  channel=ctx.channel_id, data=dict(rev=inv.rev, guild=ctx.guild_id))
 
