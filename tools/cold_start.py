@@ -34,16 +34,26 @@ from offline import child, isolate
 OPTIONAL = {"apps.dashboard.main": "fastapi"}
 
 
+def restart_module(paths, *stems):
+    """The one Discord module with the first of these file names, in whichever package it now sits."""
+    for stem in stems:
+        found = [m for m in paths if m.startswith("apps.discord_bot.") and m.rpartition(".")[2] == stem]
+        if len(found) == 1:
+            return found[0]
+        if found:
+            raise SystemExit(f"restart check: more than one module named {stem}: {sorted(found)}")
+    raise SystemExit(f"restart check: no module named {' or '.join(stems)} under apps/discord_bot")
+
+
 def resolve_views():
     root = Path.cwd()
     paths = files(root)
     checked, failures = set(), []
-    dispatcher = "question_recovery" if "apps.discord_bot.question_recovery" in paths else "questions"
-    for name in (dispatcher, "dead_buttons"):
-        source = "apps.discord_bot." + name
+    dispatcher = restart_module(paths, "question_recovery", "questions")
+    for source in (dispatcher, restart_module(paths, "dead_buttons")):
         tree = ast.parse((root / paths[source]).read_bytes())
         statements = tree.body
-        if name == dispatcher:
+        if source == dispatcher:
             rebuild = next(n for n in statements if getattr(n, "name", None) == "rebuild")
             statements = [n for n in statements if isinstance(n, (ast.Import, ast.ImportFrom))] + [rebuild]
         nodes = list(ast.walk(ast.Module(body=statements, type_ignores=[])))

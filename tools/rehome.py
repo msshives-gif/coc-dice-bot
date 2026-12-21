@@ -609,6 +609,8 @@ def main():
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
     try:
+        if (Path.cwd() / "__init__.py").exists() or not any((Path.cwd() / r).is_dir() for r in ROOTS):
+            raise ValueError("run in the top folder of the checkout, not inside a package")
         paths, ignored = manifest(args.manifest)
         done = all(not Path(a).exists() and Path(b).is_file() for a, b in paths.items())
         report = dict(moves=paths, ignored=ignored, apply=args.apply, done=done,
