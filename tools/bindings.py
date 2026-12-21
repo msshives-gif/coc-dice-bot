@@ -1,8 +1,15 @@
-"""Static use sites for moved.py. No application imports or execution."""
+"""Static use sites for moved.py. No application imports or execution.
+
+Check project imports, module attributes and literal exports before stripping
+imports. Count module bindings separately from lexical uses so definition-time
+rewrites can reject repeated bindings. Type parameters have their own scope.
+"""
 import ast
 import builtins
-from collections import defaultdict
+from collections import Counter, defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass
+from importlib.util import resolve_name
 
 from imports import catches_import_error, defined, edges, targets
 
@@ -23,15 +30,18 @@ class Locals(ast.NodeVisitor):
         self.names = {}
         self.outer = set()
 
+    def bind(self, name, origin=None):
+        self.names[name] = origin
+
     def visit_Name(self, node):
         if isinstance(node.ctx, (ast.Store, ast.Del)):
-            self.names[node.id] = None
+            self.bind(node.id)
 
     def visit_arg(self, node):
-        self.names[node.arg] = None
+        self.bind(node.arg)
 
     def visit_FunctionDef(self, node):
-        self.names[node.name] = None
+        self.bind(node.name)
 
     visit_AsyncFunctionDef = visit_ClassDef = visit_FunctionDef
 
@@ -50,31 +60,156 @@ class Locals(ast.NodeVisitor):
 
     def visit_ExceptHandler(self, node):
         if node.name:
-            self.names[node.name] = None
+            self.bind(node.name)
         self.generic_visit(node)
 
     def visit_MatchAs(self, node):
         if node.name:
-            self.names[node.name] = None
+            self.bind(node.name)
         self.generic_visit(node)
 
     visit_MatchStar = visit_MatchAs
 
     def visit_MatchMapping(self, node):
         if node.rest:
-            self.names[node.rest] = None
+            self.bind(node.rest)
         self.generic_visit(node)
 
     def visit_Import(self, node):
         for edge in edges(node, self.module, self.index.paths):
-            self.names.update(edge.names)
+            for name, origin in edge.names.items():
+                self.bind(name, origin)
 
     visit_ImportFrom = visit_Import
 
 
-class References(ast.NodeVisitor):
+class ModuleBindings(Locals):
+    """Possible runtime bindings, including branches and try suites."""
     def __init__(self, index, module):
+        super().__init__(index, module)
+        self.counts = Counter()
+        self.exports = []
+        self.dynamic = set()
+        self.visit(index.trees[module])
+
+    def bind(self, name, origin=None):
+        super().bind(name, origin)
+        self.counts[name] += 1
+
+    def visit_FunctionDef(self, node):
+        super().visit_FunctionDef(node)
+        # Recognize only the explicit lazy exports in a module __getattr__.
+        if node.name == "__getattr__" and node.args.args:
+            arg = node.args.args[0].arg
+            for stmt in node.body:
+                if not isinstance(stmt, ast.If) or not isinstance(stmt.body[-1], ast.Return):
+                    continue
+                test = stmt.test
+                if (isinstance(test, ast.Compare) and isinstance(test.left, ast.Name)
+                        and test.left.id == arg and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq)
+                        and isinstance(test.comparators[0], ast.Constant)):
+                    self.dynamic.add(test.comparators[0].value)
+
+    def visit_If(self, node):
+        if (isinstance(node.test, (ast.Name, ast.Attribute))
+                and ast.unparse(node.test) in ("TYPE_CHECKING", "typing.TYPE_CHECKING")):
+            for stmt in node.orelse:
+                self.visit(stmt)
+        else:
+            self.generic_visit(node)
+
+    def visit_ExceptHandler(self, node):
+        self.generic_visit(node)  # Python clears the exception target on exit.
+
+    def visit_Delete(self, node):
+        for target in node.targets:
+            for name in targets(target):
+                self.names.pop(name, None)  # Retain the count of earlier writes.
+
+    def export_items(self, value):
+        if isinstance(value, ast.BinOp) and isinstance(value.op, ast.Add):
+            self.export_items(value.left)
+            self.export_items(value.right)
+        elif isinstance(value, (ast.List, ast.Tuple)):
+            self.exports.extend(item for item in value.elts
+                                if isinstance(item, ast.Constant) and isinstance(item.value, str))
+
+    def visit_Assign(self, node):
+        if node.value is None:  # A bare annotation creates no value.
+            return
+        if "__all__" in defined(node):
+            self.export_items(node.value)
+        self.generic_visit(node)
+
+    visit_AnnAssign = visit_AugAssign = visit_Assign
+
+    def visit_Call(self, node):
+        fn = node.func
+        if (isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name)
+                and fn.value.id == "__all__" and len(node.args) == 1):
+            arg = node.args[0]
+            if fn.attr == "extend":
+                self.export_items(arg)
+            elif fn.attr == "append" and isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                self.exports.append(arg)
+        self.generic_visit(node)
+
+
+class Repository:
+    def __init__(self, index, folders, problems):
+        self.folders, self.problems = folders, problems
+        self.bindings = {mod: ModuleBindings(index, mod) for mod in index.trees}
+        self.packages = {mod for mod, path in index.paths.items() if path.endswith("/__init__.py")}
+        # Namespace packages need no __init__.py.
+        for mod in index.trees:
+            while "." in mod:
+                mod = mod.rpartition(".")[0]
+                self.packages.add(mod)
+        self.modules = self.packages | self.bindings.keys()
+
+    def has(self, module, name):
+        if module + "." + name in self.modules:
+            return True
+        if name == "__path__" and module in self.packages:
+            return True
+        if name in ("__name__", "__doc__", "__package__", "__loader__", "__spec__", "__dict__", "__file__"):
+            return True
+        scope = self.bindings.get(module)
+        return scope is not None and (name in scope.names or name in scope.dynamic
+                                      or name in ("__cached__", "__builtins__"))
+
+    def check(self, path, node, kind, module, name=None):
+        if self.problems is None or module.partition(".")[0] not in self.folders:
+            return
+        if module not in self.modules or (name is not None and not self.has(module, name)):
+            missing = module if name is None else module + "." + name
+            self.problems.append(f"{path}:{node.lineno} unresolved {kind} {missing}")
+
+    def check_import(self, path, source, node):
+        # Validate the individual aliases before edges() groups them by
+        # bound name. Even two imports as the same name must both succeed.
+        if self.problems is None:
+            return
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                self.check(path, alias, "import", alias.name)
+            return
+        package = source if source in self.packages else source.rpartition(".")[0]
+        try:
+            module = resolve_name("." * node.level + (node.module or ""), package)
+        except ImportError:
+            self.problems.append(f"{path}:{node.lineno} invalid relative import {ast.unparse(node)}")
+            return
+        for alias in node.names:
+            self.check(path, alias, "import", module, None if alias.name == "*" else alias.name)
+
+
+class References(ast.NodeVisitor):
+    def __init__(self, index, module, repo):
         self.index, self.module = index, module
+        self.repo = repo
+        self.path = index.paths[module]
+        self.in_body = False
         self.env = {}
         self.locals = set()
         # A type-only annotation does not create a value at runtime.
@@ -88,6 +223,8 @@ class References(ast.NodeVisitor):
         self.owner = ""
 
     def visit_Module(self, node):
+        for item in self.repo.bindings[self.module].exports:
+            self.repo.check(self.path, item, "__all__", self.module, item.value)
         # Initialization expressions see only bindings already executed.
         for stmt in node.body:
             self.visit(stmt)
@@ -95,6 +232,7 @@ class References(ast.NodeVisitor):
                 self.env[name] = f"{self.module}::{name}"
 
     def visit_Import(self, node):
+        self.repo.check_import(self.path, self.module, node)
         for edge in edges(node, self.module, self.index.paths):
             if edge.target != "__future__":
                 self.env.update(edge.names)
@@ -130,36 +268,71 @@ class References(ast.NodeVisitor):
         for name in node.names:
             self.checks[node].append(Use(node, f"{self.module}::{name}", f"global {name}"))
 
+    @contextmanager
+    def type_scope(self, node):
+        params = getattr(node, "type_params", ())
+        if not params:
+            yield
+            return
+        saved = self.env, self.closure, self.locals
+        shadow = dict.fromkeys(p.name for p in params)
+        self.env = self.env | shadow
+        self.closure = self.closure | shadow
+        self.locals = self.locals | shadow.keys()
+        for param in params:
+            self.visit(param)
+        yield
+        self.env, self.closure, self.locals = saved
+
     def visit_FunctionDef(self, node):
-        # Defaults, annotations and decorators see the enclosing scope.
-        for child in ast.iter_child_nodes(node):
-            if not isinstance(child, ast.stmt) and not (isinstance(node, ast.Lambda) and child is node.body):
-                self.visit(child)
+        # Defaults and decorators are outside the type parameter scope.
+        for expr in (*getattr(node, "decorator_list", ()), *node.args.defaults, *node.args.kw_defaults):
+            if expr is not None:
+                self.visit(expr)
+        with self.type_scope(node):
+            for arg in ast.iter_child_nodes(node.args):
+                if isinstance(arg, ast.arg):
+                    self.visit(arg)
+            if getattr(node, "returns", None):
+                self.visit(node.returns)
+            self.function_body(node)
+
+    visit_AsyncFunctionDef = visit_Lambda = visit_FunctionDef
+
+    def function_body(self, node):
         scope = Locals(self.index, self.module)
         scope.visit(node.args)
         body = [node.body] if isinstance(node, ast.Lambda) else node.body
         for stmt in body:
             scope.visit(stmt)
-        saved = self.env, self.closure, self.branch, self.locals
+        saved = self.env, self.closure, self.branch, self.locals, self.in_body
+        self.in_body = True
         self.branch = None
         self.locals = self.locals | (scope.names.keys() - scope.outer)
         self.env = self.closure | {k: v for k, v in scope.names.items() if k not in scope.outer}
         self.closure = self.env
         for stmt in body:
             self.visit(stmt)
-        self.env, self.closure, self.branch, self.locals = saved
-
-    visit_AsyncFunctionDef = visit_Lambda = visit_FunctionDef
+        self.env, self.closure, self.branch, self.locals, self.in_body = saved
 
     def visit_ClassDef(self, node):
-        saved = self.env, self.owner
-        self.env = self.env.copy()
-        self.owner = (self.owner + "." + node.name).lstrip(".")
-        for child in ast.iter_child_nodes(node):
-            self.visit(child)
-            for name in defined(child):
-                self.env[name] = f"{self.module}::{self.owner}.{name}"
-        self.env, self.owner = saved
+        for decorator in node.decorator_list:
+            self.visit(decorator)
+        with self.type_scope(node):
+            for base in (*node.bases, *node.keywords):
+                self.visit(base)
+            saved = self.env, self.owner
+            self.env = self.env.copy()
+            self.owner = (self.owner + "." + node.name).lstrip(".")
+            for child in node.body:
+                self.visit(child)
+                for name in defined(child):
+                    self.env[name] = f"{self.module}::{self.owner}.{name}"
+            self.env, self.owner = saved
+
+    def visit_TypeAlias(self, node):
+        with self.type_scope(node):
+            self.visit(node.value)
 
     def visit_ListComp(self, node):
         saved = self.env, self.closure
@@ -183,12 +356,34 @@ class References(ast.NodeVisitor):
     def lookup(self, origin):
         origin = self.index.resolve(origin)
         mod, _, name = origin.partition("::")
-        if name and mod in self.index.paths and name.split(".")[0] not in self.index.bindings[mod]:
-            return "unbound " + origin
+        if name and mod in self.repo.modules:
+            if mod + "." + name in self.repo.modules:
+                return mod + "." + name
+            if not self.repo.has(mod, name.split(".")[0]):
+                return "unbound " + origin
         return origin
+
+    def visit_Assign(self, node):
+        # An assignment such as A = A.factory() still reads the old alias.
+        self.visit(node.value)
+        for target in node.targets:
+            self.visit(target)
+
+    def visit_AnnAssign(self, node):
+        if node.value is not None:
+            self.visit(node.value)
+        if node.value is not None or not isinstance(node.target, ast.Name):
+            self.visit(node.target)
+        self.visit(node.annotation)
+
+    def visit_NamedExpr(self, node):
+        self.visit(node.value)
+        self.visit(node.target)
 
     def visit_Name(self, node):
         if not isinstance(node.ctx, ast.Load):
+            if self.env.get(node.id) in self.repo.modules:
+                self.env[node.id] = None
             return
         if node.id in self.env:
             origin = self.env[node.id]
@@ -200,9 +395,10 @@ class References(ast.NodeVisitor):
         # A local import can resolve to the same object as a module
         # definition. It still shadows the bare module name.
         root = ""
-        if origin in self.index.paths:
+        if origin in self.repo.modules:
             root = origin
         elif (node.id not in self.locals and node.id in self.own
+              and (self.in_body or self.repo.bindings[self.module].counts[node.id] == 1)
               and self.index.bindings[self.module].get(node.id) == origin == f"{self.module}::{node.id}"):
             root = origin
         self.uses[node] = Use(node, origin, node.id, root)
@@ -212,21 +408,24 @@ class References(ast.NodeVisitor):
         base = self.uses.get(node.value)
         if not base:
             return
+        if base.origin in self.repo.modules:
+            self.repo.check(self.path, node, "attribute", base.origin, node.attr)
         if self.owner and isinstance(node.value, ast.Name) and node.value.id in ("self", "cls"):
             origin = f"{self.module}::{self.owner}.{node.attr}"
         elif "::" not in base.origin and not base.origin.startswith(("unbound ", "local ")):
             sub = base.origin + "." + node.attr
-            origin = sub if sub in self.index.paths else self.lookup(base.origin + "::" + node.attr)
+            origin = sub if sub in self.repo.modules else self.lookup(base.origin + "::" + node.attr)
         else:
             origin = base.origin + "." + node.attr
         self.uses.pop(node.value, None)
         self.uses[node] = Use(node, origin, base.spelling + "." + node.attr, base.root)
 
 
-def references(index):
+def references(index, folders=(), problems=None):
+    repo = Repository(index, folders, problems)
     uses, checks = {}, {}
     for mod, tree in index.trees.items():
-        visitor = References(index, mod)
+        visitor = References(index, mod, repo)
         visitor.visit(tree)
         uses.update(visitor.uses)
         checks.update(visitor.checks)

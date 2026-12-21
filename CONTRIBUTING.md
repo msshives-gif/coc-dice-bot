@@ -100,9 +100,14 @@ sequences. Use `--out .replay/upgrade.json` to inspect the replies and final sta
 
 - `python tools/imports.py DIR --json graph.json` lists imports by name, cycles and conflicts to inspect before lifting an import.
 - `python tools/moved.py BEFORE AFTER MANIFEST` checks definitions and name bindings against the declared moves.
+  - In AFTER, project imports (even unused or local ones) and module attribute uses must resolve to existing modules or bindings.
   - When a definition enters or leaves a module, it may switch between `Alias.name` and `name` if both resolve to that module's own unshadowed definition. Check each listed rewrite.
-  - A moved name may leave the source's existing `__all__` or join the destination's. Keep the remaining entries in order.
+  - At definition time, including defaults, decorators, annotations and class bodies, the bare name must be bound exactly once.
+  - Generic type parameters shadow module names in their scope.
+  - Keep the original spelling for moves involving `apps/discord_bot/main.py` or `scripts/`. Running as `__main__` can create separate globals.
+  - A moved name may leave the source's existing `__all__` or join the destination's. Keep the remaining entries in order and ensure every entry resolves.
   - Use `+ path.py::name` or `- path.py::name` for a new or gone definition or module assignment. Review the printed source and any logger changes.
+  - Declare a matching `-` and `+` name as a move. If the two definitions are unrelated, end both lines with `distinct`.
 - `python tools/catalogue_same.py BEFORE AFTER` compares both languages and the other catalogue data.
 - `python tools/cold_start.py DIR --json commands.json` checks fresh imports and restart lookups and records the offline command tree.
 

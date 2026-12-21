@@ -18,15 +18,25 @@ reported separately, including unexplained ones for review. Import edits
 alone are permitted if bindings still agree. Exit 0 for a match, 1 for
 differences, 2 for bad inputs.
 
+Check AFTER's project imports (even unused and local ones) and module
+attribute uses against module bindings and submodules.
+Each literal __all__ entry must also resolve in AFTER.
+
 When a definition enters M, Alias.name may become name if Alias denotes M
 and the bare load resolves to M's own module definition without shadowing.
+Type parameters shadow names in generic functions and classes.
+Outside a function body (including defaults, decorators and annotations
+at definition time), the bare name must be bound only once.
+No such rewrite for apps/discord_bot/main.py or scripts/ because __main__
+and the imported module can have separate globals.
 The reverse applies on leaving M. Each rewrite is listed. A top-level move
 may drop its source name from an existing literal list or tuple __all__
 and add its destination name to another. Other entries keep their order.
 The existing exception for a class renamed in place still applies.
 
 + and - declare a genuinely new or gone top-level definition or single-name
-assignment. Read the full source printed for each. They do not authorize
+assignment. A - and + sharing a name fail unless both end in distinct.
+Read the full source printed for each. They do not authorize
 other binding changes. A moved body may use a declared new module logger
 initialized identically with logging.getLogger(__name__) in both modules.
 These uses are listed because the logger name changes.
@@ -64,7 +74,7 @@ FOLDERS = ("apps", "cocbot", "scripts")
 def read_moves(path):
     moves = {}
     checked = set()
-    added, gone = set(), set()
+    added, gone, distinct = set(), set(), set()
     if path:
         for line in path.read_text(encoding="utf-8-sig").splitlines():
             line = line.partition("#")[0].strip()
@@ -72,6 +82,10 @@ def read_moves(path):
                 continue
             if line.startswith(("+", "-")):
                 sign, item = line.split(maxsplit=1)
+                words = item.rsplit(None, 1)
+                marked = words[-1] == "distinct"
+                if marked:
+                    item = words[0]
                 file, _, name = item.partition("::")
                 if (sign not in ("+", "-") or not file.endswith(".py")
                         or not name.isidentifier() or name == "__all__"):
@@ -80,6 +94,8 @@ def read_moves(path):
                 if key in added or key in gone:
                     raise ValueError(f"duplicate declaration {line}")
                 (added if sign == "+" else gone).add(key)
+                if marked:
+                    distinct.add(key)
                 continue
             words = line.rsplit(None, 1)
             path_checked = words[-1] == "path-checked"
@@ -99,7 +115,10 @@ def read_moves(path):
                 checked.add(old)
     if (added | gone) & (moves.keys() | set(moves.values())):
         raise ValueError("a moved name cannot also be declared new or gone")
-    return moves, checked, added, gone
+    pairs = [(src, dst) for src in sorted(gone) for dst in sorted(added)
+             if src.partition("::")[2] == dst.partition("::")[2]
+             and not {src, dst} <= distinct]
+    return moves, checked, added, gone, pairs
 
 
 def move_source(key, moves):
@@ -202,6 +221,7 @@ def own_member(qualified, bare, module):
 def compare_uses(left, right, moves, src, dst, loggers):
     problems, replacements = set(), {}
     rewrites, logger_uses = [], []
+    script = any(m == "apps.discord_bot.main" or m.partition(".")[0] == "scripts" for m in (src, dst))
     loads, checks = left
     others, current = right
     for name in checks.keys() | current.keys():
@@ -223,7 +243,7 @@ def compare_uses(left, right, moves, src, dst, loggers):
                     problems.add(change)
         elif expected != use.origin and other.origin == expected:
             replacements[use.node] = other.node
-        elif (src != dst and expected == use.origin
+        elif (src != dst and not script and expected == use.origin
               and (own_member(use, other, dst) or own_member(other, use, src))):
             replacements[use.node] = other.node
             rewrites.append(f"line {other.node.lineno} {use.spelling} -> {other.spelling} ({expected})")
@@ -394,7 +414,7 @@ def collect(index, skip_docs, declarations):
 
 
 def compare(before, after, moves, checked, added, gone, problems):
-    left, right = references(before), references(after)
+    left, right = references(before), references(after, FOLDERS, problems)
     registered, aliases, export_edits, logger_uses = [], [], [], []
     transfers = [(k, v) for k, v in moves.items() if "::" in k and "." in k.split("::")[1]
                  and destination(owner(k), moves) != owner(v)]
@@ -567,8 +587,9 @@ def main():
     args = parser.parse_args()
     start = time.perf_counter()
     try:
-        moves, checked, added, gone = read_moves(args.manifest)
+        moves, checked, added, gone, pairs = read_moves(args.manifest)
         before, after = Index(args.before, FOLDERS), Index(args.after, FOLDERS)
+        warnings = [f"{label(src, before)} -> {label(dst, after)}" for src, dst in pairs]
         problems = []
         added, additions = declarations(args.after, after, before, added, problems)
         gone, removals = declarations(args.before, before, after, gone, problems)
@@ -583,6 +604,8 @@ def main():
                            ("__all__ departures and arrivals", exports),
                            ("declared new", additions),
                            ("declared gone: a reader must agree", removals),
+                           ("declared gone and declared new under one name: probably a move; "
+                            "declare it as a move so its body is compared", warnings),
                            ("Changed module logger uses", loggers),
                            ("registered on import: check that the new module is imported at start-up", registered),
                            ("Differences", problems)):
@@ -590,8 +613,9 @@ def main():
             print(title)
             print(*entries, sep="\n")
     count = len(moves) + len(added) + len(gone)
-    print(f"{count} declared, {len(problems)} differences, {time.perf_counter() - start:.2f}s")
-    return int(bool(problems))
+    differences = len(problems) + len(warnings)
+    print(f"{count} declared, {differences} differences, {time.perf_counter() - start:.2f}s")
+    return int(bool(differences))
 
 
 if __name__ == "__main__":
