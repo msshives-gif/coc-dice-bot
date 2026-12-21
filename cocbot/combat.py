@@ -946,7 +946,7 @@ def heavy_hitter_target(conn: sqlite3.Connection, inv, campaign_id: Optional[int
     svc = RollService(conn)
     rows = conn.execute(
         "SELECT roll_id FROM rolls WHERE investigator_id=? AND campaign_id IS ? AND user_id=? AND subject_kind='skill' "
-        f"AND created_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-{LUCK_WINDOW_SECONDS // 60} minutes') "
+        f"AND utc_epoch(created_at) >= utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-{LUCK_WINDOW_SECONDS // 60} minutes')) "
         "ORDER BY roll_id DESC", (int(inv.id), campaign_id, str(user_id))).fetchall()
     paid = hh_paid_rolls(conn, inv.id)
     for (rid,) in rows:

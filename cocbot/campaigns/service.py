@@ -34,7 +34,7 @@ from cocbot.characters.service import (
     touch,
 )
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg, localize, render, skill_names
+from cocbot.i18n import Msg, localize, render, skill_names, timestamp_boundary
 from cocbot.pulp.one_tx import one_tx
 
 ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER = "keeper", "assistant", "player"
@@ -298,7 +298,7 @@ class CampaignService:
         r = self.conn.execute(
             "SELECT c.campaign_id FROM campaign_investigators ci JOIN campaigns c ON c.campaign_id = ci.campaign_id "
             "WHERE ci.investigator_id=? AND ci.status='active' AND c.status='active' AND c.campaign_id<>? "
-            "ORDER BY ci.updated_at DESC LIMIT 1", (int(investigator_id), int(campaign_id))).fetchone()
+            "ORDER BY utc_epoch(ci.updated_at) DESC LIMIT 1", (int(investigator_id), int(campaign_id))).fetchone()
         return self._campaign(int(r[0])) if r else None
 
     def _one_campaign_gate(self, campaign_id: int, inv: Investigator, named: bool = True) -> None:
@@ -369,7 +369,7 @@ class CampaignService:
     def channels(self, actor_id: object, campaign_id: int) -> List[str]:
         self.get(actor_id, campaign_id)
         return [r[0] for r in self.conn.execute(
-            "SELECT channel_id FROM campaign_channels WHERE campaign_id=? ORDER BY added_at", (int(campaign_id),))]
+            "SELECT channel_id FROM campaign_channels WHERE campaign_id=? ORDER BY utc_epoch(added_at) NULLS LAST", (int(campaign_id),))]
 
     def _check_channel_free(self, channel_id: object, campaign_id: Optional[int] = None) -> None:
         # a link an ended campaign still holds (none since the end unlinks them) does not hold the
@@ -514,7 +514,7 @@ class CampaignService:
     def pending(self, actor_id: object, campaign_id: int) -> List[Tuple[Member, Optional[Investigator]]]:
         self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
         rows = self.conn.execute("SELECT user_id FROM campaign_members WHERE campaign_id=? AND status='requested' "
-                                 "ORDER BY updated_at", (int(campaign_id),)).fetchall()
+                                 "ORDER BY utc_epoch(updated_at) NULLS LAST", (int(campaign_id),)).fetchall()
         out = []
         for (uid,) in rows:
             m = self._member(campaign_id, uid)
@@ -705,7 +705,7 @@ class CampaignService:
     def members(self, actor_id: object, campaign_id: int) -> List[Member]:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
         rows = self.conn.execute("SELECT user_id FROM campaign_members WHERE campaign_id=? AND status='active' "
-                                 "ORDER BY role, updated_at", (int(campaign_id),)).fetchall()
+                                 "ORDER BY role, utc_epoch(updated_at) NULLS LAST", (int(campaign_id),)).fetchall()
         return [self._member(campaign_id, r[0]) for r in rows]  # type: ignore[misc]
 
     # --- roster and campaign state -------------------------------------------------------
@@ -727,7 +727,7 @@ class CampaignService:
         self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
         rows = self.conn.execute(
             "SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? AND status='active' "
-            "ORDER BY joined_at", (int(campaign_id),)).fetchall()
+            "ORDER BY utc_epoch(joined_at) NULLS LAST", (int(campaign_id),)).fetchall()
         out = []
         for (iid,) in rows:
             p = self._participant(campaign_id, iid)
@@ -1248,7 +1248,7 @@ class CampaignService:
         def cut(text: str) -> str:
             if len(text) <= self.NEWEST_LINE_MAX:
                 return text
-            text = text[:self.NEWEST_LINE_MAX - 1] + "…"
+            text = text[:timestamp_boundary(text, self.NEWEST_LINE_MAX - 1)] + "…"
             return text + ("_" if text.count("_") % 2 else "")      # an italic reason cut short is still closed
         if stuck:
             e, _ = stuck[0]
@@ -1410,7 +1410,7 @@ class CampaignService:
     def active_participants(self, campaign_id: int) -> List[Participant]:
         """Internal read: active participants in join order (callers have already authorized)."""
         rows = self.conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? "
-                                 "AND status='active' ORDER BY joined_at, investigator_id", (int(campaign_id),)).fetchall()
+                                 "AND status='active' ORDER BY utc_epoch(joined_at) NULLS LAST, investigator_id", (int(campaign_id),)).fetchall()
         return [self._participant(campaign_id, int(r[0])) for r in rows]  # type: ignore[misc]
 
     def require_keeper(self, actor_id: object, campaign_id: int) -> Campaign:

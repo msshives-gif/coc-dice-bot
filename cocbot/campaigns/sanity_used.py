@@ -157,8 +157,8 @@ def development_phase(conn: sqlite3.Connection, actor_id: object, campaign_id: i
     try:
         recent = conn.execute(
             "SELECT 1 FROM campaign_events WHERE campaign_id=? AND kind=? AND reverted_by_event_id IS NULL AND "
-            "julianday('now') - julianday(created_at) < ?", (int(campaign_id), DEVELOPMENT_PHASE,
-                                                              PHASE_WINDOW_SECONDS / 86400.0)).fetchone()
+            "julianday('now') - julianday(utc_epoch(created_at), 'unixepoch') < ?",
+            (int(campaign_id), DEVELOPMENT_PHASE, PHASE_WINDOW_SECONDS / 86400.0)).fetchone()
         if recent is not None:
             conn.rollback()
             return False, []

@@ -220,7 +220,7 @@ def legacy_weapon_hint(conn, channel, user, lang):
     svc = RollService(conn)
     rows = conn.execute(
         "SELECT roll_id FROM rolls WHERE channel_id=? AND opposed_of=roll_id "
-        "AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes') ORDER BY roll_id",
+        "AND utc_epoch(created_at) >= utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes')) ORDER BY roll_id",
         (str(channel),))
     choices = [render("wl_roll", lang, n=row[0]) for row in rows if can_answer(svc, svc._get(row[0]), user)]
     if choices:

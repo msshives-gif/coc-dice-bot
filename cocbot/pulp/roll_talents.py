@@ -27,7 +27,7 @@ from cocbot.campaigns import event_kinds as ek
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.characters.service import InvalidState
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, age_seconds
 from cocbot.mechanics import dice as D
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
@@ -730,7 +730,6 @@ class RollTalentService:
         """Why this part cannot be applied to this roll now (None: it can). The one decision point for the
         buttons shown and for a press."""
         from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
-        from cocbot.rolls.service import _parse_ts
         from cocbot.ui.pulp_text import talent_display
         name = talent_display(talent_key)
         if roll.rules.ruleset != PULP or roll.investigator_id is None:
@@ -750,7 +749,7 @@ class RollTalentService:
             return Msg("fx17c_developed")
         if not self.rolls._is_latest(roll):
             return Msg("rt_apply_not_latest")
-        if (self.clock() - _parse_ts(roll.created_at)).total_seconds() > LUCK_WINDOW_SECONDS:
+        if age_seconds(roll.created_at, self.clock()) > LUCK_WINDOW_SECONDS:
             return Msg("rt_apply_expired")
         if roll.luck_spent:
             return Msg("rt_apply_luck_spent")

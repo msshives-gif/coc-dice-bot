@@ -13,10 +13,10 @@ from typing import Optional
 from cocbot.campaigns import event_kinds as ek
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import InvalidState
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, age_seconds
 from cocbot.mechanics.dice import roll_d100_bonus_penalty_candidates
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
-from cocbot.rolls.service import Roll, RollService, _parse_ts
+from cocbot.rolls.service import Roll, RollService
 
 PUSH_LINE_MAX = 200             # the player's line: what the investigator does to push it
 NO_PUSH_SUBJECTS = ("LUCK", "SAN")
@@ -106,7 +106,7 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
         return Msg("push_not_fumble")
     if _luck_paid(svc.conn, roll):
         return Msg("push_not_luck")
-    if (svc.clock() - _parse_ts(roll.created_at)).total_seconds() > LUCK_WINDOW_SECONDS:
+    if age_seconds(roll.created_at, svc.clock()) > LUCK_WINDOW_SECONDS:
         return Msg("push_expired")
     from cocbot.pulp.judged import push_refusal     # a judged roll is pushed while Luck could change it
     judged_why = push_refusal(svc.conn, roll)

@@ -20,9 +20,9 @@ from cocbot.rolls.outcome import outcome
 from cocbot.characters.models import STATUS_READY, Investigator
 from cocbot.characters.service import InvalidState, NotFound, ValidationError, playing_campaign, touch
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, age_seconds
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, NO_IMPROVEMENT_SKILLS
-from cocbot.rolls.service import Roll, RollService, _parse_ts, _utcnow
+from cocbot.rolls.service import Roll, RollService, _utcnow
 from cocbot.campaigns.sheet_log import log_sheet_change
 
 TICK_WINDOW_SECONDS = LUCK_WINDOW_SECONDS       # the tick is offered with the roll's other buttons
@@ -144,7 +144,7 @@ def _holds(conn: sqlite3.Connection, roll: Roll, key: str) -> bool:
 
 
 def _age(roll: Roll, now: Optional[datetime]) -> float:
-    return ((now or _utcnow()) - _parse_ts(roll.created_at)).total_seconds()
+    return age_seconds(roll.created_at, now or _utcnow())
 
 
 def before_phase(conn: sqlite3.Connection, roll: Roll) -> bool:
@@ -156,8 +156,8 @@ def before_phase(conn: sqlite3.Connection, roll: Roll) -> bool:
     row = conn.execute(
         "SELECT 1 FROM campaign_events e JOIN rolls r ON r.roll_id = ? "
         "LEFT JOIN development_roll_order d ON d.event_id=e.event_id WHERE e.campaign_id = ? AND e.kind = ? "
-        "AND e.reverted_by_event_id IS NULL AND (julianday(e.created_at) > julianday(r.created_at) OR "
-        "(julianday(e.created_at) = julianday(r.created_at) AND (d.event_id IS NULL OR r.roll_id <= d.last_roll_id))) LIMIT 1",
+        "AND e.reverted_by_event_id IS NULL AND (utc_epoch(e.created_at) > utc_epoch(r.created_at) OR "
+        "(utc_epoch(e.created_at) = utc_epoch(r.created_at) AND (d.event_id IS NULL OR r.roll_id <= d.last_roll_id))) LIMIT 1",
         (int(roll.id), int(roll.campaign_id), ek.DEVELOPMENT_PHASE)).fetchone()
     return row is not None
 

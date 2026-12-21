@@ -29,7 +29,8 @@ from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvalidState, NotFound, ValidationError, check_current, playing_campaign, touch
-from cocbot.i18n import Msg, render
+from cocbot.db.connection import install_functions
+from cocbot.i18n import Msg, age_seconds, render
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.mechanics.dice import D100BPCandidates, roll_d100_bonus_penalty_candidates
 from cocbot.rulesets import PULP
@@ -52,10 +53,6 @@ Clock = Callable[[], datetime]
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _parse_ts(text: str) -> datetime:
-    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -242,8 +239,7 @@ class RollService:
         try:
             conn.execute("SELECT sheet_event(NULL,NULL,NULL,NULL) WHERE 0")
         except sqlite3.OperationalError:
-            from cocbot.db.sheet_outbox import install
-            install(conn)
+            install_functions(conn)
         self.campaigns = CampaignService(conn)
 
     # --- recording -------------------------------------------------------------------------
@@ -431,7 +427,7 @@ class RollService:
         settled = failure_refusal(self.conn, roll)
         if settled:
             return LuckStatus(roll, settled, (), luck)
-        age = (self.clock() - _parse_ts(roll.created_at)).total_seconds()
+        age = age_seconds(roll.created_at, self.clock())
         facts = roll.facts()
         from cocbot.pulp.roll_talents import luck_versus     # a declared part's own number (Insane language)
         versus = luck_versus(self.conn, roll.id)

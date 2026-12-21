@@ -13,7 +13,7 @@ from cocbot.campaigns.questions import WaitingQuestion
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.campaigns.service import RESOURCES, Event, ResourceChange, RosterEntry, resource_max, resource_value
 from cocbot.characters.service import ValidationError
-from cocbot.i18n import Msg, label, render, decode_msgs, localize, timestamp
+from cocbot.i18n import Msg, label, render, decode_msgs, localize, timestamp, trim_lines
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import keeper_pulp_field, pulp_event_detail, rules_pulp_summary
 
@@ -162,7 +162,7 @@ def roster_screen(campaign_name: str, entries: Sequence[RosterEntry], pending_co
 
 
 def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
-               skills: Optional[Mapping[str, Mapping[str, str]]] = None, *, show_time: bool = True) -> str:
+               skills: Optional[Mapping[str, Mapping[str, str]]] = None, *, time_style: Optional[str] = "f") -> str:
     """One History line. The revert menu identifies it by number alone. ``skills``: skill names by
     language (cocbot.i18n.localized_names), so a sheet line names its skill in the reader's language."""
     params = {"old": ev.old_value or "", "new": ev.new_value or "", "ref": ev.reverts_event_id or "",
@@ -268,8 +268,8 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
         text += render("ev_reverted_mark", lang)
     who = names.get(ev.investigator_id) if names and ev.investigator_id is not None else None
     parts = [f"#{ev.id}"]
-    if show_time:
-        parts.append(timestamp(ev.created_at))
+    if time_style:
+        parts.append(timestamp(ev.created_at, time_style))
     parts.append(mention(ev.actor_user_id))
     if who:
         parts.append(f"**{who}**")
@@ -287,8 +287,10 @@ def history_text(events: Sequence[Event], lang: str, names: Optional[Mapping[int
     out: List[str] = []
     size = 0
     for ev in events:
-        line = event_line(ev, lang, names, skills)
+        line = event_line(ev, lang, names, skills, time_style="R")
         if size + len(line) + 1 > limit:
+            if not out:
+                return trim_lines(line, limit)
             break
         out.append(line)
         size += len(line) + 1

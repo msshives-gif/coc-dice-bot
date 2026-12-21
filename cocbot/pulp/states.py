@@ -297,7 +297,7 @@ def drop_unfit_all(svc, campaign_id: int, actor_id: object) -> List[Tuple[str, O
     new ruleset (drop_unfit; an Unconscious from 0 that only Stabilised kept, say). (name, hit points, keys) of each."""
     out = []
     for (iid,) in svc.conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? AND "
-                                   "status='active' ORDER BY joined_at, investigator_id", (int(campaign_id),)).fetchall():
+                                   "status='active' ORDER BY utc_epoch(joined_at) NULLS LAST, investigator_id", (int(campaign_id),)).fetchall():
         keys, hp, name = drop_unfit(svc, campaign_id, int(iid), actor_id)
         if keys:
             out.append((name, hp, keys))

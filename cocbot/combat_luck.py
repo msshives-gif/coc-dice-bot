@@ -18,7 +18,7 @@ from typing import Optional
 from cocbot import combat as C
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import InvalidState
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, age_seconds
 
 
 def set_of(conn: sqlite3.Connection, roll_id: int):
@@ -161,7 +161,7 @@ def special_refusal(conn: sqlite3.Connection, roll) -> Optional[str]:
     may go ahead): the roll is the hero's latest (or of the newest set), within the window, no hit of its set applied
     and no damage rolled from its comparison."""
     from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
-    from cocbot.rolls.service import RollService, _parse_ts
+    from cocbot.rolls.service import RollService
     from cocbot.pulp.insane_failures import luck_refusal
     settled = luck_refusal(conn, roll)
     if settled:
@@ -169,7 +169,7 @@ def special_refusal(conn: sqlite3.Connection, roll) -> Optional[str]:
     svc = RollService(conn)
     if not svc._is_latest(roll):
         return "luck_not_latest"
-    if (svc.clock() - _parse_ts(roll.created_at)).total_seconds() > LUCK_WINDOW_SECONDS:
+    if age_seconds(roll.created_at, svc.clock()) > LUCK_WINDOW_SECONDS:
         return "luck_expired"
     got = set_of(conn, roll.id)
     if got is not None and (got[0].applied_to is not None or got[0].detail.get("applied_hits")):

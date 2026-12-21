@@ -39,7 +39,7 @@ from cocbot.rulesets import PULP
 
 MINUTES = LUCK_WINDOW_SECONDS // 60
 _SINCE = f"strftime('%Y-%m-%dT%H:%M:%fZ','now','-{MINUTES} minutes')"
-_AGO = "CAST(ROUND((julianday('now') - julianday({col})) * 1440) AS INTEGER)"
+_AGO = "CAST(ROUND((utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) - utc_epoch({col})) / 60) AS INTEGER)"
 MELEE, FIREARMS = "combat", "shooting"           # skill_defs categories (as apps/discord_bot/play/combat/fumbles.py reads them)
 # a roll the player may not see (a concealed check the Keeper rolled for them, or any private roll) is
 # never looked at here, so no warning or heal note names, numbers or describes it; a concealed check once posted is
@@ -56,7 +56,7 @@ def _get(conn: sqlite3.Connection, roll_id: int):
 def latest_roll(conn: sqlite3.Connection, investigator_id: int, campaign_id: Optional[int], *, subject: str = ""):
     """The hero's latest roll in the Luck window where it acts now (its campaign, or no campaign); 'subject': a
     characteristic key (SAN) to look for that roll only."""
-    sql = f"SELECT roll_id FROM rolls WHERE investigator_id=? AND campaign_id IS ? AND created_at >= {_SINCE} AND {_SEEN}"
+    sql = f"SELECT roll_id FROM rolls WHERE investigator_id=? AND campaign_id IS ? AND utc_epoch(created_at) >= utc_epoch({_SINCE}) AND {_SEEN}"
     args: list = [int(investigator_id), campaign_id]
     if subject:
         sql += " AND subject_kind='characteristic' AND subject_key=?"
@@ -115,7 +115,7 @@ def ignore_fumble(conn: sqlite3.Connection, hero, cost: int) -> List[Msg]:
     if fumble:
         key = f"nb_fumble:{_first_of_chain(conn, roll.id)}"          # the roll's own button (fumbles.fumble_key)
         typed = conn.execute("SELECT 1 FROM pulp_events WHERE kind='ignore_fumble' AND investigator_id=? AND "
-                             "campaign_id IS ? AND created_at >= ? LIMIT 1", (inv.id, cid, roll.created_at)).fetchone()
+                             "campaign_id IS ? AND utc_epoch(created_at) >= utc_epoch(?) LIMIT 1", (inv.id, cid, roll.created_at)).fetchone()
         if typed is not None or conn.execute("SELECT 1 FROM pulp_events WHERE request_id=?", (key,)).fetchone():
             return [Msg("wn_fumble_done", name=inv.name, id=roll.id, subject=fumble[0], cost=cost)]
         return []
@@ -155,7 +155,7 @@ def halving_refusal(conn: sqlite3.Connection, hero) -> Optional[Msg]:
 def _last_round(conn: sqlite3.Connection, investigator_id: int, campaign_id: Optional[int], after: str):
     """(round, minutes ago) of the latest stay_conscious spend made at or after 'after' (a timestamp), or None."""
     r = conn.execute(f"SELECT detail_json, {_AGO.format(col='created_at')} FROM pulp_events WHERE kind='stay_conscious' "
-                     "AND investigator_id=? AND campaign_id IS ? AND created_at >= ? ORDER BY event_id DESC LIMIT 1",
+                     "AND investigator_id=? AND campaign_id IS ? AND utc_epoch(created_at) >= utc_epoch(?) ORDER BY event_id DESC LIMIT 1",
                      (int(investigator_id), campaign_id, after)).fetchone()
     if r is None:
         return None
@@ -209,7 +209,7 @@ def halve_sanity(conn: sqlite3.Connection, hero, cost: int, halved: bool) -> Lis
         # alone cancels any loss, a success's too
         return out
     done = conn.execute("SELECT 1 FROM pulp_events WHERE kind='halve_sanity' AND investigator_id=? AND campaign_id IS ? "
-                        "AND created_at >= ? LIMIT 1", (inv.id, cid, roll.created_at)).fetchone()
+                        "AND utc_epoch(created_at) >= utc_epoch(?) LIMIT 1", (inv.id, cid, roll.created_at)).fetchone()
     if done is not None:
         out.insert(0, Msg("wn_san_done", name=inv.name, id=roll.id, cost=cost))
     return out
@@ -271,7 +271,7 @@ def heal_notes(conn: sqlite3.Connection, res, user_id: object) -> List[Msg]:
         else:
             where, args = "campaign_id IS NULL AND user_id=?", [str(user_id)]
         rows = conn.execute(f"SELECT roll_id FROM rolls WHERE {where} AND subject_kind='skill' AND subject_key=? AND "
-                            f"created_at >= {_SINCE} AND {_SEEN} ORDER BY roll_id DESC", (*args, kind)).fetchall()
+                            f"utc_epoch(created_at) >= utc_epoch({_SINCE}) AND {_SEEN} ORDER BY roll_id DESC", (*args, kind)).fetchall()
         from cocbot.rolls.combined import as_skill
         rolls = (as_skill(_get(conn, int(x[0])), (kind,)) for x in rows)
         roll = next((r for r in rolls if r and r.replaced_by is None and outcome(r).passed), None)
@@ -298,7 +298,7 @@ def heal_notes(conn: sqlite3.Connection, res, user_id: object) -> List[Msg]:
         out.append(Msg("fx17c_med_untracked", name=res.investigator_name))
     if r is not None:
         prior = conn.execute(f"SELECT {_AGO.format(col='created_at')} FROM pulp_events WHERE kind='heal' AND "
-                             "investigator_id=? AND campaign_id=? AND event_id<? AND created_at >= ? AND "
+                             "investigator_id=? AND campaign_id=? AND event_id<? AND utc_epoch(created_at) >= utc_epoch(?) AND "
                              "json_extract(detail_json, '$.heal_kind')='natural' ORDER BY event_id DESC LIMIT 1",
                              (res.investigator_id, cid, res.event_id, r[0])).fetchone()
         if prior is not None:

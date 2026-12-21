@@ -21,7 +21,7 @@ import json
 import re
 import sqlite3
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Callable, List, Optional, Tuple
 
 from cocbot.campaigns import event_kinds as ek
@@ -29,7 +29,7 @@ from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.quick_adjust import QuickResult, quick_adjust
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_max, resource_value
 from cocbot.characters.service import CharacterError, InvalidState, NotFound, ValidationError
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, age_seconds, stored_time
 from cocbot.mechanics import dice
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 
@@ -146,10 +146,6 @@ def _stamp(t: datetime) -> str:
     return t.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
-def _parse(text: str) -> datetime:
-    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
-
-
 def _roll(conn: sqlite3.Connection, roll_id: int):
     from cocbot.rolls.service import RollService
     return RollService(conn)._get(int(roll_id))
@@ -237,7 +233,7 @@ def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime) -> None:
     here = svc.campaign_for_channel(roll.channel_id)
     if here is None or here.id != roll.campaign_id:          # the roll's channel was unlinked since
         raise InvalidState(Msg("rs3_unlinked"))
-    if now - _parse(roll.created_at) > timedelta(seconds=WINDOW_SECONDS):
+    if age_seconds(roll.created_at, now) > WINDOW_SECONDS:
         raise InvalidState(Msg("rs3_expired"))
     p = svc._participant(roll.campaign_id, roll.investigator_id)
     if p is None or p.status != "active":
@@ -350,7 +346,7 @@ def check_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int,
         raise InvalidState(Msg("rs3_reduce_not_yours", name=rec.investigator_name))
     from cocbot.campaigns.standing import require       # an ended campaign, a hero gone
     require(conn, rec.campaign_id, rec.investigator_id)
-    if (now or _now()) - _parse(rec.at) > timedelta(seconds=WINDOW_SECONDS):
+    if age_seconds(rec.at, now or _now()) > WINDOW_SECONDS:
         raise InvalidState(Msg("rs3_reduce_expired"))
     if rec.event_id is not None:
         r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE event_id=?", (rec.event_id,)).fetchone()
@@ -392,8 +388,10 @@ def later_loss_stands(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
     for (rid,) in conn.execute("SELECT roll_id FROM rolls WHERE investigator_id=? AND campaign_id=? AND roll_id<>? "
                                "AND sanity_loss_json IS NOT NULL", (rec.investigator_id, rec.campaign_id, rec.roll_id)):
         other = stored(conn, rid)
-        if other is not None and other.loss >= 1 and other.at > rec.at and is_standing(conn, other):
-            return True
+        if other is not None and other.loss >= 1 and is_standing(conn, other):
+            then, at = stored_time(other.at), stored_time(rec.at)
+            if then is None or at is None or then > at:
+                return True
     return False
 
 

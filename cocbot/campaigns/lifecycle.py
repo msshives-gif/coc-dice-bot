@@ -34,7 +34,7 @@ def released(conn: sqlite3.Connection, campaign_id: int) -> List[str]:
     """The names of the investigators an end would release (the active participants)."""
     return [r[0] for r in conn.execute(
         "SELECT i.name FROM campaign_investigators ci JOIN investigators i ON i.investigator_id = ci.investigator_id "
-        "WHERE ci.campaign_id=? AND ci.status='active' ORDER BY ci.joined_at", (int(campaign_id),))]
+        "WHERE ci.campaign_id=? AND ci.status='active' ORDER BY utc_epoch(ci.joined_at) NULLS LAST", (int(campaign_id),))]
 
 
 def closing(conn: sqlite3.Connection, campaign_id: int) -> int:
@@ -61,7 +61,7 @@ def end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[C
         reason = render("fx13k_end_reason", "en")
         for user_id, status in conn.execute(
                 "SELECT user_id, status FROM campaign_members WHERE campaign_id=? AND role=? AND status IN "
-                "('active', 'invited', 'requested') ORDER BY updated_at, user_id", (int(campaign_id), ROLE_PLAYER)
+                "('active', 'invited', 'requested') ORDER BY utc_epoch(updated_at) NULLS LAST, user_id", (int(campaign_id), ROLE_PLAYER)
         ).fetchall():
             if status == "active":
                 svc._leave(campaign_id, user_id, actor_id, ek.REMOVE, reason)
@@ -69,7 +69,7 @@ def end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[C
                 svc._set_member(campaign_id, user_id, ROLE_PLAYER, "removed")
                 svc._log(campaign_id, actor_id, CLOSED_EVENT, field="status", old=status, new=str(user_id))
         channels = [r[0] for r in conn.execute("SELECT channel_id FROM campaign_channels WHERE campaign_id=? "
-                                                "ORDER BY added_at, rowid", (int(campaign_id),))]
+                                                "ORDER BY utc_epoch(added_at) NULLS LAST, rowid", (int(campaign_id),))]
         for ch in channels:
             conn.execute("DELETE FROM campaign_channels WHERE channel_id=? AND campaign_id=?", (ch, int(campaign_id)))
             svc._log(campaign_id, actor_id, ek.CHANNEL_UNLINK, old=str(ch))

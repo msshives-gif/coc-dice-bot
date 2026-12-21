@@ -19,7 +19,7 @@ import discord
 from cocbot.campaigns import questions as store
 from cocbot.rolls.check_run import CheckArgs
 from cocbot.db.connection import get_conn
-from cocbot.i18n import localize, render
+from cocbot.i18n import age_seconds, localize, render, trim_lines
 from cocbot.campaigns.concealed import concealed_campaign
 from cocbot.combat_luck import on_a_post
 from cocbot.rolls.service import RollService
@@ -218,7 +218,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             return found[0]
         if found:
             try:
-                return Offers(found), "\n".join(prompt for _, prompt in found if prompt)[:1600]
+                return Offers(found), trim_lines("\n".join(prompt for _, prompt in found if prompt), 1600)
             except ValueError:  # Discord limits a post to five component rows.
                 return Pages(found, lang), found[0][1]
     return None, None
@@ -555,8 +555,8 @@ def rebuild(conn, db_path, q, lang):
         pick = data.pop("selection", None)
         appearance = data.pop("appearance", False)
         view = KeeperPickView(db_path, args=CheckArgs(**args), **data)
-        elapsed = conn.execute("SELECT (julianday('now')-julianday(?))*86400", (q["asked_at"],)).fetchone()[0]
-        view.posted_at -= max(0, elapsed or 0)
+        elapsed = age_seconds(q["asked_at"], RollService(conn).clock())
+        view.posted_at -= max(0, elapsed)
         if appearance is not False:
             from apps.discord_bot.play.combat.appearance import resume_appearance
             from apps.discord_bot.play.rolls.opposed_views import OpposedView, OpposedModal

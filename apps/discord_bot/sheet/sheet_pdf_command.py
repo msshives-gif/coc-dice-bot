@@ -12,6 +12,7 @@ import discord
 
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import service
+from cocbot.characters.check_target import STAT_LABELS
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -30,40 +31,58 @@ Loader = Callable[[object], Tuple[Investigator, Sequence[str]]]    # conn -> (th
 
 
 def _listing(items: List[str], lang: str) -> str:
-    shown = ", ".join(items[:NOTE_LIST_MAX])
+    shown = " · ".join(items[:NOTE_LIST_MAX])
     if len(items) > NOTE_LIST_MAX:
         shown += " " + render("sp_and_more", lang, n=len(items) - NOTE_LIST_MAX)
     return shown
 
 
+# In sheet_values order, including the flowing boxes that are fitted separately.
 _BOX_KEYS = {
-    **{field: f"b1_box_{key}" for key, field in sp.BACKSTORY_FIELDS.items()},
-    **dict.fromkeys(sp.STORY_FIELDS, "b1_story"),
-    **dict.fromkeys(sp.GEAR_FIELDS, "b1_gear"),
     "investigator_name": "con1d_name", "investigator_occupation": "lp2_blank_occupation",
     "investigator_age": "lp2_blank_age", "investigator_gender": "b1_pronouns",
     "investigator_birthplace": "lp2_blank_birthplace", "investigator_residence": "lp2_blank_residence",
     "investigator_archetype": "pc_btn_archetype", "investigator_talents": "rt_field",
+    **{f"characteristic_{key.lower()}": key for key in ("STR", "CON", "DEX", "INT", "SIZ", "POW", "APP", "EDU")},
+    "attribute_hit_point_max": "b16i_d_hp_max", "attribute_hit_point_current": "sw_k_kc_f_hp",
+    "attribute_magic_points_max": "b16i_d_mp_max", "attribute_magic_points_current": "sw_k_kc_f_mp",
+    "attribute_luck_current": "res_luck", "attribute_luck_starting": "con1d_luck_starting",
+    "attribute_sanity_starting": "b16i_d_san_start", "attribute_sanity_current": "res_san",
+    "attribute_sanity_max": "b16i_d_san_max", "attribute_sanity_insane": "sheet_insanity_threshold",
+    "attribute_move": "b16i_d_move", "attribute_build": "b16i_d_build", "attribute_damage_bonus": "b16i_d_damage_bonus",
+    "skill_language_own_name": "con1d_own_language", "skill": "table_skill",
+    "weapon_name": "b1_w_name", "weapon": "con1d_weapon", "weapon_damage": "b1_w_damage_what",
+    "weapon_number_of_attacks": "b1_w_attacks_what", "weapon_range": "b1_w_range_what",
+    "weapon_ammo": "b1_w_ammo_what", "weapon_malfunction": "con1d_weapon_malfunction",
+    **{field: f"b1_box_{key}" for key, field in sp.BACKSTORY_FIELDS.items()},
+    **dict.fromkeys(sp.STORY_FIELDS, "b1_story"),
+    **dict.fromkeys(sp.GEAR_FIELDS, "b1_gear"),
     "resources_spending_level": "u1_money_spending", "resources_cash": "b1_cash", "resources_assets": "b1_assets",
-    "skill_language_own_name": "con1d_own_language", "attribute_damage_bonus": "b16i_d_damage_bonus",
+    "associates": "b1_fellows_title",
 }
-_WEAPON_KEYS = {"name": "b1_w_name", "damage": "b1_w_damage_what", "range": "b1_w_range_what",
-                "number_of_attacks": "b1_w_attacks_what", "ammo": "b1_w_ammo_what",
-                "malfunction": "con1d_weapon_malfunction"}
+_BOX_ORDER = {box: i for i, box in enumerate(_BOX_KEYS)}
+
+
+def _box(name: str, kind: str) -> str:
+    if kind == "pulp" and name in ("investigator_birthplace", "investigator_residence"):    # printed the other way round
+        return "investigator_residence" if name == "investigator_birthplace" else "investigator_birthplace"
+    if name.startswith("characteristic_"):
+        return name.removesuffix("_half").removesuffix("_fifth")
+    if name.startswith("skill_") and name not in _BOX_KEYS:
+        return "skill"
+    if name.startswith("weapon_"):
+        column = re.sub(r"^weapon_\d+", "weapon", name)
+        return column if column in _BOX_KEYS else "weapon"
+    if name.startswith("associates_"):
+        return "associates"
+    return name
 
 
 def _field_label(name: str, kind: str, lang: str) -> str:
-    if kind == "pulp" and name in ("investigator_birthplace", "investigator_residence"):    # printed the other way round
-        name = "investigator_residence" if name == "investigator_birthplace" else "investigator_birthplace"
-    if name in _BOX_KEYS:
-        return render(_BOX_KEYS[name], lang)
-    if name.startswith("skill_"):
-        return render("table_skill", lang)
-    if name.startswith("associates_"):
-        return render("b1_fellows_title", lang)
-    if name.startswith("weapon_"):
-        return render(_WEAPON_KEYS.get(name.split("_", 2)[-1], "con1d_weapon"), lang)
-    return render("b1_btn_sheet", lang)
+    key = _BOX_KEYS.get(_box(name, kind), "b1_btn_sheet")
+    if key in STAT_LABELS:
+        return STAT_LABELS[key][1 if lang == "zh" else 0]
+    return render(key, lang)
 
 
 def not_ready(kind: str, lang: str, folder=None) -> Optional[str]:
@@ -91,14 +110,18 @@ def notes(conn, values: sp.SheetValues, result: Optional[sp.FillResult], lang: s
         items = [f"{names.get(k, k)} {v}" + (" 📈" if k in values.overflow_ticked else "")
                  for k, v in values.overflow]
         for i in range(0, len(items), NOTE_LIST_MAX):
-            out.append(render("sp_note_skills", lang, skills=", ".join(items[i:i + NOTE_LIST_MAX])))
+            out.append(render("sp_note_skills", lang, skills=" · ".join(items[i:i + NOTE_LIST_MAX])))
     if values.extra_weapons:
         out.append(render("sp_note_weapons", lang, n=sp.WEAPON_ROWS, weapons=_listing(values.extra_weapons, lang)))
     if values.portrait:
         out.append(render("sp_note_portrait", lang))
 
+    def sheet_order(field: str):
+        return _BOX_ORDER.get(_box(field, values.kind), len(_BOX_ORDER)), field
+
     def box_names(fields: Sequence[str]) -> dict:
-        return {c: _listing(list(dict.fromkeys(_field_label(f, values.kind, c) for f in fields)), c)
+        ordered = sorted(fields, key=sheet_order)
+        return {c: _listing(list(dict.fromkeys(_field_label(f, values.kind, c) for f in ordered)), c)
                 for c in ("en", "zh")}
 
     boxes = [f for f in result.cut if f not in result.shortened] if result is not None else []
@@ -107,9 +130,9 @@ def notes(conn, values: sp.SheetValues, result: Optional[sp.FillResult], lang: s
     if result is not None and result.shortened:     # one-line values: given here in full
         def full_values(one: str) -> str:
             grouped = {}
-            for field, full in sorted(result.shortened.items()):
-                grouped.setdefault(_field_label(field, values.kind, one), []).append(full)
-            return "; ".join(f"{heading}: {', '.join(texts)}" for heading, texts in grouped.items())
+            for field in sorted(result.shortened, key=sheet_order):
+                grouped.setdefault(_field_label(field, values.kind, one), []).append(result.shortened[field])
+            return "; ".join(f"{heading}: {' · '.join(texts)}" for heading, texts in grouped.items())
         out.append(render("pdfx_note_shortened", lang, items={c: full_values(c) for c in ("en", "zh")}))
     if result is not None and result.unencodable:
         out.append(render("sp_note_font", lang, fields=box_names(result.unencodable),

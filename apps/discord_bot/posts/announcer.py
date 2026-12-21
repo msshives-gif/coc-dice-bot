@@ -111,7 +111,7 @@ def post_channel(db_path: str, campaign_id: int, here: Optional[object]) -> Opti
     when it is one of the campaign's, else the first linked; None when it has none."""
     with get_conn(db_path) as conn:
         linked = [r[0] for r in conn.execute("SELECT channel_id FROM campaign_channels WHERE campaign_id=? "
-                                             "ORDER BY added_at, rowid", (int(campaign_id),))]
+                                             "ORDER BY utc_epoch(added_at) NULLS LAST, rowid", (int(campaign_id),))]
     if not linked:
         return None
     return str(here) if here is not None and str(here) in linked else linked[0]

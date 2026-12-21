@@ -188,11 +188,6 @@ CATALOG: Dict[str, tuple] = {
     "wl_players": ("Players still to roll ({n})", "玩家待检定（{n}）"),
     "wl_more": ("and {n} more", "另有 {n} 项"),
     "wl_page": ("Show items {first}–{last}", "查看第 {first}–{last} 项"),
-    "wl_now": ("just now", "刚刚"),
-    "wl_minutes": ("{n} min ago", "{n} 分钟前"),
-    "wl_hours": ("{n} hr ago", "{n} 小时前"),
-    "wl_yesterday": ("yesterday", "昨天"),
-    "wl_days": ("{n} days ago", "{n} 天前"),
     "wl_roll": ("`/rolls roll:{n}`", "`/rolls roll:{n}`"),
     "screen_edit": ("Recovered the saved sheet. Use `/character edit investigator:{id}` to reopen it. Repeat any unsaved changes.",
                     "已恢复保存的角色卡。用 `/character edit investigator:{id}` 重新打开。未保存的修改请重新输入。"),
@@ -2927,6 +2922,7 @@ CATALOG: Dict[str, tuple] = {
                      "角色卡的字体无法显示其中部分文字；内容已填入，但可能显示为空白或方框：{fields}。"
                      "运行机器人的人可将 TrueType 字体以 {file} 为名放在空白角色卡旁边。"),
     "sp_and_more": ("and {n} more", "等另外 {n} 项"),
+    "sheet_insanity_threshold": ("Insanity threshold", "疯狂阈值"),
     # the filled sheet's own words (cocbot.export.sheet_pdf) and the reply's line on values shortened on it
     "pdfx_more_line": ("More on the bot: {items}", "更多内容见机器人：{items}"),
     "pdfx_more_sep": (", ", "，"),
@@ -3010,8 +3006,6 @@ CATALOG: Dict[str, tuple] = {
     "ou_footer": ("Preview until you take an occupation · {resume}",
         "选定职业前仅预览 · {resume}"),
     "ou_next_choices": ("Next: pick its skills.", "下一步：选择本职技能。"),
-    "ou_next_points": ("Next: spend your skill points.", "下一步：分配技能点数。"),
-    "ou_next_review": ("Next: check and finish.", "下一步：检查并完成。"),
     # --- one box per pool of points, a preview before saving (apps/discord_bot/creation/points_views.py) ---
     "pts_btn_occupation": ("Type occupation points", "输入职业点数"),
     "pts_btn_interest": ("Type interest points", "输入兴趣点数"),
@@ -3437,7 +3431,6 @@ CATALOG: Dict[str, tuple] = {
     "cf_unchanged": ("Nothing changed.", "没有变化。"),
     "cf_cancelled": ("Nothing was saved.", "未保存任何内容。"),
     "cf_needs_naming": ("{skill} needs naming.", "{skill}需要填写名称。"),
-    "cf_next_choices": ("Next: fill in its choices.", "下一步：填写本职技能选择。"),
     # --- Luck recovery for standard 7e, and a recovery run twice asks first ----------------------------
     "lk_recover_off": ("Standard 7e Luck recovery belongs to the optional rule for spending Luck (Keeper Rulebook p. 99), "
                        "which is off in this campaign, so nothing was rolled. The Keeper can turn it on with "
@@ -3491,7 +3484,7 @@ CATALOG: Dict[str, tuple] = {
     "ev_sanity_bout_again": ("Already insane ({new}): another bout of madness", "已处于疯狂（{new}）：又一次疯狂发作"),
     "in_field_creature": ("Creature (optional)", "怪物（可选）"),
     "in_field_creature_hint": ("Name it to cap SAN loss or leave blank",
-                               "留空：不指定。填写：对它的理智损失有上限（第 169 页）"),
+                               "留空：不指定。填写：对它的理智损失有上限"),
     "in_under": ("🧟 *{creature}*: **{name}** has now lost {now} of at most {cap} to them (Keeper Rulebook p. 169).",
                  "🧟 *{creature}*：**{name}** 至今因其损失 {now} 点理智，上限 {cap}（守秘人规则书第 169 页）。"),
     "in_cut": ("🧟 **{name}** has lost {had} of {cap} to *{creature}*: this loss of {uncut} becomes {loss} (Keeper "
@@ -5604,7 +5597,7 @@ CATALOG: Dict[str, tuple] = {
         "不记录弹药：{weapon} 来自武器列表，不在角色卡上。"),
     "b15a_w_capacity": ("Magazine {v}", "弹匣 {v}"),
     "b15a_w_tail_label": ("Attacks / ammo / malf. / impales / magazine", "次数 / 弹药 / 故障值 / 贯穿 / 弹匣"),
-    "b15a_w_tail_ph": ("Keep semicolons · 1;6;100;yes;6 or 1;;;no;",
+    "b15a_w_tail_ph": ("Keep semicolons · 1 (3);6;100;yes;6 / 1;;;no;",
         "保留分号 · 1 (3);6;100;yes;6 或 1;;;no;"),
     "b15a_targets_ask": ("Two shots with a shotgun: at one target, or at two? One target: no penalty die, and both hits go to one participant. Two targets: the second shot takes a penalty die (Keeper Rulebook p. 405, Pulp Cthulhu p. 261). Nothing is rolled until you answer.",
         "用霰弹枪射击两次：射向同一个目标，还是两个目标？同一目标：没有惩罚骰，两次命中都给同一名参与者。两个目标：第二枪带一个惩罚骰（守秘人规则书第 405 页、Pulp 克苏鲁第 261 页）。回答之前不会掷骰。"),
@@ -7195,17 +7188,56 @@ def render(code: str, lang: str = DEFAULT_LANG, names: Optional[NamesByLang] = N
     return f"{en}\n{zh}"
 
 
-def timestamp(at: str | datetime, style: str = "f") -> str:
-    """Discord renders timestamps in message text and embed bodies in each reader's zone.
-    Database times are UTC, including older rows without a zone suffix."""
-    if isinstance(at, str):
-        try:
+def stored_time(at: str | datetime | None) -> datetime | None:
+    """Read a database time as UTC. Legacy rows without a zone were written in UTC."""
+    try:
+        if isinstance(at, str):
+            if len(at) < 16 or at[10] not in "T ":
+                return None
             at = datetime.fromisoformat(at)
-        except ValueError:
-            return "—"
-    if at.tzinfo is None:
-        at = at.replace(tzinfo=timezone.utc)
-    return f"<t:{int(at.timestamp())}:{style}>"
+        if not isinstance(at, datetime):
+            return None
+        return at.astimezone(timezone.utc) if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    except (ValueError, OverflowError):
+        return None
+
+
+def age_seconds(at: str, now: datetime) -> float:
+    """An unknown start never opens a timed action."""
+    start = stored_time(at)
+    return (now - start).total_seconds() if start is not None else float("inf")
+
+
+def utc_epoch(at: str | datetime | None) -> float | None:
+    """A sortable instant for SQLite and Discord. Unknown times compare as SQL NULL."""
+    when = stored_time(at)
+    return when.timestamp() if when is not None else None
+
+
+def timestamp(at: str | datetime | None, style: str = "f") -> str:
+    """Discord renders timestamps in message text and embed bodies in each reader's zone."""
+    seconds = utc_epoch(at)
+    return f"<t:{int(seconds)}:{style}>" if seconds is not None else "—"
+
+
+def timestamp_boundary(text: str, limit: int) -> int:
+    """Move a split inside a Discord timestamp back to the opening bracket."""
+    start = text.rfind("<t:", 0, limit + 2)
+    if 0 <= start < limit:
+        stamp = re.match(r"<t:-?\d+:[a-zA-Z]>", text[start:])
+        if stamp and start + stamp.end() > limit:
+            return start
+    return limit
+
+
+def trim_lines(text: str, limit: int, *, whole: bool = False) -> str:
+    """Mark omitted lines. Unless whole lines are required, keep the start of an oversized first line."""
+    if len(text) <= limit:
+        return text
+    end = text.rfind("\n", 0, limit)
+    if end < 0:
+        end = 0 if whole else timestamp_boundary(text, limit - 1)
+    return text[:end] + "…"
 
 
 def label(code: str, lang: str, limit: int, names: Optional[NamesByLang] = None, *,

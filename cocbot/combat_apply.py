@@ -7,7 +7,7 @@ from typing import Optional, Sequence
 from cocbot import combat as C
 from cocbot.characters.service import InvalidState, NotFound
 from cocbot.combat_damage import _name_of_conn
-from cocbot.i18n import Msg, render
+from cocbot.i18n import Msg, render, stored_time
 from cocbot.rulesets import PULP
 from cocbot.pulp import tough_guy as TG
 from cocbot.pulp.one_tx import Shared, one_tx
@@ -85,7 +85,8 @@ def _paid_soak(conn, d: C.Damage, investigator_id: int) -> Optional[dict]:
     if since is None:
         r = conn.execute("SELECT created_at FROM combat_damage WHERE damage_id=?", (d.id,)).fetchone()
         since = r[0] if r else None
-    if not (TG.held_for(conn, p, investigator_id, d.id) or (p.fresh and p.created_at >= (since or ""))):
+    paid, hit = stored_time(p.created_at), stored_time(since)
+    if not (TG.held_for(conn, p, investigator_id, d.id) or (p.fresh and paid and hit and paid >= hit)):
         return None
     return {"event": p.event, "allowance": p.allowance, "cost": p.cost, "key": p.key, "left": p.left, "payment": p}
 

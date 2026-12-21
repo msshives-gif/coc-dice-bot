@@ -94,7 +94,7 @@ family missing from `WHAT` prints `(not described)`.
 | `btn_` | 25 | `apps/discord_bot/creation/allocation_views.py`, `apps/discord_bot/creation/choices_views.py`, `apps/discord_bot/creation/pulp_creation_views.py` and 8 more | creation: generic buttons (search, next page, group) |
 | `camp_` | 10 | `apps/discord_bot/campaigns/campaign_cog.py`, `apps/discord_bot/campaigns/campaign_confirmations.py` | `/campaign` replies: created, info, joined |
 | `cb_` | 105 | `apps/discord_bot/play/combat/damage_text.py`, `apps/discord_bot/play/combat/combat_views.py`, `apps/discord_bot/sheet/sheet_pages.py` and 16 more | combat: damage posts, hits, armour, ammo lines |
-| `cf_` | 30 | `apps/discord_bot/creation/choices_form.py`, `apps/discord_bot/creation/choices_views.py` | creation: the occupation choices form |
+| `cf_` | 29 | `apps/discord_bot/creation/choices_form.py`, `apps/discord_bot/creation/choices_views.py` | creation: the occupation choices form |
 | `con1b_` | 4 | `apps/discord_bot/play/wounds/pulp_psychic.py`, `cocbot/ui/keeper_text.py`, `apps/discord_bot/play/rolls/roll_views.py` | absorbed hits and psychic-cost damage lines |
 | `con1c_` | 16 | `apps/discord_bot/recovery/question_recovery.py`, `cocbot/campaigns/questions.py`, `apps/discord_bot/keeper/adjust_commands.py` and 14 more | stored questions refused because something changed since |
 | `con1d_` | 54 | `cocbot/ui/pulp_text.py`, `cocbot/ui/sheet_changes.py`, `apps/discord_bot/sheet/editor_views.py` and 5 more | sheet-change posts: field names (`con1d_<field>`), Pulp spends |
@@ -194,7 +194,7 @@ family missing from `WHAT` prints `(not described)`.
 | `nt_` | 30 | `apps/discord_bot/play/sanity/table_views.py`, `cocbot/ui/pulp_text.py`, `apps/discord_bot/play/sanity/table_changes.py` and 13 more | next-step buttons and units after a table roll |
 | `occ_` | 8 | `apps/discord_bot/creation/occupation_views.py`, `cocbot/occupations/rules.py`, `apps/discord_bot/creation/review_views.py` and 1 more | creation: occupation points and search |
 | `opposed_` | 5 | `apps/discord_bot/recovery/dead_buttons.py`, `apps/discord_bot/play/rolls/opposed_views.py` | opposed rolls after a restart: recovered controls and their refusals |
-| `ou_` | 51 | `apps/discord_bot/creation/occupation_views.py` | creation: the occupation browser |
+| `ou_` | 49 | `apps/discord_bot/creation/occupation_views.py` | creation: the occupation browser |
 | `pc_` | 143 | `apps/discord_bot/creation/pulp_creation_views.py`, `apps/discord_bot/sheet/editor_views.py`, `cocbot/ui/sheet_text.py` and 11 more | Pulp hero creation: archetypes, talents, sheet |
 | `pdfx_` | 8 | `cocbot/export/sheet_pdf.py`, `apps/discord_bot/sheet/sheet_pdf_command.py` | sheet PDF: what did not fit |
 | `picker_` | 12 | `apps/discord_bot/creation/skill_picker_views.py`, `apps/discord_bot/sheet/editor_views.py`, `apps/discord_bot/creation/allocation_views.py` | creation: the skill picker |
@@ -218,12 +218,12 @@ family missing from `WHAT` prints `(not described)`.
 | `s3_` | 86 | `apps/discord_bot/play/wounds/wound_views.py`, `cocbot/pulp/states_std.py`, `cocbot/campaigns/wounds.py` and 5 more | standard 7e wounds: Major Wound, stabilised, rest, recovery |
 | `screen_` | 22 | `apps/discord_bot/recovery/screen_recovery.py`, `apps/discord_bot/recovery/question_recovery.py`, `apps/discord_bot/sheet/characters_cog.py` and 3 more | dead creation, editor and Console controls: how to reopen the screen |
 | `sfb_` | 12 | `apps/discord_bot/keeper/adjust_commands.py`, `apps/discord_bot/keeper/keeper_cog.py`, `apps/discord_bot/play/combat/damage_text.py` and 5 more | short button and footer text: quiet changes, Tough Guy targets |
-| `sheet_` | 15 | `apps/discord_bot/sheet/editor_views.py`, `cocbot/ui/keeper_text.py`, `cocbot/campaigns/event_kinds.py` and 6 more | character sheet embed, backstory and key connection in History |
+| `sheet_` | 16 | `apps/discord_bot/sheet/editor_views.py`, `cocbot/ui/keeper_text.py`, `cocbot/campaigns/event_kinds.py` and 7 more | character sheet embed, backstory and key connection in History |
 | `skill_` | 5 | `cocbot/export/sheet_pdf.py`, `cocbot/characters/service.py`, `cocbot/export/sheet_import.py` and 5 more | skill value refusals |
 | `sp_` | 15 | `apps/discord_bot/sheet/sheet_pdf_command.py`, `apps/discord_bot/creation/points_views.py`, `apps/discord_bot/creation/review_views.py` | skill picker and sheet PDF notes |
 | `spec_` | 35 | `cocbot/specializations.py`, `apps/discord_bot/creation/specialization_views.py`, `apps/discord_bot/creation/experience_views.py` and 7 more | specializations (Language, Art/Craft...) |
 | `step_` | 5 | `cocbot/ui/creation_text.py` | creation: step names |
-| `sw_` | 369 | `apps/discord_bot/play/combat/damage_text.py`, `apps/discord_bot/sheet/weapon_list_views.py`, `apps/discord_bot/creation/characteristic_methods.py` and 70 more | lanes `sw_c` combat, `sw_d` damage, `sw_k` Keeper, `sw_o` occupation, `sw_p` player sheet, `sw_s` Sanity, `sw_w` wounds and judged rolls |
+| `sw_` | 369 | `apps/discord_bot/play/combat/damage_text.py`, `apps/discord_bot/sheet/weapon_list_views.py`, `apps/discord_bot/creation/characteristic_methods.py` and 71 more | lanes `sw_c` combat, `sw_d` damage, `sw_k` Keeper, `sw_o` occupation, `sw_p` player sheet, `sw_s` Sanity, `sw_w` wounds and judged rolls |
 | `tag_` | 6 | `apps/discord_bot/creation/point_forms.py`, `cocbot/ui/creation_text.py` | occupation tags (classic, modern, homebrew) |
 | `talent_` | 7 | `cocbot/pulp/service.py`, `apps/discord_bot/play/sanity/insane_talent_views.py`, `cocbot/campaigns/keeper_talents.py` and 6 more | talent refusals |
 | `tg_` | 6 | `apps/discord_bot/play/combat/soak_views.py` | Tough Guy damage form |
@@ -235,12 +235,12 @@ family missing from `WHAT` prints `(not described)`.
 | `u5_` | 57 | `apps/discord_bot/creation/review_views.py`, `cocbot/export/sheet_import.py` | creation review: what stops Finish and how to fix it |
 | `un_` | 35 | `apps/discord_bot/campaigns/campaign_confirmations.py`, `cocbot/characters/service.py`, `apps/discord_bot/keeper/roster_views.py` and 13 more | joining and leaving campaigns: posts and refusals |
 | `warn_` | 13 | `cocbot/occupations/service.py`, `cocbot/occupations/rules.py`, `apps/discord_bot/creation/review_views.py` and 2 more | creation warnings kept as Keeper notes |
-| `wl_` | 62 | `cocbot/ui/keeper_text.py`, `apps/discord_bot/play/rolls/opposed_views.py`, `apps/discord_bot/posts/console_panels.py` and 1 more | Keeper Console waiting list (`wl_<question kind>`) |
+| `wl_` | 57 | `cocbot/ui/keeper_text.py`, `apps/discord_bot/play/rolls/opposed_views.py`, `apps/discord_bot/posts/console_panels.py` and 1 more | Keeper Console waiting list (`wl_<question kind>`) |
 | `wn_` | 27 | `cocbot/pulp/spend_warnings.py`, `apps/discord_bot/play/wounds/pulp_psychic.py`, `cocbot/ui/pulp_text.py` | Pulp spend warnings: no matching roll found |
 | `xp_` | 66 | `apps/discord_bot/creation/experience_views.py`, `cocbot/characters/experience.py`, `apps/discord_bot/creation/review_views.py` and 8 more | experience packages |
 | other | 167 | `cocbot/campaigns/service.py`, `cocbot/occupations/service.py`, `cocbot/occupations/rules.py` and 64 more | plain-word families of fewer than 5 keys: `adjust`, `already`, `arch`, `archetype`, `assistant`, `base`, `basic`, `below`, `bio`, `budget`, `budgets`, `campaign`, `cannot`, `change`, `changed`, `channel`, `choices`, `choose`, `con`, `condition`, `confirm`, `convert`, `core`, `credit`, `ct`, `delete`, `diff`, `difficulty`, `enter`, `event`, `f`, `field`, `finish`, `first`, `footer`, `hr`, `int`, `join`, `keeper`, `keepers`, `kv`, `lang`, `low`, `manual`, `modal`, `mythos`, `no`, `note`, `over`, `own`, `panel`, `pick`, `picks`, `points`, `primary`, `psychoanalysis`, `reason`, `reconciled`, `remaining`, `remove`, `request`, `res`, `resource`, `result`, `review`, `ruleset`, `sanity`, `set`, `sfa`, `sfc`, `shot`, `slot`, `stat`, `table`, `talents`, `understanding`, `unknown`, `unspent`, `user` |
 
-4389 keys in 257 families; 178 rows of their own, 79 merged into other.
+4382 keys in 257 families; 178 rows of their own, 79 merged into other.
 
 ## Keys built from stored values
 

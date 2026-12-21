@@ -182,7 +182,7 @@ def last_recovery_post(conn: sqlite3.Connection, campaign_id: int) -> Optional[T
     """(created_at, user_id) of the campaign's latest /keeper recovery post in the last twelve hours, else None (as
     Luck recovery's PulpService.last_recovery: the bot knows no sessions or weeks)."""
     r = conn.execute("SELECT created_at, actor_user_id FROM campaign_events WHERE campaign_id=? AND kind=? AND "
-                     "created_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-12 hours') ORDER BY event_id DESC LIMIT 1",
+                     "utc_epoch(created_at) >= utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-12 hours')) ORDER BY event_id DESC LIMIT 1",
                      (int(campaign_id), RECOVERY_POST)).fetchone()
     return None if r is None else (str(r[0]), str(r[1]))
 

@@ -29,7 +29,7 @@ from typing import List, Optional, Tuple
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.standing import roll_campaign
 from cocbot.characters.service import InvalidState
-from cocbot.i18n import Msg, render
+from cocbot.i18n import Msg, age_seconds, render, stored_time
 from cocbot.rulesets import PULP
 
 ACCURACY, HARD_TO_HIT = "insane_accuracy", "insanely_hard_to_hit"
@@ -151,7 +151,6 @@ def _judge(conn: sqlite3.Connection, talent_key: str, roll_id: int, got=None) ->
 
 
 def _walk(conn: sqlite3.Connection, run_row, now: Optional[datetime] = None) -> Run:
-    from cocbot.rolls.service import _parse_ts
     run_id, inv_id, key, created = int(run_row[0]), int(run_row[1]), run_row[2], run_row[3]
     rows = [(int(r[0]), bool(r[1]), r[2]) for r in conn.execute(
         "SELECT roll_id, die_added, created_at FROM talent_run_rolls WHERE run_id=? ORDER BY roll_id", (run_id,))]
@@ -159,7 +158,7 @@ def _walk(conn: sqlite3.Connection, run_row, now: Optional[datetime] = None) -> 
     closed = conn.execute("SELECT reason FROM talent_run_ends WHERE run_id=?", (run_id,)).fetchone()
     last = rows[-1][2] if rows else created
     boundary = closed[0] if closed else None
-    if not boundary and ((now or _now()) - _parse_ts(last)).total_seconds() > QUIET_SECONDS:
+    if not boundary and age_seconds(last, now or _now()) > QUIET_SECONDS:
         boundary = QUIET
     for rid, die, _ in rows:
         kept.append((rid, die))
@@ -454,8 +453,10 @@ def left_out(conn: sqlite3.Connection, roll) -> List[Tuple[Run, str]]:
     talent goes with its subject (either subject of a combined roll): (run, "combined" or "off", the roll made with
     talents:False). Empty for a roll in a run, or with no run standing."""
     from cocbot.pulp import rules as R
-    from cocbot.rolls.service import _parse_ts
     if roll is None or getattr(roll, "investigator_id", None) is None or roll.rules.ruleset != PULP:
+        return []
+    at = stored_time(roll.created_at)
+    if at is None:
         return []
     root = _root(conn, roll.id)
     if of_roll(conn, root) is not None:
@@ -479,7 +480,7 @@ def left_out(conn: sqlite3.Connection, roll) -> List[Tuple[Run, str]]:
                          (int(roll.investigator_id), key, campaign, root)).fetchone()
         if r is None:
             continue
-        run = _walk(conn, r, _parse_ts(roll.created_at))      # as it stood when this roll was made
+        run = _walk(conn, r, at)      # as it stood when this roll was made
         if run.end == WAIT and run.end_roll < root:
             out.append((run, WAIT))
         elif run.end is None or (run.end_roll is not None and run.end_roll > root):

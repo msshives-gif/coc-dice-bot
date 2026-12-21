@@ -470,6 +470,36 @@ class NothingLostTests(KeeperAdjustBase):
 
 
 class RecordTests(KeeperAdjustBase):
+    def test_legacy_times_in_roll_detail_and_mixed_waiting_list(self):
+        from datetime import datetime, timezone
+        from apps.discord_bot.play.rolls.roll_history import detail_embed
+        from cocbot.campaigns import questions
+        from cocbot.campaigns.checks import plan_check
+        from cocbot.rolls.service import RollService
+        from cocbot.ui.keeper_text import waiting_text
+
+        rolls = RollService(self.reader, clock=lambda: datetime(2026, 1, 15, 12, 1, tzinfo=timezone.utc))
+        def posted_at(stamp):
+            # Seed the actual SQLite defaults. Roll times are immutable once written.
+            self.reader.create_function("strftime", 2, lambda fmt, when: stamp)
+            questions.ask(self.reader, "int", {"data": {}}, "either", campaign=self.cid, investigator=self.ada_id)
+            play.feed(3, 7)
+            roll = rolls.roll_check(plan_check(self.reader, ALICE, GUILD, TABLE, "DEX"), ALICE,
+                                    guild_id=GUILD, channel_id=TABLE)
+            return detail_embed(self.db, ALICE, roll.id, "en").description, rolls.luck_status(ALICE, roll.id)
+
+        text, status = posted_at("2026-01-15 07:00:00-05:00")
+        self.assertIn("<t:1768478400:f>", text)
+        self.assertTrue(status.eligible)
+        posted_at("2026-01-15T11:59:00Z")
+        posted_at("2026-01-15 11:58:00")
+        text, status = posted_at("bad")
+        self.assertIn("—", text)
+        self.assertFalse(status.eligible)
+        waiting = waiting_text(questions.keeper_waiting(self.reader, self.cid), "en")
+        self.assertEqual([line.split(" · ")[-1] for line in waiting.splitlines()[1:]],
+                         ["<t:1768478280:R>", "<t:1768478340:R>", "<t:1768478400:R>", "—"])
+
     def test_history_and_roll_times_render_in_the_readers_zone(self):
         from apps.discord_bot.keeper.console_history import render_history
         from apps.discord_bot.keeper.keeper_views import render_detail
@@ -493,8 +523,10 @@ class RecordTests(KeeperAdjustBase):
         click = self.it(KEEPER, TABLE)
         self.arun(view._confirm_revert(click, int(option.value)))
         check = detail_embed(self.db, ALICE, roll.id, "en")
-        for text in (history.description, detail.fields[-1].value, click.response.calls[0][2]["embed"].description,
-                     recent_embed(self.db, ALICE, "en").description, check.description,
+        for text in (history.description, detail.fields[-1].value, recent_embed(self.db, ALICE, "en").description):
+            self.assertRegex(text, r"<t:\d+:R>")
+            self.assertNotRegex(text, r"\d\d:\d\d")
+        for text in (click.response.calls[0][2]["embed"].description, check.description,
                      check.fields[1].value, check.fields[2].value):
             self.assertRegex(text, r"<t:\d+:[fT]>")
             self.assertNotRegex(text, r"\d\d:\d\d")

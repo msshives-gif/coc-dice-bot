@@ -8,6 +8,7 @@ show: modal rendering, ephemeral visibility, autocomplete and button behaviour.
 accounts (A and B), and a fresh database (`COC_DB_PATH=data/test.sqlite3`).
 
 ## Creation and editing (account A)
+- [ ] The job title hint appears on Create and draft Bio. It disappears on a finished investigator.
 - [ ] `/character create` opens a form; submit name "Ada", occupation, age 31. The reply is visible only to A, shows a Draft sheet and the editor buttons.
 - [ ] On a phone no editor label is cut off. Row 1: **Roll**, **Occupation & skills** (and **Rearrange** after a bot roll); row 2: **Bio**, **STR-APP**, **INT-Luck**, **Skill**, **HP·MP·SAN**; row 3: **Make active**, **Rules**, **Archive**, **Finish unchecked** (last).
 - [ ] Submitting age `abc` shows a clear error and creates nothing.
@@ -45,6 +46,7 @@ accounts (A and B), and a fresh database (`COC_DB_PATH=data/test.sqlite3`).
 - [ ] With 11+ investigators (archived count too), `/character list show_archived:True` shows page buttons; Next/Previous work and nothing is cut off.
 
 ## Milestone 2 — occupations and skill points
+- [ ] Leave Keep and Take open without characteristics. Change the occupation elsewhere. Both old buttons report a stale screen and leave the new choice alone. Archive the draft and check that Keep refuses it.
 
 Use a fresh draft with characteristics entered (account A).
 
@@ -128,7 +130,7 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 - [ ] **Adjust**: HP `+0`/blank keeps; Luck `+5` applies immediately ("Saved"); HP `-3` with a reason shows a confirmation with `old → new`; **Cancel** leaves HP unchanged; **Confirm** saves.
 - [ ] Set HP `0` → the confirmation warns "reaches 0". Values over the maximum, negative results or text are refused with nothing saved.
 - [ ] **Add condition** `Shaken` → shown in roster and detail; duplicate (case-insensitive) is refused; **Remove condition…** asks for confirmation.
-- [ ] **History** shows actor, time, old → new and reason; **Revert a change…** + Confirm restores the old value. Change HP again, then try to revert the older change → refused with an explanation, nothing overwritten. A change can be reverted only once.
+- [ ] **History** and **Recent changes** show relative times, actor, old → new and reason. A crowded panel ends on a complete change or an ellipsis. **Revert a change…** shows the exact local time. After a restart, **Resume** keeps the explanation. Confirm restores the old value. Change HP again, then try to revert the older change → refused with an explanation, nothing overwritten. A change can be reverted only once.
 - [ ] X runs `/keeper panel` in #table → refused; X never sees the roster or anyone's values.
 - [ ] P runs `/keeper panel` → refused.
 - [ ] Open two panels (K and A), change HP in one, then Confirm a decrease in the other → "changed while you were confirming", nothing saved.
@@ -247,7 +249,7 @@ Needs one finished investigator with Luck ≥ 40 selected in the server (e.g. ST
 - [ ] Set a skill to 0 (e.g. Cthulhu Mythos) and to 150 with `/character skill`, then `/check` each: both post normally; 01 is still a Critical, 100 still a Fumble; the 0 skill never offers Luck.
 - [ ] Lower Luck to 1 in the sheet editor, fail a check → no button (not enough Luck).
 - [ ] Wait 30 minutes after a failed check, then press its button → refused ("too old").
-- [ ] `/rolls` → private list with your rolls (number, time, subject, difficulty, natural → effective, 🍀, ✅/❌). `/rolls roll:N` → dice (bonus/penalty candidates), context, rules version, changes, Luck status.
+- [ ] `/rolls` → private list with your rolls (number, relative time, subject, difficulty, natural → effective, 🍀, ✅/❌). `/rolls roll:N` → exact local time, dice (bonus/penalty candidates), context, rules version, changes, Luck status.
 - [ ] `/check STR bonus_penalty:2` then `/rolls roll:N` → all three candidates and the units die are listed.
 - [ ] `/language 简体中文` → difficulty line, Luck prompt, confirmation and `/rolls` are Chinese.
 - [ ] Restart the bot → `/rolls` still lists earlier rolls with the same results and Luck changes.
@@ -796,6 +798,7 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Nothing is saved for the third talking skill ("only 2 of these skills"); Accounting is not listed. Review shows "Package: n/60 used", an unspent note, the package field with the note and the backstory reminder, and **Scars & fears** opens the backstory form and comes back to Review. Finish asks to confirm the unspent points; the sheet (A's and K's `/keeper sheet`) shows "Experience package" with its note; `/character copy` keeps it.
 3. K: `/keeper rules packages:False` in C (the summary says packages are not allowed). A joins C with the finished hero: refused with the reason. K sets `packages:True`; A joins: K's join line names the package. A new draft made for C while packages are off: the screen says C does not allow them and taking one is refused. Mythos: blank value, believer "yes" → Cthulhu Mythos 6-15 is set, SAN falls by it and the maximum by it; with `/language` 简体中文 the screen reads in Chinese.
 ### The sheet as a PDF (A the player and K the Keeper, two accounts; Masks a campaign at #table C with A's investigator Ada, finished, with weapons, story and ticks; a Pulp hero for A too)
+- [ ] Overflow notes list headings in sheet order. Two shortened weapon names containing commas remain distinct, separated by **·** under one heading.
 1. With `data/sheets/` empty: A, `/character pdf investigator:Ada`; then put Chaosium's two free form-fillable sheets there as `standard.pdf` and `pulp.pdf` and repeat (no restart needed).
    - [ ] First: a private message naming the missing file, its name and the folder, and nothing else. Then: a private reply with `Ada_Call-of-Cthulhu-7e.pdf` attached (the Pulp hero's ends `_Pulp-Cthulhu.pdf`); opened in a desktop PDF viewer it shows Ada's values, half and fifth, the named skills in their slots, ticks, the first three weapons, story, gear and money; the reply lists the skills with no line left (with their values), the fourth weapon and the portrait. In C, HP and Sanity are the campaign's.
 2. K in C: `/keeper pdf investigator:Ada`; the other player tries the same; A runs `/character pdf` on the Pulp hero after setting `/language` 简体中文 and typing a Chinese residence.

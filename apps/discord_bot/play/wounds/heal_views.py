@@ -85,7 +85,7 @@ def heal_candidates(conn, roll):
     participant, those below their HP maximum only, the roller's own first."""
     svc = CampaignService(conn)
     rows = conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? AND status='active' "
-                        "ORDER BY joined_at", (int(roll.campaign_id),)).fetchall()
+                        "ORDER BY utc_epoch(joined_at) NULLS LAST", (int(roll.campaign_id),)).fetchall()
     out = []
     for (iid,) in rows:
         inv = svc._view(svc._participant(roll.campaign_id, iid))

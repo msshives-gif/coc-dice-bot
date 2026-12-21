@@ -52,7 +52,7 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str, *, show_lu
             name, roll = None, dataclasses.replace(roll, rules_version=None)
         grade = history_grade(conn, roll, lang)
     e = discord.Embed(title=render("rolls_detail_title", lang, id=roll.id, subject=roll.subject_label)[:256],
-                      description=recent_line(roll, lang, {roll.campaign_id: name} if name else None) + grade,
+                      description=recent_line(roll, lang, {roll.campaign_id: name} if name else None, time_style="f") + grade,
                       color=discord.Color.blurple())
     with get_conn(db_path) as conn:
         talents = roll_talent_field(chain_rows(conn, roll.id), roll, lang)

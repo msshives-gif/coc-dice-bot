@@ -32,7 +32,7 @@ from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.service import CampaignService, resource_max, resource_value
 from cocbot.characters.service import InvalidState, NotFound, ValidationError, refuse_if_playing, touch
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, age_seconds
 from cocbot.mechanics import dice
 from cocbot.pulp import data
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
@@ -191,8 +191,8 @@ def _chargeable(roll) -> bool:
 
 
 def _expired(conn: sqlite3.Connection, roll) -> bool:
-    from cocbot.rolls.service import RollService, _parse_ts
-    return (RollService(conn).clock() - _parse_ts(roll.created_at)).total_seconds() > LUCK_WINDOW_SECONDS
+    from cocbot.rolls.service import RollService
+    return age_seconds(roll.created_at, RollService(conn).clock()) > LUCK_WINDOW_SECONDS
 
 
 CON = "con"                         # what offer() gives while the cost waits for its CON roll

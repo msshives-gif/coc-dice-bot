@@ -148,7 +148,7 @@ def fellows(conn: sqlite3.Connection, investigator_id: int) -> List[Tuple[str, L
     for cid, name in camps:
         others = [r[0] for r in conn.execute(
             "SELECT i.name FROM campaign_investigators ci JOIN investigators i ON i.investigator_id = ci.investigator_id "
-            "WHERE ci.campaign_id=? AND ci.status='active' AND ci.investigator_id<>? ORDER BY ci.joined_at, "
+            "WHERE ci.campaign_id=? AND ci.status='active' AND ci.investigator_id<>? ORDER BY utc_epoch(ci.joined_at) NULLS LAST, "
             "ci.investigator_id", (int(cid), int(investigator_id)))]
         out.append((name, others))
     return out

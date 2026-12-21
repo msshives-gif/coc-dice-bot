@@ -58,7 +58,7 @@ def playing_campaign_id(conn: sqlite3.Connection, investigator_id: int) -> Optio
     r = conn.execute(
         "SELECT c.campaign_id FROM campaign_investigators ci JOIN campaigns c ON c.campaign_id = ci.campaign_id "
         "WHERE ci.investigator_id=? AND ci.status='active' AND c.status='active' "
-        "ORDER BY ci.updated_at DESC LIMIT 1", (int(investigator_id),)).fetchone()
+        "ORDER BY utc_epoch(ci.updated_at) DESC LIMIT 1", (int(investigator_id),)).fetchone()
     return None if r is None else int(r[0])
 
 

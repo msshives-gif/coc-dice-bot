@@ -121,7 +121,7 @@ Built as a personal passion project to support real tabletop play rather than a 
   `/character tick` sets or clears one by hand, the sheet marks them with 📈, and `/keeper development` (a campaign)
   or `/character development` (outside one) rolls them. Docs: [docs/ROLLS.md](docs/ROLLS.md), "Improvement"
 * `/rolls` (private) lists your recent checks. `/rolls roll:12` shows one with its dice and changes.
-  Discord shows roll times and campaign History in your time zone.
+  Rolls, History and Recent changes show how long ago each event happened. Hover or tap for the exact local time.
 
 ### Campaigns and the Keeper Console
 

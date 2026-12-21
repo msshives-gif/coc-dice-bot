@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from datetime import datetime
 from itertools import groupby, islice
 
 from cocbot.campaigns import event_kinds as ek
@@ -12,7 +11,7 @@ from cocbot.campaigns import carried, concealed, keeper_talents
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES, RESOURCES, resource_value
 from cocbot.campaigns.standing import may_roll_damage
 from cocbot.characters.check_target import STAT_LABELS
-from cocbot.i18n import render
+from cocbot.i18n import render, utc_epoch
 from cocbot.pulp import amnesia, roll_talents, states
 from cocbot.rolls.combined import shown_numbers
 from cocbot.rolls.outcome import outcome
@@ -216,7 +215,7 @@ def _event(event, quiet, talent, skills, person):
 def share_text(report, *, role, roles, rolls, history, changes, waiting, alerts, skills, catalogue,
                resources, marks, rules):
     """Pure English diagnostic layout. Only visible rows can allocate an alias or affect a byte count."""
-    now = datetime.fromisoformat(report["created_at"])
+    now = utc_epoch(report["created_at"])
     people = {report["reporter_id"]: render("rep_you")}
     heroes = {report["investigator_id"]: render("rep_yours")}
 
@@ -247,11 +246,17 @@ def share_text(report, *, role, roles, rolls, history, changes, waiting, alerts,
     if keeper:
         sections["history"] = []
 
+    def instant(when):
+        return when if isinstance(when, int) else utc_epoch(when)
+
+    def order(when):
+        return (when is not None, when)
+
     def add(section, when, uid, iid, detail, linked_change=None):
-        then = datetime.fromtimestamp(when, now.tzinfo) if isinstance(when, int) else datetime.fromisoformat(when)
-        age = max(0, int((now - then).total_seconds()))
-        line = " · ".join(filter(None, (f"{age}s", person(uid) if uid else "", hero(iid), detail)))
-        sections[section].append((then, line, linked_change))
+        then = instant(when)
+        age = "—" if now is None or then is None else f"{max(0, int(now - then))}s"
+        line = " · ".join(filter(None, (age, person(uid) if uid else "", hero(iid), detail)))
+        sections[section].append((order(then), line, linked_change))
 
     for roll, visibility, weapon, talents, history_only in rolls:
         detail = _roll_line(roll, visibility, weapon, talents, history_only, skills)
@@ -264,7 +269,7 @@ def share_text(report, *, role, roles, rolls, history, changes, waiting, alerts,
 
     # Number only the visible groups, newest first. Trimming can only remove a suffix.
     change_numbers = {}
-    changes = sorted(changes, key=lambda row: row["created_at"], reverse=True)
+    changes = sorted(changes, key=lambda row: order(instant(row["created_at"])), reverse=True)
     for n, ((actor, iid, detail), group) in enumerate(groupby(changes, sheet_key), 1):
         rows = list(group)
         if len(rows) > 1:

@@ -15,10 +15,10 @@ from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.service import KEEPER_ROLES
 from cocbot.characters.service import InvalidState, NotFound
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, age_seconds
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
-from cocbot.rolls.service import Roll, RollService, _parse_ts
+from cocbot.rolls.service import Roll, RollService
 from cocbot.pulp.one_tx import Shared
 
 OPPOSED_WINDOW_SECONDS = LUCK_WINDOW_SECONDS        # the window of a roll's other buttons
@@ -122,7 +122,7 @@ def tie_luck(svc: RollService, out: Opposed) -> Optional[TieLuck]:
         return None
     if loser.rules.luck_cap and cost > int(loser.rules.luck_cap):
         return None
-    if (svc.clock() - _parse_ts(loser.created_at)).total_seconds() > LUCK_WINDOW_SECONDS:
+    if age_seconds(loser.created_at, svc.clock()) > LUCK_WINDOW_SECONDS:
         return None
     from cocbot.characters.service import playing_campaign
     if loser.luck_scope == "personal" and playing_campaign(svc.conn, loser.investigator_id):
@@ -327,7 +327,7 @@ def answered(svc: RollService, first_id: int) -> Optional[Opposed]:
 
 
 def _expired(svc, first):
-    return (svc.clock() - _parse_ts(first.created_at)).total_seconds() > OPPOSED_WINDOW_SECONDS
+    return age_seconds(first.created_at, svc.clock()) > OPPOSED_WINDOW_SECONDS
 
 
 def can_answer(svc: RollService, first: Roll, user_id: object) -> bool:

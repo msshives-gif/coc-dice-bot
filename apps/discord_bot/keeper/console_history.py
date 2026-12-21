@@ -42,14 +42,14 @@ def render_history(ctx: Ctx, campaign_id: int, investigator_id: Optional[int],
         skills = localized_names(svc.conn)                  # a sheet line's skill in the Keeper's language
     size, shown = 0, 0
     for e in events[:HISTORY_PAGE]:             # as many lines as fit; at least one
-        size += len(event_line(e, ctx.lang, names, skills)) + 1
+        size += len(event_line(e, ctx.lang, names, skills, time_style="R")) + 1
         if shown and size > 3900:
             break
         shown += 1
     older = len(events) > shown
     events = events[:shown]
     title_name = names.get(investigator_id, camp.name) if investigator_id else camp.name
-    body = history_text(events, ctx.lang, names, skills=skills, limit=10 ** 6)[:3900]
+    body = history_text(events, ctx.lang, names, skills=skills, limit=3900)
     if start or older:
         body += "\n\n" + t(ctx, "fx2_history_page", page=len(prev) + 1, first=start + 1, last=start + len(events))
     screen = Screen(label("kp_history_title", ctx.lang, 256, name=title_name), body)
@@ -70,7 +70,7 @@ class HistoryView(OwnedView):
         if revertible:
             self.revert_select = discord.ui.Select(
                 placeholder=label("kp_pick_revert", ctx.lang, 150), row=0,
-                options=[discord.SelectOption(label=_plain(event_line(e, ctx.lang, names, skills, show_time=False))[:100],
+                options=[discord.SelectOption(label=_plain(event_line(e, ctx.lang, names, skills, time_style=None))[:100],
                                               value=str(e.id))
                          for e in revertible])
             self.revert_select.callback = self._revert  # type: ignore[assignment]
@@ -102,7 +102,7 @@ class HistoryView(OwnedView):
     async def _revert(self, interaction: discord.Interaction) -> None:
         await self._confirm_revert(interaction, int(self.revert_select.values[0]))
 
-    async def _confirm_revert(self, interaction, event_id):
+    async def _confirm_revert(self, interaction, event_id, *, prompt=None):
 
         def action():
             with campaigns(self.ctx) as svc:
@@ -176,13 +176,14 @@ class HistoryView(OwnedView):
                 from apps.discord_bot.posts.post_views import join_views
                 view = join_views(view, bout_view)
             return t(self.ctx, "kp_reverted"), (self.campaign_id, post, view)
-        prompt = t(self.ctx, "kp_confirm_revert", line=self.lines.get(str(event_id), f"#{event_id}"))
-        with campaigns(self.ctx) as svc:        # a mark's removal reverted with its heal says the HP change
-            ev = svc._event(self.campaign_id, event_id)
-            cause = None if ev is None else svc._unfit_removal_cause(self.campaign_id, ev)
-            heal = None if cause is None else svc._event(self.campaign_id, cause)
-        if heal is not None:
-            prompt += "\n" + t(self.ctx, "fx12c_revert_heal", new=heal.new_value, old=heal.old_value)
+        if not prompt:
+            prompt = t(self.ctx, "kp_confirm_revert", line=self.lines.get(str(event_id), f"#{event_id}"))
+            with campaigns(self.ctx) as svc:        # a mark's removal reverted with its heal says the HP change
+                ev = svc._event(self.campaign_id, event_id)
+                cause = None if ev is None else svc._unfit_removal_cause(self.campaign_id, ev)
+                heal = None if cause is None else svc._event(self.campaign_id, cause)
+            if heal is not None:
+                prompt += "\n" + t(self.ctx, "fx12c_revert_heal", new=heal.new_value, old=heal.old_value)
         await ask_confirmation(interaction, self.ctx, prompt, action, self._self, campaign=self.campaign_id,
                                investigator=self.investigator_id, data=dict(event=event_id, names=self.names,
                                guild=self.ctx.guild_id, start=self.start, prev=self.prev))

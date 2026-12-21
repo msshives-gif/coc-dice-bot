@@ -1185,8 +1185,8 @@ class PulpService:
         else:
             where, args = "kind='recover_luck' AND investigator_id=?", (int(investigator_id),)  # type: ignore[arg-type]
         row = self.conn.execute(
-            f"SELECT created_at, user_id FROM pulp_events WHERE {where} AND created_at >= "
-            f"strftime('%Y-%m-%dT%H:%M:%fZ','now','-{RECOVERY_REPEAT_HOURS} hours') ORDER BY event_id DESC LIMIT 1",
+            f"SELECT created_at, user_id FROM pulp_events WHERE {where} AND utc_epoch(created_at) >= "
+            f"utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-{RECOVERY_REPEAT_HOURS} hours')) ORDER BY event_id DESC LIMIT 1",
             args).fetchone()
         return None if row is None else (str(row[0]), str(row[1]))
 

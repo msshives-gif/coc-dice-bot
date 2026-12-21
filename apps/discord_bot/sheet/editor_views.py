@@ -92,8 +92,9 @@ class BioModal(OwnedModal):
         self.ruleset_asked = ruleset_asked      # the ruleset option the campaign's replaced (None: none)
         self.name_input = self.add_text(label("con1d_name", ctx.lang, 45), inv.name if inv else None, required=True,
                                         max_length=64)
+        title_hint = label("bio_occupation_example", ctx.lang, 100) if inv is None or inv.status == STATUS_DRAFT else None
         self.occupation_input = self.add_text(label("con1d_occupation", ctx.lang, 45), inv.occupation if inv else None,
-                                              placeholder=label("bio_occupation_example", ctx.lang, 100))
+                                              placeholder=title_hint)
         self.age_input = self.add_text(label("con1d_age", ctx.lang, 45), inv.age if inv else None, max_length=3,
                                        placeholder=label("bio_age_example", ctx.lang, 100))
         self.residence_input = self.add_text(label("con1d_residence", ctx.lang, 45), inv.residence if inv else None)

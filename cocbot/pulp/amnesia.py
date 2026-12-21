@@ -95,8 +95,8 @@ def held_at(conn, investigator_id: Optional[int], when: Optional[str]) -> Option
     """The suspension that was held at ``when`` (a stored timestamp: a roll's created_at)."""
     if investigator_id is None or not when:
         return None
-    r = conn.execute(_ACTIVE + " AND julianday(c.added_at) <= julianday(?) AND (c.removed_at IS NULL OR "
-                     "julianday(c.removed_at) > julianday(?)) ORDER BY c.condition_id DESC LIMIT 1",
+    r = conn.execute(_ACTIVE + " AND utc_epoch(c.added_at) <= utc_epoch(?) AND (c.removed_at IS NULL OR "
+                     "utc_epoch(c.removed_at) > utc_epoch(?)) ORDER BY c.condition_id DESC LIMIT 1",
                      (int(investigator_id), KEY, str(when), str(when))).fetchone()
     return None if r is None else _suspension(r)
 

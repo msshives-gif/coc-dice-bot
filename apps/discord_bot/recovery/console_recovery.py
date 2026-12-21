@@ -29,7 +29,8 @@ def restore_console(conn, ctx, q):
                 lambda match: match[1] + timestamp(match[2]), prompt)
         names = {int(k): v for k, v in data["names"].items()}
         history = HistoryView(ctx, cid, iid, [], names, start=data["start"], prev=data["prev"])
-        return resume(db, q, ctx.lang, lambda it: history._confirm_revert(it, data["event"]))
+        return resume(db, q, ctx.lang, lambda it: history._confirm_revert(it, data["event"],
+                                                                          prompt=q["snapshot"]["prompt"]))
     if "deny" in data:
         request = RequestView(ctx, cid, data["deny"], iid)
         return resume(db, q, ctx.lang, request._deny)

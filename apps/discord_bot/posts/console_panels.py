@@ -12,8 +12,9 @@ from apps.discord_bot.posts.screen_tags import tag
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from cocbot.i18n import label, render, trim_lines
 from cocbot.ui.keeper_text import Screen, WAITING_PAGE, waiting_text
+from cocbot.ui.pulp_text import split_message
 
 ROSTER_COLOR = discord.Color.dark_purple()
 
@@ -27,7 +28,7 @@ def campaigns(ctx: Ctx) -> Iterator[CampaignService]:
 def to_embed(screen: Screen, color: discord.Color = ROSTER_COLOR) -> discord.Embed:
     e = discord.Embed(title=screen.title, description=screen.description or None, color=color)
     for name, value in screen.fields:
-        e.add_field(name=name[:256], value=(value or "—")[:1024], inline=False)
+        e.add_field(name=name[:256], value=trim_lines(value or "—", 1024), inline=False)
     if screen.footer:
         e.set_footer(text=screen.footer)
     return e
@@ -55,8 +56,8 @@ def with_waiting(screen, view, items, start, rebuild):
         cut = body.rfind("\n", 0, 4096)
         tail = body[cut + 1:]
         body = body[:cut]
-        for i in range(0, len(tail), 1024):
-            embed.add_field(name="\u200b", value=tail[i:i + 1024], inline=False)
+        for part in split_message(tail, 1024):
+            embed.add_field(name="\u200b", value=part or "—", inline=False)
     embed.description = body
     # Links count at their full length. Shorten the tail (recent history first)
     # if the detail fields together would put the embed over Discord's limit.
@@ -64,9 +65,10 @@ def with_waiting(screen, view, items, start, rebuild):
     for index, field in reversed(list(enumerate(embed.fields))):
         if excess <= 0:
             break
-        trim = min(excess, len(field.value) - 1)
-        embed.set_field_at(index, name=field.name, value=field.value[:-trim - 1] + "…", inline=False)
-        excess -= trim
+        limit = max(1, len(field.value) - excess)
+        value = trim_lines(field.value, limit, whole="<t:" in field.value)
+        embed.set_field_at(index, name=field.name, value=value, inline=False)
+        excess -= len(field.value) - len(value)
     if longest > WAITING_PAGE:
         target = start + WAITING_PAGE if start + WAITING_PAGE < longest else 0
         button = discord.ui.Button(row=2, label=label("wl_page", view.ctx.lang, 80,

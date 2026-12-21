@@ -8,7 +8,7 @@ from datetime import datetime
 
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.characters.service import InvalidState
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, stored_time
 from cocbot.pulp.one_tx import one_tx
 
 
@@ -109,7 +109,7 @@ def allowed(conn, q, actor, channel):
 class WaitingQuestion:
     kind: str
     name: str | None
-    asked_at: datetime
+    asked_at: datetime | None
     guild_id: str | None
     channel_id: str | None
     message_id: str | None
@@ -181,7 +181,8 @@ def _post_id(q, data):
 def _damage_waiting(conn, q):
     """The Apply button alone says nothing about whether a hero took a hit."""
     from cocbot import combat
-    if conn.execute("SELECT ?<strftime('%Y-%m-%dT%H:%M:%fZ','now','-2 hours')", (q["asked_at"],)).fetchone()[0]:
+    if not conn.execute("SELECT utc_epoch(?) >= utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-2 hours'))",
+                        (q["asked_at"],)).fetchone()[0]:
         return None  # damage nobody applied within two hours is no longer waiting
     damage = combat.damage_by_id(conn, q["damage_id"])
     if not damage or damage.campaign_id != q["campaign_id"]:
@@ -219,7 +220,7 @@ def _payments(conn, campaign_id, investigator_id):
     for iid, name in rows:
         payment = open_payment(conn, campaign_id, iid)
         if payment:
-            yield iid, WaitingQuestion("payment", name, datetime.fromisoformat(payment.created_at),
+            yield iid, WaitingQuestion("payment", name, stored_time(payment.created_at),
                                        None, None, None, None, str(payment.left))
 
 
@@ -232,8 +233,8 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
     rows = conn.execute(
         "SELECT r.roll_id FROM rolls r JOIN campaigns c ON c.campaign_id=r.campaign_id "
         "WHERE c.status='active' AND r.campaign_id=? AND (? IS NULL OR r.investigator_id=?) "
-        "AND r.created_at>strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes') "
-        "AND r.created_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+        "AND utc_epoch(r.created_at)>utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes')) "
+        "AND utc_epoch(r.created_at)<=utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) "
         "AND (r.opposed_of=r.roll_id OR r.attempt='pushed' OR (r.subject_kind='characteristic' AND r.subject_key='SAN')) "
         "ORDER BY r.roll_id", (campaign_id, investigator_id, investigator_id))
     for row in rows:
@@ -248,7 +249,7 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
             continue
         else:
             kind = "push_failed" if roll.attempt == "pushed" else "involuntary"
-        yield WaitingQuestion(kind, roll.investigator_name, datetime.fromisoformat(roll.created_at),
+        yield WaitingQuestion(kind, roll.investigator_name, stored_time(roll.created_at),
                               roll.guild_id, roll.channel_id, None, roll.id)
 
 
@@ -262,7 +263,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
         "LEFT JOIN investigators i ON i.investigator_id=coalesce(q.investigator_id,r.investigator_id) "
         f"WHERE q.campaign_id=? AND {OPEN_OR_APPLIED} AND q.audience IN (?,?,?) "
         "AND (? IS NULL OR coalesce(q.investigator_id,r.investigator_id)=?) "
-        "ORDER BY q.asked_at, q.question_id",
+        "ORDER BY utc_epoch(q.asked_at) NULLS LAST, q.question_id",
         (campaign_id, *KEEPER_AUDIENCES, investigator_id, investigator_id))
     items = list(_roll_reminders(conn, campaign_id, investigator_id, keeper))
     payments = dict(_payments(conn, campaign_id, investigator_id))
@@ -291,11 +292,11 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
             if payments.pop(q["investigator_id"], None) is None:
                 continue  # one payment can cover several hits
             kind, subject = "payment", str(data["left"])
-        items.append(WaitingQuestion(kind, q["name"], datetime.fromisoformat(q["asked_at"]),
+        items.append(WaitingQuestion(kind, q["name"], stored_time(q["asked_at"]),
                                      q["guild_id"], q["channel_id"], _post_id(q, data), q["stored_roll"], subject))
     items.extend(payments.values())
     # A roll precedes the questions it generated, even at the same millisecond.
-    items.sort(key=lambda item: item.asked_at)
+    items.sort(key=lambda item: (item.asked_at is None, item.asked_at))
     return items
 
 
@@ -316,7 +317,7 @@ def withdraw_forms(conn, kind, user, iid, before=None):
 def expire(conn):
     conn.execute("UPDATE questions SET status='stale', answer='expired', "
                  "ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='open' "
-                 "AND asked_at<strftime('%Y-%m-%dT%H:%M:%fZ','now','-60 days')")
+                 "AND utc_epoch(asked_at)<utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-60 days'))")
 
 
 def revise(conn, key, **fields):

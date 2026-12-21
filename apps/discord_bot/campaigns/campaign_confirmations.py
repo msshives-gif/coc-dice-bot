@@ -121,7 +121,7 @@ async def confirm_end(interaction, ctx, camp, names):
         ticking = [name for iid, name in conn.execute(
             "SELECT i.investigator_id, i.name FROM campaign_investigators ci JOIN investigators i ON "
             "i.investigator_id = ci.investigator_id WHERE ci.campaign_id=? AND ci.status='active' "
-            "ORDER BY ci.joined_at", (camp.id,)).fetchall() if held_ticks(conn, iid)]
+            "ORDER BY utc_epoch(ci.joined_at) NULLS LAST", (camp.id,)).fetchall() if held_ticks(conn, iid)]
     if ticking:
         prompt += "\n" + render("cs_k_end_ticks", ctx.lang, who=", ".join(f"**{n}**" for n in ticking))
 

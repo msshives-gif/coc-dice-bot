@@ -122,9 +122,9 @@ def _live(conn, q):
 def _questions(conn, channel, viewer=None):
     # Console waiting filters by Keeper audience. Here we need every open audience in just this channel.
     rows = conn.execute(
-        "SELECT q.*, i.name, max(0, cast(strftime('%s','now') - strftime('%s',asked_at) AS INTEGER)) AS age_seconds "
+        "SELECT q.*, i.name, max(0, strftime('%s','now') - CAST(utc_epoch(asked_at) AS INTEGER)) AS age_seconds "
         "FROM questions q LEFT JOIN investigators i ON i.investigator_id=q.investigator_id "
-        "WHERE q.channel_id=? AND q.status='open' ORDER BY asked_at DESC, question_id DESC LIMIT ?",
+        "WHERE q.channel_id=? AND q.status='open' ORDER BY utc_epoch(asked_at) DESC, question_id DESC LIMIT ?",
         (channel, 30 if viewer is None else -1))
     for row in rows:
         users = ()
@@ -317,9 +317,9 @@ def _save(conn, user, guild, channel, lang, text, roll):
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         recent = conn.execute(
-            "SELECT round(20 - (julianday('now') - julianday(created_at))*86400, 3) FROM bug_reports "
-            "WHERE reporter_id=? AND created_at>strftime('%Y-%m-%dT%H:%M:%fZ','now','-20 seconds') "
-            "ORDER BY created_at DESC LIMIT 1", (str(user),)).fetchone()
+            "SELECT round(20 - (utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) - utc_epoch(created_at)), 3) FROM bug_reports "
+            "WHERE reporter_id=? AND utc_epoch(created_at) > utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-20 seconds')) "
+            "ORDER BY utc_epoch(created_at) DESC LIMIT 1", (str(user),)).fetchone()
         if recent:
             return Reply(render("rep_slow", lang, seconds=ceil(recent[0])) + "\n" + text)
         campaign, _, inv, _, rules = _scope(conn, user, guild, channel)

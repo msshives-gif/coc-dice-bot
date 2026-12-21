@@ -14,7 +14,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 from cocbot.campaigns import event_kinds as ek
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.characters.models import Investigator
-from cocbot.i18n import Msg, NamesByLang, label, localize, render, timestamp
+from cocbot.i18n import Msg, NamesByLang, label, localize, render, timestamp, timestamp_boundary
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
@@ -47,8 +47,9 @@ def split_message(text: str, limit: int = MESSAGE_LIMIT) -> List[str]:
             if current is not None:
                 parts.append(current)
                 current = None
-            parts.append(line[:limit])
-            line, split = line[limit:], True
+            end = timestamp_boundary(line, limit) or limit
+            parts.append(line[:end])
+            line, split = line[end:], True
         if split and not line:
             continue
         if current is None:

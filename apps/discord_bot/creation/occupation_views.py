@@ -20,7 +20,7 @@ from apps.discord_bot.creation.creation_views import (
     PANEL_TIMEOUT, R, StepView, base_embed, creation,
 )
 from apps.discord_bot.posts.panels import Ctx
-from cocbot.characters.service import CharacterError, InvalidState, NotFound, ValidationError
+from cocbot.characters.service import CharacterError, InvalidState, NotFound, ValidationError, check_current
 from cocbot.i18n import Msg, label, occupation_name, render, CATALOG
 from cocbot.occupations import catalogue
 from cocbot.occupations.catalogue import Occupation, SlotDef
@@ -492,10 +492,15 @@ class OccupationStepView(StepView):
         await self.show(interaction, "occupation", **state)
 
     async def _keep(self, interaction: discord.Interaction) -> None:
-        with creation(self.ctx) as (inv_svc, svc):
-            inv = inv_svc.get(self.ctx.owner_id, self.investigator_id)
-            step = svc.next_step(inv)
-            occ = svc.occupation_of(inv)
+        try:
+            with creation(self.ctx) as (inv_svc, svc):
+                inv = inv_svc.get(self.ctx.owner_id, self.investigator_id, include_archived=False)
+                check_current(svc.conn, inv.id, self.rev)
+                step = svc.next_step(inv)
+                occ = svc.occupation_of(inv)
+        except CharacterError as e:
+            await replies.reply_error(interaction, e, self.ctx.db_path)
+            return
         name = _names(occ) if occ else inv.occupation
         await self.show(interaction, step, content=self.t("ou_kept", name=name))
 

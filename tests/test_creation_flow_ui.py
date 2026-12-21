@@ -177,13 +177,32 @@ class CreationFlowUITests(unittest.TestCase):
         _, card = self.step(iid, "occupation", card="archaeologist")
         _, _, taken = self.click(card.take_button.callback)
         self.assertIn("Occupation set to **Archaeologist**", taken["content"])
+        self.assertNotIn("check and finish", taken["content"])
         self.assertIsInstance(taken["view"], EditorView)
         with self.conn() as conn:
             InvestigatorService(conn).set_characteristics(ALICE, iid, FULL)
+        _, card = self.step(iid, "occupation", card="accountant")
+        _, _, taken = self.click(card.take_button.callback)
+        self.assertIn("Step 2 of 6: Age", taken["embed"].title)
+        self.assertNotIn("check and finish", taken["content"])
         _, occupations = self.step(iid, "occupation")
         _, _, kept = self.click(occupations.keep_button.callback)
         self.assertIn("Step 2 of 6: Age", kept["embed"].title)
         self.assertNotIn("check and finish", kept["content"])
+
+    def test_keep_and_take_on_an_old_screen_show_the_changed_draft(self):
+        from cocbot.occupations.service import CreationService
+
+        iid = self.seven(chars=False, occupation="archaeologist")
+        _, occupations = self.step(iid, "occupation")
+        _, card = self.step(iid, "occupation", card="doctor")
+        with self.conn() as conn:
+            CreationService(conn).set_occupation(ALICE, iid, "accountant")
+        for button in (occupations.keep_button, card.take_button):
+            _, _, reply = self.click(button.callback)
+            self.assertIn("This screen was out of date", reply["content"])
+            self.assertEqual(reply["view"].rev, self.inv(iid).rev)
+        self.assertEqual(self.inv(iid).occupation, "Accountant")
 
     def test_resume_commands_reopen_the_named_drafts_first_unfinished_step(self):
         from apps.discord_bot.creation.points_views import preview_screen
