@@ -155,7 +155,6 @@ CATALOG: Dict[str, tuple] = {
     "wl_yesterday": ("yesterday", "昨天"),
     "wl_days": ("{n} days ago", "{n} 天前"),
     "wl_roll": ("`/rolls roll:{n}`", "`/rolls roll:{n}`"),
-    "wl_concealed": ("Concealed check · Post it", "暗中检定 · 公开结果"),
     "screen_edit": ("Recovered the saved sheet. Use `/character edit investigator:{id}` to reopen it. Repeat any unsaved changes.",
                     "已恢复保存的角色卡。用 `/character edit investigator:{id}` 重新打开。未保存的修改请重新输入。"),
     "screen_resume_edit": ("Check the saved sheet with `/character edit investigator:{id}`.",
@@ -193,7 +192,7 @@ CATALOG: Dict[str, tuple] = {
                     "此界面已失效。用 `/character list` 查看自己的角色卡，或用 `/keeper panel` 查看战役。"),
     "wl_party": ("party roll", "团体检定"),
     "wl_push_failed": ("pushed roll failed: your consequence", "孤注一掷失败：请决定后果"),
-    "wl_opposed": ("Roll against", "进行对抗检定"),
+    "wl_opposed": ("Roll against", "对抗"),
     "wl_involuntary": ("involuntary action", "非自主行动"),
     "wl_bout": ("is the bout over?", "疯狂发作结束了吗？"),
     "wl_san_bout": ("bout or summary?", "实时发作还是总结？"),
@@ -2490,6 +2489,16 @@ CATALOG: Dict[str, tuple] = {
     "rolls_pushed_by_tag": ("pushed as #{id}", "已孤注一掷为 #{id}"),
     # --- opposed rolls (docs/ROLLS.md, "Opposed rolls") ---------------------------------------------------
     "po_button": ("Roll against", "对抗"),
+    "opposed_current_roll": ("Luck changed roll #{id} from {natural} to **{effective}**. Use the new result.",
+                              "花费幸运后，第 #{id} 号检定从 {natural} 变为 **{effective}**。请以新结果为准。"),
+    "opposed_weapon_resume": ("Reopen `/rolls roll:{id}` here, press **Roll against** and enter your skill again.",
+                               "在此处用 `/rolls roll:{id}` 重新打开检定，按**对抗**并再次输入技能。"),
+    "opposed_old_weapon": ("No weapon was picked. If you were fighting back, reopen your contest here "
+                           "({rolls}), press **Roll against** and enter your skill again.",
+                           "尚未选择武器。若要反击，请在此处重新打开相应的检定（{rolls}），按**对抗**并再次输入技能。"),
+    "opposed_damage_resume": ("This old damage button has no roll number. Check the winner's number on the "
+                              "comparison and reopen the matching roll here ({rolls}) to roll damage.",
+                              "旧伤害按钮没有检定编号。请核对对抗结果中胜方的检定编号，在此处重新打开相应的检定（{rolls}）并掷伤害。"),
     "opposed_closed": ("This opposed action isn't available to you here anymore.",
                         "你已无法在这里进行这项对抗操作。"),
     "po_started": ("⚔️ Opposed roll: anyone else can press **Roll against** within 30 minutes to roll the other side.",

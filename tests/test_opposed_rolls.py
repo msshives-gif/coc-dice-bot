@@ -121,6 +121,38 @@ class OpposedRollsTests(unittest.TestCase):
         self.start(ALICE, "STR", 31)
         self.assertFalse(getattr(self.detail(ALICE, 1), "luck_button", None))
 
+    def test_restart_after_luck_turns_a_dodge_into_a_hit(self):
+        from discord.utils import utcnow
+        from apps.discord_bot.questions import posted
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_rest import SheetRestService
+        from tests import test_pulp_discord_play as play
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Brawl", 60)
+            SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Club", skill="Brawl", damage="1D6+DB")
+        first = self.start(ALICE, "Brawl", 34, weapon="Club")["view"]
+        self.assertIsNone(self.detail(ALICE, 1))
+        result, _ = self.against(first, BOB, "Dodge", 15)
+        post = FakeMessage()
+        post.id, post.created_at, post.content = 846, utcnow(), result["content"]
+        posted(result["view"], post)
+        self.restart()
+        luck = self.dead(ALICE, result["view"].side_luck_buttons[0], post)
+        opened = it(ALICE)
+        self.arun(luck.luck_button.callback(opened))
+        self.arun(opened.response.calls[0][2]["view"].option_buttons[-1].callback(it(ALICE)))
+        change = post.edits[-1]
+        self.assertIn("hits", change["content"])
+        self.restart()
+        button = change["view"].damage_buttons[0]
+        first, other = (self.dead(ALICE, button, post) for _ in range(2))
+        play.feed(3, 2)
+        hit, repeat = it(ALICE), it(ALICE)
+        self.arun(first.damage_buttons[0].callback(hit))
+        self.arun(other.damage_buttons[0].callback(repeat))
+        self.assertIn("Club", play.text_of(hit.response.calls[0]))
+        self.assertIn("already rolled", play.text_of(repeat.response.calls[0]))
+
     def test_restart_after_opening_luck_reverses_public_winner_and_withdraws_tick(self):
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, Mock

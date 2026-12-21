@@ -2,7 +2,7 @@
 
 A press on a component (or a form submitted) that no live view of this process answers: the bot restarted since the
 post was made, or the view's time ran out. The presser is told so privately, in their language, with the commands that
-do the same by hand, and the dead buttons are taken off the post.
+do the same by hand. A shared public post keeps its other decisions.
 
 How it knows nothing answers: discord.py 2.7.1's ConnectionState.parse_interaction_create hands a component interaction
 to its ViewStore (dispatch_view: a dynamic item whose pattern matches, else the item stored under the message's id, else
@@ -24,9 +24,12 @@ from typing import Optional, Set
 
 import discord
 
+from apps.discord_bot import opposed_views
 from cocbot.rolls.outcome import outcome
 from cocbot.db.connection import get_conn
-from cocbot.i18n import render
+from cocbot.i18n import label, render
+from cocbot.rolls.opposed import can_answer
+from cocbot.rolls.service import RollService
 
 log = logging.getLogger("cocbot")
 
@@ -111,17 +114,78 @@ def _roll_number(message):
     return None
 
 
+def _legacy_id(db_path, interaction, custom, item):
+    """Translate only the clicked component of a pre-upgrade post. Normal recovery checks permissions."""
+    message, channel = interaction.message, interaction.channel_id
+    footer = _roll_number(message)
+    langs = ("en", "zh", "both")
+
+    def named(key):
+        return any(getattr(item, "label", None) == label(key, loc, 80) for loc in langs)
+
+    if footer and named("ks_btn_post"):
+        return f"concealed:{footer}"
+    with get_conn(db_path) as conn:
+        if named("b16s_btn_talent"):
+            row = conn.execute("SELECT event_id FROM questions WHERE message_id=? AND channel_id=? "
+                               "AND kind='mythos'", (message.id, str(channel))).fetchone()
+            if row:
+                return f"san.talent:{row[0]}:0"
+        if named("rs3_btn_reduce"):
+            row = conn.execute(
+                "SELECT r.roll_id, q.event_id FROM questions q JOIN rolls r ON r.channel_id=q.channel_id "
+                "AND json_extract(r.sanity_loss_json,'$.event_id')=q.event_id "
+                "WHERE q.message_id=? AND q.channel_id=? AND q.kind IN ('int','belief.first','san.bout')",
+                (message.id, str(channel))).fetchone()
+            if row:
+                return f"san.reduce:{row[0]}:{row[1]}"
+        action = opposed_views.legacy_control(conn, db_path, message, channel, item, footer)
+        if action:
+            return f"{action[0]}:{action[1]}:{custom}"
+    return custom
+
+
+def _opposed_reply(db_path, interaction, custom, lang):
+    closed = render("opposed_closed", lang)
+    if len(custom) != 3 or not custom[1].isdecimal() or len(custom[1]) > 18:
+        return None, closed
+    action, number, _ = custom
+    user, channel = interaction.user.id, interaction.channel_id
+    with get_conn(db_path) as conn:
+        svc = RollService(conn)
+        roll = svc._get(int(number))
+        if not roll or not roll.opposed_of or roll.private or roll.channel_id != str(channel):
+            return None, closed
+        if action == "fight_back":
+            return None, render("opposed_weapon_resume", lang, id=roll.id) if can_answer(svc, roll, user) else closed
+        view = opposed_views.recover_control(conn, db_path, roll, user, channel, lang,
+                                             action=action, message=interaction.message)
+        # A replacement may have gone out before anyone pressed the stale invitation.
+        if (roll.luck_spent and not roll.opposed_by and roll.opposed_of == roll.id
+                and (view or action == "opposed_luck" and roll.user_id == str(user))):
+            return view, render("opposed_current_roll", lang, id=roll.id, natural=f"{roll.natural:02d}",
+                                effective=f"{roll.effective:02d}")
+        return view, None if view else closed
+
+
 async def reply(client, interaction) -> None:
     lang = _language(client, interaction)
     why = _why(client, interaction)
     from apps.discord_bot.questions import recover
+    raw = str((interaction.data or {}).get("custom_id", ""))
+    message = interaction.message
+    component = interaction.type is discord.InteractionType.component and message is not None
+    private = getattr(getattr(message, "flags", None), "ephemeral", False)
+    items = [child for row in getattr(message, "components", ()) for child in getattr(row, "children", ())]
+    pressed = next((item for item in items if getattr(item, "custom_id", None) == raw), None)
+    key = _legacy_id(client.db_path, interaction, raw, pressed) if component and ":" not in raw and pressed else raw
+    custom = key.split(":")
     view, line = recover(client.db_path, interaction.user.id, getattr(interaction, "channel_id", None), lang,
-                         custom=str((interaction.data or {}).get("custom_id", "")))
-    custom = str((interaction.data or {}).get("custom_id", "")).split(":")
+                         custom=key)
     if (not view and not line and interaction.type is discord.InteractionType.component
             and (len(custom) == 1 or custom[0] == "concealed")):
         # Checks sent before Post it had a stable id still have a numbered footer.
-        number = custom[1] if len(custom) == 2 and custom[0] == "concealed" else _roll_number(interaction.message)
+        number = custom[1] if len(custom) == 2 and custom[0] == "concealed" else None
         if number and number.isdecimal() and len(number) <= 18:
             from apps.discord_bot.keeper_check import recover_post
             with get_conn(client.db_path) as conn:
@@ -129,43 +193,25 @@ async def reply(client, interaction) -> None:
                                     int(number), interaction.user.display_name, lang)
             if view:
                 line = render("con1c_recovered", lang) + " " + render("tr3_dead_roll", lang, id=number)
-        elif not number:
+        elif not _roll_number(message):
             from apps.discord_bot.screen_recovery import legacy_hint
             line = legacy_hint(interaction.message, lang)
-    if (view and hasattr(view, "sanity_post_id") and interaction.message is not None
-            and not getattr(getattr(interaction.message, "flags", None), "ephemeral", False)):
-        view.sanity_post = interaction.message
-    opposed = custom[0] in ("against", "opposed_luck")
-    # Posts already on the table at upgrade have random ids. Their roll footer
-    # or a question on the comparison can still identify the public contest.
-    legacy = len(custom) == 1 and interaction.message is not None
-    number = custom[1] if opposed and len(custom) == 3 else None
-    if legacy:
-        number = _roll_number(interaction.message)
-        if not number and getattr(interaction.message, "content", None):
-            with get_conn(client.db_path) as conn:
-                side = conn.execute(
-                    "SELECT r.roll_id FROM questions q JOIN rolls post ON post.roll_id=q.roll_id "
-                    "JOIN rolls r ON r.opposed_of=post.opposed_of WHERE q.message_id=? AND q.channel_id=? "
-                    "AND q.kind IN ('tick','swap','defence') AND r.user_id=? LIMIT 1",
-                    (getattr(interaction.message, "id", None), interaction.channel_id, interaction.user.id)).fetchone()
-                if side:
-                    number = str(side[0])
-    if number and number.isdecimal() and len(number) <= 18:
-        from apps.discord_bot.opposed_views import recover_control
-        from cocbot.rolls.service import RollService
-        with get_conn(client.db_path) as conn:
-            roll = RollService(conn)._get(int(number))
-            if roll and roll.opposed_of:
-                opposed = True
-                view = recover_control(conn, client.db_path, roll, interaction.user.id, interaction.channel_id,
-                                       lang, action=custom[0], message=interaction.message)
-                if not view:
-                    line = render("opposed_closed", lang)
-    if (view and getattr(view, "original_id", None) and interaction.message is not None
-            and str(interaction.message.id) == str(view.original_id)
-            and not getattr(getattr(interaction.message, "flags", None), "ephemeral", False)):
-        view.original_post = interaction.message
+            if not private and str(getattr(pressed, "emoji", "")) == "💥" and getattr(message, "content", None):
+                with get_conn(client.db_path) as conn:
+                    line = opposed_views.legacy_damage_hint(conn, client.db_path, message, interaction.channel_id,
+                                                           interaction.user.id, lang, pressed)
+            if private and any(getattr(pressed, "placeholder", None) == label(code, loc, 150)
+                               for loc in ("en", "zh", "both") for code in ("b15w_pick_ph", "b15w_list_ph")):
+                with get_conn(client.db_path) as conn:
+                    line = opposed_views.legacy_weapon_hint(conn, interaction.channel_id, interaction.user.id, lang)
+    if view and hasattr(view, "sanity_post_id") and message is not None and not private:
+        view.sanity_post = message
+    opposed = custom[0] in ("against", "opposed_luck", "opposed_damage", "fight_back")
+    if opposed:
+        view, line = _opposed_reply(client.db_path, interaction, custom, lang)
+    if (view and getattr(view, "original_id", None) and message is not None and not private
+            and str(message.id) == str(view.original_id)):
+        view.original_post = message
     controls = {"view": view} if view else {}
     if custom[0] == "screen":
         from apps.discord_bot.screen_recovery import recover as recover_screen
@@ -201,8 +247,11 @@ async def reply(client, interaction) -> None:
     try:
         if interaction.response.is_done():
             return
-        if (not opposed and custom[0] not in ("question", "san.reduce", "san.talent")
-                and interaction.type is discord.InteractionType.component and interaction.message is not None):
+        # Leave shared public posts untouched. Re-sending their components as a plain View
+        # would register callback-less buttons and prevent the next press reaching catch().
+        shared = not private and any(getattr(item, "custom_id", None) != raw and not getattr(item, "disabled", False)
+                                     for item in items)
+        if component and not shared and not opposed and custom[0] not in ("question", "san.reduce", "san.talent"):
             try:
                 await interaction.response.edit_message(view=None)      # the dead buttons go from the post
             except discord.HTTPException:

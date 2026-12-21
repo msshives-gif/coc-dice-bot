@@ -100,7 +100,7 @@ def _latest_roll(db_path: str, user_id: object) -> int:
     return int(r[0] or 0)
 
 
-async def picking(db_path: str, interaction, args, lang: str, go: Go) -> Optional["PickView"]:
+async def picking(db_path: str, interaction, args, lang: str, go: Go, *, contest=None) -> Optional["PickView"]:
     """go(interaction, args) makes and posts the roll; a weapon-skill roll with no weapon picked or named raises
     PickNeeded there (nothing rolled), and the question is asked first, go running again with the pick.
     Returns the question when one was asked (a party prompt holds it), else None."""
@@ -109,7 +109,7 @@ async def picking(db_path: str, interaction, args, lang: str, go: Go) -> Optiona
     try:
         await go(interaction, args)
     except PickNeeded as need:
-        view = PickView(db_path, interaction, need.plan, args, lang, go, before)
+        view = PickView(db_path, interaction, need.plan, args, lang, go, before, contest=contest)
         await interaction.response.send_message(view.text(), view=view, ephemeral=True)
         return view
     await offer_add(db_path, interaction, before, lang)
@@ -126,8 +126,9 @@ class PickView(announcer.View):
     list (a select of the weapons for the skill, or of a search, with Search and Back); No weapon's warning (Roll
     without a weapon, Back). Each answer is taken once."""
 
-    def __init__(self, db_path: str, interaction, plan, args, lang: str, go: Go, before: int):
+    def __init__(self, db_path: str, interaction, plan, args, lang: str, go: Go, before: int, *, contest=None):
         super().__init__(timeout=PICK_WINDOW)
+        self.contest = contest
         inv = plan.target.investigator
         self.db_path, self.original, self.args, self.lang, self.go, self.before = \
             db_path, interaction, args, lang, go, before
@@ -143,6 +144,11 @@ class PickView(announcer.View):
             self.sheet = P.sheet_weapons(conn, self.investigator_id, self.skill)
         self.select = self.list_select = self.search_button = self.back_button = self.none_button = None
         self._draw()
+
+    def add_item(self, item):
+        if self.contest:
+            item.custom_id = f"fight_back:{self.contest}:{item.custom_id}"
+        return super().add_item(item)
 
     # --- drawing ---------------------------------------------------------------------------------------------
     def text(self) -> str:
@@ -298,6 +304,8 @@ class PickSearchModal(announcer.Modal):
 
     def __init__(self, parent: PickView):
         super().__init__(title=label("sw_d_search_title", parent.lang, 45))
+        if parent.contest:
+            self.custom_id = f"fight_back:{parent.contest}:{self.custom_id}"
         self.parent = parent
         self.text_input = self.add_text(label("sw_d_search_label", parent.lang, 45), required=True, max_length=60,
                                         placeholder=label("sw_d_search_ph", parent.lang, 100))

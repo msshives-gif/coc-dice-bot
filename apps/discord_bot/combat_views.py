@@ -2866,6 +2866,7 @@ class OpposedDamageView(QuestionView):
         self.db_path, self.roll_id, self.opposed, self.message = db_path, roll.id, True, None
         self.damage_buttons: list = []
         add_damage_buttons(self, db_path, roll, lang, choices)
+        self.damage_buttons[0].custom_id = f"opposed_damage:{roll.id}:{self.damage_buttons[0].custom_id}"
 
     async def on_timeout(self) -> None:
         from apps.discord_bot.pulp_next import drop_buttons

@@ -131,12 +131,13 @@ class DeadButtonTests(unittest.TestCase):
         self.t.arun(check_command(self.t.db, original, "Ada", "Handgun", "regular", 0, 0, None))
         old = original.response.calls[0][2]["view"]
         ctx = Ctx(self.t.db, KEEPER, GUILD, "en", TABLE)
-        self.assertIn("Post it", render_roster(ctx, self.t.cid)[0].description)
+        self.assertNotIn("Post it", render_roster(ctx, self.t.cid)[0].description)
         message = SimpleNamespace(created_at=utcnow(), embeds=[])
         dead = play.it(KEEPER, TABLE, message=message)
         dead.type = discord.InteractionType.component
         dead.data = {"custom_id": old.post_button.custom_id}
         self.t.arun(reply(self.bot, dead))
+        self.assertIn(f"/rolls roll:{old.roll_id}", dead.followup.calls[0][0][0])
         restored = dead.followup.calls[0][1]["view"]
 
         def detail(actor, channel):
@@ -157,7 +158,6 @@ class DeadButtonTests(unittest.TestCase):
         self.t.arun(copy.post_button.callback(again))
         self.assertIn("already been posted", play.text_of(again.response.calls[0]))
         self.assertFalse(again.followup.calls)
-        self.assertNotIn("Post it", render_roster(ctx, self.t.cid)[0].description)
 
     def test_split_shots_finish_after_restart(self):
         with self.t.conn() as c:
@@ -166,6 +166,25 @@ class DeadButtonTests(unittest.TestCase):
         shot = self.t.check("Handgun", 1, 2, 0, 5, 5, 0, 3, 7, shots=2, weapon=".38 revolver")
         post = shot.response.calls[0][2]["view"]
         rid = self.t.reader.execute("SELECT roll_id FROM combat_damage WHERE damage_id=?", (post.damage_id,)).fetchone()[0]
+
+        # An old shooter's picker must not take the Keeper's buttons off the damage post.
+        from apps.discord_bot.dead_buttons import reply
+        from apps.discord_bot.questions import posted
+        post.set_luck_button.custom_id = "old-picker"
+        message = SimpleNamespace(id=861, created_at=utcnow(), embeds=[], edit=mock.AsyncMock(),
+                                  components=[discord.ActionRow(row) for row in post.to_components()])
+        posted(post, message)
+
+        def dead(actor, button):
+            press = play.it(actor, TABLE, message=message)
+            press.type = discord.InteractionType.component
+            press.data = {"custom_id": button.custom_id}
+            self.t.arun(reply(self.bot, press))
+            self.assertEqual(press.response.calls[0][0], "send_message")
+            return press.response.calls[0][2].get("view")
+
+        dead(ALICE, post.set_luck_button)
+        recovered = dead(KEEPER, post.apply_button)
 
         def pick(view, iid):
             press = play.it(KEEPER, TABLE)
@@ -181,7 +200,7 @@ class DeadButtonTests(unittest.TestCase):
             self.t.arun(self.bot.tree.get_command("rolls").callback(i, rid))
             return i.response.calls[0]
 
-        hits = pick(post, self.t.ada_id)
+        hits = pick(recovered, self.t.ada_id)
         hits.select._values = ["1"]
         self.t.arun(hits.select.callback(play.it(KEEPER, TABLE)))
         pick(reopen()[2]["view"], self.t.erin_id)

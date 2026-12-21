@@ -20,7 +20,7 @@ import discord
 
 from apps.discord_bot import announcer
 
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal, restoring
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import rules_note
@@ -768,6 +768,14 @@ class LuckConfirmView(QuestionView):
         self.roll = status.roll
         self.owner = status.roll.user_id
         self.version = status.roll.state_version
+        # The private price menu may outlive the public invitation and the process that sent it.
+        # Its question can retain the original public ID without storing a second roll.
+        self.starter_id = None
+        if self.roll.opposed_of == self.roll.id and not self.roll.opposed_by:
+            public_message = getattr(after, "starter_message", None) or public_message
+            saved = restoring("luck")
+            if saved:
+                self.starter_id = saved["message_id"]
         self.public_message = public_message
         self.option_buttons = []
         for option in status.options:
@@ -843,7 +851,15 @@ class LuckConfirmView(QuestionView):
                 from apps.discord_bot.sanity_day_views import post_int_after
                 await post_int_after(interaction, self.db_path, int_now, r, self.lang)
                 if self.after is not None:
-                    await self.after(interaction, r, follow)
+                    partial = getattr(getattr(interaction, "channel", None), "get_partial_message", None)
+                    if self.starter_id and partial and not r.opposed_by:
+                        from apps.discord_bot.combat_luck_views import recovered_after
+                        with get_conn(self.db_path) as conn:
+                            after = recovered_after(RollService(conn), self.db_path, r, self.lang,
+                                                    partial(int(self.starter_id)))
+                    else:
+                        after = self.after
+                    await after(interaction, r, follow)
                     return
                 if private:
                     return
