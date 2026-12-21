@@ -3,7 +3,7 @@ pool's skills one a line ("Listen: 40"), read generously, and shown as a preview
 
 The pools are the investigator's occupation and interest points, a Pulp hero's archetype points and an
 experience package's points. A box writes nothing: submitting it shows what would change, the pool's balance
-before and after, every line that could not be read and every refusal the service gives; Save these points
+before and after, every line that could not be read and every refusal the service gives. Save
 then sends the same values, in set mode, with the revision the box was filled from. /character allocate
 answers with the same preview.
 """
@@ -29,31 +29,26 @@ from cocbot.db.repo_skill_defs import resolve_skill
 from cocbot.i18n import Msg, label, localize, localized_names, render, skill_names
 from cocbot.occupations.rules import MODE_SET, alternative_stats, suggested_stat
 from cocbot.occupations.service import (
-    ArchetypeRejected, BatchRejected, ChoicesChanged, QuickRejected, all_skill_keys, archetype_skill_keys, load_archetype_points,
+    ArchetypeRejected, BatchRejected, ChoicesChanged, QuickRejected, all_skill_keys, load_archetype_points,
     load_package_points, load_points, skill_bases, skill_offered,
 )
 from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, balance, fit
-from cocbot.occupations import catalogue
-from cocbot.pulp.quick_skills import values_now, method
-from cocbot.characters import experience as xp
+from apps.discord_bot.creation.points_box import BOX_MAX, _lg, box_text, interest_rows, occupation_rows, pool_points
 from cocbot.pulp import quick_skills, quick_skills as _qs
 from cocbot.characters.experience import ExperienceService, PackageRejected
 from cocbot.campaigns import modern
 from apps.discord_bot.posts.screen_tags import tag, tag_form
 
 BOTH = "both"                       # /character allocate: occupation and interest points in one batch
-BOX_MAX = 4000                      # Discord's longest text box
 MESSAGE = 2000                      # Discord's longest message
 PREVIEW_FIELDS = 6                  # fields a preview may run on into after its description
 POINTS_MAX = 999                    # a longer number is not read (the services refuse far smaller ones)
 _SIGN = "+-−"                       # a sign: the number would be a change, which these boxes never take
 _LINE = re.compile(r"(?P<name>.*?)\s*[:=]?\s*(?P<sign>[" + re.escape(_SIGN) + r"]?)\s*(?P<num>\d+)")
 _BASE = re.compile(r"(?P<name>.*?\S)\s*(?:\bbase|基础)\s*(?P<base>\d+)", re.IGNORECASE)
-
-
-def _lg(lang: str) -> str:
-    """The language of text a player edits: one language (English when the player reads both)."""
-    return "en" if lang == "both" else lang
+# A player may erase just the #. Only recognise the labelled suffix after an explicit value.
+_TOTAL_WORDS = "|".join(re.escape(render("points_total", lang)) for lang in ("en", "zh"))
+_UNMARKED_TOTAL = re.compile(r"([:=]\s*\d+)\s+(?:" + _TOTAL_WORDS + r")\s*(?:\d+|\?)$", re.IGNORECASE)
 
 
 # --- pools ----------------------------------------------------------------------------------------------------
@@ -84,81 +79,6 @@ def pool_left(check, pool: str) -> Optional[int]:
     if pool == "archetype":
         return check.archetype_remaining
     return None if check.package_budget is None else check.package_budget - check.package_spent
-
-
-def pool_points(conn, inv, pool: str) -> Dict[str, int]:
-    """skill key -> the points it has from this pool (only skills holding some)."""
-    if pool == "quick":             # the value each skill was given (base + its occupation points)
-        occ = catalogue.get(conn, inv.occupation_id) if inv.occupation_id else None
-        return values_now(conn, inv, occ) if occ is not None else {}
-    if pool in ("occupation", "interest"):
-        i = 0 if pool == "occupation" else 1
-        return {k: v[i] for k, v in load_points(conn, inv.id).items() if v[i]}
-    if pool == "archetype":
-        return load_archetype_points(conn, inv.id)
-    return load_package_points(conn, inv.id)
-
-
-def occupation_rows(check) -> list:
-    return [row for row in check.rows if row.is_occupation_skill and not specs.is_family(row.key)]
-
-
-def interest_rows(r: R, check) -> list:
-    """Skills holding interest points in the overview's order: occupation skills first, the others by name."""
-    occ = [row for row in occupation_rows(check) if row.interest_points]
-    rest = sorted((row for row in check.rows if row.interest_points and not row.is_occupation_skill),
-                  key=lambda row: r.names.get(row.key, row.key))
-    return occ + rest
-
-
-def box_keys(r: R, check, pool: str) -> List[str]:
-    """Skills in overview order, including families that can only be shown as comments."""
-    if pool == "quick":                 # Hide modern-only skills, but let a player enter a value above a high base.
-        gone = set(check.quick.left_out) - set(check.quick.high_bases) if check.quick else set()
-        return [row.key for row in occupation_rows(check) if row.key not in gone]
-    if pool == "occupation":
-        return [row.key for row in occupation_rows(check)]
-    if pool == "interest":
-        return [row.key for row in interest_rows(r, check)]
-    if pool == "archetype":
-        return archetype_skill_keys(r.svc.conn, r.inv)
-    return xp.allowed_keys(r.svc.conn, r.inv)
-
-
-def box_text(r: R, check, pool: str) -> str:
-    """The box as it opens: one skill a line with the points it has from this pool, then comment lines."""
-    lg = _lg(r.lang)
-    names = skill_names(r.svc.conn, lg)
-    have = pool_points(r.svc.conn, r.inv, pool)
-    keys = box_keys(r, check, pool)
-    lines = [f"{names.get(k, k)}: {have.get(k, 0)}" for k in keys if not specs.is_family(k)]
-    if pool == "quick":
-        lines.append(render("b15c_note_box", lg, array=quick_skills.method(r.inv).array))
-        occ = r.svc.occupation_of(r.inv)
-        if occ is not None and quick_skills.low_credit(occ.credit_max, quick_skills.method(r.inv).values):
-            lines.append(render("b15c_note_low", lg, lo=occ.credit_min, hi=occ.credit_max))
-        return "\n".join(lines)[:BOX_MAX]
-    if pool == "interest" and check.quick:
-        m = method(r.inv)
-        occupied = {row.key for row in check.rows if row.is_occupation_skill}
-        examples = ("first_aid", "medicine", "stealth", "handgun", "swim", "climb", "dodge", "throw",
-                    "jump", "track", "ride", "navigate", "disguise", "history", "law", "accounting")
-        other = [names[k] for k in examples if k in names and k not in occupied][:m.others]
-        lines.append(render("tr3_interests", lg, count=m.others, boost=m.boost))
-        lines.extend(f"# {name}: {m.boost}" for name in other)
-        return "\n".join(lines)[:BOX_MAX]
-    lines.append(render("pts_note_kept", lg))
-    if pool == "interest":
-        lines.append(render("pts_note_any", lg))
-    if pool in ("archetype", "package"):
-        represented = {specs.family_of(k) for k in keys}
-        missing = [names[k] if lg == "zh" else specs.family_name(k) for k in keys
-                   if specs.is_family(k) and k not in specs.FIXED_CATEGORY and k not in represented]
-        if missing:
-            lines.append(render("pts_note_families", lg, families=("、" if lg == "zh" else ", ").join(missing)))
-    if pool != "occupation":
-        lines.append(render("pts_note_named", lg))
-    return "\n".join(lines)[:BOX_MAX]
 
 
 # --- reading a box ----------------------------------------------------------------------------------------------
@@ -207,15 +127,15 @@ def resolve_name(conn, inv, name: str) -> Tuple[Optional[str], Optional[tuple], 
 
 def read_box(conn, inv, text: str) -> Reading:
     """Every line of a box: a skill and a number ("Listen: 40", "Listen 40", "listen=40", "图书馆使用：40"); a
-    blank line or one starting with # is skipped. A line that cannot be read is kept with the reason, never
+    blank line is skipped and # or ＃ starts a comment. A line that cannot be read is kept with the reason, never
     guessed at."""
     out = Reading()
     first: Dict[str, int] = {}
     for n, raw in enumerate((text or "").splitlines(), 1):
-        line = raw.strip()
-        if not line or line[0] in "#＃":
+        line = raw.partition("#")[0].partition("＃")[0].strip()
+        if not line:
             continue
-        s = unicodedata.normalize("NFKC", line)
+        s = _UNMARKED_TOTAL.sub(r"\1", unicodedata.normalize("NFKC", line))
         m = _LINE.fullmatch(s)
         name = m.group("name").strip() if m else ""
         if m is None or not name:
@@ -439,6 +359,10 @@ def preview_screen(ctx: Ctx, investigator_id: int, pool: str, *, text: Optional[
             raise InvalidState(Msg("not_draft"))
         if reading is None:
             reading = read_box(svc.conn, inv, text or "")
+            # A prefilled zero is not an edit. Neither is a legacy quick-fire value at or below base.
+            have = pool_points(svc.conn, inv, pool)
+            reading.entries = {k: v for k, v in reading.entries.items() if v != have.get(k, 0)}
+            reading.pending = [p for p in reading.pending if p[0] in reading.entries]
         if outcome is None:
             outcome = evaluate(svc, inv, pool, _proposals(pool, reading.entries), reading.pending)
         carry = carry_specializations(svc.conn, list(outcome.proposals), outcome.pending)
@@ -468,7 +392,7 @@ def preview_screen(ctx: Ctx, investigator_id: int, pool: str, *, text: Optional[
 
 
 class PointsPreviewView(StepView):
-    """What a box would save: Save these points (off while anything is refused or unread), Edit again (the
+    """What a box would save: Save (off while anything is refused or unread), Edit again (the
     box with what was typed, not the saved values), Cancel."""
 
     def __init__(self, ctx: Ctx, investigator_id: int, pool: str, text: Optional[str], outcome: Outcome,
@@ -585,7 +509,7 @@ class PointsBoxModal(announcer.Modal):
         tag_form(self, parent)
         field = "tr3_values" if pool == "quick" else "pts_box_label"
         example = None if pool == "quick" or (pool == "interest" and check.quick) else label("pts_box_ph", _lg(lang), 100)
-        self.box = self.add_text(label(field, lang, 45), text[:BOX_MAX], max_length=BOX_MAX, placeholder=example,
+        self.box = self.add_text(label(field, lang, 45), text, max_length=BOX_MAX, placeholder=example,
                                  style=discord.TextStyle.paragraph)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:

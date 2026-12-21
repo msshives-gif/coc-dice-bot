@@ -2,6 +2,7 @@
 import random
 import unittest
 
+from tests.fakes import HAVE_DISCORD
 from tests.helpers import SeqRandom, fresh_db
 
 ALICE, KEEPER, GUILD, TABLE = 111111111111111111, 300000000000000001, 900000000000000001, 700000000000000001
@@ -37,6 +38,21 @@ class SkillDevelopmentTests(unittest.TestCase):
         self.assertEqual((dev.san_before, dev.san_after), (45, 52))
         self.assertEqual(ticked(self.conn, self.ada), {})
         self.assertEqual(develop(self.conn, ALICE, self.ada, SeqRandom([])).gains, ())
+
+    @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+    def test_development_reports_only_a_gain_cut_short_by_the_skill_limit(self):
+        from apps.discord_bot.play.rolls.improvement_views import development_text
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.rolls.improvement import develop, set_tick
+        svc = InvestigatorService(self.conn)
+        for skill in ("Library Use", "Stealth"):
+            svc.set_skill(ALICE, self.ada, skill, 195)
+            set_tick(self.conn, ALICE, self.ada, skill, True)
+        dev = develop(self.conn, ALICE, self.ada, SeqRandom([96, 10, 97, 5]))
+        self.assertEqual(svc.get(ALICE, self.ada).skills["library_use"], 200)
+        text = development_text(self.conn, dev, "en")
+        self.assertIn("Library Use 1D100 96 → +5 (rolled 10, limit 200)", text)
+        self.assertIn("Stealth 1D100 97 → +5\n", text)
 
     def test_house_rule_offers_the_tick_on_a_failed_skill_roll_and_not_on_a_success(self):
         from cocbot.campaigns.checks import plan_check
@@ -95,7 +111,6 @@ class SkillDevelopmentTests(unittest.TestCase):
 
 
 from tests import test_pulp_discord_play as play       # noqa: E402
-from tests.fakes import HAVE_DISCORD      # noqa: E402
 
 
 class _PlayBase(unittest.TestCase):

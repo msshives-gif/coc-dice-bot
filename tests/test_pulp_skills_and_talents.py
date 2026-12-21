@@ -256,6 +256,13 @@ class MessageSizeTests(PulpSkillsAndTalentsBase):
         self.assertEqual("\n".join(parts), text)                       # nothing cut
         return parts
 
+    def test_split_keeps_internal_blank_lines_but_never_sends_a_blank_part(self):
+        full = "a" * 2000
+        self.assertEqual(T.split_message(full + "\n"), [full])
+        self.assertEqual(T.split_message("\n" + full + "b"), [full, "b"])
+        self.assertEqual(T.split_message("a\n\nb\n" + " " * 2000), ["a\n\nb"])
+        self.assertEqual(T.split_message(" \n\t"), [])
+
     def test_talents_list_is_split_and_summaries_appear_once(self):
         inv = self.hero_with_everything()                              # planted: 40 pulp + 19 insane talents
         self.assertEqual(len(inv.talents), 59)

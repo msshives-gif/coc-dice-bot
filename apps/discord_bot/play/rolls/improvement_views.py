@@ -15,7 +15,7 @@ from apps.discord_bot.posts.questions import Decision, QuestionView
 
 from cocbot import skill_names
 from cocbot.rolls.outcome import outcome
-from cocbot.characters.service import CharacterError, NotFound
+from cocbot.characters.service import SKILL_MAX, CharacterError, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, localized_names, render
 from cocbot.rolls import improvement as imp
@@ -238,8 +238,11 @@ def development_text(conn, dev: imp.Development, lang: str) -> str:
     lines = [render("b3_dev_title", lang, name=inv.name)]
     for g in dev.gains:
         skill = skill_names.skill_name(conn, g.skill, lang)
-        line = (render("b3_dev_line_up", lang, skill=skill, roll=f"{g.roll:02d}", die=g.die, old=g.old, new=g.new)
+        gain = g.new - g.old
+        line = (render("b3_dev_line_up", lang, skill=skill, roll=f"{g.roll:02d}", die=gain, old=g.old, new=g.new)
                 if g.die else render("b3_dev_line_no", lang, skill=skill, roll=f"{g.roll:02d}", old=g.old))
+        if gain < g.die:
+            line += render("development_limit", lang, die=g.die, limit=SKILL_MAX)
         if g.sanity:
             line += render("b3_dev_line_san", lang, san=g.sanity)
         lines.append(f"• {line}")

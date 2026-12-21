@@ -315,6 +315,53 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertNotIn(kw["view"].archetype_button, children)
         self.assertNotIn(kw["view"].rules_button, children)
 
+    def test_points_boxes_round_trip_and_an_interest_edit_uses_the_pool_number(self):
+        from cocbot.characters.experience import ExperienceService
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.service import CreationService
+        from tests.test_quick_fire_skills import QUICK
+
+        for quick in (False, True):
+            iid = self.pulp_hero("Bea" if quick else "Ada", archetype="adventurer", core="DEX")
+            with self.svc() as conn:
+                inv = InvestigatorService(conn)
+                svc = CreationService(conn)
+                if quick:
+                    inv.set_characteristics(ALICE, iid, QUICK)
+                inv.update_bio(ALICE, iid, age=31)
+                svc.set_occupation(ALICE, iid, "pulp_archaeologist")
+                xp = ExperienceService(conn)
+                xp.take(ALICE, iid, "police")
+                xp.allocate(ALICE, iid, {"law": 15})
+                svc.allocate_archetype(ALICE, iid, {"climb": 10})
+                svc.allocate_batch(ALICE, iid, {"listen": (None, 20)})
+                if quick:
+                    svc.set_quick_skills(ALICE, iid, {"spot_hidden": 50})
+                else:
+                    svc.allocate_batch(ALICE, iid, {"spot_hidden": (25, None)})
+
+            _, view = self.step(iid, "allocation")
+            for pool in ("quick" if quick else "occupation", "archetype", "package", "interest"):
+                _, (modal,), _ = self.click(view.box_buttons[pool].callback)
+                set_input(modal.box, modal.box.default)
+                preview = self.click(modal.on_submit)[2]["view"]
+                self.assertFalse(preview.reading.unread or preview.outcome.errors or preview.outcome.changes, pool)
+                self.assertTrue(preview.save_button.disabled)
+            # Interest can add to both of these, but quick-fire excludes occupation skills.
+            text = modal.box.default
+            self.assertIn("Climb: 0  # total 30", text)
+            self.assertIn("Law: 0  # total 20", text)
+            if quick:
+                self.assertNotIn("Spot Hidden:", text)
+                continue
+            self.assertIn("Spot Hidden: 0  # total 50", text)
+            _, (edit,), _ = self.click(preview.edit_button.callback)
+            set_input(edit.box, text.replace("Spot Hidden: 0", "Spot Hidden: 40"))
+            result = self.click(edit.on_submit)[2]
+            self.assertIn("Spot Hidden 50 → 90 (+40 interest)", result["embed"].description)
+            self.click(result["view"].save_button.callback)
+            self.assertEqual(self.inv(iid).skills["spot_hidden"], 90)
+
     def _occupation_id(self, key):
         with self.svc() as conn:
             return conn.execute("SELECT occupation_id FROM occupations WHERE key=?", (key,)).fetchone()[0]

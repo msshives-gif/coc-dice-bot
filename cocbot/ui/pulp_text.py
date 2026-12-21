@@ -37,8 +37,8 @@ EMBED_LIMIT = 4000             # embed description as the Pulp prompts use it
 
 def split_message(text: str, limit: int = MESSAGE_LIMIT) -> List[str]:
     """The parts to send for ``text``, each at most ``limit`` characters, split at line ends (a
-    single longer line is split inside it). No character is dropped: every Pulp message goes out
-    through this instead of being sliced."""
+    single longer line is split inside it). Keep blank lines within a part, but skip parts
+    Discord cannot send because they contain only whitespace."""
     parts: List[str] = []
     current: Optional[str] = None
     for line in text.split("\n"):
@@ -61,7 +61,7 @@ def split_message(text: str, limit: int = MESSAGE_LIMIT) -> List[str]:
             current = line
     if current is not None:
         parts.append(current)
-    return parts
+    return [part for part in parts if part.strip()]
 
 
 def data_lang(lang: str) -> str:

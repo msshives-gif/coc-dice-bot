@@ -5,7 +5,7 @@
   naming the roll, never a skill value. On an opposed roll the book's rule ticks the winning side only; the failure
   house rule judges each side's own roll. The tick is taken back if that roll stops earning it (withdraw_unearned).
 * The development phase rolls 1D100 for each ticked skill (its value, or its base when it has none): over it, or over
-  95, adds 1D10 and stores the new value; then every tick is cleared. A skill that reaches 90 this way gives 2D6 Sanity, up to the maximum (KRB p. 94). In a campaign the
+  95, adds 1D10 up to SKILL_MAX, then clears the tick. A skill that reaches 90 this way gives 2D6 Sanity, up to the maximum (KRB p. 94). In a campaign the
   gains and the Sanity go to its history (the Sanity as a ``resource`` change, as the campaign's writers log it).
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from typing import Dict, Optional, Tuple
 from cocbot.campaigns import event_kinds as ek
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.models import STATUS_READY, Investigator
-from cocbot.characters.service import InvalidState, NotFound, ValidationError, playing_campaign, touch
+from cocbot.characters.service import SKILL_MAX, InvalidState, NotFound, ValidationError, playing_campaign, touch
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, age_seconds
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, NO_IMPROVEMENT_SKILLS
@@ -339,7 +339,7 @@ class Gain:
     roll: int           # the 1D100
     old: int
     new: int            # old when it did not improve
-    die: int = 0        # the 1D10 added
+    die: int = 0        # the 1D10 rolled, before the limit
     sanity: int = 0     # 2D6 Sanity for reaching 90
 
 
@@ -406,11 +406,12 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
                 continue
             d = int(rng.randint(1, 100))
             die = int(rng.randint(1, 10)) if d > value or d > 95 else 0
-            new = value + die
+            # An old sheet already over the limit must not lose points during development.
+            new = value + min(die, max(0, SKILL_MAX - value))
             san = 0
             if die and value < SANITY_SKILL_LEVEL <= new:
                 san = int(rng.randint(1, 6)) + int(rng.randint(1, 6))
-            if die:                             # a skill at its base gets its first value here: base + the gain
+            if new > value:                     # a skill at its base gets its first value here: base + the gain
                 repo.set_skill(conn, inv.id, key, new)
                 log_sheet_change(conn, inv.id, inv.status, actor_id, ek.DEVELOPMENT_SKILL, key, value, new,
                                  campaign_id=campaign_id)

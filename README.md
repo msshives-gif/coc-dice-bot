@@ -53,8 +53,8 @@ Built as a personal passion project to support real tabletop play rather than a 
 * Choose from 113 occupations (searchable in English and Chinese) or a
   custom one, make the occupation's skill choices, then spend occupation points (from the
   occupation's formula) and personal interest points (INT×2) with both budgets tracked, each pool typed
-  in one box and previewed before it is saved. The bot
-  enforces occupation-only spending, the Credit Rating range and the 99 cap. Resume from the
+  in one box and previewed before it is saved. It checks
+  occupation spending, Credit Rating range and the 7e cap of 99. Resume from the
   last save. A standard 7e investigator's age is its own step before the occupation
   (docs/ROLLS.md, "Age at creation").
 * **Rearrange** (rolls; this fork): after the bot rolls a draft's characteristics, the eight numbers can
