@@ -16,6 +16,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from apps.discord_bot.pulp_views import rng, start_spend
+from apps.discord_bot.pulp_table_next import draw_insane_talent
 from apps.discord_bot.views import Ctx, reply_error
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError
@@ -381,6 +382,16 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         in_campaign = keeper_applies(context=camp_ctx) or (target is not None and target.campaign_id is not None)
         about = target.name if target is not None else None
         parts = None
+        if table.value == "insane_talents" and target and target.campaign_id and target.inv.is_pulp:
+            try:
+                draw = draw_insane_talent(self.db_path, ctx.lang, target, interaction.user.id, ctx.channel_id, rng())
+            except CharacterError as e:
+                await reply_error(interaction, e, ctx)
+                return
+            if draw:
+                text, view = draw
+                await self._send(interaction, text, public=True, view=view)
+                return
         if table.value == "random_talents":
             rolled = random_talents(n, rng(), exclude=held)
             parts = random_talents_messages(rolled, ctx.lang, wanted=n, campaign=in_campaign, about=about)

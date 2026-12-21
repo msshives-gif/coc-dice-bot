@@ -15,10 +15,12 @@ import discord
 
 from apps.discord_bot.roll_views import LuckConfirmView, _err, _lang, _reply, campaign_name
 from cocbot import combat as C
+from cocbot.campaigns.concealed import concealed_campaign
+from cocbot.campaigns.standing import refusal, roll_campaign
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError, NotFound
 from cocbot.db.connection import get_conn
-from cocbot.combat_luck import special_refusal
+from cocbot.combat_luck import set_of, special_refusal
 from cocbot.i18n import Msg, label, render
 from cocbot.rolls.service import RollService
 from cocbot.ui.roll_text import luck_prompt
@@ -289,15 +291,51 @@ def set_buttons(db_path: str, d, lang: str):
 
     def add(view) -> None:
         if luck:
-            b = discord.ui.Button(label=label("b15l_btn_set_luck", lang, 80), emoji="🍀",
-                                  style=discord.ButtonStyle.secondary)
-            b.callback = partial(_press_set_luck, view)  # type: ignore[assignment]
-            view.add_item(b)
-            view.set_luck_button = b
+            _add_set_luck(view, d.roll_id, lang)
         for roll, text in fumbles:
             fumble_button(view, db_path, roll, lang, text,
                           lambda it, _b, message: redraw_fresh(view, message, it.followup.send))
     return add
+
+
+def _add_set_luck(view, roll, lang):
+    b = discord.ui.Button(label=label("b15l_btn_set_luck", lang, 80), emoji="🍀",
+                          style=discord.ButtonStyle.secondary, custom_id=f"set.luck:{roll}")
+    b.callback = partial(_press_set_luck, view)
+    view.add_item(b)
+    view.set_luck_button = b
+
+
+def recover_set_luck(conn, db_path, user, channel, lang, roll_id, message=None):
+    """Any numbered shot leads to the same set. Never rebuild Keeper controls in the shooter's reply."""
+    from apps.discord_bot.combat_views import DamageView, damage_message_id
+    found = set_of(conn, roll_id)
+    if not found:
+        return None
+    d, _ = found
+    svc = RollService(conn)
+    first = svc._get(d.roll_id)
+    if (not first or first.private or str(d.user_id) != str(user) or str(first.channel_id) != str(channel)
+            or refusal(conn, roll_campaign(first), first.investigator_id)
+            or concealed_campaign(conn, first.id) is not None):
+        return None
+    if not any(_eligible(conn, svc._get(v["roll_id"])) for v in d.detail["volleys"] if v.get("roll_id")):
+        return None
+    view = DamageView(db_path, d.id, lang, keeper=False)
+    view.drawn_version = int(d.detail.get("luck_version") or 0)
+    view.original_id = damage_message_id(conn, d.id, channel)
+    if message and not getattr(getattr(message, "flags", None), "ephemeral", False):
+        if not view.original_id or str(message.id) == str(view.original_id):
+            view.original_post = message
+            view.original_id = message.id
+    _add_set_luck(view, d.roll_id, lang)
+    return view
+
+
+def set_after(view, message=None):
+    async def after(it, _roll, _follow):
+        await redraw_fresh(view, message or view.public_message(it), it.followup.send)
+    return after
 
 
 def _row_label(v: dict, auto: bool, lang: str) -> str:
@@ -323,7 +361,8 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
             why = next((st.reason for _, st in reversed(stats) if st.reason), "luck_not_latest")
             spent = [st.roll.id for _, st in stats if st.roll.luck_spent]
             stale = int(d.detail.get("luck_version") or 0) != int(getattr(view, "drawn_version", 0) or 0)
-    message = getattr(interaction, "message", None)
+    message = (view.public_message(interaction) if hasattr(view, "original_id")
+               else getattr(interaction, "message", None))
     if not ok or stale:
         from apps.discord_bot.roll_views import settled_already
         # Luck already spent on this set: what was settled, and the post drawn again with the
@@ -339,12 +378,12 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
         await _reply(interaction, settled or f"⚠️ {render(why, lang)}")
         return
 
-    async def after(it, _roll, _follow) -> None:
-        await redraw_fresh(view, message, it.followup.send)
+    after = set_after(view, message)
     if len(ok) == 1:
         await open_luck(interaction, view.db_path, int(ok[0]["roll_id"]), after)
         return
     pick = _SetPick(view.db_path, ok, auto, lang, after)
+    pick.select.custom_id = view.set_luck_button.custom_id
     await interaction.response.send_message(render("b15l_pick_which", lang), view=pick, ephemeral=True)
 
 
@@ -353,13 +392,16 @@ class _SetPick(announcer.View):
 
     def __init__(self, db_path: str, rows: List[dict], auto: bool, lang: str, after: After):
         super().__init__(timeout=600)
-        self.db_path, self.after = db_path, after
+        self.db_path, self.after, self.lang = db_path, after, lang
         self.select = discord.ui.Select(options=[discord.SelectOption(label=_row_label(v, auto, lang)[:100],
                                                                       value=str(v["roll_id"])) for v in rows[:25]])
         self.select.callback = self._pick  # type: ignore[assignment]
         self.add_item(self.select)
 
     async def _pick(self, interaction: discord.Interaction) -> None:
+        if self.select.values[0] not in {option.value for option in self.select.options}:
+            await _reply(interaction, render("shot_luck_closed", self.lang))
+            return
         await open_luck(interaction, self.db_path, int(self.select.values[0]), self.after, edit=True)
 
 
@@ -370,7 +412,7 @@ async def redraw_fresh(view, message, send) -> None:
     from apps.discord_bot.pulp_next import hold
     with get_conn(view.db_path) as conn:
         d = C.damage_by_id(conn, view.damage_id)
-    if d is None or message is None:
+    if d is None or (message is None and not hasattr(view, "original_id")):
         return
     fresh = damage_view(view.db_path, d, view.lang)
     version = int(d.detail.get("luck_version") or 0)

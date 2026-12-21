@@ -15,6 +15,7 @@ from discord.utils import snowflake_time, time_snowflake, utcnow
 
 from tests import test_pulp_discord_play as play
 from tests import test_weapon_combat as cb          # the module, so its tests are not collected again here
+from tests.test_discord_layer import set_input
 from tests.test_keeper_adjust import ALICE, CAROL, ERIN, GUILD, KEEPER, TABLE
 
 BOT = {"id": "42", "username": "bot", "discriminator": "0", "avatar": None, "bot": True}
@@ -203,11 +204,50 @@ class DeadButtonTests(unittest.TestCase):
         hits = pick(recovered, self.t.ada_id)
         hits.select._values = ["1"]
         self.t.arun(hits.select.callback(play.it(KEEPER, TABLE)))
-        pick(reopen()[2]["view"], self.t.erin_id)
+        recovered = reopen()[2]["view"]
+        press = play.it(KEEPER, TABLE)
+        self.t.arun(recovered.armour_button.callback(press))
+        form = press.response.calls[0][1][0]
+        set_input(form.points, "2")
+        self.t.arun(form.on_submit(play.it(KEEPER, TABLE)))
+        pick(recovered, self.t.erin_id)
+        self.assertEqual(self.t.values(self.t.erin_id)[0], 19)  # 7 less 2
         finished = reopen()
         self.assertNotIn("view", finished[2])
         self.assertIn("Ada", play.text_of(finished))
         self.assertIn("Erin", play.text_of(finished))
+
+    def test_shooter_recovers_luck_on_the_second_shot_and_updates_the_post_once(self):
+        from apps.discord_bot.dead_buttons import reply
+        from apps.discord_bot.questions import posted
+        with self.t.conn() as c:
+            c.execute("UPDATE investigator_weapons SET attacks='1 (3)' WHERE name='.38 revolver'")
+            c.commit()
+        shots = self.t.check("Handgun", 1, 4, 3, 5, 1, 4, 3, 7, shots=2, weapon=".38 revolver")
+        view = shots.response.calls[0][2]["view"]
+        post = cb.Message()
+        post.id, post.created_at = 10001, utcnow()
+        posted(view, post)
+        view.stop()
+        dead = play.it(ALICE, TABLE, message=post)
+        dead.type = discord.InteractionType.component
+        dead.data = {"custom_id": view.set_luck_button.custom_id}
+        self.t.arun(reply(self.bot, dead))
+        detail = play.it(ALICE, TABLE)
+        self.t.arun(self.bot.tree.get_command("rolls").callback(detail, self.roll_id + 2))
+        menus = []
+        for source in (dead, detail):
+            click = play.it(ALICE, TABLE)
+            self.t.arun(source.response.calls[0][2]["view"].set_luck_button.callback(click))
+            picker = click.response.calls[0][2]["view"]
+            picker.select._values = [str(self.roll_id + 2)]
+            chosen = play.it(ALICE, TABLE)
+            self.t.arun(picker.select.callback(chosen))
+            menus.append(chosen.response.calls[0][2]["view"])
+        for menu in menus:
+            self.t.arun(menu.option_buttons[0].callback(play.it(ALICE, TABLE)))
+        self.assertIn("41 → 30 🍀11", post.edits[-1]["content"])
+        self.assertEqual(self.t.values()[3], 39)
 
     def test_expired_editor_reopens_the_named_draft_and_checks_ownership(self):
         from apps.discord_bot.dead_buttons import reply

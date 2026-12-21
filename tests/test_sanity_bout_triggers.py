@@ -106,6 +106,21 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         again = self.press(other.talent_buttons[0], ALICE)
         self.assertIn("used already", play.text_of(again.response.calls[0]))
 
+    def test_table_and_insanity_post_share_one_draw_across_restart(self):
+        post = self.insanity()
+        _, keeper = self.restart(post, post.buttons.talent_button, KEEPER)
+        play.feed(3)
+        command = play.PulpDiscordTests.pulp_cmd(self, "table", play.it(ALICE, TABLE),
+                                                play.choice("insane_talents"), "Ada")
+        result = command[2]["view"]
+        _, add = self.restart(result, result.talent_buttons[0], ALICE)
+        play.feed()  # the Keeper's earlier copy cannot roll again
+        refused = self.press(keeper.buttons.talent_button)
+        self.assertIn("used already", play.text_of(refused.response.calls[0]))
+        self.press(add.talent_buttons[0], ALICE)
+        self.assertIn("insane_power", self.inv().talents)
+        self.assertIn("used already", play.text_of(self.press(result.talent_buttons[0], ALICE).response.calls[0]))
+
     def test_a_halving_that_withdraws_the_insanity_leaves_the_int_success_its_own_bout(self):
         """10 from 45 halved to 5, INT passed: the temporary-insanity post carries working bout buttons,
         and once one is rolled the loss post's buttons refuse (one horror, one bout)."""

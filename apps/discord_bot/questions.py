@@ -33,9 +33,9 @@ class Question:
             _parent.reset(token)
 
     def ask(self, db_path, kind, audience, *, data=None, prompt=None, premises=None,
-            sets=None, amounts=None, typed=None, tx=None, **ids):
+            sets=None, amounts=None, typed=None, tx=None, existing=None, **ids):
         self.question_db = db_path
-        replay = _restoring.get()
+        replay = existing or _restoring.get()
         self.roll_subject = None
         if kind.startswith("con.") or kind == "int":
             if ids.get("campaign") and ids.get("investigator"):
@@ -187,6 +187,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             if linked and linked["kind"].startswith("sheet."):
                 if not store.allowed(conn, linked, user, channel):
                     return None, render("screen_gone", lang)
+                if linked["investigator_id"] and not conn.execute(
+                        "SELECT 1 FROM investigators WHERE investigator_id=?", (linked["investigator_id"],)).fetchone():
+                    return None, render("screen_sheet_deleted", lang)
                 step = (linked["snapshot"]["data"] or {}).get("step")
                 creation = step in ("age", "occupation", "choices", "allocation", "review")
                 code = "screen_resume_creation" if creation else "screen_resume_edit"
@@ -314,6 +317,11 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                     line, controls = opposed_damage(conn, db_path, result, lang)
                     if controls:
                         found.append((controls, line))
+        if roll and not any(getattr(v, "question_kind", None) == "luck" for v, _ in found):
+            from apps.discord_bot.combat_luck_views import recover_set_luck
+            picker = recover_set_luck(conn, db_path, user, channel, lang, roll)
+            if picker:
+                found.append((picker, None))
         if roll and not found:
             from apps.discord_bot.sanity_loss_views import recover_reduction
             return recover_reduction(conn, db_path, user, channel, lang, roll)
@@ -752,11 +760,12 @@ def rebuild(conn, db_path, q, lang):
         ctx = Ctx(db_path, int(q["user_id"]), data["guild"], lang, q["channel_id"])
         return ConfirmBelief(ctx, iid, Price(**data["price"]))
     if kind == "reduce":
-        from apps.discord_bot.sanity_loss_views import ReduceView
+        from apps.discord_bot.sanity_loss_views import ReduceView, loss_message_id
         from cocbot.campaigns.sanity_loss import stored
         rec = stored(conn, q["roll_id"])
         if rec and rec.event_id == q["event_id"]:
             view = ReduceView(db_path, rec, lang)
+            view.sanity_post_id = q["message_id"] or loss_message_id(conn, rec, q["channel_id"])
             return resume(db_path, q, lang, lambda it: view.prompt(it, rec, lang, data["resilient"], None, data["halve"]))
     if kind == "loss" or (kind == "bout" and data and "loss" in data):
         from apps.discord_bot.sanity_loss_views import SanityLossModal, BoutQuestionView
@@ -818,6 +827,10 @@ def rebuild(conn, db_path, q, lang):
                     from apps.discord_bot.combat_luck_views import recovered_after
                     return rolls.LuckConfirmView(db_path, status, data["display"], lang,
                                                  after=recovered_after(svc, db_path, roll, lang))
+                from apps.discord_bot.combat_luck_views import recover_set_luck, set_after
+                picker = recover_set_luck(conn, db_path, q["user_id"], q["channel_id"], lang, roll.id)
+                if picker:
+                    return rolls.LuckConfirmView(db_path, status, data["display"], lang, after=set_after(picker))
                 return rolls.LuckConfirmView(db_path, status, data["display"], lang, extra_lines=data["extra"],
                                              public_message=rolls.public_post(db_path, roll))
             return None

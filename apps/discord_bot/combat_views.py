@@ -35,6 +35,7 @@ from cocbot.characters.service import CharacterError, InvalidState, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.rulesets import PULP
+from cocbot.ui.pulp_text import split_message
 from cocbot.ui.quick_adjust_text import armour_note
 
 log = logging.getLogger(__name__)
@@ -1840,6 +1841,13 @@ def finished_damage(db_path, user, channel, lang, *, roll=None, question=None):
     return None
 
 
+def damage_message_id(conn, damage_id, channel):
+    row = conn.execute("SELECT message_id FROM questions WHERE kind='damage.post' AND damage_id=? "
+                       "AND channel_id=? AND message_id IS NOT NULL ORDER BY question_id DESC LIMIT 1",
+                       (damage_id, str(channel))).fetchone()
+    return row[0] if row else None
+
+
 def restore_damage(conn, db_path, q, lang):
     d = C.damage_by_id(conn, q["damage_id"])
     if not d or d.campaign_id != q["campaign_id"]:
@@ -1851,11 +1859,7 @@ def restore_damage(conn, db_path, q, lang):
         return None
     parent = DamageView(db_path, d.id, lang, recovery=True)
     parent.reverted.update(reverted)
-    if _shared_damage(d):
-        original = conn.execute("SELECT message_id FROM questions WHERE kind='damage.post' AND damage_id=? "
-                                "AND channel_id=? AND message_id IS NOT NULL ORDER BY question_id LIMIT 1",
-                                (d.id, q["channel_id"])).fetchone()
-        parent.original_id = original[0] if original else None
+    parent.original_id = damage_message_id(conn, d.id, q["channel_id"])
     if kind == "post":
         return parent
     if kind == "armour":
@@ -1935,7 +1939,6 @@ class DamageView(QuestionView):
                 damage_question(self, self, d, "post", prompt=_blast_lines(d, lang)[0]
                                 if d.detail.get("blast_yards") else None)
             if recovery:
-                self.remove_item(self.armour_button)
                 return
             if d is not None and d.campaign_id is not None:
                 self.tough = ToughGuyButtons(db_path, lang, About(d.campaign_id, damage_id=damage_id), self.redraw,
@@ -2033,6 +2036,34 @@ class DamageView(QuestionView):
             if event is not None:
                 _damage_posts[self.db_path, event] = self
         return d
+
+    def public_message(self, interaction):
+        if not hasattr(self, "original_id"):
+            return self.message
+        original = getattr(self, "original_post", None)
+        partial = getattr(getattr(interaction, "channel", None), "get_partial_message", None)
+        if original is None and partial and self.original_id:
+            return partial(int(self.original_id))
+        return original
+
+    async def refresh_distribution(self, interaction, message=None):
+        """A recovered Keeper view is private. Preserve the public Tick and shooter controls."""
+        original = self.public_message(interaction)
+        if not hasattr(self, "original_id"):
+            await self.redraw(message or original, interaction.followup.send)
+            return
+        if original is None:
+            return
+        with get_conn(self.db_path) as conn:
+            ammo = announcer.earlier_ammo(conn, f"damage:{self.damage_id}")
+            damage = self._display_damage(C.damage_by_id(conn, self.damage_id), conn)
+        body = damage_text(damage, self.lang, luck=False, db_path=self.db_path, reverted=self.reverted.values())
+        text = "\n".join(filter(None, (ammo, body)))
+        try:
+            # The controls and the distribution are on the last part of a long post.
+            await original.edit(content=split_message(text)[-1])
+        except discord.HTTPException:
+            log.warning("Could not update recovered damage post %s", self.damage_id)
 
     async def redraw(self, message, send=None, *, history=False) -> bool:
         """The post drawn again (armour typed, damage applied, a button gone) through redraw_post: every line kept,
@@ -2156,7 +2187,7 @@ class ArmourModal(QuestionModal):
             return
         await interaction.response.send_message(render("cb_armour_set", self.lang, armour="—" if n is None else n),
                                                 ephemeral=True)
-        await self.parent.redraw(self.message, interaction.followup.send)
+        await self.parent.refresh_distribution(interaction, self.message)
 
 
 def _armour_option(name: str, armour, lang: str, limit: int = 100) -> str:
@@ -2300,7 +2331,7 @@ def pending_choice(parent, lang, request, pending, ring):
             old, new = result.changed
             note = "\n".join(filter(None, (render("fx18f1_amount", lang, old=old, new=new), note)))
         await announcer.post(it, "\n".join(filter(None, (note, text))), view)
-        await parent.redraw(parent.message, it.followup.send)
+        await parent.refresh_distribution(it)
 
     if isinstance(pending, ZeroHits):
         from apps.discord_bot.zero_hit import ZeroChoice
@@ -2370,7 +2401,7 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
         if prefix:
             text_so_far, view = applied_post(parent.db_path, prefix, lang, str(interaction.id))
             await announcer.post(interaction, text_so_far, view)
-            await parent.redraw(parent.message, interaction.followup.send)
+            await parent.refresh_distribution(interaction)
         await choice.present(interaction, text, followup=True, allowed_mentions=discord.AllowedMentions.none())
         return
     except CharacterError as e:
@@ -2388,26 +2419,9 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
     except discord.HTTPException:
         log.warning("Could not post applied damage %s", parent.damage_id)
         await interaction.followup.send(f"{render('pp_post_failed', lang)}\n{text}"[:2000], ephemeral=True)
-    if hasattr(parent, "original_id"):
-        # Never replace the public post with a private picker or lose a separate Tick.
-        message = getattr(parent, "original_post", None)
-        partial = getattr(getattr(interaction, "channel", None), "get_partial_message", None)
-        if not message and partial and parent.original_id:
-            message = partial(int(parent.original_id))
-        if message:
-            with get_conn(parent.db_path) as conn:
-                ammo = announcer.earlier_ammo(conn, f"damage:{parent.damage_id}")
-            damage = damage_text(parent._damage(), parent.lang, luck=False, db_path=parent.db_path)
-            body = "\n".join(filter(None, (ammo, damage)))
-            if len(body) <= 2000:
-                try:
-                    await message.edit(content=body)
-                except discord.HTTPException:
-                    log.warning("Could not update recovered damage post %s", parent.damage_id)
-        return
     # Apply stays on the post once every hit is applied: a hit whose hit-point line the History
     # reverts can be applied again from it (a press while nothing is free is refused in words)
-    await parent.redraw(parent.message, interaction.followup.send)
+    await parent.refresh_distribution(interaction)
 
 
 async def _menu_again(picker, interaction: discord.Interaction, investigator_id: int, refusal: str) -> None:

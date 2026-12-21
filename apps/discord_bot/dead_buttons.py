@@ -182,6 +182,11 @@ async def reply(client, interaction) -> None:
     custom = key.split(":")
     view, line = recover(client.db_path, interaction.user.id, getattr(interaction, "channel_id", None), lang,
                          custom=key)
+    pressed_id = raw.split(":")
+    if not view and not line and (pressed_id[0] in ("set.luck", "san.resilient") or len(pressed_id) == 1):
+        from apps.discord_bot.screen_recovery import recover_table_control
+        if await recover_table_control(client.db_path, interaction, pressed_id, lang):
+            return
     if (not view and not line and interaction.type is discord.InteractionType.component
             and (len(custom) == 1 or custom[0] == "concealed")):
         # Checks sent before Post it had a stable id still have a numbered footer.

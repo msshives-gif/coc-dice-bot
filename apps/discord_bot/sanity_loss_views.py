@@ -7,17 +7,21 @@ cocbot.ui.sanity_loss_text words the post. The button sits on the roll's own vie
 from __future__ import annotations
 
 import logging
+from dataclasses import asdict
 from typing import Optional
 
 from apps.discord_bot import announcer
 import discord
 
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.questions import Decision, Question, QuestionView, QuestionModal
+from apps.discord_bot.sanity_day_views import SanityButtons, onset_event, original_post, send_parts
+from apps.discord_bot.pulp_table_next import talent_receipt
 
 from apps.discord_bot.keeper_views import ConfirmView
 from apps.discord_bot.views import Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import sanity_loss as SL
+from cocbot.campaigns import questions, sanity_day as SD
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -25,6 +29,7 @@ from cocbot.i18n import label, render
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
 from cocbot.ui.sanity_loss_text import loss_text
+from cocbot.ui.pulp_text import split_message
 
 log = logging.getLogger(__name__)
 
@@ -171,7 +176,6 @@ class SanityLossModal(QuestionModal):
         except CharacterError as e:
             await reply_error(interaction, e, _ctx(self.db_path, interaction, lang))
             return
-        from apps.discord_bot.sanity_day_views import send_parts, send_post
         if bout is not None:
             await bout._close(interaction, "fx13z_bout_over_closed")
         await announcer.post(interaction, "\n".join(filter(None, (said, text))), view)
@@ -453,12 +457,16 @@ def recover_reduction(conn, db_path, user, channel, lang, roll_id, event=None):
     if SL.reduction(conn, roll_id):
         return None, render("rs3_reduce_done_already", lang) if event is not None else None
     view = ReduceView(db_path, rec, lang)
-    # /rolls is private. The shared post is the one tagged by the other decisions on this loss.
-    row = conn.execute("SELECT message_id FROM questions WHERE event_id=? AND channel_id=? "
-                       "AND kind IN ('int','belief.first','san.bout') AND message_id IS NOT NULL "
-                       "ORDER BY question_id LIMIT 1", (rec.event_id, str(channel))).fetchone()
-    view.sanity_post_id = row[0] if row else None
+    view.sanity_post_id = loss_message_id(conn, rec, channel)
     return view, None
+
+
+def loss_message_id(conn, rec, channel):
+    # The original public post is shared by all the decisions on this loss.
+    row = conn.execute("SELECT message_id FROM questions WHERE event_id=? AND channel_id=? "
+                       "AND kind IN ('int','belief.first','san.bout','reduce') AND message_id IS NOT NULL "
+                       "ORDER BY question_id LIMIT 1", (rec.event_id, str(channel))).fetchone()
+    return row[0] if row else None
 
 
 class ReduceView(QuestionView):
@@ -484,7 +492,6 @@ class ReduceView(QuestionView):
         lang = _lang(self.db_path, interaction)
         message = getattr(interaction, "message", None)
         if hasattr(self, "sanity_post_id"):
-            from apps.discord_bot.sanity_day_views import original_post
             message = original_post(self, interaction)
         try:
             with get_conn(self.db_path) as conn:
@@ -524,6 +531,10 @@ class ReduceView(QuestionView):
             with get_conn(self.db_path) as conn:
                 rec, plan, held = SL.preview_reduce(conn, interaction.user.id, self.roll_id, guild, channel, resilient,
                                                     halve=halve)
+                if message is None and hasattr(self, "sanity_post_id"):
+                    message = original_post(self, interaction)
+                # Losses with no sibling decision need their own post pointer on Confirm.
+                post_id = None if loss_message_id(conn, rec, channel) else getattr(message, "id", None)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
@@ -533,7 +544,6 @@ class ReduceView(QuestionView):
         async def confirm(it: discord.Interaction) -> None:
             _close(view)
             try:
-                from cocbot.pulp.one_tx import one_tx
                 with view.answering(it, "reduce") as conn:
                     current = SL.stored(conn, self.roll_id)
                     self._own(current)
@@ -543,6 +553,7 @@ class ReduceView(QuestionView):
                         text = loss_text(current, self.lang, res)
                     else:
                         text, news = self._rejudged(conn, it.user.id, current, res)
+                        keep = self._after_reduce(conn, it.user.id, news)
             except CharacterError as e:
                 await reply_error(it, e, ctx)
                 return
@@ -550,35 +561,39 @@ class ReduceView(QuestionView):
                 await it.response.edit_message(content=f"{render('rs3_reduce_done_already', lang)}\n{text}"[:2000],
                                                embed=None, view=None)
                 return
-            await it.response.edit_message(content=render("rs3_reduce_done", lang), embed=None, view=None)
             changes = announcer.Receipt(message=message)
             text = changes.with_text(text)
-            keep = self._after_reduce(news)
-            if keep is None:
-                self.stop()
-            if message is None:
-                from apps.discord_bot.sanity_day_views import send_parts
-                await send_parts(it.followup.send, it.followup.send, text, keep, allowed_mentions=discord.AllowedMentions.none())
-            else:
-                from cocbot.ui.pulp_text import split_message
-                parts = split_message(text)
+            recovered = hasattr(self, "sanity_post_id")
+            if not recovered:
+                await it.response.edit_message(content=render("rs3_reduce_done", lang), embed=None, view=None)
+            parts = split_message(text)
+            updated = False
+            if message is not None:
                 try:
-                    controls = dict(view=keep if len(parts) == 1 else None)
-                    if hasattr(self, "sanity_post_id"):
-                        from apps.discord_bot.sanity_day_views import spent_controls
-                        controls = await spent_controls(message, self.reduce_button)
-                    await message.edit(content=parts[0], **controls,
+                    await message.edit(content=parts[0], view=keep if len(parts) == 1 else None,
                                        allowed_mentions=discord.AllowedMentions.none())
-                    for n, part in enumerate(parts[1:], start=1):     # a long post goes on in more messages
-                        sent = await it.followup.send(part, **({"view": keep} if keep is not None and
-                                                                n == len(parts) - 1 else {}))
-                        if keep is not None and n == len(parts) - 1:
-                            from apps.discord_bot.pulp_next import hold
-                            hold(keep, sent)
-                except discord.HTTPException:       # pragma: no cover - message gone
+                    updated = True
+                except discord.HTTPException:
                     log.warning("Could not edit the Sanity loss message after a reduction")
-                    await it.followup.send(text[:2000])
+            if updated:
+                if recovered:
+                    await it.response.edit_message(content=render("rs3_reduce_done", lang), embed=None, view=None)
+                if len(parts) > 1:
+                    sent = await send_parts(it.followup.send, it.followup.send, "\n".join(parts[1:]), keep,
+                                            allowed_mentions=discord.AllowedMentions.none())
+                    if keep and getattr(sent, "id", None):
+                        self._move_questions(sent.id)
                 await self._strike_earlier(it)
+            else:
+                if not it.response.is_done():
+                    await it.response.defer()
+                correction = render("sanity_loss_correction", lang, id=self.roll_id) + "\n" + text
+                sent = await send_parts(it.followup.send, it.followup.send, correction, keep,
+                                        allowed_mentions=discord.AllowedMentions.none())
+                if keep and getattr(sent, "id", None):
+                    self._move_questions(sent.id)
+                await it.edit_original_response(content=render("sanity_reduction_correction", lang, id=self.roll_id),
+                                                embed=None, view=None)
             changes.claim()
 
         async def cancel(it: discord.Interaction) -> None:
@@ -588,7 +603,7 @@ class ReduceView(QuestionView):
         view = ConfirmView(ctx, confirm, cancel)
         view.ask(ctx.db_path, "reduce", "opener", user=ctx.owner_id, campaign=rec.campaign_id,
                  investigator=rec.investigator_id, roll=rec.roll_id, event=rec.event_id,
-                 data=dict(resilient=resilient, halve=halve), amounts={"luck": expect.luck})
+                 data=dict(resilient=resilient, halve=halve), amounts={"luck": expect.luck}, message=post_id)
         embed = discord.Embed(description=confirm_text(plan, lang, held), color=discord.Color.gold())
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
@@ -640,29 +655,77 @@ class ReduceView(QuestionView):
         text = loss_text(rec, self.lang, res, insanity_line=news is None)
         return "\n".join([text, *lines]), news
 
-    def _after_reduce(self, news) -> Optional[discord.ui.View]:
+    def _move_questions(self, message_id):
+        with get_conn(self.db_path) as conn:
+            for button in self.children:
+                if hasattr(button, "question"):
+                    conn.execute("UPDATE questions SET message_id=? WHERE question_id=? AND status='open'",
+                                 (message_id, button.question.question_id))
+            conn.commit()
+
+    def _after_reduce(self, conn, actor, news) -> Optional[discord.ui.View]:
         """After the reduction, the post keeps its Sanity buttons (sanity_day_views) that still apply: Roll INT
         while what is left of the loss is still 5 or more, the Mythos while the insanity it counts for stands; the
         spent Reduce button shown disabled. None: nothing left to press."""
         self.reduce_button.disabled = True
         self.reduced_news = news
-        sb = getattr(self, "sanity_buttons", None)
-        if sb is None:
-            return None
-        if sb.belief_button is not None and (news is None or news.loss <= 0):
-            self.remove_item(sb.belief_button)
-        if sb.int_button is not None and (news is None or not news.int_roll or news.san <= 0):
-            self.remove_item(sb.int_button)
-        standing = {i.event_id for i in (news.set_now if news is not None else ())}
-        if sb.mythos_button is not None and sb.mythos_event not in standing:
-            self.remove_item(sb.mythos_button)
-        from apps.discord_bot.sanity_day_views import onset_event
-        # nothing left of the loss, no extra bout; nor when the insanity it began was withdrawn
-        if sb.bout_buttons and (news is None or news.loss <= 0 or (news.again is None and onset_event(news) is None)):
-            for b in sb.bout_buttons:
-                self.remove_item(b)
-        live = [i for i in self.children if not getattr(i, "disabled", False)]
-        return self if live else None
+        # A bout and INT name the loss. Mythos and Add name an insanity it caused.
+        rows = conn.execute(
+            "SELECT question_id, kind, event_id FROM questions WHERE status='open' AND "
+            "((event_id=? AND kind IN ('int','belief.first','belief.luck','san.bout','reduce')) OR "
+            "(kind IN ('mythos','san.add') AND event_id IN "
+            "(SELECT event_id FROM campaign_events WHERE kind=? AND ref_id=?)))",
+            (self.event_id, SD.INSANITY, self.event_id)).fetchall()
+        onset = onset_event(news) if news else None
+        standing = {i.event_id for i in news.set_now} if news else set()
+        saved = {}
+        for key, kind, event in rows:
+            if kind == "reduce":
+                if key != conn.answering_id:
+                    questions.finish(conn, key, "withdrawn", actor, "reduced")
+                continue
+            if kind == "belief.luck":
+                # Opening Convert now used up First-hand. Its private confirmation required an
+                # unreduced loss. Replace it with the public decision on what is left.
+                questions.finish(conn, key, "stale", actor, "reduced")
+                if news and news.loss > 0:
+                    prior = questions.get(conn, key)
+                    button = getattr(getattr(self, "sanity_buttons", None), "belief_button", None)
+                    offer = Decision(button) if button else Decision()
+                    channel = prior["channel_id"]
+                    offer.ask(self.db_path, "belief.first", "either", tx=conn, user=news.user_id,
+                              campaign=news.campaign_id, investigator=news.investigator_id, event=event,
+                              channel=channel, message=loss_message_id(conn, news, channel), amounts=("san",),
+                              data=dict(news=asdict(news), private=False))
+                    saved["belief.first"] = questions.get(conn, offer.question_id)
+                continue
+            if (not news or news.loss <= 0
+                    or kind == "int" and (not news.int_roll or news.int_rolled or news.san <= 0)
+                    or kind == "san.bout" and (news.bout_rolled or not (news.again or onset))
+                    or kind in ("mythos", "san.add") and event not in standing):
+                questions.finish(conn, key, "withdrawn", actor, "reduced")
+            else:
+                saved[kind] = questions.get(conn, key)
+        talent = onset if onset and not talent_receipt(conn, onset) else None
+        if hasattr(self, "sanity_post_id") and news:
+            self.sanity_buttons = SanityButtons(
+                self.db_path, self.lang, news.campaign_id, news.investigator_id, news.name, news,
+                int_button="int" in saved, mythos_event=saved.get("mythos", {}).get("event_id"),
+                bouts="san.bout" in saved, insanity_event=onset, talent_event=talent,
+                belief="belief.first" in saved, saved=saved)
+            self.sanity_buttons.attach(self)
+        else:
+            ids = {q["question_id"] for q in saved.values()}
+            for button in self.children:
+                if button is self.reduce_button:
+                    continue
+                decision = getattr(button, "question", None)
+                if (decision and decision.question_id not in ids) or (not decision and not talent):
+                    self.remove_item(button)
+        if any(not b.disabled for b in self.children):
+            return self
+        self.stop()
+        return None
 
 
 class ResilientModal(announcer.Modal):
@@ -673,6 +736,7 @@ class ResilientModal(announcer.Modal):
 
     def __init__(self, parent: ReduceView, rec: SL.SanityLoss, lang: str, message, halve_allowed: bool = True):
         super().__init__(title=label("rs3_resilient_title", lang, 45))
+        self.custom_id = f"san.resilient:{rec.roll_id}:{rec.event_id}:{self.custom_id}"
         self.parent, self.rec, self.lang, self.message = parent, rec, lang, message
         self.half = R.halve_sanity_loss(rec.loss)[1] if halve_allowed else None
         field = (label("rs3_resilient_field_halve", lang, 45, half=self.half, max=rec.loss) if halve_allowed

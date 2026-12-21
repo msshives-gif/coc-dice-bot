@@ -25,6 +25,7 @@ import discord
 from apps.discord_bot import announcer
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.pulp_table_next import Target, draw_insane_talent, legacy_award, onset_roll, talent_receipt
 
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.rolls.outcome import outcome
@@ -272,15 +273,26 @@ async def spent_controls(message, button):
         await reply(it.client, it)
 
     for item in view.children:
-        if item.custom_id == button.custom_id:
+        if item.custom_id == getattr(button, "original_custom_id", button.custom_id):
             item.disabled = True
         else:
             item.callback = recover
     return dict(view=view)
 
 
-def talent_rolled(conn, event):
-    return conn.execute("SELECT 1 FROM questions WHERE kind='san.add' AND event_id=?", (event,)).fetchone()
+def legacy_talent(conn, db_path, interaction, lang):
+    message, channel = interaction.message, interaction.channel_id
+    row = conn.execute("SELECT event_id FROM questions WHERE kind='mythos' AND channel_id=? AND message_id=?",
+                       (str(channel), message.id)).fetchone()
+    if not row:
+        return None, None
+    event = row[0]
+    view, line = recover_talent(conn, db_path, interaction.user.id, channel, lang, event, onset_roll(conn, event))
+    if view:
+        if held := legacy_award(conn, event):
+            return None, render("talent_already_held", lang, key=held)
+        view.buttons.talent_button.original_custom_id = interaction.data["custom_id"]
+    return view, line
 
 
 def recover_talent(conn, db_path, user, channel, lang, event, roll):
@@ -302,7 +314,7 @@ def recover_talent(conn, db_path, user, channel, lang, event, roll):
         if (not reading or not reading[1].insanity or reading[1].insanity.event_id != event
                 or str(source.channel_id) != str(channel)):
             return None, None
-    if talent_rolled(conn, event):
+    if talent_receipt(conn, event):
         return None, render("nb_used", lang)
     cid, iid = q["campaign_id"], q["investigator_id"]
     try:
@@ -322,8 +334,9 @@ class SanityButtons:
                  news: Optional[SD.News] = None, int_button: bool = False, mythos_event: Optional[int] = None,
                  bouts: bool = False, insanity_event: Optional[int] = None, loss_event: Optional[int] = None,
                  ruleset: Optional[str] = None, talent_event: Optional[int] = None, belief: bool = False,
-                 private_loss: bool = False, talent_roll: Optional[int] = None):
+                 private_loss: bool = False, talent_roll: Optional[int] = None, saved=None):
         self.db_path, self.lang = db_path, lang
+        saved = saved or {}
         # the loss the bouts are for (news's own, or the change a revert set an insanity again for)
         self.loss_event = loss_event if loss_event is not None else (news.event_id if news is not None else None)
         self.insanity_event = insanity_event        # the insanity the bouts are for (an INT roll's)
@@ -341,13 +354,15 @@ class SanityButtons:
             from dataclasses import asdict
             from apps.discord_bot.questions import Decision
             Decision(self.int_button).ask(db_path, "int", "either", user=news.user_id, campaign=campaign_id,
-                                          investigator=investigator_id, event=news.event_id, data=asdict(news))
+                                          investigator=investigator_id, event=news.event_id, data=asdict(news),
+                                          existing=saved.get("int"))
         if mythos_event is not None:
             self.mythos_button = self._button(label("s2_btn_mythos", lang, 80), "🐙", self._mythos,
                                               discord.ButtonStyle.secondary)
             from apps.discord_bot.questions import Decision
             Decision(self.mythos_button).ask(db_path, "mythos", "keeper", amounts=("san",), campaign=campaign_id,
-                                             investigator=investigator_id, event=mythos_event, data=dict(name=name))
+                                             investigator=investigator_id, event=mythos_event, data=dict(name=name),
+                                             existing=saved.get("mythos"))
         if bouts:                       # the tables of the campaign's ruleset
             from cocbot.campaigns.sanity_bouts import bout_tables, button_code
             for key in bout_tables(ruleset or (news.ruleset if news is not None else PULP)):
@@ -356,7 +371,7 @@ class SanityButtons:
         if self.bout_buttons:
             from apps.discord_bot.questions import Decision
             Decision(*self.bout_buttons).ask(db_path, "san.bout", "keeper", campaign=campaign_id,
-                     investigator=investigator_id, event=self.loss_event,
+                     investigator=investigator_id, event=self.loss_event, existing=saved.get("san.bout"),
                      data=dict(name=name, insanity=insanity_event, ruleset=ruleset or (news.ruleset if news else None),
                                repeat=bool(news and news.again)))
         self.talent_event = talent_event    # (Pulp Cthulhu p. 75): the insanity an insane talent may follow
@@ -377,7 +392,7 @@ class SanityButtons:
             from dataclasses import asdict
             Decision(self.belief_button).ask(db_path, "belief.first", "either", amounts=("san",), campaign=campaign_id,
                   investigator=investigator_id, user=news.user_id, event=news.event_id,
-                  data=dict(news=asdict(news), private=private_loss))
+                  data=dict(news=asdict(news), private=private_loss), existing=saved.get("belief.first"))
 
     async def _belief(self, interaction, button):
         from apps.discord_bot.belief_views import convert
@@ -506,32 +521,21 @@ class SanityButtons:
     async def _insane_talent(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
         """(Pulp Cthulhu p. 75): a Keeper rolls the insane talent the insanity may bring, as `/pulp table
         insane_talents` does about this hero (its Add press is the player's). Refused once the insanity is gone."""
-        from apps.discord_bot.pulp_table_next import Target, insane_talent_view, require_insane_offer
         from apps.discord_bot.pulp_views import rng
-        from cocbot.characters.service import InvalidState
-        from cocbot.pulp.one_tx import one_tx
-        from cocbot.pulp import rules as R
-        from cocbot.ui.pulp_text import table_text
         if not self._keeper(interaction):
             await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
             return
         try:
-            with get_conn(self.db_path) as db, one_tx(db) as conn:
-                require_insane_offer(conn, self.campaign_id, self.investigator_id, interaction.channel_id,
-                                     self.talent_event)
+            with get_conn(self.db_path) as conn:
                 inv = CampaignService(conn).entry(
                     interaction.user.id, self.campaign_id, self.investigator_id).investigator
-                if talent_rolled(conn, self.talent_event):
-                    raise InvalidState(Msg("nb_used"))
-                tr = R.roll_table("insane_talents", rng())
-                target = Target(inv, self.campaign_id, self.talent_event)
-                view = insane_talent_view(conn, self.db_path, self.lang, target, tr.entry, tr.roll,
-                                          self.talent_roll or None, interaction.channel_id, interaction.user.id)
+            target = Target(inv, self.campaign_id, self.talent_event)
+            text, view = draw_insane_talent(self.db_path, self.lang, target, interaction.user.id,
+                                            interaction.channel_id, rng(), self.talent_roll)
         except CharacterError as e:
             await reply_error(interaction, e, self._ctx(interaction))
             return
         self.used.add(id(b))
-        text = table_text(tr, self.lang, campaign=True, about=inv.name)
         await announcer.post(interaction, text, view)
         if hasattr(self.host, "sanity_post_id"):
             message = original_post(self.host, interaction)
@@ -580,6 +584,13 @@ class SanityButtons:
                         am_lines, am_view = amnesia_post(self.db_path, interaction.user.id, target, key,
                                                         tr.entry, extras, self.lang, tx=conn)
             except CharacterError as e:
+                # A stale copy of a withdrawn onset may now have a bout from the same shock's INT roll.
+                if self.loss_event and self.host and b not in self.host.children:
+                    with get_conn(self.db_path) as conn:
+                        why = SD.loss_bout_refusal(conn, self.campaign_id, self.investigator_id, self.loss_event,
+                                                   self.name, self.insanity_event)
+                    if why:
+                        e = InvalidState(why)
                 await reply_error(interaction, e, self._ctx(interaction))
                 return
             if not claimed:                     # the loss's other post rolled it first

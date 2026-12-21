@@ -957,7 +957,7 @@ def render_delete(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "Confi
         raise InvalidState("Only archived investigators can be deleted. Archive it first.")
     embed = discord.Embed(title=inv.name[:256], description=delete_warning(inv.name, ctx.lang)[:4096],
                           color=discord.Color.dark_red())
-    return embed, tag(ConfirmDeleteView(ctx, inv), "delete", inv.id)
+    return embed, ConfirmDeleteView(ctx, inv)
 
 
 class ConfirmDeleteView(OwnedView):
@@ -965,6 +965,7 @@ class ConfirmDeleteView(OwnedView):
         super().__init__(ctx, timeout=120)
         self.inv = inv
         self.rev = inv.rev
+        tag(self, "delete", inv.id)
 
     def redraw(self) -> Tuple[discord.Embed, "ConfirmDeleteView"]:
         return render_delete(self.ctx, self.inv.id)
