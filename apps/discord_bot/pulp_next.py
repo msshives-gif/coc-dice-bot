@@ -28,6 +28,7 @@ from apps.discord_bot.views import Ctx, OwnedView, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.rolls.check_run import CheckArgs, RequestGone, run_check
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import rules as R
@@ -1177,7 +1178,6 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
     INT read its result. dying_roll False: the roll is never read as a dying hero's CON roll (a wound's Roll CON).
     judge, called with the roll before it is drawn, writes what the roll's result sets, so the roll's
     own text and buttons already show the judgement (it must not raise)."""
-    from apps.discord_bot.roll_views import CheckArgs, run_check
     try:
         from contextlib import nullcontext
         with (question.answering(interaction, "roll") if question else nullcontext()) as tx:
@@ -1476,7 +1476,7 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
     spend Luck on it afterwards (the Keeper never can: the Luck button answers its roller only). Returns the roll (None:
     refused, said). args, another check made the same way (a party prompt's roll for an absent player);
     a weapon-skill roll with no weapon picked raises PickNeeded, rolling nothing (weapon_pick_views.picking asks)."""
-    from apps.discord_bot.roll_views import CheckArgs, RequestGone, roll_embed, roll_view, run_check
+    from apps.discord_bot.roll_views import roll_embed, roll_view
     from cocbot.ui.keeper_text import mention
     with get_conn(db_path) as conn:
         r = conn.execute("SELECT user_id FROM campaign_investigators WHERE campaign_id=? AND investigator_id=?",

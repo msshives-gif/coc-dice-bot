@@ -19,6 +19,7 @@ from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 from apps.discord_bot.views import Ctx, OwnedView, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError
+from cocbot.rolls.check_run import CheckArgs, run_check
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render
 
@@ -287,7 +288,6 @@ class PsychicConView(Question, OwnedView):
 
     async def _con(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.pulp_next import _redraw_roll, _say, ctx_for, payment_text, post_stored_check
-        from apps.discord_bot.roll_views import CheckArgs, run_check
         from cocbot.characters.check_target import CheckTargetError
         from cocbot.i18n import localize
         from cocbot.pulp.psychic import AlreadyPaid, pending_gate, settle

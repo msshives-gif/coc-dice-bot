@@ -4,6 +4,7 @@ from functools import partial
 
 import discord
 
+from cocbot.rolls.check_run import args_pick, verify_request
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.pulp.one_tx import one_tx
@@ -27,7 +28,7 @@ async def ask_appearance(db_path, interaction, args, lang, pending: KeeperPicks,
 def _resume(modal, view, interaction, declare):
     """Return the post to send once the transaction commits and the question closes."""
     from apps.discord_bot.opposed_views import _plan
-    from apps.discord_bot.roll_views import args_pick, post_request_roll, verify_request
+    from apps.discord_bot.roll_views import post_request_roll
     from cocbot.rolls.opposed import answer, start
     db, lang, uid = view.db_path, view.lang, interaction.user.id
     guild, channel = view.guild_id, view.channel_id

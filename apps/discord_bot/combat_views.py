@@ -32,6 +32,7 @@ from cocbot.campaigns.standing import may_roll_damage, opposed_number as _oppose
 from apps.discord_bot.appearance import KeeperPicks, ask_appearance
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError, InvalidState, NotFound
+from cocbot.rolls.check_run import args_pick
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.rulesets import PULP
@@ -1047,7 +1048,6 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     fam = C.family(conn, target.key) if target.kind == "skill" else None
     if inv is None or fam != C.FIREARM:
         raise InvalidState(Msg("cb_auto_not_firearm"))
-    from apps.discord_bot.roll_views import args_pick
     pick = args_pick(conn, plan, args, lang)             # the weapon picked before the volleys
     weapon = pick.weapon() if pick is not None else None
     if (weapon is None and target.key not in C.AUTO_SKILLS) or \
@@ -1071,7 +1071,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         raise InvalidState(Msg("fx18a_burst"))
     if size is not None and not C.MIN_VOLLEY <= size <= C.volley_size(target.value):
         raise InvalidState(Msg("fx18a_size", size=C.volley_size(target.value)))
-    bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty, pick=pick)
+    bp, difficulty = C.band_dice(args.range, args.bonus_penalty, args.difficulty, pick=pick)
     try:
         plan_v = C.volleys(bullets, target.value, bp, difficulty, burst=mode == "burst", targets=targets, size=size)
     except ValueError:
@@ -1433,7 +1433,6 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     if inv is None or fam not in C.RANGED:
         raise InvalidState(Msg("sw_d_shots_not_ranged"))
     n = int(args.shots)
-    from apps.discord_bot.roll_views import args_pick
     pick = args_pick(conn, plan, args, lang)             # the weapon picked before the shots
     from cocbot.combat_skill import SINGLE, switched     # a machine gun's single shots: Rifle
     plan = switched(conn, plan, pick, SINGLE, user_id, guild_id, channel_id, lang, args.hidden)
@@ -1474,7 +1473,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     if dual:                    # (Pulp Cthulhu p. 71): the option's one die (in args) on every shot
         penalty, second_penalty, rapid, rapid_off = False, False, False, None
     spread = C.spreading_shot(weapon.skill_key or target.key, weapon.damage)
-    bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty, spread, pick=pick,
+    bp, difficulty = C.band_dice(args.range, args.bonus_penalty, args.difficulty, spread, pick=pick,
                                throw=target.key == C.THROW_SKILL,
                                thrown_weapon=C.thrown_weapon(pick))   # shots have a weapon
     if penalty and not rapid:                            # held to the limit at the roll (roll_auto)
@@ -1627,29 +1626,6 @@ async def several_shots(db_path: str, interaction: discord.Interaction, args, la
             await _say(interaction, _err(e, lang))
         return
     await _post_set(db_path, interaction, dmg, plan, new, lang)
-
-
-def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str, shot: bool = False,
-              throw: bool = False, thrown_weapon: bool = False, *, pick=None) -> Tuple[int, str]:
-    """The dice and the required difficulty a range band gives a check (Keeper Rulebook p. 112): long range Hard, very
-    long Extreme (never lower than asked), point-blank a bonus die except for long weapons (p. 127).
-    ``shot``, a shotgun firing shot
-    (cocbot.combat.spreading_shot; Keeper Rulebook p. 65): no rise at long or very long range, the damage band falls.
-    ``throw``, a Throw roll, by its own entry (Keeper Rulebook p. 77; cocbot.combat.throw_band_dice);
-    ``thrown_weapon``, a Throw with a weapon, as an attack (p. 108)."""
-    if throw:
-        return C.throw_band_dice(band, bonus_penalty, difficulty, weapon=thrown_weapon)
-    order = ("regular", "hard", "extreme")
-    bp = int(bonus_penalty)
-    if shot and band in ("long", "very_long"):
-        return bp, difficulty
-    if band == "long":
-        difficulty = order[max(order.index(difficulty), 1)]
-    elif band == "very_long":
-        difficulty = "extreme"
-    elif band == "point_blank" and not (pick and pick.long_weapon):
-        bp = bp + 1
-    return bp, difficulty
 
 
 async def auto_fire(db_path: str, interaction: discord.Interaction, args, lang: str) -> None:
@@ -2909,5 +2885,5 @@ def opposed_damage(conn, db_path: str, out, lang: str) -> Tuple[Optional[str], O
 # --- the armour note on the Keeper's other ways of hitting ----------------------------------------------------------
 
 __all__ = ["DamageView", "OpposedDamageView", "add_damage_buttons", "apply_damage", "applied_post", "armour_note", "auto_fire", "damage_gate",
-           "auto_fire_roll", "band_dice", "damage_choices", "damage_text", "opposed_damage", "opposed_damage_line", "press_damage",
+           "auto_fire_roll", "damage_choices", "damage_text", "opposed_damage", "opposed_damage_line", "press_damage",
            "range_line", "redraw_post", "result_lines", "roll_damage"]

@@ -16,12 +16,13 @@ import discord
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal, restoring
 from apps.discord_bot.combat_views import damage_gate, opposed_damage
 
-from apps.discord_bot.roll_views import CheckArgs, _err, _lang, _public_rolls, _reply, roll_embed
+from apps.discord_bot.roll_views import _err, _lang, _public_rolls, _reply, roll_embed
 from cocbot import combat
 from cocbot.campaigns.standing import may_roll_damage
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError
+from cocbot.rolls.check_run import CheckArgs, PickNeeded, args_pick
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 from apps.discord_bot.appearance import KeeperPicks, ask_appearance
@@ -59,7 +60,6 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
                 from cocbot.characters.service import InvalidState
                 from cocbot.i18n import Msg
                 raise InvalidState(Msg("b15w_number_opposed"))     # a plain number roll
-            from apps.discord_bot.roll_views import args_pick
             pick = args_pick(conn, plan, args, lang)                # PickNeeded asks first
             roll = start(RollService(conn), plan, interaction.user.id, guild_id=interaction.guild_id,
                          channel_id=channel_id, bonus_penalty=args.bonus_penalty,
@@ -391,7 +391,6 @@ class OpposedModal(announcer.Modal):
                         refuse_shot(conn, first_plan)   # answer() below says it, no question
                         if CP.needs(conn, first_plan) and str(interaction.user.id) != p.starter \
                                 and answered(RollService(conn), p.roll_id) is None:
-                            from apps.discord_bot.roll_views import PickNeeded
                             raise PickNeeded(first_plan)
                     except (CharacterError, CheckTargetError):
                         pass                        # the answer below refuses it in its own words

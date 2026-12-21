@@ -130,7 +130,7 @@ class StoredRowTests(unittest.TestCase):
     """Legacy rows (made here by hand) keep reading as before."""
     def test_an_old_private_roll_keeps_its_private_luck_flow_its_tag_and_its_keeper_line(self):
         from apps.discord_bot.keeper_views import render_history
-        from apps.discord_bot.roll_views import recent_embed
+        from apps.discord_bot.roll_history import recent_embed
         from apps.discord_bot.views import Ctx
         cid = self.campaign()
         self.give("power_lifter")

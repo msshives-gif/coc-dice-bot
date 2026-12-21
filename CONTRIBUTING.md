@@ -28,7 +28,8 @@ from inside functions. Do not read the package names as a strict hierarchy.
 
 | Moment | Rules and storage | Discord |
 |---|---|---|
-| Rolling a check | `cocbot/campaigns/checks.py`, `cocbot/characters/check_target.py`, `cocbot/skill_names.py`, `cocbot/rolls/service.py`, `cocbot/rolls/outcome.py`, `cocbot/pulp/roll_talents.py` | `apps/discord_bot/main.py` (`/check`), `apps/discord_bot/roll_views.py`, `apps/discord_bot/check_embed.py` |
+| Rolling a check | `cocbot/rolls/check_run.py`, `cocbot/campaigns/checks.py`, `cocbot/characters/check_target.py`, `cocbot/skill_names.py`, `cocbot/rolls/service.py`, `cocbot/rolls/outcome.py`, `cocbot/pulp/roll_talents.py` | `apps/discord_bot/main.py` (`/check`), `apps/discord_bot/roll_views.py`, `apps/discord_bot/check_embed.py` |
+| Roll history | `cocbot/rolls/service.py`, `cocbot/ui/roll_text.py` | `apps/discord_bot/main.py` (`/rolls`), `apps/discord_bot/roll_history.py` |
 | A fight | `cocbot/combat.py`, `cocbot/combat_pick.py`, `cocbot/combat_ammo.py`, `cocbot/combat_luck.py` | `apps/discord_bot/combat_views.py`, `apps/discord_bot/weapon_pick_views.py` |
 | Wounds and healing | `cocbot/campaigns/hits.py`, `cocbot/campaigns/wounds.py`, `cocbot/pulp/states.py`, `cocbot/pulp/states_std.py` | `apps/discord_bot/wound_views.py`, `apps/discord_bot/zero_hit.py` |
 | Sanity | `cocbot/campaigns/sanity_loss.py`, `cocbot/campaigns/sanity_day.py`, `cocbot/campaigns/sanity_bouts.py` | `apps/discord_bot/sanity_loss_views.py`, `apps/discord_bot/sanity_day_views.py` |

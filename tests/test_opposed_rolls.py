@@ -220,7 +220,7 @@ class OpposedRollsTests(unittest.TestCase):
         self.assertIn("already been answered", again.response.calls[0][1][0])
         self.assertIn("wins: Hard success beats Regular success", again.response.calls[0][1][0])
         self.assertEqual(len(self.rows()), 2)
-        from apps.discord_bot.roll_views import recent_embed
+        from apps.discord_bot.roll_history import recent_embed
         self.assertIn("opposed, answered by #2", recent_embed(self.db, ALICE, "en").description)
         self.assertIn("opposes #1", recent_embed(self.db, BOB, "en").description)
         # (Keeper Rulebook p. 99, Pulp Cthulhu p. 60): Bob buys his 40 up to Extreme (14) for 26 Luck

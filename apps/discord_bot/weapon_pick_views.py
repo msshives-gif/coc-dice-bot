@@ -20,6 +20,7 @@ from cocbot import combat_pick as P
 from cocbot import weapon_list as WL
 from cocbot.campaigns.modern import weapons_on
 from cocbot.characters.service import CharacterError
+from cocbot.rolls.check_run import PickNeeded
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 
@@ -104,7 +105,6 @@ async def picking(db_path: str, interaction, args, lang: str, go: Go, *, contest
     """go(interaction, args) makes and posts the roll; a weapon-skill roll with no weapon picked or named raises
     PickNeeded there (nothing rolled), and the question is asked first, go running again with the pick.
     Returns the question when one was asked (a party prompt holds it), else None."""
-    from apps.discord_bot.roll_views import PickNeeded
     before = _latest_roll(db_path, interaction.user.id)
     try:
         await go(interaction, args)

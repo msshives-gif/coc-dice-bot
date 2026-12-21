@@ -241,7 +241,7 @@ class KeeperPickTests(_Helpers):
         self.assertIn("one difficulty level easier", post["embed"].description)
 
     def test_one_roll_and_then_the_request_is_closed(self):
-        from apps.discord_bot.roll_views import run_check
+        from cocbot.rolls.check_run import run_check
         self.table()
         i, _, view = self.request()
         self.press(view.pick_buttons["bonus_die"], KEEPER)

@@ -22,11 +22,12 @@ from cocbot.characters.check_target import (
     CheckTargetError,
 )
 from cocbot.campaigns.checks import CheckPlan, plan_check, refuse_hidden_roll
-from apps.discord_bot.roll_views import CheckArgs, detail_embed, keeper_request, recent_embed, roll_embed, roll_view, \
-    run_check
+from apps.discord_bot.roll_history import detail_embed, recent_embed
+from apps.discord_bot.roll_views import keeper_request, roll_embed, roll_view
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError, InvestigatorService
 from cocbot.config import kit_bot_id, settings
+from cocbot.rolls.check_run import CheckArgs, run_check
 from cocbot.db.connection import get_conn
 from cocbot.db.bootstrap import bootstrap
 from cocbot.db.repo_skill_defs import search_skills

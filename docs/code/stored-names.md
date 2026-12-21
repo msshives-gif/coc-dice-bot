@@ -186,7 +186,7 @@ A stored question is a decision posted with buttons that must still work after a
   `cocbot/campaigns/sanity_day.py::News` (in `apps/discord_bot/questions.py::_news`);
   `cocbot/campaigns/belief.py::Price`; `apps/discord_bot/pulp_tough_guy.py::About`;
   `cocbot/pulp/amnesia.py::Suspension`; `cocbot/campaigns/service.py::Condition`;
-  `apps/discord_bot/roll_views.py::CheckArgs` with its nested `cocbot/combat_pick.py::Pick`;
+  `cocbot/rolls/check_run.py::CheckArgs` with its nested `cocbot/combat_pick.py::Pick`;
   `cocbot/pulp/states.py::Held`; `cocbot/pulp/roll_talents.py::Choice`. A renamed field makes recovery raise
   `TypeError`; a removed one drops data.
 - **Example:** kind `talent`, asked in `apps/discord_bot/roll_views.py::KeeperPickView.__init__` with

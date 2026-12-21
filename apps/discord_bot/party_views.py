@@ -33,6 +33,7 @@ from cocbot.campaigns.party import Award, Readout, Row, readout
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.rolls.check_run import CheckArgs
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
@@ -720,7 +721,6 @@ class PromptView(QuestionView):
         if why is not None:
             await _private(interaction, f"⚠️ {why}")
             return
-        from apps.discord_bot.roll_views import CheckArgs
         from apps.discord_bot.weapon_pick_views import picking
         row = self.prompted[uid]
         plain = (self.bot or interaction.client).tree.get_command("check").extras["plain_check"]
@@ -791,7 +791,6 @@ class PromptView(QuestionView):
         """The roll for prompted player uid, at a Keeper's press (a weapon skill: the weapon question goes to that
         Keeper, weapon_pick_views.picking)."""
         from apps.discord_bot.pulp_next import keeper_con_roll
-        from apps.discord_bot.roll_views import CheckArgs
         from apps.discord_bot.weapon_pick_views import picking
         from apps.discord_bot.wound_views import after_check
         row = self.prompted[uid]

@@ -8,6 +8,7 @@ from apps.discord_bot import announcer
 import discord
 
 from cocbot.campaigns import questions as store
+from cocbot.rolls.check_run import CheckArgs
 from cocbot.db.connection import get_conn, using_connection
 from cocbot.i18n import localize, render
 
@@ -693,7 +694,7 @@ def rebuild(conn, db_path, q, lang):
             return PersonalUndo(view, q["channel_id"], data["seen"])
         return view.ask(db_path, kind, "opener")
     if kind == "talent":
-        from apps.discord_bot.roll_views import KeeperPickView, CheckArgs
+        from apps.discord_bot.roll_views import KeeperPickView
         args = data.pop("args")
         if args.get("pick"):
             from cocbot.combat_pick import Pick

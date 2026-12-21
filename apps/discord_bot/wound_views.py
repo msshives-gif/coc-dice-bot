@@ -30,6 +30,7 @@ from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import wounds as WD
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.service import CharacterError
+from cocbot.rolls.check_run import CheckArgs, RequestGone, run_check
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 from cocbot.pulp import states as S
@@ -322,46 +323,6 @@ class StabilisedView(_OnceView):
         return True
 
 
-def _plain_con(roll) -> bool:
-    return not (roll is None or roll.private or roll.campaign_id is None or roll.investigator_id is None
-                or roll.rules.ruleset == "pulp" or roll.luck_scope != "campaign"
-                or roll.subject_kind != "characteristic" or (roll.subject_key or "").upper() != "CON"
-                or getattr(roll, "combined", None) is not None)     # never a combined roll
-
-
-def judge_standard_dying(conn, roll):
-    """As in Pulp, the roll and any death it causes commit together."""
-    if not _plain_con(roll):
-        return
-    from cocbot.pulp import judged
-    cid, iid = roll.campaign_id, roll.investigator_id
-    svc = CampaignService(conn)
-    if S.DYING in S.held(conn, cid, iid) and not S.unfit(svc, cid, iid)[0] and not judged.judged(conn, roll.id):
-        judged.judge(svc, roll, judged.DYING, cid, iid, lambda: S.dying_failed(svc, cid, iid, roll.user_id))
-
-
-def judge_standard_check(conn, roll, actor_id, lang):
-    """Settle a typed CON check before releasing the lock that guarded its difficulty."""
-    if not _plain_con(roll):
-        return None
-    from cocbot.pulp import judged
-    cid, iid = roll.campaign_id, roll.investigator_id
-    svc = CampaignService(conn)
-    h = S.held(conn, cid, iid)
-    if S.DYING not in h and S.STABILISED not in h:
-        return None
-    keys, hp, name = S.drop_unfit(svc, cid, iid, actor_id)
-    if keys:
-        return "stale", S.unfit_line(name, hp, keys, lang)
-    if S.DYING in h:
-        judged.judge(svc, roll, judged.DYING, cid, iid, lambda: S.dying_failed(svc, cid, iid, actor_id))
-        return "dying", None
-    from cocbot.preferences import get_language
-    reason = render("s3_hourly_reason", get_language(conn, actor_id, None))[:200]
-    return "hourly", judged.judge(svc, roll, judged.HOURLY, cid, iid,
-                                  lambda: S7.stabilised_failed(svc, cid, iid, actor_id, reason))
-
-
 async def after_check(db_path: str, interaction: discord.Interaction, roll, lang: str, judged_now) -> None:
     """A plain /check CON (or Constitution) by a 7e participant in its campaign, posted publicly, counts as the CON roll
     its state calls for: the dying roll when Dying, the hourly roll when Stabilised. Anything else: nothing.
@@ -587,7 +548,7 @@ class RecoveryDiceView(QuestionView):
                   channel_id=getattr(interaction, "channel_id", None))
         # (Keeper Rulebook p. 121): the week's CON roll is the investigator's own CON check, stored and posted
         # with its Luck button (for its player, even when a Keeper pressed); what it heals follows its final result
-        from apps.discord_bot.roll_views import CheckArgs, RequestGone, roll_embed, roll_view, run_check
+        from apps.discord_bot.roll_views import roll_embed, roll_view
         from cocbot.characters.check_target import CheckTargetError
         try:
             with self.answering(interaction, bp) as conn:

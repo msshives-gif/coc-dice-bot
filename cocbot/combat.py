@@ -25,6 +25,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
+from cocbot import combat as C
 from cocbot.rolls.outcome import outcome
 from cocbot.mechanics import dice
 
@@ -200,6 +201,29 @@ def thrown_weapon(pick) -> bool:
     the sheet or the list. Such a Throw is an attack (Keeper Rulebook p. 108); a Throw with no weapon (answered "no
     weapon", or not asked) follows the skill's own entry (p. 77)."""
     return pick is not None and getattr(pick, "source", None) in ("sheet", "list")
+
+
+def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str, shot: bool = False,
+              throw: bool = False, thrown_weapon: bool = False, *, pick=None) -> Tuple[int, str]:
+    """The dice and the required difficulty a range band gives a check (Keeper Rulebook p. 112): long range Hard, very
+    long Extreme (never lower than asked), point-blank a bonus die except for long weapons (p. 127).
+    ``shot``, a shotgun firing shot
+    (cocbot.combat.spreading_shot; Keeper Rulebook p. 65): no rise at long or very long range, the damage band falls.
+    ``throw``, a Throw roll, by its own entry (Keeper Rulebook p. 77; cocbot.combat.throw_band_dice);
+    ``thrown_weapon``, a Throw with a weapon, as an attack (p. 108)."""
+    if throw:
+        return C.throw_band_dice(band, bonus_penalty, difficulty, weapon=thrown_weapon)
+    order = ("regular", "hard", "extreme")
+    bp = int(bonus_penalty)
+    if shot and band in ("long", "very_long"):
+        return bp, difficulty
+    if band == "long":
+        difficulty = order[max(order.index(difficulty), 1)]
+    elif band == "very_long":
+        difficulty = "extreme"
+    elif band == "point_blank" and not (pick and pick.long_weapon):
+        bp = bp + 1
+    return bp, difficulty
 
 
 def throw_band_dice(band: Optional[str], bonus_penalty: int, difficulty: str,

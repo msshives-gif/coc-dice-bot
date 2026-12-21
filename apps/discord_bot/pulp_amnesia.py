@@ -28,6 +28,7 @@ from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 from apps.discord_bot.views import Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError
+from cocbot.rolls.check_run import CheckArgs, run_check
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render
 from cocbot.pulp import amnesia as A
@@ -143,7 +144,6 @@ class AmnesiaView(QuestionView):
             await _say(interaction, f"⚠️ {render('nb_switched', self.lang, name=self.name)}")
             return
         from apps.discord_bot.pulp_next import post_stored_check
-        from apps.discord_bot.roll_views import CheckArgs, run_check
         from cocbot.characters.check_target import CheckTargetError
         try:
             with self.answering(interaction, "crisis") as conn:

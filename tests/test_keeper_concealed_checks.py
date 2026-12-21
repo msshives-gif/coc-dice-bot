@@ -79,7 +79,7 @@ class KeeperConcealedChecksTests(unittest.TestCase):
             self.assertIn("concealed check: #1 Psychology 60",
                           __import__("cocbot.ui.keeper_text", fromlist=["x"]).event_line(
                               CampaignService(c).history(KEEPER, self.camp.id, limit=1)[0], "en"))
-        from apps.discord_bot.roll_views import recent_embed
+        from apps.discord_bot.roll_history import recent_embed
         self.assertNotIn("Psychology", recent_embed(self.db, ALICE, "en").description or "")
 
     def press(self, view, channel=TABLE):

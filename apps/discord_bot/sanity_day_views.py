@@ -32,6 +32,7 @@ from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import sanity_day as SD
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.service import CharacterError
+from cocbot.rolls.check_run import CheckArgs
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.rulesets import PULP
@@ -493,7 +494,6 @@ class SanityButtons:
 
         if keeper:
             from apps.discord_bot.pulp_next import keeper_con_roll
-            from apps.discord_bot.roll_views import CheckArgs
             roll = await keeper_con_roll(interaction, self.db_path, news.campaign_id, news.investigator_id, self.lang,
                                          judge, args=CheckArgs("INT"), line_code="b16s_keeper_rolled_int", question=b.question)
         else:

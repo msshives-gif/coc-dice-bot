@@ -23,8 +23,10 @@ import contextvars
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from cocbot.campaigns.service import CampaignService
 from cocbot.i18n import render
 from cocbot.pulp import states as S
+from cocbot.pulp import states_std as S7
 from cocbot.pulp.states import (DEAD, DYING, MAJOR_WOUND, STABILISED, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, Held,
                                 StateChange, held, names_text)
 
@@ -236,6 +238,46 @@ def major_con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int
                           "investigator_id=? AND event_id > ? LIMIT 1",
                           (J.JUDGED, J.MAJOR_CON, int(campaign_id), int(investigator_id), since)).fetchone()
     return None if rolled is not None else (mw.source if mw.source is not None else 0)
+
+
+def _plain_con(roll) -> bool:
+    return not (roll is None or roll.private or roll.campaign_id is None or roll.investigator_id is None
+                or roll.rules.ruleset == "pulp" or roll.luck_scope != "campaign"
+                or roll.subject_kind != "characteristic" or (roll.subject_key or "").upper() != "CON"
+                or getattr(roll, "combined", None) is not None)     # never a combined roll
+
+
+def judge_standard_dying(conn, roll):
+    """As in Pulp, the roll and any death it causes commit together."""
+    if not _plain_con(roll):
+        return
+    from cocbot.pulp import judged
+    cid, iid = roll.campaign_id, roll.investigator_id
+    svc = CampaignService(conn)
+    if S.DYING in S.held(conn, cid, iid) and not S.unfit(svc, cid, iid)[0] and not judged.judged(conn, roll.id):
+        judged.judge(svc, roll, judged.DYING, cid, iid, lambda: S.dying_failed(svc, cid, iid, roll.user_id))
+
+
+def judge_standard_check(conn, roll, actor_id, lang):
+    """Settle a typed CON check before releasing the lock that guarded its difficulty."""
+    if not _plain_con(roll):
+        return None
+    from cocbot.pulp import judged
+    cid, iid = roll.campaign_id, roll.investigator_id
+    svc = CampaignService(conn)
+    h = S.held(conn, cid, iid)
+    if S.DYING not in h and S.STABILISED not in h:
+        return None
+    keys, hp, name = S.drop_unfit(svc, cid, iid, actor_id)
+    if keys:
+        return "stale", S.unfit_line(name, hp, keys, lang)
+    if S.DYING in h:
+        judged.judge(svc, roll, judged.DYING, cid, iid, lambda: S.dying_failed(svc, cid, iid, actor_id))
+        return "dying", None
+    from cocbot.preferences import get_language
+    reason = render("s3_hourly_reason", get_language(conn, actor_id, None))[:200]
+    return "hourly", judged.judge(svc, roll, judged.HOURLY, cid, iid,
+                                  lambda: S7.stabilised_failed(svc, cid, iid, actor_id, reason))
 
 
 def con_failed(svc, campaign_id: int, investigator_id: int, actor_id: object,
