@@ -14,12 +14,16 @@ from __future__ import annotations
 import io
 import re
 import sqlite3
+import importlib.util
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Sequence, Set, Tuple
 
-from cocbot.characters.models import Investigator
+from cocbot.characters.models import Investigator, STATUS_DRAFT
 from cocbot.rulesets import PULP
+from cocbot.campaigns.sheet_log import playing_campaign_id
+from cocbot.i18n import render
 
 SHEET_FILES = {"standard": "standard.pdf", "pulp": "pulp.pdf"}
 OCCUPATION_META = "/CoCOccupation"
@@ -78,7 +82,6 @@ BLANK_WHERE = {"occupation": "bio", "age": "bio", "birthplace": "bio", "residenc
 def blank_identity(inv: Investigator) -> List[str]:
     values = {"occupation": inv.occupation, "age": inv.age, "pronouns": inv.pronouns, "birthplace": inv.birthplace,
               "residence": inv.residence, "luck_starting": inv.starting_luck}
-    from cocbot.characters.models import STATUS_DRAFT
     return [k for k in BLANK_IDENTITY if values[k] in (None, "")
             and not (k == "luck_starting" and inv.status == STATUS_DRAFT)]     # a draft's comes with its Luck
 
@@ -144,7 +147,6 @@ def _put_char(v: SheetValues, prefix: str, value: Optional[int]) -> None:
 def starting_san(inv: Investigator) -> Optional[int]:
     """Starting Sanity as the sheet prints it: the value kept at Finish (migration 127), so a later change to
     POW does not move it; a draft's (or one with none kept): POW, less what an experience package took."""
-    from cocbot.characters.models import STATUS_DRAFT
     if inv.status != STATUS_DRAFT and inv.san_starting is not None:
         return int(inv.san_starting)
     start = inv.derived().san_start
@@ -155,7 +157,6 @@ def insanity_at(conn: sqlite3.Connection, inv: Investigator) -> Optional[int]:
     """The sheet's Insane box holds the number the bot enforces: in a campaign, the Sanity lost in the game
     day that makes an indefinite insanity (a fifth of the day's starting Sanity, rounded up: cocbot.campaigns.sanity_day);
     elsewhere a fifth of current Sanity, rounded up (what the day would count if it began now). None: no Sanity, or 0."""
-    from cocbot.campaigns.sheet_log import playing_campaign_id
     camp = playing_campaign_id(conn, inv.id)
     if camp is not None:
         from cocbot.campaigns.sanity_day import day_state
@@ -171,7 +172,6 @@ def package_line(conn: sqlite3.Connection, inv: Investigator) -> Optional[str]:
     if not inv.experience_package:
         return None
     from cocbot.characters import experience
-    from cocbot.i18n import render
     t = experience.taken(conn, inv)
     name = t.label["en"] if t is not None else str(inv.experience_package)
     note = t.package.note.get("en") if t is not None and t.package.note else None
@@ -200,8 +200,6 @@ def line_name(conn: sqlite3.Connection, key: str, category: Optional[str], plain
 
 def more_line(overflow: int, weapons: int, armour: bool, lang: str) -> Optional[Tuple[str, str]]:
     """"More on the bot: 4 skills, 2 weapons, armour" in ``lang`` and in English; None when nothing is left off."""
-    from cocbot.i18n import render
-
     def count(code: str, n: int, one: str) -> str:
         return "" if not n else render(code + ("_one" if n == 1 else ""), one, n=n)
 
@@ -230,7 +228,6 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     inv = hp_in_force(conn, inv)
     kind = sheet_kind(inv)
     from cocbot.characters.experience import belief_at_finish
-    from cocbot.characters.models import STATUS_DRAFT
     v = SheetValues(kind, believer=belief_at_finish(conn, inv) if inv.status == STATUS_DRAFT else inv.believer)
     t = v.text
 
@@ -396,7 +393,6 @@ def blank_path(kind: str, folder: Optional[Path] = None) -> Path:
 
 def libraries_missing() -> List[str]:
     """The Python packages the filler needs that are not installed."""
-    import importlib.util
     return [package for module, package in (("pypdf", "pypdf"), ("fontTools", "fontTools"))
             if importlib.util.find_spec(module) is None]
 
@@ -880,7 +876,6 @@ def _place_on_rules(writer, boxes: Dict[str, _Box]) -> None:
 def fill(blank: Path, values: SheetValues, cjk_font: Optional[Path] = None) -> FillResult:
     """The blank sheet with ``values`` filled in, as PDF bytes. ``cjk_font``: a TrueType font for text the sheet's
     font cannot draw (None, or no such file: that text is filled anyway and its fields are named in the result)."""
-    import logging
     # pypdf warns on every CJK line given with the font that draws it; fontTools on the font tables it drops
     quiet = [logging.getLogger(n) for n in ("pypdf", "fontTools")]
     levels = [q.level for q in quiet]

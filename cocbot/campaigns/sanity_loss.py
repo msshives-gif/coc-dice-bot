@@ -417,7 +417,6 @@ def offers_reduce(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
 
 def _halving_on(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
     """Whether the loss's campaign allows halving a Sanity loss with Luck (its rule; on where it cannot be read)."""
-    from cocbot.campaigns.service import CampaignService
     if getattr(rec, "halved_from", None) is not None:   # Mythos Hardened halved it; never twice (ours)
         return False
     try:

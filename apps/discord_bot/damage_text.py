@@ -10,6 +10,9 @@ from cocbot.combat_damage import _name_of_conn
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.rolls.outcome import outcome
+from cocbot.rolls.service import RollService
+from cocbot.campaigns.sanity_bouts import trigger_names
+from cocbot.pulp.runs import set_text
 
 
 def per_lang(lang: str, build) -> List[str]:
@@ -173,7 +176,6 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reve
     out = per_lang(lang, lines)
     if db_path and d.detail.get("volleys"):
         from apps.discord_bot.improvement_views import missed_ticks
-        from cocbot.rolls.service import RollService
         reasons = {}
         with get_conn(db_path) as conn:
             svc = RollService(conn)
@@ -185,7 +187,6 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reve
                             reasons.setdefault(why, []).append(f"#{roll.id}")
         out.extend(f"{', '.join(ids)} · {why}" for why, ids in reasons.items())
     if d.triggers:
-        from cocbot.campaigns.sanity_bouts import trigger_names
         dl = "en" if lang == "both" else lang
         out.append(render("fx17d2_trigger", dl, held=trigger_names(d.triggers, dl)))
     return "\n".join(out)
@@ -403,7 +404,6 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(prefix + _volley_line(v, lang))
     lines += _looks_lines(det, lang)
 
-    from cocbot.pulp.runs import set_text
     lines += set_text(det, lang, armed=bool(d.weapon_name))
     lines += _ignored_lines(d, lang)
     if det.get("stopped"):
@@ -519,7 +519,6 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
                             why=render(f"fx13c_off_{det['rapid_off']}", lang)))
     lines += [_shot_line(v, lang) for v in det["volleys"]]
     lines += _looks_lines(det, lang)
-    from cocbot.pulp.runs import set_text
     lines += set_text(det, lang)                         # Insane accuracy's die and its end
     lines += _ignored_lines(d, lang)
     if det.get("stopped"):

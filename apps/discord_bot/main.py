@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import dataclasses
 from io import BytesIO
 from typing import List, Optional
 
@@ -21,20 +22,36 @@ from cocbot.characters.check_target import (
     CheckTarget,
     CheckTargetError,
 )
-from cocbot.campaigns.checks import CheckPlan, plan_check, refuse_hidden_roll
+from cocbot.campaigns.checks import CheckPlan, plan_check, refuse_hidden_roll, roller_investigator, check_ruleset
 from apps.discord_bot.roll_history import detail_embed, recent_embed
 from apps.discord_bot.roll_views import keeper_request, roll_embed, roll_view
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import CharacterError, InvestigatorService
+from cocbot.characters.service import (CharacterError, InvestigatorService,
+                                       playing_campaign)      # its Luck only in its campaign
 from cocbot.config import kit_bot_id, settings
 from cocbot.rolls.check_run import CheckArgs, run_check
 from cocbot.db.connection import get_conn
 from cocbot.db.bootstrap import bootstrap
 from cocbot.db.repo_skill_defs import search_skills
-from cocbot.i18n import render
+from cocbot.i18n import render, skill_names_by_lang, LANG_NAMES
 from cocbot.mechanics.checks import RAW_RULES
 from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
 from apps.discord_bot.check_embed import CheckEmbedInput
+from cocbot.campaigns.questions import expire
+from cocbot.preferences import get_language, set_language
+from cocbot.rolls import expression
+from cocbot.occupations.service import all_skill_keys, skill_bases
+from cocbot.campaigns import modern
+from cocbot.specializations import held
+from cocbot.combat_dual import with_args
+from cocbot.rolls.combined import not_with
+from cocbot.pulp.roll_talents import RollStored, declare_choices, settle_choices, combined_choices
+from cocbot import combat_pick as P, weapon_list as WL
+from cocbot.characters.sheet_rest import load_weapons
+from cocbot.campaigns.rules import standalone_profile
+from cocbot.rolls.service import luck_scope
+from cocbot.rulesets import PULP, ENV_DEFAULT, default_ruleset
+from cocbot.ui.pulp_text import declare_choice_label
 
 log = logging.getLogger("cocbot")
 
@@ -116,7 +133,6 @@ class CocBot(commands.Bot):
                 log.warning("Could not clear the per-server copies in guild %s: %s", settings.DISCORD_GUILD_ID, e)
 
     async def on_ready(self) -> None:
-        from cocbot.campaigns.questions import expire
         with get_conn(self.db_path) as conn, conn:
             expire(conn)
         await announcer.sweep(self.db_path, bot=self)
@@ -162,10 +178,6 @@ def _asked(ns) -> tuple:
 def roll_terms(db_path: str, interaction, expr: str) -> str:
     """/roll's line (each term's dice, then the total), or its refusal starting with "❌ ". `db` is the
     damage bonus of the investigator /check would use here."""
-    from cocbot.campaigns.checks import roller_investigator
-    from cocbot.i18n import render
-    from cocbot.preferences import get_language
-    from cocbot.rolls import expression
     channel_id = getattr(interaction, "channel_id", None)
     with get_conn(db_path) as conn:
         lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
@@ -191,18 +203,13 @@ def subject_choices(conn, lang: str, current: str, inv, ruleset: str,
     ``ruleset`` that match. `/keeper party` offers the same list with no investigator (``inv`` None) and
     ``stat_names``: the characteristics, Luck and Sanity by name, without values. For party suggestions
     ``modern_game`` comes from the channel. For an investigator, their campaigns decide instead."""
-    from cocbot.i18n import skill_names_by_lang
-    from cocbot.occupations.service import all_skill_keys
     choices: List[app_commands.Choice[str]] = []
     offered = set(all_skill_keys(conn, ruleset))
     if inv is not None or modern_game is False:   # /keeper party uses the channel's switch without an investigator
-        from cocbot.campaigns import modern
         offered -= modern.hidden(conn, inv, ruleset)
     cur = current.strip().lower()
     if inv is not None:
         by = skill_names_by_lang(conn)
-        from cocbot.occupations.service import skill_bases
-        from cocbot.specializations import held
         values = dict(inv.skills)
         spec_only = [k for k in held(conn, inv.id) if k not in values]   # picked, at its base
         if spec_only:
@@ -222,7 +229,6 @@ def subject_choices(conn, lang: str, current: str, inv, ruleset: str,
                 choices.append(app_commands.Choice(name=shown if value is None else f"{shown} {value}", value=en))
     seen = {c.value for c in choices}
     if inv is not None:                  # the hero's own specializations; nobody else's
-        from cocbot.specializations import held
         offered.update(held(conn, inv.id))
     for key, label in search_skills(conn, current, 25 + len(seen), lang, only=offered):
         if key not in seen:
@@ -231,7 +237,6 @@ def subject_choices(conn, lang: str, current: str, inv, ruleset: str,
 
 
 def register_commands(bot: CocBot) -> None:
-    from cocbot.i18n import render
     tree = bot.tree
 
     # No sheet edits. Even checking for pending announcements could block again after a busy refusal.
@@ -260,7 +265,6 @@ def register_commands(bot: CocBot) -> None:
     async def roll(interaction: discord.Interaction, expr: str, hidden: bool = False) -> None:
         if hidden:      # refused as /check hidden:true is (before the expression is read; nothing rolled)
             from apps.discord_bot.views import Ctx
-            from cocbot.preferences import get_language
             lang, channel_id = "en", getattr(interaction, "channel_id", None)
             try:
                 with get_conn(bot.db_path) as conn:
@@ -320,8 +324,6 @@ def register_commands(bot: CocBot) -> None:
         yards: Optional[app_commands.Range[int, 0]] = None,
         volley: Optional[app_commands.Range[int, 3, 100]] = None,
     ) -> None:
-        from cocbot.i18n import render
-        from cocbot.preferences import get_language
         args = CheckArgs(target_or_skill, bonus_penalty, difficulty.value if difficulty else "regular", talents, hidden,
                          declare, range.value if range else None, int(bullets or 0), int(shots or 0),
                          (weapon or "").strip() or None, also=(also or "").strip() or None,
@@ -336,15 +338,12 @@ def register_commands(bot: CocBot) -> None:
             await interaction.response.send_message(render("fx18w_dice", lang), ephemeral=True)
             return
         if dual:                                # dual wielding (Pulp Cthulhu p. 71)
-            from cocbot.combat_dual import with_args
             refused = with_args(args, bullets=bool(bullets))
             if refused is not None:
                 await interaction.response.send_message(f"❌ {render(refused, lang)}", ephemeral=True)
                 return
-            import dataclasses
             args = dataclasses.replace(args, dual=True, bonus_penalty=args.bonus_penalty - 1)
         if args.also:                           # a combined roll is no attack or opposed roll
-            from cocbot.rolls.combined import not_with
             with_ = not_with(opposed=opposed, bullets=bullets, shots=bool(shots and shots > 1), range=range,
                              weapon=args.weapon)
             if with_ is not None:
@@ -385,9 +384,6 @@ def register_commands(bot: CocBot) -> None:
         """stored: called with the roll once it is written, before any Discord call (a party prompt counts
         it and enters its Sanity loss there)."""
         from apps.discord_bot.views import Ctx
-        from cocbot.i18n import render
-        from cocbot.preferences import get_language
-        from cocbot.pulp.roll_talents import RollStored
         lang = "en"
         channel_id = getattr(interaction, "channel_id", None)
         try:
@@ -460,7 +456,6 @@ def register_commands(bot: CocBot) -> None:
     @tree.command(name="rolls", description="Your recent checks (private)")
     @app_commands.describe(roll="Show one roll in detail (its number, e.g. 12)")
     async def rolls(interaction: discord.Interaction, roll: Optional[app_commands.Range[int, 1]] = None) -> None:
-        from cocbot.preferences import get_language
         with get_conn(bot.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
         view = line = None
@@ -511,12 +506,6 @@ def register_commands(bot: CocBot) -> None:
             return []
 
     def _weapon_choices(interaction, current: str) -> List[app_commands.Choice[str]]:
-        from cocbot import combat_pick as P
-        from cocbot import weapon_list as WL
-        from cocbot.campaigns.checks import plan_check
-        from cocbot.characters.sheet_rest import load_weapons
-        from cocbot.i18n import render
-        from cocbot.preferences import get_language
         cur = (current or "").strip()
         out: List[app_commands.Choice[str]] = []
         with get_conn(bot.db_path) as conn:
@@ -563,8 +552,6 @@ def register_commands(bot: CocBot) -> None:
     async def check_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         if current.strip().isdigit():
             return [app_commands.Choice(name=f"Target {current.strip()}"[:100], value=current.strip()[:100])]
-        from cocbot.campaigns.checks import check_ruleset
-        from cocbot.preferences import get_language
         with get_conn(bot.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
             channel_id = getattr(interaction, "channel_id", None)
@@ -579,12 +566,6 @@ def register_commands(bot: CocBot) -> None:
     async def declare_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """The hero's held talent parts that can act on a roll, for the subject typed when it resolves
         (every such part when it does not); declare-only parts and free ones."""
-        from cocbot.preferences import get_language
-        from cocbot.pulp.roll_talents import declare_choices, settle_choices
-        from cocbot.campaigns.rules import standalone_profile
-        from cocbot.rolls.service import luck_scope
-        from cocbot.rulesets import PULP
-        from cocbot.ui.pulp_text import declare_choice_label
         ns = getattr(interaction, "namespace", None)
         typed = str(getattr(ns, "target_or_skill", None) or "").strip()
         channel_id = getattr(interaction, "channel_id", None)
@@ -613,7 +594,6 @@ def register_commands(bot: CocBot) -> None:
             rules = plan.rules if plan.campaign is not None or inv is None else standalone_profile(inv.ruleset)
             found = []
             if inv is not None and rules.ruleset == PULP:
-                from cocbot.characters.service import playing_campaign      # its Luck only in its campaign
                 can_pay = luck_scope(plan, inv) != "none" and (plan.context is not None
                                                                 or playing_campaign(conn, inv.id) is None)
                 found = (declare_choices(inv.talents, plan.target.kind, plan.target.key, plan.target.alias,
@@ -621,7 +601,6 @@ def register_commands(bot: CocBot) -> None:
                          else declare_choices(inv.talents, can_pay=can_pay))
                 also = str(getattr(ns, "also", None) or "").strip()
                 if also and plan.target.investigator is not None:
-                    from cocbot.pulp.roll_talents import combined_choices
                     try:
                         second = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, also)
                     except (CheckTargetError, CharacterError):
@@ -647,8 +626,6 @@ def register_commands(bot: CocBot) -> None:
     ])
     async def language(interaction: discord.Interaction,
                        language: Optional[app_commands.Choice[str]] = None) -> None:
-        from cocbot.i18n import LANG_NAMES, render
-        from cocbot.preferences import get_language, set_language
         with get_conn(bot.db_path) as conn:
             if language is None:
                 lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
@@ -670,7 +647,6 @@ def register_commands(bot: CocBot) -> None:
 
 def check_default_ruleset() -> None:
     """Start-up check: an unknown COC_DEFAULT_RULESET would make every new investigator fail later."""
-    from cocbot.rulesets import ENV_DEFAULT, default_ruleset
     try:
         default_ruleset()
     except ValueError:

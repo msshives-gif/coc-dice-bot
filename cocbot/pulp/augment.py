@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import List, Optional
 
 from cocbot.rolls.outcome import outcome
-from cocbot.i18n import render
+from cocbot.i18n import render, Msg
 
 TALENT, PART = "insane_skill_augmentation", "roll"
 SAN_EVENT = "pulp_augment_san"      # ref_id: the augmented roll; field "san"; old/new: SAN; new_value "insane": none lost
@@ -113,7 +113,6 @@ def settle(conn, roll, actor_id: object):
         return None
     from cocbot.campaigns.quick_adjust import quick_adjust
     from cocbot.characters.service import InvalidState
-    from cocbot.i18n import Msg
     cid, iid = int(roll.campaign_id), int(roll.investigator_id)
     if _insane(conn, cid, iid):
         from cocbot.campaigns.service import CampaignService

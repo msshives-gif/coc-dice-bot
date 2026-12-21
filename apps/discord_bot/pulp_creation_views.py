@@ -34,9 +34,13 @@ from cocbot.pulp import rules as pulp_rules
 from cocbot.pulp.service import PulpService, random_talents
 from cocbot.rulesets import COC7E, PULP
 from cocbot.ui.creation_text import ALLOC_PAGE, archetype_result_text, parse_points
-from cocbot.ui.pulp_text import data_lang
+from cocbot.ui.pulp_text import data_lang, talent_display
 from cocbot.ui.sheet_text import hp_rule_text
 from apps.discord_bot.creation_standing import each, joined      # parts said in each language once
+from cocbot.campaigns.creation import (talents_in_force, talents_bound, creation_rules,
+                                       low_hp_in_force,       # the campaign decides it, not this switch
+                                       hp_in_force)       # one reading with the PDF and Finish
+from cocbot import specializations as specs
 
 CONTENT_LIMIT = 2000           # Discord message content
 FIELD_LIMIT = 1024             # embed field value
@@ -69,7 +73,6 @@ def talents_number(inv: Investigator, conn=None) -> int:
     (given the connection) its campaign's number when that decides it (cocbot.campaigns.creation.talents_in_force)."""
     if conn is None:
         return int(inv.creation_talents)
-    from cocbot.campaigns.creation import talents_in_force
     return talents_in_force(conn, inv)
 
 
@@ -91,7 +94,6 @@ def pulp_next_step(svc, inv: Investigator) -> str:
     if inv.missing_characteristics:
         return "characteristics"
     arch = pulp_data.archetype(inv.archetype_key)
-    from cocbot.campaigns.creation import talents_bound
     errors, _ = pulp_rules.talent_problems(creation_talents(svc.conn, inv.id), arch, talents_number(inv, svc.conn),
                                            talents_bound(svc.conn, inv))
     if errors:
@@ -383,7 +385,6 @@ def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     if chosen:
         lines.append("")
         line_lang = "en" if r.lang == "both" else r.lang      # English data: no doubled lines
-        from cocbot.ui.pulp_text import talent_display
         held = {str(k): k for k in inv.talents}              # each with its choice ("Fast Load: Handgun")
         for k in chosen:
             t = pulp_data.talent(k)
@@ -394,7 +395,6 @@ def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     if errors or warnings:
         lines += ["", r.t("pc_tal_problems")]
         lines += [f"❌ {r.t(m.code, **m.params)}" for m in errors] + [f"• {r.t(m.code, **m.params)}" for m in warnings]
-    from cocbot.campaigns.creation import creation_rules
     decided = creation_rules(r.svc.conn, inv)          # the campaign's number, when it decides it
     lines += ["", r.t("ha_tal_setting_campaign_1" if n == 1 else "ha_tal_setting_campaign", n=n,
                       campaign=decided.campaign.name) if decided.talents is not None
@@ -534,7 +534,6 @@ def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mo
     """``named``: specializations just named on this screen, listed until points are saved on them
     (``named_specs``: the (key, family, label) of those not defined yet: the save that gives one points
     defines it); ``focus``: open the page holding that skill."""
-    from cocbot import specializations as specs
     inv = r.inv
     if not inv.is_pulp:
         raise InvalidState(Msg("pulp_only"))
@@ -718,7 +717,6 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
                    ) -> Tuple[discord.Embed, "PulpOptionsView"]:
     """in_campaign None (every screen's own call): whether the hero plays in this channel's campaign is read
     from storage now, never carried from the screen that opened or drew this one."""
-    from cocbot.campaigns.creation import creation_rules
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id, include_archived=False)
         if in_campaign is None:
@@ -742,8 +740,6 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
         body += "\n\n" + render("pc_options_finished", lang)
     if in_campaign:
         body += "\n\n" + render("pc_options_campaign", lang)
-    from cocbot.campaigns.creation import low_hp_in_force       # the campaign decides it, not this switch
-    from cocbot.campaigns.creation import hp_in_force       # one reading with the PDF and Finish
     with service(ctx) as svc:
         forced = low_hp_in_force(svc.conn, inv)
         hp = hp_in_force(svc.conn, inv).derived().hp_max

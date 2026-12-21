@@ -17,12 +17,15 @@ import sqlite3
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from cocbot.campaigns.service import CampaignService
+from cocbot.campaigns.service import CampaignService, KEEPER_ROLES, resource_max, resource_value
 from cocbot.characters.check_target import CheckTargetError, resolve_check_target
-from cocbot.characters.service import ValidationError
-from cocbot.i18n import Msg
+from cocbot.characters.service import ValidationError, InvalidState, NotFound
+from cocbot.i18n import Msg, render
 from cocbot.pulp.states import DEAD, DYING, KEYS, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, condition_text, keys_of
 from cocbot.rolls.rules import NO_DICE_SUBJECTS
+from cocbot.campaigns.sanity_loss import parse_loss
+from cocbot.campaigns.quick_adjust import quick_adjust
+from cocbot.campaigns.sanity_day import gain_refusal
 
 DOWN = (DEAD, DYING, UNCONSCIOUS_ZERO, UNCONSCIOUS_CON)     # left out of "everyone" and of the group Luck roll
 INSANITIES = ("permanent", "indefinite", "temporary")
@@ -158,7 +161,6 @@ class Award:
 def parse_award(text: object):
     """The award as the Sanity loss form reads one side of a loss (`3`, `1d6`, `1d4+1`); the notation A/B has no
     meaning for an award and is refused. A cocbot.campaigns.sanity_loss.Side."""
-    from cocbot.campaigns.sanity_loss import parse_loss
     side, other = parse_loss(text)
     if other is not None:
         raise ValidationError(Msg("b16n_award_one"))
@@ -170,11 +172,6 @@ def award(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investig
     """One hero rolls a Sanity or Luck award, capped by the usual adjustment writer. Permanent insanity
     blocks only Sanity gains. A Keeper or assistant can claim for an absent player. Check the original
     hero and player again before rolling and writing the History line."""
-    from cocbot.campaigns.quick_adjust import quick_adjust
-    from cocbot.campaigns.sanity_day import gain_refusal
-    from cocbot.campaigns.service import KEEPER_ROLES, resource_max, resource_value
-    from cocbot.characters.service import InvalidState, NotFound
-    from cocbot.i18n import render
     side = parse_award(typed)
 
     def resolve(svc: CampaignService):

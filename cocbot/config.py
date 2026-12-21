@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+from cocbot.i18n import render
+
 
 def repo_root() -> Path:
     # cocbot/config.py -> cocbot -> repo root
@@ -19,7 +21,6 @@ def _load_dotenv() -> None:
     """
     named = os.getenv("COC_ENV_FILE", "").strip()
     if named and not Path(named).is_file():
-        from cocbot.i18n import render
         raise SystemExit(render("sfc_env_file_missing", path=named))
     try:
         from dotenv import load_dotenv

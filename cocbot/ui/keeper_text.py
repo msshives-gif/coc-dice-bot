@@ -13,7 +13,7 @@ from cocbot.campaigns.questions import WaitingQuestion
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.campaigns.service import RESOURCES, Event, ResourceChange, RosterEntry, resource_max, resource_value
 from cocbot.characters.service import ValidationError
-from cocbot.i18n import Msg, label, render
+from cocbot.i18n import Msg, label, render, decode_msgs, localize
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import keeper_pulp_field, pulp_event_detail, rules_pulp_summary
 
@@ -191,7 +191,6 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     if ev.kind in ("channel_unlink",):
         params["old"] = f"<#{ev.old_value}>"
     if ev.kind == "concealed_roll" and (ev.new_value or "").startswith("["):
-        from cocbot.i18n import decode_msgs, localize
         stored = decode_msgs(ev.new_value)                 # the line in the reader's language
         if stored:
             params["new"] = localize(stored[0], lang)

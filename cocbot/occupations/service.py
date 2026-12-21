@@ -8,6 +8,7 @@ and are mirrored into ``investigator_skills`` (source='allocation') so that
 from __future__ import annotations
 
 import sqlite3
+import dataclasses
 from types import SimpleNamespace
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -828,7 +829,6 @@ class CreationService:
         camp = creation_rules(self.conn, inv).campaign
         if camp is None or camp.accepts(inv.ruleset):
             return []
-        from cocbot.i18n import render
         rules = {lang: render("pc_rules_pulp" if camp.ruleset == "pulp" else "pc_rules_coc7e", lang)
                  for lang in ("en", "zh")}
         return [Msg("ha_warn_ruleset", campaign=camp.name, rules=rules)]
@@ -1053,7 +1053,6 @@ class CreationService:
             c.warnings.append(Msg("fx17a3_high", names, skill=key, base=bases[key]))
         c.errors += QS.problems(f, complete=True)
         c.errors += QS.other_problems(c.rows, names, m)
-        import dataclasses
         c.quick = dataclasses.replace(f, others=sum(1 for r in c.rows if r.interest_points and not r.is_occupation_skill))
 
     def preview_quick(self, inv: Investigator, values: Dict[str, int]) -> SimpleNamespace:

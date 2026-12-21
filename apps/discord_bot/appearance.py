@@ -10,6 +10,9 @@ from cocbot.i18n import render
 from cocbot.pulp.one_tx import one_tx
 from cocbot.pulp.roll_talents import KeeperPicks
 from cocbot.rolls.service import RollService
+from cocbot.campaigns.questions import revise
+from cocbot.rolls.opposed import answer, start
+from cocbot.combat_sets import auto_fire_roll, shots_roll
 
 
 async def ask_appearance(db_path, interaction, args, lang, pending: KeeperPicks, modal=None):
@@ -17,7 +20,6 @@ async def ask_appearance(db_path, interaction, args, lang, pending: KeeperPicks,
     text, view = keeper_request(db_path, pending.plan, pending.ask, args, roller=interaction.user.id,
                                 display_name=interaction.user.display_name, lang=lang, guild_id=interaction.guild_id,
                                 channel_id=interaction.channel_id, request_id=interaction.id)
-    from cocbot.campaigns.questions import revise
     with get_conn(db_path) as conn:
         revise(conn, view.question_id, appearance=modal.parent.roll_id if modal else None)
     view.resume = partial(_resume, modal)
@@ -29,7 +31,6 @@ def _resume(modal, view, interaction, declare):
     """Return the post to send once the transaction commits and the question closes."""
     from apps.discord_bot.opposed_views import _plan
     from apps.discord_bot.roll_views import post_request_roll
-    from cocbot.rolls.opposed import answer, start
     db, lang, uid = view.db_path, view.lang, interaction.user.id
     guild, channel = view.guild_id, view.channel_id
     args = replace(view.args, declare=declare)
@@ -37,7 +38,6 @@ def _resume(modal, view, interaction, declare):
         plan = _plan(uid, guild, channel, args.target_or_skill, lang)(tx)
         verify_request(tx, plan, (view.campaign_id, view.investigator_id), view.picked_by_id if declare else None)
         if args.bullets or args.shots > 1:
-            from cocbot.combat_sets import auto_fire_roll, shots_roll
             roll = auto_fire_roll if args.bullets else shots_roll
             dmg, plan, new = roll(tx, uid, guild, channel, args, lang, view.request_id, keeper_picked=bool(declare))
             return _post_set(db, interaction, dmg, plan, new, lang)

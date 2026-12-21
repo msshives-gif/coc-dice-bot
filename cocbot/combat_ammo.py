@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import json
 from typing import List, Optional, Tuple
 
 from cocbot.characters.service import InvalidState
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, render
 from cocbot.rolls.outcome import outcome, unfired
 
 
@@ -248,7 +249,6 @@ def record_fired(conn: sqlite3.Connection, roll_id: int, before: int, after: int
 
 def rounds_fired(conn: sqlite3.Connection, roll_id: int) -> int:
     """Use the set's count or count one round if any attempt fired."""
-    import json
     from cocbot.pulp.roll_talents import chain
     ids = chain(conn, newest(conn, int(roll_id)))        # the roll as it finally stands
     root = int(ids[0])
@@ -275,7 +275,6 @@ def _first_fired(conn, ids):
 def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
     """Firing reminders and weapons without a sheet count. The announcer supplies ammo spent."""
     from cocbot import combat as C
-    from cocbot.i18n import render
     from cocbot.pulp.roll_talents import chain
     if roll is None or getattr(roll, "id", None) is None or roll.subject_kind != "skill":
         return []

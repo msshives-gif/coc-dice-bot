@@ -29,7 +29,8 @@ from typing import List, Optional, Tuple
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.standing import roll_campaign
 from cocbot.characters.service import InvalidState
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, render
+from cocbot.rulesets import PULP
 
 ACCURACY, HARD_TO_HIT = "insane_accuracy", "insanely_hard_to_hit"
 RUNS = (ACCURACY, HARD_TO_HIT)
@@ -83,7 +84,6 @@ def _empty_at(conn: sqlite3.Connection, root: int) -> Optional[int]:
 
 def history_grade(conn, roll, lang: str) -> str:
     """Show the augmented grade and any ruling alongside the final result."""
-    from cocbot.i18n import render
     grade = roll.context.augmentation
     if grade is None:
         return ""
@@ -245,7 +245,6 @@ def _find(conn: sqlite3.Connection, plan, talents_on: bool, opening: Optional[st
     on this roll), or None. set_run: the run the set's earlier rolls are part of: every later roll
     of the set joins its record, standing or not."""
     from cocbot.pulp import rules as R
-    from cocbot.rulesets import PULP
     inv = plan.target.investigator
     if inv is None or plan.rules.ruleset != PULP:
         return None
@@ -395,7 +394,6 @@ def _hero(conn, investigator_id: int) -> str:
 
 def ruling_status(conn, roll, lang: str) -> str:
     """After a ruling, report the first end in roll order, including other posts."""
-    from cocbot.i18n import render
     run = of_roll(conn, roll.id)
     if run.active:
         return render("fx17z_continues", lang)
@@ -410,7 +408,6 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
     """A roll's post (a lone check, a side of an opposed roll): the run it is part of, the die that came from it, and,
     on the roll that ended it, why and what follows. Nothing for a roll of a set (its post says it: set_lines)."""
     from cocbot.combat_luck import set_of
-    from cocbot.i18n import render
     if roll is None or getattr(roll, "id", None) is None:
         return []
     if set_of(conn, _root(conn, roll.id)) is not None:
@@ -458,7 +455,6 @@ def left_out(conn: sqlite3.Connection, roll) -> List[Tuple[Run, str]]:
     talents:False). Empty for a roll in a run, or with no run standing."""
     from cocbot.pulp import rules as R
     from cocbot.rolls.service import _parse_ts
-    from cocbot.rulesets import PULP
     if roll is None or getattr(roll, "investigator_id", None) is None or roll.rules.ruleset != PULP:
         return []
     root = _root(conn, roll.id)
@@ -523,7 +519,6 @@ def set_summary(conn: sqlite3.Connection, d) -> Optional[dict]:
 
 def set_text(det: dict, lang: str, *, armed: bool = True) -> List[str]:
     """The lines a set's post shows for its run (set_summary, as stored in its detail)."""
-    from cocbot.i18n import render
     run = det.get("run")
     if not run:
         return []
@@ -558,7 +553,6 @@ def set_stray(conn: sqlite3.Connection, d) -> Optional[int]:
 def opposed_lines(conn: sqlite3.Connection, out, lang: str) -> List[str]:
     """An opposed roll's comparison, under its outcome: each side's run lines and, for an attack whose Dodge ended
     Insanely hard to hit and that hit, that its damage is as for an Extreme success, and who rolls it."""
-    from cocbot.i18n import render
     lines_: List[str] = []
     for side in (out.first, out.second):
         lines_ += lines(conn, side, lang)

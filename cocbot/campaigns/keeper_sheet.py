@@ -22,7 +22,10 @@ from typing import Dict, List, Optional, Tuple
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.models import CHAR_COLUMNS, Investigator
 from cocbot.characters.service import InvalidState, InvestigatorService, NotFound, ValidationError
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, render, skill_names
+from cocbot.pulp.one_tx import one_tx
+from cocbot.mechanics.generation import characteristic_max
+from cocbot.campaigns.sheet_log import as_keeper, followed
 
 CHAR_EVENT, SKILL_EVENT = "sw_k_keeper_char", "sw_k_keeper_skill"
 _VALUE = re.compile(r"^([+-]?)\s*(\d{1,4})$")
@@ -154,7 +157,6 @@ def keeper_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
                   value: object, reason: Optional[str] = None, *, quiet=False, seen=None) -> KeeperChange:
     from cocbot.db.sheet_outbox import typed
     typed(reason, quiet)
-    from cocbot.pulp.one_tx import one_tx
     with one_tx(conn) as tx:
         return _keeper_change(tx, actor_id, campaign_id, investigator_id, what, value, reason, seen)
 
@@ -221,7 +223,6 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
         if old is None:
             raise InvalidState(Msg("sw_k_kc_blank", what=key))
         lo, hi = CHAR_RANGE
-        from cocbot.mechanics.generation import characteristic_max
         hi = characteristic_max(key, True)      # POW and SIZ above 99 (Keeper Rulebook p. 37)
         shown = key
     else:
@@ -245,10 +246,8 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
     before = repo.get(conn, inv.id)
     start = conn.execute("SELECT COALESCE(MAX(event_id), 0) FROM campaign_events").fetchone()[0]
     writer = _AsOwner(conn, before.owner_user_id)
-    from cocbot.campaigns.sheet_log import as_keeper
     with as_keeper(clean):                  # the writer's history line is the Keeper's, with the reason
         if kind == "char":
-            from cocbot.i18n import render
             writer.hp_reason = render("fx13k_kc_reason", "en", what=key, old=old, new=new)[:200]
             writer.set_characteristics(actor_id, inv.id, {key: new})
         else:
@@ -258,7 +257,6 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
                          "AND kind=? ORDER BY event_id DESC LIMIT 1",
                          (start, int(campaign_id), inv.id, SKILL_EVENT)).fetchone()
         key = r[0] if r is not None and r[0] else key
-    from cocbot.i18n import render, skill_names
     what_en = key if kind == "char" else skill_names(conn, "en").get(key, key)
     with as_keeper(clean):                  # a base raised by the follow-up is the Keeper's line too
         fol = follow_change(conn, actor_id, campaign_id, writer, before,
@@ -280,7 +278,6 @@ def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
     to it, so the sheet and a check use the same value (ours). _write_follows. CON brought to 0 is
     death (Keeper Rulebook p. 37): the participant holds the Dead mark the wound rules use (set once; the Keeper
     removes it on the Console when the change was a mistake, ours)."""
-    from cocbot.campaigns.sheet_log import followed
     from cocbot.db import repo_investigators as repo
     from cocbot.occupations.service import skill_bases
     after = repo.get(conn, before.id)
@@ -316,7 +313,6 @@ def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
 
 def follow_lines(conn: sqlite3.Connection, fol: Optional[SheetFollow], name: str, lang: str) -> List[str]:
     """The lines a player's own sheet edit adds to its reply (nothing when nothing followed)."""
-    from cocbot.i18n import render
     if fol is None or fol.empty:
         return []
     from cocbot.ui.keeper_text import resource_name
@@ -365,7 +361,6 @@ def _write_follows(svc: CampaignService, actor_id: object, campaign_id: int, bef
     MP: a resource line; SAN: service.SAN_OUTSIDE_DAY, not a loss of the game day: no horror lowered it, ours).
     Sanity left at 0 holds Permanently insane (Keeper Rulebook p. 156), set here once."""
     from cocbot.campaigns.service import SAN_OUTSIDE_DAY
-    from cocbot.i18n import render
     out: List[Tuple[str, int]] = []
     permanent = False
     with svc._tx():

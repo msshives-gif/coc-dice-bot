@@ -12,6 +12,14 @@ from apps.discord_bot.views import Ctx, OwnedView, reply_error
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
+from cocbot.campaigns.service import resource_max, resource_value, KEEPER_ROLES, CampaignService
+from cocbot.pulp.psychoanalysis import barred, patients, treat_done, fumble_done, offer_failure, MONTH_DAYS, days_kept
+from cocbot.pulp import psychoanalysis as PA
+from cocbot.pulp.one_tx import one_tx
+from cocbot.rolls.service import RollService
+from cocbot.rulesets import PULP as _PULP
+from cocbot.ui.quick_adjust_text import result_text
+from cocbot.campaigns.sanity_day import INDEFINITE, assess
 
 log = logging.getLogger(__name__)
 
@@ -31,8 +39,6 @@ def offer_psy_fumble(conn, roll) -> bool:
 def _patient_options(conn, roll, people, lang: str):
     """One option per patient: SAN now of the maximum, marked when temporarily insane or no longer treatable by the
     roller."""
-    from cocbot.campaigns.service import resource_max, resource_value
-    from cocbot.pulp.psychoanalysis import barred
     out = []
     for i in people[:25]:
         temp = conn.execute("SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND "
@@ -47,8 +53,6 @@ def _patient_options(conn, roll, people, lang: str):
 async def treat_recorded(parent, interaction, lang, patient_id):
     """Luck made the recorded course a success. Its patient is already fixed."""
     from apps.discord_bot.pulp_views import rng
-    from cocbot.pulp import psychoanalysis as PA
-    from cocbot.pulp.one_tx import one_tx
     try:
         with parent.treat_button.question.answering(interaction, patient_id) as conn:
             done = PA.treat(conn, interaction.user.id, interaction.channel_id, parent.roll_id, patient_id, rng())
@@ -61,8 +65,6 @@ async def treat_recorded(parent, interaction, lang, patient_id):
 
 async def press_treat(parent, interaction: discord.Interaction, lang: str) -> None:
     """The roller picks whom the Psychoanalysis success treats (privately); the treatment is posted in the channel."""
-    from cocbot.pulp.psychoanalysis import patients, treat_done
-    from cocbot.rolls.service import RollService
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
     why = _same_hero(parent.db_path, interaction, roll)
@@ -83,9 +85,6 @@ async def press_treat(parent, interaction: discord.Interaction, lang: str) -> No
 
 async def press_psy_fumble(parent, interaction: discord.Interaction, lang: str, *, failed=False) -> None:
     """A Keeper names the patient of a failed or fumbled course of therapy."""
-    from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
-    from cocbot.pulp.psychoanalysis import fumble_done, offer_failure, patients
-    from cocbot.rolls.service import RollService
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
         keeper = roll is not None and CampaignService(conn).role_of(roll.campaign_id, interaction.user.id) in KEEPER_ROLES
@@ -110,13 +109,9 @@ async def press_psy_fumble(parent, interaction: discord.Interaction, lang: str, 
 def treat_text(t, lang: str, db_path: str = "") -> str:
     """The Treat post: who treated whom, the 1D3, SAN old -> new, the halved insanity; in a standard 7e campaign the
     month's therapy and what a success can do in play (words only)."""
-    from cocbot.rulesets import PULP as _PULP
-    from cocbot.ui.quick_adjust_text import result_text
     name = t.result.investigator.name
     lines = [render("am_psy_treated", lang, healer=t.healer, name=name, roll=t.roll), result_text(t.result, lang)]
     if db_path and t.result.campaign:
-        from cocbot.campaigns.sanity_day import INDEFINITE
-        from cocbot.campaigns.service import CampaignService
         with get_conn(db_path) as conn:
             marks = CampaignService(conn).conditions(t.result.campaign.id, t.result.investigator.id)
         if any(m.bot_key == INDEFINITE for m in marks):
@@ -126,7 +121,6 @@ def treat_text(t, lang: str, db_path: str = "") -> str:
     elif t.halved is not None:
         lines.append(render("am_psy_halved", lang, name=name, old=t.halved.old, new=t.halved.new))
     if t.ruleset != _PULP:
-        from cocbot.pulp.psychoanalysis import MONTH_DAYS, days_kept
         kept = False
         if db_path:                             # counted where the campaign keeps game days
             with get_conn(db_path) as conn:
@@ -166,9 +160,6 @@ class PatientPickView(Question, OwnedView):
     async def _do(self, interaction: discord.Interaction, patient_id: int, anyway: Optional[int] = None,
                   question=None, over=False, month=None) -> None:
         from apps.discord_bot.pulp_views import rng
-        from cocbot.pulp import psychoanalysis as PA
-        from cocbot.pulp.one_tx import one_tx
-        from cocbot.campaigns.sanity_day import assess
         try:
             with (question or month or self).answering(interaction, (patient_id, over), selected=patient_id) as conn:
                 if self.what == "failure":
@@ -213,7 +204,6 @@ class PatientPickView(Question, OwnedView):
             text = render("fx17c2_therapy_still", self.lang, healer=done.healer, name=question.name)
         else:
             from apps.discord_bot.sanity_day_views import follow, with_lines
-            from cocbot.ui.quick_adjust_text import result_text
             res = done.result
             extra, view, news = follow(self.parent.db_path, interaction.user.id, self.campaign_id, res.investigator.id,
                                        res.san_event, self.lang, assessed=assessed)

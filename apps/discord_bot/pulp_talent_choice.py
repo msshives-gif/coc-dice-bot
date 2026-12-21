@@ -24,6 +24,9 @@ from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, skill_names
 from cocbot.pulp import data
+from cocbot.pulp.service import PulpService, CHOICE_TEXT_MAX
+from cocbot.specializations import name_options, LABEL_MAX, suggestions
+from cocbot.ui.pulp_text import talent_display
 
 OPTIONS_MAX = 25
 Redraw = Optional[Callable[[], Awaitable[None]]]     # the screen that asked for the choice, drawn again after it
@@ -83,12 +86,10 @@ class TalentChoiceView(_Owned):
         options: List[discord.SelectOption] = []
         with get_conn(db_path) as conn:
             if kind == "skill":
-                from cocbot.pulp.service import PulpService
                 names = skill_names(conn, lang)
                 options = [discord.SelectOption(label=names.get(k, k)[:100], value=k)
                            for k in PulpService(conn).choice_options(self.talent_key, investigator_id)]
             elif kind == "lore":
-                from cocbot.specializations import name_options
                 options = [discord.SelectOption(label=text[:100], value=text[:100])
                            for text, _ in name_options(conn, "lore", investigator_id)]
         if options:
@@ -124,8 +125,6 @@ class TalentChoiceModal(announcer.Modal):
         super().__init__(title=data.talent(parent.talent_key).name[:45], timeout=PANEL_TIMEOUT)
         from apps.discord_bot.screen_recovery import tag_form
         tag_form(self, parent)
-        from cocbot.pulp.service import CHOICE_TEXT_MAX
-        from cocbot.specializations import LABEL_MAX, suggestions
         self.parent = parent
         lore = choice_kind(parent.talent_key) == "lore"
         ph = ", ".join(suggestions("lore")) if lore else label("hc_text_ph", _dl(parent.lang), 100)
@@ -142,8 +141,6 @@ async def set_choice(interaction: discord.Interaction, db_path: str, lang: str, 
     the screen that asked for it (the creation Talents step) is drawn again, with the choice and the revision it now
     has, so it stays usable."""
     from apps.discord_bot.views import Ctx
-    from cocbot.pulp.service import PulpService
-    from cocbot.ui.pulp_text import talent_display
     try:
         with get_conn(db_path) as conn:
             inv, key, before, _ = PulpService(conn).set_talent_choice(interaction.user.id, investigator_id,

@@ -33,6 +33,12 @@ from cocbot.occupations.service import (
     load_package_points, load_points, skill_bases, skill_offered,
 )
 from apps.discord_bot.creation_standing import balance, fit
+from cocbot.occupations import catalogue
+from cocbot.pulp.quick_skills import values_now, method
+from cocbot.characters import experience as xp
+from cocbot.pulp import quick_skills, quick_skills as _qs
+from cocbot.characters.experience import ExperienceService, PackageRejected
+from cocbot.campaigns import modern      # modern-only skills not offered (switch off)
 
 BOTH = "both"                       # /character allocate: occupation and interest points in one batch
 BOX_MAX = 4000                      # Discord's longest text box
@@ -82,8 +88,6 @@ def pool_left(check, pool: str) -> Optional[int]:
 def pool_points(conn, inv, pool: str) -> Dict[str, int]:
     """skill key -> the points it has from this pool (only skills holding some)."""
     if pool == "quick":             # the value each skill was given (base + its occupation points)
-        from cocbot.occupations import catalogue
-        from cocbot.pulp.quick_skills import values_now
         occ = catalogue.get(conn, inv.occupation_id) if inv.occupation_id else None
         return values_now(conn, inv, occ) if occ is not None else {}
     if pool in ("occupation", "interest"):
@@ -118,7 +122,6 @@ def box_keys(r: R, check, pool: str) -> List[str]:
     if pool == "archetype":
         keys = archetype_skill_keys(r.svc.conn, r.inv)
     else:
-        from cocbot.characters import experience as xp
         keys = xp.allowed_keys(r.svc.conn, r.inv)
     return [k for k in keys if not specs.is_family(k)]      # a family's own skill takes no points: name one
 
@@ -130,14 +133,12 @@ def box_text(r: R, check, pool: str) -> str:
     have = pool_points(r.svc.conn, r.inv, pool)
     lines = [f"{names.get(k, k)}: {have.get(k, 0)}" for k in box_keys(r, check, pool)]
     if pool == "quick":
-        from cocbot.pulp import quick_skills
         lines.append(render("b15c_note_box", lg, array=quick_skills.method(r.inv).array))
         occ = r.svc.occupation_of(r.inv)
         if occ is not None and quick_skills.low_credit(occ.credit_max, quick_skills.method(r.inv).values):
             lines.append(render("b15c_note_low", lg, lo=occ.credit_min, hi=occ.credit_max))
         return "\n".join(lines)[:BOX_MAX]
     if pool == "interest" and check.quick:
-        from cocbot.pulp.quick_skills import method
         m = method(r.inv)
         occupied = {row.key for row in check.rows if row.is_occupation_skill}
         examples = ("first_aid", "medicine", "stealth", "handgun", "swim", "climb", "dodge", "throw",
@@ -287,7 +288,6 @@ def _totals(conn, inv):
 def evaluate(svc, inv, pool: str, proposals: dict, pending: Sequence[tuple] = ()) -> Outcome:
     """What saving the proposals in a pool would do, from the service's own preview; nothing is kept (a
     specialization named here is defined only inside this check, then rolled back)."""
-    from cocbot.characters.experience import ExperienceService
     out = Outcome(pool, dict(proposals), tuple(pending))
     conn = svc.conn
     try:
@@ -336,7 +336,6 @@ def evaluate(svc, inv, pool: str, proposals: dict, pending: Sequence[tuple] = ()
 def save(ctx: Ctx, investigator_id: int, rev: Optional[int], shown: Outcome):
     """Save what the preview showed: (True, None) when saved; (False, fresh Outcome) when the service refuses
     it now. ChoicesChanged, StaleScreen and any other refusal are raised."""
-    from cocbot.characters.experience import ExperienceService, PackageRejected
     pool = shown.pool
     with creation(ctx) as (_, svc):
         try:
@@ -650,7 +649,6 @@ def overview_lines(r: R, check, occ, full: bool) -> List[str]:
         lines += [r.t("pts_head_other")] + [_row_line(r, row, bases, credit) for row in others]
     if full:
         listed = shown | {row.key for row in others}
-        from cocbot.campaigns import modern      # modern-only skills not offered (switch off)
         rest = [k for k in dict.fromkeys(modern.offered(r.svc.conn, r.inv, all_skill_keys(r.svc.conn, r.inv.ruleset))
                                          + specs.held(r.svc.conn, r.inv.id))
                 if k not in listed]
@@ -682,7 +680,6 @@ def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
               else r.t("alloc_how_common_pulp" if pulp else "alloc_how_common"))
     e.add_field(name=r.t("alloc_how_field")[:256], value=(r.t("pts_how") + "\n" + common)[:1024], inline=False)
     if getattr(check, "quick", None) is not None:      # the quick-fire skill step
-        from cocbot.pulp import quick_skills
         m = quick_skills.method(r.inv)      # the draft's book's numbers
         how = [r.t("b15c_how_text", array=m.array, **m.params())]
         if m.archetype:
@@ -694,7 +691,6 @@ def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
                 for row in check.rows if row.key in check.quick.high_bases]
         how += [localize(w, r.lang, r.nbl) for w in check.warnings if getattr(w, "code", None) == "fx17a3_move"]
         e.add_field(name=r.t("b15c_how_field")[:256], inline=False, value="\n".join(how)[:1024])
-    from cocbot.pulp import quick_skills as _qs
     switch = getattr(check, "quick", None) is None and _qs.array(r.inv)    # points held keep the budgets
     if switch:
         e.add_field(name=r.t("fx15c_switch_field")[:256], inline=False, value=r.t("fx15c_switch_text", **_qs.method(r.inv).params())[:1024])

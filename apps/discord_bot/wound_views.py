@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 from typing import List, Optional
+from datetime import timezone
 
 import discord
 
@@ -30,13 +31,17 @@ from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import wounds as WD
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
-from cocbot.characters.service import CharacterError
+from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs, RequestGone, run_check
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, render
+from cocbot.i18n import label, localize, render, Msg
 from cocbot.pulp import states as S
-from cocbot.pulp import states_std as S7
+from cocbot.pulp import states_std as S7, judged
 from cocbot.ui.keeper_text import mention
+from cocbot.preferences import get_language
+from cocbot.pulp.states import con_failed as pulp_failure
+from cocbot.ui.pulp_text import state_lines
+from cocbot.characters.check_target import CheckTargetError
 
 log = logging.getLogger(__name__)
 
@@ -47,7 +52,6 @@ def _ctx_for(db_path: str, user_id: object, lang: str) -> Ctx:
 
 def actor_lang(db_path: str, interaction) -> str:
     """The language of the person pressing (a history reason the bot writes follows it, as the psychic ones do)."""
-    from cocbot.preferences import get_language
     with get_conn(db_path) as conn:
         return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
 
@@ -100,7 +104,6 @@ def conscious_view(db_path: str, user_id, campaign_id: int, investigator_id: int
     or being knocked out at 0 carries Stay conscious (Luck) for that player, as in Pulp (pulp_next.ConsciousView).
     None while the campaign's Luck spending is off."""
     from apps.discord_bot.pulp_next import ConsciousView
-    from cocbot.campaigns.service import CampaignService
     with get_conn(db_path) as conn:
         if not CampaignService(conn).channel_rules(campaign_id)[1].luck_spending:
             return None
@@ -109,7 +112,6 @@ def conscious_view(db_path: str, user_id, campaign_id: int, investigator_id: int
 
 def _above_zero(db_path: str, campaign_id: int, investigator_id: int) -> bool:
     """The investigator has hit points above 0 now (a Major Wound's Roll CON is to stay conscious above 0)."""
-    from cocbot.campaigns.service import CampaignService
     with get_conn(db_path) as conn:
         p = CampaignService(conn)._participant(campaign_id, investigator_id)
     return p is not None and p.hp is not None and int(p.hp) > 0
@@ -135,8 +137,6 @@ class MajorConView(_OnceView):
                  data=dict(name=name, key=hit_event))
 
     def validate_press(self, tx, question):
-        from cocbot.characters.service import InvalidState
-        from cocbot.i18n import Msg
         held = _held(self.ctx.db_path, self.campaign_id, self.investigator_id)
         why = hit_gone(self.ctx.db_path, self.campaign_id, self.investigator_id, self.hit_event, held)
         if why or not con_due(held) or not _above_zero(self.ctx.db_path, self.campaign_id, self.investigator_id):
@@ -154,8 +154,6 @@ class MajorConView(_OnceView):
         box: dict = {}
 
         def judge(svc, roll) -> None:
-            from cocbot.pulp import judged
-            from cocbot.pulp.states import con_failed as pulp_failure
             pulp = svc.channel_rules(self.campaign_id)[1].ruleset == "pulp"
             box["pulp"] = pulp
             fail = pulp_failure if pulp else S.con_failed
@@ -172,7 +170,6 @@ class MajorConView(_OnceView):
         if outcome(roll).regular_passed:
             await post_followup(interaction, render("s3_con_holds", self.ctx.lang, name=self.name))
             return True
-        from cocbot.ui.pulp_text import state_lines
         text = state_lines(box.get("changes") or (), self.ctx.lang).lstrip("\n")
         if text:
             view = conscious_view(self.ctx.db_path, self.ctx.owner_id, self.campaign_id, self.investigator_id, self.name,
@@ -246,7 +243,6 @@ async def hourly_roll(interaction: discord.Interaction, db_path: str, lang: str,
                              f"{key}:{roll.id}")
         await post_followup(interaction, render("s3_hourly_holds", lang, name=name), nxt)
         return
-    from cocbot.ui.pulp_text import state_lines
     changes, old, new = out if out is not None else ((), None, None)
     text = render("s3_hourly_fails", lang, name=name, old=old, new=new) + state_lines(changes, lang)
     nxt = (StdDyingView(_owner_ctx(db_path, campaign_id, investigator_id, interaction, lang), campaign_id, investigator_id, name,
@@ -312,7 +308,6 @@ class StabilisedView(_OnceView):
         reason = render("s3_hourly_reason", actor_lang(self.ctx.db_path, interaction))[:200]
 
         def judge(svc, r) -> None:
-            from cocbot.pulp import judged
             box["out"] = judged.judge(
                 svc, r, judged.HOURLY, self.campaign_id, self.investigator_id,
                 lambda: S7.stabilised_failed(svc, self.campaign_id, self.investigator_id, interaction.user.id, reason))
@@ -353,7 +348,6 @@ def heal_how(dice, lang: str) -> str:
 # --- a day's rest ---------------------------------------------------------------------------------------------
 
 def rest_text(res: WD.RestResult, keeper_id: object, lang: str, *, brief=False, low_mp=False) -> str:
-    from cocbot.ui.pulp_text import state_lines
     if brief:
         lines = [render("tr2_rest", lang, day=res.day)]
         if res.rows and all(r.outcome == "full" for r in res.rows):
@@ -486,7 +480,6 @@ async def post_recovery_luck(interaction: discord.Interaction, rec, lang: str, p
     """After Luck on a roll, a week's recovery roll it was settles again from its final result (the dice the
     better result earns beyond the first); the public line says what changed. rec is what
     WD.luck_resettle wrote, in the Luck spend's own transaction (roll_views.LuckConfirmView); None: nothing to say."""
-    from cocbot.ui.pulp_text import state_lines
     if rec is None:
         return
     text = render("b15j_rec_push" if pushed else "b14l_rec_luck", lang, name=rec.name, level=render(f"lvl_{rec.after.name}", lang),
@@ -499,7 +492,6 @@ async def post_recovery_luck(interaction: discord.Interaction, rec, lang: str, p
 
 
 def result_text(res: WD.Recovery, lang: str) -> str:
-    from cocbot.ui.pulp_text import state_lines
     dice_ = render(f"s3_rec_dice_{dict((b, k) for k, b in WD.RECOVERY_DICE)[res.bp]}", lang)
     if res.candidates:
         dice_ += f" ({', '.join(f'{c:02d}' for c in res.candidates)})"
@@ -550,7 +542,6 @@ class RecoveryDiceView(QuestionView):
         # (Keeper Rulebook p. 121): the week's CON roll is the investigator's own CON check, stored and posted
         # with its Luck button (for its player, even when a Keeper pressed); what it heals follows its final result
         from apps.discord_bot.roll_views import roll_embed, roll_view
-        from cocbot.characters.check_target import CheckTargetError
         try:
             with self.answering(interaction, bp) as conn:
                 WD.check_recovery(conn, interaction.user.id, p.campaign_id, p.post_event, self.investigator_id)
@@ -720,7 +711,7 @@ async def recovery_command(db_path: str, interaction: discord.Interaction) -> No
 
 def recent_text(last, campaign: str, lang: str) -> str:
     """The question before a second recovery post within twelve hours: when (in the reader's own zone) and by whom."""
-    from datetime import datetime, timezone
+    from datetime import datetime
     at, who = last
     try:
         stamp = int(datetime.strptime(at, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc).timestamp())

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
 from cocbot.config import repo_root
+from cocbot.i18n import render
 
 CHARACTERISTICS = ("STR", "CON", "SIZ", "DEX", "APP", "INT", "POW", "EDU")
 GROUP_TOKENS: Dict[str, str] = {
@@ -223,7 +224,6 @@ def _raw(name: str) -> dict:
         raise ValueError(f"{name}: unsupported schema {data.get('schema')}")
     if name == "tables.json":
         # Keep both the typed entries and the localized table posts on the same catalog meanings.
-        from cocbot.i18n import render
         for key in ("phobias", "manias"):
             for row in data["tables"][key]["entries"]:
                 code = f"fx18y_{key}_{row['roll'][0]}"

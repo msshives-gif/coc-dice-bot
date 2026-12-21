@@ -27,6 +27,8 @@ from typing import List, Optional, Sequence, Tuple
 
 from cocbot.rolls.outcome import outcome
 from cocbot.mechanics import dice
+from cocbot.mechanics.checks import SuccessLevel
+from cocbot.i18n import Msg
 
 MELEE, FIREARM, THROWN, BOW = "melee", "firearm", "thrown", "bow"
 RANGED = (FIREARM, THROWN, BOW)
@@ -182,7 +184,6 @@ def chainsaw_level(pick, natural: int, required: int, rules, level):
     """The level of a roll made with a chainsaw (the weapon picked before the roll,
     cocbot.combat_pick): a fumble across the doubled range. A roll made under the dual-wielding
     option (the pick marked dual): a fumble across that option's band (dual_fumble_min)."""
-    from cocbot.mechanics.checks import SuccessLevel
     if level in (SuccessLevel.FUMBLE, SuccessLevel.CRITICAL) or pick is None:
         return level
     if getattr(pick, "dual", False) and dual_fumbled(natural, required, rules):
@@ -235,7 +236,6 @@ def throw_band_dice(band: Optional[str], bonus_penalty: int, difficulty: str,
     long Hard, very long Extreme. Point-blank stays refused: p. 108 sets only the difficulty as for a firearm, and the
     point-blank bonus die is one of the firearm's modifiers (p. 113) it does not extend (ours)."""
     from cocbot.characters.service import InvalidState
-    from cocbot.i18n import Msg
     bp = int(bonus_penalty)
     if weapon:
         if band == "point_blank":
@@ -811,7 +811,6 @@ def jammed(fam: Optional[str], natural: int, level, malfunction: Optional[int]) 
     Keeper may choose otherwise, Keeper Rulebook p. 118)."""
     if not malfunctioned(natural, malfunction):
         return False
-    from cocbot.mechanics.checks import SuccessLevel
     return fam in (FIREARM, BOW) or level != SuccessLevel.FUMBLE
 
 
@@ -939,7 +938,6 @@ def heavy_hitter_target(conn: sqlite3.Connection, inv, campaign_id: Optional[int
     attack is refused (ours: the book ties the die to dealing the damage, so the bot ties it to a hit). Returns the
     roll; raises InvalidState with the reason, before any Luck is taken."""
     from cocbot.characters.service import InvalidState
-    from cocbot.i18n import Msg
     from cocbot.pulp.roll_talents import chain
     from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
     from cocbot.rolls.service import RollService

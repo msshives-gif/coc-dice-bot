@@ -4,6 +4,11 @@ Check project imports, module attributes and literal exports before stripping
 imports. Count module bindings separately from lexical uses so definition-time
 rewrites can reject repeated bindings. Type parameters have their own scope.
 
+For a lifted import, check both trees for a single stable origin and for
+shadowing in the function or its enclosing functions. Scan literal patch
+targets and writes through module aliases in application and support code.
+Computed patch targets and dynamic changes to globals still need review.
+
 moved.py may drop a declared removal's own __all__ entry. Remaining entries
 must still resolve in order. A ~ docstring declaration needs an actual edit,
 addition or deletion and leaves all other checks in force. Reject it on
@@ -16,7 +21,61 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.util import resolve_name
 
-from imports import FUNCTIONS, catches_import_error, defined, edges, targets
+from imports import FUNCTIONS, catches_import_error, defined, edges, files, targets
+
+
+def attribute_writes(root, index):
+    """Inventory writes, keeping all possible module aliases in a file.
+
+    A patch string is absolute. For object arguments follow the imported
+    prefix (including a package's re-export of a module), not just its
+    spelling. Record the slot actually written, not a re-export's source.
+    """
+    paths = files(root, ("apps", "cocbot", "scripts", "tools", "tests"))
+    writes = defaultdict(list)
+    for mod, path in paths.items():
+        tree = index.trees.get(mod) or ast.parse((root / path).read_bytes(), path)
+        aliases = defaultdict(set)
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                for edge in edges(node, mod, paths):
+                    for name, origin in edge.names.items():
+                        aliases[name].add(index.resolve(origin).replace("::", "."))
+
+        def record(module, attr):
+            writes[module + "::" + attr].append(f"{path}:{node.lineno}")
+
+        def objects(expr):
+            if isinstance(expr, ast.Name):
+                yield from aliases.get(expr.id, (expr.id,))
+            elif isinstance(expr, ast.Attribute):
+                for base in objects(expr.value):
+                    child = base + "." + expr.attr
+                    if child in paths:
+                        yield child
+                    else:
+                        yield index.resolve(base + "::" + expr.attr).replace("::", ".")
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                for obj in objects(node.value):
+                    record(obj, node.attr)
+            if not isinstance(node, ast.Call) or not isinstance(node.func, (ast.Name, ast.Attribute)):
+                continue
+            names = list(objects(node.func))
+            kw = {k.arg: k.value for k in node.keywords}
+            obj = node.args[0] if node.args else kw.get("target")
+            if isinstance(obj, ast.Constant) and isinstance(obj.value, str):
+                if any(n.split(".")[-1] in ("patch", "setattr", "delattr") for n in names):
+                    module, _, attr = obj.value.rpartition(".")
+                    record(module, attr)
+            elif any(n.endswith("patch.object") or n.split(".")[-1] in ("setattr", "delattr")
+                     for n in names):
+                attr = node.args[1] if len(node.args) > 1 else kw.get("attribute", kw.get("name"))
+                if isinstance(attr, ast.Constant) and isinstance(attr.value, str):
+                    for module in objects(obj):
+                        record(module, attr.value)
+    return writes
 
 
 @dataclass
@@ -86,6 +145,97 @@ class Locals(ast.NodeVisitor):
                 self.bind(name, origin)
 
     visit_ImportFrom = visit_Import
+
+
+class LiftScope(Locals):
+    """Retain every binding, including those hidden by a later import."""
+    def __init__(self, index, module, node):
+        super().__init__(index, module)
+        self.all = defaultdict(list)
+        if isinstance(node, FUNCTIONS):
+            for arg in ast.iter_child_nodes(node.args):
+                if isinstance(arg, ast.arg):
+                    self.bind(arg.arg)
+            for param in node.type_params:
+                self.bind(param.name)
+        for stmt in node.body:
+            self.visit(stmt)
+
+    def bind(self, name, origin=None):
+        self.all[name].append(origin)
+
+    def visit_comprehension(self, node):
+        self.generic_visit(node)
+
+    def visit_FunctionDef(self, node):
+        self.bind(node.name)
+        for value in ast.iter_child_nodes(node):
+            if isinstance(value, ast.arguments):
+                for default in value.defaults + value.kw_defaults:
+                    if default:
+                        self.visit(default)
+            elif isinstance(value, (ast.expr, ast.keyword)):
+                self.visit(value)
+
+    visit_AsyncFunctionDef = visit_ClassDef = visit_FunctionDef
+
+
+class LiftProof:
+    """Check the actual module slots and lexical scopes in one checkout."""
+    def __init__(self, root, index):
+        self.index = index
+        self.writes = attribute_writes(root, index)
+        self.scopes = {}
+        self.top = defaultdict(dict)
+        self.globals = defaultdict(set)
+        for mod, tree in index.trees.items():
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Global):
+                    self.globals[mod].update(node.names)
+            for stmt in tree.body:
+                if isinstance(stmt, (ast.Import, ast.ImportFrom)):
+                    for edge in edges(stmt, mod, index.paths):
+                        self.top[mod].update(edge.names)
+                elif (isinstance(stmt, (*FUNCTIONS, ast.ClassDef, ast.Assign))
+                      or isinstance(stmt, ast.AnnAssign) and stmt.value is not None):
+                    for name in defined(stmt):
+                        self.top[mod][name] = mod + "::" + name
+
+    def scope(self, mod, node):
+        if node not in self.scopes:
+            self.scopes[node] = LiftScope(self.index, mod, node)
+        return self.scopes[node]
+
+    def stable(self, origin, seen=frozenset()):
+        if "::" not in origin:
+            return True
+        if origin in self.writes or origin in seen:
+            return False
+        mod, name = origin.split("::", 1)
+        if mod not in self.index.trees:
+            return True  # external module, no project writes
+        bindings = self.scope(mod, self.index.trees[mod]).all
+        if name in self.globals[mod] or len(bindings[name]) != 1 or name not in self.top[mod]:
+            return False
+        target = self.top[mod][name]
+        return target == origin or self.stable(target, seen | {origin})
+
+    def check(self, mod, parents, name, origin, required):
+        resolved = self.index.resolve(origin)
+        if not self.stable(origin):
+            return f"unstable origin {origin}"
+        for node in parents:
+            scope = self.scope(mod, node)
+            if name in scope.outer or any(v is None or self.index.resolve(v) != resolved for v in scope.all[name]):
+                return f"another binding in {node.name}"
+        slot = mod + "::" + name
+        if slot in self.writes or name in self.globals[mod]:
+            return f"mutable destination {slot}"
+        bindings = self.scope(mod, self.index.trees[mod]).all[name]
+        if required or bindings:
+            if (len(bindings) != 1 or not bindings[0] or name not in self.top[mod]
+                    or self.index.resolve(bindings[0]) != resolved or not self.stable(slot)):
+                return f"expected one top-level import of {resolved}"
 
 
 class ModuleBindings(Locals):

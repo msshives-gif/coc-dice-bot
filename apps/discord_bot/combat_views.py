@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 from weakref import WeakValueDictionary
 from typing import List, Optional, Sequence, Tuple
+from types import SimpleNamespace
 
 import discord
 
@@ -46,7 +47,23 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import split_message
-from cocbot.ui.quick_adjust_text import armour_note
+from cocbot.ui.quick_adjust_text import armour_note, result_text, format_hit
+from cocbot.preferences import get_language
+from cocbot.combat_ammo import lines as ammo_lines  # the round taken at the roll
+from cocbot.combat_skill import why_line            # the skill a fire mode uses, and why
+from cocbot.combat_dual import line as dual_line    # the option's die and fumble band
+from cocbot.pulp.runs import (lines as run_lines,     # a talent's die across rolls, and its end
+                              set_stray)
+from cocbot.rolls.rules import threshold
+from cocbot.pulp import data
+from cocbot.rolls.service import RollService
+from cocbot.characters.check_target import CheckTargetError
+from cocbot.pulp.one_tx import one_tx
+from cocbot.rolls.improvement import offer
+from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.campaigns import questions
+from cocbot.skill_names import skill_name
+from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held, MAJOR_WOUND, STABILISED
 
 log = logging.getLogger(__name__)
 
@@ -54,7 +71,6 @@ DAMAGE_WINDOW = 30 * 60         # the Armour and Apply buttons, as long as a rol
 
 
 def _lang(db_path: str, interaction) -> str:
-    from cocbot.preferences import get_language
     with get_conn(db_path) as conn:
         return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
 
@@ -111,7 +127,6 @@ def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
     for line in (weapon_line(conn, roll, lang), range_line(conn, roll, lang)):
         if line:
             out.append(line)
-    from cocbot.combat_ammo import lines as ammo_lines  # the round taken at the roll
     out += ammo_lines(conn, roll, lang)
     choices = damage_choices(conn, roll)
     if choices and C.range_of(conn, roll.id) is None:
@@ -139,11 +154,9 @@ def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
             out.append(clear)
     elif saw is not None:
         out.append(saw)
-    from cocbot.combat_skill import why_line            # the skill a fire mode uses, and why
     why = why_line(conn, roll, lang)
     if why:
         out.append(why)
-    from cocbot.combat_dual import line as dual_line    # the option's die and fumble band
     dual = dual_line(conn, roll, lang)
     if dual:
         out.append(dual)
@@ -151,7 +164,6 @@ def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
     if hh:
         out.append(hh)
     if runs:
-        from cocbot.pulp.runs import lines as run_lines     # a talent's die across rolls, and its end
         out += run_lines(conn, roll, lang)
     return out
 
@@ -165,7 +177,6 @@ def chainsaw_line(conn, roll, lang: str) -> Optional[str]:
     pick = _pick(conn, roll)
     if pick is None or not C.is_chainsaw(pick.name):
         return None
-    from cocbot.rolls.rules import threshold
     rules = roll.rules.to_check_rules()
     basis = threshold(int(roll.target), roll.difficulty)
     if not outcome(roll).fumble:
@@ -186,7 +197,6 @@ def heavy_hitter_line(conn, roll, lang: str) -> Optional[str]:
         return None
     if _heavy_hitter_paid(conn, roll) is not None:
         return None
-    from cocbot.pulp import data
     t = data.talent(C.HH_KEY)
     return render("cs_c_hh_hint", lang, name=roll.investigator_name or "?", cost=getattr(t, "luck_cost", 10) or 10)
 
@@ -213,7 +223,6 @@ def _press(parent, key: str):
             await press_damage(parent, interaction, key)
             return
         with get_conn(parent.db_path) as conn:
-            from cocbot.rolls.service import RollService
             roll = RollService(conn)._get(parent.roll_id)
         if roll is not None and _number_roll(roll) and str(interaction.user.id) == str(roll.user_id):
             # a Keeper's number roll: the attacker's damage bonus first (blank: none)
@@ -224,7 +233,6 @@ def _press(parent, key: str):
 
 
 def damage_form(form, parent, kind, key=None):
-    from cocbot.rolls.service import RollService
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
     form.ask(parent.db_path, kind, "keeper" if kind == "npc" else "either", roll=roll.id,
@@ -298,7 +306,6 @@ async def _post_set(db_path, interaction, dmg, plan, new, lang):
         await announcer.post(interaction, text, view, attack=f"damage:{dmg.id}")
     if any(v.get("aug") for v in dmg.detail["volleys"]):
         from apps.discord_bot.pulp_next import after_augment
-        from cocbot.rolls.service import RollService
         with get_conn(db_path) as conn:
             first = RollService(conn)._get(dmg.roll_id)
         await after_augment(db_path, interaction, first, lang)
@@ -307,7 +314,6 @@ async def _post_set(db_path, interaction, dmg, plan, new, lang):
 async def several_shots(db_path: str, interaction: discord.Interaction, args, lang: str) -> None:
     """/check shots: the shots, then one post (split when long) with Armour and Apply, as automatic fire."""
     from apps.discord_bot.ammo_views import ask_targets, empty_reply
-    from cocbot.characters.check_target import CheckTargetError
     channel = getattr(interaction, "channel_id", None)
     try:
         with get_conn(db_path) as conn:
@@ -332,8 +338,6 @@ async def several_shots(db_path: str, interaction: discord.Interaction, args, la
 async def auto_fire(db_path: str, interaction: discord.Interaction, args, lang: str) -> None:
     """/check bullets: the volleys, then one summary post (split when long) with Armour and Apply."""
     from apps.discord_bot.ammo_views import empty_reply
-    from cocbot.characters.check_target import CheckTargetError
-    from cocbot.pulp.one_tx import one_tx
     channel = getattr(interaction, "channel_id", None)
     try:
         with get_conn(db_path) as db, one_tx(db) as conn:
@@ -356,7 +360,6 @@ async def auto_fire(db_path: str, interaction: discord.Interaction, args, lang: 
 
 async def press_damage(parent, interaction: discord.Interaction, key: str, bonus: Optional[str] = None, npc=None, question=None) -> None:
     from apps.discord_bot.sanity_day_views import send_parts
-    from cocbot.rolls.service import RollService
     lang = _lang(parent.db_path, interaction)
     try:
         if key == NPC_KEY and npc is None:
@@ -406,11 +409,9 @@ def damage_view(db_path: str, d: C.Damage, lang: str, private: bool = False) -> 
     run_buttons = None
     if d.detail.get("run") and not d.detail["run"].get("left"):
         from apps.discord_bot.pulp_run_views import controls
-        from cocbot.rolls.service import RollService
         with get_conn(db_path) as conn:
             run_buttons = controls(conn, RollService(conn)._get(d.roll_id), db_path, lang)
     if d.detail.get("run") and d.weapon_name:
-        from cocbot.pulp.runs import set_stray
         with get_conn(db_path) as conn:
             stray = set_stray(conn, d)
     if not keeper and tick is None and more is None and stray is None and not run_buttons:
@@ -429,7 +430,6 @@ def damage_view(db_path: str, d: C.Damage, lang: str, private: bool = False) -> 
 def add_stray_button(view, db_path: str, roll_id: int, weapon: str, lang: str) -> None:
     """A set's post: Roll the stray shot's damage, for the missed roll (roll_damage, STRAY_KEY: who may
     press, the miss as it stands now and once only are decided there, at the press)."""
-    from types import SimpleNamespace
     holder = SimpleNamespace(db_path=db_path, roll_id=int(roll_id), opposed=False)
     b = discord.ui.Button(label=label("b16t_btn_stray", lang, 80, weapon=_weapon_label(weapon, lang)[:60]),
                           emoji="🎯", style=discord.ButtonStyle.danger)
@@ -442,8 +442,6 @@ def add_stray_button(view, db_path: str, roll_id: int, weapon: str, lang: str) -
 
 
 def _tick_roll(db_path: str, d: C.Damage) -> Optional[int]:
-    from cocbot.rolls.improvement import offer
-    from cocbot.rolls.service import RollService
     with get_conn(db_path) as conn:
         svc = RollService(conn)
         for v in d.detail.get("volleys") or ():
@@ -461,7 +459,6 @@ def ended_refusal(db_path: str, interaction, campaign_id: Optional[int]) -> Opti
     Keeper's act on a target still in it (apply_damage checks the target)."""
     if campaign_id is None:
         return None
-    from cocbot.preferences import get_language
     with get_conn(db_path) as conn:
         camp = conn.execute("SELECT name, status FROM campaigns WHERE campaign_id=?", (int(campaign_id),)).fetchone()
         if camp is None or camp[1] == "active":
@@ -471,7 +468,6 @@ def ended_refusal(db_path: str, interaction, campaign_id: Optional[int]) -> Opti
 
 
 def _is_keeper(db_path: str, campaign_id: Optional[int], user_id: object) -> bool:
-    from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
     if campaign_id is None:
         return False
     with get_conn(db_path) as conn:
@@ -497,7 +493,6 @@ def _shared_damage(d):
 
 def finished_damage(db_path, user, channel, lang, *, roll=None, question=None):
     """A Keeper can still see the final distribution when no picker remains."""
-    from cocbot.campaigns import questions
     with get_conn(db_path) as conn:
         if question is None:
             row = conn.execute("SELECT question_id FROM questions WHERE roll_id=? AND channel_id=? "
@@ -543,7 +538,6 @@ def restore_damage(conn, db_path, q, lang):
     if kind == "armour":
         return ArmourModal(parent, lang, data["armour"])
     if kind in ("zero", "resist"):
-        from cocbot.campaigns.service import CampaignService
         svc = CampaignService(conn)
         p = svc._participant(d.campaign_id, iid)
         if not p or p.status != "active":
@@ -625,7 +619,6 @@ class DamageView(QuestionView):
                 self.tough.show_target(d)
         if tick_roll is not None:
             from apps.discord_bot.improvement_views import tick_button
-            from cocbot.rolls.service import RollService
             with get_conn(db_path) as conn:
                 roll = RollService(conn)._get(tick_roll)
             self.tick_button = tick_button(db_path, roll, lang)
@@ -674,7 +667,6 @@ class DamageView(QuestionView):
         if d.applied_to is not None:
             await _say(interaction, f"⚠️ {render('cb_applied_already', plang, name=_name_of(self.db_path, d.applied_to))}")
             return
-        from cocbot.campaigns.service import CampaignService
         try:
             with get_conn(self.db_path) as conn:
                 roster = CampaignService(conn).roster(interaction.user.id, d.campaign_id)
@@ -697,7 +689,6 @@ class DamageView(QuestionView):
 
     async def _tick(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.improvement_views import _tick
-        from cocbot.skill_names import skill_name
         roll = await _tick(self.db_path, interaction, self.tick_roll, self.tick_button.question)
         if roll is None:
             return
@@ -791,7 +782,6 @@ async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: s
     Returns (the message holding the buttons now, the messages before it)."""
     from apps.discord_bot.post_views import hold
     from apps.discord_bot.sanity_day_views import _editable
-    from cocbot.ui.pulp_text import split_message
     held = [*earlier, message]
     parts = split_message(text) or [""]
     if len(parts) < len(held):
@@ -1015,7 +1005,6 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
                          hit_numbers: Optional[Sequence[int]] = None, expect: Optional[dict] = None, *, ring=None) -> None:
     """The Keeper's Apply: the hits applied (all, or hit_numbers), the applied post, the damage post drawn again."""
     from apps.discord_bot.sanity_day_views import send_parts
-    from cocbot.pulp.one_tx import one_tx
     parent, lang = picker.parent, picker.lang
     picker.used = True
     actor = interaction.user.id
@@ -1180,7 +1169,6 @@ def applied_post(db_path: str, a: Applied, lang: str, key: str):
     line pointing to a button below is left out and the buttons on the post are said once, at the end."""
     from apps.discord_bot.pulp_next import con_view, dying_view
     from apps.discord_bot.post_views import join_views
-    from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held
     written = [r for r in a.rows if r[4] is not None]
     states = [c for r in written for c in r[4].states]
     with get_conn(db_path) as conn:
@@ -1220,7 +1208,6 @@ def _button_kind(dying, con) -> Optional[str]:
 
 def _below_hints(changes, lang: str) -> dict:
     """The lines a hit's result says that point to a button below (a line: its stand-in, or None to leave it out)."""
-    from cocbot.pulp.states import DYING, MAJOR_WOUND, STABILISED
     out: dict = {}
     for c in changes or ():
         if not (c.added or c.restored):
@@ -1238,13 +1225,11 @@ def _below_hints(changes, lang: str) -> dict:
 
 
 def _applied_lines(a: "Applied", lang: str, kept=(), tail: Optional[str] = None, final=None) -> List[str]:
-    from cocbot.ui.quick_adjust_text import result_text
     d = a.damage
     many = len(a.rows) > 1
     head = render("cb_applied_head" if many else "cb_applied_head_one", lang,
                   weapon=_damage_weapon(d, lang), name=a.name, hits=len(a.rows))
     lines = [head]
-    from cocbot.ui.quick_adjust_text import format_hit
     protection = format_hit(lang, source="attack", name=a.name, armour=d.armour, own=a.own)
     if protection.armour:
         lines.append(protection.armour)

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import List, Optional
 
 from cocbot.characters.service import InvalidState
@@ -183,7 +183,6 @@ def from_list_or_sheet(conn: sqlite3.Connection, investigator_id: Optional[int],
                 if w.name.strip().casefold() in names or (WL.blast_radius(entry) and WL.named(entry, w.name))), None)
     if hit is None:
         return pick
-    from dataclasses import replace
     return replace(from_sheet(hit), listed=True)
 
 

@@ -26,6 +26,8 @@ from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.sanity_day import days_kept
 from cocbot.characters.service import InvalidState, NotFound
 from cocbot.i18n import Msg, render
+from cocbot.rulesets import PULP
+from cocbot.pulp.one_tx import one_tx
 
 SKILL = "psychoanalysis"
 TREAT_EVENT, FUMBLE_EVENT = "psy_treat", "psy_fumble"     # ref_id: the roll
@@ -119,7 +121,6 @@ def offer_fumble(conn, roll) -> bool:
 
 def offer_failure(conn, roll) -> bool:
     from cocbot.campaigns.service import CampaignService
-    from cocbot.rulesets import PULP
     roll = as_psy(roll)
     return (_scope(roll) and not roll.pushed_by and not outcome(roll).passed and not is_fumble(roll)
             and roll.rules.ruleset != PULP and not treat_done(conn, roll.id)
@@ -177,7 +178,6 @@ def _recent(conn, campaign_id, patient_id):
 
 
 def _monthly(svc, cid, patient, confirmed):
-    from cocbot.rulesets import PULP
     if svc.channel_rules(cid)[1].ruleset == PULP:
         return
     last = _recent(svc.conn, cid, patient.id)
@@ -299,7 +299,6 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
             raise NotFound(Msg("not_in_campaign"))
         view = svc._view(p)
         _check_bar(svc.conn, roll, view)
-        from cocbot.rulesets import PULP
         is_pulp = svc.channel_rules(roll.campaign_id)[1].ruleset == PULP
         pulp[0] = recorded is None and is_pulp
         if permanently_insane(svc.conn, roll.campaign_id, view.id):
@@ -340,7 +339,6 @@ class BoutPending(InvalidState):
 
 def apply_fumble(conn, keeper_id: object, roll_id: int, patient_id: int, rng, *, answer=None, anyway=None) -> Fumbled:
     """A Keeper settles the fumble, including any answer (bout event id, over) for this patient."""
-    from cocbot.pulp.one_tx import one_tx
     with one_tx(conn) as tx:
         return _fumble(tx, keeper_id, roll_id, patient_id, rng, answer, anyway)
 

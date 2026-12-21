@@ -21,6 +21,7 @@ from apps.discord_bot.screen_recovery import tag, tag_form
 import logging
 from types import SimpleNamespace
 from typing import Dict, List, Optional, Tuple
+from dataclasses import asdict
 
 from apps.discord_bot import announcer
 import discord
@@ -28,8 +29,8 @@ import discord
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, reply_error
-from cocbot.campaigns import questions as store
-from cocbot.campaigns.party import Award, Readout, Row, readout
+from cocbot.campaigns import questions as store, sanity_loss as SL
+from cocbot.campaigns.party import Award, Readout, Row, readout, parse_award, award
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError, InvalidState
@@ -39,6 +40,11 @@ from cocbot.i18n import Msg, label, localize, render
 from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.ui.keeper_text import mention
+from cocbot.preferences import get_language
+from cocbot.campaigns.sanity_loss import MAX_LOSS_TEXT, parse_loss
+from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT, known_names, creature_shown, shown_as
+from cocbot.pulp.one_tx import one_tx
+from cocbot.ui.pulp_text import split_message
 
 log = logging.getLogger(__name__)
 
@@ -48,7 +54,6 @@ DIFFICULTIES = ("regular", "hard", "extreme")
 
 
 def _lang(db_path: str, interaction) -> str:
-    from cocbot.preferences import get_language
     with get_conn(db_path) as conn:
         return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
 
@@ -179,7 +184,6 @@ class LossModal(announcer.Modal):
     """The loss for a Sanity prompt, set once (the notation the Sanity loss form takes: `0/1D6`)."""
 
     def __init__(self, panel: "ReadoutView"):
-        from cocbot.campaigns.sanity_loss import MAX_LOSS_TEXT
         super().__init__(title=label("b15r_loss_title", panel.ctx.lang, 45))
         tag_form(self, panel)
         self.panel = panel
@@ -187,7 +191,6 @@ class LossModal(announcer.Modal):
                                   max_length=MAX_LOSS_TEXT, default=panel.loss or None)
         # the creature, optional, as the Sanity loss form's own box (getting used to a horror, Keeper
         # Rulebook p. 169): each prompted roll's loss then goes through the same allowance
-        from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT, known_names
         with get_conn(panel.ctx.db_path) as conn:
             known = known_names(conn, panel.ro.campaign_id)
         lang = panel.ctx.lang
@@ -197,7 +200,6 @@ class LossModal(announcer.Modal):
                                       placeholder=hint if len(hint) <= 100 else hint[:99] + "…")
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        from cocbot.campaigns.sanity_loss import parse_loss
         lang = self.panel.ctx.lang
         if not await self.panel._gate(interaction):
             return
@@ -209,7 +211,6 @@ class LossModal(announcer.Modal):
         self.panel.loss = " ".join(str(self.loss.value).split())
         dropped = self.panel.award                      # a loss and an award are two kinds of prompt
         self.panel.award = None
-        from cocbot.campaigns.sanity_used import creature_shown, shown_as
         typed = creature_shown(getattr(self.creature, "value", None))
         with get_conn(self.panel.ctx.db_path) as conn:      # the campaign's own spelling when it names one used
             self.panel.creature = shown_as(conn, self.panel.ro.campaign_id, typed) if typed else None
@@ -225,7 +226,6 @@ class AwardModal(announcer.Modal):
     """A Sanity or Luck award. Everyone uses the same expression and rolls separately."""
 
     def __init__(self, panel: "ReadoutView"):
-        from cocbot.campaigns.sanity_loss import MAX_LOSS_TEXT
         super().__init__(title=label("fx17c3_luck_title" if panel.ro.luck else "b16n_award_title", panel.ctx.lang, 45))
         tag_form(self, panel)
         self.panel = panel
@@ -233,7 +233,6 @@ class AwardModal(announcer.Modal):
                                    max_length=MAX_LOSS_TEXT, default=panel.award or None)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        from cocbot.campaigns.party import parse_award
         lang = self.panel.ctx.lang
         if not await self.panel._gate(interaction):
             return
@@ -526,9 +525,7 @@ class PromptView(QuestionView):
             tag(self, "prompt")
 
     def prepare(self, channel, saved, award=None):
-        from dataclasses import asdict
         from apps.discord_bot.questions import Decision
-        from cocbot.pulp.one_tx import one_tx
         group = None
         if saved:
             for uid, q in saved.items():
@@ -613,7 +610,6 @@ class PromptView(QuestionView):
         None: already rolled or being rolled, the weapon question for that roll open, or that player's investigator no
         longer the one the prompt named (read again when the weapon question is answered)."""
         with get_conn(self.db_path) as conn:
-            from cocbot.preferences import get_language
             lang = lang or get_language(conn, uid, None)
             svc = CampaignService(conn)
             if uid not in self.prompted:
@@ -673,7 +669,6 @@ class PromptView(QuestionView):
         in words when the group cannot be read again (nothing is rolled), else None."""
         if not self.group or self.rolled:
             return None
-        from cocbot.campaigns.party import readout
         try:
             with get_conn(self.db_path) as conn:
                 ro = readout(conn, self.keeper_id, self.ro.campaign_id, self.ro.what,
@@ -836,7 +831,6 @@ class PromptView(QuestionView):
         before the Roll button's message, that message, the parts sent after it); a part more than the post has is sent
         with send (the pressing interaction's follow-up), so no line is dropped."""
         from apps.discord_bot.sanity_day_views import _editable
-        from cocbot.ui.pulp_text import split_message
         self._sync_answers()
         everyone = all(self.rolled.get(u) is not None for u in self.prompted)
         if everyone:
@@ -873,7 +867,6 @@ class PromptView(QuestionView):
         the roll's own Sanity loss button. (text, view) to post, or None."""
         from apps.discord_bot.sanity_loss_views import bout_running, write_loss
         from apps.discord_bot.views import error_text
-        from cocbot.campaigns import sanity_loss as SL
         lang = self.lang
         try:
             if bout_running(self.db_path, self.keeper_id, roll_id, self.loss) is not None:
@@ -940,7 +933,6 @@ class AwardPromptView(PromptView):
     def _refusal(self, uid: str, lang: Optional[str] = None) -> Optional[str]:
         if uid in self.prompted:
             with get_conn(self.db_path) as conn:
-                from cocbot.preferences import get_language
                 done = self._done(uid, lang or get_language(conn, uid, None))
             if done is not None:
                 return done
@@ -976,7 +968,6 @@ class AwardPromptView(PromptView):
 
     async def _give(self, interaction, uid: str, actor: object, prompt, lang: str) -> None:
         """The award written (one transaction, before any Discord call), then said in the open and on the post."""
-        from cocbot.campaigns.party import award
         row = self.prompted[uid]
         self.rolled[uid] = None                         # a second press while this one runs is refused
         try:

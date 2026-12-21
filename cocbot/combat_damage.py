@@ -5,10 +5,21 @@ from typing import List, Optional, Tuple
 
 from cocbot import combat as C
 from cocbot import weapon_list as WL
-from cocbot.campaigns.standing import may_roll_damage, opposed_number as _opposed_number
+from cocbot.campaigns.standing import (may_roll_damage, opposed_number as _opposed_number, require_active,
+                                       require_roll, roll_campaign)
 from cocbot.characters.service import InvalidState, NotFound
 from cocbot.i18n import Msg, render
 from cocbot.rolls.outcome import outcome
+from cocbot.combat_pick import of_roll, live_weapon
+from cocbot.pulp.runs import (stray_roll,       # Insane accuracy's missed shot (P p. 77)
+                              failed_dodge)
+from cocbot.rolls.opposed import answered
+from cocbot.rolls.service import RollService
+from cocbot.db import repo_investigators
+from cocbot.pulp.one_tx import one_tx
+from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.rolls import expression
+from cocbot.pulp.roll_talents import chain
 
 PICK_KEY = "pick"               # the damage key of the weapon picked before the roll
 NPC_KEY = "npc"                 # opposed combat only, damage supplied after the comparison
@@ -19,7 +30,6 @@ STRAY_KEY = "stray"             # Insane accuracy's missed shot (cocbot.pulp.run
 
 def _pick(conn, roll):
     """The weapon picked before the roll (cocbot.combat_pick), None when none was asked."""
-    from cocbot.combat_pick import of_roll
     return of_roll(conn, roll.id) if roll is not None else None
 
 
@@ -43,15 +53,12 @@ def _number_roll(roll) -> bool:
 def damage_choices(conn, roll, opposed: bool = False) -> List[Tuple[str, str]]:
     """Damage choices for a weapon hit, an opposed NPC or an Insane Accuracy stray."""
     if roll is not None and not opposed and roll.investigator_id is not None and roll.replaced_by is None:
-        from cocbot.pulp.runs import stray_roll       # Insane accuracy's missed shot (P p. 77)
         if stray_roll(conn, roll.id):
             pick = _pick(conn, roll)
             return [(STRAY_KEY, pick.name)] if pick is not None and pick.armed and pick.source != "unarmed" else []
     if roll is None:
         return []
     if opposed and _opposed_number(roll):
-        from cocbot.rolls.opposed import answered
-        from cocbot.rolls.service import RollService
         out = answered(RollService(conn), roll.opposed_of)
         if (not roll.replaced_by and outcome(roll).passed and out and out.by in ("hit", "fought")
                 and out.winner and out.winner.id == roll.id):
@@ -76,7 +83,6 @@ def _check_npc(conn, roll, actor):
 # --- rolling damage -----------------------------------------------------------------------------------------------
 
 def _investigator(conn, investigator_id: int):
-    from cocbot.db import repo_investigators
     return repo_investigators.get(conn, investigator_id)
 
 
@@ -93,8 +99,6 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
     The attack already spent its round. A numeric attack uses the typed bonus, if any,
     and belongs to the channel's campaign when the roller is its Keeper.
     """
-    from cocbot.pulp.one_tx import one_tx
-    from cocbot.rolls.service import RollService
     with one_tx(conn) as conn:
         roll = RollService(conn)._get(int(roll_id))
         if key == NPC_KEY:
@@ -109,7 +113,6 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
         if done is not None:
             return done, False
         if opposed and key != NPC_KEY:                   # the side that wins now (after a Keeper's swap)
-            from cocbot.rolls.opposed import answered
             now = answered(RollService(conn), int(roll.opposed_of))
             if now is None or now.winner is None or int(now.winner.id) != int(roll.id):
                 raise InvalidState(_not_winner(conn, roll, now))
@@ -135,7 +138,6 @@ def damage_gate(conn, roll) -> None:
     """The campaign gate of a damage press, refused in words (InvalidState). A
     Keeper's number roll whose damage is its campaign's (_damage_campaign) is refused once that campaign has ended, as
     every other damage press is."""
-    from cocbot.campaigns.standing import require_active, require_roll
     require_roll(conn, roll)
     if _opposed_number(roll):
         require_active(conn, roll.campaign_id)
@@ -148,12 +150,10 @@ def damage_gate(conn, roll) -> None:
 def _damage_campaign(conn, roll, user_id: object) -> Optional[int]:
     """The campaign a damage post acts in: the roll's campaign roll; a Keeper's number roll
     in the channel of a campaign the roller keeps."""
-    from cocbot.campaigns.standing import roll_campaign
     if _opposed_number(roll):
         return roll.campaign_id
     camp = roll_campaign(roll)
     if camp is None and _number_roll(roll) and roll.campaign_id is not None:
-        from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
         if CampaignService(conn).role_of(roll.campaign_id, user_id) in KEEPER_ROLES:
             camp = int(roll.campaign_id)
     return camp
@@ -163,8 +163,6 @@ def _not_winner(conn, roll, now=None) -> Msg:
     """Why this side of an opposed roll no longer wins, as it is true: the other side spent Luck and won a tie
     of two Extreme successes (sw_d_not_winner), or a Keeper said the other side attacked (fx12c_not_winner)."""
     if now is None and roll.opposed_of is not None:
-        from cocbot.rolls.opposed import answered
-        from cocbot.rolls.service import RollService
         now = answered(RollService(conn), int(roll.opposed_of))
     if now is not None and now.winner is not None and outcome(now.winner).lowered_to_one \
             and outcome(now.first).level == outcome(now.second).level:
@@ -180,7 +178,6 @@ def _not_winner(conn, roll, now=None) -> Msg:
 
 def _npc_detail(conn, roll, formula, impales, last_bonus):
     """Use /roll's grammar and limits. The Keeper identifies the bonus so an impale repeats only weapon terms."""
-    from cocbot.rolls import expression
     try:
         parsed = expression.parse(formula)
     except expression.ExpressionError as e:
@@ -200,9 +197,6 @@ def _npc_detail(conn, roll, formula, impales, last_bonus):
 
 def _opposed_extreme(conn, roll, extreme, detail):
     """K p. 103 and P p. 78. The same judgement for a sheet weapon and a typed NPC attack."""
-    from cocbot.pulp.runs import failed_dodge
-    from cocbot.rolls.opposed import answered
-    from cocbot.rolls.service import RollService
     out = answered(RollService(conn), roll.opposed_of)
     if out is None or out.combat not in ("dodge", "fight_back"):
         return extreme
@@ -222,7 +216,6 @@ def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None, 
     """(the damage row's detail, the weapon's name, the sheet weapon as the sheet holds it now or None) for the weapon
     picked before the roll. Pulp Cthulhu pp. 77-78: ``stray``, Insane accuracy's
     missed shot, and an attack whose Dodge ended Insanely hard to hit, deal damage as for an Extreme success."""
-    from cocbot.combat_pick import live_weapon
     pick = _pick(conn, roll)
     fam = C.family(conn, pick.skill or roll.subject_key)
     weapon = pick.weapon()
@@ -320,6 +313,5 @@ def _heavy_hitter_paid(conn, roll) -> Optional[int]:
     """(Pulp Cthulhu p. 25): the hero's Heavy Hitter payment (`/pulp talent_luck`) tied to this attack
     (to it or to a roll of its chain: cocbot.combat.heavy_hitter_target chose it at the payment): its pulp_events id,
     else None."""
-    from cocbot.pulp.roll_talents import chain
     paid = C.hh_paid_rolls(conn, int(roll.investigator_id))
     return next((paid[r] for r in chain(conn, int(roll.id)) if r in paid), None)

@@ -5,7 +5,7 @@ from typing import Dict, Sequence
 
 from cocbot.rolls.outcome import outcome
 from cocbot.i18n import render
-from cocbot.rolls.opposed import Opposed
+from cocbot.rolls.opposed import Opposed, rank
 from cocbot.rolls.service import Roll
 from cocbot.ui.roll_text import actor_name, dodge_lines, level_name
 
@@ -118,7 +118,6 @@ def _attack_line(out: Opposed, label: Dict[int, str], lang: str) -> str:
 
 
 def _same_rank(a: Roll, b: Roll) -> bool:
-    from cocbot.rolls.opposed import rank
     return rank(a) == rank(b)
 
 

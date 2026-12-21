@@ -35,7 +35,7 @@ import unicodedata
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.characters.service import ValidationError
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, render
 
 # parent key -> (English family name used in "<Family> (<Label>)", short form for narrow tables,
 # suggestions: names from the books only; Keeper Rulebook p. 56 marks the families)
@@ -226,7 +226,6 @@ OWN_LANGUAGE = "language_own"
 def own_language_names(conn: sqlite3.Connection, investigator: object, lang: str) -> Dict[str, str]:
     """{"language_own": "Language(Own): English"} in ``lang`` ("both": the two joined with " · " when they
     differ) when the investigator's own language is named; {} otherwise."""
-    from cocbot.i18n import render
     text = getattr(investigator, "own_language", None)
     if not text:
         return {}

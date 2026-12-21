@@ -2,22 +2,28 @@
 from __future__ import annotations
 
 from typing import Optional
+import dataclasses
+from types import SimpleNamespace
 
 from cocbot import combat as C
 from cocbot.characters.service import InvalidState
-from cocbot.i18n import Msg, render
+from cocbot.i18n import Msg, render, skill_names                   # the skill named in each language
 from cocbot.rolls.check_run import args_pick
 from cocbot.rolls.outcome import outcome
+from cocbot.skill_names import specialization_title
+from cocbot.campaigns.checks import plan_check
+from cocbot.pulp.roll_talents import RollTalentService
+from cocbot.pulp import runs as RUNS
+from cocbot.combat_skill import AUTO, switched, SINGLE     # a machine gun's single shots: Rifle
+from cocbot.combat_ammo import EmptyGun, counted, spend_ammo, ShortGun
+from cocbot.pulp.runs import set_summary, left_out           # talents:False on a set while a run stands
+from cocbot.rolls.service import RollService, luck_scope
+from cocbot.combat_pick import live_weapon
 
 
 def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, request_id: object, *, keeper_picked=False):
     """The volleys of /check bullets as recorded rolls, the damage of every bullet that hit and the ammo taken off, in
     one transaction keyed to the request (a replay returns what it stored). Returns (Damage, plan, new)."""
-    from cocbot.skill_names import specialization_title
-    from cocbot.campaigns.checks import plan_check
-    from cocbot.pulp.roll_talents import RollTalentService
-    import dataclasses
-    from cocbot.pulp import runs as RUNS
     key = f"auto:{request_id}"
     done = C.damage_by_key(conn, key) if request_id is not None else None
     plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
@@ -33,10 +39,8 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     weapon = pick.weapon() if pick is not None else None
     if (weapon is None and target.key not in C.AUTO_SKILLS) or \
             (weapon is not None and not C.automatic(weapon.skill_key, weapon.attacks)):
-        from cocbot.i18n import skill_names                   # the skill named in each language
         zh = skill_names(conn, "zh").get(target.key) if target.key else None
         raise InvalidState(Msg("cb_auto_not_auto", skill={"en": target.label, "zh": zh or target.label}))
-    from cocbot.combat_skill import AUTO, switched
     plan = switched(conn, plan, pick, AUTO, user_id, guild_id, channel_id, lang, args.hidden)
     target = plan.target
     run_open = _run_declared(conn, plan, args, "b16t_auto_no_declare", keeper_picked)
@@ -57,7 +61,6 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         plan_v = C.volleys(bullets, target.value, bp, difficulty, burst=mode == "burst", targets=targets, size=size)
     except ValueError:
         raise InvalidState(Msg("fx18a_split", bullets=bullets, targets=targets, size=size or C.volley_size(target.value)))
-    from cocbot.combat_ammo import EmptyGun, counted, spend_ammo
     got = counted(conn, inv.id, pick, target.key)        # a count kept on the sheet
     live, ammo = got if got is not None else (None, None)
     if ammo is not None and ammo <= 0:                   # refused before anything is rolled, with Reload
@@ -179,8 +182,6 @@ def _run_declared(conn, plan, args, refusal: str, keeper_picked=False) -> Option
     """Declare Accuracy or augment the first shot or volley in a run."""
     if not (args.declare and str(args.declare).strip()):
         return None
-    from cocbot.pulp import runs as RUNS
-    from cocbot.pulp.roll_talents import RollTalentService
     held, _ = RollTalentService(conn).resolve_declare(plan, args.declare, keeper_picked=keeper_picked)
     if not RUNS.run_key(held.talent) and held.talent not in ("insane_skill_augmentation", "insane_appearance"):
         raise InvalidState(Msg(refusal))
@@ -189,14 +190,10 @@ def _run_declared(conn, plan, args, refusal: str, keeper_picked=False) -> Option
 
 def _with_run(conn, detail: dict) -> None:
     """The set's run, as its post shows it (cocbot.pulp.runs.set_summary), in its detail."""
-    from types import SimpleNamespace
-    from cocbot.pulp.runs import set_summary
     run = set_summary(conn, SimpleNamespace(detail=detail))
     if run is not None:
         detail["run"] = run
         return
-    from cocbot.pulp.runs import left_out           # talents:False on a set while a run stands
-    from cocbot.rolls.service import RollService
     first = next((v["roll_id"] for v in detail.get("volleys") or () if v.get("roll_id") is not None), None)
     got = left_out(conn, RollService(conn)._get(int(first))) if first is not None else []
     if got:
@@ -209,7 +206,6 @@ def _with_run(conn, detail: dict) -> None:
 def auto_refusal(conn, target, weapon, bullets: int) -> Msg:
     """Why these bullets cannot be fired, naming what can: the weapon's burst, full-auto volleys of 3
     up to the skill's tens digit and the nearest counts they allow (Keeper Rulebook pp. 115, 410)."""
-    from cocbot.i18n import skill_names
     bursts, full = C.auto_modes(weapon.skill_key, weapon.attacks) if weapon is not None else ((2, 3), True)
     size = C.volley_size(target.value)
     near = C.nearest_full_auto(bullets, target.value) if full else []
@@ -233,7 +229,6 @@ def auto_refusal(conn, target, weapon, bullets: int) -> Msg:
 def _plan_campaign(plan) -> Optional[int]:
     """The campaign of a roll planned here, as cocbot.campaigns.standing.roll_campaign reads a stored
     one: None when the roll took no campaign scope (an outsider's roll in a campaign channel is a personal roll)."""
-    from cocbot.rolls.service import luck_scope
     return plan.campaign.id if plan.campaign is not None and luck_scope(plan) == "campaign" else None
 
 
@@ -243,11 +238,6 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     the weapon's attacks give one (a number in brackets) and the hero has no Rapid Fire for a handgun; a malfunction
     stops the rest; each hit's damage rolled as a single shot's (its own level, impale, the very-long-range rule); the
     rounds fired off a numeric ammo count. One transaction keyed to the request. Returns (Damage, plan, new)."""
-    from cocbot.skill_names import specialization_title
-    from cocbot.campaigns.checks import plan_check
-    from cocbot.combat_pick import live_weapon
-    from cocbot.pulp.roll_talents import RollTalentService
-    from cocbot.pulp import runs as RUNS
     key = f"shots:{request_id}"
     done = C.damage_by_key(conn, key) if request_id is not None else None
     plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
@@ -261,7 +251,6 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
         raise InvalidState(Msg("sw_d_shots_not_ranged"))
     n = int(args.shots)
     pick = args_pick(conn, plan, args, lang)             # the weapon picked before the shots
-    from cocbot.combat_skill import SINGLE, switched     # a machine gun's single shots: Rifle
     plan = switched(conn, plan, pick, SINGLE, user_id, guild_id, channel_id, lang, args.hidden)
     target = plan.target
     weapon = pick.weapon() if pick is not None else None
@@ -271,7 +260,6 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     if most < n:
         raise InvalidState(Msg("sw_d_shots_too_many", weapon=weapon.name, attacks=weapon.attacks or "1",
                                most=most, n=n))
-    from cocbot.combat_ammo import EmptyGun, ShortGun, counted, spend_ammo
     got = counted(conn, inv.id, pick, target.key)        # a count kept on the sheet
     live, ammo = got if got is not None else (None, None)
     if ammo is not None and ammo <= 0:                   # refused before anything is rolled, with Reload

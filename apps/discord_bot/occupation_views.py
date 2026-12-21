@@ -20,14 +20,16 @@ from apps.discord_bot.creation_views import (
     PANEL_TIMEOUT, R, StepView, _base_embed, creation,
 )
 from apps.discord_bot.views import Ctx, reply_error
-from cocbot.characters.service import CharacterError, InvalidState, NotFound
-from cocbot.i18n import Msg, label, occupation_name, render
+from cocbot.characters.service import CharacterError, InvalidState, NotFound, ValidationError
+from cocbot.i18n import Msg, label, occupation_name, render, CATALOG
 from cocbot.occupations import catalogue
 from cocbot.occupations.catalogue import Occupation, SlotDef
-from cocbot.occupations.rules import alternative_stats, named_slot, occupation_budget
-from cocbot.occupations.service import load_picks, load_points
+from cocbot.occupations.rules import alternative_stats, named_slot, occupation_budget, weapon_families
+from cocbot.occupations.service import load_picks, load_points, creation_bases
 from apps.discord_bot.creation_standing import balance, once
-from cocbot.ui.creation_text import occupation_detail, occupation_label
+from cocbot.ui.creation_text import occupation_detail, occupation_label, slot_extras, slot_text
+from cocbot.pulp import data as pulp_data, quick_skills
+from cocbot.characters.sheet_rest import money_for, skill_values
 
 MENU = 25                       # Discord's limit on a select menu's options
 FIELD = 1024
@@ -67,7 +69,6 @@ def suggested(r: R) -> Tuple[Optional[str], List[Occupation], List[str]]:
     both have the name, the first in the catalogue's order for the hero (the Pulp one) is taken."""
     if not (r.inv.is_pulp and r.inv.archetype_key):
         return None, [], []
-    from cocbot.pulp import data as pulp_data
     arch = pulp_data.archetype(r.inv.archetype_key)
     if arch is None or not arch.suggested_occupations:
         return (arch.name if arch else None), [], []
@@ -160,13 +161,11 @@ def _homebrew_occupation(pending: tuple) -> Occupation:
 
 
 def quick_fire(r: R) -> bool:
-    from cocbot.pulp import quick_skills
     return quick_skills.applies(r.inv, r.svc.conn)
 
 
 def points_text(r: R, occ: Occupation) -> str:
     if quick_fire(r):                   # no occupation points, the quick-fire values
-        from cocbot.pulp import quick_skills
         m = quick_skills.method(r.inv)
         return r.t("b15c_ou_points", array=m.array, **m.params())
     chars = r.inv.characteristics
@@ -186,7 +185,6 @@ def points_text(r: R, occ: Occupation) -> str:
 
 
 def credit_text(r: R, occ: Occupation) -> str:
-    from cocbot.characters.sheet_rest import money_for
     lines = []
     for cr in dict.fromkeys((occ.credit_min, occ.credit_max)):
         m = money_for(cr)
@@ -198,7 +196,6 @@ def credit_text(r: R, occ: Occupation) -> str:
 def fixed_text(r: R, occ: Occupation, credit: bool = True) -> str:
     """Its fixed skills with the value each has now (the name already in both languages: each line said once);
     Credit Rating too unless the balance block above shows it (credit False)."""
-    from cocbot.characters.sheet_rest import skill_values
     keys = [s.options[0] for s in occ.slots if s.kind == "fixed" and not named_slot(s)]
     keys = list(dict.fromkeys(keys + ["credit_rating"]))
     if not credit:
@@ -211,14 +208,11 @@ def fixed_text(r: R, occ: Occupation, credit: bool = True) -> str:
 def choice_line(r: R, slot: SlotDef) -> str:
     """The slot's line on the occupation card; with what Choices and Review say after it (the
     specialization the occupation names, the Occultist's Mythos option, the data's note for the Keeper)."""
-    from cocbot.ui.creation_text import slot_extras
     return r.t("cs_p_card_slot", line=_choice_base(r, slot),
                extra={lang: slot_extras(slot, lang) for lang in ("en", "zh")})
 
 
 def _choice_base(r: R, slot: SlotDef) -> Dict[str, str]:
-    from cocbot.occupations.rules import weapon_families
-    from cocbot.ui.creation_text import slot_text
     if weapon_families(slot):
         return {lang: slot_text(slot, r.nbl[lang], lang) for lang in ("en", "zh")}
     if named_slot(slot):
@@ -263,9 +257,7 @@ def returned(r: R, occ: Occupation) -> Tuple[int, int, Optional[str]]:
     if picks:
         names = {lang: ", ".join(named(k, lang) for _, k in sorted(picks.items())) for lang in ("en", "zh")}
         lines.append(r.t("ou_return_picks", n=len(picks), skills=names))
-    from cocbot.pulp import quick_skills
     if spent and quick_skills.applies(inv, r.svc.conn):         # the quick-fire values go, and it says so
-        from cocbot.occupations.service import creation_bases
         bases = creation_bases(r.svc.conn, inv)
         given = sorted(((k, int(bases.get(k) or 0) + o) for k, o in spent.items()), key=lambda kv: -kv[1])
         lines.append(r.t("b15c_return_quick",
@@ -312,7 +304,6 @@ def occupation_card(r: R, occ: Occupation, back: dict, pending: Optional[tuple] 
     notes = [v for n, v in detail if n == render("f_notes", r.lang)]
     if notes:
         e.add_field(name=render("f_notes", r.lang)[:256], value=_clip(notes[0]), inline=False)
-    from cocbot.i18n import CATALOG
     if occ.source == "builtin" and f"b16p2_krb_{occ.key}" in CATALOG:    # where the books differ
         e.add_field(name=r.t("b16p2_krb_title")[:256], value=_clip(r.t(f"b16p2_krb_{occ.key}")), inline=False)
     points, picks, text = returned(r, occ)
@@ -589,7 +580,6 @@ def homebrew_values(svc, owner_id: object, name: str, credit: str, formula: str)
     """What the custom form holds, as its card shows it and its Take makes it: (name as it would be stored, credit
     range, formula). The catalogue's own checks judge it, in a transaction rolled back: nothing is kept
     (ValidationError when the form is refused, as the service would refuse it)."""
-    from cocbot.characters.service import ValidationError
     parts = str(credit or "").replace("–", "-").split("-")
     try:
         lo, hi = (int(p) for p in parts) if len(parts) == 2 else (None, None)

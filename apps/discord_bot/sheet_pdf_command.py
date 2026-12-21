@@ -15,7 +15,10 @@ from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.export import sheet_pdf as sp
-from cocbot.i18n import render
+from cocbot.i18n import render, skill_names
+from cocbot.specializations import names_for
+from cocbot.rolls.improvement import ticked
+from cocbot.campaigns.service import CampaignService
 
 log = logging.getLogger(__name__)
 NOTE_LIST_MAX = 12          # skills or weapons named in one line before "and N more"
@@ -51,8 +54,6 @@ def notes(conn, values: sp.SheetValues, result: Optional[sp.FillResult], lang: s
     """What did not fit or could not be drawn: skills past the slots (with their values), weapons past the rows,
     the portrait, text cut short, text the sheet's font cannot draw; the identity boxes left blank for want
     of a value, with where each is set (for a Keeper: that the player sets them)."""
-    from cocbot.i18n import skill_names
-    from cocbot.specializations import names_for
     out: List[str] = []
     if values.armour is not None:
         out.append(render("fx18r_armour", lang, points=values.armour))
@@ -141,7 +142,6 @@ async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, lo
 async def player_pdf(cog, interaction: discord.Interaction, investigator: Optional[str]) -> None:
     """`/character pdf`: the values the player's own `/character view` shows (a campaign's, in its channel)."""
     from apps.discord_bot.views import campaign_context_for, service
-    from cocbot.rolls.improvement import ticked
     ctx = cog.ctx(interaction)
     try:
         inv = cog._resolve(interaction, investigator, include_archived=True)
@@ -161,8 +161,6 @@ async def keeper_pdf(db_path: str, interaction: discord.Interaction, investigato
                      campaign: Optional[str]) -> None:
     """`/keeper pdf`: a participant's sheet, for whoever `/keeper sheet` lets see it (CampaignService.entry decides)."""
     from apps.discord_bot.keeper_check import _ctx, _resolve
-    from cocbot.campaigns.service import CampaignService
-    from cocbot.rolls.improvement import ticked
     ctx = _ctx(db_path, interaction)
 
     def load(conn):

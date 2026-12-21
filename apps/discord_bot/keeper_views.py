@@ -10,6 +10,8 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import replace
 from typing import Awaitable, Callable, Dict, Iterator, List, Optional, Tuple
+import logging
+import re
 
 import discord
 
@@ -19,9 +21,9 @@ from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, reply_error
 from cocbot.campaigns.adjust_parse import parse_adjust
-from cocbot.campaigns.quick_adjust import refuse_if_changed
+from cocbot.campaigns.quick_adjust import refuse_if_changed, keeper_adjust
 from cocbot.campaigns.questions import absolute_values, keeper_waiting
-from cocbot.campaigns.service import RESOURCES, CampaignService, RosterEntry, resource_max, resource_value
+from cocbot.campaigns.service import RESOURCES, CampaignService, RosterEntry, resource_max, resource_value, MP_CEILING
 from cocbot.characters.service import CharacterError, InvalidState, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localized_names, render
@@ -37,6 +39,19 @@ from cocbot.ui.keeper_text import (
     roster_screen,
     waiting_text,
 )
+from cocbot.campaigns.sanity_day import day_line   # Sanity lost today
+from cocbot.campaigns.sanity_used import tally_line   # getting used to a horror
+from cocbot.ui.pulp_text import notes_text
+from cocbot.campaigns import questions as store
+from cocbot.pulp.one_tx import one_tx
+from cocbot.ui.quick_adjust_text import armour_note
+from cocbot.campaigns.hits import loss
+from cocbot.campaigns.keeper_sheet import change_snapshot, keeper_change
+from cocbot.db.sheet_outbox import typed
+from cocbot.pulp.insane_failures import reopened_roll
+from cocbot.campaigns.carried import names as mark_names
+from cocbot.pulp.tough_guy import revert_note       # Tough Guy's points come back
+from cocbot.pulp.states import dying_added
 
 ROSTER_COLOR = discord.Color.dark_purple()
 
@@ -130,9 +145,7 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int =
         recent = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=5, recent=True)
         notes = creation_notes_field(svc.conn, entry.investigator, ctx.lang)   # the Keeper's language
         skills = localized_names(svc.conn)                  # a sheet line's skill in the Keeper's language
-        from cocbot.campaigns.sanity_day import day_line   # Sanity lost today
         day = day_line(svc.conn, campaign_id, investigator_id, ctx.lang)
-        from cocbot.campaigns.sanity_used import tally_line   # getting used to a horror
         used = tally_line(svc.conn, campaign_id, investigator_id, ctx.lang)
         day = f"{day}\n{used}" if used else day
         waiting = keeper_waiting(svc.conn, campaign_id, investigator_id, keeper=ctx.owner_id)
@@ -216,7 +229,6 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
     """Post one public line in the campaign's channel after the action has answered. The action
     stands whatever happens here: when the line cannot be posted (no channel, no permission, the channel gone), the
     person who acted is told privately that the other side was not notified. Returns whether it was posted."""
-    import logging
     here = getattr(interaction, "channel_id", None)
     target = post_channel(db_path, campaign_id, here)
     try:
@@ -372,7 +384,6 @@ def _resources_short(entry: RosterEntry) -> str:
 # --- join requests -------------------------------------------------------------------------
 
 def render_request(ctx: Ctx, campaign_id: int, user_id: str) -> Tuple[discord.Embed, "RequestView"]:
-    from cocbot.ui.pulp_text import notes_text
     with campaigns(ctx) as svc:
         pending = {m.user_id: inv for m, inv in svc.pending(ctx.owner_id, campaign_id)}
         inv = pending.get(user_id)
@@ -408,7 +419,6 @@ class RequestView(Question, OwnedView):
         return render_roster(self.ctx, self.campaign_id)
 
     async def _approve(self, interaction: discord.Interaction) -> None:
-        from cocbot.ui.pulp_text import notes_text
         try:
             with self.answering(interaction, "approve"), campaigns(self.ctx) as svc:
                 inv = {m.user_id: i for m, i in svc.pending(interaction.user.id, self.campaign_id)}.get(self.user_id)
@@ -631,7 +641,6 @@ class AdjustModal(KeeperModal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.questions import recover
-        from cocbot.campaigns import questions as store
         with get_conn(self.ctx.db_path) as conn:
             parent = store.get(conn, self.question_id)
         if parent["status"] != "open":
@@ -697,7 +706,6 @@ class AdjustModal(KeeperModal):
             return
 
         def action():
-            from cocbot.pulp.one_tx import one_tx
             with get_conn(self.ctx.db_path) as db:
                 with one_tx(db) as tx:
                     done, news = self._write(tx, raw, reason, expected)
@@ -709,7 +717,6 @@ class AdjustModal(KeeperModal):
         if reason:
             lines.append(f"_{reason}_")
         if "hp" in losses or any(c.field == "hp" and c.new < c.old for c in changes):
-            from cocbot.ui.quick_adjust_text import armour_note
             with get_conn(self.ctx.db_path) as conn:
                 note = armour_note(conn, self.investigator_id, self.name, self.ctx.lang)
             if note:
@@ -762,11 +769,9 @@ class AdjustModal(KeeperModal):
             if not typed or typed[0] not in "+-" or f not in values:
                 continue
             if typed[0] == "-":
-                from cocbot.campaigns.hits import loss
                 losses[f] = loss(current[f], values[f])
             top = self.maxima.get(f)
             if f == "mp":                       # A Keeper can raise MP above the maximum.
-                from cocbot.campaigns.service import MP_CEILING
                 top = MP_CEILING
             values[f] = max(0, values[f] if top is None else min(top, values[f]))
         return losses
@@ -777,7 +782,6 @@ class AdjustModal(KeeperModal):
 
     def _write(self, tx, raw, reason, expected):
         from apps.discord_bot.adjust_commands import _assess
-        from cocbot.campaigns.quick_adjust import keeper_adjust
         actor = self.ctx.owner_id
         result = keeper_adjust(tx, actor, self.campaign_id, self.investigator_id, raw, reason,
                                expected=absolute_values(raw, expected))
@@ -791,7 +795,6 @@ class AdjustModal(KeeperModal):
 
 def change_ruling(conn, res, lang):
     """Exceptions and follow-up instructions that belong alongside a change."""
-    from cocbot.i18n import localized_names
     lines = []
     if res.con_zero:
         lines.append(render("cs_p_dead_said" if res.dead_set else "cs_p_dead_held_said", lang, name=res.name))
@@ -828,7 +831,6 @@ class ChangeModal(KeeperModal):
         self.reason = self.add_text(label("kp_reason", ctx.lang, 45), max_length=200,
                                     placeholder=label("tr3_change_public", ctx.lang, 100))
 
-        from cocbot.campaigns.keeper_sheet import change_snapshot
         with campaigns(ctx) as svc:
             self.seen = change_snapshot(svc.conn, svc.entry(ctx.owner_id, campaign_id, investigator_id).investigator)
         self.ask(ctx.db_path, "keeper.change", "opener_keeper", user=ctx.owner_id, campaign=campaign_id,
@@ -836,7 +838,6 @@ class ChangeModal(KeeperModal):
                  seen=self.seen))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        from cocbot.campaigns.keeper_sheet import keeper_change
         try:
             with self.answering(interaction, "change"), campaigns(self.ctx) as svc:
                 res = keeper_change(svc.conn, interaction.user.id, self.campaign_id, self.investigator_id,
@@ -926,7 +927,6 @@ class HistoryView(OwnedView):
 
         def action():
             with campaigns(self.ctx) as svc:
-                from cocbot.db.sheet_outbox import typed
                 original = svc._event(self.campaign_id, event_id)
                 quiet = bool(original and (original.quiet or svc.conn.execute(
                     "SELECT 1 FROM sheet_quiet_events WHERE event_id=?", (event_id,)).fetchone()))
@@ -934,7 +934,6 @@ class HistoryView(OwnedView):
                 ev = svc.revert(interaction.user.id, self.campaign_id, event_id)
                 states = svc.last_states
                 withdrawn = svc.last_withdrawn
-                from cocbot.pulp.insane_failures import reopened_roll
                 reopened = reopened_roll(svc.conn, ev.reverts_event_id)
                 from apps.discord_bot.pulp_table_next import reopened_battered
                 battered = reopened_battered(svc.conn, self.ctx.db_path, event_id, self.ctx.lang)
@@ -951,16 +950,13 @@ class HistoryView(OwnedView):
                 elif svc.last_belief_restored and ev.field == "san":
                     permanent += "\n" + t(self.ctx, "fx17y_restored")
                 if svc.last_arrived_kept:       # the marks that arrived with a later join stay
-                    from cocbot.campaigns.carried import names as mark_names
                     permanent += "\n" + t(self.ctx, "fx14m_revert_arrived_kept",
                                           name=self.names.get(ev.investigator_id, "?"),
                                           marks=mark_names(svc.last_arrived_kept, self.ctx.lang))
-                from cocbot.pulp.tough_guy import revert_note       # Tough Guy's points come back
                 tough = revert_note(svc.conn, event_id)
                 if tough is not None:
                     permanent += "\n" + t(self.ctx, "fx15t_revert_back", name=self.names.get(tough[0], "?"),
                                           off=tough[1], left=tough[2])
-            from cocbot.pulp.states import dying_added
             dying = dying_added(states or ())
             post = ""
             if dying:
@@ -1022,7 +1018,6 @@ class HistoryView(OwnedView):
 
 def _plain(text: str) -> str:
     """Select-option labels do not render markdown or mentions."""
-    import re
     text = re.sub(r"<@!?(\d+)>", lambda m: "@" + m.group(1)[-4:], text)
     return text.replace("**", "").replace("_", "")
 

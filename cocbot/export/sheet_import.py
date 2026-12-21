@@ -22,14 +22,22 @@ import json
 import logging
 import re
 import sqlite3
+import dataclasses
 from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.campaigns import carried
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.export import sheet_pdf as sp
-from cocbot.i18n import Msg, decode_msgs, encode_msgs
+from cocbot.i18n import (Msg, decode_msgs, encode_msgs, CATALOG, render, occupation_name, label, localize,
+                         localized_names)
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
+from cocbot.pulp.one_tx import one_tx
+from cocbot.rulesets import COC7E, PULP
+from cocbot.mechanics import generation
+from cocbot.pulp import data as pulp_data
+from cocbot.mechanics.derived import CHARACTERISTICS
+from cocbot.characters.models import STATUS_READY, STATUS_DRAFT
 
 log = logging.getLogger(__name__)
 
@@ -366,7 +374,6 @@ def talent_texts(box: str) -> List[str]:
 
 
 def _prefix(code: str) -> str:
-    from cocbot.i18n import CATALOG
     return CATALOG[code][0].split("{", 1)[0]
 
 
@@ -445,15 +452,12 @@ def import_sheet(conn: sqlite3.Connection, actor_id: object, read: SheetRead) ->
     the whole import is one transaction (cocbot.pulp.one_tx): each writer's own refusal undoes only
     its own writes and becomes a note; anything else rolls everything back, so either the draft exists complete with
     its notes or nothing was written."""
-    from cocbot.pulp.one_tx import one_tx
     with one_tx(conn) as tx:
         return _import(tx, actor_id, read)
 
 
 def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
     from cocbot.characters.service import InvestigatorService, ValidationError, _clean_name
-    from cocbot.pulp.one_tx import one_tx
-    from cocbot.rulesets import COC7E, PULP
     svc = InvestigatorService(conn)
     notes: List[Tuple[str, Msg]] = []
 
@@ -469,7 +473,6 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
             note(GO_BIO, "b16i_n_refused", where="name", reason=_reason(e))
         wanted = ""
     if not wanted:
-        from cocbot.i18n import render
         wanted = render("b16i_default_name", "en")
         if not read.name.strip():
             note(GO_BIO, "b16i_n_noname", name=wanted)
@@ -515,7 +518,6 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
         rec["believer"] = believer
 
     # characteristics and Luck, each within the bot's range
-    from cocbot.mechanics import generation
     chars: Dict[str, object] = {}
     for c, v in read.chars.items():
         top = generation.characteristic_max(c, True)      # POW and SIZ above 99 read back
@@ -622,7 +624,6 @@ def _skip_age(svc, actor_id: object, iid: int) -> None:
 
 
 def _archetype(conn, actor_id, iid, text, note, attempt) -> None:
-    from cocbot.pulp import data as pulp_data
     from cocbot.pulp.service import PulpService
     want = re.sub(r"[^a-z0-9]+", "", text.casefold())
     found = [a for a in pulp_data.archetypes().values()
@@ -638,7 +639,6 @@ def _archetype(conn, actor_id, iid, text, note, attempt) -> None:
 
 
 def _talents(conn, actor_id, iid, texts, note, attempt) -> List[Tuple[str, str]]:
-    from cocbot.pulp import data as pulp_data
     from cocbot.pulp import rules as pulp_rules
     from cocbot.pulp.service import PulpService
     known = pulp_data.talents()
@@ -671,7 +671,6 @@ def _talents(conn, actor_id, iid, texts, note, attempt) -> List[Tuple[str, str]]
 
 def _talent_choices(conn, actor_id, iid, choices, attempt) -> None:
     from cocbot.db.repo_skill_defs import resolve_skill
-    from cocbot.pulp import data as pulp_data
     from cocbot.pulp.service import PulpService
     known = pulp_data.talents()
     pulp = PulpService(conn)
@@ -787,7 +786,6 @@ def _occupation(conn, svc, actor_id, iid, text, kind, note, attempt, occupation_
     from cocbot.characters.service import NotFound
     from cocbot.occupations import catalogue
     from cocbot.occupations.service import CreationService
-    from cocbot.rulesets import COC7E, PULP
     ruleset = PULP if kind == "pulp" else COC7E
     title, rules = text, text
     m = re.fullmatch(r"(.+?)\s*[(（](?:rules|规则)\s*[:：]\s*(.+)[)）]", text)
@@ -802,7 +800,6 @@ def _occupation(conn, svc, actor_id, iid, text, kind, note, attempt, occupation_
         occ = exact[0]
         standard = next((o for o in exact if not o.is_homebrew and o.era != catalogue.PULP_ERA), None)
         if occ.era == catalogue.PULP_ERA and standard:
-            from cocbot.i18n import occupation_name
             note(GO_OCC, "fx17a3_lists", selected=occ.id,
                  pulp={lang: occupation_name(occ, lang) for lang in ("en", "zh")},
                  standard={lang: occupation_name(standard, lang) for lang in ("en", "zh")})
@@ -1041,8 +1038,6 @@ def live_warnings(conn, inv) -> List[Tuple[Msg, str]]:
     if occ is not None:
         ob = occupation_budget(occ, inv.characteristics, inv.skill_point_stat).total
         ib = interest_budget(inv.characteristics).total
-        import dataclasses
-        from cocbot.mechanics.derived import CHARACTERISTICS
         from cocbot.pulp import quick_skills as QS
         cores = [inv.core_characteristic] if inv.core_characteristic else list(CHARACTERISTICS)   # not chosen yet: any
         if any(QS.applies(dataclasses.replace(inv, core_characteristic=c), conn) for c in cores):
@@ -1050,7 +1045,6 @@ def live_warnings(conn, inv) -> List[Tuple[Msg, str]]:
         elif ob is not None and ib is not None:
             budget, parts = ob + ib, [str(ob), str(ib)]
             if inv.is_pulp:
-                from cocbot.pulp import data as pulp_data
                 arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
                 if arch is not None:
                     budget += arch.bonus_points
@@ -1078,7 +1072,6 @@ def live_warnings(conn, inv) -> List[Tuple[Msg, str]]:
         if over:
             out.append((Msg("ha_over_cap_review", cap=cap.value, campaign=cap.campaign, skills=over_cap_list(over)),
                         GO_ALLOC))
-    from cocbot.mechanics.derived import CHARACTERISTICS
     for c in CHARACTERISTICS:               # CON 0 stops Finish (HARD); any other 0 is said
         if c != "CON" and inv.characteristics.get(c) == 0:
             out.append((Msg("fx15i_w_zero", what=c), GO_CHARS))
@@ -1115,7 +1108,6 @@ def finish_imported(svc, inv, talents: Mapping[str, object], confirm: bool,
     """InvestigatorService._finalize for an imported draft (the HARD stops are asked before): its warnings stand once
     confirmed (``expect``: the count the confirmation named; another count now is ChoicesChanged), kept as the
     creation notes for the Keeper with the check's own notes; the sheet's starting Luck and improvement ticks set."""
-    from cocbot.characters.models import STATUS_READY
     from cocbot.characters.service import UNSPENT_NOTE_CODES
     conn = svc.conn
     warnings = [m for m, _ in finish_warnings(conn, inv)]
@@ -1152,8 +1144,6 @@ def finish_imported(svc, inv, talents: Mapping[str, object], confirm: bool,
 def sheet_field(conn, inv, lang: str) -> Optional[Tuple[str, str]]:
     """The sheet's "Imported sheet" field for an imported draft: the warnings to look at before Finish; None
     otherwise (a finished one's warnings are its Keeper notes)."""
-    from cocbot.characters.models import STATUS_DRAFT
-    from cocbot.i18n import label, localize, render
     if not record(inv) or inv.status != STATUS_DRAFT:
         return None
     n = len(finish_warnings(conn, inv))
@@ -1166,7 +1156,6 @@ def sheet_field(conn, inv, lang: str) -> Optional[Tuple[str, str]]:
 def warning_lines(conn, inv, lang: str, room: int = 1500) -> List[str]:
     """The warnings themselves, one line each, in whole lines within the room, the rest counted ("… and N
     more"): what a Finish confirmation and the editor's Imported sheet field name, not only their number."""
-    from cocbot.i18n import localize, localized_names, render
     names = localized_names(conn)
     lines = ["⚠️ " + localize(m, lang, names) for m, _ in finish_warnings(conn, inv)]
     out: List[str] = []

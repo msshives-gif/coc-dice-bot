@@ -14,6 +14,7 @@ import logging
 from time import monotonic
 from typing import Optional, Sequence, Tuple
 from weakref import WeakValueDictionary
+from dataclasses import asdict
 
 import discord
 
@@ -24,15 +25,40 @@ from apps.discord_bot.questions import Question, QuestionView, QuestionModal, re
 from cocbot.rolls.check_run import CheckArgs, PickWithdrawn, RequestGone, run_check
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import rules_note
-from cocbot.campaigns.service import CampaignService
-from cocbot.characters.check_target import CheckTargetError
+from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.characters.check_target import CheckTargetError, named_roll_for
 from cocbot.characters.service import CharacterError, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
-from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, luck_kind_reason
+from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, luck_kind_reason, NO_DICE_SUBJECTS
 from cocbot.rolls.service import LuckStatus, Roll, RollService
-from apps.discord_bot.check_embed import CheckEmbedInput, build_check_embed_old
-from cocbot.ui.roll_text import difficulty_name, luck_prompt, result_lines
+from apps.discord_bot.check_embed import CheckEmbedInput, build_check_embed_old, _BAND_LABELS, _WORDS
+from cocbot.ui.roll_text import difficulty_name, luck_prompt, result_lines, actor_name, casting_failure
+from cocbot.preferences import get_language
+from cocbot.pulp.roll_talents import MAX_COMPONENTS, RollTalentService, RollStored, Choice
+from cocbot.ui.pulp_text import roll_talent_lines, apply_button_label, part_name
+from cocbot.rolls.combined import shown_numbers, dice_line, lines as combined_lines, title as combined_title
+from cocbot.pulp.table_effects import bout_done
+from cocbot.pulp.augment import lines as augment_lines
+from cocbot.campaigns.concealed import concealed_campaign
+from cocbot.pulp.psychoanalysis import as_psy, offer_failure, recorded_patient
+from cocbot.campaigns.sanity_bouts import trigger_line
+from cocbot.campaigns.sanity_loss import can_offer, standing_loss
+from cocbot.rolls.push import can_push, refusal, PUSH_LINE_MAX, push
+from cocbot.rolls.improvement import offer as offer_tick
+from cocbot.combat_damage import damage_choices
+from cocbot.combat import damage_rolled
+from cocbot.pulp.insane_failures import damage_due
+from cocbot.combat_luck import on_a_post, after_spend
+from cocbot.campaigns.sanity_day import int_record, int_resettle
+from cocbot.rolls.luck_pow import available
+from cocbot.campaigns import wounds
+from cocbot.pulp import judged, psychic, judged as J
+from cocbot.db import repo_investigators
+from cocbot.pulp.psychic import CON
+from cocbot.rulesets import PULP
+from apps.discord_bot.post_gate import gate
+from cocbot.campaigns.standing import roll_campaign     # never a campaign roll
 
 log = logging.getLogger(__name__)
 
@@ -51,7 +77,6 @@ def public_post(db_path, roll, message=None):
 
 
 def _lang(db_path: str, user_id: int, locale=None) -> str:
-    from cocbot.preferences import get_language
     with get_conn(db_path) as conn:
         return get_language(conn, user_id, locale)
 
@@ -84,7 +109,6 @@ def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[st
     waits for the Keeper); None for everyone else. The roll stores no Luck scope for exactly these and the Keepers."""
     if roll.campaign_id is None or roll.luck_scope != "none":
         return None
-    from cocbot.campaigns.service import KEEPER_ROLES
     svc = CampaignService(conn)
     camp = svc._campaign(roll.campaign_id)
     if camp is None or svc.role_of(camp.id, roll.user_id) in KEEPER_ROLES:
@@ -104,7 +128,6 @@ def _talents(conn, roll: Roll, push: int = 0):
     """(Luck eligible now, the roll's TalentDisplay): the talent rows of its chain and the parts that get a
     button. roll_embed and roll_view both ask here, so the lines and the buttons agree. ``push``
     keeps places for the Push and next-step buttons (a count)."""
-    from cocbot.pulp.roll_talents import MAX_COMPONENTS, RollTalentService
     svc = RollService(conn)
     eligible = svc.luck_status(roll.user_id, roll.id).eligible
     return eligible, RollTalentService(conn).display(roll, luck_eligible=eligible,
@@ -116,9 +139,6 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
     """The check result, built only from the stored roll and its talent rows (so it looks the same before and
     after Luck). ``extra_lines`` are shown after the talent lines. ``buttons=False``: a message with no talent
     buttons (the Keeper's concealed check), so no line says to press one."""
-    from cocbot.ui.pulp_text import roll_talent_lines
-    from cocbot.ui.roll_text import actor_name
-    from cocbot.rolls.combined import shown_numbers
     with get_conn(db_path) as conn:
         name = campaign_name(conn, roll)
         outside = outsider_line(conn, roll, display_name, lang)
@@ -128,7 +148,6 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         from apps.discord_bot.pulp_next import consequence_title
         heading = consequence_title(conn, roll, lang)
         one_lines = natural_one_lines(roll, lang, conn)
-        from cocbot.pulp.table_effects import bout_done
         bout = roll.campaign_id is not None and bout_done(conn, roll.id)
         from apps.discord_bot.improvement_views import tick_line
         ticked = tick_line(conn, roll, lang)                  # the skill is ticked for improvement
@@ -140,18 +159,13 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         result = outcome(roll)
         if not result.malfunction:
             steps += combat
-        from cocbot.pulp.augment import lines as augment_lines
         steps = steps + augment_lines(conn, roll, lang)       # an augmented use, compared twice
-        from cocbot.rolls.combined import dice_line, lines as combined_lines, title as combined_title
         from apps.discord_bot.improvement_views import missed_ticks
-        from cocbot.campaigns.concealed import concealed_campaign
         if buttons or concealed_campaign(conn, roll.id) is None:
             steps += missed_ticks(conn, roll, lang)
-        from cocbot.pulp.psychoanalysis import as_psy
         psy = as_psy(roll) if roll.rules.ruleset == "pulp" and not roll.replaced_by else None
         if psy and outcome(psy).passed:
             steps.append(render("fx18z_psy", lang))
-        from cocbot.campaigns.sanity_bouts import trigger_line
         reminder = trigger_line(conn, lang, roll) if show_conditions else ""
         from apps.discord_bot.pulp_failures import result_line
         failure = result_line(conn, roll, lang) if display.rows else None
@@ -216,7 +230,6 @@ def check_words(lang: str):
     English, which is upstream's own text."""
     if lang == "en":
         return None
-    from apps.discord_bot.check_embed import _BAND_LABELS, _WORDS
     words = {k: render(f"b16p1_w_{k}", lang) for k in _WORDS}
     words.update({band: render(f"b16p1_band_{level.name}", lang) for level, band in _BAND_LABELS.items()})
     return words
@@ -228,8 +241,6 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
     from apps.discord_bot.pulp_next import fumble_cost, offer_fumble, offer_heal
     from apps.discord_bot.pulp_psychic import offer_psychic
     from apps.discord_bot.psychoanalysis_views import offer_psy_fumble, offer_treat
-    from cocbot.campaigns.sanity_loss import can_offer, standing_loss
-    from cocbot.rolls.push import can_push
     with get_conn(db_path) as conn:
         push = can_push(RollService(conn), roll)     # a failed skill or characteristic check (judged too)
         # the next step on a Pulp hero's fumbled melee/firearms check, or a successful First Aid / Medicine
@@ -238,40 +249,31 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         from apps.discord_bot.pulp_next import offer_fatal
         fatal = offer_fatal(conn, roll)               # First Aid or Medicine on a dying patient
         psychic = offer_psychic(conn, roll) or ""     # a psychic power's cost, paid once
-        from cocbot.rolls.improvement import offer as offer_tick
         tick = offer_tick(conn, roll)                 # the improvement tick, for the roller
         treat, psyf = offer_treat(conn, roll), offer_psy_fumble(conn, roll)     # Psychoanalysis
-        from cocbot.pulp.psychoanalysis import as_psy, offer_failure, recorded_patient
         patient = recorded_patient(conn, as_psy(roll)) if treat and not recovery else None
         if patient is not None:
             patient_name = conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (patient,)).fetchone()[0]
         failed_therapy = offer_failure(conn, roll)
-        from cocbot.combat_damage import damage_choices
-        from cocbot.combat import damage_rolled
         damage = damage_choices(conn, roll)
         if damage and damage_rolled(conn, roll.id):
             damage = []
         from apps.discord_bot.pulp_run_views import controls
         run_buttons = controls(conn, roll, db_path, lang)
         n_damage = len(damage) + (3 if run_buttons else 0)
-        from cocbot.pulp.insane_failures import damage_due
         injury = damage_due(conn, roll)
-        from cocbot.ui.roll_text import casting_failure
         casting = (casting_failure(roll) and roll.campaign_id is not None and roll.investigator_id is not None
                    and not roll.private and not recovery)
         eligible, display = _talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(fatal)
                                      + int(bool(psychic)) + int(tick) + int(treat) + int(psyf or failed_therapy)
                                      + n_damage + bool(injury) + int(casting))
-        from cocbot.combat_luck import on_a_post
         if eligible and on_a_post(conn, roll):      # its Luck is spent from the post it is in
             eligible = False
         sanity = can_offer(conn, roll)          # a participant's Sanity check, its loss not yet entered
         recorded = sanity and standing_loss(conn, roll.id) is not None
-        from cocbot.campaigns.sanity_day import int_record
         shock = roll.subject_key == "INT" and int_record(conn, roll) is not None
         from apps.discord_bot.pulp_table_next import offer_bout
         bout = offer_bout(conn, roll)           # a declared insane talent failed, a bout due
-        from cocbot.rolls.luck_pow import available
         pow_check = available(conn, roll)
     if recovery:
         if not (fatal or injury or failed_therapy or psyf or bout or run_buttons or pow_check):
@@ -323,11 +325,6 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
 def settle_change(tx, interaction, db, roll, how, lang, reduce):
     """Everything that follows a changed roll, before its transaction commits."""
     from apps.discord_bot.wound_views import actor_lang
-    from cocbot.campaigns import wounds
-    from cocbot.campaigns.sanity_day import int_resettle
-    from cocbot.campaigns.service import CampaignService
-    from cocbot.combat_luck import after_spend
-    from cocbot.pulp import judged, psychic
     user = interaction.user.id
     undone = judged.undo(CampaignService(tx), roll, user, how)
     intelligence = int_resettle(tx, roll, user, lang)
@@ -369,11 +366,9 @@ class LuckButtonView(QuestionView):
             self.add_item(self.luck_button)
         self.apply_buttons = []
         if applies:
-            from cocbot.ui.pulp_text import apply_button_label
             for choice in applies:
                 b = discord.ui.Button(label=apply_button_label(choice, lang), emoji="✋",
                                       style=discord.ButtonStyle.primary)
-                from dataclasses import asdict
                 from apps.discord_bot.questions import Decision
                 question = Decision(b).ask(db_path, "roll.effect", "opener", user=roll.user_id, roll=roll.id,
                     campaign=roll.campaign_id, investigator=roll.investigator_id, data=dict(choice=asdict(choice)))
@@ -400,7 +395,6 @@ class LuckButtonView(QuestionView):
             self.add_item(self.heal_button)
             if roll.luck_scope == "personal":
                 from apps.discord_bot.questions import Decision
-                from cocbot.db import repo_investigators
                 with get_conn(db_path) as conn:
                     inv = repo_investigators.get(conn, roll.investigator_id)
                 if inv:
@@ -415,7 +409,6 @@ class LuckButtonView(QuestionView):
             self.psychic_button.callback = self._next("psychic")  # type: ignore[assignment]
             self.add_item(self.psychic_button)
             from apps.discord_bot.questions import Decision
-            from cocbot.pulp.psychic import CON
             if psychic != CON:
                 Decision(self.psychic_button).ask(db_path, "psychic.pay", "opener", amounts=("mp",), user=roll.user_id,
                     campaign=roll.campaign_id, investigator=roll.investigator_id, roll=roll.id, data=dict(charge=psychic))
@@ -441,7 +434,6 @@ class LuckButtonView(QuestionView):
         self.fatal_button: Optional[discord.ui.Button] = None
         if fatal:
             from apps.discord_bot.pulp_next import first_aid_roll
-            from cocbot.rulesets import PULP
             code = "sw_w_btn_fatal" if roll.rules.ruleset == PULP and first_aid_roll(roll) else "fx17c2_name_patient"
             self.fatal_button = discord.ui.Button(label=label(code, lang, 80), emoji="💀",
                                                   style=discord.ButtonStyle.danger)
@@ -469,8 +461,6 @@ class LuckButtonView(QuestionView):
             add_damage_buttons(self, db_path, roll, lang, damage)
         # every button here acts only while the roll's campaign is active and its investigator
         # still plays in it (cocbot/campaigns/standing.py)
-        from apps.discord_bot.post_gate import gate
-        from cocbot.campaigns.standing import roll_campaign     # never a campaign roll
         about = (roll_campaign(roll), roll.investigator_id)
         gate(self, db_path, lambda: about)
 
@@ -507,7 +497,6 @@ class LuckButtonView(QuestionView):
     async def _push(self, interaction: discord.Interaction) -> None:
         """The roller's Push opens the form; anyone else, or a roll that can no longer be pushed, is told
         privately. The form's submission decides again (cocbot/rolls/push.py)."""
-        from cocbot.rolls.push import refusal
         lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
         try:
             with get_conn(self.db_path) as conn:
@@ -539,11 +528,8 @@ class LuckButtonView(QuestionView):
         """A talent part applied after the roll: the service writes a new roll; the message shows
         it, with a rebuilt view. Only the roller may press (the service answers "not found" to anyone else)."""
         async def cb(interaction: discord.Interaction) -> None:
-            from cocbot.pulp.roll_talents import RollStored, RollTalentService
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
             from apps.discord_bot.pulp_psychic import with_cost
-            from cocbot.pulp import judged
-
             def write(tx, reduce):
                 out = RollTalentService(tx).apply(interaction.user.id, self.roll_id, choice.talent_key,
                                                   choice.part_id, choice.effect, request_id=interaction.id)
@@ -647,7 +633,6 @@ class PushModal(QuestionModal):
     with the line (privately for a private roll), and the first roll's message loses its Push and Luck buttons."""
 
     def __init__(self, parent: LuckButtonView, lang: str, roll_message=None):
-        from cocbot.rolls.push import PUSH_LINE_MAX
         super().__init__(title=label("push_modal_title", lang, 45, id=parent.roll_id))
         self.parent, self.lang, self.roll_message = parent, lang, roll_message
         with get_conn(parent.db_path) as conn:
@@ -660,8 +645,6 @@ class PushModal(QuestionModal):
                  user=roll.user_id, investigator=roll.investigator_id, data=dict(version=roll.state_version))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        from cocbot.rolls.push import push
-        from cocbot.pulp import judged as J
         from apps.discord_bot.pulp_psychic import with_cost
         p, lang = self.parent, self.lang
         line = getattr(self, "submitted", self.line.value)
@@ -673,7 +656,6 @@ class PushModal(QuestionModal):
         async def post(interaction, written, note):
             out, (undone, int_now, rec, psy, _) = written
             new, first = out.roll, out.first
-            from cocbot.ui.roll_text import actor_name
             who = actor_name(new, interaction.user.display_name)
             # the player's line once, after the heading in every language shown
             content = f'{render("push_post", p.lang, who=who, id=first.id)} {" ".join(str(line).split())}'
@@ -733,7 +715,6 @@ def settled_already(db_path: str, roll_id: int, user_id: object, lang: str) -> O
         roll = RollService(conn)._get(int(roll_id)) if ev is not None else None
     if roll is None or not roll.luck_spent:
         return None
-    from cocbot.rolls.combined import shown_numbers
     return render("fx14l_luck_settled", lang, id=roll.id, cost=roll.luck_spent, natural=shown_numbers(roll, True),
                   effective=shown_numbers(roll), level=render(f"lvl_{outcome(roll).rolled.name}", lang),
                   before=ev[0], after=ev[1])
@@ -790,7 +771,6 @@ class LuckConfirmView(QuestionView):
             self.option_buttons.append(b)
             self.add_item(b)
         from apps.discord_bot.post_gate import gate     # the options, not Cancel
-        from cocbot.campaigns.standing import roll_campaign
         about = (roll_campaign(status.roll), status.roll.investigator_id)
         gate(self, db_path, lambda: about)
         self.cancel_button = discord.ui.Button(label=label("kp_btn_cancel", lang, 80))
@@ -811,7 +791,6 @@ class LuckConfirmView(QuestionView):
 
     def _spend(self, difficulty: str):
         async def cb(interaction: discord.Interaction) -> None:
-            from cocbot.pulp import judged as J
             from apps.discord_bot.pulp_psychic import with_cost
             user = interaction.user.id
 
@@ -823,7 +802,6 @@ class LuckConfirmView(QuestionView):
             async def post(interaction, written, note):
                 result, (undone, int_now, rec, psy, follow) = written
                 r = result.roll
-                from cocbot.rolls.combined import shown_numbers
                 done = render("luck_spent_done", self.lang, cost=r.luck_spent, natural=shown_numbers(r, True),
                               effective=shown_numbers(r), level=render(f"lvl_{outcome(r).rolled.name}", self.lang),
                               before=result.luck_before, after=result.luck_after)
@@ -880,7 +858,6 @@ class LuckConfirmView(QuestionView):
                     except discord.HTTPException:
                         log.warning("Could not update public roll message for roll %s", r.id)
                 from apps.discord_bot.pulp_next import tell_luck_unseen
-                from cocbot.ui.roll_text import actor_name
                 await tell_luck_unseen(interaction, r, actor_name(r, self.display_name), self.lang, view)
 
             try:
@@ -941,7 +918,6 @@ def natural_one_lines(roll, lang: str, conn=None) -> list:
         return []
     key = str(roll.subject_key).upper()
     if key == "LUCK" and conn is not None:
-        from cocbot.rolls.luck_pow import available
         if not available(conn, roll):
             return [render("fx18v_pow_used", lang)]
     return ([render("cs_s_luck_01", lang)] if key == "LUCK" else [render("cs_s_san_01", lang)] if key == "SAN" else [])
@@ -950,12 +926,10 @@ def natural_one_lines(roll, lang: str, conn=None) -> list:
 def difficulty_dropped_line(args, roll, lang: str) -> list:
     """The line a /check of SAN or Luck asked at Hard or Extreme carries (empty otherwise).
     A check typed as Idea carries the line saying what an Idea roll is (Keeper Rulebook pp. 90, 199-200)."""
-    from cocbot.characters.check_target import named_roll_for
     if roll is not None and named_roll_for(str(getattr(args, "target_or_skill", "") or "")) == "idea":
         return [render("b16p1_idea", lang)]           # INT: never a Luck or Sanity roll
     if getattr(args, "difficulty", "regular") == "regular" or roll is None or roll.subject_kind != "characteristic":
         return []
-    from cocbot.rolls.rules import NO_DICE_SUBJECTS
     if str(roll.subject_key).upper() not in NO_DICE_SUBJECTS:
         return []
     return [render("sw_s_regular_only", lang)]
@@ -1011,7 +985,6 @@ class KeeperPickView(QuestionView):
         self.closed = False
         self.posted_at = monotonic()
         self._last: Optional["asyncio.Future[None]"] = None     # the line's last place
-        from dataclasses import asdict
         self.request_data = dict(roller=self.roller, display_name=display_name, hero=hero, lang=lang,
                                  guild_id=guild_id, channel_id=channel_id, request_id=request_id,
                                  campaign_id=campaign_id, investigator_id=investigator_id, args=asdict(args),
@@ -1050,8 +1023,6 @@ class KeeperPickView(QuestionView):
         self.add_item(self.cancel_button)
 
     def _talent(self) -> str:
-        from cocbot.pulp.roll_talents import Choice
-        from cocbot.ui.pulp_text import part_name
         c = Choice(self.talent_key, self.part_id, "")
         return part_name(self.talent_key, c.part)
 
@@ -1059,7 +1030,6 @@ class KeeperPickView(QuestionView):
         return self._text(self.pick, self.picked_by)
 
     def _text(self, pick: Optional[str], picked_by: str) -> str:
-        from cocbot.ui.roll_text import difficulty_name
         diff = {c: difficulty_name(self.args.difficulty, c) for c in ("en", "zh")}
         lines = [render("tk_request", self.lang, who=self.who, talent=self._talent(), skill=self.skill,
                         difficulty=diff)]

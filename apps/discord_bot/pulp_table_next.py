@@ -19,8 +19,9 @@ Presentation only: the numbers come from cocbot.pulp.table_effects and the write
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from typing import List, Optional, Sequence, Tuple
+from contextlib import nullcontext
 
 from apps.discord_bot import announcer
 import discord
@@ -29,12 +30,13 @@ from apps.discord_bot.questions import Decision, Question, QuestionView, Questio
 
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.rolls.outcome import outcome
-from cocbot.campaigns import questions, sanity_day
+from cocbot.campaigns import questions, sanity_day, standing, hits, sanity_day as SD
 from cocbot.campaigns.concealed import concealed_campaign
 from cocbot.campaigns.quick_adjust import QuickChange, find_investigator, keeper_adjust, quick_adjust
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_max, resource_value
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.characters.service import (CharacterError, InvalidState, playing_campaign, InvestigatorService,
+                                       refuse_if_playing)
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localized_names, render
 from cocbot.mechanics import generation
@@ -42,7 +44,23 @@ from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.pulp import table_effects as TE
 from cocbot.pulp.one_tx import one_tx
-from cocbot.ui.pulp_text import table_text
+from cocbot.ui.pulp_text import table_text, dice_unit, talent_change_text
+from cocbot.rulesets import PULP
+from cocbot.pulp.amnesia import applies, BOUT_TABLES as _BOUTS, is_amnesia     # the bot sets its own
+from cocbot.pulp.service import PulpService
+from cocbot.db import repo_investigators, repo_investigators as repo
+from cocbot.db.sheet_outbox import typed
+from cocbot.ui.quick_adjust_text import change_line, escape_markdown, result_text, format_hit
+from cocbot.campaigns.sanity_bouts import end_bout, open_bout, PICK_TABLES, pick_name
+from cocbot.campaigns.sanity_day import assess
+from cocbot.campaigns.sheet_log import followed
+from cocbot.campaigns.keeper_sheet import follow_change
+from cocbot.campaigns.hits import plan
+from cocbot.campaigns.questions import finish
+from cocbot.ui.roll_text import casting_failure
+from cocbot.rolls.service import RollService
+from cocbot.campaigns.standing import pulp_changed, require_pulp, require_roll
+from cocbot.pulp.states import condition_name
 
 log = logging.getLogger(__name__)
 
@@ -64,8 +82,6 @@ class Target:
 
 def require_insane_offer(conn, campaign_id, iid, channel_id, event_id) -> None:
     """Both the Keeper's roll and the player's Add must still belong to this hero and campaign."""
-    from cocbot.campaigns import standing
-    from cocbot.rulesets import PULP
     standing.require(conn, campaign_id, iid)
     svc = CampaignService(conn)
     here = svc.campaign_for_channel(channel_id)
@@ -81,7 +97,6 @@ def require_insane_offer(conn, campaign_id, iid, channel_id, event_id) -> None:
 
 def _suspends(db_path: str, target: Target) -> bool:
     """A bout's Amnesia sets the bot's own condition (its own buttons) for this target."""
-    from cocbot.pulp.amnesia import applies
     with get_conn(db_path) as conn:
         return applies(conn, target.campaign_id, target.inv)
 
@@ -105,7 +120,6 @@ def resolve_target(db_path: str, interaction: discord.Interaction, text: Optiona
     """Who a /pulp table roll is about. A Keeper or assistant of this channel's active campaign: the participant
     `text` names (as `/keeper adjust` finds it), else nobody. Anyone else: their own investigator here, as the Pulp
     actions resolve it; naming another is refused. Raises the refusals."""
-    from cocbot.pulp.service import PulpService
     user, channel = interaction.user.id, getattr(interaction, "channel_id", None)
     with get_conn(db_path) as conn:
         svc = CampaignService(conn)
@@ -129,7 +143,6 @@ def resolve_target(db_path: str, interaction: discord.Interaction, text: Optiona
 def target_choices(db_path: str, interaction: discord.Interaction, current: str) -> List[Tuple[str, str]]:
     """(name, value) for the `investigator:` autocomplete: this channel's participants for its Keepers (the list
     `/keeper adjust` gives), the caller's own investigator here for anyone else."""
-    from cocbot.pulp.service import PulpService
     user, channel = interaction.user.id, getattr(interaction, "channel_id", None)
     cur = (current or "").strip().casefold()
     try:
@@ -153,7 +166,6 @@ async def _say(interaction: discord.Interaction, text: str) -> None:
 
 
 def _plays(db_path: str, investigator_id: int) -> bool:
-    from cocbot.characters.service import playing_campaign
     with get_conn(db_path) as conn:
         return playing_campaign(conn, investigator_id) is not None
 
@@ -191,8 +203,6 @@ def _insanity_gone(conn, target: Target, insanity: Optional[int]) -> bool:
 
 
 def reopened_battered(conn, db_path, event_id, lang):
-    from cocbot.db import repo_investigators
-    from cocbot.pulp import data
     row = conn.execute("SELECT e.investigator_id, e.campaign_id, b.condition_id, b.fallback_hp "
                        "FROM battered_applications b JOIN campaign_events e ON e.event_id=b.hp_event_id "
                        "WHERE e.event_id=? AND e.reverted_by_event_id IS NOT NULL "
@@ -225,18 +235,12 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
     Outside one: the actor must own the investigator; the sheet's writers. Raises the writers' refusals.
     ``views`` gets the views the post carries: a dying hero's buttons (pulp_next.dying_view) and a Sanity loss's
     (sanity_day_views.follow), when there are any."""
-    from cocbot.characters.service import InvestigatorService
-    from cocbot.db.sheet_outbox import typed
-    from cocbot.ui.quick_adjust_text import change_line, escape_markdown, result_text
     lines: List[str] = []
     typed(reason)  # the public table entry, including when a later choice settles it
     pow_change = next((c for c in changes if c.field == "pow"), None)
     current = [c for c in changes if c.field in ("hp", "mp", "san")]
-    from cocbot.pulp.one_tx import one_tx
     halving = any(c.halve and c.field == "hp" for c in current)
     res = news = None
-    from contextlib import nullcontext
-    from cocbot.campaigns import hits
     with (get_conn(db_path) if tx is None else nullcontext(tx)) as db, (one_tx(db) if tx is None else nullcontext(tx)) as conn:
         if target.campaign_id is not None:
             svc = CampaignService(conn)
@@ -274,7 +278,6 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 else:
                     raw[c.field] = f"{c.delta:+d}"
             if raw.get("san", "").startswith("-"):
-                from cocbot.campaigns.sanity_bouts import end_bout, open_bout
                 here = svc.campaign_for_channel(channel)
                 if not here or here.id != target.campaign_id:
                     raise InvalidState(Msg("nt_unlinked"))
@@ -301,13 +304,11 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 if halving and res.hp_event_id is not None:
                     conn.execute("INSERT INTO battered_applications(hp_event_id,previous_event,condition_id,fallback_hp) "
                                  "VALUES (?,?,?,?)", (res.hp_event_id, previous_event, insanity, halve_from))
-                from cocbot.campaigns.sanity_day import assess
                 news = assess(conn, actor_id, target.campaign_id, inv.id, res.san_event, lang)
                 text = result_text(res, lang, insanity_line=news is None)
                 if text:
                     lines.append(text)
                 if halving:             # a standard 7e campaign's Battered (Keeper Rulebook p. 159)
-                    from cocbot.rulesets import PULP
                     std = svc.channel_rules(target.campaign_id)[1].ruleset != PULP
                     lines.append(render("b15j_battered_7e" if std else "sw_w_battered", lang, name=inv.name))
                 insert_news = len(lines)
@@ -333,7 +334,6 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 values[c.field] = str(new)
                 shown.append(QuickChange(c.field, old, new, top, None if c.halve else c.delta))
             if "hp" in values:
-                from cocbot.characters.service import refuse_if_playing
                 refuse_if_playing(conn, inv)
                 q = next(q for q in shown if q.field == "hp")
                 if q.loss:
@@ -347,7 +347,6 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                                                        None if halving else -receipt.damage)
             if values:
                 isvc.set_resources(actor_id, inv.id, **values)
-            from cocbot.ui.quick_adjust_text import format_hit
             lines += [format_hit(lang, change=q, source="table").change if q.field == "hp"
                       else change_line(q, lang) for q in shown if not q.applied]
         if pow_change is not None:
@@ -356,14 +355,12 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
             top = generation.investigator_max(inv, "POW")     # a finished hero's POW may pass 99
             new = max(generation.CHARACTERISTIC_MIN, min(max(top, old), old + pow_change.delta))
             if new != old:
-                from cocbot.campaigns.sheet_log import followed
                 before = isvc.get(inv.owner_user_id, inv.id)
                 with followed():                # what follows is the table result's, written below
                     isvc.set_characteristics(inv.owner_user_id, inv.id, {"POW": new})
                 if target.campaign_id is not None:
                     svc = CampaignService(conn)
                     svc._log(target.campaign_id, actor_id, "pulp_pow", inv.id, "pow", old, new, reason[:200])
-                    from cocbot.campaigns.keeper_sheet import follow_change
                     follow_change(conn, actor_id, target.campaign_id, isvc, before,
                                         render("fxclp_table_reason", "en", old=old, new=new, reason=reason)[:200])
                     conn.commit()
@@ -430,7 +427,6 @@ class TableNextView(QuestionView):
             code = "tr2_keeper_apply" if target.campaign_id else "nt_btn_apply"
             self.apply_button = self._button(label(code, lang, 80, name=target.name, fit_field="name"), "📝",
                                              self._apply, discord.ButtonStyle.danger)
-        from cocbot.pulp.amnesia import BOUT_TABLES as _BOUTS, is_amnesia     # the bot sets its own
         amnesia = any(is_amnesia(k, entry) for k in _BOUTS) and _suspends(db_path, target)
         if entry.condition is not None and target.campaign_id is not None and not amnesia:
             self.condition_button = self._button(label("nt_btn_condition", lang, 80), "📌", self._condition,
@@ -453,8 +449,6 @@ class TableNextView(QuestionView):
                                  self._talent(key, kind), discord.ButtonStyle.success)
                 self.talent_buttons.append(b)
 
-        from apps.discord_bot.questions import Decision
-        from dataclasses import asdict
         self.bout_data = dict(table=entry.name, low=entry.low, rolled=[asdict(r) for r in rolled],
                               insanity=target.insanity_event, repeat=target.repeat_loss,
                               hp=self.halve_from, mark=self.insanity_at_roll, values=self._hit_values())
@@ -536,15 +530,12 @@ class TableNextView(QuestionView):
         from apps.discord_bot.zero_hit import ZeroChoice, stamp
         from apps.discord_bot.post_views import join_views
         from apps.discord_bot.sanity_day_views import send_parts
-        from cocbot.campaigns.hits import plan
-        from cocbot.db import repo_investigators as repo
         cid, iid, actor = self.target.campaign_id, self.target.inv.id, interaction.user.id
         views = []
 
         def write(tx, live=None, reduce=None):
             if id(button) in self.used:
                 raise InvalidState(Msg("nb_used"))
-            from cocbot.campaigns.questions import finish
             finish(tx, button.question.question_id, "answered", tx.presser, "apply")
             return apply_changes(self.db_path, actor, self.target, self.changes, self.entry.name, self.lang,
                                  views, channel=interaction.channel_id, tx=tx, reduce=reduce)
@@ -640,7 +631,6 @@ class TableNextView(QuestionView):
                 ctx = CampaignService(conn).context(interaction.user.id, channel)
                 now = ctx.investigator.id if ctx is not None and ctx.campaign.id == self.target.campaign_id else None
             else:
-                from cocbot.characters.service import InvestigatorService
                 act = InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
                 now = act.id if act is not None else None
         if now != self.target.inv.id:
@@ -662,7 +652,6 @@ class TableNextView(QuestionView):
     def _length(self) -> Optional[str]:
         d = TE.duration(self.entry, self.rolled)
         lang = "en" if self.lang == "both" else self.lang
-        from cocbot.ui.pulp_text import dice_unit
         return dice_unit(d.unit, d.total, lang) if d is not None else None
 
     async def _condition(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
@@ -681,8 +670,6 @@ class TableNextView(QuestionView):
         if not await self._keeper_only(interaction):
             return
         from apps.discord_bot.pulp_views import rng
-        from cocbot.campaigns.sanity_bouts import PICK_TABLES, pick_name
-        from cocbot.ui.pulp_text import table_text
         pick = self.entry.condition.pick
         self.used.add(id(b))
         tr = R.roll_table(PICK_TABLES[pick], rng())
@@ -715,7 +702,6 @@ class TableNextView(QuestionView):
             await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return
         base = self.entry.condition.label
-        from cocbot.pulp.amnesia import BOUT_TABLES as _BOUTS, is_amnesia
         if any(is_amnesia(k, self.entry) for k in _BOUTS) and no_pulp_talents(self.db_path, self.target):
             base = self.entry.name              # no pulp talents to lose, none named
         # a phobia or mania (an entry with a pick) outlasts the bout, so its condition carries no bout length
@@ -737,8 +723,6 @@ class TableNextView(QuestionView):
 
     def _talent(self, key: str, kind: str):
         async def cb(interaction: discord.Interaction, b: discord.ui.Button) -> None:
-            from cocbot.pulp.service import PulpService
-            from cocbot.ui.pulp_text import talent_change_text
             if not await self._owner_only(interaction):
                 return
             self.used.add(id(b))
@@ -911,7 +895,6 @@ def insane_talent_view(conn, db_path, lang, target, entry, result, roll, channel
 
 
 def restore_insane_talent(conn, db_path, lang, q):
-    from cocbot.db import repo_investigators as repo
     saved = q["snapshot"]["data"]
     entry = R.insane_talents().get(saved["key"])
     inv = repo.get(conn, q["investigator_id"])
@@ -928,8 +911,6 @@ def restore_insane_talent(conn, db_path, lang, q):
 
 
 def restore_table(conn, db_path, lang, q):
-    from cocbot.db import repo_investigators as repo
-    from cocbot.pulp import data
     saved = q["snapshot"]["data"]
     entry = next((e for table in data.tables().values() for e in table.entries
                   if e.name == saved["table"] and e.low == saved["low"]), None)
@@ -963,14 +944,11 @@ BOUT_TABLES = ("bout_real_time", "bout_summary")
 
 def casting_button(db_path, roll, lang):
     """An optional Keeper table roll. Applying an effect stays a separate, targeted action."""
-    from cocbot.ui.roll_text import casting_failure
     button = discord.ui.Button(label=label("fx18z_cast_btn", lang, 80))
 
     async def press(interaction):
         from apps.discord_bot.pulp_views import rng
         from apps.discord_bot.sanity_day_views import send_post
-        from cocbot.rolls.service import RollService
-        from cocbot.ui.pulp_text import table_text
         try:
             with get_conn(db_path) as conn:
                 svc = CampaignService(conn)
@@ -1003,13 +981,9 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     talent's fixed Sanity loss through the campaign's writer, with a history line keyed to the roll; once per roll."""
     from apps.discord_bot.pulp_next import _redraw_roll
     from apps.discord_bot.pulp_views import rng
-    from cocbot.rolls.service import RollService
-    from cocbot.ui.pulp_text import table_text
-    from cocbot.ui.quick_adjust_text import result_text
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
         due = TE.bout_due(conn, roll) if roll is not None else None
-        from cocbot.campaigns.standing import pulp_changed
         changed = roll and pulp_changed(conn, roll.campaign_id)
         keeper = roll is not None and CampaignService(conn).role_of(roll.campaign_id, interaction.user.id) in KEEPER_ROLES
         done = roll is not None and TE.bout_done(conn, roll.id)
@@ -1032,7 +1006,6 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     table_name = data.tables()[table_key].name
 
     def resolve(svc: CampaignService):
-        from cocbot.campaigns.standing import require_pulp, require_roll
         require_pulp(svc.conn, cid, "fx17c_bout_rules")
         current = RollService(svc.conn)._get(roll.id)
         require_roll(svc.conn, current)
@@ -1052,7 +1025,6 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         bout_event = svc._log(cid, interaction.user.id, TE.BOUT_EVENT, iid, "bout", None, f"{table_name}: {tr.entry.name}",
                               ref_id=TE.bout_key(svc.conn, roll.id))
         if not insane:
-            from cocbot.campaigns import sanity_day as SD
             loss_event = SD.latest_san_event(svc.conn, cid, iid) if changes else None
             hours = recall_hours
             lang_l = "zh" if lang == "zh" else "en"
@@ -1063,8 +1035,6 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     name = R.insane_talents()[talent_key].name if talent_key in R.insane_talents() else talent_key
     raw = {"san": f"-{int(part.fail_san)}"} if part.fail_san else {}
     from apps.discord_bot.pulp_amnesia import post as amnesia_post
-    from cocbot.campaigns.sanity_day import assess
-    from cocbot.pulp.one_tx import one_tx
     try:
         with parent.bout_decision.answering(interaction, table_key) as conn:
             res = quick_adjust(conn, interaction.user.id, resolve, raw, name, after=after,
@@ -1083,7 +1053,6 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     lines = [table_text(tr, lang, campaign=True, rolled=rolled, about=target.name,
                         standard=no_pulp_talents(parent.db_path, target))]
     if temporary:
-        from cocbot.pulp.states import condition_name
         hours, ins = temporary[0]
         lines.append(render("sw_s_recall_temporary", lang, name=target.name, hours=hours,
                             label=condition_name(None, ins.key, ins.label, lang)))

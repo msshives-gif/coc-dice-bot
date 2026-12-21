@@ -12,12 +12,14 @@ Reads only; it imports no service, so the creation rules (cocbot.occupations.ser
 from __future__ import annotations
 
 import sqlite3
+import dataclasses
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from cocbot.campaigns.rules import RAW_PROFILE, CampaignRules, from_json
 from cocbot.characters.models import STATUS_DRAFT
-from cocbot.rulesets import PULP
+from cocbot.rulesets import PULP, normalize
+from cocbot.i18n import Msg
 
 
 @dataclass(frozen=True)
@@ -133,8 +135,6 @@ def plan_creation(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
     ruleset, and the campaign allows no other) is replaced by the campaign's ruleset, and the plan says
     which ruleset was asked for."""
     from cocbot.characters.service import NotFound
-    from cocbot.i18n import Msg
-    from cocbot.rulesets import normalize
     listed = choosable_campaigns(conn, user_id, guild_id)
     text = str(option or "").strip()
     if text:
@@ -200,7 +200,6 @@ def hp_in_force(conn: sqlite3.Connection, inv):
     low = low_hp_in_force(conn, inv)
     if low is None or bool(low) == bool(inv.low_pulp_hp):
         return inv
-    import dataclasses
     forced = dataclasses.replace(inv, low_pulp_hp=bool(low))
     if inv.hp_current is None:
         return forced

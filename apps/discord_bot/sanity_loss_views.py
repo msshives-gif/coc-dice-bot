@@ -22,20 +22,28 @@ from apps.discord_bot.views import Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import sanity_loss as SL
 from cocbot.campaigns import questions, sanity_day as SD
-from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import CharacterError
+from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from cocbot.i18n import label, render, Msg, localize
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
 from cocbot.ui.sanity_loss_text import loss_text
-from cocbot.ui.pulp_text import split_message
+from cocbot.ui.pulp_text import split_message, confirm_text
+from cocbot.preferences import get_language
+from cocbot.campaigns.sanity_day import reduced_to, assess, INDEFINITE
+from cocbot.characters import experience
+from cocbot.db import repo_investigators as repo
+from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT, near_names
+from cocbot.pulp.one_tx import one_tx
+from cocbot.campaigns.sanity_bouts import end_bout, open_bout
+from cocbot.pulp.rules import halve_sanity_loss
+from cocbot.campaigns.concealed import concealed_campaign
 
 log = logging.getLogger(__name__)
 
 
 def _lang(db_path: str, interaction) -> str:
-    from cocbot.preferences import get_language
     with get_conn(db_path) as conn:
         return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
 
@@ -60,8 +68,6 @@ def _already(rec: SL.SanityLoss, lang: str, db_path: Optional[str] = None) -> st
         with get_conn(db_path) as conn:
             done = SL.reduction(conn, rec.roll_id)
             if done is not None and rec.event_id is not None:     # its give-back reverted: the full loss
-                from cocbot.campaigns.sanity_day import reduced_to
-                from cocbot.campaigns.service import CampaignService
                 given_back_reverted = reduced_to(conn, rec.event_id) is None
                 p = CampaignService(conn)._participant(rec.campaign_id, rec.investigator_id)
                 san_now = None if p is None else p.san
@@ -102,8 +108,6 @@ def package_reminder(conn, investigator_id: Optional[int], lang: str) -> Optiona
     Sanity losses (Investigator Handbook pp. 61-62); None without one. The Keeper decides whether it applies."""
     if investigator_id is None:
         return None
-    from cocbot.characters import experience
-    from cocbot.db import repo_investigators as repo
     inv = repo.get(conn, int(investigator_id))
     t = experience.taken(conn, inv) if inv is not None else None
     if t is None or not t.package.note:
@@ -127,7 +131,6 @@ class SanityLossModal(QuestionModal):
                                   max_length=SL.MAX_LOSS_TEXT, description=label("hint_sanity_loss", lang, 100))
         # optional; blank, everything as before. A modal box cannot offer a list: the names already used in
         # the campaign are its placeholder, and the post names them on a typo-looking near match.
-        from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT
         hint = ", ".join(known) if known else label("in_field_creature_hint", lang, 100)
         self.creature = self.add_text(label("in_field_creature", lang, 45), max_length=MAX_CREATURE_TEXT,
                                       placeholder=hint if len(hint) <= 100 else hint[:99] + "…")
@@ -193,15 +196,11 @@ def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creatur
     """The form's writer without its post: the loss written once, and what it brings (the day's total, an
     insanity: sanity_day_views.follow) judged and written too, before any Discord call. (the post's text, its view).
     Raises SL.AlreadyApplied or the refusal (CharacterError); nothing is written then."""
-    from cocbot.campaigns.sanity_used import near_names
-    from cocbot.campaigns.sanity_day import assess
-    from cocbot.pulp.one_tx import one_tx
     with get_conn(db_path) as db, (question.answering(interaction, "over" if bout else "loss")
                                     if question else one_tx(db)) as conn:
         roll = SL._roll(conn, roll_id)
         near = near_names(conn, roll.campaign_id, creature) if creature and roll is not None and roll.campaign_id else []
         if bout is not None:
-            from cocbot.campaigns.sanity_bouts import end_bout
             bout.modal.recheck(conn, actor)
             end_bout(conn, actor, bout.campaign_id, bout._investigator(conn), bout.bout_event)
         rec = SL.apply_loss(conn, actor, roll_id, typed, creature=creature)
@@ -221,8 +220,6 @@ def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creatur
                         known=", ".join(near)), *lines]     # a loss of 0 has nothing to revert
     text = with_lines(loss_text(rec, lang, insanity_line=news is None), lines)
     if reducible and news:
-        from cocbot.campaigns.sanity_day import INDEFINITE
-        from cocbot.pulp.rules import halve_sanity_loss
         sb = getattr(view, "sanity_buttons", None)
         affordable = True
         if halve:
@@ -250,7 +247,6 @@ def bout_running(db_path: str, keeper_id: object, roll_id: int, typed: object):
     """(campaign, bout event, what) of a bout rolled for the investigator this game day that
     may still be running, read before the loss is written; None: none, or a loss that can only be 0. The form's
     refusals (bad notation, not a Keeper, the loss in already) come first, as apply_loss's."""
-    from cocbot.campaigns.sanity_bouts import open_bout
     success, failure = SL.parse_loss(typed)
     with get_conn(db_path) as conn:
         roll = SL.check_press(conn, keeper_id, roll_id)
@@ -303,7 +299,6 @@ class BoutQuestionView(QuestionView):
                  channel=(data or {}).get("channel", getattr(getattr(modal, "ctx", modal), "channel_id", None)))
 
     def _keeper(self, interaction) -> bool:
-        from cocbot.campaigns.service import KEEPER_ROLES
         with get_conn(self.db_path) as conn:
             return CampaignService(conn).role_of(self.campaign_id, interaction.user.id) in KEEPER_ROLES
 
@@ -380,13 +375,10 @@ class TypedLoss:
         self.ready = ready      # what the write returned, read again once it is committed (the Console's post text)
 
     def recheck(self, conn, user_id: object) -> None:
-        from cocbot.characters.service import InvalidState
-        from cocbot.i18n import Msg
         p = CampaignService(conn)._participant(self.campaign_id, self.investigator_id)
         if p is None or p.status != "active" or str(p.user_id) != self.player_id:
             raise InvalidState(Msg("fx14l_bout_moved", name=self.investigator_name))
         if self.expected_bout is not None:
-            from cocbot.campaigns.sanity_bouts import open_bout
             CampaignService(conn).require_keeper(user_id, self.campaign_id)
             current = open_bout(conn, self.campaign_id, self.investigator_id)
             if not current or current[0] != self.expected_bout:
@@ -409,8 +401,6 @@ async def answer_typed(view: "BoutQuestionView", interaction: discord.Interactio
     """A Keeper's answer to a typed loss's bout question (TypedLoss): checked and written in one
     transaction (the bout's end, then the entry: all of it, or all but the Sanity loss), then the question closes and
     the result is said."""
-    from cocbot.campaigns.sanity_bouts import end_bout
-    from cocbot.pulp.one_tx import one_tx
     entry: TypedLoss = view.modal
     try:
         with view.answering(interaction, "over" if over else "still") as conn:
@@ -439,8 +429,6 @@ async def answer_typed(view: "BoutQuestionView", interaction: discord.Interactio
 
 def recover_reduction(conn, db_path, user, channel, lang, roll_id, event=None):
     """The loss on the roll is the offer. Only confirming a price needs a question of its own."""
-    from cocbot.campaigns.concealed import concealed_campaign
-    from cocbot.i18n import localize
     rec = SL.stored(conn, roll_id)
     if not rec or rec.player_id != str(user) or (event is not None and event != rec.event_id):
         return None, None
@@ -524,7 +512,6 @@ class ReduceView(QuestionView):
                      message, halve: bool = True) -> None:
         """The private confirmation, worded as /pulp sanity's; Confirm reduces and edits the posted loss."""
         from apps.discord_bot.pulp_views import _close
-        from cocbot.ui.pulp_text import confirm_text
         ctx = _ctx(self.db_path, interaction, lang)
         guild, channel = interaction.guild_id, getattr(interaction, "channel_id", None)
         try:
@@ -611,8 +598,6 @@ class ReduceView(QuestionView):
         """The roll's stored loss is this post's (a loss reverted and entered again is on its own post,
         with its own button): else refused, nothing spent."""
         if rec is None or rec.event_id != self.event_id:
-            from cocbot.characters.service import InvalidState
-            from cocbot.i18n import Msg
             raise InvalidState(Msg("fx_y_reduce_stale", loss=self.loss))
 
     async def _strike_earlier(self, it: discord.Interaction) -> None:
@@ -639,7 +624,6 @@ class ReduceView(QuestionView):
         brought is withdrawn (and a Mythos gain made for it), and the edited post shows the reduction, the day's line
         on the day the loss was made, what still stands, and what was withdrawn. (text, the fresh news or None)"""
         from apps.discord_bot.sanity_day_views import news_lines, withdrawn_lines
-        from cocbot.campaigns import sanity_day as SD
         news, withdrawn = None, None
         if rec.event_id is not None:
             withdrawn, news = SD.rejudge(conn, actor_id, rec.campaign_id, rec.investigator_id, rec.event_id, self.lang)

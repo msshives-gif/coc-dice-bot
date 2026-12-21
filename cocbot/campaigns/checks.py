@@ -28,7 +28,7 @@ from cocbot.campaigns.service import Campaign, CampaignContext, CampaignService
 from cocbot.characters.check_target import CheckTarget, resolve_check_target
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvalidState, InvestigatorService
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, render
 from cocbot.rulesets import PULP, default_ruleset
 
 
@@ -58,7 +58,6 @@ def rules_note(campaign_name: str, version: Optional[int], rules: CampaignRules,
                lang: str = "en") -> str:
     """``luck``: whether the roll this note is for can take Luck ("Luck spending on" is named only then). ``lang``:
     the viewer's language."""
-    from cocbot.i18n import render
     parts = [f"{campaign_name} · {render('b16p1_note_version', lang, v=version)}"]
     extras = [render("b16p1_note_pulp", lang)] if rules.ruleset == PULP else []
     if rules.critical_max > 1:

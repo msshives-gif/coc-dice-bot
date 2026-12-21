@@ -29,6 +29,9 @@ from typing import List, Optional, Sequence, Tuple
 
 from cocbot.characters.service import InvalidState, NotFound
 from cocbot.i18n import Msg
+from cocbot.pulp import data
+from cocbot.rulesets import PULP
+from cocbot.pulp.one_tx import one_tx
 
 USE, HOLD, END = "use", "hold", "end"
 
@@ -51,7 +54,6 @@ def latest_is_loss(conn: sqlite3.Connection, campaign_id: Optional[int], investi
 
 def reduction_keys() -> dict:
     """The talents a Luck spend of which takes damage off (Tough Guy: its data's damage_reduction), by key."""
-    from cocbot.pulp import data
     return {k: int(t.effects.get("damage_reduction")) for k, t in data.talents().items()
             if t.effects.get("damage_reduction")}
 
@@ -169,7 +171,6 @@ def in_force(conn, campaign_id: int, investigator_id: int) -> Tuple[Optional[str
     damage-reducing talent, talents not suspended; else (None, why) (why None: no such talent at all)."""
     from cocbot.campaigns.service import CampaignService
     from cocbot.pulp.amnesia import refusal as suspended
-    from cocbot.rulesets import PULP
     svc = CampaignService(conn)
     p = svc._participant(campaign_id, investigator_id)
     if p is None or p.status != "active":
@@ -300,7 +301,6 @@ def draw(conn, actor_id: object, campaign_id: int, investigator_id: int, *, play
     here. The payment the button was drawn for must be the one open; the hit must not have drawn on another. A hit not
     applied yet: the payment is held for this post (its Apply takes the points). An applied one: taken again with the
     points off (redo). Returns (payment, [(Hit, QuickResult or None)] or None for a hold, points taken)."""
-    from cocbot.pulp.one_tx import one_tx
     with one_tx(conn) as tx:
         name = _name(tx, investigator_id)
         p = open_payment(tx, campaign_id, investigator_id)
@@ -407,7 +407,6 @@ def pay_in_tx(conn, actor_id: object, campaign_id: int, investigator_id: int, pa
 
 def end(conn, actor_id: object, campaign_id: int, investigator_id: int, payment_event: int) -> Payment:
     """End of Tough Guy round for the payment the button was drawn for, only while that one is open."""
-    from cocbot.pulp.one_tx import one_tx
     with one_tx(conn) as tx:
         p = open_payment(tx, campaign_id, investigator_id)
         if p is None or p.event != int(payment_event):

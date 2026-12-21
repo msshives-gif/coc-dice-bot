@@ -18,6 +18,8 @@ interaction id (``request_id``, unique). The message, its re-render after Luck, 
 from __future__ import annotations
 
 import sqlite3
+import json
+import dataclasses
 from dataclasses import dataclass, field, replace
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
@@ -29,6 +31,8 @@ from cocbot.mechanics import dice as D
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
+from cocbot.pulp.one_tx import Shared
+from cocbot.preferences import get_language
 
 MAX_COMPONENTS = 25            # a Discord message: 5 rows of 5 buttons
 
@@ -130,7 +134,6 @@ def keeper_record(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     consequence; otherwise every part declared on the roll's chain is judged by ``consequence`` on the roll as it
     stands now (after Luck, after the applied effect), as the player's message for that roll judges it. None when no
     talent was declared or applied and the roll was not replaced."""
-    import json
     later = replaced_by(conn, roll_id)
     own = [t for t in rows(conn, roll_id) if t.how in ("declared", "applied")]
     earlier = [] if later is not None else [t for t in chain_rows(conn, roll_id)
@@ -561,7 +564,6 @@ class RollTalentService:
         if declared is not None and declared[0].part.versus:
             # (Pulp Cthulhu p. 77): a declared part with its own effective skill (Insane language: 75) is
             # the number the whole check is made against: its result, Push, the tick and the Luck price
-            import dataclasses
             plan = dataclasses.replace(plan, target=dataclasses.replace(plan.target, value=int(declared[0].part.versus)))
         inv = plan.target.investigator
         self._refuse_suspended_power(plan)
@@ -662,9 +664,7 @@ class RollTalentService:
     def _settle_run(self, roll, user_id):
         """Settle augmentation inside the caller's roll, set or contest transaction."""
         from cocbot.pulp import augment
-        from cocbot.pulp.one_tx import Shared
         from cocbot.campaigns import sanity_day
-        from cocbot.preferences import get_language
         tx = Shared(self.conn)
         augment.settle(tx, roll, user_id)
         event = augment.san_line(tx, roll)

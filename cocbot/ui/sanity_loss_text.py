@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from typing import List, Optional
+from dataclasses import replace
 
 from cocbot.campaigns.sanity_loss import SanityLoss
 from cocbot.i18n import render
@@ -17,10 +18,8 @@ from cocbot.ui.quick_adjust_text import SANITY_REMINDER_LOSS
 
 def _dice_line(rec: SanityLoss, lang: str) -> str:
     if rec.uncut is not None:                           # the dice as rolled, before the creature's cap
-        from dataclasses import replace
         rec = replace(rec, loss=rec.uncut)
     if getattr(rec, "halved_from", None) is not None:   # as rolled, before Mythos Hardened halved it
-        from dataclasses import replace
         rec = replace(rec, loss=rec.halved_from)
     if rec.dice:
         shown = " + ".join(str(d) for d in rec.dice)

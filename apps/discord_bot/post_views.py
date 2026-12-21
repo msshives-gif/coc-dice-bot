@@ -7,6 +7,7 @@ import logging
 import discord
 
 from apps.discord_bot import announcer
+from cocbot.pulp.runs import QUIET_SECONDS
 
 log = logging.getLogger(__name__)
 
@@ -41,7 +42,6 @@ async def drop_buttons(view) -> None:
     # The fight can outlast Luck, Apply and the other actions on the same post.
     keep = None
     if getattr(view, "run_buttons", None):
-        from cocbot.pulp.runs import QUIET_SECONDS
         if view.timeout and view.timeout < QUIET_SECONDS:
             keep = announcer.View(timeout=QUIET_SECONDS - view.timeout)
             for button in view.run_buttons:

@@ -16,6 +16,7 @@ from typing import List, Optional, Tuple
 
 from cocbot.rolls.outcome import combined_grade, outcome
 from cocbot.mechanics.checks import SuccessLevel
+from cocbot.i18n import Msg, render
 
 BOTH, EITHER = "both", "either"
 MODES = (BOTH, EITHER)
@@ -278,7 +279,6 @@ def push_refusal(conn: sqlite3.Connection, roll):
     c = getattr(roll, "combined", None)
     if c is None:
         return None
-    from cocbot.i18n import Msg
     keys = {roll.subject_key, c.key}
     if {"telekinesis", "throw"} <= keys:
         return Msg("b16r_push_tk")
@@ -312,13 +312,11 @@ def summary(roll) -> str:
 
 
 def history(roll) -> str:
-    from cocbot.i18n import render
     return render("fx17d_history", "en", id=roll.id, subjects=summary(roll), difficulty=roll.difficulty,
                   mode=roll.combined.mode, level=render(f"lvl_{outcome(roll).rolled.name}", "en"))
 
 
 def dice_line(roll, lang: str) -> str:
-    from cocbot.i18n import render
     return render("fx17d_dice", lang, ones=roll.dice["ones"], tens=" ".join(map(str, roll.dice["tens"])))
 
 
@@ -327,7 +325,6 @@ def lines(roll, lang: str) -> List[str]:
     c = getattr(roll, "combined", None)
     if c is None:
         return []
-    from cocbot.i18n import render
     first, second = outcome(roll).subjects
 
     def used(bp, language):
@@ -365,7 +362,6 @@ def tag(roll, lang: str) -> Optional[str]:
     c = getattr(roll, "combined", None)
     if c is None:
         return None
-    from cocbot.i18n import render
     return render(f"b16r_tag_{c.mode}", lang, subject=c.label, target=c.target)
 
 

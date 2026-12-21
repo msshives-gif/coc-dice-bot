@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from datetime import timezone
 
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.characters.models import Investigator
@@ -779,7 +780,7 @@ def recent_recovery_text(last, lang: str, *, campaign: Optional[str] = None, nam
     """The warning before a Luck recovery run again within twelve hours: when (Discord shows the time in the
     reader's own zone) and by whom the last one was made. ``last``: (created_at, user_id) from
     ``PulpService.last_recovery``."""
-    from datetime import datetime, timezone
+    from datetime import datetime
     at, who = last
     try:
         stamp = int(datetime.strptime(at, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc).timestamp())

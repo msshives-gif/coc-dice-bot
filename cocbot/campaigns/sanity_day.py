@@ -24,6 +24,8 @@ Everything here is read from, or written to, the campaign's own record (campaign
 from __future__ import annotations
 
 import sqlite3
+import json
+import re as _re
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
@@ -111,7 +113,6 @@ def _reduction_of(conn: sqlite3.Connection, loss_event: int):
                      (int(loss_event),)).fetchone()
     if r is None:
         return None
-    import json
     left = json.loads(r[1] or "{}").get("sanity_loss_after")
     return (int(r[0]), None if left is None else int(left))
 
@@ -814,7 +815,6 @@ def int_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str) ->
 def int_reading(conn: sqlite3.Connection, roll) -> Optional[Tuple[int, IntResult]]:
     """(the loss event, the reading) of the loss's INT roll this roll was read as, rebuilt from what
     was written (for the post of a typed INT check); None: not such a roll."""
-    import re as _re
     rec = int_record(conn, roll)
     if rec is None:
         return None

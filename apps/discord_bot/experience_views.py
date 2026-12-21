@@ -23,10 +23,12 @@ from apps.discord_bot.views import Ctx, OwnedModal, reply_error
 from cocbot import specializations as specs
 from cocbot.characters import experience as xp
 from cocbot.characters.service import CharacterError
-from cocbot.i18n import Msg, label, localize, render
+from cocbot.i18n import Msg, label, localize, render, skill_names
 from cocbot.occupations.rules import MODE_SET
 from cocbot.occupations.service import load_package_points, skill_bases
 from cocbot.ui.creation_text import ALLOC_PAGE, parse_points
+from cocbot.pulp.data import GROUP_TOKENS
+from cocbot.specializations import names_for
 
 FIELD_LIMIT = 1024
 NONE = "none"
@@ -40,7 +42,6 @@ def _name(r: R, tokens: Sequence[str]) -> str:
     out = []
     for tok in tokens:
         if tok.startswith("@"):
-            from cocbot.pulp.data import GROUP_TOKENS
             out.append(r.t(f"pc_group_{GROUP_TOKENS[tok]}"))
         else:
             out.append(r.names.get(tok, tok))
@@ -268,8 +269,6 @@ class PackageView(Question, StepView):
             spent = {k: v for k, v in load_package_points(svc.conn, self.investigator_id).items() if v}
             if not spent:
                 return None
-            from cocbot.i18n import skill_names
-            from cocbot.specializations import names_for
             names = skill_names(svc.conn, self.ctx.lang)
             names.update(names_for(svc.conn, list(spent), self.ctx.lang))
         skills = ", ".join(f"{names.get(k, k)} {v}" for k, v in spent.items())
@@ -331,7 +330,6 @@ def restored_text(lang: str, conn, restored: Dict[str, int], content: Optional[s
     """The package's reply, with a line for each hand-entered value put back (conn: for the skill names)."""
     if not restored:
         return content
-    from cocbot.i18n import skill_names
     names = skill_names(conn, lang) if conn is not None else {}
     lines = [render("sw_p_restored", lang, skill=names.get(k, k), value=v) for k, v in restored.items()]
     return "\n".join(x for x in (content, *lines) if x)

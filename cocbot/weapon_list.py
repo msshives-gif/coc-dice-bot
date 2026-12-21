@@ -13,6 +13,8 @@ import re
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from cocbot.i18n import render, Msg
+
 _FILE = Path(__file__).resolve().parents[1] / "data" / "combat_weapon_list.json"
 _data: Optional[dict] = None
 RESULTS_MAX = 25            # a Discord select's options
@@ -110,7 +112,6 @@ def conditions(entry: Optional[dict], lang: str) -> List[str]:
     """Table notes shared by the card and the attack post (K pp. 405-406, P pp. 261-262)."""
     if not entry:
         return []
-    from cocbot.i18n import render
     key = entry["id"].removeprefix("modern_")
     lines = []
     if key in ("minigun", "mace_spray", "garrote", "chainsaw", "air_rifle", "claymore", "law"):
@@ -137,7 +138,6 @@ def conditions(entry: Optional[dict], lang: str) -> List[str]:
 
 def require(entry, modern: bool, ruleset: Optional[str]) -> None:
     from cocbot.characters.service import InvalidState
-    from cocbot.i18n import Msg
     if not entry or not offered(entry, modern, ruleset):
         raise InvalidState(Msg("fx17b2_modern" if entry and not modern else "sw_d_list_gone"))
 

@@ -21,6 +21,7 @@ Every writer here runs inside its caller's transaction.
 """
 from __future__ import annotations
 from cocbot.rolls.outcome import outcome
+from cocbot.i18n import Msg
 
 import json
 from dataclasses import dataclass
@@ -346,7 +347,6 @@ def medicine_point(conn, campaign_id: int, investigator_id: int, name: str) -> O
     day (the bot's reading: the book's daily point follows in the days after the treatment), and a second point in
     one game day (the campaign's `/keeper day`)."""
     from cocbot.characters.service import InvalidState
-    from cocbot.i18n import Msg
     first, today, given = medicine_status(conn, campaign_id, investigator_id)
     if first is None:
         return None

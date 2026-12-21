@@ -10,6 +10,7 @@ from typing import List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.characters.models import STATUS_ARCHIVED, STATUS_DRAFT, Investigator
 from cocbot.mechanics.derived import CHARACTERISTICS
+from cocbot.i18n import render
 
 # "Ready" means the basic sheet is filled in (characteristics + Luck), not that
 # full CoC 7e creation (occupation, skill points, age) was checked.
@@ -48,7 +49,6 @@ def characteristic_line(inv: Investigator) -> str:
 def hp_rule_text(inv: Investigator, lang: str = "en") -> str:
     """A Pulp hero's hit point rule with its arithmetic (docs/PULP.md 1.7, 1.19); the result is the
     model's own derived maximum, the template only names the rule."""
-    from cocbot.i18n import render
     d = inv.derived()
     con, siz = inv.characteristics.get("CON"), inv.characteristics.get("SIZ")
     low = bool(inv.low_pulp_hp)
@@ -59,7 +59,6 @@ def hp_rule_text(inv: Investigator, lang: str = "en") -> str:
 
 def _talent_lines(inv: Investigator, lang: str) -> List[str]:
     """One line per talent: name and own-words summary; insane talents marked (docs/PULP.md 1.8, 3.3)."""
-    from cocbot.i18n import render
     from cocbot.pulp import data as pulp_data
     from cocbot.pulp.rules import insane_talents
     insane = insane_talents()
@@ -92,7 +91,6 @@ def _talent_lines(inv: Investigator, lang: str) -> List[str]:
 
 def _pulp_parts(inv: Investigator, lang: str) -> Tuple[str, Tuple[str, str, bool], str]:
     """(description line, talents field, footer) for a Pulp hero."""
-    from cocbot.i18n import render
     from cocbot.pulp import data as pulp_data
     arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
     if arch is not None and inv.core_characteristic:
@@ -127,7 +125,6 @@ def build_sheet_text(
 ) -> SheetText:
     """Sheet layout. lang is used for the Pulp parts only; a standard 7e sheet is unchanged. occupation: the
     occupation as shown (cocbot.ui.creation_text.occupation_title), else the Bio text."""
-    from cocbot.i18n import render
     d = inv.derived()
     belief = ""
     if inv.status != STATUS_DRAFT and (not inv.believer or inv.skills.get("cthulhu_mythos")):
@@ -168,7 +165,6 @@ def build_sheet_text(
         parts = _chunks(lines, 1000)        # every skill reachable: the rest in continuation fields
         fields.append((f"Trained skills ({len(lines)})", parts[0], False))
         if len(parts) > 1:
-            from cocbot.i18n import render
             fields.extend((render("sheet_skills_more", lang), more, False) for more in parts[1:])
     else:
         fields.append(("Trained skills", "None yet — skills use base values. Add with `/character skill`.", False))
@@ -193,12 +189,10 @@ def _luck_started(inv: Investigator, lang: str) -> str:
     start = inv.starting_luck
     if start is None or inv.luck is None or start == inv.luck:
         return ""
-    from cocbot.i18n import render
     return " " + render("lp2_luck_started", lang, n=start)
 
 
 def _pulp_hp_line(inv: Investigator, lang: str) -> str:
-    from cocbot.i18n import render
     return render("pc_sheet_hp_rule", lang, rule=hp_rule_text(inv, lang))
 
 

@@ -19,6 +19,7 @@ from cocbot.characters.service import CharacterError, check_current
 from cocbot.i18n import label, localize, render
 from cocbot.mechanics import methods as M
 from cocbot.mechanics.derived import CHARACTERISTICS
+from cocbot.mechanics.generation import formulas
 
 LABEL_MAX = 20
 
@@ -82,7 +83,6 @@ def preview_embed(inv: Investigator, method: str, values: Dict[str, int], errors
         lines.append(render("sw_p_m_refused", lang))
         lines += [f"• {localize(e, lang)}" for e in errors]
     lines += [f"• {localize(n, lang)}" for n in notes]
-    from cocbot.mechanics.generation import formulas
     lines.append(render("sw_p_m_luck", lang, dice=formulas(inv.ruleset)["LUCK"]))
     return discord.Embed(title=render("sw_p_m_preview_title", lang, name=inv.name, method=method_name(method, lang))[:256],
                          description="\n".join(lines)[:4096], color=discord.Color.dark_teal())

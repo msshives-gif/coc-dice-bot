@@ -9,6 +9,17 @@ from cocbot.characters.service import InvalidState, NotFound
 from cocbot.combat_damage import _name_of_conn
 from cocbot.i18n import Msg, render
 from cocbot.rulesets import PULP
+from cocbot.pulp import tough_guy as TG
+from cocbot.pulp.one_tx import Shared, one_tx
+from cocbot.campaigns.questions import finish
+from cocbot.campaigns.quick_adjust import quick_adjust
+from cocbot.campaigns.service import CampaignService
+from cocbot.characters.sheet_rest import load
+from cocbot.campaigns.standing import require            # an ended campaign, a hero gone
+from cocbot.campaigns import hits as pipeline
+from cocbot.pulp.amnesia import refusal as suspended
+from cocbot.campaigns.hits import zero_stamp
+from cocbot.pulp.tough_guy import mark
 
 BLAST_RINGS = {1: "fx18x_full", 2: "fx18x_half", 4: "fx18x_quarter"}
 
@@ -61,7 +72,6 @@ def _paid_soak(conn, d: C.Damage, investigator_id: int) -> Optional[dict]:
     before the Apply) or already drawn on by another of its hits. A leftover from an earlier hit is not taken here on
     its own: the player chooses on the post (ours). "not drawn on yet" means not held or used anywhere
     (paid by the command): a payment made on another post is held for that post and is not taken here. {"event", "allowance", "cost", "key", "left", "payment"}; None."""
-    from cocbot.pulp import tough_guy as TG
     p = TG.open_payment(conn, d.campaign_id, investigator_id)
     if p is None:
         return None
@@ -137,11 +147,9 @@ def _claim_hits(conn, d, actor_id, investigator_id, name, hit_numbers, ring, spl
 
 def apply_damage(conn, actor_id, damage_id, investigator_id, *args, **kwargs):
     """Claim, payment, hits and their receipts stand or fall together."""
-    from cocbot.pulp.one_tx import Shared, one_tx
     with one_tx(conn) as tx:
         result = _apply_damage(Shared(tx), actor_id, damage_id, investigator_id, *args, **kwargs)
         if C.damage_complete(tx, C.damage_by_id(tx, damage_id)):
-            from cocbot.campaigns.questions import finish
             for row in tx.execute("SELECT question_id FROM questions WHERE damage_id=? AND kind='damage.post' "
                                   "AND status='open'", (damage_id,)).fetchall():
                 finish(tx, row[0], "answered", actor_id, "applied")
@@ -156,13 +164,9 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     /keeper adjust), in order, so the wound rules judge each hit. Once per damage post; hit_numbers (1-based)
     applies only those hits (several shots at several targets), each hit once, the post done when every hit is. Rows:
     (hit number, total, after armour, after own armour, QuickResult or None for nothing that got through)."""
-    from cocbot.campaigns.quick_adjust import quick_adjust
-    from cocbot.campaigns.service import CampaignService
-    from cocbot.characters.sheet_rest import load
     d = C.damage_by_id(conn, damage_id)
     if d is None or d.campaign_id is None:
         raise NotFound(Msg("cb_damage_gone"))
-    from cocbot.campaigns.standing import require            # an ended campaign, a hero gone
     require(conn, d.campaign_id, investigator_id)            # the TARGET in it, not the attacker
     svc = CampaignService(conn)
     def resolve(s):
@@ -173,7 +177,6 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
         return s.require_keeper(actor_id, d.campaign_id), s.entry(actor_id, d.campaign_id, investigator_id).investigator
 
     _, target = resolve(svc)
-    from cocbot.campaigns import hits as pipeline
     changed = None
     own = load(conn, investigator_id).armour
     d = free_reverted(conn, d.id) or d                # read as it stands, reverted hits free
@@ -185,7 +188,6 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     left = 0
     reserved = None
     if soak is not None:                              # the receipt's own question
-        from cocbot.pulp.amnesia import refusal as suspended
         if svc.channel_rules(d.campaign_id)[1].ruleset != PULP:
             soak = dict(soak, left_out=Msg("cs_c_soak_no_talents", name=target.name))
         else:
@@ -195,7 +197,6 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     if soak is not None and soak.get("left_out") is not None:
         pass                                          # left out: not taken off, not used up
     elif soak is not None:                            # the points this Apply takes, written now
-        from cocbot.pulp import tough_guy as TG
         left = soak["left"]
     plans = list(pipeline.attack_plans(conn, d.campaign_id, target,
                                        (hits[n - 1]["total"] for n in chosen), d.armour, own, left))
@@ -213,14 +214,12 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
         rulings[2][:] = [(n, kill and i == 0, keeper) for i, n in enumerate(n for n in pending if n)]
         adjusted_answers = list(rulings[2])
     if offer:
-        from cocbot.campaigns.hits import zero_stamp
         questions = [(n, r.damage) for n, r in zip(chosen, plans) if r.question == "zero"]
         if questions:
             raise ZeroHits(target, d, chosen, pending, questions,
                            zero_stamp(conn, d.campaign_id, investigator_id))
         if any(r.question == "resist" for r in plans):
             raise PendingHit(target, d, chosen, pending)
-    from cocbot.pulp.tough_guy import mark
     since = mark(conn)                                    # every line this Apply writes is the post's
     rows = []
 
@@ -245,7 +244,6 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
         rows.append((n, receipt.amount, receipt.after_armour, amount, res if amount else None))
         tough.append((n, res.hp_event_id, amount + off, off))
     if tough:                                             # the post learns the lines it wrote
-        from cocbot.pulp import tough_guy as TG
         written = [TG.Hit(investigator_id if ring else n, ev, f, off, hit_reason(n))
                    for n, ev, f, off in tough]
         TG.store_hits(conn, d.id, investigator_id, written,

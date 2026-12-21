@@ -35,7 +35,7 @@ from cocbot.characters.service import CharacterError, InvalidState, Investigator
 from cocbot.db.connection import get_conn
 from cocbot.i18n import CATALOG, Msg, label, localized_names, render, skill_names
 from cocbot.occupations.rules import MODE_ADD, MODE_SET, CTHULHU_MYTHOS, pick_positions
-from cocbot.occupations.rules import choice_count, is_choice, named_slot, slot_picks, weapon_families
+from cocbot.occupations.rules import choice_count, is_choice, named_slot, slot_picks, weapon_families, BatchResult
 from cocbot import specializations as specs
 from cocbot.occupations.service import (
     BatchRejected, ChoicesChanged, CreationService, all_skill_keys, load_picks, load_points, skill_bases,
@@ -48,8 +48,12 @@ from cocbot.ui.creation_text import (
     choices_text,
     occupation_label,
     slot_text,
+    skill_total_label,
 )
 from cocbot.ui.skill_picker import PickerPage, build_search_index, group_label, picker_page
+from cocbot.characters import age as age_rules
+from cocbot.campaigns import modern          # modern-only skills not offered (switch off)
+from cocbot.export.sheet_import import warning_lines
 
 OPTIONS_PER_PAGE = 25          # Discord select-menu limit
 STEPS = ("occupation", "choices", "allocation", "review")
@@ -170,7 +174,6 @@ def _age_nav(r: R, view: discord.ui.View, step: str) -> None:
     """A way back to the Age step from the other steps of a standard 7e draft, its label saying where it
     stands ("Age: applied"). The nav row holds five already, so it goes on row 3 when that row has room (a screen
     whose row 3 is full has Review's Age line and its button instead)."""
-    from cocbot.characters import age as age_rules
     if step == "age" or not isinstance(view, StepView) or len(view.children) >= 25:
         return
     s = age_rules.status(r.svc.conn, r.inv)
@@ -238,7 +241,6 @@ def _base_embed(r: R, step: str, footer_code: str = "footer_saves") -> discord.E
     campaign line (a step with its own footer text keeps it too)."""
     from apps.discord_bot.campaign_choice_views import header_line
     from apps.discord_bot.creation_standing import step_heading      # which step of how many
-    from cocbot.characters import age as age_rules
     age_on = r.inv.is_pulp or age_rules.campaign_allows(r.svc.conn, r.inv)      # also once done
     e = discord.Embed(title=f"{r.inv.name} — {step_heading(step, r.lang, r.inv.is_pulp, age_on)}"[:256],
                       color=discord.Color.dark_teal())
@@ -719,7 +721,6 @@ def spec_options(r: R, family: str) -> List[Tuple[str, str, str]]:
     """(name, description, label) for the naming menu, at most 25; the label is what the player would
     roll first and the base beside it ("French 41 (base 1)"), or the name when the base is not known."""
     from apps.discord_bot.creation_standing import skill_values
-    from cocbot.ui.creation_text import skill_total_label
     mine = set(specs.held(r.svc.conn, r.inv.id))
     suggested = {specs.key_for(family, s) for s in specs.suggestions(family)}
     value = skill_values(r)
@@ -1110,7 +1111,6 @@ def set_show_all_skills(ctx: Ctx, value: bool) -> None:
 def _skills_blocks(r: R, check, occ, full: bool, form_keys: Sequence[str], limits: Sequence[int],
                    total: int) -> List[str]:
     """The skills panel as text blocks (cocbot.ui.skills_panel.pack) for this hero's screen."""
-    from cocbot.campaigns import modern          # modern-only skills not offered (switch off)
     offered = modern.offered(r.svc.conn, r.inv, all_skill_keys(r.svc.conn, r.inv.ruleset)) + specs.held(r.svc.conn, r.inv.id)
     rows, unknown = skills_panel.panel_rows(check.rows, skill_bases(r.svc.conn, r.inv), offered, r.names, full,
                                             current=r.inv.skills)
@@ -1159,7 +1159,6 @@ async def submit_batch(view: StepView, interaction: discord.Interaction,
     """Validate and save a whole form at once; show what changed, or why nothing was saved.
     ``named_specs``: specializations named for these points, defined by the same save (nothing otherwise).
     Names are read before the save (it may remove a definition), and the next screen carries them."""
-    from cocbot.occupations.rules import BatchResult
     with creation(view.ctx) as (_, svc):
         carry = _carry(svc.conn, [*proposals, *[p[0] for p in named_specs],
                                   *[k for k in (state.get("selected"), state.get("last")) if k]], named_specs)
@@ -1413,7 +1412,6 @@ class InterestScreenView(StepView):
         """``expect``: the points a confirmation showed; when they changed, nothing is saved and the
         confirmation is shown again with the numbers as they are now."""
         mode = mode or self.mode
-        from cocbot.occupations.rules import BatchResult
         with creation(self.ctx) as (_, svc):
             carry = _carry(svc.conn, [*proposals, *[k for k in (skill_key, self.selected, self.last) if k]],
                            self.named_specs)
@@ -1446,7 +1444,6 @@ class SkillEditModal(announcer.Modal):
 
     def __init__(self, parent: AllocationStepView, skill_key: str, is_occupation: bool):
         lang = parent.ctx.lang
-        from cocbot.ui.creation_text import skill_total_label
         name = parent.names.get(skill_key, skill_key)
         base, o, i = parent.values.get(skill_key, (0, 0, 0))
         unknown = skill_key in parent.unknown          # what the player would roll first, the base beside it
@@ -1568,7 +1565,6 @@ class ReviewStepView(Question, StepView):
         if sum(self.unspent) and not self.confirm:
             content = self.t("unspent_confirm")
             if self.imported:           # the confirmation names the warnings it confirms
-                from cocbot.export.sheet_import import warning_lines
                 with creation(self.ctx) as (inv_svc, _):
                     lines = warning_lines(inv_svc.conn, inv_svc.get(self.ctx.owner_id, self.investigator_id),
                                           "en" if self.ctx.lang == "both" else self.ctx.lang)

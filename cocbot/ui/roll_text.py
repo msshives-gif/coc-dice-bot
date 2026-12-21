@@ -6,10 +6,12 @@ from typing import List, Optional, Sequence, Tuple
 from cocbot.rolls.outcome import outcome
 from cocbot.i18n import Msg, render
 from cocbot.rulesets import PULP
-from cocbot.ui.pulp_text import luck_prompt_lines
-from cocbot.rolls.combined import dice_line, numbers, shown_numbers, subjects
+from cocbot.ui.pulp_text import luck_prompt_lines, data_lang, tag, talent_display
+from cocbot.rolls.combined import (dice_line, numbers, shown_numbers, subjects, tag as combined_tag, first_name,
+                                   lines as combined_lines, second_earns)
 from cocbot.rolls.rules import NO_IMPROVEMENT_SKILLS, LuckOption
 from cocbot.rolls.service import LuckStatus, Roll, RollEvent
+from cocbot.mechanics.checks import SuccessLevel
 
 
 def difficulty_name(difficulty: str, lang: str) -> str:
@@ -24,7 +26,6 @@ def level_name(level, lang: str) -> str:
 
 def dodge_lines(roll: Roll, lang: str, *, typed_dodge: bool = False) -> List[str]:
     """Pulp p. 71. Use Dodge's own dice and the saved rules, even on a combined check or a repost."""
-    from cocbot.mechanics.checks import SuccessLevel
     if roll.rules.ruleset != PULP:
         return []
     if typed_dodge or (roll.subject_kind == "skill" and roll.subject_key == "dodge"):
@@ -139,11 +140,9 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None) ->
         tags.append(render("rolls_pushed_tag", lang, id=roll.parent_roll_id))
     if roll.pushed_by:
         tags.append(render("rolls_pushed_by_tag", lang, id=roll.pushed_by))
-    from cocbot.rolls.combined import tag as combined_tag
     subject = f"{roll.subject_label} {roll.target}"
     tag = combined_tag(roll, lang)
     if tag:
-        from cocbot.rolls.combined import first_name
         subject = f"{first_name(roll)} {roll.target} {tag}"
     if roll.opposed_of is not None:
         tags.append(render("rolls_opposes_tag", lang, id=roll.opposed_of) if roll.opposed_of != roll.id
@@ -172,7 +171,6 @@ def improvement_line(roll, lang, opposed_earns=None):
     elif roll.replaced_by:                                   # the talent rows decide these two
         code, params = "rt_improvement_replaced", {"id": roll.replaced_by}
     elif roll.no_improvement_talent and (not c or c.declared != 2):
-        from cocbot.ui.pulp_text import data_lang, tag, talent_display
         code = "rt_improvement_talent"
         params = {"tag": tag("auto"), "talent": talent_display(roll.no_improvement_talent)}
         line_lang = data_lang(lang)
@@ -218,13 +216,11 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
                + f" · {e.created_at[11:19]}" for e in events] or [render("rolls_none", lang)]
     fields = [(render("rolls_dice", lang), dice_text), (render("rolls_context", lang), " · ".join(context)),
               (render("rolls_changes", lang), "\n".join(changes))]
-    from cocbot.rolls.combined import lines as combined_lines
     if getattr(roll, "combined", None) is not None:      # the same verdict the post shows
         fields.append(("🎯", "\n".join(combined_lines(roll, lang))))
     if roll.subject_kind == "skill" and not (roll.opposed_of == roll.id and roll.opposed_by is None):
         fields.append(("📈", improvement_line(roll, lang, opposed_earns)))
     if c is not None and c.kind == "skill":
-        from cocbot.rolls.combined import second_earns
         code = ("b16r_second_tick_yes" if second_earns(roll) else
                 "fx16b_second_tick_luck" if roll.luck_spent and outcome(roll).subjects[1].natural_passed
                 else "b16r_second_tick_no")

@@ -10,19 +10,34 @@ import asyncio
 import logging
 from weakref import WeakValueDictionary
 from typing import Optional
+from types import SimpleNamespace
 
 from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.views import PANEL_TIMEOUT, reply_error
 from cocbot.rolls.outcome import outcome
-from cocbot.campaigns.concealed import concealed_check, post_concealed
+from cocbot.campaigns.concealed import concealed_check, post_concealed, concealed_campaign, POSTED
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, render
+from cocbot.i18n import label, localize, render, label as _label
 from cocbot.ui.keeper_text import mention
+from cocbot.db.repo_skill_defs import skill_display_names
+from cocbot.specializations import names_for
+from apps.discord_bot.sheet_embed import build_sheet_embed
+from cocbot.ui.creation_text import occupation_title           # as on the player's own sheet
+from cocbot.campaigns.sanity_day import day_line             # Sanity lost today
+from cocbot.campaigns.sanity_used import tally_line             # getting used to a horror
+from cocbot.pulp.states import (keys_of, mark_sheet,          # the states beside HP
+                                DYING, STABILISED, held)
+from cocbot.campaigns.quick_adjust import find_investigator
+from cocbot.ui.roll_text import improvement_line
+from cocbot.skill_names import specialization_title
+from cocbot.rolls.service import RollService
+from cocbot.rolls.luck_pow import available
+from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 
 log = logging.getLogger(__name__)
 
@@ -32,27 +47,19 @@ def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id
     player's own sheet view shows (the campaign's values; the campaign note that tells the player how to change them is
     left out, and the panel shows the conditions). Refusals raise as CampaignService.entry's do."""
     from apps.discord_bot.views import creation_notes_field, made_for_field, mark_ticks, with_own_language
-    from cocbot.db.repo_skill_defs import skill_display_names
-    from cocbot.specializations import names_for
-    from apps.discord_bot.sheet_embed import build_sheet_embed
     svc = CampaignService(conn)
     entry = svc.entry(actor_id, campaign_id, investigator_id)
     shown = with_own_language(entry.investigator)
     names = skill_display_names(conn, shown.skills.keys())
     names.update(names_for(conn, list(shown.skills), lang, investigator=shown))
     ticks = mark_ticks(conn, shown.id, names, lang)          # as the player's own sheet shows them
-    from cocbot.ui.creation_text import occupation_title           # as on the player's own sheet
     embed = build_sheet_embed(shown, names, active_here=False, lang=lang, occupation=occupation_title(conn, shown, lang))
-    from cocbot.campaigns.sanity_day import day_line             # Sanity lost today
-    from cocbot.i18n import label as _label
-    from cocbot.campaigns.sanity_used import tally_line             # getting used to a horror
     used = tally_line(conn, campaign_id, investigator_id, lang)
     today = (_label("s2_field_today", lang, 256),
              (day_line(conn, campaign_id, investigator_id, lang) + (f"\n{used}" if used else ""))[:1024])
     for field in (ticks, creation_notes_field(conn, shown, lang), made_for_field(conn, shown, lang), today):
         if field is not None:
             embed.add_field(name=field[0], value=field[1], inline=False)
-    from cocbot.pulp.states import keys_of, mark_sheet          # the states beside HP
     mark_sheet(embed, keys_of(entry.conditions), lang)
     from apps.discord_bot.sheet_rest_views import add_main_parts      # money, weapons, fellows, portrait
     return add_main_parts(conn, embed, shown, lang)
@@ -65,7 +72,6 @@ def _ctx(db_path: str, interaction: discord.Interaction):
 
 def _resolve(conn, interaction: discord.Interaction, investigator: str, campaign: Optional[str]):
     from apps.discord_bot.campaign_cog import resolve_campaign
-    from cocbot.campaigns.quick_adjust import find_investigator
     svc = CampaignService(conn)
     camp = resolve_campaign(svc, interaction.user.id, getattr(interaction, "channel_id", None), campaign,
                             KEEPER_ROLES)
@@ -93,7 +99,6 @@ def concealed_notes(db_path: str, roll, lang: str) -> list:
     """What a concealed check is not. A CON check for a participant marked Dying (or Stabilised, 7e) is
     not their dying (or hourly) roll: the open roll is, made with that state's button by the player or a Keeper for
     them. A success earns no improvement tick here: none is offered on a roll the player did not make."""
-    from cocbot.pulp.states import DYING, STABILISED, held
     out = []
     name = roll.investigator_name or "?"
     if (roll.subject_kind == "characteristic" and str(roll.subject_key or "").upper() == "CON"
@@ -105,7 +110,6 @@ def concealed_notes(db_path: str, roll, lang: str) -> list:
         elif STABILISED in h:
             out.append(render("sw_w_concealed_not_hourly", lang, name=name))
     if roll.subject_kind == "skill" and outcome(roll).passed:
-        from cocbot.ui.roll_text import improvement_line
         if roll.bonus_penalty > 0 or roll.luck_spent:
             out.append(improvement_line(roll, lang))
         else:
@@ -116,7 +120,6 @@ def concealed_notes(db_path: str, roll, lang: str) -> list:
 def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: object,
            asked: str = "regular") -> discord.Embed:
     from apps.discord_bot.roll_views import difficulty_dropped_line, roll_embed
-    from types import SimpleNamespace
     line = render(code, lang, name=roll.investigator_name or "?", keeper=mention(keeper))
     dropped = difficulty_dropped_line(SimpleNamespace(difficulty=asked or "regular"), roll, lang)
     return roll_embed(db_path, roll, keeper_name, lang,
@@ -126,7 +129,6 @@ def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: o
 
 async def check_command(db_path: str, interaction: discord.Interaction, investigator: str, subject: str,
                         difficulty: str, bonus: int, penalty: int, campaign: Optional[str]) -> None:
-    from cocbot.skill_names import specialization_title
     ctx = _ctx(db_path, interaction)
     from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
     if max(abs(bonus or 0), abs(penalty or 0)) > MAX_BONUS_PENALTY_DICE:
@@ -154,8 +156,6 @@ async def check_command(db_path: str, interaction: discord.Interaction, investig
 
 def recover_post(conn, db_path, user, channel, roll_id, name, lang):
     """Only the roller can recover their private post, in the channel that received it."""
-    from cocbot.campaigns.concealed import concealed_campaign, POSTED
-    from cocbot.rolls.service import RollService
     cid = concealed_campaign(conn, roll_id)
     if cid is None:
         return None
@@ -190,8 +190,6 @@ class PostConcealedView(announcer.View):
         if publication_only:
             return  # /rolls recovers the stored decisions separately.
         from apps.discord_bot.pulp_run_views import controls
-        from cocbot.rolls.service import RollService
-        from cocbot.rolls.luck_pow import available
         from apps.discord_bot.improvement_views import pow_button
         with get_conn(db_path) as conn:
             roll = RollService(conn)._get(roll_id)
@@ -228,11 +226,9 @@ class PostConcealedView(announcer.View):
         from apps.discord_bot.pulp_run_views import controls
         with get_conn(self.db_path) as conn:
             draw = controls(conn, roll, self.db_path, ctx.lang)
-            from cocbot.rolls.luck_pow import available
             pow_check = available(conn, roll)
         buttons = {}
         if draw or pow_check:
-            from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
             buttons["view"] = announcer.View(timeout=LUCK_WINDOW_SECONDS)
         if draw:
             draw(buttons["view"])

@@ -18,6 +18,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from cocbot.config import repo_root
 from cocbot.i18n import Msg
 from cocbot.occupations.zh_parser import CATEGORY_OPTIONS
+from cocbot.rulesets import PULP, normalize
 
 CATALOGUE_PATH = repo_root() / "data" / "occupations" / "occupations.json"
 PULP_CATALOGUE_PATH = repo_root() / "data" / "pulp" / "occupations.json"
@@ -258,7 +259,6 @@ def visible_to(occ: Occupation, user_id: object) -> bool:
 
 
 def _is_pulp_ruleset(ruleset: Optional[str]) -> bool:
-    from cocbot.rulesets import PULP, normalize
     return normalize(ruleset) == PULP
 
 

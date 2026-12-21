@@ -9,6 +9,7 @@ import re
 from datetime import timedelta
 from typing import Dict
 from weakref import WeakValueDictionary
+from functools import partial
 
 from apps.discord_bot import announcer
 import discord
@@ -19,27 +20,34 @@ from apps.discord_bot.combat_views import opposed_damage
 
 from apps.discord_bot.roll_views import _err, _lang, _public_rolls, _reply, roll_embed
 from cocbot import combat
-from cocbot.campaigns.standing import may_roll_damage
+from cocbot.campaigns.standing import may_roll_damage, refusal, roll_campaign
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.characters.service import CharacterError
+from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs, PickNeeded, args_pick
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, render
+from cocbot.i18n import label, localize, render, Msg
 from apps.discord_bot.appearance import KeeperPicks, ask_appearance
 from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
-from cocbot.rolls.opposed import OPPOSED_WINDOW_SECONDS, Opposed, answer, answered, can_answer, start
+from cocbot.rolls.opposed import (OPPOSED_WINDOW_SECONDS, Opposed, answer, answered, can_answer, start, tie_luck,
+                                  spend_tie_luck, choose_defence, swap_attacker)
 from cocbot.rolls.service import Roll, RollService
 from cocbot.ui.opposed_text import comparison
+from cocbot.skill_names import specialization_title
+from cocbot.campaigns.checks import plan_check
+from cocbot.pulp.insane_failures import damage_due
+from cocbot.pulp.runs import opposed_lines          # Insanely hard to hit's failed Dodge
+from cocbot.campaigns.sanity_bouts import trigger_line
+from cocbot.ui.pulp_text import split_message
+from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.combat import defence_of
+from cocbot.pulp.one_tx import one_tx
 
 log = logging.getLogger(__name__)
 
 
 def _plan(user_id, guild_id, channel_id, raw: str, lang: str):
     """The plan /check makes for this person here (their own investigator, or a typed number)."""
-    from cocbot.skill_names import specialization_title
-    from cocbot.campaigns.checks import plan_check
-
     def make(conn):
         return specialization_title(conn, plan_check(conn, user_id, guild_id, channel_id, raw), lang)
     return make
@@ -136,7 +144,6 @@ class OpposedView(QuestionView):
         if self.luck_button and not roll.opposed_by:
             lines.append(render("tr3_opp_luck" if started else "tr1_luck_damage", self.lang))
         if roll.subject_kind == "characteristic" and roll.campaign_id and not outcome(roll).passed:
-            from cocbot.pulp.insane_failures import damage_due
             from apps.discord_bot.pulp_table_next import offer_bout
             with get_conn(self.db_path) as conn:
                 if damage_due(conn, roll) or offer_bout(conn, roll):
@@ -151,7 +158,6 @@ class OpposedView(QuestionView):
         from apps.discord_bot.combat_views import result_lines
         with get_conn(self.db_path) as conn:
             extra = result_lines(conn, out.second, lang, runs=False)
-            from cocbot.pulp.runs import opposed_lines          # Insanely hard to hit's failed Dodge
             after = opposed_lines(conn, out, lang)
             from apps.discord_bot.pulp_psychic import psychic_warnings
             after += psychic_warnings(conn, out.second, lang)
@@ -161,7 +167,6 @@ class OpposedView(QuestionView):
                 after.extend(opposed_cost(conn, side, lang))
                 after.extend(f"{side.investigator_name or side.subject_label} · {why}"
                              for why in missed_ticks(conn, side, lang))
-            from cocbot.campaigns.sanity_bouts import trigger_line
             text = comparison(out, names, lang, extra, after)
             reminder = trigger_line(conn, lang, out.first, out.second)
         return text + "\n" + reminder if reminder else text
@@ -170,7 +175,6 @@ class OpposedView(QuestionView):
         lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
         with get_conn(self.db_path) as conn:
             done = answered(RollService(conn), self.roll_id)
-            from cocbot.campaigns.standing import refusal, roll_campaign
             first = RollService(conn)._get(self.roll_id)
             closed = None if done is not None or first is None else refusal(conn, roll_campaign(first),
                                                                              first.investigator_id)
@@ -294,7 +298,6 @@ def legacy_control(conn, db_path, message, channel, item, footer):
 
 def recover_control(conn, db_path, roll, user, channel, lang, *, action=None, message=None):
     """Private copy of just the requested action, never the other roller's detail."""
-    from cocbot.campaigns.standing import refusal, roll_campaign
     from apps.discord_bot.combat_luck_views import open_luck, recovered_after
     if (not roll or not roll.opposed_of or roll.private or channel is None
             or roll.channel_id != str(channel) or refusal(conn, roll_campaign(roll), roll.investigator_id)):
@@ -493,7 +496,6 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
     if getattr(view, "side_luck_buttons", None):
         text += "\n" + render("tr1_luck_damage" if out.combat else "tr1_luck", p.lang)
     if tick is not None:
-        from cocbot.ui.pulp_text import split_message
         tick.text = split_message(text)[-1]  # Tick edits only the message holding its button.
     from apps.discord_bot.pulp_run_views import controls
     with get_conn(p.db_path) as conn:
@@ -507,7 +509,6 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
         add_swap_button(view, p, out)
     await _comparison_parts(interaction, send, text, view)
     if below:
-        from functools import partial
         await _comparison_parts(interaction, partial(interaction.followup.send, wait=True), extra, damage)
     _watch_deletion(interaction, view)
     _shown(p, out, view)
@@ -528,7 +529,6 @@ def _shown(p: OpposedView, out: Opposed, view) -> None:
 async def _offer_tie_luck(p: OpposedView, interaction: discord.Interaction, out: Opposed) -> None:
     """(Pulp Cthulhu p. 62): both sides of an attack hold an Extreme success: the side the tie goes against may
     spend Luck to lower the roll to 01 and win it; offered just below, to that side's roller."""
-    from cocbot.rolls.opposed import tie_luck
     with get_conn(p.db_path) as conn:
         offer = tie_luck(RollService(conn), out)
     if offer is None:
@@ -558,7 +558,6 @@ class TieLuckView(QuestionView):
                  data=dict(cost=offer.cost, side=offer.roll.id, version=offer.roll.state_version))
 
     async def _press(self, interaction: discord.Interaction) -> None:
-        from cocbot.rolls.opposed import spend_tie_luck
         lang = _lang(self.parent.db_path, interaction.user.id, getattr(interaction, "locale", None))
         if str(interaction.user.id) != self.user_id:
             await _reply(interaction, f"⚠️ {render('sw_d_tie_not_yours', lang)}")
@@ -621,17 +620,11 @@ class DefenceView(QuestionView):
     def _may(self, conn, user_id) -> bool:
         if self.campaign_id is None:
             return str(user_id) in self.users
-        from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
         return CampaignService(conn).role_of(self.campaign_id, user_id) in KEEPER_ROLES
 
     def _press(self, defence: str):
         async def cb(interaction: discord.Interaction) -> None:
             lang = _lang(self.parent.db_path, interaction.user.id, getattr(interaction, "locale", None))
-            from cocbot.characters.service import InvalidState
-            from cocbot.combat import defence_of
-            from cocbot.i18n import Msg
-            from cocbot.pulp.one_tx import one_tx
-            from cocbot.rolls.opposed import choose_defence
             try:
                 with self.answering(interaction, defence) as tx:
                     if not self._may(tx, interaction.user.id):
@@ -675,7 +668,6 @@ def _may_judge(db_path: str, out: Opposed, user_id) -> bool:
     """A Keeper or assistant of the roll's campaign; outside a campaign, either side's roller (as DefenceView)."""
     if out.first.campaign_id is None:
         return str(user_id) in {str(out.first.user_id), str(out.second.user_id)}
-    from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
     with get_conn(db_path) as conn:
         return CampaignService(conn).role_of(out.first.campaign_id, user_id) in KEEPER_ROLES
 
@@ -695,7 +687,6 @@ def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None
         if not _may_judge(p.db_path, out, interaction.user.id):
             await _reply(interaction, f"⚠️ {render('sw_c_ask_keeper', lang)}")
             return
-        from cocbot.rolls.opposed import swap_attacker
         try:
             with question.answering(interaction, "swap") as conn:
                 new, stored = swap_attacker(RollService(conn), first_id, interaction.user.id)

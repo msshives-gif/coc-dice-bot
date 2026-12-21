@@ -28,7 +28,17 @@ from apps.discord_bot.views import (
 from cocbot.characters.service import CharacterError, GLOBAL_SCOPE, guild_scope
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_skill_defs import resolve_skill, search_skills
-from cocbot.i18n import render
+from cocbot.i18n import render, label
+from cocbot.preferences import get_language
+from cocbot.ui.creation_text import occupation_title, occupation_label
+from cocbot.rulesets import default_ruleset
+from cocbot.occupations.service import all_skill_keys
+from cocbot.specializations import held
+from cocbot.campaigns import modern              # not the modern-only ones (switch off)
+from cocbot.campaigns.creation import plan_creation, NO_CAMPAIGN_OPTION, choosable_campaigns
+from cocbot.rolls.improvement import set_tick
+from cocbot.skill_names import skill_name     # as the tick lines
+from cocbot.occupations import catalogue
 
 INVESTIGATOR_DESC = "Your investigator (name or pick from the list)"
 
@@ -40,7 +50,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         super().__init__()
 
     def ctx(self, interaction: discord.Interaction) -> Ctx:
-        from cocbot.preferences import get_language
         with get_conn(self.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
         return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
@@ -48,7 +57,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     # --- autocomplete --------------------------------------------------------
     async def _choices(self, interaction: discord.Interaction, current: str, archived: Optional[bool]):
-        from cocbot.ui.creation_text import occupation_title
         ctx = self.ctx(interaction)
         cur = current.lower().strip()
         out: List[app_commands.Choice[str]] = []
@@ -77,7 +85,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     def _ruleset_for(self, interaction: discord.Interaction) -> str:
         """The ruleset of the investigator a command is about (its investigator option, else the active
         one), for catalogue lookups; the default ruleset when there is none."""
-        from cocbot.rulesets import default_ruleset
         ref = getattr(getattr(interaction, "namespace", None), "investigator", None)
         try:
             return self._resolve(interaction, ref or None).ruleset
@@ -85,10 +92,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             return default_ruleset()
 
     async def skill_autocomplete(self, interaction: discord.Interaction, current: str):
-        from cocbot.occupations.service import all_skill_keys
-        from cocbot.preferences import get_language
-        from cocbot.rulesets import default_ruleset
-        from cocbot.specializations import held
         ref = getattr(getattr(interaction, "namespace", None), "investigator", None)
         try:
             inv = self._resolve(interaction, ref or None)
@@ -98,7 +101,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         with get_conn(self.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
             offered = set(all_skill_keys(conn, ruleset))     # Pulp-only skills for Pulp heroes only
-            from cocbot.campaigns import modern              # not the modern-only ones (switch off)
             if inv is not None:
                 offered -= modern.hidden(conn, inv)
                 offered.update(held(conn, inv.id))           # and the hero's own specializations
@@ -127,7 +129,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         """The campaign and the ruleset are decided before the form, which has to be the first answer
         (cocbot.campaigns.creation.plan_creation); a ruleset the campaign does not take is replaced by the campaign's,
         and the message after the form says so."""
-        from cocbot.campaigns.creation import plan_creation
         ctx = self.ctx(interaction)
         chosen = ruleset.value if ruleset is not None else None
         try:
@@ -143,8 +144,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     async def campaign_autocomplete(self, interaction: discord.Interaction, current: str):
         """"No campaign", then the campaigns the player may make an investigator for here."""
-        from cocbot.campaigns.creation import NO_CAMPAIGN_OPTION, choosable_campaigns
-        from cocbot.i18n import label
         ctx = self.ctx(interaction)
         with get_conn(self.db_path) as conn:
             found = choosable_campaigns(conn, interaction.user.id, interaction.guild_id)
@@ -288,7 +287,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def tick(self, interaction: discord.Interaction, skill: str, ticked: bool = True,
                    investigator: Optional[str] = None) -> None:
-        from cocbot.rolls.improvement import set_tick
         ctx = self.ctx(interaction)
         try:
             inv = self._resolve(interaction, investigator)
@@ -301,7 +299,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             await interaction.response.send_message(render("kp_applied", ctx.lang), ephemeral=True)
             return
         code = "b3_tick_unchanged_on" if ticked else "b3_tick_unchanged_off"
-        from cocbot.skill_names import skill_name     # as the tick lines
         with get_conn(self.db_path) as conn:
             shown = {c: skill_name(conn, key, c) for c in ("en", "zh")}
         await interaction.response.send_message(render(code, ctx.lang, name=inv.name, skill=shown),
@@ -378,9 +375,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     # --- occupation-based creation ------------------------------
     async def occupation_autocomplete(self, interaction: discord.Interaction, current: str):
-        from cocbot.occupations import catalogue
-        from cocbot.ui.creation_text import occupation_label
-        from cocbot.preferences import get_language
         ruleset = self._ruleset_for(interaction)          # Pulp heroes see Pulp occupations first
         with get_conn(self.db_path) as conn:
             found = catalogue.search(conn, interaction.user.id, current, 25, ruleset=ruleset)

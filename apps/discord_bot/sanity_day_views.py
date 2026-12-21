@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 from weakref import WeakValueDictionary
 from typing import List, Optional, Tuple
+from dataclasses import asdict
 
 import discord
 
@@ -29,14 +30,22 @@ from apps.discord_bot.pulp_table_next import Target, draw_insane_talent, legacy_
 
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.rolls.outcome import outcome
-from cocbot.campaigns import sanity_day as SD
+from cocbot.campaigns import sanity_day as SD, questions
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
-from cocbot.characters.service import CharacterError
+from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs
 from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, render
+from cocbot.i18n import Msg, label, render, localize
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import mention
+from cocbot.pulp.states import condition_name, condition_text
+from cocbot.campaigns.sanity_bouts import bout_rolled, bout_tables, button_code, claim_bout
+from cocbot.rolls.service import RollService
+from cocbot.pulp import rules as R, table_effects as TE
+from cocbot.ui.pulp_text import table_text, split_message, displayed_unit
+from cocbot.pulp.one_tx import one_tx
+from cocbot.campaigns.questions import get
+from cocbot.campaigns.self_help import phase_event
 
 log = logging.getLogger(__name__)
 
@@ -72,7 +81,6 @@ def news_for(db_path: str, actor_id: object, campaign_id: Optional[int], investi
 
 def _name(ins: SD.Insanity, lang: str):
     """An insanity's condition named by its key in the reader's language (each language its own, in both)."""
-    from cocbot.pulp.states import condition_name
     return condition_name(None, ins.key, ins.label, lang)
 
 
@@ -128,7 +136,6 @@ def news_lines(news: SD.News, lang: str, button: bool,
         if news.loss > 0 and (news.again is not None or onset_event(news) is not None):
             lines.append(render("fx13s_recall_no_bout", lang, name=news.name))
     elif news.again is not None and news.loss > 0:      # already insane, another bout (pp. 156-158)
-        from cocbot.pulp.states import condition_name
         held = condition_name(None, news.again[0], news.again[1], lang)
         lines.append(render("in_again", lang, name=news.name, label=held))
         here = news.again_first if bouts is None else bouts        # bouts: the post carries the buttons
@@ -161,7 +168,6 @@ def withdrawn_lines(settled: Optional[SD.Settled], lang: str) -> List[str]:
     """What a revert or a reduction did to the bot's insanities (sanity_day.settle_in_tx): each one withdrawn and why,
     the Mythos gain made for it (given back, or left to the Keeper), an insanity a revert set, and one line for those
     the hero still holds."""
-    from cocbot.pulp.states import condition_name, condition_text
     if settled is None:
         return []
     st, name = settled.state, settled.name
@@ -215,7 +221,6 @@ def revert_bouts(db_path: str, settled: Optional[SD.Settled], lang: str) -> Tupl
     ins = next((i for i in settled.set_now if i.key in (SD.INDEFINITE, SD.PERMANENT)), None)
     if ins is None:
         return [], None
-    from cocbot.campaigns.sanity_bouts import bout_rolled
     try:
         with get_conn(db_path) as conn:
             r = conn.execute("SELECT campaign_id, investigator_id, ref_id FROM campaign_events WHERE event_id=?",
@@ -299,8 +304,6 @@ def legacy_talent(conn, db_path, interaction, lang):
 def recover_talent(conn, db_path, user, channel, lang, event, roll):
     """The optional roll shares the insanity's audience and channel, independently of the Mythos answer."""
     from apps.discord_bot.pulp_table_next import require_insane_offer
-    from cocbot.campaigns import questions
-    from cocbot.i18n import localize
     row = conn.execute("SELECT question_id FROM questions WHERE kind='mythos' AND event_id=? AND channel_id=?",
                        (event, str(channel))).fetchone()
     if not row:
@@ -309,7 +312,6 @@ def recover_talent(conn, db_path, user, channel, lang, event, roll):
     if not questions.allowed(conn, q, user, channel):
         return None, None
     if roll:
-        from cocbot.rolls.service import RollService
         source = RollService(conn)._get(roll)
         reading = SD.int_reading(conn, source)
         if (not reading or not reading[1].insanity or reading[1].insanity.event_id != event
@@ -355,7 +357,6 @@ class SanityButtons:
         if int_button and news is not None:
             self.int_button = self._button(label("s2_btn_int", lang, 80, name=name), "🎲", self._int,
                                            discord.ButtonStyle.primary)
-            from dataclasses import asdict
             from apps.discord_bot.questions import Decision
             Decision(self.int_button).ask(db_path, "int", "either", user=news.user_id, campaign=campaign_id,
                                           investigator=investigator_id, event=news.event_id, data=asdict(news),
@@ -368,7 +369,6 @@ class SanityButtons:
                                              investigator=investigator_id, event=mythos_event, data=dict(name=name),
                                              existing=saved.get("mythos"))
         if bouts:                       # the tables of the campaign's ruleset
-            from cocbot.campaigns.sanity_bouts import bout_tables, button_code
             for key in bout_tables(ruleset or (news.ruleset if news is not None else PULP)):
                 self.bout_buttons.append(self._button(label(button_code(key), lang, 80), "🌀", self._bout(key),
                                                       discord.ButtonStyle.danger))
@@ -393,7 +393,6 @@ class SanityButtons:
                                               discord.ButtonStyle.danger)
 
             from apps.discord_bot.questions import Decision
-            from dataclasses import asdict
             Decision(self.belief_button).ask(db_path, "belief.first", "either", amounts=("san",), campaign=campaign_id,
                   investigator=investigator_id, user=news.user_id, event=news.event_id,
                   data=dict(news=asdict(news), private=private_loss), existing=saved.get("belief.first"))
@@ -556,17 +555,11 @@ class SanityButtons:
             from apps.discord_bot.post_views import hold
             from apps.discord_bot.pulp_table_next import Target, table_view
             from apps.discord_bot.pulp_views import rng
-            from cocbot.pulp import rules as R
-            from cocbot.pulp import table_effects as TE
-            from cocbot.ui.pulp_text import table_text
             if not self._keeper(interaction):
                 await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
                 return
             from apps.discord_bot.pulp_amnesia import post as amnesia_post
             from apps.discord_bot.pulp_table_next import no_pulp_talents
-            from cocbot.pulp.one_tx import one_tx
-            from cocbot.campaigns.sanity_bouts import bout_tables, claim_bout
-            from cocbot.characters.service import InvalidState
             try:
                 with self.bout_buttons[0].question.answering(interaction, key) as conn:
                     svc = CampaignService(conn)
@@ -616,7 +609,6 @@ class SanityButtons:
 def reopened_belief(db_path, event_id, lang):
     """A reverted conversion can be offered afresh for the original loss."""
     from apps.discord_bot.questions import _news
-    from cocbot.campaigns.questions import get
     with get_conn(db_path) as conn:
         row = conn.execute("SELECT q.question_id FROM questions q JOIN campaign_events e "
                            "ON e.belief_source=q.event_id WHERE q.kind='belief.first' AND e.event_id=? "
@@ -720,7 +712,6 @@ async def send_parts(first, rest, text: str, view: Optional[discord.ui.View], **
     holds them. ``first`` sends the first message, ``rest`` each later one (both: (text, **kw) -> what was sent).
     Returns what the last send returned."""
     from apps.discord_bot.post_views import hold
-    from cocbot.ui.pulp_text import split_message
     parts = split_message(text) or [""]
     sent = None
     earlier: list = []
@@ -770,17 +761,14 @@ def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple
     if not res.success:
         held = _held_insanity(db_path, news.campaign_id, news.investigator_id)
         if held is not None:                    # no temporary insanity, but the one held stands
-            from cocbot.pulp.states import condition_name
             return render("fx13s_int_fail_held", lang, name=news.name, roll=res.roll_id,
                           label=condition_name(None, held[0], held[1], lang)), None
         return render("s2_int_fail", lang, name=news.name, roll=res.roll_id), None
-    from cocbot.ui.pulp_text import displayed_unit
     hours = {c: displayed_unit("hours", res.hours, c) for c in ("en", "zh")}
     lines = [render("s2_int_success", lang, name=news.name, hours=hours, roll=res.roll_id)]
     # the post that says the insanity begins carries its bout, read from the present state: one bout per
     # loss (whichever post's buttons roll it), so none once the loss's bout was rolled; a standard 7e campaign rolls
     # the 7e tables
-    from cocbot.campaigns.sanity_bouts import bout_rolled
     with get_conn(db_path) as conn:
         bout = not bout_rolled(conn, news.event_id)
     if bout:
@@ -850,7 +838,6 @@ def mythos_text(res: SD.MythosResult, keeper_id: object, lang: str) -> str:
 
 
 def _period(conn, campaign_id, kind):
-    from cocbot.campaigns.self_help import phase_event
     return (phase_event(conn, campaign_id) if kind == SD.INDEFINITE
             else SD.current_day(conn, campaign_id)[0])
 
@@ -873,7 +860,6 @@ class RecoveryOffers(QuestionView):
         self.message = None
         for name, mark, removed in rows:
             button = discord.ui.Button(label=label("fx18z_end", ctx.lang, 80, name=name, id=mark.id))
-            from dataclasses import asdict
             from apps.discord_bot.questions import Decision
             question = Decision(button).ask(ctx.db_path, "recovery", "keeper", campaign=mark.campaign_id,
                                             investigator=mark.investigator_id, channel=ctx.channel_id,
@@ -887,8 +873,6 @@ class RecoveryOffers(QuestionView):
 
     def _end(self, ctx, period, mark, removed, question):
         async def press(interaction):
-            from cocbot.characters.service import InvalidState
-            from cocbot.pulp.one_tx import one_tx
             actor, cid = interaction.user.id, mark.campaign_id
             try:
                 with question.answering(interaction, "end") as conn:

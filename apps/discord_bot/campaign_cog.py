@@ -7,6 +7,9 @@ except none: campaign administration is private to whoever runs it.
 from __future__ import annotations
 
 from typing import List, Optional, Sequence, Tuple
+import logging
+import difflib
+import dataclasses
 
 from apps.discord_bot import announcer
 import discord
@@ -16,19 +19,33 @@ from discord.ext import commands
 from apps.discord_bot.adjust_commands import DESCRIBE as ADJUST_DESCRIBE, investigator_choices, keeper_command
 from apps.discord_bot.keeper_views import announce, ask_confirmation, keeper_mention, render_roster
 from apps.discord_bot.views import Ctx, reply_error
-from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService
-from cocbot.characters.service import CharacterError, InvestigatorService, NotFound
+from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService, ROLE_ASSISTANT, ROLE_PLAYER
+from cocbot.characters.service import CharacterError, InvestigatorService, NotFound, InvalidState
 from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, render
-from cocbot.rulesets import PULP
+from cocbot.i18n import Msg, render, CATALOG, skill_names_by_lang
+from cocbot.rulesets import PULP, default_ruleset
 from cocbot.ui.keeper_text import mention, role_name, rules_summary
-from cocbot.ui.pulp_text import notes_text, ruleset_name
+from cocbot.ui.pulp_text import notes_text, ruleset_name, split_message
+from cocbot.preferences import get_language
+from cocbot.db.repo_investigators import get as repo_get
+from cocbot.campaigns.quick_adjust import find_investigator
+from cocbot.characters.check_target import STAT_LABELS
+from cocbot.db.repo_skill_defs import search_skills
+from cocbot.occupations.service import all_skill_keys, skill_bases
+from cocbot.specializations import held
+from cocbot.campaigns.creation import heroes_over_talents
+from cocbot.pulp.states import unfit_line
+from cocbot.pulp.low_hp import keeper_set_low_hp
+from cocbot.campaigns.keeper_sheet import keeper_change
+from cocbot.campaigns.lifecycle import rename as rename_campaign, check_end, end as end_campaign, closing
+from cocbot.campaigns.carried import leave_line     # the marks it carries
+from cocbot.db import repo_investigators as repo
+from cocbot.rolls.improvement import ticks as held_ticks
 
 CAMPAIGN_DESC = "Campaign (defaults to this channel's campaign)"
 
 
 def _ctx(db_path: str, interaction: discord.Interaction) -> Ctx:
-    from cocbot.preferences import get_language
     with get_conn(db_path) as conn:
         lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
     return Ctx(db_path=db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
@@ -67,7 +84,6 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
     replaced = None
     if (status == "requested" and before is not None and before.status == "requested"
             and before.pending_investigator_id and int(before.pending_investigator_id) != inv.id):
-        from cocbot.db.repo_investigators import get as repo_get
         old = repo_get(conn, int(before.pending_investigator_id))
         replaced = old.name if old is not None else "?"
     camp = svc._campaign(campaign_id)
@@ -93,7 +109,6 @@ def _leaving(svc: CampaignService, user_id: object, channel_id: Optional[object]
     """The campaign `/campaign leave` would leave, refused in a player's words before any
     confirmation: the campaign named, else this channel's (when the user is a member of it), else the only one the
     user is in. The service's own refusals (an ended campaign, the primary Keeper) are asked first too."""
-    from cocbot.campaigns.service import ROLE_ASSISTANT, ROLE_PLAYER
     roles = (ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER)
     if ref:
         camp = resolve_campaign(svc, user_id, channel_id, ref, roles)
@@ -112,7 +127,6 @@ def _leaving(svc: CampaignService, user_id: object, channel_id: Optional[object]
             raise NotFound(Msg("cs_k_leave_choose"))
     _, member = svc._require(camp.id, user_id, roles)
     if member.role == ROLE_KEEPER:
-        from cocbot.characters.service import InvalidState
         raise InvalidState(Msg("primary_cannot_leave"))
     return camp
 
@@ -269,8 +283,6 @@ async def _post_to(interaction: discord.Interaction, target: Optional[str], text
     """One public line in a channel found before the action (a campaign that has ended has no channel
     left to look up); the actor is told privately when it could not be posted, as announce tells them.
     A text past 2,000 characters goes in parts split at line ends (cocbot.ui.pulp_text.split_message)."""
-    import logging
-    from cocbot.ui.pulp_text import split_message
     try:
         if target is None:
             raise LookupError("no linked channel")
@@ -345,7 +357,6 @@ TALENT_PICK_CHOICES = [app_commands.Choice(name="The Keeper picks (asked before 
 
 def _rule_value(field: str, value: object, lang: str) -> str:
     """One rule's value as the change line names it."""
-    from cocbot.i18n import CATALOG
     if field == "ruleset":
         return ruleset_name(str(value), lang)
     if field == "critical_max":
@@ -365,13 +376,6 @@ def change_choices(db_path: str, interaction: discord.Interaction, current: str)
     """The choices for /keeper change's what (the Keeper's language): the participant named in
     the investigator option first (its characteristics, then its skills by value), then any other skill of its
     ruleset that matches. Nothing for someone who is not a Keeper of the campaign."""
-    from cocbot.campaigns.quick_adjust import find_investigator
-    from cocbot.characters.check_target import STAT_LABELS
-    from cocbot.db.repo_skill_defs import search_skills
-    from cocbot.i18n import skill_names_by_lang
-    from cocbot.occupations.service import all_skill_keys, skill_bases
-    from cocbot.preferences import get_language
-    from cocbot.specializations import held
     ns = getattr(interaction, "namespace", None)
     cur = (current or "").strip().lower()
     out: List[app_commands.Choice[str]] = []
@@ -442,10 +446,6 @@ def change_choices(db_path: str, interaction: discord.Interaction, current: str)
 def _closest_what(db_path: str, err: Exception, lang: str) -> Optional[str]:
     """For /keeper change's "no skill or characteristic" refusal, the closest name (a skill or
     characteristic whose name contains what was typed, else the nearest spelling); None for any other refusal."""
-    import difflib
-    from cocbot.characters.check_target import STAT_LABELS
-    from cocbot.db.repo_skill_defs import search_skills
-    from cocbot.i18n import skill_names_by_lang
     payload = err.args[0] if err.args else None
     if not isinstance(payload, Msg) or payload.code != "sw_k_kc_unknown":
         return None
@@ -467,8 +467,6 @@ def _closest_what(db_path: str, err: Exception, lang: str) -> Optional[str]:
 
 def rules_changes(before, after, lang: str) -> str:
     """'ruleset Standard → Pulp; Luck spending off → on' for every rule that differs."""
-    import dataclasses
-    from cocbot.i18n import CATALOG
     old, new = dataclasses.asdict(before), dataclasses.asdict(after)
     parts = []
     for field in old:
@@ -683,7 +681,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             # (book p. 60), so say why
             text += "\n" + render("pp_kp_rules_luck_on", ctx.lang)
         if talents is not None and current.ruleset == PULP:      # finished heroes above the new number
-            from cocbot.campaigns.creation import heroes_over_talents
             with get_conn(self.db_path) as conn:
                 over = heroes_over_talents(conn, camp.id, current.pulp_talents)
             if over:
@@ -693,7 +690,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             # finished heroes keep their own hit points until the Keeper applies the setting to each
             with get_conn(self.db_path) as conn:
                 svc = CampaignService(conn)
-                from cocbot.db.repo_investigators import get as repo_get
                 differ = [inv.name for inv in (repo_get(conn, p.investigator_id) for p in svc.active_participants(camp.id))
                           if inv is not None and inv.is_pulp and bool(inv.low_pulp_hp) != current.pulp_low_hp]
             if differ:
@@ -706,7 +702,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 code = "fx3_marks_removed" if both else "fx_x_marks_removed"
             text += "\n" + render(code, ctx.lang) + "".join(f"\n• {n}" for n in removed)
         if unfit:
-            from cocbot.pulp.states import unfit_line
             text += "".join("\n" + unfit_line(n, hp, keys, ctx.lang) for n, hp, keys in unfit)
         if hardened_now:        # Cthulhu Mythos already above Sanity when the option came on
             text += "\n" + render("b16n_rules_hardened_now", ctx.lang) + "".join(f"\n• {n}" for n in hardened_now)
@@ -776,8 +771,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                            campaign=CAMPAIGN_DESC)
     async def low_hp(self, interaction: discord.Interaction, investigator: str, on: bool,
                      campaign: Optional[str] = None) -> None:
-        from cocbot.campaigns.quick_adjust import find_investigator
-        from cocbot.pulp.low_hp import keeper_set_low_hp
         ctx = self.ctx(interaction)
         channel = getattr(interaction, "channel_id", None)
         try:
@@ -825,8 +818,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     async def _party_what(self, interaction: discord.Interaction, current: str):
         """/check's own list of subjects, with no investigator's values (the campaign's ruleset here)."""
         from apps.discord_bot.main import subject_choices
-        from cocbot.preferences import get_language
-        from cocbot.rulesets import default_ruleset
         with get_conn(self.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
             svc = CampaignService(conn)
@@ -849,8 +840,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     async def change(self, interaction: discord.Interaction, investigator: str, what: str, value: str,
                      reason: Optional[str] = None, quiet: bool = False, campaign: Optional[str] = None) -> None:
         from apps.discord_bot.keeper_views import change_ruling
-        from cocbot.campaigns.keeper_sheet import keeper_change
-        from cocbot.campaigns.quick_adjust import find_investigator
         ctx = self.ctx(interaction)
         try:
             with get_conn(self.db_path) as conn:
@@ -888,7 +877,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @announcer.command(name="rename", description="Rename a campaign (primary Keeper only; posted in its channel)")
     @app_commands.describe(name="The new name", campaign=CAMPAIGN_DESC)
     async def rename(self, interaction: discord.Interaction, name: str, campaign: Optional[str] = None) -> None:
-        from cocbot.campaigns.lifecycle import rename as rename_campaign
         ctx = self.ctx(interaction)
         try:
             camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
@@ -907,7 +895,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @app_commands.describe(campaign=CAMPAIGN_DESC)
     async def end(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
         from apps.discord_bot.keeper_views import post_channel
-        from cocbot.campaigns.lifecycle import check_end, end as end_campaign
         ctx = self.ctx(interaction)
         try:
             camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
@@ -945,7 +932,6 @@ async def confirm_leave(interaction, ctx, camp):
             name = InvestigatorService(conn).get(interaction.user.id, p.investigator_id).name if p else None
             svc.leave(interaction.user.id, camp.id)
             keeper = keeper_mention(conn, camp.id)
-            from cocbot.campaigns.carried import leave_line     # the marks it carries
             carries = leave_line(conn, p.investigator_id, camp.id, ctx.lang) if p else None
         user = mention(interaction.user.id)
         post = (render("un_post_left", ctx.lang, name=name, user=user, campaign=camp.name, keeper=keeper) if name
@@ -960,7 +946,6 @@ async def confirm_leave(interaction, ctx, camp):
 
 async def confirm_remove(interaction, ctx, camp, user, reason):
     def action():
-        from cocbot.db import repo_investigators as repo
         with get_conn(ctx.db_path) as conn:
             svc = CampaignService(conn)
             p = svc._active_participant_of_user(camp.id, user.id)
@@ -979,11 +964,9 @@ async def confirm_remove(interaction, ctx, camp, user, reason):
 
 async def confirm_end(interaction, ctx, camp, names):
     from apps.discord_bot.keeper_views import post_channel
-    from cocbot.campaigns.lifecycle import end as end_campaign
     listed = ", ".join(f"**{n}**" for n in names) if names else "—"
     prompt = render("sw_k_end_confirm", ctx.lang, campaign=camp.name, n=len(names), who=listed, id=camp.id)
     with get_conn(ctx.db_path) as conn:            # unrolled improvement ticks
-        from cocbot.rolls.improvement import ticks as held_ticks
         ticking = [name for iid, name in conn.execute(
             "SELECT i.investigator_id, i.name FROM campaign_investigators ci JOIN investigators i ON "
             "i.investigator_id = ci.investigator_id WHERE ci.campaign_id=? AND ci.status='active' "
@@ -993,7 +976,6 @@ async def confirm_end(interaction, ctx, camp, names):
 
     async def confirm(it: discord.Interaction) -> None:
         target = post_channel(ctx.db_path, camp.id, getattr(it, "channel_id", None))   # before it is unlinked
-        from cocbot.campaigns.lifecycle import closing
         try:
             with view.answering(it, "end") as conn:
                 closed = closing(conn, camp.id)         # said in the end post
@@ -1015,7 +997,6 @@ async def confirm_end(interaction, ctx, camp, names):
         await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
 
     from apps.discord_bot.keeper_views import ConfirmView
-    from cocbot.ui.pulp_text import split_message
     parts = split_message(prompt) or [""]       # in parts at line ends, nothing cut; the buttons last
     view = ConfirmView(ctx, confirm, cancel)
     view.ask(ctx.db_path, "campaign.end", "opener_keeper", campaign=camp.id, user=ctx.owner_id,

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
+from types import SimpleNamespace
+from functools import partial
 
 from apps.discord_bot import announcer
 import discord
@@ -11,6 +13,27 @@ from cocbot.campaigns import questions as store
 from cocbot.rolls.check_run import CheckArgs
 from cocbot.db.connection import get_conn, using_connection
 from cocbot.i18n import localize, render
+from cocbot.campaigns.concealed import concealed_campaign
+from cocbot.combat_luck import on_a_post
+from cocbot.rolls.service import RollService
+from cocbot.combat_damage import damage_choices
+from cocbot.rolls.opposed import answered, tie_luck
+from cocbot.campaigns.standing import may_roll_damage
+from cocbot import combat
+from cocbot.characters.service import CharacterError
+from cocbot.campaigns.party import Row, Readout
+from cocbot.campaigns.service import CampaignService, Condition
+from cocbot.db import repo_investigators as repo
+from cocbot.campaigns.sanity_day import check_int
+from cocbot.campaigns.belief import PendingBout, PendingLuck, Price
+from cocbot.pulp.service import PulpService
+from cocbot.campaigns.lifecycle import check_end
+from cocbot.pulp.states import DYING, DEAD, Held
+from cocbot.pulp.amnesia import Suspension
+from cocbot.combat_pick import Pick
+from cocbot.campaigns.sanity_loss import stored
+from cocbot.pulp.roll_talents import Choice
+from cocbot.pulp.psychic import AlreadyPaid, pending_gate
 
 _restoring = ContextVar("restoring_question", default=None)
 _parent = ContextVar("parent_question", default=None)
@@ -234,12 +257,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             # /rolls rebuilds the roller's choices from current eligibility. An old
             # button still reopens its own form or menu, without a second set here.
             if q["kind"] in ("luck", "push"):
-                from cocbot.campaigns.concealed import concealed_campaign
                 if concealed_campaign(conn, q["roll_id"]) is not None:
                     continue
             if roll and q["kind"] in ("luck", "push"):
-                from cocbot.combat_luck import on_a_post
-                from cocbot.rolls.service import RollService
                 source = RollService(conn)._get(roll)
                 if source and str(source.user_id) == str(user) and not on_a_post(conn, source):
                     continue
@@ -291,24 +311,19 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
         if roll and found and any(getattr(v, "question_kind", None) in ("fatal.pick", "fatal.rule", "therapy.month", "run.end", "tick")
                                   for v, _ in found):
             from apps.discord_bot.roll_views import roll_view
-            from cocbot.rolls.service import RollService
             r = RollService(conn)._get(roll)
             if r and not r.private and str(r.channel_id) == str(channel):
                 root = roll_view(db_path, r, r.investigator_name, lang, recovery=True)
                 if root and not getattr(root, "run_buttons", None):
                     found.append((root, None))
                 elif not roll_is_damaged(conn, r, user):
-                    from cocbot.combat_damage import damage_choices
                     from apps.discord_bot.roll_views import LuckButtonView
                     choices = damage_choices(conn, r, False)
                     if choices:
                         found.append((LuckButtonView(db_path, r, r.investigator_name, lang, luck=False,
                                                      damage=choices), None))
         if roll and found:
-            from cocbot.rolls.service import RollService
-            from cocbot.rolls.opposed import answered
             from apps.discord_bot.combat_views import opposed_damage
-            from cocbot.campaigns.standing import may_roll_damage
             from cocbot.combat import damage_rolled
             service = RollService(conn)
             current = service._get(roll)
@@ -338,8 +353,6 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
 
 
 def roll_is_damaged(conn, roll, user):
-    from cocbot.campaigns.standing import may_roll_damage
-    from cocbot import combat
     return (roll.opposed_of or not may_roll_damage(conn, roll, user)
             or combat.damage_rolled(conn, roll.id) or combat.before_picks(conn, roll))
 
@@ -398,7 +411,7 @@ def _news(saved):
 def resume(db, q, lang, callback):
     """Ask again through the original presenter with its original question id."""
     from apps.discord_bot.views import Ctx, reply_error
-    from cocbot.characters.service import CharacterError, InvalidState
+    from cocbot.characters.service import InvalidState
     from cocbot.i18n import Msg
     view = QuestionView(timeout=900)
     button = discord.ui.Button(label=render("con1c_resume", lang))
@@ -427,7 +440,6 @@ def rebuild(conn, db_path, q, lang):
     data = q["snapshot"]["data"]
     cid, iid = q["campaign_id"], q["investigator_id"]
     from apps.discord_bot.views import Ctx
-    from types import SimpleNamespace
     ctx = Ctx(db_path, int(q["user_id"] or 0), data.get("guild") if isinstance(data, dict) else None,
               lang, int(q["channel_id"]) if q["channel_id"] else None)
     if kind == "psychic.hit":
@@ -452,7 +464,6 @@ def rebuild(conn, db_path, q, lang):
             callback = parent._con
         return resume(db_path, q, lang, callback)
     if kind == "party":
-        from cocbot.campaigns.party import Row, Readout
         from apps.discord_bot.party_views import PromptView, AwardPromptView
         ro = Readout(**dict(data["readout"], rows=tuple(Row(**r) for r in data["readout"]["rows"])))
         saved = {r["user_id"]: r for r in store.party_group(conn, q)}
@@ -466,7 +477,6 @@ def rebuild(conn, db_path, q, lang):
                           False, [], [], lang, data["creature"], saved=saved)
     if kind == "join.offer":
         from apps.discord_bot.views import JoinOfferView
-        from cocbot.campaigns.service import CampaignService
         camp = CampaignService(conn)._campaign(data["campaign"])
         return JoinOfferView(ctx, iid, [camp]) if camp else None
     if kind in ("typed.zero", "typed.resist") or kind == "bout" and data and "typed" in data:
@@ -479,7 +489,6 @@ def rebuild(conn, db_path, q, lang):
         return restore_console(conn, ctx, q)
     if kind.startswith("sheet."):
         from apps.discord_bot import views
-        from cocbot.db import repo_investigators as repo
         inv = repo.get(conn, iid)
         if not inv or inv.rev != data["rev"]:
             return None
@@ -504,7 +513,6 @@ def rebuild(conn, db_path, q, lang):
         return views.EditorView(ctx, inv, data["confirm"], data["in_campaign"])
     if kind.startswith("keeper.") or kind == "join":
         from apps.discord_bot import keeper_views as keeper
-        from cocbot.campaigns.service import CampaignService
         if kind == "join":
             return keeper.RequestView(ctx, cid, data["user"], iid)
         if kind == "keeper.adjust":
@@ -535,14 +543,12 @@ def rebuild(conn, db_path, q, lang):
                               loss_event=q["event_id"], insanity_event=data["insanity"], ruleset=data["ruleset"]))
         news = _news(data if kind == "int" else data["news"])
         if kind == "int":
-            from cocbot.campaigns.sanity_day import check_int
             check_int(conn, q["user_id"], news)
         return SanityView(SanityButtons(db_path, lang, cid, iid, news.name, news=news, int_button=kind == "int",
                                         belief=kind == "belief.first", private_loss=data.get("private", False)))
     if kind == "belief.luck" or (kind == "bout" and data and "belief" in data):
         from apps.discord_bot.belief_views import convert
         from apps.discord_bot.sanity_loss_views import BoutQuestionView
-        from cocbot.campaigns.belief import PendingBout, PendingLuck, Price
         news = _news(data["news"]) if data["news"] else None
         if kind == "belief.luck":
             result = PendingLuck(Price(**data["price"]), data["source"])
@@ -584,8 +590,6 @@ def rebuild(conn, db_path, q, lang):
         return view if view.children else None
     if kind == "personal.luck":
         from apps.discord_bot.pulp_cog import confirm_recovery
-        from cocbot.pulp.service import PulpService
-        from cocbot.db import repo_investigators as repo
         last = PulpService(conn).last_recovery(investigator_id=iid)
         inv = repo.get(conn, iid)
         if inv and last:
@@ -593,7 +597,6 @@ def rebuild(conn, db_path, q, lang):
         return None
     if kind in ("campaign.leave", "campaign.remove", "campaign.end"):
         from apps.discord_bot import campaign_cog as camps
-        from cocbot.campaigns.service import CampaignService
         camp = CampaignService(conn)._campaign(cid)
         if kind == "campaign.leave":
             callback = lambda it: camps.confirm_leave(it, ctx, camp)
@@ -601,13 +604,11 @@ def rebuild(conn, db_path, q, lang):
             player = SimpleNamespace(id=data["target"])
             callback = lambda it: camps.confirm_remove(it, ctx, camp, player, data["reason"])
         else:
-            from cocbot.campaigns.lifecycle import check_end
             camp, names = check_end(conn, ctx.owner_id, cid)
             callback = lambda it: camps.confirm_end(it, ctx, camp, names)
         return resume(db_path, q, lang, callback)
     if kind == "campaign.luck":
         from apps.discord_bot.pulp_views import keeper_luck_recovery
-        from cocbot.campaigns.service import CampaignService
         camp = CampaignService(conn)._campaign(cid)
         return resume(db_path, q, lang, lambda it: keeper_luck_recovery(it, ctx, camp, data["request"]))
     if kind == "bout" and data and "spend" in data:
@@ -635,7 +636,6 @@ def rebuild(conn, db_path, q, lang):
                                               restore=data["expect"])
                 return resume(db_path, q, lang, pay)
             if data["kind"] == "avoid_death":
-                from cocbot.pulp.states import DYING, DEAD
                 args["still"] = lambda tx: original._still(tx, (DYING, DEAD))
             else:
                 args["still"] = original._still
@@ -653,12 +653,10 @@ def rebuild(conn, db_path, q, lang):
             return wounds.RecoveryDiceView(parent, iid, int(q["user_id"]))
         if kind == "amnesia":
             from apps.discord_bot.pulp_amnesia import AmnesiaView
-            from cocbot.pulp.amnesia import Suspension
             return AmnesiaView(db_path, lang, Suspension(**data["mark"]), data["name"], q["user_id"])
         ctx = Ctx(db_path, int(q["user_id"] or 0), None, lang, q["channel_id"])
         if kind == "recovery":
             from apps.discord_bot.sanity_day_views import RecoveryOffers
-            from cocbot.campaigns.service import Condition
             return RecoveryOffers(ctx, data["period"], [(data["name"], Condition(**data["mark"]), data["removed"])])
         if kind == "con.wound":
             return next_views.WoundNextView(ctx, data["key"], data["about"], data["hit"])
@@ -669,14 +667,11 @@ def rebuild(conn, db_path, q, lang):
         return cls(ctx, cid, iid, data["name"], data["key"])
     if kind in ("personal", "undo", "wound", "preview"):
         from apps.discord_bot.zero_hit import ZeroChoice, PersonalUndo
-        from cocbot.db import repo_investigators as repo
         inv = repo.get(conn, iid)
         if not inv:
             return None
         if kind in ("wound", "preview"):
-            from types import SimpleNamespace
             from apps.discord_bot.pulp_failures import wound_choice
-            from cocbot.pulp.service import PulpService
             here = SimpleNamespace(id=data["request"], guild_id=data.get("guild"), channel_id=q["channel_id"])
             hero = PulpService(conn).acting_hero(q["user_id"], here.guild_id, here.channel_id)
             if hero.inv.id != iid:
@@ -698,7 +693,6 @@ def rebuild(conn, db_path, q, lang):
         from apps.discord_bot.roll_views import KeeperPickView
         args = data.pop("args")
         if args.get("pick"):
-            from cocbot.combat_pick import Pick
             args["pick"] = Pick(**args["pick"])
         pick = data.pop("selection", None)
         appearance = data.pop("appearance", False)
@@ -706,10 +700,8 @@ def rebuild(conn, db_path, q, lang):
         elapsed = conn.execute("SELECT (julianday('now')-julianday(?))*86400", (q["asked_at"],)).fetchone()[0]
         view.posted_at -= max(0, elapsed or 0)
         if appearance is not False:
-            from functools import partial
             from apps.discord_bot.appearance import _resume
             from apps.discord_bot.opposed_views import OpposedView, OpposedModal
-            from cocbot.rolls.service import RollService
             modal = None
             if appearance:
                 first = RollService(conn)._get(appearance)
@@ -726,7 +718,6 @@ def rebuild(conn, db_path, q, lang):
     if kind == "magic":
         from apps.discord_bot.magic_views import MagicChoice
         from apps.discord_bot.views import Ctx
-        from cocbot.campaigns.service import CampaignService
         svc = CampaignService(conn)
         p = svc._participant(q["campaign_id"], q["investigator_id"])
         if p and p.status == "active":
@@ -758,12 +749,10 @@ def rebuild(conn, db_path, q, lang):
     if kind == "belief":
         from apps.discord_bot.belief_views import ConfirmBelief
         from apps.discord_bot.views import Ctx
-        from cocbot.campaigns.belief import Price
         ctx = Ctx(db_path, int(q["user_id"]), data["guild"], lang, q["channel_id"])
         return ConfirmBelief(ctx, iid, Price(**data["price"]))
     if kind == "reduce":
         from apps.discord_bot.sanity_loss_views import ReduceView, loss_message_id
-        from cocbot.campaigns.sanity_loss import stored
         rec = stored(conn, q["roll_id"])
         if rec and rec.event_id == q["event_id"]:
             view = ReduceView(db_path, rec, lang)
@@ -781,14 +770,11 @@ def rebuild(conn, db_path, q, lang):
             kind == "bout" and data and "therapy" in data):
         from apps.discord_bot import pulp_next as follow
         from apps.discord_bot.roll_views import LuckButtonView
-        from cocbot.rolls.service import RollService
-        from cocbot.db import repo_investigators as repo
         roll = RollService(conn)._get(q["roll_id"])
         if not roll:
             return None
         parent = LuckButtonView(db_path, roll, roll.investigator_name or "?", lang, luck=False)
         if kind.startswith("fatal"):
-            from cocbot.pulp.states import Held
             people = {int(i): (n, Held(**mark)) for i, (n, mark) in data["people"].items()}
             pick = follow.FatalPickView(parent, roll, people, lang, data["user"], None, data["kind"],
                                         data["direct"], data["reopened"])
@@ -817,7 +803,6 @@ def rebuild(conn, db_path, q, lang):
         return pick if kind == "therapy" else _TreatAgainView(pick, iid, data["event"])
     if kind in ("personal.heal", "roll.effect", "injury", "therapy.recorded", "psychic.pay", "tick", "apply.injury", "roll.bout", "psychic.amount", "luck", "psychic", "push", "tie", "defence", "swap", "npc", "bonus", "run.end", "run.verdict"):
         from apps.discord_bot import roll_views as rolls
-        from cocbot.rolls.service import RollService
         svc = RollService(conn)
         roll = svc._get(q["roll_id"])
         if not roll:
@@ -839,7 +824,6 @@ def rebuild(conn, db_path, q, lang):
             return None
         if kind in ("tie", "defence", "swap"):
             from apps.discord_bot import opposed_views as opposed
-            from cocbot.rolls.opposed import answered, tie_luck
             out = answered(svc, roll.id)
             if not out:
                 return None
@@ -856,11 +840,9 @@ def rebuild(conn, db_path, q, lang):
         if kind == "personal.heal":
             return rolls.LuckButtonView(db_path, roll, name, lang, luck=False, heal=True)
         if kind == "roll.effect":
-            from cocbot.pulp.roll_talents import Choice
             return rolls.LuckButtonView(db_path, roll, name, lang, luck=False, applies=[Choice(**data["choice"])])
         if kind == "injury":
             from apps.discord_bot.pulp_failures import injury_choice
-            from cocbot.campaigns.service import CampaignService
             svc = CampaignService(conn)
             p = svc._participant(cid, iid)
             if p and p.status == "active":
@@ -882,7 +864,6 @@ def rebuild(conn, db_path, q, lang):
                                         injury=data["damage"] if kind == "apply.injury" else None, bout=kind == "roll.bout")
         if kind == "psychic":
             from apps.discord_bot.pulp_psychic import PsychicConView
-            from cocbot.pulp.psychic import AlreadyPaid, pending_gate
             try:
                 return PsychicConView(parent, pending_gate(conn, q["user_id"], roll.id), lang)
             except AlreadyPaid:

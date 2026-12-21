@@ -13,6 +13,8 @@ from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 
+from dataclasses import asdict
+
 
 def _line(price, lang, prompt=False):
     if price.old == price.new:
@@ -53,7 +55,6 @@ async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, priv
         return False
     if isinstance(result, belief.PendingLuck):
         from apps.discord_bot.questions import Decision
-        from dataclasses import asdict
         view = OwnedView(ctx)
         button = discord.ui.Button(label=label("fx18q_convert", ctx.lang, 80), style=discord.ButtonStyle.danger)
 
@@ -84,7 +85,6 @@ async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, priv
                           pending=result, question=view, over=ended, luck=luck)
 
         cost = result.price
-        from dataclasses import asdict
         view = BoutQuestionView(ctx, cost.campaign, result.event, cost.name, answer=answer,
                                 details=dict(belief=asdict(result), owner=ctx.owner_id, guild=ctx.guild_id,
                                              news=asdict(encounter) if encounter else None, private=private_loss,
@@ -123,7 +123,6 @@ class ConfirmBelief(Question, OwnedView):
     def __init__(self, ctx, iid, price):
         super().__init__(ctx)
         self.iid, self.price = iid, price
-        from dataclasses import asdict
         self.ask(ctx.db_path, "belief", "opener", user=ctx.owner_id, campaign=price.campaign, investigator=iid,
                  channel=ctx.channel_id, amounts={"san": price.old}, data=dict(guild=ctx.guild_id, price=asdict(price)))
         self.confirm_button.label = label("fx17c3_choose", ctx.lang, 80)

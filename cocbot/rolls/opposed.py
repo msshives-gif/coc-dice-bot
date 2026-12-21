@@ -19,6 +19,7 @@ from cocbot.i18n import Msg
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import Roll, RollService, _parse_ts
+from cocbot.pulp.one_tx import Shared
 
 OPPOSED_WINDOW_SECONDS = LUCK_WINDOW_SECONDS        # the window of a roll's other buttons
 # critical over extreme over hard over regular over a failure or a fumble (Keeper Rulebook pp. 90-91)
@@ -266,7 +267,6 @@ def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonu
     if open_run and open_run != "insane_appearance" and plan.target.kind == "characteristic":
         # Both sides already own a transaction. Nest the usual declaration,
         # including the die limit and the one failure draw, inside it.
-        from cocbot.pulp.one_tx import Shared
         return RollTalentService(Shared(svc.conn), clock=svc.clock).check(
             plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=bonus_penalty,
             talents_on=talents, declare=open_run).roll

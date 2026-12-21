@@ -9,6 +9,10 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.rolls.service import RollService
 from cocbot.ui.roll_text import detail_fields, recent_line
+from cocbot.pulp.runs import history_grade
+from cocbot.pulp.roll_talents import chain_rows
+from cocbot.ui.pulp_text import roll_talent_field
+from cocbot.rolls.improvement import opposed_earns
 
 
 def recent_embed(db_path: str, user_id: int, lang: str) -> discord.Embed:
@@ -19,7 +23,6 @@ def recent_embed(db_path: str, user_id: int, lang: str) -> discord.Embed:
         for r in rolls:
             if r.campaign_id and r.campaign_id not in names:
                 names[r.campaign_id] = campaign_name(conn, r) or "?"
-        from cocbot.pulp.runs import history_grade
         grades = {r.id: history_grade(conn, r, lang) for r in rolls}
     rolls = [dataclasses.replace(r, campaign_id=None, rules_version=None) if r.id in outside else r for r in rolls]
     lines = [recent_line(r, lang, names) + grades[r.id] for r in rolls] or [render("rolls_empty", lang)]
@@ -40,14 +43,10 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str, *, show_lu
         name = campaign_name(conn, roll)
         if outsider_line(conn, roll, "", lang) is not None:     # shown as the result shows it
             name, roll = None, dataclasses.replace(roll, rules_version=None)
-        from cocbot.pulp.runs import history_grade
         grade = history_grade(conn, roll, lang)
     e = discord.Embed(title=render("rolls_detail_title", lang, id=roll.id, subject=roll.subject_label)[:256],
                       description=recent_line(roll, lang, {roll.campaign_id: name} if name else None) + grade,
                       color=discord.Color.blurple())
-    from cocbot.pulp.roll_talents import chain_rows
-    from cocbot.ui.pulp_text import roll_talent_field
-    from cocbot.rolls.improvement import opposed_earns
     with get_conn(db_path) as conn:
         talents = roll_talent_field(chain_rows(conn, roll.id), roll, lang)
         side = opposed_earns(conn, roll)                                        # the comparison decides

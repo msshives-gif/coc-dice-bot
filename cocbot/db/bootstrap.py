@@ -6,6 +6,9 @@ import sqlite3
 from typing import Callable, List, Optional
 
 from cocbot.db.migrate import migrate
+from cocbot.occupations.catalogue import (ENV_PATH, ENV_PULP_PATH, SCOPE_PULP, SCOPE_STANDARD,
+                                          configured_catalogue_path, configured_pulp_catalogue_path,
+                                          sync_all)
 
 
 def bootstrap(conn: sqlite3.Connection, log: Optional[Callable[[str], None]] = None) -> List[str]:
@@ -15,16 +18,6 @@ def bootstrap(conn: sqlite3.Connection, log: Optional[Callable[[str], None]] = N
     files load: ``configured_catalogue_path`` and ``configured_pulp_catalogue_path``.
     Returns applied migrations.
     """
-    from cocbot.occupations.catalogue import (
-        ENV_PATH,
-        ENV_PULP_PATH,
-        SCOPE_PULP,
-        SCOPE_STANDARD,
-        configured_catalogue_path,
-        configured_pulp_catalogue_path,
-        sync_all,
-    )
-
     applied = migrate(conn, log=log)
     sources = []
     for scope, env, path, what in ((SCOPE_STANDARD, ENV_PATH, configured_catalogue_path(), "built-in"),

@@ -6,7 +6,7 @@ import discord
 from apps.discord_bot import announcer
 from apps.discord_bot.questions import QuestionView
 
-from cocbot.campaigns.hits import zero_stamp as stamp
+from cocbot.campaigns.hits import zero_stamp as stamp, plan
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, refuse_if_playing, touch
 from cocbot.i18n import Msg, label, localize, render
@@ -109,7 +109,6 @@ def personal_offer(conn, ctx, it, raw):
     if target >= 0:
         return None
     refuse_if_playing(conn, inv)
-    from cocbot.campaigns.hits import plan
     hit = plan(conn, None, inv, "typed", -target)
     if hit.question == "zero":
         view = ZeroChoice(ctx.db_path, ctx.lang, inv, None, it.id, [(None, hit.damage)],

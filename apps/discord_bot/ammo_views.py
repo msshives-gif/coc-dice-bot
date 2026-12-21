@@ -17,6 +17,10 @@ import discord
 from cocbot.characters.service import CharacterError, InvalidState, StaleScreen
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
+from cocbot.combat_ammo import EmptyGun, ShortGun
+from cocbot import combat as C, combat_ammo as A
+from cocbot.characters import sheet_rest as sr
+from cocbot.pulp.one_tx import one_tx
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +42,6 @@ async def empty_reply(db_path: str, interaction, e: Exception, lang: str, *, pla
     """When ``e`` is an empty gun's refusal: the refusal in words with Reload, privately; True. False otherwise.
     ``player`` and ``campaign_id``, a Keeper's roll for that player's investigator: the Keeper's Reload
     reloads it (the sheet's writer acting for the player, the Keeper's role read again at the press)."""
-    from cocbot.combat_ammo import EmptyGun, ShortGun
     if not isinstance(e, EmptyGun):
         return False
     view = ReloadView(db_path, interaction.user.id, e.investigator_id, e.weapon_id, e.name, lang, player=player,
@@ -78,9 +81,6 @@ class ReloadView(announcer.View):
     def _step(self, presser, capacity, count):
         """Return (message, next view), or None to ask for size. No writes until the last step."""
         from apps.discord_bot.weapon_pick_views import acting_for
-        from cocbot import combat as C, combat_ammo as A
-        from cocbot.characters import sheet_rest as sr
-        from cocbot.pulp.one_tx import one_tx
         rev = self.sheet.rev if self.sheet else None
         with get_conn(self.db_path) as conn, one_tx(conn) as tx:
             actor = acting_for(tx, presser, self.investigator_id)

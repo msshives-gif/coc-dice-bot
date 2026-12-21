@@ -17,12 +17,18 @@ from apps.discord_bot import announcer
 import discord
 
 from cocbot import combat_pick as P
-from cocbot import weapon_list as WL
+from cocbot import weapon_list as WL, combat as C, combat_ammo as A
 from cocbot.campaigns.modern import weapons_on
-from cocbot.characters.service import CharacterError
+from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.rolls.check_run import PickNeeded
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, render
+from cocbot.i18n import label, localize, render, skill_names, Msg
+from cocbot.campaigns.checks import plan_check
+from cocbot.campaigns.service import CampaignService
+from cocbot.db import repo_investigators
+from cocbot.rolls.service import RollService
+from cocbot.characters.sheet_rest import SheetRestService
+from cocbot.pulp.one_tx import one_tx
 
 log = logging.getLogger(__name__)
 
@@ -77,7 +83,6 @@ class PickedInteraction:
 def pinned(db_path: str, roller: object, original, subject: str) -> tuple:
     """(campaign id or None, investigator id or None) the roller's roll of ``subject`` would be made
     for here now (the plan /check makes); (None, None) when it cannot be made."""
-    from cocbot.campaigns.checks import plan_check
     try:
         with get_conn(db_path) as conn:
             plan = plan_check(conn, roller, getattr(original, "guild_id", None), getattr(original, "channel_id", None),
@@ -117,7 +122,6 @@ async def picking(db_path: str, interaction, args, lang: str, go: Go, *, contest
 
 
 def _skill_name(conn, key: str, lang: str) -> str:
-    from cocbot.i18n import skill_names
     return skill_names(conn, lang).get(key, key)
 
 
@@ -318,10 +322,6 @@ def acting_for(conn, presser: object, investigator_id: int) -> object:
     """Whom a press that writes to this investigator's sheet acts as, read at the press: the presser
     when they own it; its owner when the presser is a Keeper (or assistant) of a campaign it is active in now. Anyone
     else is refused in words (InvalidState) and nothing is written."""
-    from cocbot.campaigns.service import CampaignService
-    from cocbot.characters.service import InvalidState
-    from cocbot.db import repo_investigators
-    from cocbot.i18n import Msg
     inv = repo_investigators.get(conn, int(investigator_id))
     if inv is not None and str(inv.owner_user_id) == str(presser):
         return presser
@@ -343,7 +343,6 @@ async def offer_add(db_path: str, interaction, before: int, lang: str) -> None:
     """After the roll is posted: when the roller's first roll since ``before`` was made with a list weapon for an
     investigator of theirs that has no weapon of that name for that skill, the private question whether to add it
     (once per roll). Nothing otherwise."""
-    from cocbot.rolls.service import RollService
     try:
         with get_conn(db_path) as conn:
             r = conn.execute("SELECT min(roll_id) FROM rolls WHERE user_id=? AND roll_id>?",
@@ -359,7 +358,6 @@ async def offer_add_for(db_path: str, interaction, roll, lang: str, *, player: o
                         campaign_id: Optional[int] = None) -> None:
     """Question for one roll. With player and campaign_id, a Keeper's roll for that player's
     investigator: asked of the Keeper, whose Add writes to the player's sheet (the Keeper's role read again)."""
-    from cocbot.db import repo_investigators
     owner = str(player) if player is not None else str(interaction.user.id)
     try:
         if roll is None or roll.investigator_id is None:
@@ -417,11 +415,6 @@ class AddView(announcer.View):
             await interaction.response.send_message(render("nb_used", self.lang), ephemeral=True)
             return
         self.used = True
-        from cocbot import combat as C
-        from cocbot import combat_ammo as A
-        from cocbot.characters.sheet_rest import SheetRestService
-        from cocbot.db import repo_investigators
-        from cocbot.pulp.one_tx import one_tx
         entry = WL.get(self.pick.list_id or "")
         try:
             with get_conn(self.db_path) as conn, one_tx(conn) as tx:     # read and write as one

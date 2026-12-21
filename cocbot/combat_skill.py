@@ -13,6 +13,10 @@ from __future__ import annotations
 from typing import Optional
 
 from cocbot.skill_names import skill_name, specialization_title
+from cocbot.characters.service import InvalidState
+from cocbot.i18n import Msg, render
+from cocbot.campaigns.checks import plan_check
+from cocbot.combat_pick import of_roll
 
 AUTO, SINGLE = "auto", "single"
 SWITCHES = {("rifle_shotgun", AUTO): "submachine_gun", ("handgun", AUTO): "submachine_gun",
@@ -31,8 +35,6 @@ def switched(conn, plan, pick, mode: str, user_id, guild_id, channel_id, lang: s
     if mode == SINGLE and pick is not None:
         from cocbot.combat import auto_modes, max_shots
         if max_shots(pick.attacks, pick.skill)[0] == 0:
-            from cocbot.characters.service import InvalidState
-            from cocbot.i18n import Msg
             bursts, _ = auto_modes(pick.skill, pick.attacks)
             raise InvalidState(Msg("fx18t_burst_only" if bursts else "fx17b_auto_only", weapon=pick.name))
     if plan.target.kind != "skill" or plan.target.investigator is None:
@@ -44,7 +46,6 @@ def switched(conn, plan, pick, mode: str, user_id, guild_id, channel_id, lang: s
                        "WHERE d.key=? AND i.lang='en'", (to,)).fetchone()
     if row is None:
         return plan
-    from cocbot.campaigns.checks import plan_check
     new = plan_check(conn, user_id, guild_id, channel_id, row[0], hidden=hidden)
     if new.target.key != to or new.target.investigator is None or new.target.investigator.id != plan.target.investigator.id:
         return plan
@@ -53,8 +54,6 @@ def switched(conn, plan, pick, mode: str, user_id, guild_id, channel_id, lang: s
 
 def why_line(conn, roll, lang: str) -> Optional[str]:
     """The roll's post: which skill was used and why, when the weapon picked is of another skill (None otherwise)."""
-    from cocbot.combat_pick import of_roll
-    from cocbot.i18n import render
     if roll is None or roll.subject_kind != "skill":
         return None
     pick = of_roll(conn, roll.id)

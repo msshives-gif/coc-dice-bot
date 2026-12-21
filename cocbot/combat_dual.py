@@ -18,8 +18,10 @@ from typing import Optional
 
 from cocbot import combat as C
 from cocbot.characters.service import InvalidState
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, render
 from cocbot.rulesets import PULP
+from cocbot.combat_pick import of_roll
+from cocbot.rolls.rules import threshold
 
 NOT_ATTACKS = ("dodge",)                # a combat-category skill that is no attack
 
@@ -60,15 +62,12 @@ def with_args(args, *, bullets: bool = False) -> Optional[str]:
 
 
 def is_dual(conn, roll_id: Optional[int]) -> bool:
-    from cocbot.combat_pick import of_roll
     pick = of_roll(conn, roll_id)
     return bool(pick is not None and pick.dual)
 
 
 def line(conn, roll, lang: str) -> Optional[str]:
     """The roll's post: which die and which fumble band came from the option; None for a roll made without it."""
-    from cocbot.i18n import render
-    from cocbot.rolls.rules import threshold
     if roll is None or not is_dual(conn, roll.id):
         return None
     need = threshold(int(roll.target), roll.difficulty)

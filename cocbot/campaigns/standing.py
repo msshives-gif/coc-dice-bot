@@ -13,6 +13,7 @@ from typing import Optional
 
 from cocbot.characters.service import InvalidState
 from cocbot.i18n import Msg
+from cocbot.rulesets import PULP
 
 
 def refusal(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_id: Optional[int]) -> Optional[Msg]:
@@ -81,7 +82,6 @@ def require_roll(conn: sqlite3.Connection, roll) -> None:
 
 def pulp_changed(conn, campaign_id) -> bool:
     from cocbot.campaigns.service import CampaignService
-    from cocbot.rulesets import PULP
     return campaign_id is not None and CampaignService(conn).channel_rules(campaign_id)[1].ruleset != PULP
 
 

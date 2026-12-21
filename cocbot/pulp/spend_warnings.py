@@ -30,9 +30,10 @@ import sqlite3
 from typing import List, Optional
 
 from cocbot.rolls.outcome import outcome
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, render
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+from cocbot.rulesets import PULP
 
 MINUTES = LUCK_WINDOW_SECONDS // 60
 _SINCE = f"strftime('%Y-%m-%dT%H:%M:%fZ','now','-{MINUTES} minutes')"
@@ -175,7 +176,6 @@ def stay_conscious(conn: sqlite3.Connection, hero, round_number: int, cost: int)
     # (p. 61): the spend answers a failed CON roll or being knocked out: it lifts an Unconscious mark, or
     # keeps going a round already paid; anything else buys nothing the bot can see
     from cocbot.pulp.conscious import live_lift, why_not
-    from cocbot.rulesets import PULP
     why = why_not(conn, cid, inv.id)
     if why is not None:
         std = why == "awake" and hero.rules.ruleset != PULP      # the 7e rule's own page
@@ -315,7 +315,6 @@ def _rest_healed(conn: sqlite3.Connection, campaign_id: int, investigator_id: in
     """Whether that day's rest healed this hero (its hit-point line, still standing, written with the rest:
     after the game day began and before the rest's own line, with the rest's reason in any reader's language). A hero
     the rest skipped (full health, a wound it does not heal) was not healed by it."""
-    from cocbot.i18n import render
     reasons = {render("s3_rest_reason", lang, day=day)[:200] for lang in ("en", "zh", "both")}
     rows = conn.execute("SELECT reason FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND kind='resource' "
                         "AND field='hp' AND event_id > ? AND event_id < ? AND reverted_by_event_id IS NULL",
@@ -331,7 +330,6 @@ PSYCHIC_EVENT = "pulp_psychic_untalented"        # a campaign roll of a psychic 
 def psychic_untalented(conn: sqlite3.Connection, roll) -> bool:
     """A Pulp hero's roll of a psychic skill (one with a cost beside Psychic Power) while not holding the talent."""
     from cocbot.pulp.psychic import costs, held_power
-    from cocbot.rulesets import PULP
     if roll is None or roll.investigator_id is None or roll.subject_kind != "skill" or roll.rules.ruleset != PULP:
         return False
     if roll.subject_key not in costs():

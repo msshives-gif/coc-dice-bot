@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from typing import List, Optional
+from types import SimpleNamespace
 
 import discord
 
@@ -12,13 +13,20 @@ from discord import app_commands
 from apps.discord_bot.views import reply_error
 from apps.discord_bot.magic_views import ask_magic
 from cocbot.campaigns.questions import absolute_values
-from cocbot.campaigns.quick_adjust import find_investigator, keeper_adjust, player_adjust
+from cocbot.campaigns.quick_adjust import find_investigator, keeper_adjust, player_adjust, quick_adjust
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_value
-from cocbot.characters.service import CharacterError
+from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from cocbot.i18n import label, render, Msg
 from cocbot.pulp.one_tx import Shared, one_tx
-from cocbot.ui.quick_adjust_text import escape_markdown, result_text
+from cocbot.ui.quick_adjust_text import escape_markdown, result_text, armour_note
+from cocbot.campaigns.sanity_bouts import typed_loss_bout, end_bout
+from cocbot.campaigns.adjust_parse import parse_adjust
+from cocbot.ui.keeper_text import resource_name
+from cocbot.campaigns.hits import typed_questions, seen
+from cocbot.campaigns.sanity_day import assess
+from cocbot.pulp.states import DEAD, held, con_roll_due
+from cocbot.rulesets import PULP
 
 log = logging.getLogger(__name__)
 
@@ -47,13 +55,7 @@ def hit_choice(conn, ctx, interaction, cid, inv, raw, write, post, *, private=Fa
                bout=None, origin=None):
     """Keep the whole typed entry behind the hit decision, including any other fields."""
     from apps.discord_bot.pulp_failures import HitChoice
-    from cocbot.characters.service import InvalidState
-    from cocbot.i18n import Msg
     from apps.discord_bot.zero_hit import ZeroChoice, stamp
-    from cocbot.campaigns.sanity_bouts import typed_loss_bout
-    from cocbot.campaigns.adjust_parse import parse_adjust
-    from cocbot.ui.keeper_text import resource_name
-    from cocbot.campaigns.hits import typed_questions
     hits, damage, cost = typed_questions(conn, cid, inv, raw, short)
     if not (hits or damage or cost):
         return None
@@ -111,8 +113,6 @@ async def _typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, q
             result = (keeper_adjust(tx, actor, cid, inv.id, values, reason, quiet, **options) if keeper else
                       player_adjust(tx, actor, ctx.channel_id, values, reason, **options))
             if result.investigator.id != inv.id or result.campaign.id != cid:
-                from cocbot.characters.service import InvalidState
-                from cocbot.i18n import Msg
                 raise InvalidState(Msg("pulp_changed"))
             return _assess(tx, actor, result, ctx.lang)
 
@@ -126,7 +126,6 @@ async def _typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, q
 
         origin = dict(keeper=keeper, quiet=quiet, console=console)
         if bout:
-            from cocbot.campaigns.hits import typed_questions
             offer = any(typed_questions(conn, cid, inv, raw, 0))
         else:
             offer = hit_choice(conn, ctx, interaction, cid, inv, raw, write, post, private=not public,
@@ -149,9 +148,6 @@ async def _typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, q
 
 async def player_command(db_path: str, interaction: discord.Interaction, hp: Optional[str], mp: Optional[str],
                          san: Optional[str], luck: Optional[str], reason: Optional[str], *, confirmed=None) -> Optional[str]:
-    from cocbot.campaigns.hits import seen
-    from cocbot.campaigns.adjust_parse import parse_adjust
-    from cocbot.ui.keeper_text import resource_name
     ctx = _ctx(db_path, interaction)
     raw = {"hp": hp, "mp": mp, "san": san, "luck": luck}
     user, channel = interaction.user.id, getattr(interaction, "channel_id", None)
@@ -159,7 +155,6 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
     with get_conn(db_path) as conn:             # a Sanity loss during a bout asks first
         here = CampaignService(conn).context(user, channel)
         if here is not None:
-            from cocbot.campaigns.sanity_bouts import typed_loss_bout
             found = typed_loss_bout(conn, here.campaign.id, here.investigator.id, san)
     current = seen(here.investigator, raw) if here else {}
     expected = absolute_values(raw, current)
@@ -232,9 +227,6 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
         cid, iid = here.campaign.id, here.investigator.id
 
         def write(conn, with_san: bool, values_raw=raw, **options):
-            from cocbot.campaigns.quick_adjust import quick_adjust
-            from cocbot.characters.service import InvalidState
-            from cocbot.i18n import Msg
             values = _without_san(values_raw, with_san)
             if values is None:
                 return None
@@ -335,7 +327,6 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
                         found, raw, write, post, public=False, private_hit=not public, reason=reason, origin=dict(keeper=True, quiet=quiet),
                         ready=_ready(db_path, ctx.lang, keeper, lambda res: public and (res.posted or bool(res.states))))
         return
-    from cocbot.campaigns.hits import seen
     await _keeper_write(db_path, interaction, ctx, keeper, channel, camp.id, iid, raw, reason, quiet, None,
                         expected=absolute_values(raw, seen(inv, raw)) if hp else None)
 
@@ -384,7 +375,6 @@ async def _said(interaction: discord.Interaction, text: str, public: bool) -> No
 
 def _assess(conn, actor, res, lang):
     """Include the day's consequences in the same write as the typed loss."""
-    from cocbot.campaigns.sanity_day import assess
     return res, assess(conn, actor, res.campaign.id, res.investigator.id, res.san_event, lang)
 
 
@@ -408,8 +398,6 @@ async def _ask_bout(db_path: str, interaction: discord.Interaction, ctx, campaig
                     private_hit=False, short=0, reason=None, origin=None) -> None:
     """Hold the whole typed entry until the Keeper answers about this bout."""
     from apps.discord_bot.sanity_loss_views import TypedLoss, ask_typed_bout
-    from cocbot.campaigns.adjust_parse import parse_adjust
-    from cocbot.ui.keeper_text import resource_name
     lang = ctx.lang
     given = {f: v.strip().replace(" ", "") for f, v in raw.items() if (v or "").strip()}
     try:
@@ -450,8 +438,6 @@ def _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, f
     db_path = ctx.db_path
     # The Keeper's answer selects the fields. Save the answer and those fields together on the hit press.
     from apps.discord_bot.sanity_loss_views import BoutQuestionView
-    from cocbot.campaigns.sanity_bouts import end_bout
-
     async def answer(it, question, over):
         actor = it.user.id
 
@@ -491,13 +477,9 @@ def _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, f
 
 
 def restore_adjustment(conn, db, q, lang):
-    from types import SimpleNamespace
     from apps.discord_bot.magic_views import MagicChoice
     from apps.discord_bot.sanity_loss_views import TypedLoss, BoutQuestionView
     from apps.discord_bot.views import Ctx
-    from cocbot.campaigns.sanity_bouts import end_bout
-    from cocbot.characters.service import InvalidState
-    from cocbot.i18n import Msg
     cid, iid = q["campaign_id"], q["investigator_id"]
     data = q["snapshot"]["data"]
     actor, raw, reason = data["actor"], data["raw"], data["reason"]
@@ -587,7 +569,6 @@ def post_content(db_path, res, lang, public, actor, key, followed=None, tough=Tr
     marks = None
     if res.prior_hp or res.zero_hit:
         # The second hit may have killed a patient the first left dying.
-        from cocbot.pulp.states import DEAD, held
         with get_conn(db_path) as conn:
             marks = held(conn, res.campaign.id, res.investigator.id)
         states = tuple(s for s in states if s.added and s.key in marks and (DEAD not in marks or s.key == DEAD))
@@ -595,8 +576,6 @@ def post_content(db_path, res, lang, public, actor, key, followed=None, tough=Tr
     hit = res.hp_event_id
     if public and res.prior_hp:
         # At most one of the two hits can take half the maximum and leave the hero above zero.
-        from cocbot.pulp.states import con_roll_due
-        from cocbot.rulesets import PULP
         if res.ruleset == PULP:
             with get_conn(db_path) as conn:
                 due = con_roll_due(conn, res.campaign.id, res.investigator.id)
@@ -608,7 +587,6 @@ def post_content(db_path, res, lang, public, actor, key, followed=None, tough=Tr
     text = with_lines(result_text(res, lang, insanity_line=news is None, final=marks), lines).strip()
     hit_receipt = (res.prior_hp or res).receipt
     if hit_receipt and hit_receipt.damage:
-        from cocbot.ui.quick_adjust_text import armour_note
         with get_conn(db_path) as conn:
             note = armour_note(conn, res.investigator.id, res.investigator.name, lang, hit_receipt.source)
         if note:

@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from functools import partial
 from typing import Awaitable, Callable, List, Optional
+from dataclasses import replace
 
 from apps.discord_bot import announcer
 import discord
@@ -24,6 +25,7 @@ from cocbot.combat_luck import set_of, special_refusal
 from cocbot.i18n import Msg, label, render
 from cocbot.rolls.service import RollService
 from cocbot.ui.roll_text import luck_prompt
+from cocbot.rolls.opposed import answered
 
 log = logging.getLogger(__name__)
 
@@ -181,9 +183,7 @@ def side_after(p, first_id: int, message, *, recovering=False, comparison=False)
     it, the comparison posted again, judged from the final results, with a line saying whose Luck changed what, and
     the old comparison's buttons gone."""
     async def after(interaction: discord.Interaction, roll, follow: dict) -> None:
-        from dataclasses import replace
         from apps.discord_bot.opposed_views import post_outcome
-        from cocbot.rolls.opposed import answered
         lead = render("b15l_opp_luck", p.lang, name=roll.investigator_name or "?", id=roll.id, cost=roll.luck_spent,
                       natural=f"{roll.natural:02d}", effective=f"{roll.effective:02d}",
                       level=render(f"lvl_{outcome(roll).rolled.name}", p.lang))
@@ -262,7 +262,6 @@ async def resync(p, interaction: discord.Interaction, first_id: int) -> None:
     """A press on a comparison's buttons when the result as settled differs from the last one
     posted (a Discord failure after a Luck spend): the settled comparison is posted now, with the buttons that follow
     from it."""
-    from cocbot.rolls.opposed import answered
     with get_conn(p.db_path) as conn:
         out = answered(RollService(conn), first_id)
     shown = p.__dict__.get("shown", {}).get(first_id)

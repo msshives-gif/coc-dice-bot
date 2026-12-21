@@ -15,7 +15,7 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 from cocbot.campaigns.sheet_log import log_sheet_change
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService, ValidationError
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, CATALOG
 
 # The ten backstory boxes, in the paper sheet's order, and the forms that edit them (two or three boxes each).
 BACKSTORY_KEYS = ("description", "ideology", "people", "locations", "possessions", "traits", "injuries",
@@ -156,7 +156,6 @@ def fellows(conn: sqlite3.Connection, investigator_id: int) -> List[Tuple[str, L
 # --- cleaning --------------------------------------------------------------------------------------------------
 
 def _what(code: str) -> Dict[str, str]:
-    from cocbot.i18n import CATALOG
     en, zh = CATALOG[code]
     return {"en": en, "zh": zh}
 

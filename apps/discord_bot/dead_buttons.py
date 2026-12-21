@@ -27,9 +27,18 @@ import discord
 from apps.discord_bot import opposed_views
 from cocbot.rolls.outcome import outcome
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from cocbot.i18n import label, render, localize
 from cocbot.rolls.opposed import can_answer
 from cocbot.rolls.service import RollService
+from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.campaigns.concealed import concealed_campaign
+from cocbot.campaigns.standing import refusal, roll_campaign, may_roll_damage
+from cocbot.combat_luck import on_a_post
+from cocbot.rolls.push import can_push
+from cocbot.pulp.psychoanalysis import as_psy, recorded_patient
+from cocbot.combat_damage import damage_choices, damage_gate
+from cocbot import combat as C
+from cocbot.characters.service import CharacterError
 
 log = logging.getLogger("cocbot")
 
@@ -242,7 +251,6 @@ async def reply(client, interaction) -> None:
     def text() -> str:
         if custom[0] == "screen":
             return line
-        from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
         with get_conn(client.db_path) as conn:
             svc = CampaignService(conn)
             camp = svc.campaign_for_channel(getattr(interaction, "channel_id", None))
@@ -273,11 +281,6 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
     """Add the roller's live options alongside any saved questions or unrolled damage."""
     from apps.discord_bot.questions import Offers, Pages
     from apps.discord_bot.roll_views import LuckButtonView
-    from cocbot.campaigns.concealed import concealed_campaign
-    from cocbot.campaigns.standing import refusal, roll_campaign
-    from cocbot.combat_luck import on_a_post
-    from cocbot.rolls.push import can_push
-    from cocbot.rolls.service import RollService
     with get_conn(db_path) as conn:
         # Keep only questions from the concealed post itself (e.g. a run).
         if concealed_campaign(conn, roll_id) is not None:
@@ -320,7 +323,6 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
         # question yet, and the roll can still heal after Luck and Push close.
         from apps.discord_bot.pulp_next import HealPickView, heal_candidates, offer_heal
         from apps.discord_bot.psychoanalysis_views import PatientPickView, offer_treat
-        from cocbot.pulp.psychoanalysis import as_psy, recorded_patient
         campaign = roll.luck_scope == "campaign" and not roll.private
         menus = [getattr(item, "question", None) for item in getattr(view, "children", ())]
         heal = campaign and offer_heal(conn, roll)
@@ -347,13 +349,7 @@ def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
     """Recover unrolled damage and outstanding rulings in the original channel.
     Only the roller or a campaign Keeper may retrieve the controls."""
     from apps.discord_bot.combat_views import opposed_damage
-    from cocbot.combat_damage import damage_choices, damage_gate
-    from cocbot.campaigns.standing import may_roll_damage
     from apps.discord_bot.roll_views import LuckButtonView
-    from cocbot import combat as C
-    from cocbot.characters.service import CharacterError
-    from cocbot.i18n import localize
-    from cocbot.rolls.service import RollService
     from apps.discord_bot.questions import recover
     view, prompt = recover(db_path, user_id, channel_id, lang, roll=roll_id)
     if view:
@@ -367,7 +363,6 @@ def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
         if (not roll.private and roll.channel_id is not None and str(roll.channel_id) == str(channel_id)
                 and roll.campaign_id is not None and roll.luck_scope == "campaign"):
             from apps.discord_bot.roll_views import roll_view
-            from cocbot.campaigns.standing import refusal
             if not refusal(conn, roll.campaign_id, roll.investigator_id):
                 recovered = roll_view(db_path, roll, roll.investigator_name, lang, recovery=True)
                 if recovered:

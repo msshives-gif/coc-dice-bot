@@ -22,6 +22,8 @@ from typing import Dict, List, Mapping, Optional, Tuple
 from cocbot.characters.models import CHAR_COLUMNS
 from cocbot.i18n import Msg, render
 from cocbot.mechanics.derived import CHARACTERISTICS
+from cocbot.mechanics.arrangement import live_rolls
+from cocbot.mechanics.generation import investigator_max
 
 FLOOR = 1           # our reading: a split leaves every characteristic it takes from at 1 or more
 EDU_MAX = 99
@@ -162,7 +164,6 @@ def status(conn, inv) -> str:
 
 def hand_typed(inv) -> bool:
     """The characteristics are not the numbers the bot rolled (typed, or typed over a roll)."""
-    from cocbot.mechanics.arrangement import live_rolls
     return live_rolls(inv) is None
 
 
@@ -271,7 +272,6 @@ def undo_changes(inv, rec: Mapping[str, object]) -> Dict[str, object]:
         new[k] += int(n)
     new["APP"] += int(rec.get("app") or 0)
     new["EDU"] += int(rec.get("edu_minus") or 0) - sum(int(c[3]) for c in rec.get("edu") or ())
-    from cocbot.mechanics.generation import investigator_max
     for k in CHARACTERISTICS:           # POW and SIZ above 99 are not lowered to it
         new[k] = max(0, min(max(investigator_max(inv, k), chars[k]), new[k]))
         if new[k] != chars[k]:

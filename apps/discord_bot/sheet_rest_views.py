@@ -19,8 +19,12 @@ from cocbot.characters import sheet_rest as sr
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from cocbot.i18n import label, render, skill_names, Msg
 from cocbot.ui import sheet_rest_text as txt
+from cocbot.specializations import names_for
+from cocbot.ui.experience_text import sheet_fields         # the experience package and its note
+from cocbot.campaigns.service import CampaignService
+from cocbot.campaigns.sheet_log import playing_campaign_id
 
 PAGES = (("sheet", "b1_btn_sheet", "📄"), ("backstory", "b1_btn_backstory", "📖"), ("story", "b1_btn_story", "🎒"))
 LABEL_MAX = 20
@@ -29,8 +33,6 @@ LABEL_MAX = 20
 # --- what the pages show ---------------------------------------------------------------------------------------
 
 def _names(conn, keys, lang: str) -> Dict[str, str]:
-    from cocbot.i18n import skill_names
-    from cocbot.specializations import names_for
     names = skill_names(conn, lang)
     names.update(names_for(conn, list(keys), lang))
     return names
@@ -55,7 +57,6 @@ def _add_fitting(embed: discord.Embed, fields, lang: str) -> None:
 def add_main_parts(conn, embed: discord.Embed, inv: Investigator, lang: str) -> discord.Embed:
     """The sheet's first page: money, the first weapons, the fellow investigators, and the portrait."""
     rest = sr.load(conn, inv.id)
-    from cocbot.ui.experience_text import sheet_fields         # the experience package and its note
     _add_fitting(embed, [*sheet_fields(conn, inv, lang),
                          *txt.main_fields(inv, rest, sr.credit_rating(conn, inv), weapon_texts(conn, inv, rest, lang),
                                           sr.fellows(conn, inv.id), lang)], lang)
@@ -118,7 +119,6 @@ def keeper_loader(db_path: str, keeper_id: object, campaign_id: int, investigato
     """Each page read again with the Keeper's authority (CampaignService.entry), as the Sheet button does."""
     def load(page: str) -> discord.Embed:
         from apps.discord_bot.keeper_check import keeper_sheet_embed
-        from cocbot.campaigns.service import CampaignService
         with get_conn(db_path) as conn:
             if page == "sheet":
                 return keeper_sheet_embed(conn, keeper_id, campaign_id, investigator_id, lang)
@@ -383,7 +383,6 @@ class WeaponsView(OwnedView):
             current = {w.id: w for w in sr.load_weapons(conn, self.inv.id)}
         weapon = current.get(self.selected)       # type: ignore[arg-type]
         if weapon is None:
-            from cocbot.i18n import Msg
             await reply_error(interaction, CharacterError(Msg("b1_weapon_gone")), self.ctx)
             return
         await interaction.response.send_modal(WeaponModal(self.ctx, self._fresh(), weapon))
@@ -419,7 +418,6 @@ class WeaponsView(OwnedView):
 def key_loss_reminded(conn, investigator_id: int) -> bool:
     """A cleared key connection gets the reminder of a loss in play (Keeper Rulebook p. 45) on a
     finished investigator playing in a campaign; a draft's or a personal hero's mark is only an edit."""
-    from cocbot.campaigns.sheet_log import playing_campaign_id
     r = conn.execute("SELECT status FROM investigators WHERE investigator_id=?", (int(investigator_id),)).fetchone()
     return r is not None and r[0] == "ready" and playing_campaign_id(conn, investigator_id) is not None
 

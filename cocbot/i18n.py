@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import json
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 LANGS = ("en", "zh", "both")
@@ -7258,7 +7259,6 @@ def _msg_value(data: Any) -> Any:
 
 def encode_msgs(messages: Sequence[object]) -> Optional[str]:
     """JSON for a list of messages (code and parameters, nested messages too); None for an empty list."""
-    import json
     if not messages:
         return None
     return json.dumps([_msg_data(m) for m in messages], ensure_ascii=False)
@@ -7266,7 +7266,6 @@ def encode_msgs(messages: Sequence[object]) -> Optional[str]:
 
 def decode_msgs(raw: Optional[str]) -> List[object]:
     """The messages ``encode_msgs`` stored: Msg objects (plain text where a message had no code)."""
-    import json
     if not raw:
         return []
     try:

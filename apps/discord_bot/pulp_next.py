@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 from weakref import WeakValueDictionary
+from dataclasses import asdict
 
 from apps.discord_bot import announcer
 import discord
@@ -27,12 +28,41 @@ from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 from apps.discord_bot.views import Ctx, OwnedView, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.characters.service import CharacterError, InvalidState, playing_campaign, NotFound
 from cocbot.rolls.check_run import CheckArgs, RequestGone, run_check
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
-from cocbot.pulp import rules as R
+from cocbot.pulp import rules as R, judged as J, data, tough_guy as TG, judged
 from cocbot.rulesets import PULP
+from cocbot.pulp.roll_talents import replaces
+from cocbot.rolls.combined import as_skill, shown_numbers, title
+from cocbot.campaigns.service import CampaignService, resource_max, resource_value, KEEPER_ROLES, CampaignService as _CS
+from cocbot.pulp.states import (DEAD, DYING, STABILISED, held, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, dying_roll_outcome,
+                                held_keys, names_text, MAJOR_WOUND, fatal_ruling, dying_removed,
+                                con_owed,     # a typed CON check may have made this roll
+                                con_failed, drop_unfit, unfit, unfit_line, dead_added, dying_added, con_roll_due)
+from cocbot.campaigns.carried import in_force
+from cocbot.combat_luck import on_a_post
+from cocbot.rolls.push import can_push
+from cocbot.rolls.service import RollService
+from cocbot.campaigns.sanity_day import int_record, GAME_DAY
+from cocbot.pulp.amnesia import (held_at,     # rolled while the hero's talents were suspended
+                                 refusal as suspended)
+from cocbot.campaigns.standing import refusal, pulp_changed, require_pulp
+from cocbot.campaigns.questions import finish
+from cocbot.ui.pulp_text import state_lines, heal_text, split_message, needs_pulp_text
+from cocbot.pulp.one_tx import one_tx
+from cocbot.pulp.service import PulpService
+from cocbot.campaigns.quick_adjust import quick_adjust
+from cocbot.campaigns import wounds
+from cocbot.pulp.judged import medicine_point, first_aid_before, PSYCHIC
+from cocbot.pulp.states_std import healing, con_failed as major_failure
+from cocbot.ui.quick_adjust_text import result_text
+from apps.discord_bot.post_gate import refused     # an ended campaign, a hero gone
+from cocbot.ui.keeper_text import mention
+from cocbot.campaigns.hits import plan
+from cocbot.pulp.psychic import stored
+from cocbot.pulp.conscious import why_not
 
 log = logging.getLogger(__name__)
 
@@ -54,7 +84,6 @@ def _done(conn, key: str) -> bool:
 def fumble_chain_key(conn, roll_id: int) -> str:
     """The fumble key of the first roll of the roll's chain of after-roll talent replacements: ignoring the fumble is
     charged once per chain (a talent applied after the fumble was ignored keeps it ignored)."""
-    from cocbot.pulp.roll_talents import replaces
     rid, seen = int(roll_id), {int(roll_id)}
     while True:
         prev = replaces(conn, rid)
@@ -84,7 +113,6 @@ def _ours(conn, roll, sides: bool = False) -> bool:
     """A Pulp hero's own roll whose Luck is the hero's (not a Keeper's or an outsider's roll in a campaign channel, nor
     a campaign participant's roll outside the campaign's channels, where its numbers cannot change). ``sides``:
     a side of an opposed roll counts too."""
-    from cocbot.characters.service import playing_campaign
     return (roll.rules.ruleset == PULP and roll.investigator_id is not None and roll.luck_scope != "none"
             and roll.replaced_by is None and (sides or roll.opposed_of is None)
             and not (roll.luck_scope == "personal" and playing_campaign(conn, roll.investigator_id)))
@@ -111,7 +139,6 @@ def _std_campaign_roll(roll) -> bool:
 def heal_roll(roll):
     """The roll as its healing reads it: its First Aid or Medicine, in either position of a combined roll,
     at the lower of that skill's level and the verdict's (cocbot.rolls.combined.as_skill); None: none to heal with."""
-    from cocbot.rolls.combined import as_skill
     return as_skill(roll, HEAL_SKILLS)
 
 
@@ -126,7 +153,6 @@ def offer_heal(conn, roll) -> bool:
 def heal_candidates(conn, roll):
     """In a campaign: the investigators the roll's healing can go to: the roller's own and every other active
     participant, those below their HP maximum only, the roller's own first."""
-    from cocbot.campaigns.service import CampaignService, resource_max, resource_value
     svc = CampaignService(conn)
     rows = conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? AND status='active' "
                         "ORDER BY joined_at", (int(roll.campaign_id),)).fetchall()
@@ -136,7 +162,6 @@ def heal_candidates(conn, roll):
         hp, top = resource_value(inv, "hp"), resource_max(inv, "hp")
         if hp is not None and top is not None and hp < top:
             out.append(inv)
-    from cocbot.pulp.states import DEAD, DYING, STABILISED, held
     out = [i for i in out if DEAD not in held(conn, roll.campaign_id, i.id)]     # Dead heals nothing
     # the dying first (and the stabilised)
     dying = {i.id for i in out if {DYING, STABILISED} & set(held(conn, roll.campaign_id, i.id))}
@@ -150,11 +175,8 @@ def self_heal_refusal(conn, roll, target_id: int):
     it carries are the ones in force (carried.in_force), and a Keeper lifts them in a campaign."""
     if roll.investigator_id is None or int(target_id) != int(roll.investigator_id):
         return None
-    from cocbot.i18n import Msg
-    from cocbot.pulp.states import DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held
     marked = {DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO}
     if roll.campaign_id is None:
-        from cocbot.campaigns.carried import in_force
         camp, marks = in_force(conn, int(target_id))
         if camp is not None or not marked & {m.state_key for m in marks}:
             return None
@@ -166,15 +188,11 @@ def self_heal_refusal(conn, roll, target_id: int):
 
 def dying_ids(conn, campaign_id, people) -> set:
     """Which of ``people`` the bot holds as dying in the campaign."""
-    from cocbot.pulp.states import DYING, held
     return {i.id for i in people if DYING in held(conn, campaign_id, i.id)}
 
 
 def _int_note(conn, roll) -> str:
     """The INT roll's line on a failure, by the buttons roll_view gives its post (Luck, Push)."""
-    from cocbot.combat_luck import on_a_post
-    from cocbot.rolls.push import can_push
-    from cocbot.rolls.service import RollService
     svc = RollService(conn)
     try:
         luck = svc.luck_status(roll.user_id, roll.id).eligible and not on_a_post(conn, roll)
@@ -188,7 +206,6 @@ def _int_note(conn, roll) -> str:
 def consequence_title(conn, roll, lang):
     """Outcomes where the ordinary success/failure heading alone would mislead."""
     if roll.subject_key == "INT":
-        from cocbot.campaigns.sanity_day import int_record
         rec = int_record(conn, roll)
         if rec and not rec[4]:
             return render("tr2_int_safe", lang, name=roll.investigator_name or "?")
@@ -200,10 +217,8 @@ def consequence_title(conn, roll, lang):
 def result_lines(conn, roll, lang: str):
     """Lines the roll's message adds once a next step was taken on it."""
     out = [render("nb_fumble_ignored", lang)] if _done(conn, fumble_chain_key(conn, roll.id)) else []
-    from cocbot.pulp.states import dying_roll_outcome, held_keys, names_text
     keys = held_keys(conn, roll.campaign_id, roll.investigator_id)       # informs; never refuses
     if roll.subject_key in ("SAN", "INT"):
-        from cocbot.pulp.states import MAJOR_WOUND
         keys = tuple(k for k in keys if k != MAJOR_WOUND)
     dying = dying_roll_outcome(conn, roll.id) if roll.campaign_id is not None else None
     judged = judged_lines(conn, roll, lang)     # a judged roll's outcome, as it now stands
@@ -228,13 +243,10 @@ def result_lines(conn, roll, lang: str):
         code = "b16s_int_note_insane" if rec[4] else _int_note(conn, roll)
         out.append(render(code, lang, name=roll.investigator_name or "?"))
     if roll.subject_key == "telekinesis" and not outcome(roll).passed:     # armour is not pushed (P p. 85)
-        from cocbot.rolls.push import can_push
-        from cocbot.rolls.service import RollService
         if can_push(RollService(conn), roll):
             out.append(render("fx14l_tk_no_push", lang))
     out += fatal_lines(conn, roll, lang)
     out += psychic_warnings(conn, roll, lang)
-    from cocbot.pulp.amnesia import held_at     # rolled while the hero's talents were suspended
     if roll.rules.ruleset == PULP and held_at(conn, roll.investigator_id, roll.created_at) is not None:
         out.append(render("am_roll_line", lang, name=roll.investigator_name or "?"))
     return out
@@ -245,7 +257,6 @@ def judged_lines(conn, roll, lang: str):
     outcome as it now stands (held, failed, or a failure undone by Luck, a push or a talent). None: none of these (the
     other lines apply; the psychic cost's CON roll is said by its cost's lines); a Pulp dying roll that was not undone
     keeps its own line (s1_dying_roll_*). These rolls may be pushed, so no line says otherwise."""
-    from cocbot.pulp import judged as J
     if roll.campaign_id is None:
         return None
     name = roll.investigator_name or "?"
@@ -273,7 +284,6 @@ def judged_lines(conn, roll, lang: str):
 def _std_state_roll(roll, keys) -> bool:
     """A public CON check by a dying or stabilised 7e investigator in its campaign, which the bot reads as that
     state's roll (wound_views.after_check, or the state's own button): no "the Keeper's call" line on it."""
-    from cocbot.pulp.states import DYING, STABILISED
     return (roll.rules.ruleset != PULP and not roll.private and roll.luck_scope == "campaign"
             and roll.subject_kind == "characteristic" and (roll.subject_key or "").upper() == "CON"
             and bool({DYING, STABILISED} & set(keys)))
@@ -285,7 +295,6 @@ FATAL_EVENT = "first_aid_fatal"     # a fumbled or failed pushed First Aid appli
 def first_aid_roll(roll):
     """The roll as the fatal choice reads it: First Aid's own fumble first, else First Aid and the verdict
     agreeing (cocbot.rolls.combined.as_skill)."""
-    from cocbot.rolls.combined import as_skill
     fumbled = as_skill(roll, ("first_aid",), fumble=True)
     if fumbled is not None and outcome(fumbled).fumble:
         return fumbled
@@ -315,9 +324,6 @@ def _fatal_result(conn, roll):
 
 def _fatal_patients(conn, roll):
     """One specific wound mark per patient. Standard First Aid leaves a temporary HP until Medicine."""
-    from cocbot.campaigns.service import CampaignService
-    from cocbot.campaigns.standing import refusal
-    from cocbot.pulp.states import DEAD, DYING, STABILISED, held
     svc = CampaignService(conn)
     cid = roll.campaign_id
     here = svc.campaign_for_channel(roll.channel_id)
@@ -363,13 +369,10 @@ def fatal_lines(conn, roll, lang: str):
 
 async def press_fatal(parent, interaction: discord.Interaction, lang: str) -> None:
     """The healer may name a pushed roll's patient. Only a Keeper can decide the outcome."""
-    from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
-    from cocbot.rolls.service import RollService
     user = interaction.user.id
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
         kind = fatal_kind(conn, roll)
-        from cocbot.campaigns.standing import pulp_changed
         changed = kind and roll.rules.ruleset == PULP and pulp_changed(conn, roll.campaign_id)
         keeper = roll is not None and CampaignService(conn).role_of(roll.campaign_id, user) in KEEPER_ROLES
         healer = roll is not None and roll.attempt == "pushed" and str(user) == str(roll.user_id)
@@ -391,7 +394,6 @@ async def press_fatal(parent, interaction: discord.Interaction, lang: str) -> No
 
 def _withdraw_fatal(conn, roll_id, actor, iid):
     """Replace the previous nomination under the same lock as its successor."""
-    from cocbot.campaigns.questions import finish
     previous = conn.execute("SELECT question_id, investigator_id FROM questions "
                             "WHERE roll_id=? AND kind='fatal.rule' AND status='open'", (roll_id,)).fetchall()
     for key, _ in previous:
@@ -412,7 +414,6 @@ class FatalPickView(Question, OwnedView):
         self.select = discord.ui.Select(placeholder=label("sw_w_fa_fatal_pick_short", lang, 100), options=options)
         self.select.callback = self._picked  # type: ignore[assignment]
         self.add_item(self.select)
-        from dataclasses import asdict
         self.details = dict(people={i: [n, asdict(m)] for i, (n, m) in people.items()},
                             kind=kind, direct=direct, reopened=reopened, user=user)
         if not reopened:
@@ -420,14 +421,11 @@ class FatalPickView(Question, OwnedView):
                      roll=roll.id, data=self.details)
 
     def _current(self, conn, iid):
-        from cocbot.characters.service import InvalidState
-        from cocbot.rolls.service import RollService
         roll = RollService(conn)._get(self.roll_id)
         if (fatal_kind(conn, roll) != self.kind or roll.campaign_id != self.campaign_id
                 or _fatal_result(conn, roll)):
             raise InvalidState(Msg("sw_w_fa_fatal_none"))
         if roll.rules.ruleset == PULP:
-            from cocbot.campaigns.standing import require_pulp
             require_pulp(conn, roll.campaign_id)
         patient = _fatal_patients(conn, roll).get(iid)
         if not patient or patient != self.people.get(iid):
@@ -443,7 +441,6 @@ class FatalPickView(Question, OwnedView):
         if self.direct:
             await self.settle(interaction, iid, True)
             return
-        from cocbot.campaigns.service import CampaignService
         try:
             with self.answering(interaction, iid) as conn:
                 roll, (name, _) = self._current(conn, iid)
@@ -462,9 +459,6 @@ class FatalPickView(Question, OwnedView):
         await post_followup(interaction, text, choice)
 
     async def settle(self, interaction, iid, dies, question=None):
-        from cocbot.campaigns.service import CampaignService
-        from cocbot.pulp.states import fatal_ruling
-        from cocbot.ui.pulp_text import state_lines
         actor, cid = interaction.user.id, self.campaign_id
         try:
             with (question or self).answering(interaction, (iid, dies)) as conn:
@@ -502,8 +496,6 @@ class FatalPickView(Question, OwnedView):
 
 def reopened_choice(ctx, roll_id, iid):
     """The original post may be gone. Give the restored patient's Keeper a fresh decision."""
-    from cocbot.rolls.service import RollService
-    from cocbot.pulp.one_tx import one_tx
     with get_conn(ctx.db_path) as db, one_tx(db) as conn:
         roll = RollService(conn)._get(roll_id)
         kind = fatal_kind(conn, roll)
@@ -548,7 +540,6 @@ def ctx_for(db_path: str, interaction: discord.Interaction, lang: str) -> Ctx:
 
 def _same_hero(db_path: str, interaction: discord.Interaction, roll) -> Optional[str]:
     """None when the presser is the roller and still acts here with the roll's investigator, else the refusal code."""
-    from cocbot.pulp.service import PulpService
     if roll is None or str(interaction.user.id) != str(roll.user_id):
         return "nb_not_yours"
     try:
@@ -572,7 +563,6 @@ async def _redraw_roll(parent, message) -> None:
     if message is None:
         return
     from apps.discord_bot.roll_views import roll_embed, roll_view
-    from cocbot.rolls.service import RollService
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
     if roll is None:
@@ -594,10 +584,8 @@ async def press_fumble(parent, interaction: discord.Interaction, lang: str) -> N
     """The roller's /pulp shrug_fumble for this roll: the usual private confirmation, keyed to the roll so it is
     charged once; once confirmed the roll's message says the fumble was ignored."""
     from apps.discord_bot.pulp_views import start_spend
-    from cocbot.rolls.service import RollService
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
-        from cocbot.campaigns.standing import pulp_changed
         changed = roll and pulp_changed(conn, roll.campaign_id)
     if changed:
         await _say(interaction, render("fx17c_talent_rules", lang))
@@ -620,9 +608,6 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
     """The roller's investigator is healed as /pulp heal heals for this roll's skill, Extreme from the roll; in a
     campaign posted in the channel (and in its history), otherwise shown to the roller. Once per roll."""
     from apps.discord_bot.pulp_views import rng
-    from cocbot.pulp.service import PulpService
-    from cocbot.rolls.service import RollService
-    from cocbot.ui.pulp_text import heal_text, split_message
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
     why = _same_hero(parent.db_path, interaction, roll)
@@ -689,16 +674,11 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
     """The roll's healing given to one active participant of its campaign (the roller's own investigator or another),
     through the campaign's writer with the roller as actor: a history line for the HP and one that keys the healing to
     the roll, so a roll heals once. Returns (QuickResult, dice)."""
-    from cocbot.pulp.one_tx import one_tx
     with one_tx(conn) as tx:
         return _heal_other(tx, user_id, channel_id, roll_id, target_id, rng)
 
 
 def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
-    from cocbot.campaigns.quick_adjust import quick_adjust
-    from cocbot.characters.service import InvalidState, NotFound
-    from cocbot.i18n import Msg
-    from cocbot.rolls.service import RollService
     roll = RollService(conn)._get(int(roll_id))
     if roll is None or roll.luck_scope != "campaign" or str(roll.user_id) != str(user_id):
         raise NotFound(Msg("roll_not_found"))
@@ -708,9 +688,7 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
     extreme = outcome(roll).extreme
     # the 7e amounts and states (cocbot.campaigns.wounds), by the campaign's ruleset now, whatever it was when
     # the skill was rolled
-    from cocbot.campaigns.service import CampaignService
     std = CampaignService(conn).channel_rules(roll.campaign_id)[1].ruleset != PULP
-    from cocbot.campaigns import wounds
     # (Pulp Cthulhu p. 67, Keeper Rulebook p. 65): in Pulp, a Medicine success for a hero who had
     # Medicine's follow-up since their last hit is that day's +1 to natural healing, not another 1D4.
     # One count with `/pulp heal medicine` (cocbot.pulp.judged.medicine_point): once a game day, reverted heals not
@@ -718,8 +696,6 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
     day_point = None
     pulp_med = not std and roll.subject_key == "medicine"
     if pulp_med:
-        from cocbot.pulp.judged import medicine_point
-        from cocbot.campaigns.service import CampaignService as _CS
         p0 = _CS(conn)._participant(roll.campaign_id, int(target_id))
         who = _CS(conn)._view(p0).name if p0 is not None else "?"
         first = medicine_point(conn, roll.campaign_id, int(target_id), who)
@@ -754,7 +730,6 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
         if not std and roll.subject_key == "medicine" and DYING in marks:
             raise InvalidState(Msg("sw_w_heal_dying_medicine", name=view.name))
         if pulp_med:                                    # read again under the write lock
-            from cocbot.pulp.judged import medicine_point
             if (medicine_point(svc.conn, roll.campaign_id, view.id, view.name) is None) != (day_point is None):
                 raise InvalidState(Msg("fxcls_med_changed", name=view.name))
         if std:
@@ -765,7 +740,6 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
         svc._log(camp.id, user_id, HEAL_EVENT, inv.id, "heal", "medicine_point" if day_point else None,
                  roll.subject_label, ref_id=roll.id)
 
-    from cocbot.pulp.states_std import healing
     with healing(roll.subject_key if std else None):
         res = quick_adjust(conn, user_id, resolve, {"hp": f"+{h.amount}"}, reason=roll.subject_label, after=after)
     return res, h.dice, day_point
@@ -777,7 +751,6 @@ class HealPickView(Question, OwnedView):
     def __init__(self, parent, roll, people, lang: str, roll_message=None):
         super().__init__(Ctx(db_path=parent.db_path, owner_id=int(roll.user_id), guild_id=roll.guild_id, lang=lang,
                              channel_id=roll.channel_id))
-        from cocbot.campaigns.service import resource_max, resource_value
         self.parent, self.roll_id, self.lang, self.roll_message = parent, roll.id, lang, roll_message
         self.healer, self.skill = roll.investigator_name or "?", roll.subject_label
         self.parent_skill = roll.subject_key            # first_aid / medicine
@@ -785,7 +758,6 @@ class HealPickView(Question, OwnedView):
         with get_conn(parent.db_path) as conn:
             dying = dying_ids(conn, roll.campaign_id, people)
         with get_conn(parent.db_path) as conn:
-            from cocbot.pulp.states import STABILISED, held
             stab = {i.id for i in people if STABILISED in held(conn, roll.campaign_id, i.id)}
         options = [discord.SelectOption(label=render("s1_heal_option" if i.id in dying else
                                                      "s3_heal_option_stab" if i.id in stab else "nb_heal_option", lang,
@@ -801,7 +773,6 @@ class HealPickView(Question, OwnedView):
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.pulp_views import rng
-        from cocbot.ui.quick_adjust_text import result_text
         if self.used:
             await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return
@@ -810,20 +781,15 @@ class HealPickView(Question, OwnedView):
             return
         std_med = False                                 # a 7e Medicine is asked as First Aid is
         if self.parent_skill == "medicine":
-            from cocbot.campaigns.service import CampaignService
-            from cocbot.rolls.service import RollService
             with get_conn(self.parent.db_path) as conn:
                 roll = RollService(conn)._get(self.roll_id)
                 std_med = roll is not None and CampaignService(conn).channel_rules(roll.campaign_id)[1].ruleset != PULP
         if self.parent_skill == "first_aid" or std_med:     # the same injuries again: warned, not refused
-            from cocbot.pulp.judged import first_aid_before
-            from cocbot.rolls.service import RollService
             with get_conn(self.parent.db_path) as conn:
                 roll = RollService(conn)._get(self.roll_id)
                 before = (first_aid_before(conn, roll.campaign_id, int(values[0]), self.parent_skill)
                           if roll is not None else None)
                 name = next((o.label for o in self.select.options if o.value == values[0]), "?")
-                from cocbot.campaigns.service import CampaignService
                 p = CampaignService(conn)._participant(roll.campaign_id, int(values[0])) if roll else None
                 if p is not None:
                     name = CampaignService(conn)._view(p).name
@@ -839,7 +805,6 @@ class HealPickView(Question, OwnedView):
 
     async def _give(self, interaction: discord.Interaction, target_id: int, question=None) -> None:
         from apps.discord_bot.pulp_views import rng
-        from cocbot.ui.quick_adjust_text import result_text
         try:
             with (question or self).answering(interaction, target_id) as conn:
                 res, dice, day_point = heal_other(conn, interaction.user.id, getattr(interaction, "channel_id", None),
@@ -856,7 +821,6 @@ class HealPickView(Question, OwnedView):
         if std:
             from apps.discord_bot.wound_views import heal_how
             how = heal_how(dice, self.lang)
-        from cocbot.pulp.states import dying_removed
         note = ("fx17c_emergency" if self.parent_skill == "first_aid" and dying_removed(res.states)
                 else f"s3_note_{self.parent_skill}")
         text = "\n".join([render("nb_healed", self.lang, healer=self.healer, skill=self.skill,
@@ -870,7 +834,6 @@ class HealPickView(Question, OwnedView):
         text += heal_tick_hint(self.parent.db_path, self.roll_id, self.lang)
         view = dying_view(self.parent.db_path, res.states, self.lang, f"heal:{self.roll_id}") if std else None
         if std:
-            from cocbot.pulp.states import MAJOR_WOUND, UNCONSCIOUS_ZERO, held_keys, names_text
             with get_conn(self.parent.db_path) as conn:
                 keys = held_keys(conn, res.campaign.id, target_id)
             remaining = [k for k in keys if k in (UNCONSCIOUS_ZERO, MAJOR_WOUND)]
@@ -903,7 +866,6 @@ def wake_view(db_path: str, campaign_id: Optional[int], investigator_id: int, na
     changes no mark by itself: the bot's reading of K pp. 65, 69, where a success can rouse them); None otherwise."""
     if campaign_id is None:
         return None
-    from cocbot.pulp.states import UNCONSCIOUS_CON, held
     with get_conn(db_path) as conn:
         h = held(conn, campaign_id, investigator_id).get(UNCONSCIOUS_CON)
         since = _hp_line(conn, campaign_id, investigator_id)      # the heal that draws the press
@@ -920,8 +882,6 @@ def _hp_line(conn, campaign_id: int, investigator_id: int) -> int:
 def wake_refusal(conn, campaign_id: int, investigator_id: int, since: int, name: str) -> Optional[Msg]:
     """Why an old Wakes up no longer applies, read at the press: the patient at 0 hit points, Dying,
     Dead or Unconscious from 0 now, or hit since the heal its post was for (a later loss of hit points that stands)."""
-    from cocbot.campaigns.service import CampaignService
-    from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_ZERO, held
     p = CampaignService(conn)._participant(campaign_id, investigator_id)
     if (p is None or p.hp is None or int(p.hp) <= 0
             or {DEAD, DYING, UNCONSCIOUS_ZERO} & set(held(conn, campaign_id, investigator_id))):
@@ -955,7 +915,6 @@ class WakeView(QuestionView):
         await drop_buttons(self)
 
     async def _wake(self, interaction: discord.Interaction) -> None:
-        from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
         ctx = ctx_for(self.db_path, interaction, self.lang)
         with get_conn(self.db_path) as conn:
             keeper = CampaignService(conn).role_of(self.campaign_id, interaction.user.id) in KEEPER_ROLES
@@ -1101,7 +1060,6 @@ class _OnceView(Question, OwnedView):
         """The presser is not the player but a Keeper or assistant of the campaign the buttons allow."""
         if self.keeper_campaign is None or str(interaction.user.id) == str(self.ctx.owner_id):
             return False
-        from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
         with get_conn(self.ctx.db_path) as conn:
             return CampaignService(conn).role_of(self.keeper_campaign, interaction.user.id) in KEEPER_ROLES
 
@@ -1117,7 +1075,6 @@ class _OnceView(Question, OwnedView):
     def _switched(self, interaction: discord.Interaction) -> Optional[str]:
         if self.about is None:
             return None
-        from cocbot.pulp.service import PulpService
         try:
             with get_conn(self.ctx.db_path) as conn:
                 hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
@@ -1157,7 +1114,6 @@ class _OnceView(Question, OwnedView):
             if self.used:
                 await _say(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
                 return
-            from apps.discord_bot.post_gate import refused     # an ended campaign, a hero gone
             closed = refused(self.ctx.db_path, interaction, lambda: (
                 getattr(self, "campaign_id", None) or self.keeper_campaign, self.about[0] if self.about else None))
             if closed is not None:
@@ -1212,7 +1168,6 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
     refused, said). args, another check made the same way (a party prompt's roll for an absent player);
     a weapon-skill roll with no weapon picked raises PickNeeded, rolling nothing (weapon_pick_views.picking asks)."""
     from apps.discord_bot.roll_views import roll_embed, roll_view
-    from cocbot.ui.keeper_text import mention
     with get_conn(db_path) as conn:
         r = conn.execute("SELECT user_id FROM campaign_investigators WHERE campaign_id=? AND investigator_id=?",
                          (int(campaign_id), int(investigator_id))).fetchone()
@@ -1340,7 +1295,6 @@ async def after_augment(db_path: str, interaction: discord.Interaction, roll, la
 
 def damage_allowance(talent_key: str) -> int:
     """How much of one round's damage a talent paid for with Luck takes off (Tough Guy), from its data; 0: none."""
-    from cocbot.pulp import data
     t = data.talent((talent_key or "").strip().lower())
     return int(t.effects.get("damage_reduction", 0)) if t is not None else 0
 
@@ -1363,9 +1317,6 @@ class SoakModal(QuestionModal):
 def _soak_suspended(db_path: str, interaction: discord.Interaction):
     """The refusal of taking damage off with a talent (Tough Guy) while the presser's hero has its talents
     suspended (None: allowed, or no hero here: the wound's own reading answers)."""
-    from cocbot.pulp import data
-    from cocbot.pulp.amnesia import refusal as suspended
-    from cocbot.pulp.service import PulpService
     key = next((k for k, t in data.talents().items() if t.effects.get("damage_reduction")), "tough_guy")
     try:
         with get_conn(db_path) as conn:
@@ -1377,8 +1328,6 @@ def _soak_suspended(db_path: str, interaction: discord.Interaction):
 
 
 def reserve_payment(tx, cid, iid, owner, event, absorbed, hit):
-    from cocbot.characters.service import InvalidState
-    from cocbot.pulp import tough_guy as TG
     if event is not None and absorbed:
         payment = TG.payment(tx, cid, iid)
         if not payment or payment.event != int(event) or payment.left < absorbed:
@@ -1400,7 +1349,6 @@ class SoakView(Question, OwnedView):
                                              style=discord.ButtonStyle.primary)
         self.soak_button.callback = self._open  # type: ignore[assignment]
         self.add_item(self.soak_button)
-        from cocbot.pulp.service import PulpService
         with get_conn(ctx.db_path) as conn:
             hero = PulpService(conn).acting_hero(ctx.owner_id, ctx.guild_id, ctx.channel_id)
         self.ask(ctx.db_path, "receipt", "opener", user=ctx.owner_id, investigator=hero.inv.id,
@@ -1425,8 +1373,6 @@ class SoakView(Question, OwnedView):
     def _left(self, interaction) -> Optional[int]:
         """The points left of this receipt's payment (0: used, ended or no longer the newest; None: no
         hero to read)."""
-        from cocbot.pulp import tough_guy as TG
-        from cocbot.pulp.service import PulpService
         try:
             with get_conn(self.ctx.db_path) as conn:
                 hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
@@ -1438,8 +1384,6 @@ class SoakView(Question, OwnedView):
 
     async def submit(self, interaction: discord.Interaction, damage_text: str, off_text: str) -> None:
         from apps.discord_bot.pulp_cog import apply_wound
-        from cocbot.pulp.service import PulpService
-        from cocbot.ui.pulp_text import needs_pulp_text
         lang = self.ctx.lang
         damage, off = damage_text.strip(), off_text.strip()
         if not (damage.isdigit() and int(damage) <= 999 and off.isdigit() and int(off) <= self.allowance):
@@ -1466,7 +1410,6 @@ class SoakView(Question, OwnedView):
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        from cocbot.campaigns.hits import plan
         cid = hero.ctx.campaign.id if hero.ctx else None
         try:
             with get_conn(ctx.db_path) as conn:
@@ -1547,7 +1490,6 @@ class WoundNextView(_OnceView):
         return self._gone()
 
     def validate_press(self, conn, question):
-        from cocbot.characters.service import InvalidState
         why = self._still(conn)
         if why:
             raise InvalidState(why)
@@ -1569,11 +1511,8 @@ class WoundNextView(_OnceView):
         cid, iid, ev = self.hit
         why = reason_gone_in(conn, cid, iid, self._name(), ev, up=True, switch=True)
         if why is None:
-            from cocbot.pulp.states import con_owed     # a typed CON check may have made this roll
             if con_owed(conn, cid, iid) != int(ev):
                 # Only attribute it to healing if the gain came before another hit, roll or new day.
-                from cocbot.campaigns.sanity_day import GAME_DAY
-                from cocbot.pulp import judged
                 change = conn.execute(
                     "SELECT kind='resource' AND CAST(new_value AS INTEGER)>CAST(old_value AS INTEGER) "
                     "AND reverted_by_event_id IS NULL FROM campaign_events WHERE campaign_id=? AND event_id>? "
@@ -1594,10 +1533,7 @@ class WoundNextView(_OnceView):
         def judge(svc, roll) -> None:
             if self.hit is None:
                 return
-            from cocbot.pulp import judged
-            from cocbot.pulp.states import con_failed
             cid, iid, ev = self.hit
-            from cocbot.pulp.states_std import con_failed as major_failure
             standard = svc.channel_rules(cid)[1].ruleset != PULP
             box["standard"] = standard
             fail = major_failure if standard else con_failed
@@ -1612,7 +1548,6 @@ class WoundNextView(_OnceView):
             await post_followup(interaction, render("con1c_rules", self.ctx.lang,
                                                    rules=render("pp_ruleset_coc7e", self.ctx.lang)))
         if self.hit is not None and not outcome(roll).regular_passed:
-            from cocbot.ui.pulp_text import state_lines
             text = state_lines(box.get("changes") or (), self.ctx.lang).lstrip("\n")
             if text:                                    # the two Luck answers are either/or
                 text += "\n" + render("fx12c_conscious_or_luck", self.ctx.lang)
@@ -1636,7 +1571,6 @@ class ConsciousView(_OnceView):
         self.conscious_button = self.button("nb_btn_conscious", "💪", self._conscious)
         mark = None
         if campaign_id and investigator_id:
-            from cocbot.pulp.states import held, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO
             with get_conn(ctx.db_path) as conn:
                 marks = held(conn, campaign_id, investigator_id)
                 mark = marks.get(UNCONSCIOUS_CON) or marks.get(UNCONSCIOUS_ZERO)
@@ -1649,11 +1583,9 @@ class ConsciousView(_OnceView):
 
     def _still(self, conn):
         if self.psychic_payment is not None:
-            from cocbot.pulp.psychic import stored
             if stored(conn, self.psychic_payment.roll_id) != self.psychic_payment:
                 return Msg("sw_w_conscious_awake", name=self.name)
             if self.campaign_id is not None:
-                from cocbot.pulp.states import UNCONSCIOUS_CON, held
                 mark = held(conn, self.campaign_id, self.investigator_id).get(UNCONSCIOUS_CON)
                 if mark is None or mark != self.psychic_mark:
                     return Msg("fx18z_old_wound")
@@ -1687,8 +1619,6 @@ def reason_gone(db_path: str, campaign_id: int, investigator_id: int, name: str,
 def reason_gone_in(conn, campaign_id: int, investigator_id: int, name: str, hit: Optional[int] = None,
                    want: tuple = (), up: bool = False, switch=False):
     """reason_gone on an open connection (Confirm reads it inside the Luck spend's transaction)."""
-    from cocbot.campaigns.service import CampaignService
-    from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held
     svc = CampaignService(conn)
     p = svc._participant(campaign_id, investigator_id)
     if p is None or p.status != "active":
@@ -1715,21 +1645,17 @@ def conscious_gone_in(conn, campaign_id: Optional[int], investigator_id: Optiona
     campaign it applies while the hero holds an Unconscious mark or is kept awake by an earlier round
     (cocbot.pulp.conscious), and not once they left the campaign or are marked Dead. On the personal sheet the bot
     holds no marks: it always applies."""
-    from cocbot.campaigns.service import CampaignService
     if investigator_id is None or campaign_id is None:
         return None
     p = CampaignService(conn)._participant(campaign_id, investigator_id)
     if p is None or p.status != "active":
         return Msg("rs3_left", name=name)
-    from cocbot.pulp.conscious import why_not
     why = why_not(conn, campaign_id, investigator_id)
     return None if why is None else Msg(f"sw_w_conscious_{why}", name=name)
 
 
 async def drop_stale(interaction, view):
     """Remove an unfit mark only if it is still the one the question named."""
-    from cocbot.pulp.states import drop_unfit, unfit, unfit_line
-    from cocbot.campaigns.service import CampaignService
     cid, iid, lang = view.campaign_id, view.investigator_id, view.ctx.lang
     with get_conn(view.ctx.db_path) as conn:
         if not unfit(CampaignService(conn), cid, iid)[0]:
@@ -1752,7 +1678,6 @@ async def drop_stale(interaction, view):
 
 def write_states(db_path: str, fn):
     """One state writer (cocbot.pulp.states) in its own transaction; returns its changes."""
-    from cocbot.campaigns.service import CampaignService
     with get_conn(db_path) as conn:
         if conn.in_transaction:
             conn.commit()
@@ -1777,7 +1702,6 @@ async def post_followup(interaction: discord.Interaction, text: str, view=None) 
 
 async def dying_followup(interaction, ctx, roll):
     """Read the stored Pulp judgment, whether the player typed CON or used a button."""
-    from cocbot.pulp.states import DEAD, DYING, dying_roll_outcome, held
     with get_conn(ctx.db_path) as conn:
         outcome = dying_roll_outcome(conn, roll.id)
         mark = held(conn, roll.campaign_id, roll.investigator_id).get(DEAD if outcome == "died" else DYING)
@@ -1803,7 +1727,6 @@ class DyingView(_OnceView):
                  hit: Optional[int] = None, dead: bool = False, mark=None):
         super().__init__(ctx, (investigator_id, name))
         self.campaign_id, self.investigator_id, self.name, self.key = campaign_id, investigator_id, name, key
-        from cocbot.pulp.states import held, DEAD, DYING
         with get_conn(ctx.db_path) as conn:
             self.mark = mark or held(conn, campaign_id, investigator_id).get(DEAD if dead else DYING)
         self.hit = hit          # the hit the state came from (a press after it was reverted changes nothing)
@@ -1825,7 +1748,6 @@ class DyingView(_OnceView):
 
     def _standard_now(self) -> bool:
         """The campaign plays standard 7e now (switched from Pulp since this post)."""
-        from cocbot.campaigns.service import CampaignService
         with get_conn(self.ctx.db_path) as conn:
             return CampaignService(conn).channel_rules(self.campaign_id)[1].ruleset != PULP
 
@@ -1835,14 +1757,12 @@ class DyingView(_OnceView):
         return None if why is None else localize(why, self.ctx.lang)
 
     def _still(self, conn, want):
-        from cocbot.pulp.states import held
         why = reason_gone_in(conn, self.campaign_id, self.investigator_id, self.name, self.hit, want)
         if not why and self.mark and self.mark != held(conn, self.campaign_id, self.investigator_id).get(self.mark.key):
             return Msg("fx18z_old_wound")
         return why
 
     async def _con(self, interaction: discord.Interaction) -> bool:
-        from cocbot.pulp.states import DYING
         if self._standard_now():                # the dying roll by the campaign's rules now (7e), as
             from apps.discord_bot.wound_views import std_dying_con      # a plain /check CON is read
             return await std_dying_con(self, interaction)
@@ -1860,7 +1780,6 @@ class DyingView(_OnceView):
 
     async def _avoid(self, interaction: discord.Interaction) -> bool:
         from apps.discord_bot.pulp_views import start_spend
-        from cocbot.pulp.states import DEAD, DYING
         if self.by_keeper(interaction):                 # the player's Luck, the player's choice
             await _say(interaction, f"⚠️ {render('sw_w_luck_player_only', self.ctx.lang, name=self.name)}")
             return False
@@ -1878,7 +1797,6 @@ class DyingView(_OnceView):
 
 
 def _avoid_offered(db_path: str, campaign_id: int, investigator_id: int) -> bool:
-    from cocbot.campaigns.service import CampaignService
     with get_conn(db_path) as conn:
         svc = CampaignService(conn)
         p = svc._participant(campaign_id, investigator_id)
@@ -1891,7 +1809,6 @@ def dying_view(db_path: str, changes, lang: str, key: str) -> Optional["DyingVie
     if any(getattr(x, "std", False) for x in changes or ()):     # a standard 7e campaign's own buttons
         from apps.discord_bot.wound_views import std_view
         return std_view(db_path, changes, lang, key)
-    from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_ZERO, dead_added, dying_added, held
     c = dying_added(changes or ())
     dead = False
     if c is None:
@@ -1916,8 +1833,6 @@ def con_view(db_path: str, campaign_id: Optional[int], investigator_id: Optional
     """A written hit of at least half the maximum that leaves a Pulp hero above 0 (any writer: /adjust,
     /keeper adjust, the Console, a table's Apply) carries that player's Roll CON and Stay conscious (Luck), as
     /pulp wound's post does. None: the hit calls for no CON roll."""
-    from cocbot.campaigns.service import CampaignService
-    from cocbot.pulp.states import con_roll_due
     if campaign_id is None or investigator_id is None or hit is None:
         return None
     with get_conn(db_path) as conn:
@@ -1949,7 +1864,6 @@ class SanityRollView(_OnceView):
 
 
 def _undone_code(kind: str) -> str:
-    from cocbot.pulp.judged import PSYCHIC
     return "b14l_undone_psychic" if kind == PSYCHIC else f"sw_w_undone_{kind}"
 
 
@@ -1966,11 +1880,8 @@ async def post_undone(interaction: discord.Interaction, db_path: str, u, lang: s
     it puts back calls for: Roll CON (dying) for a dying hero, Roll CON (hourly) for a stabilised 7e investigator."""
     if u is None:
         return
-    from cocbot.pulp import judged as J
-    from cocbot.pulp.states import DYING, STABILISED, held
     with get_conn(db_path) as conn:
         h = held(conn, u.campaign_id, u.investigator_id)
-        from cocbot.campaigns.service import CampaignService
         pulp = CampaignService(conn).channel_rules(u.campaign_id)[1].ruleset == PULP
     ctx = Ctx(db_path=db_path, owner_id=int(u.user_id), guild_id=None, lang=lang)
     key, view = f"sw_w:{u.roll_id}", None
@@ -1998,7 +1909,6 @@ async def post_undone(interaction: discord.Interaction, db_path: str, u, lang: s
 async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lang: str, view=None) -> None:
     """The public roll message could not be edited after Luck changed the roll: a short correction in the channel;
     when that fails too, the player is told the table did not get it."""
-    from cocbot.rolls.combined import shown_numbers, title
     result = outcome(roll)
     code = "luck_extreme_correction" if not result.waiting and result.level.name == "EXTREME" else "nb_luck_correction"
     text = render(code, lang, who=who, id=roll.id,

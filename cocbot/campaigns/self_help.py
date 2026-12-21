@@ -26,6 +26,9 @@ from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, Forbidden
 from cocbot.characters.service import InvalidState, NotFound
 from cocbot.i18n import Msg
 from cocbot.rulesets import PULP
+from cocbot.campaigns.sanity_used import DEVELOPMENT_PHASE
+from cocbot.characters.sheet_rest import load
+from cocbot.db import repo_investigators as repo
 
 DONE, FAILED, SKIPPED = "sw_k_self_help", "sw_k_self_help_fail", "sw_k_self_help_skip"
 KINDS = (DONE, FAILED, SKIPPED)
@@ -59,7 +62,6 @@ class SelfHelp:
 
 def phase_event(conn: sqlite3.Connection, campaign_id: int) -> Optional[int]:
     """The campaign's latest development phase (its event id), or None."""
-    from cocbot.campaigns.sanity_used import DEVELOPMENT_PHASE
     r = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND kind=? "
                      "AND reverted_by_event_id IS NULL", (int(campaign_id), DEVELOPMENT_PHASE)).fetchone()
     return None if r is None or r[0] is None else int(r[0])
@@ -67,7 +69,6 @@ def phase_event(conn: sqlite3.Connection, campaign_id: int) -> Optional[int]:
 
 def marked_key(conn: sqlite3.Connection, investigator_id: int) -> Optional[str]:
     """The backstory box the sheet marks as the key connection (a filled one), or None."""
-    from cocbot.characters.sheet_rest import load
     rest = load(conn, int(investigator_id))
     box = rest.key_connection
     return box if box and rest.backstory.get(box) else None
@@ -75,7 +76,6 @@ def marked_key(conn: sqlite3.Connection, investigator_id: int) -> Optional[str]:
 
 def key_text(conn: sqlite3.Connection, investigator_id: int) -> Optional[str]:
     """The text of the box marked as the key connection (None: none marked)."""
-    from cocbot.characters.sheet_rest import load
     rest = load(conn, int(investigator_id))
     box = rest.key_connection
     return rest.backstory.get(box) if box and rest.backstory.get(box) else None
@@ -113,7 +113,6 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
     in words, nothing rolled. offered_text: that box's text when the button was offered; text
     replaced in the same box since (and starred again) is another connection, refused the same way."""
     from cocbot.campaigns.sanity_day import INDEFINITE
-    from cocbot.db import repo_investigators as repo
     from cocbot.mechanics.dice import d100_check_details, roll_dice
     svc = CampaignService(conn)
     if conn.in_transaction:

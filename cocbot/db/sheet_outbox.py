@@ -7,6 +7,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from uuid import uuid4
 
+from cocbot.preferences import get_language
+
 
 @dataclass
 class Request:
@@ -121,7 +123,6 @@ def install(conn, path=None):
     A History insert can precede or follow the value write. Match by subject and
     field on this connection. Keep only identities here, never a delivery queue.
     """
-    from cocbot.preferences import get_language
     events, writes = {}, {}
 
     def names(field, detail):

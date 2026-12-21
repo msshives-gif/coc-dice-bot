@@ -15,10 +15,17 @@ from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import insane_failures as F
 from cocbot.pulp.one_tx import one_tx
 from cocbot.pulp.roll_talents import RollTalentService
-from cocbot.ui.pulp_text import data_lang, talent_display
+from cocbot.ui.pulp_text import data_lang, talent_display, wound_text, roll_talent_lines
 
 
-from cocbot.campaigns.hits import can_resist, plan as hit_plan
+from cocbot.campaigns.hits import can_resist, plan as hit_plan, SOURCES
+
+from dataclasses import replace
+from cocbot.pulp.table_effects import halved, bout_done
+from cocbot.ui.quick_adjust_text import armour_note
+from cocbot.campaigns.quick_adjust import player_adjust
+from cocbot.pulp.service import PulpService
+from cocbot.db import repo_investigators as repo
 
 
 class HitChoice(QuestionView):
@@ -48,7 +55,6 @@ class HitChoice(QuestionView):
 
     async def choose(self, interaction, resist):
         from apps.discord_bot.roll_views import _reply
-        from cocbot.pulp.table_effects import halved
         notes = []
         try:
             with self.answering(interaction, "resist" if resist else "take") as tx:
@@ -95,15 +101,12 @@ class HitChoice(QuestionView):
 async def personal_post(db_path, interaction, iid, name, result, lang, note="", source="wound"):
     from apps.discord_bot.pulp_cog import send_parts
     from apps.discord_bot.pulp_next import WoundNextView, ctx_for
-    from cocbot.ui.pulp_text import wound_text
     wound, hp = result
     view = None
     if wound.outcome == "con_roll" and hp != wound.hp_before:
         view = WoundNextView(ctx_for(db_path, interaction, lang), str(interaction.id), (iid, name))
     text = wound_text(name, wound, None, lang, applied=hp != wound.hp_before)
-    from cocbot.campaigns.hits import SOURCES
     if SOURCES[source].armour == "note":
-        from cocbot.ui.quick_adjust_text import armour_note
         with get_conn(db_path) as conn:
             armour = armour_note(conn, iid, name, lang)
         if armour:
@@ -112,8 +115,6 @@ async def personal_post(db_path, interaction, iid, name, result, lang, note="", 
 
 
 def write_wound(tx, hero, damage, guild, channel, *, reserve=None, off=0, reduce=None):
-    from cocbot.campaigns.quick_adjust import player_adjust
-    from cocbot.pulp.service import PulpService
     cid = hero.ctx.campaign.id if hero.ctx else None
     source = "receipt" if reserve else "wound"
     inv = hero.inv
@@ -139,7 +140,6 @@ def wound_choice(db_path, lang, hero, damage, interaction, *, reserve=None, lead
     cid = hero.ctx.campaign.id if hero.ctx else None
 
     def write(tx, inv, reduce):
-        from dataclasses import replace
         return write_wound(tx, replace(hero, inv=inv), damage, guild, channel, reserve=reserve, off=off, reduce=reduce)
 
     async def post(it, result, note):
@@ -162,7 +162,6 @@ def wound_choice(db_path, lang, hero, damage, interaction, *, reserve=None, lead
 
 def result_line(conn, roll, lang):
     from apps.discord_bot.damage_text import hit_text
-    from cocbot.pulp.table_effects import halved
     lang = data_lang(lang)
     f = F.current(conn, roll)
     if not f:
@@ -185,8 +184,6 @@ def result_line(conn, roll, lang):
         effect += " " + render("fx17d2_done", lang)
     return render("fx17d2_result", lang, talent=talent_display(f.key), effect=effect)
 def opposed_cost(conn, roll, lang):
-    from cocbot.pulp.table_effects import bout_done
-    from cocbot.ui.pulp_text import roll_talent_lines
     display = RollTalentService(conn).display(roll)
     if not any(t.how == "declared" and (roll.subject_kind == "characteristic" or t.talent_key == "insane_appearance")
                for t in display.rows):
@@ -227,7 +224,6 @@ def injury_button(parent, roll, damage):
                                label=label(key, parent.lang, 80, damage=damage, hero=roll.investigator_name))
 
     from apps.discord_bot.questions import Decision
-    from cocbot.db import repo_investigators as repo
     with get_conn(parent.db_path) as conn:
         inv = repo.get(conn, roll.investigator_id)
     question = Decision(button).ask(parent.db_path, "apply.injury", "either" if roll.subject_key == "CON" else "keeper",

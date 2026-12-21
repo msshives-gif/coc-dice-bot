@@ -22,6 +22,7 @@ from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, NO_IMPROVEMENT_SKILLS
 from cocbot.rolls.service import Roll, RollService, _parse_ts, _utcnow
+from cocbot.campaigns.sheet_log import DEVELOP, log_sheet_change
 
 TICK_WINDOW_SECONDS = LUCK_WINDOW_SECONDS       # the tick is offered with the roll's other buttons
 SANITY_SKILL_LEVEL = 90
@@ -364,7 +365,6 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
     transaction. Outside a campaign only the owner, and not while it plays in one (its campaign's phase does it); in a
     campaign only in a channel linked to it (``channel_id``: where the press was made), by its player or one of the
     campaign's Keepers, while it is an active participant there."""
-    from cocbot.campaigns.sheet_log import DEVELOP, log_sheet_change
     _begin(conn)
     try:
         inv = repo.get(conn, int(investigator_id))

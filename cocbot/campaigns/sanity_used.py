@@ -18,6 +18,8 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+from cocbot.i18n import render
+
 DEVELOPMENT_PHASE = "development_phase"
 PHASE_WINDOW_SECONDS = 12 * 60 * 60      # a second /keeper development this soon (its buttons revived) is the same phase
 MAX_CREATURE_TEXT = 40
@@ -123,7 +125,6 @@ def tally_of(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, t
 
 def tally_line(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, lang: str) -> Optional[str]:
     """'Used to horrors: Deep ones 6/8 · Byakhee 2/9' for the Keeper's sheet and the Console (None: no tally above 0)."""
-    from cocbot.i18n import render
     shown = [t for t in tallies(conn, campaign_id, investigator_id) if t.lost > 0]
     if not shown:
         return None

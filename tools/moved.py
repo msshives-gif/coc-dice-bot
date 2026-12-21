@@ -1,4 +1,4 @@
-"""python tools/moved.py BEFORE AFTER [MANIFEST]
+"""python tools/moved.py BEFORE AFTER [MANIFEST] [--json FILE]
 
 Check Python under apps, cocbot and scripts without importing it. Use relative
 paths, one declaration per line (# comments). For example:
@@ -19,6 +19,11 @@ moves. Preserve the order of statements left in each scope. Imports are
 reported separately, including unexplained ones for review. Import edits
 alone are permitted if bindings still agree. Exit 0 for a match, 1 for
 differences, 2 for bad inputs.
+
+A lifted import removes a name from a function, including a redundant
+import or part of a statement. Require the same stable origin at module
+level and no other binding in the function or enclosing functions. The
+summary counts name sites per file. --json saves all accepted lifts.
 
 Check AFTER's project imports (even unused and local ones) and module
 attribute uses against module bindings and submodules.
@@ -69,12 +74,13 @@ import argparse
 import ast
 from collections import Counter, defaultdict
 import difflib
+import json
 from pathlib import Path
 import sys
 import time
 import tokenize
 
-from bindings import Classes, command_callback, references
+from bindings import Classes, LiftProof, command_callback, references
 from imports import DEFINITIONS, Index, defined, edges, module_name
 
 FOLDERS = ("apps", "cocbot", "scripts")
@@ -654,11 +660,75 @@ def imports_report(before, after, moves):
     return report, unexplained
 
 
+def local_imports(index):
+    """Group name sites by lexical owner, keeping guarded occurrences distinct."""
+    scopes = {}
+    sites = defaultdict(list)
+
+    def walk(mod, parent, scope, functions, guarded=False):
+        for child in ast.iter_child_nodes(parent):
+            guard = guarded or isinstance(parent, (ast.Try, ast.TryStar))
+            if isinstance(parent, ast.If) and child in parent.body:
+                guard |= ast.unparse(parent.test) in ("TYPE_CHECKING", "typing.TYPE_CHECKING")
+            if isinstance(child, DEFINITIONS):
+                key = (scope + "." + child.name).strip(".")
+                owners = functions if isinstance(child, ast.ClassDef) else (*functions, child)
+                scopes[mod + "::" + key] = owners
+                walk(mod, child, key, owners, guard)
+            elif isinstance(child, (ast.Import, ast.ImportFrom)):
+                if functions and scope.split(".")[-1] == functions[-1].name:
+                    for e in edges(child, mod, index.paths):
+                        for name, origin in e.names.items():
+                            sites[mod + "::" + scope, name, origin, e.target, guard].append(child)
+            elif isinstance(child, (ast.stmt, ast.ExceptHandler, ast.match_case)):
+                walk(mod, child, scope, functions, guard)
+
+    for mod, tree in index.trees.items():
+        walk(mod, tree, "", ())
+    return scopes, sites
+
+
+def lifted_imports(args, before, after, moves, gone, problems):
+    old, local = local_imports(before)
+    new, remaining = local_imports(after)
+    lifted = []
+    left = right = None
+    for (scope, name, origin, target, guard), nodes in local.items():
+        dest = destination(scope, moves)
+        if dest not in new or any(scope == k or scope.startswith(k + ".") for k in gone):
+            continue  # definition changes are checked separately
+        expected = destination(origin, moves)
+        count = len(remaining[dest, name, expected, destination(target, moves), guard])
+        if count >= len(nodes):
+            continue
+        src, _, function = scope.partition("::")
+        dst = dest.partition("::")[0]
+        if left is None:
+            left, right = LiftProof(args.before, before), LiftProof(args.after, after)
+        for node in nodes[count:]:
+            problem = ("guarded import" if guard else
+                       left.check(src, old[scope], name, origin, False) or
+                       right.check(dst, new[dest], name, expected, True))
+            if not problem and destination(before.resolve(origin), moves) != after.resolve(expected):
+                problem = "origin changed"
+            if not problem and isinstance(node, ast.Import) and not any(
+                    isinstance(stmt, ast.Import) and any(a.name == target for a in stmt.names)
+                    for stmt in after.trees[dst].body) and target != expected:
+                problem = f"missing submodule import {target}"
+            if problem:
+                problems.append(f"lifted import {label(scope, before)}:{node.lineno} {name}: {problem}")
+            else:
+                lifted.append(dict(file=before.paths[src], function=function, line=node.lineno,
+                                   name=name, origin=origin, resolved=before.resolve(origin)))
+    return lifted
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("manifest", type=Path, nargs="?")
+    parser.add_argument("--json", type=Path)
     args = parser.parse_args()
     start = time.perf_counter()
     try:
@@ -669,12 +739,18 @@ def main():
         added, additions = declarations(args.after, after, before, added, problems)
         gone, removals = declarations(args.before, before, after, gone, problems)
         imports, unexplained = imports_report(before, after, moves)
+        lifted = lifted_imports(args, before, after, moves, gone, problems)
         registered, aliases, exports, loggers, doc_edits = compare(
             before, after, moves, checked, added, gone, docs, problems)
     except (OSError, SyntaxError, ValueError) as exc:
         parser.error(str(exc))
     for src, dst in moves.items():
         print(f"Declared {label(src, before)} -> {label(dst, after)}")
+    if args.json:
+        args.json.write_text(json.dumps(lifted, indent=2) + "\n", encoding="utf-8")
+    print(f"Lifted imports: {len(lifted)}")
+    for path, count in sorted(Counter(item["file"] for item in lifted).items()):
+        print(f"{path}: {count}")
     for title, entries in (("Imports", imports), ("Imports unexplained by manifest", unexplained),
                            ("Module alias rewrites", aliases),
                            ("__all__ departures and arrivals", exports),

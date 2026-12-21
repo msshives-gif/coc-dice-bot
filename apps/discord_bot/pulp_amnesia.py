@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import logging
 from typing import List, Optional, Sequence, Tuple
+from dataclasses import asdict
+from contextlib import nullcontext
 
 import discord
 
@@ -30,8 +32,11 @@ from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError
 from cocbot.rolls.check_run import CheckArgs, run_check
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
-from cocbot.pulp import amnesia as A
+from cocbot.i18n import label, render, Msg, localize
+from cocbot.pulp import amnesia as A, table_effects as TE
+from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.pulp.service import PulpService
+from cocbot.characters.check_target import CheckTargetError
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +49,6 @@ async def _say(interaction: discord.Interaction, text: str) -> None:
 
 
 def _keeper(db_path: str, campaign_id: int, user_id: object) -> bool:
-    from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
     with get_conn(db_path) as conn:
         return CampaignService(conn).role_of(campaign_id, user_id) in KEEPER_ROLES
 
@@ -73,7 +77,6 @@ class AmnesiaView(QuestionView):
                                                    style=discord.ButtonStyle.success, row=0)
             self.return_button.callback = self._return  # type: ignore[assignment]
             self.add_item(self.return_button)
-        from dataclasses import asdict
         self.ask(db_path, "amnesia", "opener" if s.summary else "either", campaign=s.campaign_id,
                  investigator=s.investigator_id, user=player_id, condition=s.condition_id,
                  data=dict(name=name, mark=asdict(s)), tx=tx)
@@ -85,7 +88,6 @@ class AmnesiaView(QuestionView):
     def _gone(self) -> str:
         """This post's suspension is no longer held: replaced by a later bout's (still held, say how it
         ends), or removed."""
-        from cocbot.i18n import Msg, localize
         with get_conn(self.db_path) as conn:
             now = A.held_in(conn, self.s.campaign_id, self.s.investigator_id)
         if now is not None and now.condition_id != self.s.condition_id:
@@ -125,7 +127,6 @@ class AmnesiaView(QuestionView):
     async def _crisis(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.pulp_next import post_check_roll
         from apps.discord_bot.pulp_views import rng
-        from cocbot.pulp.service import PulpService
         if str(interaction.user.id) != self.player_id:
             await _say(interaction, f"⚠️ {render('am_crisis_who', self.lang, name=self.name)}")
             return
@@ -144,7 +145,6 @@ class AmnesiaView(QuestionView):
             await _say(interaction, f"⚠️ {render('nb_switched', self.lang, name=self.name)}")
             return
         from apps.discord_bot.pulp_next import post_stored_check
-        from cocbot.characters.check_target import CheckTargetError
         try:
             with self.answering(interaction, "crisis") as conn:
                 _, out = run_check(self.db_path, interaction.user.id, interaction.guild_id, interaction.channel_id,
@@ -181,8 +181,6 @@ def post(db_path: str, actor_id: object, target, table_key: str, entry, rolled: 
     hero in a Pulp campaign, a line saying the bot sets nothing (no view). Otherwise ([], None)."""
     if target is None or target.campaign_id is None or not A.is_amnesia(table_key, entry):
         return [], None
-    from contextlib import nullcontext
-    from cocbot.pulp import table_effects as TE
     rounds = None
     if table_key == "bout_real_time":
         d = TE.duration(entry, rolled)

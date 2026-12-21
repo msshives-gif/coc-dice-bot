@@ -8,6 +8,7 @@ import discord
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
+from cocbot.mechanics.derived import CHARACTERISTICS
 
 
 def tag(view, screen, iid=0, detail="", *, ctx=None):
@@ -193,7 +194,6 @@ def _sheet(ctx, screen, iid, detail):
             return render_campaign_choice(ctx, iid)
         if screen == "arrange":
             from apps.discord_bot.arrange_views import render_arrange
-            from cocbot.mechanics.derived import CHARACTERISTICS
             rev, _, values = detail.partition(".")
             if rev == str(inv.rev) and len(values) == 2 * len(CHARACTERISTICS) and values.isdecimal():
                 pending = {key: int(values[i:i+2]) for i, key in zip(range(0, len(values), 2), CHARACTERISTICS)}

@@ -27,7 +27,9 @@ from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvalidState, InvestigatorService, ValidationError
 from cocbot.config import repo_root
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, skill_names
+from cocbot.pulp.data import expand_skills
+from cocbot.pulp import data as pulp_data
 
 MYTHOS = "mythos"
 CTHULHU_MYTHOS = "cthulhu_mythos"
@@ -169,7 +171,6 @@ def package_starting_values(conn: sqlite3.Connection, inv: Investigator) -> Dict
 
 
 def _expand(conn: sqlite3.Connection, tokens: Sequence[str]) -> List[str]:
-    from cocbot.pulp.data import expand_skills
     return expand_skills(tokens, conn)
 
 
@@ -221,7 +222,6 @@ def group_problems(conn: sqlite3.Connection, t: Taken, final: Mapping[str, int],
         keys = _expand(conn, g.of)
         used = [k for k, v in final.items() if v and _in(conn, k, keys) and not _in(conn, k, fixed)]
         if len(used) > g.pick:
-            from cocbot.i18n import skill_names
             from cocbot.specializations import names_for
             shown = {}
             for lang in ("en", "zh"):
@@ -300,7 +300,6 @@ def never_believer(inv: Investigator) -> bool:
     Mythos package's believer answer is not offered, and current Sanity is not lowered for it."""
     if not getattr(inv, "is_pulp", False) or not getattr(inv, "archetype_key", None):
         return False
-    from cocbot.pulp import data as pulp_data
     a = pulp_data.archetype(inv.archetype_key)
     return bool(a and a.non_believer)
 

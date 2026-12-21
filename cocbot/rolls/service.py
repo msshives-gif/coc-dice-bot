@@ -28,7 +28,7 @@ from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvalidState, NotFound, ValidationError, check_current, playing_campaign, touch
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, render
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.mechanics.dice import D100BPCandidates, roll_d100_bonus_penalty_candidates
 from cocbot.rulesets import PULP
@@ -435,7 +435,6 @@ class RollService:
         from cocbot.pulp.roll_talents import luck_versus     # a declared part's own number (Insane language)
         versus = luck_versus(self.conn, roll.id)
         if versus is not None:
-            from cocbot.rolls.rules import roll_level
             facts = dataclasses.replace(facts, target=versus,
                                         natural_level=roll_level(roll.natural, versus, roll.difficulty, facts.rules))
         from cocbot.pulp.augment import luck_numbers    # an augmented use prices against its two numbers
@@ -529,7 +528,6 @@ class RollService:
         stored, first_level = option.effective, option.level
         if roll.combined is not None:       # the change is recorded, and told the History, as the verdict
             from cocbot.rolls.combined import levels, natural_numbers, summary
-            from cocbot.i18n import render
             stored = max(natural_numbers(roll)) - option.cost
             first_level = levels(roll, option.cost)[0]
             now = dataclasses.replace(roll, luck_spent=option.cost, effective=option.effective,

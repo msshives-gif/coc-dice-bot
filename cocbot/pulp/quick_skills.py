@@ -28,6 +28,8 @@ from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.i18n import Msg
+from cocbot.characters.models import STATUS_DRAFT, CHAR_COLUMNS
+from cocbot.mechanics.derived import CHARACTERISTICS
 
 VALUES: Tuple[int, ...] = (80, 70, 70, 60, 60, 50, 50, 50, 40)
 OTHER_SKILLS = 5
@@ -86,9 +88,7 @@ def applies(inv, conn) -> bool:
 def array(inv) -> bool:
     """A Pulp draft whose eight characteristics are the quick-fire array with its core at 90; a
     standard 7e draft whose eight characteristics, as they were before the Age step, are the standard array."""
-    from cocbot.characters.models import STATUS_DRAFT
     from cocbot.mechanics import methods
-    from cocbot.mechanics.derived import CHARACTERISTICS
     if inv.status != STATUS_DRAFT:
         return False
     pulp = getattr(inv, "is_pulp", False)
@@ -107,7 +107,6 @@ def before_age(inv, chars: Mapping[str, int]) -> Dict[str, int]:
     """A standard draft's characteristics as they were before an applied Age step (the step's own undo
     of its record, read from the values now); as they are otherwise."""
     from cocbot.characters import age as age_rules
-    from cocbot.characters.models import CHAR_COLUMNS
     rec = age_rules.record(inv)
     if rec is None or rec.get("state") != age_rules.APPLIED:
         return dict(chars)

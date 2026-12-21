@@ -7,9 +7,10 @@ earlier versions.
 from __future__ import annotations
 
 import re
+import json
 from typing import List, Mapping, Optional, Sequence, Tuple
 
-from cocbot.i18n import localize, render
+from cocbot.i18n import localize, render, occupation_name
 from cocbot.occupations.catalogue import Occupation, SlotDef
 from cocbot.occupations.rules import AllocationChange, BatchResult, Budget, CreationCheck, SkillRow, named_slot
 from cocbot.occupations.rules import FAMILY_MEMBERS, slot_picks, weapon_families
@@ -33,7 +34,6 @@ def _n(names: Mapping[str, str], key: str) -> str:
 
 
 def occupation_label(occ: Occupation, lang: str = "en") -> str:
-    from cocbot.i18n import occupation_name
     tags = []
     if occ.era in ("classic", "modern"):
         tags.append(render(f"tag_{occ.era}", lang))
@@ -50,7 +50,6 @@ def occupation_title(conn, inv, lang: str = "en", tags: bool = True) -> Optional
     """The occupation the sheet shows. With a catalogue occupation: its name in the reader's language when
     the Bio text is blank or one of its names; else the Bio text with the occupation whose rules were checked,
     "Sky pirate (rules: Author [Pulp])". Without one: the Bio text (None when blank)."""
-    from cocbot.i18n import occupation_name
     from cocbot.occupations import catalogue
     text = (getattr(inv, "occupation", None) or "").strip()
     occ = catalogue.get(conn, inv.occupation_id) if getattr(inv, "occupation_id", None) else None
@@ -72,7 +71,6 @@ def is_catalogue_name(conn, text: str) -> bool:
     """Whether the text is a name or alias of a built-in catalogue occupation (any entry, either language):
     such a text was set from the catalogue, never typed as a title (an entry renamed in the data keeps its old name
     as another entry's name or as an alias). Compared without case or surrounding spaces."""
-    import json
     t = str(text or "").strip().casefold()
     if not t:
         return False

@@ -10,14 +10,14 @@ import discord
 
 from cocbot.db.connection import get_conn
 from cocbot.i18n import localize
+from cocbot.campaigns.standing import refusal
+from cocbot.preferences import get_language
 
 log = logging.getLogger(__name__)
 
 
 def refused(db_path: str, interaction, about: Callable[[], Tuple[Optional[int], Optional[int]]]) -> Optional[str]:
     """The refusal's text in the presser's language, or None when the buttons may act."""
-    from cocbot.campaigns.standing import refusal
-    from cocbot.preferences import get_language
     campaign_id, investigator_id = about()
     with get_conn(db_path) as conn:
         why = refusal(conn, campaign_id, investigator_id)

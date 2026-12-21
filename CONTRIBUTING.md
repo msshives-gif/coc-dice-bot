@@ -21,8 +21,7 @@ one running copy, pushing) are in [AGENTS.md](AGENTS.md). Read them; they are no
   Many `cocbot/` feature modules also import from it.
 - `apps/dashboard/` is an unfinished web scaffold. Nothing uses it.
 
-Inside each layer the modules are flat and large, and they import each other freely, mostly
-from inside functions. Do not read the package names as a strict hierarchy.
+Inside each layer the modules import each other freely. Do not read the package names as a strict hierarchy.
 
 ## Where each moment of play lives
 
@@ -99,7 +98,11 @@ sequences. Use `--out .replay/upgrade.json` to inspect the replies and final sta
 ## Moving code
 
 - `python tools/imports.py DIR --json graph.json` lists imports by name, cycles and conflicts to inspect before lifting an import.
+- `python tools/lift_imports.py DIR --json plan.json` explains each local import by name. Add `--apply` to move the safe names.
 - `python tools/moved.py BEFORE AFTER MANIFEST` checks definitions and name bindings against the declared moves.
+  - For a lifted import, the same name must resolve to the same stable object at the top of the file.
+    The checker verifies the origin, patches and enclosing scopes independently. Use `--json lifts.json`
+    for the full list, including redundant imports removed. Omit the manifest for lifts alone.
   - In AFTER, project imports (even unused or local ones) and module attribute uses must resolve to existing modules or bindings.
   - When a definition enters or leaves a module, it may switch between `Alias.name` and `name` if both resolve to that module's own unshadowed definition. Check each listed rewrite.
   - At definition time, including defaults, decorators, annotations and class bodies, the bare name must be bound exactly once.
@@ -136,8 +139,10 @@ These apply to new code. Existing names are not renamed wholesale.
   side. Existing text keys are frozen, as is every stored name:
   [docs/code/stored-names.md](docs/code/stored-names.md) and
   [docs/code/text-keys.md](docs/code/text-keys.md).
-- **Imports go at the top of the file.** An import inside a function stays only for a real import
-  cycle, an optional dependency or deliberate start-up timing, with a short comment saying which.
+- **Imports go at the top of the file.** Keep one local only to break a cycle, guard an optional or
+  type-only dependency, defer expensive work or registration, preserve a late lookup of a mutable
+  or patched name, or avoid a binding conflict. Add a short comment saying why unless
+  `tools/imports.py` reports the cycle.
 - **`cocbot` never imports `apps` or `discord`.** `tests/test_layers.py` checks this boundary.
 - **Forms.** A form field is added with `apps/discord_bot/announcer.py::Modal.add_text`. A one-line hint
   under a field is its `description=`, from a `hint_` text key; Discord shows it only on a form whose

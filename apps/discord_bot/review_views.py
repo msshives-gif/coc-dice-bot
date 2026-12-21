@@ -18,13 +18,22 @@ from apps.discord_bot.creation_views import (
     render_step,
 )
 from apps.discord_bot.views import BioModal, Ctx, reply_error, service
-from cocbot.characters.service import CharacterError
-from cocbot.i18n import label, localize, render
+from cocbot.characters.service import (CharacterError, zero_stops,          # CON 0 or starting Sanity 0
+                                       UNSPENT_NOTE_CODES)      # read from the values instead (finish_warnings)
+from cocbot.i18n import label, localize, render, Msg, skill_names, localized_names
 from cocbot.occupations.rules import choice_count, named_slot
 from cocbot.occupations.service import load_picks, skill_bases
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
 from apps.discord_bot.creation_standing import balance, fit
-from cocbot.ui.creation_text import occupation_label
+from cocbot.ui.creation_text import (occupation_label,
+                                     occupation_title)          # the Bio title with the rules' occupation
+from cocbot.pulp import data as pulp_data
+from cocbot.characters import experience as xp, sheet_rest as sr
+from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
+from cocbot.export import sheet_import as si
+from cocbot.ui.pulp_text import talent_display
+from cocbot.export.sheet_import import kind_label
+from cocbot.characters.models import STATUS_DRAFT
 
 DESCRIPTION = 4096           # Discord's longest embed description
 SKILLS_ROOM = 120            # kept for the skills list at least (its field name and "… N more")
@@ -125,7 +134,6 @@ def _error_fix(r: R, m) -> Optional[Fix]:
     if code == "talent_required_missing":
         return Fix(line, _btn(r, "u5_fix_take_talent", talent=p.get("key")), _step("talents"), 2)
     if code in PSYCHIC_STOPS:
-        from cocbot.pulp import data as pulp_data
         t = pulp_data.talent("psychic_power")
         if code == "b16h_psy_stop_talent":
             return Fix(line, _btn(r, "u5_fix_take_talent", talent=t.name), _step("talents"), 2)
@@ -185,7 +193,6 @@ def _choice_fixes(r: R) -> List[Fix]:
     if not r.inv.is_pulp:
         return []
     from apps.discord_bot.pulp_talent_choice import choice_kind, needs_choice
-    from cocbot.pulp import data as pulp_data
     out = []
     for k in r.inv.talents:
         if not needs_choice(k):
@@ -204,8 +211,6 @@ def _choice_fixes(r: R) -> List[Fix]:
 def _story_fixes(r: R) -> Tuple[List[Fix], List[Fix]]:
     """(the package's backstory reminder while it still asks for entries, the optional parts of the sheet not
     done)."""
-    from cocbot.characters import experience as xp
-    from cocbot.characters import sheet_rest as sr
     rest = sr.load(r.svc.conn, r.inv.id)
     t = xp.taken(r.svc.conn, r.inv)
     reminders: List[Fix] = []
@@ -232,7 +237,6 @@ def _story_fixes(r: R) -> Tuple[List[Fix], List[Fix]]:
 
 def _low_hp_notes(r: R) -> List[Fix]:
     """The hit points the campaign the draft is made for gives it at Finish (Pulp Cthulhu p. 42)."""
-    from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
     low = low_hp_in_force(r.svc.conn, r.inv)
     if low is None or (not low and not r.inv.low_pulp_hp):
         return []
@@ -255,12 +259,10 @@ def story_owed(t, rest) -> bool:
 def finish_errors(r: R, check) -> list:
     """Everything Finish would refuse now (InvestigatorService.finalize): a characteristic or Luck not entered
     yet, then the creation check's errors. The one list Review shows and enables Finish by."""
-    from cocbot.i18n import Msg
     errors = list(check.errors)
     if not r.inv.is_complete:          # finalize's first refusal, which the creation check does not make
         errors = [e for e in errors if getattr(e, "code", None) != "enter_characteristics"]
         errors.insert(0, Msg("enter_characteristics", stats=", ".join(r.inv.missing_characteristics)))
-    from cocbot.characters.service import zero_stops          # CON 0 or starting Sanity 0
     return [*zero_stops(r.inv), *errors]
 
 
@@ -306,13 +308,11 @@ def findings(r: R, check) -> Findings:
     errors = finish_errors(r, check)
     warned = []
     if r.inv.imported_sheet:          # only what stops every draft stops it; the rest are warnings
-        from cocbot.export import sheet_import as si
         hard = si.finish_stops(r.svc.conn, r.inv)
         warned = [w for w in si.finish_warnings(r.svc.conn, r.inv)     # a stop is listed once, with the stops
                   if getattr(w[0], "code", None) not in hard]
         errors = [e for e in errors if getattr(e, "code", None) in hard]
         f.imported = len(warned)
-        from cocbot.characters.service import UNSPENT_NOTE_CODES      # read from the values instead (finish_warnings)
         check.warnings = [w for w in check.warnings if getattr(w, "code", None) not in UNSPENT_NOTE_CODES | si.REPLACED]
     f.finish_ok = not errors
     stops = _pick_fixes(r, occ) if any(getattr(e, "code", None) == "picks_missing" for e in errors) else []
@@ -341,14 +341,10 @@ def findings(r: R, check) -> Findings:
 def summary_lines(r: R, check) -> List[str]:
     """The investigator in a few lines: name and occupation, archetype and talents (Pulp), package, and the
     balance block (the budgets, Credit Rating and the money it gives, once)."""
-    from cocbot.characters import experience as xp
     occ = r.svc.occupation_of(r.inv)
-    from cocbot.ui.creation_text import occupation_title          # the Bio title with the rules' occupation
     lines = [r.t("u5_sum_name", name=r.inv.name, occupation=occupation_title(r.svc.conn, r.inv, r.lang) or "—")]
     if r.inv.is_pulp:
         from apps.discord_bot.pulp_creation_views import creation_talents
-        from cocbot.pulp import data as pulp_data
-        from cocbot.ui.pulp_text import talent_display
         arch = pulp_data.archetype(r.inv.archetype_key) if r.inv.archetype_key else None
         arch_text = (f"{arch.name} ({r.inv.core_characteristic})" if arch and r.inv.core_characteristic
                      else arch.name if arch else "—")
@@ -395,7 +391,6 @@ def list_text(r: R, f: Findings, room: int = DESCRIPTION) -> str:
 def review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, "ReviewFixView"]:
     """The Review step (drawn for creation_views.render_step)."""
     from apps.discord_bot import experience_views
-    from cocbot.characters import experience as xp
     occ = r.svc.occupation_of(r.inv)
     check = r.svc.check_for(r.inv)
     manual = r.svc.unreconciled(r.inv)
@@ -418,7 +413,6 @@ def review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, "ReviewFixV
                - len(first) - SKILLS_ROOM)
     summary = "\n".join(summary_lines(r, check))
     if f.imported is not None:          # Review says the draft was imported
-        from cocbot.export.sheet_import import kind_label
         kind = {c: localize(kind_label(r.inv), c) for c in ("en", "zh")}
         summary = (r.t("b16i_review_line", kind=kind, n=f.imported) if f.imported
                    else r.t("b16i_review_clean", kind=kind)) + "\n" + summary
@@ -511,7 +505,6 @@ class ReviewFixView(ReviewStepView):
         the sheet are hand-entered values it does not show, so it opens with them listed. The Credit Rating button
         first holds Credit Rating's typed value as points (Review's own Convert), so Skill points shows it and its
         form changes it; a refusal says why, and nothing changes."""
-        from cocbot.i18n import skill_names
         content: List[str] = []
         try:
             with creation(self.ctx) as (inv_svc, svc):
@@ -584,8 +577,6 @@ def resume(ctx: Ctx, investigator_id: int) -> Tuple[Optional[str], dict, Optiona
     """(step, state, why): Review when nothing stops Finish (optional things may remain); otherwise the screen of
     the first thing that does, in next_step's order, and the line saying why the player is there. (None, {}, None):
     render_step decides alone (not a draft; characteristics to enter first)."""
-    from cocbot.characters.models import STATUS_DRAFT
-    from cocbot.i18n import localized_names, skill_names
     with creation(ctx) as (inv_svc, svc):
         inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
         if inv.status != STATUS_DRAFT:

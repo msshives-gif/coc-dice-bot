@@ -19,6 +19,7 @@ from typing import Optional, Sequence, Tuple
 
 from cocbot.i18n import Msg
 from cocbot.pulp import data
+from cocbot.rulesets import PULP
 
 KEY = "talents_suspended"
 LUCK_EVENT = "amnesia_luck"      # a crisis Luck roll read (ref_id: the roll; new_value: success / failure)
@@ -51,7 +52,6 @@ def applies(conn, campaign_id: Optional[int], inv) -> bool:
     if campaign_id is None or inv is None or not getattr(inv, "is_pulp", False):
         return False
     from cocbot.campaigns.service import CampaignService
-    from cocbot.rulesets import PULP
     return CampaignService(conn).channel_rules(int(campaign_id))[1].ruleset == PULP
 
 

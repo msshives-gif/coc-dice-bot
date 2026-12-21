@@ -16,6 +16,7 @@ from __future__ import annotations
 import sqlite3
 from functools import lru_cache
 from typing import Optional, Tuple
+from dataclasses import replace
 
 from cocbot.i18n import Msg, render
 from cocbot.pulp import data
@@ -131,7 +132,6 @@ def trigger_line(conn, lang: str, *rolls, room: int = 1024) -> str:
     from cocbot.rolls.rules import NO_DICE_SUBJECTS
     from cocbot.combat import attack_case
     from cocbot.rolls.push import _attack, _combat
-    from dataclasses import replace
     lang = "en" if lang == "both" else lang
     groups = []
     combat_pair = len(rolls) == 2 and attack_case(conn, *rolls)[0] is not None

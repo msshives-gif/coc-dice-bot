@@ -19,7 +19,7 @@ from cocbot.pulp.one_tx import one_tx
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from cocbot.i18n import label, render, skill_names
 
 
 def _name(entry: dict, lang: str) -> str:
@@ -44,7 +44,6 @@ def card_text(conn, entry: dict, ruleset: Optional[str], lang: str) -> str:
     """What adding the weapon fills in, in the reader's language."""
     if lang == "both":
         return _each(lang, lambda l: card_text(conn, entry, ruleset, l))
-    from cocbot.i18n import skill_names
     v = WL.values(entry, ruleset)
     era = render("fx17b2_modern_era", lang) if v["era"] == "modern" else v["era"]
     other = v["en"] if lang == "zh" else v["zh"]

@@ -21,7 +21,7 @@ draws them again from the database after every press, so the labels follow what 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from typing import Awaitable, Callable, List, Optional
 
 from apps.discord_bot import announcer
@@ -29,11 +29,13 @@ import discord
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
-from cocbot import combat_apply as CA
+from cocbot import combat_apply as CA, combat as C
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
-from cocbot.pulp import tough_guy as TG
+from cocbot.pulp import tough_guy as TG, data
+from cocbot.preferences import get_language
+from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 
 log = logging.getLogger(__name__)
 
@@ -54,7 +56,6 @@ class About:
 
 
 def _lang(db_path: str, interaction) -> str:
-    from cocbot.preferences import get_language
     with get_conn(db_path) as conn:
         return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
 
@@ -73,7 +74,6 @@ def heroes(conn, about: About) -> List[int]:
     if about.damage_id is None:
         ids = [int(about.investigator_id)] if about.investigator_id is not None else []
     else:
-        from cocbot import combat as C
         d = C.damage_by_id(conn, about.damage_id)
         if d is None or d.campaign_id is None or not d.hits:
             return []
@@ -81,7 +81,6 @@ def heroes(conn, about: About) -> List[int]:
         applied = d.detail.get("applied_hits") or {}
         blast = d.detail.get("blast_yards")
         if d.applied_to is None and (blast or len(applied) < len(d.hits)):
-            from cocbot.campaigns.service import CampaignService
             ids += [p.investigator_id for p in CampaignService(conn).active_participants(d.campaign_id)
                     if p is not None and (blast or p.investigator_id != d.investigator_id) and p.investigator_id not in ids]
     return [i for i in ids if TG.in_force(conn, about.campaign_id, i)[0] is not None]
@@ -106,7 +105,6 @@ def offer(conn, about: About, investigator_id: int):
 
 
 def _cost(key: str) -> int:
-    from cocbot.pulp import data
     t = data.talent(key)
     return int(getattr(t, "luck_cost", 0) or 10) if t is not None else 10
 
@@ -146,8 +144,6 @@ class ToughGuyButtons:
         if now is None:
             return
         from apps.discord_bot.questions import Decision
-        from dataclasses import asdict
-        from cocbot.campaigns.service import CampaignService
         with get_conn(self.db_path) as conn:
             svc = CampaignService(conn)
             participant = svc._participant(self.about.campaign_id, iid)
@@ -197,7 +193,6 @@ class ToughGuyButtons:
     # --- who presses --------------------------------------------------------------------------------------------
     def _who(self, conn, interaction):
         """(hero, the hero's player, pressed by that player) or a refusal."""
-        from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
         svc = CampaignService(conn)
         cid = self.about.campaign_id
         user = interaction.user.id
@@ -317,7 +312,6 @@ class ToughGuyButtons:
                     await self._posted(interaction, iid, done, lang)
                     return
             await self._redraw(interaction)
-        from dataclasses import asdict
         await start_spend(interaction, ctx, "talent_spend", talent_key=key, request_key=request, then=then,
                           restore=restore, source=dict(parent=question.question_id, about=asdict(self.about), last=last, player=player, by_player=by_player),
                           actor=None if by_player else player, receipt=False, in_tx=in_tx, hit_receipt=hit_receipt)
@@ -374,7 +368,6 @@ class ToughGuyButtons:
 
     def _damage_receipt(self, interaction, iid: int, name: str, out, line: str, lang: str):
         from apps.discord_bot import combat_views as CV
-        from cocbot import combat as C
         with get_conn(self.db_path) as conn:
             d = C.damage_by_id(conn, self.about.damage_id)
         if d.detail.get("blast_yards"):

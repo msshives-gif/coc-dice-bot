@@ -18,12 +18,12 @@ from discord.ext import commands
 from apps.discord_bot.pulp_views import rng, start_spend
 from apps.discord_bot.pulp_table_next import draw_insane_talent
 from apps.discord_bot.views import Ctx, reply_error
-from cocbot.campaigns.service import CampaignService
+from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, localized_names, render
 from cocbot.pulp import data
-from cocbot.pulp import rules as R
+from cocbot.pulp import rules as R, table_effects as TE
 from cocbot.pulp.service import PulpService, random_talents
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import (
@@ -43,6 +43,15 @@ from cocbot.ui.pulp_text import (
     talents_messages,
     wound_text,
 )
+from cocbot.pulp.one_tx import one_tx
+from cocbot.pulp.understanding import use
+from cocbot.preferences import get_language
+from cocbot.campaigns.hits import plan
+from cocbot.campaigns.creation import talents_in_force
+from cocbot.campaigns.sanity_bouts import is_bout_table, log_bout
+from cocbot.campaigns.standing import require
+from cocbot import weapon_list as WL
+from cocbot.campaigns.modern import weapons_on
 
 TABLE_CHOICES = [
     app_commands.Choice(name="Bout of madness (real time)", value="bout_real_time"),
@@ -105,7 +114,6 @@ async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, 
                       note: Optional[str] = None, *, reserve=None, off=0, question=None) -> bool:
     from apps.discord_bot.adjust_commands import post_result
     from apps.discord_bot.pulp_failures import personal_post, write_wound
-    from cocbot.pulp.one_tx import one_tx
     try:
         with get_conn(db_path) as conn, (question.answering(interaction, (damage, off))
                                          if question else one_tx(conn)) as tx:
@@ -137,8 +145,6 @@ class UnderstandingView(announcer.View):
 
     @discord.ui.button(style=discord.ButtonStyle.primary)
     async def used(self, interaction, button):
-        from cocbot.pulp.one_tx import one_tx
-        from cocbot.pulp.understanding import use
         ctx = self.ctx
         try:
             with get_conn(ctx.db_path) as db, one_tx(db) as tx:
@@ -159,7 +165,6 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         super().__init__()
 
     def ctx(self, interaction: discord.Interaction) -> Ctx:
-        from cocbot.preferences import get_language
         with get_conn(self.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
         return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
@@ -304,7 +309,6 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        from cocbot.campaigns.hits import plan
         try:
             with get_conn(self.db_path) as conn:
                 ask = apply and damage and plan(conn, hero.ctx.campaign.id if hero.ctx else None, hero.inv,
@@ -360,7 +364,6 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     async def table(self, interaction: discord.Interaction, table: app_commands.Choice[str],
                     investigator: Optional[str] = None) -> None:
         from apps.discord_bot.pulp_table_next import resolve_target, table_view
-        from cocbot.pulp import table_effects as TE
         ctx = self.ctx(interaction)
         try:                                        # who the result is about
             target = resolve_target(self.db_path, interaction, investigator)
@@ -374,7 +377,6 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             inv = target.inv if target is not None else self._hero_or_none(interaction)
             n, held = R.DEFAULT_TALENTS, ()
             if inv is not None and inv.is_pulp:      # the number in force (its campaign's, else its own)
-                from cocbot.campaigns.creation import talents_in_force
                 with get_conn(self.db_path) as conn:
                     n, held = talents_in_force(conn, inv), inv.talents
         camp_ctx = self._table_scope(interaction)
@@ -408,11 +410,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             talents = ([(R.insane_talent_key(tr.entry.name), "insane")] if table.value == "insane_talents" else [])
             view = table_view(self.db_path, ctx.lang, target, tr.entry, extras, talents)
             from apps.discord_bot.pulp_amnesia import post as amnesia_post    # talents suspended
-            from cocbot.campaigns.sanity_bouts import is_bout_table, log_bout
             if is_bout_table(table.value) and target is not None and target.campaign_id is not None:
-                from cocbot.campaigns.service import CampaignService
-                from cocbot.campaigns.standing import require
-                from cocbot.pulp.one_tx import one_tx
                 try:
                     with get_conn(self.db_path) as db, one_tx(db) as tx:
                         require(tx, target.campaign_id, target.inv.id)
@@ -536,9 +534,6 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         ctx = self.ctx(interaction)
         text = reference_text(topic.value, ctx.lang)
         if topic.value == "firearms":
-            from cocbot import weapon_list as WL
-            from cocbot.campaigns.modern import weapons_on
-            from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
             with get_conn(self.db_path) as conn:
                 svc = CampaignService(conn)
                 camp = svc.campaign_for_channel(ctx.channel_id)

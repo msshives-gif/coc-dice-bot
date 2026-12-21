@@ -20,13 +20,20 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, localized_names, render
 from cocbot.rolls import improvement as imp
 from cocbot.rolls.service import Roll, RollService
+from cocbot.rolls.luck_pow import improve
+from cocbot.rolls.combined import subject_rolls
+from cocbot.ui.roll_text import improvement_line
+from cocbot.campaigns.service import CampaignService
+from cocbot.ui.keeper_text import resource_name
+from cocbot.campaigns.hardened import halved_loss
+from cocbot.campaigns.self_help import self_help, extra_die_for, key_text, marked_key, phase_event, used
+from cocbot.db import repo_investigators as repo
 
 log = logging.getLogger(__name__)
 DEVELOPMENT_WINDOW_SECONDS = 12 * 60 * 60       # the phase's message answers for a session's evening
 
 
 def pow_button(db_path, roll_id, lang, private):
-    from cocbot.rolls.luck_pow import improve
     button = discord.ui.Button(label=label("fx18v_pow_btn", lang, 80), style=discord.ButtonStyle.primary)
 
     async def press(interaction):
@@ -96,8 +103,6 @@ def _names(conn, roll: Roll, lang: str) -> str:
 
 def missed_ticks(conn, roll, lang):
     """Explain each successful skill separately, including the plain side of a combined roll."""
-    from cocbot.rolls.combined import subject_rolls
-    from cocbot.ui.roll_text import improvement_line
     if roll.investigator_id is None or (roll.opposed_of == roll.id and roll.opposed_by is None):
         return []
     sides = subject_rolls(roll)
@@ -274,7 +279,6 @@ BUTTONS_PER_MESSAGE = 25                        # Discord's limit: a phase with 
 
 
 def participant_question(question, db, kind, cid, iid, data):
-    from cocbot.campaigns.service import CampaignService
     with get_conn(db) as conn:
         svc = CampaignService(conn)
         person = svc._participant(cid, iid)
@@ -309,7 +313,6 @@ class DevelopmentView(QuestionView):
             from apps.discord_bot.pulp_cog import send_parts
             lang = _lang(self.db_path, interaction)
             with get_conn(self.db_path) as conn:            # the campaign has ended since
-                from cocbot.campaigns.service import CampaignService
                 camp = CampaignService(conn)._campaign(self.campaign_id)
             if camp is not None and camp.status != "active":
                 await _private(interaction, render("cs_k_dev_ended", lang, campaign=camp.name))
@@ -340,7 +343,6 @@ class DevelopmentView(QuestionView):
 # --- self-help, once per phase, after the skill rolls (cocbot.campaigns.self_help) -------------------------
 def self_help_text(res, lang: str) -> str:
     """The public post of a self-help roll or its skip."""
-    from cocbot.ui.keeper_text import resource_name
     if res.skipped:
         return render("sw_k_sh_skipped", lang, name=res.name)
     code = "fx18v_sh_roll" if len(res.candidates) == 3 else "sw_k_sh_rolled_bonus"
@@ -417,7 +419,6 @@ class SelfHelpView(QuestionView):
                              dict(key_box=key_box, key_text=key_text, phase=phase, extra_for=extra_for))
 
     def stakes(self):
-        from cocbot.campaigns.hardened import halved_loss
         with get_conn(self.db_path) as conn:
             loss, _ = halved_loss(conn, self.campaign_id, self.investigator_id, 1)
         text = render("tr2_stakes", self.lang, loss=loss)
@@ -431,7 +432,6 @@ class SelfHelpView(QuestionView):
 
     def _press(self, key: bool, skip: bool, extra_for=None):
         async def cb(interaction) -> None:
-            from cocbot.campaigns.self_help import self_help
             lang = _lang(self.db_path, interaction)
             try:
                 with self.answering(interaction, (key, skip, extra_for)) as conn:
@@ -460,7 +460,6 @@ def self_help_view(db_path: str, campaign_id: Optional[int], investigator_id: in
     """The offer, when the participant has not had self-help in the campaign's latest phase."""
     if campaign_id is None:
         return None
-    from cocbot.campaigns.self_help import extra_die_for, key_text, marked_key, phase_event, used
     with get_conn(db_path) as conn:
         phase = phase_event(conn, campaign_id)
         if phase is None or used(conn, campaign_id, investigator_id, phase):
@@ -493,8 +492,6 @@ async def keeper_development(interaction, ctx, camp) -> None:
     active participant (25 to a message)."""
     from apps.discord_bot.post_views import hold
     from apps.discord_bot.views import reply_error
-    from cocbot.campaigns.service import CampaignService
-    from cocbot.db import repo_investigators as repo
     try:
         with get_conn(ctx.db_path) as conn:
             svc = CampaignService(conn)

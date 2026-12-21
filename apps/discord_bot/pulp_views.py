@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 from typing import Awaitable, Callable, Optional
+from dataclasses import asdict
 
 import discord
 
@@ -21,16 +22,23 @@ from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.keeper_views import ConfirmView, post_channel
 from apps.discord_bot.views import Ctx, OwnedView, reply_error
-from cocbot.campaigns.service import Campaign, CampaignService
-from cocbot.characters.service import CharacterError
+from cocbot.campaigns.service import Campaign, CampaignService, KEEPER_ROLES
+from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, render
+from cocbot.i18n import label, localize, render, Msg
 from cocbot.mechanics import dice
-from cocbot.pulp.service import PulpService, SanityBout
+from cocbot.pulp.service import PulpService, SanityBout, PulpExpectation
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import (
     confirm_text, needs_pulp_text, outcome_text, recent_recovery_text, recovery_table, split_message,
 )
+from cocbot.campaigns.questions import finish, check, get
+from cocbot.campaigns.sanity_day import assess, pulp_san_event
+from cocbot.pulp.one_tx import one_tx
+from cocbot.pulp import tough_guy as TG
+from cocbot.pulp.tough_guy import latest_is_loss
+from cocbot.pulp.states import dying_removed
+from cocbot.pulp.conscious import already_back, fall, live_lift
 
 log = logging.getLogger(__name__)
 
@@ -164,9 +172,6 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
 def restore_sanity_bout(conn, db, q, lang):
     from apps.discord_bot.sanity_loss_views import BoutQuestionView, TypedLoss
     from apps.discord_bot.sanity_day_views import follow, with_lines
-    from cocbot.campaigns.questions import finish, check, get
-    from cocbot.campaigns.sanity_day import assess, pulp_san_event
-    from cocbot.pulp.service import PulpExpectation
     data = q["snapshot"]["data"]
     spend, owner = data["spend"], data["actor"]
     cid, iid = q["campaign_id"], q["investigator_id"]
@@ -201,7 +206,6 @@ async def _ask_sanity_bout(player, ctx, pending, run, key, outcome, poster, deta
     from apps.discord_bot.sanity_loss_views import TypedLoss, ask_typed_bout
 
     def write(conn, over):
-        from cocbot.campaigns.questions import finish
         finish(conn, parent, "answered", player.user.id, "over" if over else "still")
         return run(PulpService(conn), player, key) if over else None
 
@@ -261,8 +265,6 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         await reply_error(interaction, e, ctx)
         return False
     prompt = confirm_text(plan, ctx.lang, held)
-    from dataclasses import asdict
-    from cocbot.pulp.service import PulpExpectation
     expect = plan.expected()
     if restore:
         expect = PulpExpectation(**restore)
@@ -280,8 +282,6 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         if kind == "ignore_fumble":
             return svc.ignore_fumble(uid, still=still, **where)
         if kind == "halve_sanity":
-            from cocbot.pulp.one_tx import one_tx
-            from cocbot.campaigns.sanity_day import assess, pulp_san_event
             with one_tx(svc.conn) as tx:
                 res = PulpService(tx).halve_sanity(uid, loss, resilient, halve=halve, **where)
                 if res.campaign_id is not None and not res.replayed and res.san_after < res.san_before:
@@ -325,9 +325,6 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         async def poster(it, text):
             return await post_public(it, text, view=hit.get("view"))
     if soak and receipt and in_tx is None and hero.ctx is not None:   # one payment open at a time
-        from cocbot.characters.service import InvalidState
-        from cocbot.i18n import Msg
-        from cocbot.pulp import tough_guy as TG
         cid_, iid_, name_ = hero.ctx.campaign.id, hero.inv.id, hero.inv.name
         with get_conn(ctx.db_path) as conn:
             if TG.open_payment(conn, cid_, iid_) is not None:
@@ -340,7 +337,6 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
             if before is not None and before.left > 0:
                 raise InvalidState(Msg("b15t_open_now", name=name_))
     if soak and receipt and hero.ctx is not None:   # a hit already applied: its own post's buttons
-        from cocbot.pulp.tough_guy import latest_is_loss
         with get_conn(ctx.db_path) as conn:
             if latest_is_loss(conn, hero.ctx.campaign.id, hero.inv.id):
                 prompt += "\n\n" + render("b15t_tg_applied", ctx.lang)
@@ -352,7 +348,6 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
             return await post_public(it, text, view=SanityRollView(ctx, (hero.inv.id, hero.inv.name)))
     if kind == "scratch" and hero.ctx is not None:     # (pp. 61, 66-67): back from dying, a Sanity roll
         from apps.discord_bot.pulp_next import SanityRollView
-        from cocbot.pulp.states import dying_removed
         saved: dict = {}
 
         def outcome(res, archive=False) -> str:          # noqa: F811 - the scratch's outcome, with the near-death Sanity roll
@@ -424,7 +419,6 @@ class NextRoundView(Question, OwnedView):
         return True
 
     def _keeper(self, interaction: discord.Interaction) -> bool:
-        from cocbot.campaigns.service import KEEPER_ROLES
         if self.hero[0] is None:
             return False
         with get_conn(self.ctx.db_path) as conn:
@@ -451,7 +445,6 @@ class NextRoundView(Question, OwnedView):
         """Put the lifted mark back (cocbot.pulp.conscious.fall) and say what happened; a mark an
         earlier press already put back is said so."""
         from apps.discord_bot.pulp_next import write_states
-        from cocbot.pulp.conscious import already_back, fall
         cid, iid, name = self.hero
         with get_conn(self.ctx.db_path) as conn:
             again = already_back(conn, cid, iid)
@@ -476,7 +469,6 @@ class NextRoundView(Question, OwnedView):
         if interaction.user.id != self.ctx.owner_id:
             await super().interaction_check(interaction)        # the usual "not yours"
             return
-        from cocbot.pulp.conscious import live_lift
         cid, iid, name = self.hero
         with get_conn(self.ctx.db_path) as conn:
             why = self._still(conn)
@@ -485,7 +477,6 @@ class NextRoundView(Question, OwnedView):
         def still(conn):                # at Confirm, the round is still on offer (no Falls unconscious since)
             gone = self._still(conn)
             if gone is None and lifted is not None and live_lift(conn, cid, iid) != lifted:
-                from cocbot.i18n import Msg
                 return Msg("fx12c_round_gone", name=name)
             return gone
         if why is not None:             # unconscious, dying, dead or at 0 now: refused, no Luck spent

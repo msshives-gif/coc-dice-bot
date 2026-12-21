@@ -32,7 +32,8 @@ from cocbot.characters.service import (
     touch,
 )
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg, localize, render
+from cocbot.i18n import Msg, localize, render, skill_names
+from cocbot.pulp.one_tx import one_tx
 
 ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER = "keeper", "assistant", "player"
 KEEPER_ROLES = (ROLE_KEEPER, ROLE_ASSISTANT)
@@ -627,7 +628,6 @@ class CampaignService:
         _, rules = self._rules(campaign_id)
         if not rules.skill_cap:
             return None
-        from cocbot.i18n import skill_names
         from cocbot.occupations.rules import CREDIT_RATING, CTHULHU_MYTHOS
         from cocbot.occupations.service import skill_bases
         from cocbot.specializations import names_for
@@ -778,7 +778,6 @@ class CampaignService:
         """
         reason = self._clean_reason(reason)
         from cocbot.campaigns.quick_adjust import keeper_adjust
-        from cocbot.pulp.one_tx import one_tx
         with one_tx(self.conn) as tx:
             if expected:
                 from cocbot.campaigns.quick_adjust import refuse_if_changed
@@ -921,7 +920,6 @@ class CampaignService:
 
     def _undo_fatal(self, actor, cid, entry, group, reason):
         from cocbot.pulp.states import after_revert, later_lines, held, DEAD, STABILISED, DYING
-        from cocbot.pulp.one_tx import one_tx
         ruling, death, removal, hp = group
         iid = entry.investigator.id
         with one_tx(self.conn) as tx:
@@ -1018,7 +1016,6 @@ class CampaignService:
             if ev.belief_source is not None or linked:
                 # Do not undo a subsequent correction of belief.
                 if not self.later_belief(ev.investigator_id, linked or ev.id):
-                    from cocbot.characters.service import touch
                     touch(self.conn, ev.investigator_id)
                     self.conn.execute("UPDATE investigators SET believer=0 WHERE investigator_id=?", (ev.investigator_id,))
                     self.last_belief_restored = True

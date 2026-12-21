@@ -21,9 +21,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
+import re
 
 from cocbot.rolls.outcome import outcome
-from cocbot.i18n import render
+from cocbot.i18n import render, Msg
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
 
@@ -243,7 +244,6 @@ def con_zero_refusal(svc, campaign_id: int, investigator_id: Optional[int]):
     con = inv.characteristics.get("CON")
     if con is None or int(con) > 0:
         return None
-    from cocbot.i18n import Msg
     return Msg("fxclp_con_zero", name=inv.name)
 
 
@@ -417,7 +417,6 @@ def mark_back_refusal(svc, campaign_id: int, investigator_id: int, key: Optional
     """Why reverting the removal of the wound mark "key" by hand is refused (a Msg; None: it is not): the
     mark would not fit now (fits): a mark of standard 7e only in a Pulp campaign, or Dying (or the Unconscious from 0)
     on an investigator above 0 hit points."""
-    from cocbot.i18n import Msg
     if key is None or key not in KEYS:
         return None
     pulp = _pulp(svc, campaign_id)
@@ -574,7 +573,6 @@ def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
     from cocbot.campaigns.hits import injury_events
     from cocbot.campaigns.service import CampaignService, resource_max
     from cocbot.pulp import judged as J
-    from cocbot.pulp import rules as R
     svc = CampaignService(conn)
     p = svc._participant(campaign_id, investigator_id)
     if p is None:
@@ -658,7 +656,6 @@ def condition_name(state_key: Optional[str], bot_key: Optional[str], label: str,
     if state_key in KEYS:
         return {c: state_name(state_key, c) for c in ("en", "zh")} if lang == "both" else state_name(state_key, lang)
     if bot_key in ("indefinite", "permanent", "temporary"):
-        import re
         m = re.search(r"\d+", label or "")
         # A PDF status box gives no hours.
         code = "fx18k_temporary" if bot_key == "temporary" and not m else f"s2_cond_{bot_key}"

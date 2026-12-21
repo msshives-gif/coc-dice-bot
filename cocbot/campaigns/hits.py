@@ -7,12 +7,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from typing import Optional
+import json
 
 from cocbot.characters.service import InvalidState
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, render
 from cocbot.pulp import rules, states
 from cocbot.rulesets import PULP
+from cocbot.pulp.one_tx import Shared
+from cocbot.campaigns.sheet_log import playing_campaign_id
+from cocbot.characters.models import CHAR_COLUMNS
 
 
 @dataclass(frozen=True)
@@ -190,7 +194,6 @@ def apply(svc, cid, inv, actor, source, amount, *, expected, reason=None, ref=No
     from cocbot.campaigns.quick_adjust import check_resources
     from cocbot.campaigns.service import NON_INJURY_REF, resource_max
     from cocbot.pulp import states_std
-    from cocbot.pulp.one_tx import Shared
     conn = svc.conn
     if not conn.in_transaction and not isinstance(conn, Shared):
         raise RuntimeError("HP changes need a write transaction")
@@ -232,7 +235,6 @@ def apply(svc, cid, inv, actor, source, amount, *, expected, reason=None, ref=No
     def receipt_reason():
         if r.hit_roll is None or not reason:
             return reason
-        from cocbot.i18n import render
         return (render("roll_footer", "en", id=r.hit_roll) + " · " + reason)[:200]
 
     if r.policy.wounds and not r.damage:
@@ -326,7 +328,6 @@ def zero_stamp(conn, cid, iid):
 
 def _personal_zero(tx, actor, inv, r, request, kill):
     """A personal ruling is kept on the answer, since there is no campaign History."""
-    import json
     from cocbot.characters.service import InvestigatorService, refuse_if_playing, touch
     live = InvestigatorService(tx).get(actor, inv.id, include_archived=False)
     refuse_if_playing(tx, live)
@@ -354,9 +355,6 @@ def sheet_update(conn, inv, changes, actor, reason):
     """Store a manual total or a clamp with the rest of a sheet edit.
     Drafts have no HP in play. A NULL total follows the derived maximum."""
     from cocbot.campaigns.service import CampaignService
-    from cocbot.campaigns.sheet_log import playing_campaign_id
-    from cocbot.characters.models import CHAR_COLUMNS
-    from cocbot.i18n import render
     if inv.status != "ready":
         repo.update(conn, inv.id, changes)
         return None

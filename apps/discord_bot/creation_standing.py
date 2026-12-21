@@ -17,6 +17,9 @@ from cocbot.i18n import render
 from cocbot.occupations.service import skill_bases
 from cocbot.ui.creation_text import budget_line, skill_total_label
 from cocbot.ui.pulp_text import data_lang
+from cocbot.pulp import data as pulp_data
+from cocbot.characters.sheet_rest import credit_rating
+from cocbot import specializations as specs
 
 Value = Tuple[Optional[int], Optional[int]]          # (what the player would roll, base); None: unknown
 
@@ -37,7 +40,6 @@ def step_heading(step: str, lang: str, pulp: bool, age: bool = True) -> str:
 
 
 def archetype_name(inv) -> Optional[str]:
-    from cocbot.pulp import data as pulp_data
     arch = pulp_data.archetype(inv.archetype_key) if inv.is_pulp and inv.archetype_key else None
     return arch.name if arch else None
 
@@ -46,7 +48,6 @@ def balance(r, check=None) -> str:
     """The balance block for the investigator of a screen (r: creation_views.R); "" before an occupation. The one
     call every creation screen that shows the balance makes: the occupation's Credit Rating range, and the Credit
     Rating the sheet has now (also a value typed on the sheet by hand) with the money for it, once."""
-    from cocbot.characters.sheet_rest import credit_rating
     occ = r.svc.occupation_of(r.inv)
     if occ is None:
         return ""
@@ -93,7 +94,6 @@ def skill_values(r, check=None, extra_bases: Optional[Mapping[str, Optional[int]
                  ) -> Callable[[str], Value]:
     """key -> (value now, base): base plus every kind of points, else what the sheet holds. A key with no base of
     its own (a specialization named and not saved yet) takes its family's."""
-    from cocbot import specializations as specs
     bases = dict(skill_bases(r.svc.conn, r.inv))
     bases.update(extra_bases or {})
     if check is None and r.svc.occupation_of(r.inv) is not None:

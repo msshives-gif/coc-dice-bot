@@ -10,6 +10,7 @@ from cocbot.i18n import Msg, label, render
 from cocbot.pulp import runs
 from cocbot.pulp.one_tx import one_tx
 from cocbot.rolls.service import RollService
+from cocbot.combat_luck import set_of
 
 
 def controls(conn, roll, db_path, lang, opposed=None):
@@ -66,7 +67,6 @@ def controls(conn, roll, db_path, lang, opposed=None):
                 line = render("fx17b2_ruled", lang, id=now.id, choice=Msg(key)) + "\n" + status
                 if getattr(view, "recovery", False):
                     # /rolls is private. Send the ruling and next steps back to the table.
-                    from cocbot.combat_luck import set_of
                     with get_conn(db_path) as c:
                         group = set_of(c, now.id)
                     if group:

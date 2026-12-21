@@ -12,9 +12,10 @@ from __future__ import annotations
 import logging
 import random
 import sqlite3
+import json                             # an age moved within the band is shown as moved
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace as _replace
 from typing import Dict, Iterator, List, Mapping, Optional, Tuple
 
 from cocbot.characters.models import (
@@ -26,10 +27,12 @@ from cocbot.characters.models import (
 )
 from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill, skill_display_names
-from cocbot.i18n import Msg
-from cocbot.mechanics import generation
+from cocbot.i18n import Msg, render, skill_names, encode_msgs
+from cocbot.mechanics import generation, arrangement
 from cocbot.mechanics.derived import CHARACTERISTICS, compute_derived
 from cocbot.rulesets import PULP, default_ruleset, normalize
+from cocbot.campaigns.sheet_log import (SHEET_CHAR, log_sheet_change,     # in the history
+                                        follow_here, playing_campaign_id, SHEET_SKILL)     # in the history
 
 MAX_LIVE_INVESTIGATORS = 25   # Discord select menus hold at most 25 options
 NAME_MAX = 64
@@ -155,7 +158,6 @@ def refuse_if_playing(conn: sqlite3.Connection, inv: Investigator) -> None:
     HP, MP, Sanity and Luck that are not the campaign's own."""
     name = playing_campaign(conn, inv.id)
     if name is not None:
-        from cocbot.i18n import Msg
         raise InvalidState(Msg("un_use_campaign", name=inv.name, campaign=name))
 
 
@@ -170,7 +172,6 @@ class UnspentPoints(InvalidState):
     """Finishing would forfeit points; the player must confirm explicitly."""
 
     def __init__(self, occupation: int, interest: int) -> None:
-        from cocbot.i18n import Msg
         self.occupation, self.interest = occupation, interest
         super().__init__(Msg("unspent_points", occ=occupation, int=interest))
 
@@ -203,7 +204,6 @@ _OTHER_RULESET_SKILLS = "SELECT key FROM skill_defs WHERE ruleset IS NOT NULL AN
 def _check_pulp_age(age: Optional[object]) -> None:
     """docs/PULP.md 1.4 (book p. 23): a Pulp hero's age, when given, is 15 to 90."""
     if age is not None and not PULP_AGE_MIN <= int(age) <= PULP_AGE_MAX:  # type: ignore[arg-type]
-        from cocbot.i18n import Msg
         raise ValidationError(Msg("pulp_age_range", lo=PULP_AGE_MIN, hi=PULP_AGE_MAX, age=age))
 
 
@@ -270,7 +270,6 @@ def parse_int(value: Optional[object], field: str, lo: int, hi: int) -> Optional
 def _skill_value(value: Optional[object], skill: object, names) -> Optional[int]:
     """A skill's value from a command or form (blank: None), as ``parse_int``; its refusals name the skill in the
     viewer's language (``skill``: its key, or its names by language for a specialization; ``names`` as for Msg)."""
-    from cocbot.i18n import Msg
     if value is None:
         return None
     if isinstance(value, int):
@@ -301,7 +300,6 @@ def _age_after_numbers(inv: Investigator, changes: Dict[str, object]) -> None:
 def _refuse_blank_undo(inv: Investigator, rec) -> None:
     """An undo never writes into a characteristic that is blank now: refused, saying what to enter."""
     from cocbot.characters import age as age_rules
-    from cocbot.i18n import Msg
     blank = age_rules.blank_for_undo(inv, rec)
     if blank:
         raise InvalidState(Msg("ag_err_undo_blank", stats=", ".join(blank), age=rec.get("age", "?")))
@@ -311,7 +309,6 @@ def zero_stops(inv: Investigator) -> list:
     """What stops Finish however the sheet was made: CON 0 (dead, Keeper Rulebook p. 37) or a starting
     Sanity of 0 (permanently insane, p. 156; Pulp Cthulhu p. 74). Passed only by changing the numbers (ours: a Keeper
     who wants such a hero sets Sanity after the join, which marks it Permanent)."""
-    from cocbot.i18n import Msg
     out = []
     if inv.characteristics.get("CON") is not None and int(inv.characteristics["CON"]) <= 0:
         out.append(Msg("sw_p_con_zero"))
@@ -360,7 +357,6 @@ class InvestigatorService:
             return self.get(actor_id, int(s), include_archived=include_archived)
         matches = [i for i in self.list(actor_id, include_archived) if i.name.lower() == s.lower()]
         if not matches:
-            from cocbot.i18n import Msg
             raise NotFound(Msg("un_no_investigator_named", name=s[:80]))
         # live investigators first (names are unique among live ones)
         matches.sort(key=lambda i: i.is_archived)
@@ -525,7 +521,6 @@ class InvestigatorService:
                 return self._write(inv, changes, sync=True)
             rec = age_rules.record(inv)
             if "age" in changes and rec is not None and changes["age"] != rec.get("age"):
-                import json                             # an age moved within the band is shown as moved
                 moved = {**rec, "age": changes["age"]}
                 if rec.get("state") == age_rules.SKIPPED:
                     band = age_rules.band_for(changes["age"])
@@ -540,7 +535,6 @@ class InvestigatorService:
         none below the floor), APP and the 15-19 EDU reduction, then the EDU checks and the 15-19 second Luck,
         rolled here. The record says what was done (Investigator.age_band)."""
         from cocbot.characters import age as age_rules
-        from cocbot.i18n import Msg
         with self.writing(actor_id, investigator_id, expect_rev) as inv:
             self._age_draft(inv)
             s = age_rules.status(self.conn, inv)
@@ -559,9 +553,7 @@ class InvestigatorService:
 
     def skip_age(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
         """Record that a draft's hand-typed characteristics already include age (Review shows it as a note)."""
-        import json
         from cocbot.characters import age as age_rules
-        from cocbot.i18n import Msg
         with self.writing(actor_id, investigator_id, expect_rev) as inv:
             self._age_draft(inv)
             s = age_rules.status(self.conn, inv)
@@ -576,7 +568,6 @@ class InvestigatorService:
     def undo_age(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
         """Put back what the Age step did (an applied band's changes; a skip is only forgotten)."""
         from cocbot.characters import age as age_rules
-        from cocbot.i18n import Msg
         with self.writing(actor_id, investigator_id, expect_rev) as inv:
             self._age_draft(inv)
             rec = age_rules.record(inv)
@@ -589,7 +580,6 @@ class InvestigatorService:
 
     @staticmethod
     def _age_draft(inv: Investigator) -> None:
-        from cocbot.i18n import Msg
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("not_draft"))
         if inv.is_pulp:
@@ -627,7 +617,6 @@ class InvestigatorService:
                 changes["core_pending"] = 0       # the core value written by entry (docs/PULP.md 1.3)
             _age_after_numbers(inv, changes)      # the Age step's record no longer fits the numbers
             changes.update(_clamp_resources_for(inv, changes))
-            from cocbot.campaigns.sheet_log import SHEET_CHAR, log_sheet_change     # in the history
             for k, column in CHAR_COLUMNS.items():
                 if column in changes:
                     log_sheet_change(self.conn, inv.id, inv.status, actor_id, SHEET_CHAR, k,
@@ -643,15 +632,12 @@ class InvestigatorService:
         self.sheet_follow = None
         if before.status != STATUS_READY:
             return done
-        from cocbot.campaigns.sheet_log import follow_here, playing_campaign_id
         camp = playing_campaign_id(self.conn, before.id) if follow_here() else None
         if camp is None:
             return done
         from cocbot.campaigns.keeper_sheet import follow_change
-        from cocbot.i18n import render
         changed = [f"{k} {before.characteristics.get(k)} → {done.characteristics.get(k)}" for k in CHAR_COLUMNS
                    if before.characteristics.get(k) != done.characteristics.get(k)]
-        from cocbot.i18n import skill_names
         names = skill_names(self.conn, "en")
         changed += [f"{names.get(k, k)} {before.skills.get(k, '—')} → {done.skills.get(k, '—')}"
                     for k in sorted(set(before.skills) | set(done.skills)) if before.skills.get(k) != done.skills.get(k)]
@@ -681,7 +667,6 @@ class InvestigatorService:
             changes["creation_step"] = "occupation"
             changes["core_pending"] = 0           # the core is rolled on the core dice
             changes["age_band"] = None            # new numbers; the Age step is done again
-            from cocbot.mechanics import arrangement
             changes["char_rolls"] = arrangement.dump(inv.ruleset, core, {k: rolled[k] for k in CHARACTERISTICS})
             changes.update(_clamp_resources_for(inv, changes))
             return self._write(inv, changes, sync=True)
@@ -697,7 +682,6 @@ class InvestigatorService:
 
     def _reroll_core(self, inv: Investigator, rng: Optional[random.Random],
                      previous_core: Optional[str]) -> Investigator:
-        from cocbot.i18n import Msg
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("not_draft"))
         if not inv.is_pulp:
@@ -734,8 +718,6 @@ class InvestigatorService:
             return self._arrange(inv, values)
 
     def _arrange(self, inv: Investigator, values: Mapping[str, object]) -> Investigator:
-        from cocbot.i18n import Msg
-        from cocbot.mechanics import arrangement
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("arr_draft_only"))
         rolls = arrangement.live_rolls(inv)
@@ -767,7 +749,6 @@ class InvestigatorService:
             return self._keep_core(inv, core)
 
     def _keep_core(self, inv: Investigator, core: str) -> Investigator:
-        from cocbot.i18n import Msg
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("not_draft"))
         if not inv.is_pulp:
@@ -799,7 +780,6 @@ class InvestigatorService:
                      ruleset: object) -> Tuple[Investigator, Optional["_SwitchPlan"]]:
         """Read-only: the draft, and what a switch to ``ruleset`` changes and clears (None when it is
         already that ruleset). Raises the switch's refusals."""
-        from cocbot.i18n import Msg
         from cocbot.occupations import catalogue
         inv = self.get(actor_id, investigator_id, include_archived=False)
         if inv.status != STATUS_DRAFT:
@@ -901,7 +881,6 @@ class InvestigatorService:
                             expect_rev: Optional[int] = None) -> Investigator:
         """Number of pulp talents this hero takes at creation, 0-4 (default 2; docs/PULP.md 1.8,
         1.20). Pulp drafts only. Used by ``PulpService.set_creation_talents`` and ``finalize``."""
-        from cocbot.i18n import Msg
         with self.writing(actor_id, investigator_id, expect_rev) as inv:
             if not inv.is_pulp:
                 raise InvalidState(Msg("pulp_only"))
@@ -922,7 +901,6 @@ class InvestigatorService:
                         expect_rev: Optional[int] = None) -> Investigator:
         """Per-hero optional rule: hit points (CON+SIZ)/10 instead of /5 (docs/PULP.md 1.19). Pulp
         drafts only: on a finished hero it is the Keeper's call, not a player switch."""
-        from cocbot.i18n import Msg
         with self.writing(actor_id, investigator_id, expect_rev) as inv:
             if not inv.is_pulp:
                 raise InvalidState(Msg("low_pulp_pulp_only"))
@@ -951,7 +929,6 @@ class InvestigatorService:
         with self._editing(actor_id, investigator_id, expect_rev) as inv:
             own = specs.own_language_label(self.conn, skill)
             if own is not None:
-                from dataclasses import replace as _replace
                 twins = specs.own_language_twins(self.conn, _replace(inv, own_language=own), [
                     *inv.skills, *(r[0] for r in self.conn.execute(
                         "SELECT skill_key FROM investigator_skill_points WHERE investigator_id=? UNION SELECT "
@@ -982,7 +959,6 @@ class InvestigatorService:
         if sd is None:
             parsed = specs.parse_name(self.conn, skill)
             if parsed is None:
-                from cocbot.i18n import Msg
                 raise ValidationError(Msg("b2_unknown_skill", text=str(skill).strip()))
             if _skill_value(value, specs.display_names(self.conn, *parsed), {}) is None:
                 raise ValidationError(f"Unknown skill {skill!r}.")      # nothing to define it for
@@ -996,7 +972,6 @@ class InvestigatorService:
         if n is not None:
             from cocbot.occupations.service import skill_bases, skill_offered
             if not skill_offered(self.conn, inv.ruleset, sd.key):     # Pulp-only skills (docs/PULP.md 1.16)
-                from cocbot.i18n import Msg
                 raise ValidationError(Msg("skill_not_in_ruleset", names, skill=shown))
             # a value already there (from before specializations) may be lowered; only raising it is refused
             ceiling = max(skill_bases(self.conn, inv).get(sd.key) or 0, inv.skills.get(sd.key) or 0)
@@ -1017,18 +992,15 @@ class InvestigatorService:
             # Occupation-based creation: every skill value must come from points, so
             # hand-entered values would bypass the rules. Progression edits resume
             # once the investigator is finished.
-            from cocbot.i18n import Msg
             raise InvalidState(Msg("set_skill_during_creation", names, skill=shown))
         rename = own is not None and own != inv.own_language
         if not rename and inv.skills.get(sd.key) == n:
             return inv
         if sd.key == "cthulhu_mythos" and n is not None and n > 99:
-            from cocbot.i18n import Msg
             raise ValidationError(Msg("skill_mythos_max", names, skill=sd.key))
         self._start_change(inv)
         if rename:
             repo.update(self.conn, inv.id, {"own_language": own})
-        from cocbot.campaigns.sheet_log import SHEET_SKILL, log_sheet_change     # in the history
         log_sheet_change(self.conn, inv.id, inv.status, actor_id, SHEET_SKILL, sd.key, inv.skills.get(sd.key), n)
         if n is None:
             repo.remove_skill(self.conn, inv.id, sd.key)
@@ -1154,7 +1126,6 @@ class InvestigatorService:
         the state the source is in (an archived source: the state it had before archiving), in no campaign
         and not active. The source is only read. Default name: "<name> (copy)"."""
         src = self.get(actor_id, investigator_id)
-        from cocbot.i18n import Msg
         clean = _clean_name(name) if name is not None and str(name).strip() else copy_name(src.name, COPY_SUFFIX)
         if src.is_archived:
             status = src.status_before_archive if src.status_before_archive in (STATUS_DRAFT, STATUS_READY) \
@@ -1182,7 +1153,6 @@ class InvestigatorService:
             raise InvalidState("Still missing: " + ", ".join(inv.missing_characteristics) + ".")
         zero = zero_stops(inv)             # a hero who would start dead or permanently insane
         if zero:
-            from cocbot.i18n import Msg
             raise InvalidState(Msg("not_finished", errors=zero))
         # the current values as numbers from now on (an empty one would follow later changes of the characteristics)
         from cocbot.campaigns.creation import hp_in_force, low_hp_in_force       # the campaign's hit points rule
@@ -1203,7 +1173,6 @@ class InvestigatorService:
                 talents["creation_talents"] = n
             # Basic sheets and imports may skip the full review, but never a campaign's exact count.
             if inv.imported_sheet or not inv.occupation_id:
-                from cocbot.i18n import Msg
                 errors, _ = creation_talent_problems(self.conn, inv, n, full_review=False)
                 if errors:
                     raise InvalidState(Msg("not_finished", errors=errors))
@@ -1217,14 +1186,12 @@ class InvestigatorService:
             p = experience.package(inv.experience_package)
             age = experience.age_problem(inv, p) if p is not None else None
             if age is not None:
-                from cocbot.i18n import Msg
                 raise InvalidState(Msg("not_finished", errors=[age]))
         if inv.occupation_id:
             # Occupation-based creation: the full skill-point rules must pass.
             from cocbot.occupations.service import CreationService, UnspentPulpPoints
             check = CreationService(self.conn).check_for(inv, talents_allowed)
             if not check.ok:
-                from cocbot.i18n import Msg
                 raise InvalidState(Msg("not_finished", errors=list(check.errors)))
             occ_left, int_left = check.unspent
             now = (occ_left, int_left, check.archetype_unspent) if inv.is_pulp else (occ_left, int_left)
@@ -1232,7 +1199,6 @@ class InvestigatorService:
                 now = (*now, check.package_unspent)
             if confirm_unspent and expect_unspent is not None and tuple(expect_unspent) != now:
                 from cocbot.occupations.service import ChoicesChanged
-                from cocbot.i18n import Msg
                 raise ChoicesChanged(Msg("finish_stale"))
             if inv.is_pulp and (occ_left or int_left or check.archetype_unspent) and not confirm_unspent:
                 raise UnspentPulpPoints(occ_left, int_left, check.archetype_unspent)
@@ -1240,7 +1206,6 @@ class InvestigatorService:
                 raise UnspentPoints(occ_left, int_left)
             # The Review notes travel with the finished hero, for the Keeper (unspent points are not kept:
             # finishing with them was confirmed just now).
-            from cocbot.i18n import Msg, encode_msgs
             notes = [w for w in check.warnings if getattr(w, "code", None) not in UNSPENT_NOTE_CODES]
             # the ruleset note is kept in a wording that names no control only a draft has
             notes = [Msg("ha_note_ruleset", **w.params) if getattr(w, "code", None) == "ha_warn_ruleset" else w
@@ -1257,7 +1222,6 @@ class InvestigatorService:
             "WHERE ci.investigator_id=? AND ci.status='active' AND c.status='active' ORDER BY c.name",
             (inv.id,)).fetchall()
         if rows:
-            from cocbot.i18n import Msg
             raise InvalidState(Msg("in_campaign", name=inv.name, campaigns=", ".join(r[0] for r in rows)))
 
     def archive(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:

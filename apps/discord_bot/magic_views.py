@@ -16,6 +16,10 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.campaigns.adjust_parse import parse_adjust
 from cocbot.ui.keeper_text import resource_name
+from cocbot.ui.quick_adjust_text import escape_markdown
+from cocbot.db.sheet_outbox import typed
+from cocbot.campaigns.sanity_day import assess
+from cocbot.campaigns.hits import dead, plan
 
 
 def shortfall(raw, inv):
@@ -41,7 +45,6 @@ async def ask_magic(interaction, ctx, cid, inv, raw, reason, *, keeper=False, qu
     view = MagicChoice(ctx, cid, inv, given, seen, short, reason, keeper, quiet, console)
     text = render("fx17c3_magic", ctx.lang, name=inv.name, typed=typed, mp=inv.mp, short=short, hp=inv.hp)
     if reason:
-        from cocbot.ui.quick_adjust_text import escape_markdown
         text += f"\n_{escape_markdown(discord.utils.escape_mentions(reason))}_"
     if console:
         await view.present(interaction, text, ephemeral=True)
@@ -101,9 +104,7 @@ class MagicChoice(Question, OwnedView):
         return "\n".join(filter(None, (said, changed, note)))
 
     def _write(self, conn, with_san, values=None, *, pay, reduce=None):
-        from cocbot.db.sheet_outbox import typed
         typed(self.reason, self.quiet)
-        from cocbot.campaigns.sanity_day import assess
         _, inv = self._resolve(CampaignService(conn))
         raw = dict(self.raw if values is None else values)
         if not with_san:
@@ -113,7 +114,6 @@ class MagicChoice(Question, OwnedView):
         before = None
         cost = short = shortfall(raw, inv)
         planned = None
-        from cocbot.campaigns.hits import dead
         if pay and dead(conn, self.cid, inv.id):
             # Keep the MP spend as an ordinary resource change. No hit owns it.
             cost = None if short else 0
@@ -122,7 +122,6 @@ class MagicChoice(Question, OwnedView):
                 before = quick_adjust(conn, actor, self._resolve, {"hp": raw.pop("hp")}, self.reason,
                                       self.quiet, reduce=reduce)
             if reduce and cost:
-                from cocbot.campaigns.hits import plan
                 _, inv = self._resolve(CampaignService(conn))
                 planned = plan(conn, self.cid, inv, "shortfall", cost, reduce=reduce,
                                continuation=bool(before and before.hp_event_id))

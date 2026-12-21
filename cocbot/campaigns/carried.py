@@ -33,9 +33,10 @@ import json
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence, Set, Tuple
 
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, render, localize, label
 from cocbot.pulp import states as S
 from cocbot.rulesets import PULP
+from cocbot.campaigns.sheet_log import playing_campaign_id
 
 EVENT = "b14m_carried"          # the history line of the marks taken out of a campaign (new_value: their names)
 INSANITIES = ("indefinite", "temporary", "permanent")
@@ -106,7 +107,6 @@ def in_force(conn, investigator_id: int) -> Tuple[Optional[int], List[Mark]]:
     """The marks that hold for this investigator now: (the campaign it plays in, that campaign's
     marks) for a participant, (None, the marks it carries) for an investigator in no campaign. The one question the
     rules marks enforce ask (no Sanity gain while Permanently insane, no treating oneself while Unconscious or Dying)."""
-    from cocbot.campaigns.sheet_log import playing_campaign_id
     camp = playing_campaign_id(conn, investigator_id)
     if camp is None:
         return None, held(conn, investigator_id)
@@ -149,7 +149,6 @@ def names(marks: Sequence[Mark], lang: str, *, compact: bool = False) -> object:
 def import_boxes(conn, investigator_id: int, boxes: Sequence[str], hp: Optional[int]) -> Msg:
     """Inside the new draft's import transaction. Each box has one mark and no source campaign.
     Only Unconscious at zero HP clears on healing. A tick supplies no temporary insanity duration."""
-    from cocbot.i18n import render
     unconscious = S.UNCONSCIOUS_ZERO if hp == 0 else S.UNCONSCIOUS_CON
     labels = {S.MAJOR_WOUND: "b16i_mark_major", unconscious: "b16i_mark_uncon", S.DYING: "b16i_mark_dying",
               TEMPORARY: "b16i_mark_temp", "indefinite": "b16i_mark_indef"}
@@ -320,13 +319,11 @@ def note(arrival: Optional[Arrival], done: bool) -> Optional[Msg]:
 
 
 def _local(m: Msg, lang: str) -> str:
-    from cocbot.i18n import localize
     return localize(m, lang)
 
 
 def leave_line(conn, investigator_id: int, campaign_id: int, lang: str) -> Optional[str]:
     """The leave, remove or end post's line for one investigator: the marks it carries out of this campaign."""
-    from cocbot.i18n import render
     marks = held(conn, investigator_id, campaign_id)
     if not marks:
         return None
@@ -342,7 +339,6 @@ def end_lines(conn, campaign_id: int, lang: str) -> List[str]:
 
 def sheet_line(conn, investigator_id: int, lang: str) -> Optional[Tuple[str, str]]:
     """The personal sheet's field (title, value) for the marks carried, read only; None when none."""
-    from cocbot.i18n import label, render
     marks = held(conn, investigator_id)
     if not marks:
         return None
@@ -359,7 +355,6 @@ def pdf_marks(conn, investigator_id: int) -> Tuple[Set[str], List[str], Optional
     (the sheet's check boxes to tick, the phobias and manias held as conditions for its Phobias and manias box, the
     story box's line naming the rest: Dead, Stabilised, Permanently insane, any other typed condition; None: none).
     a temporary insanity ticks its box and is named on the line too, for its hours."""
-    from cocbot.i18n import render
     camp, marks = in_force(conn, investigator_id)
     boxes = {PDF_BOXES[k] for m in marks for k in (m.state_key, m.bot_key) if k in PDF_BOXES}
     phobias = [m.label for m in marks if _phobia(m)]

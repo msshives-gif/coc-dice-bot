@@ -13,7 +13,8 @@ from typing import List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.views import Ctx, OwnedView, reply_error, service
-from cocbot.campaigns.creation import CreationCampaign, choosable_campaigns, creation_rules
+from cocbot.campaigns.creation import (CreationCampaign, choosable_campaigns, creation_rules,
+                                       low_hp_in_force)      # from the start
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState
@@ -48,7 +49,6 @@ def created_campaign_line(ctx: Ctx, inv: Investigator, choices: int) -> Optional
         cr = creation_rules(conn, inv)
     if cr.campaign is not None:
         text = render("ha_created_for", ctx.lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
-        from cocbot.campaigns.creation import low_hp_in_force      # from the start
         with get_conn(ctx.db_path) as conn:
             if low_hp_in_force(conn, inv):
                 text += "\n" + render("cs_k_created_low_hp", ctx.lang, campaign=cr.campaign.name)
