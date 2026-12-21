@@ -4,10 +4,10 @@ talents in a fight").
 * Insane accuracy: declared on a Firearms roll (one shot, several shots, automatic fire), a bonus die on that roll and
   on each following Firearms roll of the hero, until a shot misses or the gun is empty. The missed shot hits something
   the hero did not want to hit, with damage as for an Extreme success: its damage is rolled from the missed roll's post
-  ("stray", apps/discord_bot/combat_views.roll_damage) and applied by a Keeper like any other.
+  ("stray", cocbot/combat_damage.roll_damage) and applied by a Keeper like any other.
 * Insanely hard to hit: declared on a Dodge (a lone check, or either side of an opposed roll), a bonus die on that Dodge
   and on each following Dodge of the hero, until a Dodge fails. When the failed Dodge answered an attack that hit, the
-  attacker's damage is rolled as for an Extreme success (combat_views._damage_detail).
+  attacker's damage is rolled as for an Extreme success (combat_damage._damage_detail).
 
 A run is a talent_runs row and the rolls it was used on (talent_run_rolls, migration 139). Whether and where it ended is
 worked out from the rolls as they stand now (after Luck), except for explicit fight/day boundaries: a Luck spend that turns the miss into a hit

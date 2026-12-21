@@ -361,7 +361,7 @@ def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
     with get_conn(db_path) as conn:
         roll = RollService(conn)._get(int(roll_id))
         # whoever may press Roll damage on the roll's own post (its roller, a Keeper who rolled
-        # it for an absent player: combat_views.may_roll_damage), and the winning side of an opposed roll
+        # it for an absent player: cocbot.campaigns.standing.may_roll_damage), and the winning side of an opposed roll
         if roll is None or not may_roll_damage(conn, roll, user_id):
             return None, None
         if (not roll.private and roll.channel_id is not None and str(roll.channel_id) == str(channel_id)

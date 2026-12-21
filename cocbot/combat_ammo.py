@@ -4,7 +4,7 @@ A single attack (a /check of a weapon skill, either side of an opposed roll) mad
 (cocbot.combat_pick) takes its round off the sheet weapon's count at the roll, hit or miss, inside the roll's own
 transaction; the round is recorded with the pick (combat_picks.ammo_before / ammo_after, migration 131), so a talent's
 replacement roll, a Luck spend and the damage press take nothing more. Several shots and automatic fire take what they
-fire in their own transaction (apps/discord_bot/combat_views.py). A count of 0 refuses the attack before anything is
+fire in their own transaction (cocbot/combat_sets.py). A count of 0 refuses the attack before anything is
 rolled (EmptyGun; the Discord layer offers Reload); a firearm malfunction takes none. A one-shot gun is treated as loaded
 for each attack, but firing empties it. Bows with capacity one keep no count. Other weapons can carry counted uses;
 a count that is not a plain number is left alone; a weapon from the list that is not on the sheet has no count to keep.
