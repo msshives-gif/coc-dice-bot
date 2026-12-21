@@ -207,7 +207,8 @@ Keeper Rulebook p. 169 (Pulp Cthulhu's development phase points there too); `coc
     Choices reserved for the player or the person who opened a form stay off it.
   * Damage appears for an NPC attack or when some hits or blast shares have been applied and others
     remain. The post and its target menus count once. A pending blast distance names the target,
-    even before the first share. Track damage dealt to foes yourself.
+    even before the first share. Track damage dealt to foes yourself. A hit applied and then reverted is
+    not listed (`/rolls` still reopens it), and damage nobody applied within two hours leaves the list.
   * Follow a linked question to its post. After a restart, use the displayed `/rolls roll:N` in the original
     channel to reopen a roll’s controls. Some questions have no saved post or roll number.
     A failed push or failed Sanity roll leaves a reminder for 30 minutes of real time from the roll.

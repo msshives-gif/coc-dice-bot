@@ -193,9 +193,10 @@ def _damage_waiting(conn, q):
             # A named target needs a distance even before the first share.
             return None if str(q["investigator_id"]) in applied else q["kind"]
         if q["kind"] in ("damage.post", "damage.target"):
-            return "blast_shares"
-    if not applied and not detail.get("npc") and not reverted and q["status"] == "open":
-        return None
+            # A blast nobody was caught in is like any shot at a foe: nothing is owed.
+            return "blast_shares" if applied or detail.get("npc") else None
+    if not applied and not detail.get("npc"):
+        return None     # rolled at a foe, or applied and taken back on purpose: /rolls still reopens it
     if q["kind"] not in ("damage.post", "damage.target"):
         return q["kind"]
     return "damage.post" if not applied and detail.get("npc") else "hits_left"
@@ -265,8 +266,9 @@ def keeper_waiting(conn, campaign_id, investigator_id=None) -> list[WaitingQuest
         kind = q["kind"]
         if kind in ("damage.post", "damage.target", "damage.armour", "damage.ring", "damage.auto", "damage.hits"):
             kind = _damage_waiting(conn, q)
-            if not kind:
-                continue
+            if not kind or conn.execute("SELECT ?<strftime('%Y-%m-%dT%H:%M:%fZ','now','-2 hours')",
+                                        (q["asked_at"],)).fetchone()[0]:
+                continue    # damage nobody applied within two hours is no longer waiting
         if q["damage_id"] and kind in ("damage.post", "blast_shares", "hits_left", "damage.ring", "tough"):
             # Target menus and repeated redraws of Apply refer to the same outstanding damage.
             key = (q["damage_id"], kind, q["investigator_id"], q["channel_id"])

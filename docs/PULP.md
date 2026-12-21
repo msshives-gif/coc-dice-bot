@@ -2525,3 +2525,10 @@ Other limits:
   any restart of those releases); a plain SQLite shell cannot change a finished investigator (docs/ARCHITECTURE.md
   shows the hand repair); nobody has yet submitted the sheet editor from a DM, played a concealed Keeper roll that
   changes a sheet, or pressed two copies of one button at the same moment against the real Discord.
+- found when an evening was played through and read, and left (accepted): First Aid is offered whatever the hour of
+  the injury (the picker names the one-hour rule; the table judges); a week of rest is a Keeper press for each day;
+  the Console's forms have no quiet choice (`quiet:True` on `/keeper change` and `/keeper adjust` is the quiet
+  route); a note an imported sheet carries about a weapon it could not read stays after the weapon is added by hand;
+  a hero who cannot afford to halve a Sanity loss with Luck is told so and still sees the button, which refuses; a
+  failed push and an involuntary action stay on the Keeper's waiting list for 30 minutes whether or not the Keeper
+  has ruled; after a restart the bot says nothing until someone presses a button or opens the Console.
