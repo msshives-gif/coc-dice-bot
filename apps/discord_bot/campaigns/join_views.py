@@ -5,7 +5,9 @@ from typing import Optional
 
 import discord
 
-from apps.discord_bot.posts.panels import Ctx, OwnedView, reply_error
+from apps.discord_bot.posts import replies
+from cocbot.ui.pulp_text import split_message
+from apps.discord_bot.posts.panels import Ctx, OwnedView
 from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
@@ -53,9 +55,12 @@ class JoinOfferView(Question, OwnedView):
                     text, post = join_action(conn, self.ctx.owner_id, campaign_id, self.investigator_id,
                                              self.ctx.lang)
             except CharacterError as e:
-                await reply_error(interaction, e, self.ctx)
+                await replies.reply_error(interaction, e, self.ctx.db_path)
                 return
-            await interaction.response.edit_message(content=text, view=None)
+            parts = split_message(text)
+            await interaction.response.edit_message(content=parts[0], view=None)
+            if len(parts) > 1:
+                await replies.private(interaction, text, parts=parts[1:])
             self.stop()
             await announce(interaction, self.ctx.db_path, campaign_id, post, self.ctx.lang)
         return join
@@ -67,5 +72,5 @@ async def offer_join(interaction: discord.Interaction, ctx: Ctx, investigator_id
         inv = InvestigatorService(conn).get(ctx.owner_id, investigator_id)
         offers = join_offers(conn, ctx.owner_id, ctx.channel_id, inv)
     if offers:
-        await interaction.followup.send(render("un_join_offer", ctx.lang, name=inv.name),
-                                        view=JoinOfferView(ctx, inv.id, offers), ephemeral=True)
+        await replies.private(interaction, render("un_join_offer", ctx.lang, name=inv.name),
+                              view=JoinOfferView(ctx, inv.id, offers))

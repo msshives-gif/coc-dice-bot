@@ -5,11 +5,10 @@ from typing import Optional
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.play.rolls.roll_actions import _redraw_roll, _same_hero
-from apps.discord_bot.posts.once_views import _say, ctx_for
 from apps.discord_bot.posts.questions import Question
-from apps.discord_bot.posts.panels import Ctx, reply_error, OwnedView
+from apps.discord_bot.posts.panels import Ctx, OwnedView
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
@@ -58,7 +57,7 @@ async def treat_recorded(parent, interaction, lang, patient_id):
         with parent.treat_button.question.answering(interaction, patient_id) as conn:
             done = PA.treat(conn, interaction.user.id, interaction.channel_id, parent.roll_id, patient_id, rng())
     except CharacterError as exc:
-        await reply_error(interaction, exc, ctx_for(parent.db_path, interaction, lang))
+        await replies.reply_error(interaction, exc, parent.db_path)
         return
     await announcer.post(interaction, treat_text(done, lang, parent.db_path))
     await _redraw_roll(parent, interaction.message)
@@ -70,17 +69,17 @@ async def press_treat(parent, interaction: discord.Interaction, lang: str) -> No
         roll = RollService(conn)._get(parent.roll_id)
     why = _same_hero(parent.db_path, interaction, roll)
     if why is not None:
-        await _say(interaction, f"⚠️ {render(why, lang)}")
+        await replies.private(interaction, f"⚠️ {render(why, lang)}")
         return
     with get_conn(parent.db_path) as conn:
         done = treat_done(conn, roll.id)
         people = [] if done else patients(conn, roll)
         options = _patient_options(conn, roll, people, lang) if people else []
     if done or not people:
-        await _say(interaction, f"⚠️ {render('am_psy_done' if done else 'am_psy_nobody', lang)}")
+        await replies.private(interaction, f"⚠️ {render('am_psy_done' if done else 'am_psy_nobody', lang)}")
         return
-    await interaction.response.send_message(render("am_psy_pick", lang), ephemeral=True,
-                                            view=PatientPickView(parent, roll, options, lang, "treat",
+    await replies.private(interaction, render("am_psy_pick", lang),
+                          view=PatientPickView(parent, roll, options, lang, "treat",
                                                                  getattr(interaction, "message", None)))
 
 
@@ -93,16 +92,15 @@ async def press_psy_fumble(parent, interaction: discord.Interaction, lang: str, 
         people = patients(conn, roll) if keeper and not done else []
         options = _patient_options(conn, roll, people, lang) if people else []
     if not keeper:
-        await _say(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
+        await replies.private(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
         return
     if done or not people:
         code = "fx17w_therapy_changed" if failed else "am_psy_done" if done else "am_psy_nobody"
-        await _say(interaction, f"⚠️ {render(code, lang)}")
+        await replies.private(interaction, f"⚠️ {render(code, lang)}")
         return
     code = "fx17w_patient" if failed else "am_psy_fumble_pick"
-    await interaction.response.send_message(render(code, lang, healer=roll.investigator_name or "?"),
-                                            ephemeral=True,
-                                            view=PatientPickView(parent, roll, options, lang, "failure" if failed else "fumble",
+    await replies.private(interaction, render(code, lang, healer=roll.investigator_name or "?"),
+                          view=PatientPickView(parent, roll, options, lang, "failure" if failed else "fumble",
                                                                  getattr(interaction, "message", None),
                                                                  owner=interaction.user.id))
 
@@ -150,7 +148,7 @@ class PatientPickView(Question, OwnedView):
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         if self.used:
-            await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return
         values = getattr(self.select, "values", None) or []
         if not values:
@@ -191,7 +189,7 @@ class PatientPickView(Question, OwnedView):
             return
         except CharacterError as e:
             self.used = False
-            await reply_error(interaction, e, ctx_for(self.parent.db_path, interaction, self.lang))
+            await replies.reply_error(interaction, e, self.parent.db_path)
             return
         self.stop()
         view = None
@@ -217,12 +215,11 @@ class PatientPickView(Question, OwnedView):
                 text = render("fx13z_bout_over_said", self.lang, name=question.name) + "\n" + text
         else:
             await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
-        from apps.discord_bot.play.sanity.sanity_day_views import send_parts
         try:
             await announcer.post(interaction, text, view)
         except discord.HTTPException:
             log.warning("Could not post the Psychoanalysis result of roll %s", self.roll_id)
-            await interaction.followup.send(f"{render('pp_post_failed', self.lang)}\n{text}"[:2000], ephemeral=True)
+            await replies.private(interaction, f"{render('pp_post_failed', self.lang)}\n{text}")
         await _redraw_roll(self.parent, self.roll_message)
 
 
@@ -245,7 +242,7 @@ class _TreatAgainView(Question, OwnedView):
 
     async def _go(self, interaction: discord.Interaction) -> None:
         if self.is_finished():
-            await _say(interaction, render("nb_used", self.pick.lang))
+            await replies.private(interaction, render("nb_used", self.pick.lang))
             return
         self.stop()
         await self.pick._do(interaction, self.patient_id, anyway=self.event, month=self)
@@ -255,7 +252,7 @@ class _TreatAgainView(Question, OwnedView):
             with self.answering(interaction, "cancel", withdrawn=True):
                 pass
         except CharacterError as exc:
-            await reply_error(interaction, exc, self.ctx)
+            await replies.reply_error(interaction, exc, self.ctx.db_path)
             return
         self.stop()
         self.pick.used = False

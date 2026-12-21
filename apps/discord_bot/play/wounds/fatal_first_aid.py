@@ -9,9 +9,9 @@ import discord
 from apps.discord_bot.play.rolls.roll_actions import _redraw_roll
 from apps.discord_bot.play.wounds.heal_views import HEAL_SKILLS, heal_roll
 from apps.discord_bot.play.wounds.pulp_next import dying_view
-from apps.discord_bot.posts import announcer
-from apps.discord_bot.posts.once_views import _say, ctx_for, post_followup
-from apps.discord_bot.posts.panels import Ctx, reply_error, PANEL_TIMEOUT, OwnedView
+from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts.once_views import post_followup
+from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT, OwnedView
 from apps.discord_bot.posts.post_views import drop_buttons
 from apps.discord_bot.posts.questions import Question, QuestionView
 
@@ -119,18 +119,17 @@ async def press_fatal(parent, interaction: discord.Interaction, lang: str) -> No
         healer = roll is not None and roll.attempt == "pushed" and str(user) == str(roll.user_id)
         people = _fatal_patients(conn, roll) if kind and not _fatal_result(conn, roll) else {}
     if not keeper and not healer:
-        await _say(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
+        await replies.private(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
         return
     if changed:
-        await _say(interaction, render("fx17c_talent_rules", lang))
+        await replies.private(interaction, render("fx17c_talent_rules", lang))
         return
     if not people:
-        await _say(interaction, f"⚠️ {render('sw_w_fa_fatal_none', lang)}")
+        await replies.private(interaction, f"⚠️ {render('sw_w_fa_fatal_none', lang)}")
         return
     direct = keeper and kind in ("fumble", "push")   # existing Pulp First Aid picker
     view = FatalPickView(parent, roll, people, lang, user, getattr(interaction, "message", None), kind, direct)
-    await interaction.response.send_message(render("sw_w_fa_fatal_pick" if direct else "fx17c2_medical_pick", lang),
-                                            ephemeral=True, view=view)
+    await replies.private(interaction, render("sw_w_fa_fatal_pick" if direct else "fx17c2_medical_pick", lang), view=view)
 
 
 def _withdraw_fatal(conn, roll_id, actor, iid):
@@ -190,7 +189,7 @@ class FatalPickView(Question, OwnedView):
                 changed = _withdraw_fatal(conn, self.roll_id, interaction.user.id, iid)
                 choice = FatalChoiceView(self, iid, tx=conn)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
         code = "fx17c2_medical_choice" if self.kind in HEAL_SKILLS else "fx17c2_pulp_choice"
@@ -215,7 +214,7 @@ class FatalPickView(Question, OwnedView):
                 if dies:
                     changes = fatal_ruling(svc, cid, iid, actor, ruling, mark)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx_for(self.parent.db_path, interaction, self.lang))
+            await replies.reply_error(interaction, e, self.parent.db_path)
             return False
         code = f"sw_w_fa_fatal_applied_{self.kind}" if event == FATAL_EVENT else event
         text = render(code, self.lang, name=name) + state_lines(changes, self.lang)

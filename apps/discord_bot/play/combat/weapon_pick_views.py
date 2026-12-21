@@ -13,7 +13,7 @@ import dataclasses
 import logging
 from typing import Awaitable, Callable, List, Optional
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
 from cocbot import combat_pick as P
@@ -22,7 +22,7 @@ from cocbot.campaigns.modern import weapons_on
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.rolls.check_run import PickNeeded
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, render, skill_names, Msg
+from cocbot.i18n import label, render, skill_names, Msg
 from cocbot.campaigns.checks import plan_check
 from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators
@@ -115,7 +115,7 @@ async def picking(db_path: str, interaction, args, lang: str, go: Go, *, contest
         await go(interaction, args)
     except PickNeeded as need:
         view = PickView(db_path, interaction, need.plan, args, lang, go, before, contest=contest)
-        await interaction.response.send_message(view.text(), view=view, ephemeral=True)
+        await replies.private(interaction, view.text(), view=view)
         return view
     await offer_add(db_path, interaction, before, lang)
     return None
@@ -229,7 +229,7 @@ class PickView(announcer.View):
     # --- answers ---------------------------------------------------------------------------------------------
     async def interaction_check(self, interaction) -> bool:
         if str(interaction.user.id) != self.owner:
-            await interaction.response.send_message(render("panel_not_yours", self.lang), ephemeral=True)
+            await replies.private(interaction, render("panel_not_yours", self.lang))
             return False
         return True
 
@@ -259,7 +259,7 @@ class PickView(announcer.View):
                 WL.require(entry, weapons_on(conn, self.pin[0], self.investigator_id), self.ruleset)
             P.check_list_skill(entry, self.ruleset, self.skill)
         except CharacterError as e:                     # refused in words naming the skill to roll
-            await interaction.response.send_message(f"⚠️ {localize(e.args[0], self.lang)}", ephemeral=True)
+            await replies.reply_error(interaction, e, self.db_path)
             return
         with get_conn(self.db_path) as conn:            # a list weapon the sheet holds is the sheet's
             pick = P.from_list_or_sheet(conn, self.investigator_id, entry, self.ruleset, self.lang)
@@ -276,7 +276,7 @@ class PickView(announcer.View):
 
     async def _picked(self, interaction, pick: P.Pick) -> None:
         if self.used:
-            await interaction.response.send_message(render("nb_used", self.lang), ephemeral=True)
+            await replies.private(interaction, render("nb_used", self.lang))
             return
         if pinned(self.db_path, self.roller, self.original, self.args.target_or_skill) != self.pin:
             # the investigator or the campaign changed since the question was asked: nothing rolled
@@ -377,8 +377,7 @@ async def offer_add_for(db_path: str, interaction, roll, lang: str, *, player: o
     view = AddView(db_path, interaction.user.id, inv.id, inv.name, pick, lang, player=player, campaign_id=campaign_id,
                    roll_id=int(roll.id))
     try:
-        await interaction.followup.send(render("b15w_add_ask", lang, weapon=pick.name, hero=inv.name), view=view,
-                                        ephemeral=True)
+        await replies.private(interaction, render("b15w_add_ask", lang, weapon=pick.name, hero=inv.name), view=view)
     except discord.HTTPException:                       # the roll is posted; the question is only a convenience
         log.warning("Could not ask to add %s to the sheet", pick.name)
 
@@ -406,13 +405,13 @@ class AddView(announcer.View):
 
     async def interaction_check(self, interaction) -> bool:
         if str(interaction.user.id) != self.owner:
-            await interaction.response.send_message(render("panel_not_yours", self.lang), ephemeral=True)
+            await replies.private(interaction, render("panel_not_yours", self.lang))
             return False
         return True
 
     async def _yes(self, interaction) -> None:
         if self.used:
-            await interaction.response.send_message(render("nb_used", self.lang), ephemeral=True)
+            await replies.private(interaction, render("nb_used", self.lang))
             return
         self.used = True
         entry = WL.get(self.pick.list_id or "")
@@ -471,15 +470,14 @@ class AddView(announcer.View):
                             text += "\n" + render("fx17b_added_empty", self.lang, id=run.end_roll)
         except CharacterError as e:
             self.used = False
-            await interaction.response.send_message(f"⚠️ {localize(e.args[0] if e.args else str(e), self.lang)}",
-                                                    ephemeral=True)
+            await replies.reply_error(interaction, e, self.db_path)
             return
         self.stop()
         await interaction.response.edit_message(content=text, view=None)
 
     async def _no(self, interaction) -> None:
         if self.used:
-            await interaction.response.send_message(render("nb_used", self.lang), ephemeral=True)
+            await replies.private(interaction, render("nb_used", self.lang))
             return
         self.used = True
         self.stop()

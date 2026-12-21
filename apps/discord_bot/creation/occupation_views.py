@@ -13,13 +13,13 @@ from apps.discord_bot.posts.screen_tags import tag_form
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.creation.creation_views import (
     PANEL_TIMEOUT, R, StepView, _base_embed, creation,
 )
-from apps.discord_bot.posts.panels import Ctx, reply_error
+from apps.discord_bot.posts.panels import Ctx
 from cocbot.characters.service import CharacterError, InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg, label, occupation_name, render, CATALOG
 from cocbot.occupations import catalogue
@@ -548,10 +548,10 @@ class OccupationCardView(StepView):
                 # something to return that the card did not say: the card again, saying it
                 await self.show(interaction, "occupation", **self.back, card=self.occupation_id)
                 return
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         name = _names(occ) if occ else inv.occupation
         content = self.t("occ_set", name=name) + " " + next_line(step, self.ctx.lang)
@@ -605,7 +605,7 @@ async def show_homebrew_card(parent: StepView, interaction: discord.Interaction,
         with creation(parent.ctx) as (_, svc):
             held = homebrew_values(svc, parent.ctx.owner_id, name, credit, formula)
     except CharacterError as e:
-        await reply_error(interaction, e, parent.ctx)
+        await replies.reply_error(interaction, e, parent.ctx.db_path)
         return
     back = getattr(parent, "back", None) or {"way": getattr(parent, "way", None),
                                             "query": getattr(parent, "query", ""),
@@ -624,7 +624,7 @@ async def make_homebrew(parent: StepView, interaction: discord.Interaction, name
                                       force=force, expect_rev=parent.rev)
             occ, kept = svc.occupation_of(inv), svc.kept_title
     except CharacterError as e:
-        await reply_error(interaction, e, parent.ctx)
+        await replies.reply_error(interaction, e, parent.ctx.db_path)
         return
     content = render("hb_created", parent.ctx.lang, name=occ.name_en if occ is not None else inv.occupation)
     if kept and occ is not None:            # the typed title stays, and the reply says so

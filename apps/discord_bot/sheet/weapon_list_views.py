@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.posts.panels import Ctx, reply_error, service, OwnedView
+from apps.discord_bot.posts.panels import Ctx, service, OwnedView
 from cocbot import weapon_list as WL
 from cocbot.characters import sheet_rest as sr
 from cocbot.campaigns.modern import modern_on
@@ -175,7 +175,7 @@ class WeaponListView(OwnedView):
         try:
             embed, view = render_list(self.ctx, self.inv.id, **kw)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await interaction.response.edit_message(content=None, embed=embed, view=view)
 
@@ -192,7 +192,7 @@ class WeaponListView(OwnedView):
         from apps.discord_bot.sheet.sheet_rest_views import render_weapons
         entry = WL.get(self.picked) if self.picked else None
         if entry is None:
-            await interaction.response.send_message(render("sw_d_list_gone", self.ctx.lang), ephemeral=True)
+            await replies.private(interaction, render("sw_d_list_gone", self.ctx.lang))
             return
         try:
             with get_conn(self.ctx.db_path) as db, one_tx(db) as conn:
@@ -204,7 +204,7 @@ class WeaponListView(OwnedView):
                     **WL.sheet_fields(entry, inv.ruleset if inv is not None else None, self.ctx.lang))
             embed, view = render_weapons(self.ctx, self.inv.id, weapon.id)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         text = render("sw_d_list_added", self.ctx.lang, name=weapon.name)
         if weapon.skill_key == "throw" and (weapon.ammo_capacity or 0) > 1:

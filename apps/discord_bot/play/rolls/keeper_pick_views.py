@@ -9,9 +9,9 @@ from dataclasses import asdict
 
 import discord
 
+from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.questions import QuestionView
 from apps.discord_bot.play.rolls.check_post import roll_embed
-from apps.discord_bot.posts.replies import _err, _lang, _reply
 from apps.discord_bot.play.rolls.roll_views import roll_view
 
 from cocbot.rolls.check_run import CheckArgs, PickWithdrawn, RequestGone, run_check
@@ -185,8 +185,8 @@ class KeeperPickView(QuestionView):
         return None
 
     async def _refuse(self, interaction: discord.Interaction, code: str, **params) -> None:
-        lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
-        await _reply(interaction, f"⚠️ {render(code, lang, **params)}")
+        lang = replies.language(self.db_path, interaction)
+        await replies.private(interaction, f"⚠️ {render(code, lang, **params)}")
 
     def _close(self) -> None:
         self.closed = True
@@ -199,7 +199,7 @@ class KeeperPickView(QuestionView):
         await interaction.edit_original_response(
             content=render("tk_gone", self.lang, who=self.who, talent=self._talent(), skill=self.skill),
             embed=None, view=None)
-        await interaction.followup.send(f"⚠️ {render(code, lang)}", ephemeral=True)
+        await replies.private(interaction, f"⚠️ {render(code, lang)}")
 
     async def _redraw(self, interaction: discord.Interaction, pick: Optional[str], picked_by: str,
                       picked_by_id: Optional[object], lang: str, *, save=True) -> bool:
@@ -230,7 +230,7 @@ class KeeperPickView(QuestionView):
         press: that the roll may have been recorded; a redraw: that the request is closed and nothing
         was rolled), by the one way left once the press was acknowledged, when that still works."""
         try:
-            await interaction.followup.send(f"⚠️ {render(code, lang)}", ephemeral=True)
+            await replies.private(interaction, f"⚠️ {render(code, lang)}")
         except Exception:
             log.exception("Keeper request: could not tell the presser that the press failed")
 
@@ -247,7 +247,7 @@ class KeeperPickView(QuestionView):
                 if ended:
                     await self._refuse(interaction, ended[0], **ended[1])
                     return
-                lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+                lang = replies.language(self.db_path, interaction)
                 if str(interaction.channel_id) != str(self.channel_id):
                     await self._refuse(interaction, "con1c_owner")
                     return
@@ -294,7 +294,7 @@ class KeeperPickView(QuestionView):
                 await self._refuse(interaction, ended[0], **ended[1])
                 return
             declare = f"{self.talent_key}:{self.part_id}:{shown}" if with_talent else ""
-            lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+            lang = replies.language(self.db_path, interaction)
             try:
                 with self.answering(interaction, declare or "without") as tx:
                     if with_talent:
@@ -325,15 +325,15 @@ class KeeperPickView(QuestionView):
             except PickWithdrawn:                                       # back to waiting for a Keeper
                 stated = True
                 if await self._redraw(interaction, None, "", None, lang):
-                    await interaction.followup.send(f"⚠️ {render('tk_pick_withdrawn', lang)}", ephemeral=True)
+                    await replies.private(interaction, f"⚠️ {render('tk_pick_withdrawn', lang)}")
                 return
             except CheckTargetError as e:
                 stated = True
-                await _reply(interaction, f"❌ {e}")
+                await replies.private(interaction, f"❌ {e}")
                 return
             except CharacterError as e:
                 stated = True
-                await _reply(interaction, _err(e, lang))                # the request stays open
+                await replies.reply_error(interaction, e, self.db_path)                # the request stays open
                 return
             self._close()                                               # rolled: nothing else lands on it
             roll = out.roll
@@ -375,7 +375,7 @@ class KeeperPickView(QuestionView):
                 with self.answering(interaction, "cancel", withdrawn=True):
                     pass
             except CharacterError as exc:
-                await _reply(interaction, _err(exc, self.lang))
+                await replies.reply_error(interaction, exc, self.db_path)
                 return
             self._close()
             await interaction.edit_original_response(

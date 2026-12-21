@@ -5,9 +5,7 @@ from typing import Optional
 
 import discord
 
-from apps.discord_bot.posts import announcer
-from apps.discord_bot.posts.once_views import _say, ctx_for
-from apps.discord_bot.posts.panels import reply_error
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.post_views import hold
 
 from cocbot.characters.check_target import CheckTargetError
@@ -43,10 +41,10 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
             if judge is not None and subject != "CON":
                 judge(out.roll)
     except CheckTargetError as e:
-        await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
+        await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return None
     except CharacterError as e:
-        await reply_error(interaction, e, ctx_for(db_path, interaction, lang))
+        await replies.reply_error(interaction, e, db_path)
         return None
     roll = out.roll
     return await post_stored_check(interaction, db_path, roll, lang, bare_line, near_death=near_death)
@@ -103,7 +101,7 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
         r = conn.execute("SELECT user_id FROM campaign_investigators WHERE campaign_id=? AND investigator_id=?",
                          (int(campaign_id), int(investigator_id))).fetchone()
     if r is None:
-        await _say(interaction, f"⚠️ {render('not_in_campaign', lang)}")
+        await replies.private(interaction, f"⚠️ {render('not_in_campaign', lang)}")
         return None
     try:
         from contextlib import nullcontext
@@ -119,15 +117,15 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
                 else:
                     judge(out.roll)
     except RequestGone:                 # pressed outside the campaign's channels: the player's roll is made only there
-        await _say(interaction, f"⚠️ {render('b14l_rec_channel', lang)}")
+        await replies.private(interaction, f"⚠️ {render('b14l_rec_channel', lang)}")
         return None
     except CheckTargetError as e:
-        await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
+        await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return None
     except CharacterError as e:
         from apps.discord_bot.play.combat.ammo_views import empty_reply     # Reload for the Keeper too
         if not await empty_reply(db_path, interaction, e, lang, player=r[0], campaign_id=int(campaign_id)):
-            await reply_error(interaction, e, ctx_for(db_path, interaction, lang))
+            await replies.reply_error(interaction, e, db_path)
         return None
     roll = out.roll
     view = roll_view(db_path, roll, interaction.user.display_name, lang)

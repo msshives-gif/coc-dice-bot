@@ -5,10 +5,11 @@ from functools import partial
 
 import discord
 
+from apps.discord_bot.posts import replies
 from cocbot.campaigns import event_kinds as ek
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.posts.panels import reply_error, OwnedView
+from apps.discord_bot.posts.panels import OwnedView
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.sanity_bouts import typed_loss_bout
 from cocbot.campaigns.service import CampaignService, resource_value
@@ -39,7 +40,7 @@ async def ask_magic(interaction, ctx, cid, inv, raw, reason, *, keeper=False, qu
             return False
         reason = CampaignService._clean_reason(reason)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return True
     short = -target["mp"]
     typed = ", ".join(f"{resource_name(f, ctx.lang)} {v}" for f, v in given.items())
@@ -50,7 +51,7 @@ async def ask_magic(interaction, ctx, cid, inv, raw, reason, *, keeper=False, qu
     if console:
         await view.present(interaction, text, ephemeral=True)
     else:
-        await interaction.response.send_message(text, ephemeral=True, view=view)
+        await replies.private(interaction, text, view=view)
     return True
 
 
@@ -148,7 +149,7 @@ class MagicChoice(Question, OwnedView):
         if not await self.interaction_check(interaction):
             return
         if self.used:
-            await interaction.response.send_message(render("nb_used", ctx.lang), ephemeral=True)
+            await replies.private(interaction, render("nb_used", ctx.lang))
             return
 
         async def post(it, out, said):
@@ -172,7 +173,7 @@ class MagicChoice(Question, OwnedView):
                     if not offer:
                         out = write(conn, True)
         except CharacterError as exc:
-            await reply_error(interaction, exc, ctx)
+            await replies.reply_error(interaction, exc, ctx.db_path)
             return
         self.used = True
         self.stop()

@@ -6,9 +6,8 @@ from typing import List, Optional, Sequence
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.questions import QuestionView
-from apps.discord_bot.play.combat.combat_replies import _err, _say
 from apps.discord_bot.play.combat.combat_views import (
     DAMAGE_WINDOW, ArmourModal, DamageView, applied_post, damage_message_id, damage_question,
 )
@@ -146,7 +145,7 @@ class ApplyPickView(QuestionView):
         values = getattr(self.select, "values", None) or []
         if not values or self.used:
             if self.used:
-                await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
+                await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return
         d = self.parent._damage()
         if d is not None and d.detail.get("blast_yards"):
@@ -163,7 +162,7 @@ class ApplyPickView(QuestionView):
                 return
             groups = _target_hits(d, _hits_left(d))
             if not groups:
-                await _say(interaction, render("fx13c_hits_taken", self.lang))
+                await replies.private(interaction, render("fx13c_hits_taken", self.lang))
                 return
             name = next((n for i, n, _ in self.people if i == iid), "?")
             await interaction.response.edit_message(content=render("fx18a_pick", self.lang, name=name),
@@ -188,7 +187,6 @@ def _hits_left(d: C.Damage) -> List[int]:
 
 
 def pending_choice(parent, lang, request, pending, ring):
-    from apps.discord_bot.play.sanity.sanity_day_views import send_parts
     from apps.discord_bot.play.sanity.pulp_failures import HitChoice
     investigator_id = pending.inv.id
     def write(tx, inv, reduce, hit=pending):
@@ -246,7 +244,6 @@ def pending_choice(parent, lang, request, pending, ring):
 async def apply_and_post(picker, interaction: discord.Interaction, investigator_id: int,
                          hit_numbers: Optional[Sequence[int]] = None, expect: Optional[dict] = None, *, ring=None) -> None:
     """The Keeper's Apply: the hits applied (all, or hit_numbers), the applied post, the damage post drawn again."""
-    from apps.discord_bot.play.sanity.sanity_day_views import send_parts
     parent, lang = picker.parent, picker.lang
     picker.used = True
     actor = interaction.user.id
@@ -288,9 +285,9 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
     except CharacterError as e:
         picker.used = False
         if getattr(e.args[0] if e.args else None, "code", None) == "fx15l_hits_changed":
-            await _menu_again(picker, interaction, investigator_id, _err(e, lang))
+            await _menu_again(picker, interaction, investigator_id, replies.error_text(e, lang, parent.db_path))
             return
-        await _say(interaction, _err(e, lang))
+        await replies.reply_error(interaction, e, parent.db_path)
         return
     picker.stop()
     text, view = applied_post(parent.db_path, outcome, lang, str(interaction.id))
@@ -299,7 +296,7 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
         await announcer.post(interaction, text, view)
     except discord.HTTPException:
         log.warning("Could not post applied damage %s", parent.damage_id)
-        await interaction.followup.send(f"{render('pp_post_failed', lang)}\n{text}"[:2000], ephemeral=True)
+        await replies.private(interaction, f"{render('pp_post_failed', lang)}\n{text}")
     # Apply stays on the post once every hit is applied: a hit whose hit-point line the History
     # reverts can be applied again from it (a press while nothing is free is refused in words)
     await parent.refresh_distribution(interaction)
@@ -338,7 +335,7 @@ class BlastPickView(QuestionView):
 
             async def pick(interaction, ring=divisor):
                 if self.used:
-                    await _say(interaction, render("nb_used", self.lang))
+                    await replies.private(interaction, render("nb_used", self.lang))
                     return
                 await apply_and_post(self, interaction, iid, expect=expect, ring=ring)
 
@@ -368,7 +365,7 @@ class AutoTargetPickView(QuestionView):
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         if self.used or not self.select.values:
-            await _say(interaction, render("nb_used", self.lang))
+            await replies.private(interaction, render("nb_used", self.lang))
             return
         chosen = self.groups[int(self.select.values[0])]
         # apply_and_post reads this damage id again inside one_tx and checks every selected hit.
@@ -398,7 +395,7 @@ class HitPickView(QuestionView):
         values = getattr(self.select, "values", None) or []
         if not values or self.used:
             if self.used:
-                await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
+                await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return
         chosen = [int(v) for v in values]
         await apply_and_post(self, interaction, self.investigator_id, chosen, menu_expect(self.d, chosen))

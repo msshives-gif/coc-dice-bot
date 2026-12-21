@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import discord
 
+from apps.discord_bot.posts import replies
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -11,7 +12,6 @@ from cocbot.pulp import runs
 from cocbot.pulp.one_tx import one_tx
 from cocbot.rolls.service import RollService
 from cocbot.combat_luck import set_of
-from apps.discord_bot.posts.replies import _err, _lang
 
 
 def controls(conn, roll, db_path, lang, opposed=None):
@@ -45,7 +45,6 @@ def controls(conn, roll, db_path, lang, opposed=None):
                 from apps.discord_bot.play.rolls.check_post import roll_embed
                 from apps.discord_bot.play.rolls.roll_views import roll_view
                 actor = interaction.user.id
-                caller = _lang(db_path, actor, getattr(interaction, "locale", None))
                 try:
                     with question.answering(interaction, key) as tx:
                         from cocbot.campaigns.standing import require_pulp
@@ -60,7 +59,7 @@ def controls(conn, roll, db_path, lang, opposed=None):
                                 from cocbot.rolls.opposed import answered
                                 comparison = answered(RollService(tx), now.opposed_of)
                 except CharacterError as e:
-                    await interaction.response.send_message(_err(e, caller), ephemeral=True)
+                    await replies.reply_error(interaction, e, db_path)
                     return
                 if hit is None:
                     await interaction.response.send_message(render("fx17b2_over", lang, hero=hero),
@@ -75,11 +74,11 @@ def controls(conn, roll, db_path, lang, opposed=None):
                         from apps.discord_bot.play.combat.damage_text import damage_text
                         from apps.discord_bot.play.combat.damage_views import damage_view
                         from apps.discord_bot.play.combat.combat_views import luck_on
-                        from apps.discord_bot.play.sanity.sanity_day_views import send_post
                         damage = group[0]
                         fresh = damage_view(db_path, damage, lang)
                         text = line + "\n" + damage_text(damage, lang, db_path=db_path, luck=luck_on(fresh))
-                        await send_post(interaction, text, fresh, allowed_mentions=discord.AllowedMentions.none())
+                        await replies.send_parts(interaction.response.send_message, interaction.followup.send,
+                                                 text, fresh, allowed_mentions=discord.AllowedMentions.none())
                     elif now.opposed_of is not None:
                         from apps.discord_bot.play.rolls.opposed_views import OpposedView, post_outcome
                         first = comparison.first if comparison else now

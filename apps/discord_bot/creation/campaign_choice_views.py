@@ -12,7 +12,8 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.posts.panels import Ctx, reply_error, service, OwnedView
+from apps.discord_bot.posts import replies
+from apps.discord_bot.posts.panels import Ctx, service, OwnedView
 from cocbot.campaigns.creation import (CreationCampaign, choosable_campaigns, creation_rules,
                                        low_hp_in_force)      # from the start
 from cocbot.campaigns.service import CampaignService
@@ -161,7 +162,7 @@ class CampaignChoiceView(OwnedView):
                 cr = creation_rules(conn, inv)
             embed, view = render_campaign_choice(self.ctx, self.inv.id, self.origin)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         content = (render("ha_campaign_saved", lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
                    if cr.campaign is not None else render("ha_campaign_saved_none", lang))
@@ -189,7 +190,7 @@ async def show_campaign_choice(interaction: discord.Interaction, ctx: Ctx, inves
     try:
         embed, view = render_campaign_choice(ctx, investigator_id, origin)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     await interaction.response.edit_message(content=None, embed=embed, view=view)
 

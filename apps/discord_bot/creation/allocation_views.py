@@ -12,8 +12,8 @@ from apps.discord_bot.creation.point_forms import (
 )
 from apps.discord_bot.creation.skill_picker_views import PickerMixin, _picker_status
 from apps.discord_bot.creation.specialization_views import SpecNameView, _merge_pending, spec_lines, spec_options
-from apps.discord_bot.posts import announcer
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, error_text, reply_error
+from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from apps.discord_bot.posts.screen_tags import tag_form
 from cocbot import specializations as specs
 from cocbot.characters.service import CharacterError
@@ -383,13 +383,13 @@ class InterestScreenView(StepView):
                                                    pending=tuple(p for p in carry if p[0] in proposals),
                                                    expect=expect, expect_rev=self.rev)
                 except ChoicesChanged as e:
-                    await self.show(interaction, "allocation", content=error_text(e, self.ctx),
+                    await self.show(interaction, "allocation", content=replies.error_text(e, self.ctx.lang, self.ctx.db_path),
                                     **self._here(confirm_remove=True, named_specs=carry))
                     return
                 except BatchRejected as e:
                     result = e.result
                 except CharacterError as e:
-                    await reply_error(interaction, e, self.ctx)
+                    await replies.reply_error(interaction, e, self.ctx.db_path)
                     return
         await self.show(interaction, "allocation", content=batch_result_text(result, names, self.ctx.lang, nbl),
                         **self._here(selected=skill_key if keep_selection else None, last=skill_key or self.last,

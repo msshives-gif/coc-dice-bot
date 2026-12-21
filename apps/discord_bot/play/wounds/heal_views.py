@@ -8,9 +8,8 @@ import discord
 from apps.discord_bot.play.rolls.roll_actions import _done, _ours, _redraw_roll, _same_hero
 from apps.discord_bot.play.wounds.pulp_next import SanityRollView, dying_view
 from apps.discord_bot.play.wounds.wake_views import wake_view
-from apps.discord_bot.posts import announcer
-from apps.discord_bot.posts.once_views import _say, ctx_for
-from apps.discord_bot.posts.panels import Ctx, reply_error, OwnedView
+from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts.panels import Ctx, OwnedView
 from apps.discord_bot.posts.post_views import join_views
 from apps.discord_bot.posts.questions import Question
 
@@ -130,11 +129,11 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
         roll = RollService(conn)._get(parent.roll_id)
     why = _same_hero(parent.db_path, interaction, roll)
     if why is not None:
-        await _say(interaction, f"⚠️ {render(why, lang)}")
+        await replies.private(interaction, f"⚠️ {render(why, lang)}")
         return
     roll = heal_roll(roll)                      # the healing skill's own result and level
     if roll is None or not outcome(roll).passed:
-        await _say(interaction, f"⚠️ {render('b16s_not_success', lang)}")
+        await replies.private(interaction, f"⚠️ {render('b16s_not_success', lang)}")
         return
     extreme = outcome(roll).extreme
     if roll.luck_scope == "campaign":           # in a campaign: whom to heal (the roller's own or another participant)
@@ -145,24 +144,24 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
         if own is not None:                     # not the roller's own patient while marked
             people = [i for i in people if i.id != roll.investigator_id]
         if done:
-            await _say(interaction, f"⚠️ {render('nb_heal_done', lang)}")
+            await replies.private(interaction, f"⚠️ {render('nb_heal_done', lang)}")
             return
         if not people and own is not None:
-            await _say(interaction, f"⚠️ {localize(own, lang)}")
+            await replies.private(interaction, f"⚠️ {localize(own, lang)}")
             return
         if not people:
-            await _say(interaction, f"⚠️ {render('nb_heal_nobody', lang)}")
+            await replies.private(interaction, f"⚠️ {render('nb_heal_nobody', lang)}")
             return
         pick = "tr2_aid_pick" if roll.subject_key == "first_aid" else "nb_heal_pick"
-        await interaction.response.send_message(render(pick, lang), ephemeral=True,
-                                                view=HealPickView(parent, roll, people, lang,
+        await replies.private(interaction, render(pick, lang),
+                              view=HealPickView(parent, roll, people, lang,
                                                                   getattr(interaction, "message", None)))
         return
     if roll.investigator_id is not None:        # outside a campaign, the carried marks hold
         with get_conn(parent.db_path) as conn:
             own = self_heal_refusal(conn, roll, roll.investigator_id)
         if own is not None:
-            await _say(interaction, f"⚠️ {localize(own, lang)}")
+            await replies.private(interaction, f"⚠️ {localize(own, lang)}")
             return
     try:
         with parent.heal_button.question.answering(interaction, "heal") as conn:
@@ -175,16 +174,16 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
                                          channel_id=getattr(interaction, "channel_id", None),
                                          request_id=heal_key(roll.id))
     except CharacterError as e:
-        await reply_error(interaction, e, ctx_for(parent.db_path, interaction, lang))
+        await replies.reply_error(interaction, e, parent.db_path)
         return
     text = heal_text(res, lang)
     from apps.discord_bot.play.rolls.improvement_views import heal_tick_hint
     text += heal_tick_hint(parent.db_path, roll.id, lang)
     if res.replayed:
-        await _say(interaction, f"{render('pp_replayed', lang)}\n{text}")
+        await replies.private(interaction, f"{render('pp_replayed', lang)}\n{text}")
         return
-    from apps.discord_bot.play.luck.pulp_cog import send_parts
-    await send_parts(interaction, text, public=res.campaign_id is not None)
+    from apps.discord_bot.play.luck.pulp_cog import send_result
+    await send_result(interaction, text, public=res.campaign_id is not None)
     await _redraw_roll(parent, getattr(interaction, "message", None))
 
 
@@ -292,7 +291,7 @@ class HealPickView(Question, OwnedView):
     async def _picked(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.play.luck.pulp_views import rng
         if self.used:
-            await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return
         values = getattr(self.select, "values", None) or []
         if not values:
@@ -329,7 +328,7 @@ class HealPickView(Question, OwnedView):
                                        self.roll_id, target_id, rng())
         except CharacterError as e:
             self.used = False
-            await reply_error(interaction, e, ctx_for(self.parent.db_path, interaction, self.lang))
+            await replies.reply_error(interaction, e, self.parent.db_path)
             return
         self.stop()
         how = " + ".join(str(d) for d in dice) if dice else render("sw_w_how_max", self.lang)    # no "()"
@@ -375,7 +374,7 @@ class HealPickView(Question, OwnedView):
             await announcer.post(interaction, text, view)
         except discord.HTTPException:
             log.warning("Could not post the healing of roll %s", self.roll_id)
-            await interaction.followup.send(f"{render('pp_post_failed', self.lang)}\n{text}"[:2000], ephemeral=True)
+            await replies.private(interaction, f"{render('pp_post_failed', self.lang)}\n{text}")
         await _redraw_roll(self.parent, self.roll_message)
 
 
@@ -404,7 +403,7 @@ class _AgainView(Question, OwnedView):
             with self.answering(interaction, "cancel", withdrawn=True):
                 pass
         except CharacterError as exc:
-            await reply_error(interaction, exc, self.ctx)
+            await replies.reply_error(interaction, exc, self.ctx.db_path)
             return
         self.stop()
         self.pick.used = False

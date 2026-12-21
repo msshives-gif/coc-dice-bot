@@ -11,7 +11,8 @@ from typing import Dict, List, Mapping, Optional, Tuple
 
 import discord
 
-from apps.discord_bot.posts.panels import Ctx, reply_error, service, OwnedView
+from apps.discord_bot.posts import replies
+from apps.discord_bot.posts.panels import Ctx, service, OwnedView
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, check_current
 from cocbot.i18n import Msg, label, render
@@ -134,7 +135,7 @@ class ArrangeView(OwnedView):
                 before = svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
                 after = svc.arrange_characteristics(self.ctx.owner_id, self.inv.id, self.pending, expect_rev=self.rev)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         changed = [f"{k} {before.characteristics[k]} → {after.characteristics[k]}" for k in CHARACTERISTICS
                    if before.characteristics[k] != after.characteristics[k]]
@@ -171,7 +172,7 @@ async def show_arrange(interaction: discord.Interaction, ctx: Ctx, investigator_
     try:
         embed, view = render_arrange(ctx, investigator_id, pending, rev)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     await interaction.response.edit_message(content=None, embed=embed, view=view)
 

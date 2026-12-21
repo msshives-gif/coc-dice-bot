@@ -6,8 +6,9 @@ import logging
 
 import discord
 
-from apps.discord_bot.posts.once_views import _say, ctx_for
-from apps.discord_bot.posts.panels import Ctx, reply_error, OwnedView
+from apps.discord_bot.posts import replies
+from apps.discord_bot.posts.once_views import ctx_for
+from apps.discord_bot.posts.panels import Ctx, OwnedView
 from apps.discord_bot.posts.questions import Question, QuestionModal
 
 from cocbot.campaigns.hits import plan
@@ -88,13 +89,13 @@ class SoakView(Question, OwnedView):
 
     async def _open(self, interaction: discord.Interaction) -> None:
         if self.used:
-            await _say(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
+            await replies.private(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
             return
         self.message = getattr(interaction, "message", None)
         if self.event_id is not None:   # what is left of the payment (the hit's post may draw on it)
             left = self._left(interaction)
             if left is not None and left <= 0:
-                await _say(interaction, f"⚠️ {render('b15t_receipt_used', self.ctx.lang)}")
+                await replies.private(interaction, f"⚠️ {render('b15t_receipt_used', self.ctx.lang)}")
                 return
             if left is not None:
                 self.allowance = left
@@ -117,15 +118,15 @@ class SoakView(Question, OwnedView):
         lang = self.ctx.lang
         damage, off = damage_text.strip(), off_text.strip()
         if not (damage.isdigit() and int(damage) <= 999 and off.isdigit() and int(off) <= self.allowance):
-            await _say(interaction, f"⚠️ {render('tg_invalid', lang, max=self.allowance)}")
+            await replies.private(interaction, f"⚠️ {render('tg_invalid', lang, max=self.allowance)}")
             return
         if self.used:
-            await _say(interaction, f"⚠️ {render('nb_used', lang)}")
+            await replies.private(interaction, f"⚠️ {render('nb_used', lang)}")
             return
         damage, off = int(damage), int(off)
         why = _soak_suspended(self.ctx.db_path, interaction)
         if why is not None and off:
-            await _say(interaction, f"⚠️ {localize(why, lang)}")
+            await replies.private(interaction, f"⚠️ {localize(why, lang)}")
             return
         ctx = ctx_for(self.ctx.db_path, interaction, lang)
         try:
@@ -134,18 +135,18 @@ class SoakView(Question, OwnedView):
                                                       getattr(interaction, "channel_id", None))
             camp = hero.ctx.campaign.name if hero.ctx is not None else None
             if hero.rules.ruleset != PULP:
-                await _say(interaction, needs_pulp_text(hero.inv, camp, lang))
+                await replies.private(interaction, needs_pulp_text(hero.inv, camp, lang))
                 return
             PulpService.hit_points(hero.inv)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         cid = hero.ctx.campaign.id if hero.ctx else None
         try:
             with get_conn(ctx.db_path) as conn:
                 preview = plan(conn, cid, hero.inv, "receipt", damage, tough=off)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         absorbed = damage - preview.damage
 
@@ -162,7 +163,7 @@ class SoakView(Question, OwnedView):
                                         payment=self.event_id, absorbed=absorbed)
             except CharacterError as exc:
                 self.used = False
-                await reply_error(interaction, exc, ctx)
+                await replies.reply_error(interaction, exc, ctx.db_path)
                 return
             await interaction.response.send_message(view.prompt(preview.damage), view=view, ephemeral=hero.ctx is None)
             return

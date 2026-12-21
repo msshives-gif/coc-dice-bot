@@ -31,7 +31,9 @@ Buttons and forms get the same wrapper through `apps/discord_bot/posts/announcer
 `apps/discord_bot/posts/announcer.py::Modal`.
 
 All command errors that escape a callback reach one handler, the `tree.error` function at the end of
-`apps/discord_bot/main.py::register_commands`, which calls `apps/discord_bot/posts/panels.py::reply_error`.
+`apps/discord_bot/main.py::register_commands`, which calls `apps/discord_bot/posts/replies.py::reply_error`.
+Use `replies.language` for the presser, `replies.private` for a private answer and `replies.error_text`
+when the refusal belongs inside a screen. Public and private messages share `replies.send_parts`.
 
 `tests/test_command_limits.py` builds this tree offline (the four cogs, then `register_commands`) and checks every
 name and description against Discord's upload limits.

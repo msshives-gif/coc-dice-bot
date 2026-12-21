@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from functools import partial
 
 from apps.discord_bot.keeper.roster_views import RequestView
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
 from apps.discord_bot.play.combat.soak_views import SoakView
 from apps.discord_bot.play.wounds import pulp_next as follow
@@ -231,7 +231,7 @@ class Pages(announcer.View):
         view, prompt = offers[index]
         button = discord.ui.Button(label=render("con1c_resume", lang) + f" ({index+1}/{len(offers)})")
         async def show(it):
-            await it.response.send_message(prompt or render("con1c_resume", lang), view=view, ephemeral=True)
+            await replies.private(it, prompt or render("con1c_resume", lang), view=view)
         button.callback = show
         self.add_item(button)
         for direction, icon in ((-1, "◀"), (1, "▶")):
@@ -276,7 +276,6 @@ def _news(saved):
 
 def resume(db, q, lang, callback):
     """Ask again through the original presenter with its original question id."""
-    from apps.discord_bot.posts.panels import reply_error
     from cocbot.characters.service import InvalidState
     from cocbot.i18n import Msg
     view = QuestionView(timeout=900)
@@ -292,7 +291,7 @@ def resume(db, q, lang, callback):
                 store.check(conn, current)
             await callback(it)
         except CharacterError as exc:
-            await reply_error(it, exc, Ctx(db, it.user.id, it.guild_id, lang, it.channel_id))
+            await replies.reply_error(it, exc, db)
         finally:
             _restoring.reset(token)
 

@@ -11,14 +11,13 @@ from typing import Dict
 from weakref import WeakValueDictionary
 from functools import partial
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal, restoring
 from cocbot.combat_damage import damage_gate
 from apps.discord_bot.play.combat.damage_views import opposed_damage
 
-from apps.discord_bot.posts.replies import _err, _lang, _reply
 from apps.discord_bot.play.rolls.roll_views import _public_rolls
 from apps.discord_bot.play.rolls.check_post import roll_embed
 from cocbot import combat
@@ -57,9 +56,9 @@ def _plan(user_id, guild_id, channel_id, raw: str, lang: str):
 
 async def start_opposed(db_path: str, interaction: discord.Interaction, args: CheckArgs) -> None:
     """/check opposed:True: the first side, posted with "Roll against". No difficulty or hidden."""
-    lang = _lang(db_path, interaction.user.id, getattr(interaction, "locale", None))
+    lang = replies.language(db_path, interaction)
     if args.difficulty != "regular" or args.hidden:     # a run talent may be declared (Dodge)
-        await _reply(interaction, f"⚠️ {render('b16t_po_options', lang)}")
+        await replies.private(interaction, f"⚠️ {render('b16t_po_options', lang)}")
         return
     channel_id = getattr(interaction, "channel_id", None)
     try:
@@ -80,12 +79,12 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
         await ask_appearance(db_path, interaction, args, lang, k)
         return
     except CheckTargetError as e:
-        await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
+        await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
     except CharacterError as e:
         from apps.discord_bot.play.combat.ammo_views import empty_reply      # an empty gun offers Reload
         if not await empty_reply(db_path, interaction, e, lang):
-            await _reply(interaction, _err(e, lang))
+            await replies.reply_error(interaction, e, db_path)
         return
     view = OpposedView(db_path, roll, interaction.user.display_name, lang)
     from apps.discord_bot.play.rolls.after_roll import after_augment
@@ -174,7 +173,7 @@ class OpposedView(QuestionView):
         return text + "\n" + reminder if reminder else text
 
     async def _press(self, interaction: discord.Interaction) -> None:
-        lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+        lang = replies.language(self.db_path, interaction)
         with get_conn(self.db_path) as conn:
             done = answered(RollService(conn), self.roll_id)
             first = RollService(conn)._get(self.roll_id)
@@ -184,10 +183,10 @@ class OpposedView(QuestionView):
             await _already(interaction, "po_already", lang, self.text(done, lang))
             return
         if closed is not None:
-            await _reply(interaction, f"⚠️ {localize(closed, lang)}")
+            await replies.private(interaction, f"⚠️ {localize(closed, lang)}")
             return
         if str(interaction.user.id) == self.starter:
-            await _reply(interaction, f"⚠️ {render('po_own', lang)}")
+            await replies.private(interaction, f"⚠️ {render('po_own', lang)}")
             return
         message = self.original if self.recovery else getattr(interaction, "message", None)
         await interaction.response.send_modal(OpposedModal(self, lang, message))
@@ -373,7 +372,7 @@ class OpposedModal(announcer.Modal):
         except ValueError:
             bp = None
         if bp is None or abs(bp) > MAX_BONUS_PENALTY_DICE:
-            await _reply(interaction, f"⚠️ {render('fx18w_dice', lang)}")
+            await replies.private(interaction, f"⚠️ {render('fx18w_dice', lang)}")
             return
         # fighting back with a weapon skill asks the weapon first (never Dodge)
         from apps.discord_bot.play.combat.weapon_pick_views import picking
@@ -408,12 +407,12 @@ class OpposedModal(announcer.Modal):
             await ask_appearance(p.db_path, interaction, args, lang, k, modal=self)
             return
         except CheckTargetError as e:
-            await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
+            await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return
         except CharacterError as e:
             from apps.discord_bot.play.combat.ammo_views import empty_reply  # an empty gun offers Reload
             if not await empty_reply(p.db_path, interaction, e, lang):
-                await _reply(interaction, _err(e, lang))
+                await replies.reply_error(interaction, e, p.db_path)
             return
         if out.already:
             await _already(interaction, "po_already", lang, p.text(out, lang))
@@ -436,13 +435,11 @@ class OpposedModal(announcer.Modal):
 
 
 async def _already(interaction, key, lang, text):
-    from apps.discord_bot.play.sanity.sanity_day_views import send_post
-    await send_post(interaction, f"{render(key, lang)}\n{text}", None, ephemeral=True,
-                    allowed_mentions=discord.AllowedMentions.none())
+    await replies.private(interaction, f"{render(key, lang)}\n{text}",
+                          allowed_mentions=discord.AllowedMentions.none())
 
 
 async def _comparison_parts(interaction, send, text, view):
-    from apps.discord_bot.play.sanity.sanity_day_views import send_parts
 
     # The first part carries the change. A resumed comparison may edit the original reply.
     destination = None
@@ -456,7 +453,7 @@ async def _comparison_parts(interaction, send, text, view):
         return await interaction.followup.send(content=part, wait=True, **kw)
 
     changes = announcer.Receipt()
-    await send_parts(first, more, changes.with_text(text), view, allowed_mentions=discord.AllowedMentions.none())
+    await replies.send_parts(first, more, changes.with_text(text), view, allowed_mentions=discord.AllowedMentions.none())
     changes.claim(message=destination)
 
 
@@ -560,9 +557,9 @@ class TieLuckView(QuestionView):
                  data=dict(cost=offer.cost, side=offer.roll.id, version=offer.roll.state_version))
 
     async def _press(self, interaction: discord.Interaction) -> None:
-        lang = _lang(self.parent.db_path, interaction.user.id, getattr(interaction, "locale", None))
+        lang = replies.language(self.parent.db_path, interaction)
         if str(interaction.user.id) != self.user_id:
-            await _reply(interaction, f"⚠️ {render('sw_d_tie_not_yours', lang)}")
+            await replies.private(interaction, f"⚠️ {render('sw_d_tie_not_yours', lang)}")
             return
         from apps.discord_bot.play.combat.combat_luck_views import repost, resync
         try:
@@ -570,13 +567,13 @@ class TieLuckView(QuestionView):
                 out = spend_tie_luck(RollService(conn), self.first_id, interaction.user.id,
                                      request_id=f"tie:{getattr(interaction, 'id', '')}")
         except CharacterError as e:
-            await _reply(interaction, _err(e, lang))
+            await replies.reply_error(interaction, e, self.parent.db_path)
             await resync(self.parent, interaction, self.first_id)
             return
         # the judged result first; this button goes only once it is up
         if not await repost(self.parent, interaction, out, interaction.response.send_message):
             try:
-                await _reply(interaction, f"⚠️ {render('fx15l_post_failed', lang)}")
+                await replies.private(interaction, f"⚠️ {render('fx15l_post_failed', lang)}")
             except discord.HTTPException:           # pragma: no cover - Discord down
                 log.warning("Could not say the tie Luck post of opposed roll %s failed", self.first_id)
             return
@@ -626,7 +623,7 @@ class DefenceView(QuestionView):
 
     def _press(self, defence: str):
         async def cb(interaction: discord.Interaction) -> None:
-            lang = _lang(self.parent.db_path, interaction.user.id, getattr(interaction, "locale", None))
+            lang = replies.language(self.parent.db_path, interaction)
             try:
                 with self.answering(interaction, defence) as tx:
                     if not self._may(tx, interaction.user.id):
@@ -634,7 +631,7 @@ class DefenceView(QuestionView):
                     before = defence_of(tx, self.first_id)
                     out = choose_defence(RollService(tx), self.first_id, defence, interaction.user.id)
             except CharacterError as e:
-                await _reply(interaction, _err(e, lang))
+                await replies.reply_error(interaction, e, self.parent.db_path)
                 return
             if before is not None:
                 await _already(interaction, "sw_c_ask_done", lang, self.parent.text(out, lang))
@@ -685,15 +682,15 @@ def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None
                                data=dict(users=[str(out.first.user_id), str(out.second.user_id)]))
 
     async def cb(interaction: discord.Interaction) -> None:
-        lang = _lang(p.db_path, interaction.user.id, getattr(interaction, "locale", None))
+        lang = replies.language(p.db_path, interaction)
         if not _may_judge(p.db_path, out, interaction.user.id):
-            await _reply(interaction, f"⚠️ {render('sw_c_ask_keeper', lang)}")
+            await replies.private(interaction, f"⚠️ {render('sw_c_ask_keeper', lang)}")
             return
         try:
             with question.answering(interaction, "swap") as conn:
                 new, stored = swap_attacker(RollService(conn), first_id, interaction.user.id)
         except CharacterError as e:
-            await _reply(interaction, _err(e, lang))
+            await replies.reply_error(interaction, e, p.db_path)
             return
         if not stored:
             await _already(interaction, "fx12b_swap_done", lang, p.text(new, lang))

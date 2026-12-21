@@ -3,7 +3,7 @@ import json
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot.campaigns.hits import zero_stamp as stamp, plan
@@ -80,7 +80,7 @@ class ZeroChoice(QuestionView):
                           expected={"hp": 0}, personal_answer=(self.request, kill))
                     ruling = stamp(tx, None, iid)
         except CharacterError as exc:
-            await it.response.send_message(localize(exc.args[0], self.lang), ephemeral=True)
+            await replies.private(it, localize(exc.args[0], self.lang))
             return
         self.used = True
         self.stop()
@@ -148,7 +148,7 @@ class PersonalUndo(QuestionView):
                                    "bot_key,detail) VALUES (?,?,?,?,?,?)", (iid, *mark))
                 tx.execute("UPDATE zero_hit_answers SET undone=1 WHERE request_id=?", (choice.request,))
         except CharacterError as exc:
-            await it.response.send_message(localize(exc.args[0], choice.lang), ephemeral=True)
+            await replies.private(it, localize(exc.args[0], choice.lang))
             return
         changes = announcer.Receipt(message=getattr(it, "message", None))
         await it.response.edit_message(content=changes.with_text(render("fx18w_undone", choice.lang)), view=None,

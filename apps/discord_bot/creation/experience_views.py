@@ -10,7 +10,7 @@ from apps.discord_bot.posts.screen_tags import tag, tag_form
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
@@ -18,7 +18,7 @@ from apps.discord_bot.posts.questions import Question, QuestionView, QuestionMod
 from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation
 from apps.discord_bot.creation.specialization_views import SpecNameView, _merge_pending, spec_lines, spec_options
 from apps.discord_bot.creation.point_forms import _carry, _receipt_names, points_field_label, signed_in_set
-from apps.discord_bot.posts.panels import Ctx, reply_error, OwnedModal
+from apps.discord_bot.posts.panels import Ctx, OwnedModal
 from cocbot import specializations as specs
 from cocbot.characters import experience as xp
 from cocbot.characters.service import CharacterError
@@ -256,7 +256,7 @@ class PackageView(Question, StepView):
                     content = self.t("xp_taken", package=t.label) if t else None
                 content = restored_text(self.ctx.lang, svc.conn, service.restored, content)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await self.show(interaction, "allocation", screen="package", page=self.alloc_page, mode=self.mode,
                         content=content, rev=None)
@@ -298,7 +298,7 @@ class PackageView(Question, StepView):
                 except xp.PackageRejected as e:
                     errors = list(e.result.errors)
                 except CharacterError as e:
-                    await reply_error(interaction, e, self.ctx)
+                    await replies.reply_error(interaction, e, self.ctx.db_path)
                     return
         if errors:
             content = render("result_nothing_saved", lang) + "\n" + "\n".join(f"❌ {localize(e, lang, nbl)}"
@@ -319,7 +319,7 @@ class PackageView(Question, StepView):
                                                                  believer, expect_rev=self.rev)
                 t = xp.taken(svc.conn, inv)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await self.show(interaction, "allocation", screen="package", page=self.alloc_page, mode=self.mode,
                         content=self.t("xp_taken", package=t.label) if t else None, rev=None)
@@ -385,7 +385,7 @@ class MythosModal(OwnedModal):
         self.compare_first()
         answer = "" if self.believer is None else (self.believer.value or "").strip().lower()
         if answer not in YES | NO:
-            await reply_error(interaction, CharacterError(Msg("xp_believer_bad", text=answer)), self.parent.ctx)
+            await replies.reply_error(interaction, CharacterError(Msg("xp_believer_bad", text=answer)), self.parent.ctx.db_path)
             return
         await self.parent.mythos(interaction, self.value.value, answer in YES)
 

@@ -6,7 +6,8 @@ from typing import Tuple
 
 import discord
 
-from apps.discord_bot.posts.panels import Ctx, OwnedView, reply_error, service
+from apps.discord_bot.posts import replies
+from apps.discord_bot.posts.panels import Ctx, OwnedView, service
 from apps.discord_bot.posts.screen_tags import tag
 from apps.discord_bot.sheet.editor_views import render_panel
 from apps.discord_bot.sheet.sheet_embed import build_list_embed
@@ -80,7 +81,7 @@ class CollectionView(OwnedView):
         try:
             embed, view = render_panel(self.ctx, investigator_id)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await interaction.response.edit_message(content=None, embed=embed, view=view)
 

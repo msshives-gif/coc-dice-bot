@@ -13,9 +13,10 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot.posts import replies
 from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation, creation_finished_text, render_step
 from apps.discord_bot.creation.choices_views import choice_slots
-from apps.discord_bot.posts.panels import Ctx, error_text, reply_error
+from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.questions import Question
 from cocbot import specializations as specs
 from cocbot.campaigns import modern          # modern-only skills not offered (switch off)
@@ -447,7 +448,7 @@ class ReviewStepView(Question, StepView):
                 name = skill_names(svc.conn, self.ctx.lang).get(key, key)   # before: a discard may remove it
                 svc.reconcile(self.ctx.owner_id, self.investigator_id, key, action, expect_rev=self.rev)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await self.show(interaction, "review", content=self.t(f"reconciled_{action}", skill=name))
 
@@ -472,10 +473,10 @@ class ReviewStepView(Question, StepView):
             await self.show(interaction, "review", confirm=True, content=self.t("unspent_confirm"))
             return
         except ChoicesChanged as e:          # the number on the button changed: shown again, nothing saved
-            await self.show(interaction, "review", confirm=True, content=error_text(e, self.ctx))
+            await self.show(interaction, "review", confirm=True, content=replies.error_text(e, self.ctx.lang, self.ctx.db_path))
             return
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         from apps.discord_bot.sheet.editor_views import finish_copy_line
         from apps.discord_bot.campaigns.join_views import offer_join
@@ -592,11 +593,9 @@ class ReviewFixView(ReviewStepView):
         elif kind == "choice":
             from apps.discord_bot.creation.pulp_talent_choice import TalentChoiceView, prompt_text
             await interaction.response.defer()            # this message stays the one the answer redraws
-            await interaction.followup.send(
-                prompt_text(where[1], self.ctx.lang),
-                view=TalentChoiceView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id,
-                                      where[1], redraw=self._redrawer(interaction)),
-                ephemeral=True)
+            await replies.private(interaction, prompt_text(where[1], self.ctx.lang),
+                                  view=TalentChoiceView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id,
+                                      where[1], redraw=self._redrawer(interaction)))
 
     async def _imported_alloc(self, interaction: discord.Interaction, convert: Optional[str]) -> None:
         """An imported draft's points warning opens Skill points, which shows points; the values typed on
@@ -613,7 +612,7 @@ class ReviewFixView(ReviewStepView):
                     svc.reconcile(self.ctx.owner_id, self.investigator_id, convert, "convert", expect_rev=self.rev)
                     content.append(self.t("fx15i_converted", skill=names.get(convert, convert), value=manual.pop(convert)))
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         if manual:
             listed = ", ".join(f"{names.get(k, k)} {v}" for k, v in sorted(manual.items(), key=lambda kv: names.get(kv[0], kv[0])))

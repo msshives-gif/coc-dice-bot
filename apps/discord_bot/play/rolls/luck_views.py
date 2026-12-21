@@ -6,10 +6,9 @@ from typing import Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.questions import QuestionView, restoring
 from apps.discord_bot.play.rolls.check_post import roll_embed
-from apps.discord_bot.posts.replies import _err, _reply
 from apps.discord_bot.play.rolls.roll_views import roll_view, settle_change
 
 from cocbot.rolls.outcome import outcome
@@ -48,17 +47,12 @@ async def settled_reply(interaction: discord.Interaction, db_path: str, roll_id:
     result (Roll damage, ...), so a failed edit of the roll's post strands nothing; else the fallback words."""
     settled = settled_already(db_path, roll_id, interaction.user.id, lang)
     if settled is None:
-        await _reply(interaction, fallback)
+        await replies.private(interaction, fallback)
         return
     with get_conn(db_path) as conn:
         roll = RollService(conn)._get(int(roll_id))
     view = roll_view(db_path, roll, display_name, lang) if roll is not None else None
-    if view is None:
-        await _reply(interaction, settled)
-    elif interaction.response.is_done():
-        await interaction.followup.send(settled, view=view, ephemeral=True)
-    else:
-        await interaction.response.send_message(settled, view=view, ephemeral=True)
+    await replies.private(interaction, settled, view)
 
 
 class LuckConfirmView(QuestionView):
@@ -106,7 +100,7 @@ class LuckConfirmView(QuestionView):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if str(interaction.user.id) != self.owner:
-            await _reply(interaction, f"⚠️ {render('luck_not_yours', self.lang)}")
+            await replies.private(interaction, f"⚠️ {render('luck_not_yours', self.lang)}")
             return False
         return True
 
@@ -190,7 +184,7 @@ class LuckConfirmView(QuestionView):
                         receipt = RollService(conn).spend_luck(user, self.roll.id, difficulty, request_id=interaction.id)
                 if replay:
                     if self.roll.opposed_of:
-                        await _reply(interaction, settled_already(self.db_path, self.roll.id, user, self.lang)
+                        await replies.private(interaction, settled_already(self.db_path, self.roll.id, user, self.lang)
                                      or render("luck_already_spent", self.lang))
                         return
                     await post(interaction, (receipt, (None, None, None, None, {})), "")
@@ -200,9 +194,10 @@ class LuckConfirmView(QuestionView):
             except CharacterError as e:
                 if self.after is None:                  # with the buttons the result earns
                     await settled_reply(interaction, self.db_path, self.roll.id, self.lang, self.display_name,
-                                        _err(e, self.lang))
+                                        replies.error_text(e, self.lang, self.db_path))
                     return
-                await _reply(interaction, settled_already(self.db_path, self.roll.id, user, self.lang) or _err(e, self.lang))
+                prior = settled_already(self.db_path, self.roll.id, user, self.lang)
+                await replies.private(interaction, prior or replies.error_text(e, self.lang, self.db_path))
                 return
         return cb
 
@@ -211,7 +206,7 @@ class LuckConfirmView(QuestionView):
             with self.answering(interaction, "cancel", withdrawn=True):
                 pass
         except CharacterError as e:
-            await _reply(interaction, _err(e, self.lang))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         cancelled = render("kp_cancelled", self.lang)
         # a roll inside another post (after) is not redrawn here with its own buttons: its post has

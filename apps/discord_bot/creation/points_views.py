@@ -14,14 +14,14 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, _with_pending, creation
 from apps.discord_bot.creation.point_forms import (
     _carry, _receipt_names, set_show_all_skills, show_all_skills, submit_batch,
 )
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, error_text, reply_error
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from cocbot import specializations as specs
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.characters.service import CharacterError, InvalidState, ValidationError
@@ -505,11 +505,11 @@ class PointsPreviewView(StepView):
             names = receipt_names(self.ctx, self.investigator_id, self.outcome)    # before: a save may remove one
             saved, fresh = save(self.ctx, self.investigator_id, getattr(self, "rev", None), self.outcome)
         except ChoicesChanged as e:                 # the points shown changed: the same text, judged again
-            await show_preview(self, interaction, self.pool, self.text, content=error_text(e, self.ctx),
+            await show_preview(self, interaction, self.pool, self.text, content=replies.error_text(e, self.ctx.lang, self.ctx.db_path),
                                reading=self.reading, rev=None)
             return
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         if not saved:                               # refused now: the same values, judged again
             await show_preview(self, interaction, self.pool, self.text, reading=self.reading, outcome=fresh,
@@ -558,7 +558,7 @@ async def show_preview(view, interaction: discord.Interaction, pool: str, text: 
                                         reading=None if text is not None and outcome is None else reading,
                                         outcome=outcome, source=getattr(view, "source", "screen"))
     except CharacterError as e:
-        await reply_error(interaction, e, view.ctx)
+        await replies.reply_error(interaction, e, view.ctx.db_path)
         return
     await interaction.response.edit_message(content=content, embed=embed, view=preview)
 
@@ -606,7 +606,7 @@ async def command_preview(interaction: discord.Interaction, ctx: Ctx, investigat
         reading = Reading({key: (occupation_points, interest_points)}, [pend] if pend else [])
         embed, view = preview_screen(ctx, investigator_id, BOTH, reading=reading, source="command")
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
@@ -826,7 +826,7 @@ class AllocationStepView(StepView):
             with creation(self.ctx) as (_, svc):
                 svc.switch_to_quick(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await self.show(interaction, "allocation", content=self.t("fx15c_switched"))
 
@@ -838,7 +838,7 @@ class AllocationStepView(StepView):
             with creation(self.ctx) as (_, svc):
                 svc.set_formula_stat(self.ctx.owner_id, self.investigator_id, stat, expect_rev=self.rev)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await self.show(interaction, "allocation", content=self.t("stat_set", stat=stat))
 

@@ -16,12 +16,12 @@ from dataclasses import asdict
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.posts.announcer import post_channel
-from apps.discord_bot.posts.panels import Ctx, reply_error, OwnedView, ConfirmView
+from apps.discord_bot.posts.panels import Ctx, OwnedView, ConfirmView
 from cocbot.campaigns.service import Campaign, CampaignService, KEEPER_ROLES
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
@@ -48,12 +48,6 @@ NEXT_ROUND_SEP = ">r"          # a next-round prompt's key: the key of the promp
 def rng():
     """The bot's dice source (tests feed it through cocbot.mechanics.dice.set_rng)."""
     return dice.current_rng()
-
-
-async def send_private(interaction: discord.Interaction, text: str) -> None:
-    """Every part of ``text`` as private follow-ups (the interaction has been answered already)."""
-    for part in split_message(text):
-        await interaction.followup.send(part, ephemeral=True)
 
 
 async def post_public(interaction: discord.Interaction, text: str, view: Optional[discord.ui.View] = None) -> bool:
@@ -129,7 +123,7 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
                 for part in parts[1:]:
                     await it.followup.send(part, ephemeral=True)
                 return
-            await reply_error(it, e, ctx)
+            await replies.reply_error(it, e, ctx.db_path)
             return
         text = conn.receipt
         if getattr(result, "replayed", False):
@@ -215,7 +209,7 @@ async def _ask_sanity_bout(player, ctx, pending, run, key, outcome, poster, deta
         else:
             text = said + "\n" + outcome(result)
             if not await (poster or post_public)(press, text):
-                await send_private(press, render("pp_post_failed", ctx.lang) + "\n" + text)
+                await replies.private(press, render("pp_post_failed", ctx.lang) + "\n" + text)
 
     entry = TypedLoss(ctx.db_path, ctx.lang, pending.name, write, post, campaign_id=pending.campaign_id,
                       investigator_id=pending.investigator_id, player_id=player.user.id, expected_bout=pending.bout[0],
@@ -254,7 +248,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
             if hero.rules.ruleset != PULP and kind != "stay_conscious":
                 # staying conscious with Luck is an optional 7e rule too (Keeper Rulebook p. 125): the preview
                 # below allows it, or refuses it while the campaign's Luck spending is off
-                await interaction.response.send_message(needs_pulp_text(hero.inv, camp, ctx.lang), ephemeral=True)
+                await replies.private(interaction, needs_pulp_text(hero.inv, camp, ctx.lang))
                 return False
             # a prompt keyed by a button (request_key) is opened at its moment: no warning lines
             plan = svc.preview(who, kind, guild, channel, loss=loss, use_resilient=resilient,
@@ -262,7 +256,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
                                warn=request_key is None)
             held = tuple(hero.inv.talents)      # manual parts at the Sanity loss (Hardened)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return False
     prompt = confirm_text(plan, ctx.lang, held)
     expect = plan.expected()
@@ -328,8 +322,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         cid_, iid_, name_ = hero.ctx.campaign.id, hero.inv.id, hero.inv.name
         with get_conn(ctx.db_path) as conn:
             if TG.open_payment(conn, cid_, iid_) is not None:
-                await interaction.response.send_message(f"⚠️ {render('b15t_open_now', ctx.lang, name=name_)}",
-                                                        ephemeral=True)
+                await replies.private(interaction, f"⚠️ {render('b15t_open_now', ctx.lang, name=name_)}")
                 return False
 
         def in_tx(conn, event_id: int) -> None:     # noqa: F811 - read again at Confirm
@@ -428,14 +421,13 @@ class NextRoundView(Question, OwnedView):
         """The hero stops paying Luck: the Unconscious mark the rounds lifted is put back, with a public
         line (cocbot.pulp.conscious.fall)."""
         if interaction.user.id != self.ctx.owner_id and not self._keeper(interaction):
-            await interaction.response.send_message(f"⚠️ {render('sw_w_not_yours_keeper', self.ctx.lang)}",
-                                                    ephemeral=True)
+            await replies.private(interaction, f"⚠️ {render('sw_w_not_yours_keeper', self.ctx.lang)}")
             return
         try:
             with self.answering(interaction, "fall"):
                 text = self._fall_text(interaction.user.id)
         except CharacterError as exc:
-            await reply_error(interaction, exc, self.ctx)
+            await replies.reply_error(interaction, exc, self.ctx.db_path)
             return
         _close(self)
         await announcer.post(interaction, text)
@@ -480,7 +472,7 @@ class NextRoundView(Question, OwnedView):
                 return Msg("fx12c_round_gone", name=name)
             return gone
         if why is not None:             # unconscious, dying, dead or at 0 now: refused, no Luck spent
-            await interaction.response.send_message(f"⚠️ {localize(why, self.ctx.lang)}", ephemeral=True)
+            await replies.private(interaction, f"⚠️ {localize(why, self.ctx.lang)}")
             return
         short = self._short()
         if short is not None:           # the round cannot be paid: said, and the mark goes back
@@ -490,7 +482,7 @@ class NextRoundView(Question, OwnedView):
                     text = render("fx12a_cannot_pay", self.ctx.lang, name=name, round=self.next_round,
                                   cost=self.cost, luck=short) + "\n" + self._fall_text(interaction.user.id)
             except CharacterError as exc:
-                await reply_error(interaction, exc, self.ctx)
+                await replies.reply_error(interaction, exc, self.ctx.db_path)
                 return
             _close(self)
             await interaction.response.send_message(text, allowed_mentions=discord.AllowedMentions.none())
@@ -526,11 +518,11 @@ async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp:
             _, rules = svc.channel_rules(camp.id)
             last = PulpService(conn).last_recovery(campaign_id=camp.id)     # run twice asks first
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     standard = rules.ruleset != PULP           # a standard 7e campaign rolls the 7e recovery
     if standard and not rules.luck_spending:
-        await interaction.response.send_message(render("lk_recover_off", ctx.lang), ephemeral=True)
+        await replies.private(interaction, render("lk_recover_off", ctx.lang))
         return
     prompt = render("lk_kp_recover_confirm" if standard else "pp_kp_recover_confirm", ctx.lang, campaign=camp.name)
     if last is not None:
@@ -546,4 +538,4 @@ async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp:
 
 
 __all__ = ["NEXT_ROUND_SEP", "NextRoundView", "SPEND_KINDS", "confirm_then_post", "keeper_luck_recovery",
-           "post_public", "rng", "send_private", "start_spend"]
+           "post_public", "rng", "start_spend"]

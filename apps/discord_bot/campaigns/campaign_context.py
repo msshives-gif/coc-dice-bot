@@ -1,4 +1,4 @@
-"""Campaign selection, autocomplete and private replies for both command groups."""
+"""Campaign selection and autocomplete for both command groups."""
 from __future__ import annotations
 
 from typing import Optional, Sequence
@@ -7,20 +7,19 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx
 from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService
 from cocbot.characters.service import NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg
-from cocbot.preferences import get_language
 
 
 CAMPAIGN_DESC = "Campaign (defaults to this channel's campaign)"
 
 
 def _ctx(db_path: str, interaction: discord.Interaction) -> Ctx:
-    with get_conn(db_path) as conn:
-        lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+    lang = replies.language(db_path, interaction)
     return Ctx(db_path=db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
                channel_id=getattr(interaction, "channel_id", None))
 
@@ -44,10 +43,6 @@ def resolve_campaign(svc: CampaignService, user_id: object, channel_id: Optional
             return here         # the service will answer with the right refusal
         raise NotFound(Msg("kp_no_campaigns"))
     raise NotFound(Msg("kp_choose_campaign"))
-
-
-async def _send(interaction: discord.Interaction, text: str, **kw) -> None:
-    await interaction.response.send_message(text, ephemeral=True, **kw)
 
 
 class _Base(commands.GroupCog):

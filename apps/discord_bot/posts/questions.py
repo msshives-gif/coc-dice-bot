@@ -4,7 +4,7 @@ from __future__ import annotations
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
 from cocbot.campaigns import questions as store
@@ -71,6 +71,9 @@ class Question:
         """Keep the exact question, including the channel of a private or edited reply."""
         if edit:
             sent = await interaction.response.edit_message(content=text, view=self, **options)
+        elif options.get("ephemeral"):
+            options.pop("ephemeral")
+            sent = await replies.private(interaction, text, self, **options)
         else:
             send = interaction.followup.send if followup else interaction.response.send_message
             sent = await send(text, view=self, **options)

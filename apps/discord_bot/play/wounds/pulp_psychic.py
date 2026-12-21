@@ -12,13 +12,13 @@ from typing import List, Optional
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 
 from apps.discord_bot.play.rolls.roll_actions import _redraw_roll
-from apps.discord_bot.posts.once_views import _say, ctx_for
+from apps.discord_bot.posts.once_views import ctx_for
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.posts.panels import Ctx, reply_error, OwnedView
+from apps.discord_bot.posts.panels import Ctx, OwnedView
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs, run_check
@@ -113,7 +113,7 @@ async def _psychic_pay(parent, interaction: discord.Interaction, lang: str, amou
         return
     except CharacterError as e:
         ctx = ctx_for(parent.db_path, interaction, lang)
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     if p.pending:                       # more than the magic points left: nothing taken, "Roll CON"
         from apps.discord_bot.play.wounds.pulp_psychic import show_pending
@@ -130,7 +130,7 @@ async def _already(parent, interaction: discord.Interaction, p, lang: str) -> No
         from apps.discord_bot.play.wounds.pulp_psychic import show_pending
         await show_pending(parent, interaction, p, lang, True)
         return
-    await _say(interaction, f"{render('ps_settled' if p.con else 'np_already', lang)}\n{payment_text(p, lang)}")
+    await replies.private(interaction, f"{render('ps_settled' if p.con else 'np_already', lang)}\n{payment_text(p, lang)}")
 
 
 def parent_message(parent, interaction: discord.Interaction):
@@ -163,7 +163,7 @@ async def press_psychic(parent, interaction: discord.Interaction, lang: str) -> 
         await _already(parent, interaction, e.payment, lang)
         return
     except CharacterError as e:
-        await reply_error(interaction, e, ctx_for(parent.db_path, interaction, lang))
+        await replies.reply_error(interaction, e, parent.db_path)
         return
     if ask:
         parent.psychic_message = getattr(interaction, "message", None)
@@ -256,15 +256,12 @@ def detail_line(db_path: str, roll_id: int, lang: str) -> Optional[str]:
 
 
 async def _send(interaction: discord.Interaction, text: str, private: bool, view=None) -> None:
-    """The post, split at a line when long (sanity_day_views.send_parts: nothing cut), the buttons on its last part."""
-    from apps.discord_bot.play.sanity.sanity_day_views import send_parts
-    first = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+    """The post, split at a line when long (replies.send_parts: nothing cut), the buttons on its last part."""
+    if private:
+        await replies.private(interaction, text, view, track=True, allowed_mentions=discord.AllowedMentions.none())
+        return
     try:
-        if private:
-            await send_parts(first, interaction.followup.send, text, view, ephemeral=True,
-                             allowed_mentions=discord.AllowedMentions.none())
-        else:
-            await announcer.post(interaction, text, view)
+        await announcer.post(interaction, text, view)
     except discord.HTTPException:
         log.warning("Could not post a psychic cost")
 
@@ -379,7 +376,7 @@ async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False,
             if shown != p.hp_part:
                 text += "\n" + render("con1c_short", lang, old=shown, new=p.hp_part)
             question.shown_hp = p.hp_part
-        await interaction.response.send_message(text, view=view, ephemeral=True)
+        await replies.private(interaction, text, view=view)
 
 
 class PsychicConView(Question, OwnedView):
@@ -405,14 +402,14 @@ class PsychicConView(Question, OwnedView):
         await drop_buttons(self)
 
     async def _settled(self, interaction: discord.Interaction, payment) -> None:
-        await _say(interaction, f"{render('ps_settled', self.lang)}\n"
+        await replies.private(interaction, f"{render('ps_settled', self.lang)}\n"
                                 f"{payment_text(payment, self.lang, hp_max=_hp_max(self.parent.db_path, payment))}")
 
     async def _con(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.play.rolls.followup_checks import post_stored_check
         lang, db = self.lang, self.parent.db_path
         if self.busy:
-            await _say(interaction, f"⚠️ {render('nb_used', lang)}")
+            await replies.private(interaction, f"⚠️ {render('nb_used', lang)}")
             return
         channel = getattr(interaction, "channel_id", None)
         def write(conn, reduce):
@@ -456,13 +453,13 @@ class PsychicConView(Question, OwnedView):
         try:
             await with_cost(db, interaction, lang, self.roll_id, write, post, question=self)
         except CheckTargetError as e:
-            await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
+            await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return
         except AlreadyPaid as e:
             await self._settled(interaction, e.payment)
             return
         except CharacterError as e:
-            await reply_error(interaction, e, ctx_for(db, interaction, lang))
+            await replies.reply_error(interaction, e, db)
             return
 
 

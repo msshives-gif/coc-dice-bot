@@ -24,7 +24,7 @@ import logging
 from dataclasses import dataclass, asdict
 from typing import Awaitable, Callable, List, Optional
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
@@ -34,7 +34,6 @@ from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import tough_guy as TG, data
-from cocbot.preferences import get_language
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from apps.discord_bot.posts.panels import Ctx
 
@@ -54,18 +53,6 @@ class About:
     @property
     def key(self) -> str:
         return f"d{self.damage_id}" if self.damage_id is not None else f"t{self.hit_of}"
-
-
-def _lang(db_path: str, interaction) -> str:
-    with get_conn(db_path) as conn:
-        return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
-
-
-async def _say(interaction, text: str) -> None:
-    if interaction.response.is_done():
-        await interaction.followup.send(text[:2000], ephemeral=True)
-    else:
-        await interaction.response.send_message(text[:2000], ephemeral=True)
 
 
 def heroes(conn, about: About) -> List[int]:
@@ -211,17 +198,17 @@ class ToughGuyButtons:
         return Msg("b15t_not_yours")
 
     async def _general(self, interaction: discord.Interaction) -> None:
-        lang = _lang(self.db_path, interaction)
+        lang = replies.language(self.db_path, interaction)
         with get_conn(self.db_path) as conn:
             who = self._who(conn, interaction)
         if isinstance(who, Msg):
-            await _say(interaction, f"⚠️ {localize(who, lang)}")
+            await replies.private(interaction, f"⚠️ {localize(who, lang)}")
             return
         view = announcer.View(timeout=15 * 60)
         mine = ToughGuyButtons(self.db_path, lang, self.about, self.changed, fixed=who[0],
                                post_message=getattr(interaction, "message", None))
         mine.place(view)
-        await interaction.response.send_message(render("b15t_general_reply", lang), view=view, ephemeral=True)
+        await replies.private(interaction, render("b15t_general_reply", lang), view=view)
 
     # --- the presses --------------------------------------------------------------------------------------------
     def _stale(self, conn, iid: int, name: str) -> Msg:
@@ -236,12 +223,12 @@ class ToughGuyButtons:
         return Msg("fx15t_changed", name=name)
 
     async def _press(self, interaction: discord.Interaction, action: str, drawn: int, question=None) -> None:
-        lang = _lang(self.db_path, interaction)
+        lang = replies.language(self.db_path, interaction)
         cid = self.about.campaign_id
         with get_conn(self.db_path) as conn:
             who = self._who(conn, interaction)
             if isinstance(who, Msg):
-                await _say(interaction, f"⚠️ {localize(who, lang)}")
+                await replies.private(interaction, f"⚠️ {localize(who, lang)}")
                 return
             iid, player, by_player = who
             key, why = TG.in_force(conn, cid, iid)
@@ -254,20 +241,20 @@ class ToughGuyButtons:
                 why = TG.redo_refusal(conn, cid, iid, hits, name,
                                       TG.own_lines(conn, self.about.damage_id, iid, hits))
         if key is None:
-            await _say(interaction, f"⚠️ {localize(why or Msg('b15t_no_talent', name=name), lang)}")
+            await replies.private(interaction, f"⚠️ {localize(why or Msg('b15t_no_talent', name=name), lang)}")
             return
         if stale is not None:                       # the button acts on what it was drawn for, or not at all
-            await _say(interaction, f"⚠️ {localize(stale, lang)}")
+            await replies.private(interaction, f"⚠️ {localize(stale, lang)}")
             await self._redraw(interaction)
             return
         if action == "end":
             await self._end(interaction, iid, name, drawn, lang, question)
             return
         if hits is not None and not any(h.full > h.off for h in hits):
-            await _say(interaction, f"⚠️ {render('b15t_nothing', lang, name=name)}")
+            await replies.private(interaction, f"⚠️ {render('b15t_nothing', lang, name=name)}")
             return
         if why is not None:
-            await _say(interaction, f"⚠️ {localize(why, lang)}")
+            await replies.private(interaction, f"⚠️ {localize(why, lang)}")
             return
         if action == "pay":
             await self._pay(interaction, iid, player, by_player, key, drawn, lang, question)
@@ -326,11 +313,11 @@ class ToughGuyButtons:
                                payment_event=drawn, **self._where())
                 name = TG._name(conn, iid)
         except CharacterError as e:
-            await _say(interaction, f"⚠️ {localize(e.args[0] if e.args else e, lang)}")
+            await replies.reply_error(interaction, e, self.db_path)
             await self._redraw(interaction)
             return
         if done[1] is None:
-            await _say(interaction, render("b15t_held", lang, name=name, left=done[0].left))
+            await replies.private(interaction, render("b15t_held", lang, name=name, left=done[0].left))
             await self._redraw(interaction)
             return
         from apps.discord_bot.play.wounds.pulp_next import cancel_replaced_con
@@ -342,10 +329,10 @@ class ToughGuyButtons:
             with question.answering(interaction, "end") as conn:
                 p = TG.end(conn, interaction.user.id, self.about.campaign_id, iid, drawn)
         except CharacterError as e:
-            await _say(interaction, f"⚠️ {localize(e.args[0] if e.args else e, lang)}")
+            await replies.reply_error(interaction, e, self.db_path)
             await self._redraw(interaction)
             return
-        await _say(interaction, render("b15t_ended", lang, name=name, left=p.left))
+        await replies.private(interaction, render("b15t_ended", lang, name=name, left=p.left))
         await self._redraw(interaction)
 
     async def _posted(self, interaction, iid: int, done, lang: str) -> None:
@@ -383,9 +370,6 @@ class ToughGuyButtons:
         return f"{line}\n{text}", view
 
     async def _send(self, interaction, text: str, view) -> None:
-        from apps.discord_bot.play.sanity.sanity_day_views import send_parts
-        none = discord.AllowedMentions.none()
-        first = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
         try:
             await announcer.post(interaction, text, view)
         except discord.HTTPException:

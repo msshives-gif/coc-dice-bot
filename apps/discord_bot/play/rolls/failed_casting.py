@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import discord
 
+from apps.discord_bot.posts import replies
 from apps.discord_bot.play.sanity.table_targets import Target
 from apps.discord_bot.play.sanity.table_views import table_view
-from apps.discord_bot.posts.panels import Ctx, reply_error
 
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError, InvalidState
@@ -24,7 +24,6 @@ def casting_button(db_path, roll, lang):
 
     async def press(interaction):
         from apps.discord_bot.play.luck.pulp_views import rng
-        from apps.discord_bot.play.sanity.sanity_day_views import send_post
         try:
             with get_conn(db_path) as conn:
                 svc = CampaignService(conn)
@@ -36,13 +35,14 @@ def casting_button(db_path, roll, lang):
                     raise InvalidState(Msg("fx17c_talent_rules"))
                 target = Target(svc.entry(interaction.user.id, here.id, now.investigator_id).investigator, here.id)
         except CharacterError as e:
-            await reply_error(interaction, e, Ctx(db_path, interaction.user.id, interaction.guild_id, lang))
+            await replies.reply_error(interaction, e, db_path)
             return
         result = R.roll_table("failed_casting", rng())
         extras = TE.roll_extras(result, rng())
         text = table_text(result, lang, campaign=True, rolled=extras, about=target.name)
         view = table_view(db_path, lang, target, result.entry, extras)
-        await send_post(interaction, text, view, allowed_mentions=discord.AllowedMentions.none())
+        await replies.send_parts(interaction.response.send_message, interaction.followup.send,
+                                 text, view, allowed_mentions=discord.AllowedMentions.none())
 
     button.callback = press
     return button

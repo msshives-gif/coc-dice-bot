@@ -7,7 +7,7 @@ import discord
 from discord import app_commands
 
 from apps.discord_bot.campaigns.campaign_confirmations import confirm_end, confirm_remove
-from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, _Base, _send, resolve_campaign
+from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, _Base, resolve_campaign
 from apps.discord_bot.keeper.adjust_commands import DESCRIBE as ADJUST_DESCRIBE, investigator_choices, keeper_command
 from apps.discord_bot.keeper.change_options import _closest_what, change_choices
 from apps.discord_bot.keeper.keeper_views import ask_confirmation, change_ruling
@@ -16,8 +16,7 @@ from apps.discord_bot.keeper.rule_options import (
     FUMBLE_CHOICES, FUMBLE_COST_CHOICES, IMPROVEMENT_CHOICES, LUCK_CAP_CHOICES,
     PULP_ONLY_RULES, RULESET_CHOICES, TALENT_PICK_CHOICES, rules_changes,
 )
-from apps.discord_bot.posts import announcer
-from apps.discord_bot.posts.panels import reply_error
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.creation import heroes_over_talents
 from cocbot.campaigns.keeper_sheet import keeper_change
@@ -28,13 +27,12 @@ from cocbot.characters.service import CharacterError, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_investigators import get as repo_get
 from cocbot.i18n import Msg, render
-from cocbot.preferences import get_language
 from cocbot.pulp.low_hp import keeper_set_low_hp
 from cocbot.pulp.states import unfit_line
 from cocbot.rulesets import PULP, default_ruleset
 from cocbot.ui.keeper_text import mention, rules_summary
 from cocbot.ui.pulp_text import notes_text, ruleset_name
-from apps.discord_bot.play.sanity.sanity_day_views import send_parts, day_command
+from apps.discord_bot.play.sanity.sanity_day_views import day_command
 from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
 from apps.discord_bot.play.rolls.improvement_views import keeper_development
 from apps.discord_bot.play.wounds.wound_views import rest_command, recovery_command
@@ -64,7 +62,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             camp = self._resolve(interaction, campaign)
             embed, view = render_roster(ctx, camp.id)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
@@ -84,7 +82,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 if status == "active" and inv is not None:     # approved a request: its notes
                     notes = svc.join_warnings(camp.id, inv)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         if status == "invited":
             text = render("kp_invited", ctx.lang, user=mention(user.id), campaign=camp.name)
@@ -93,7 +91,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                           name=inv.name if inv else "?")
         if notes:
             text += "\n" + notes_text(notes, ctx.lang)
-        await _send(interaction, text[:2000])
+        await replies.private(interaction, text)
         if status == "invited":                         # the player is told
             post = render("un_post_invited", ctx.lang, keeper=mention(interaction.user.id), user=mention(user.id),
                           campaign=camp.name)
@@ -116,7 +114,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             with get_conn(self.db_path) as conn:
                 CampaignService(conn).members(interaction.user.id, camp.id)   # Keeper roles, before asking
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
 
         await confirm_remove(interaction, ctx, camp, user, reason)
@@ -131,10 +129,10 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             with get_conn(self.db_path) as conn:
                 CampaignService(conn).set_assistant(interaction.user.id, camp.id, user.id, enabled)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         code = "kp_assistant_added" if enabled else "kp_assistant_removed"
-        await _send(interaction, render(code, ctx.lang, user=mention(user.id), campaign=camp.name))
+        await replies.private(interaction, render(code, ctx.lang, user=mention(user.id), campaign=camp.name))
 
     @announcer.command(name="channel", description="Link or unlink this channel (primary Keeper only)")
     @app_commands.describe(link="True to link this channel, False to unlink it", campaign=CAMPAIGN_DESC)
@@ -149,10 +147,10 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 else:
                     svc.unlink_channel(interaction.user.id, camp.id, ctx.channel_id)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         code = "kp_channel_linked" if link else "kp_channel_unlinked"
-        await _send(interaction, render(code, ctx.lang, campaign=camp.name))
+        await replies.private(interaction, render(code, ctx.lang, campaign=camp.name))
 
     @announcer.command(name="rules", description="Show or change campaign rules (changes: primary Keeper only)")
     @app_commands.describe(critical_max="Rolls at or under this are criticals (1 = RAW, up to 5)",
@@ -238,7 +236,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 else:
                     version, current = svc.rules(interaction.user.id, camp.id)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         text = render("kp_rules_now", ctx.lang, campaign=camp.name, version=version,
                       rules={c: rules_summary(current, c) for c in ("en", "zh")})
@@ -277,7 +275,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             text += "".join("\n" + unfit_line(n, hp, keys, ctx.lang) for n, hp, keys in unfit)
         if hardened_now:        # Cthulhu Mythos already above Sanity when the option came on
             text += "\n" + render("b16n_rules_hardened_now", ctx.lang) + "".join(f"\n• {n}" for n in hardened_now)
-        await send_parts(interaction.response.send_message, interaction.followup.send, text, None, ephemeral=True)
+        await replies.private(interaction, text)
         if before is not None and before != current:        # the table hears what changed, in one line
             post = render("sw_k_rules_post", ctx.lang, keeper=mention(interaction.user.id), campaign=camp.name,
                           changes={c: rules_changes(before, current, c) for c in ("en", "zh")})
@@ -290,7 +288,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         try:
             camp = self._resolve(interaction, campaign)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         await keeper_luck_recovery(interaction, ctx, camp)
 
@@ -301,7 +299,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         try:
             camp = self._resolve(interaction, campaign)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         await keeper_development(interaction, ctx, camp)
 
@@ -347,10 +345,10 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 res = keeper_set_low_hp(conn, interaction.user.id, camp.id, iid, on)
                 here = svc.campaign_for_channel(channel)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         if not here or here.id != camp.id or not announcer.Receipt().ids:
-            await _send(interaction, render("kp_applied", ctx.lang))
+            await replies.private(interaction, render("kp_applied", ctx.lang))
         if res.clamped is not None:
             await announcer.post(interaction, render("fx13p_low_hp_clamped", ctx.lang, kept=res.clamped, hp=res.hp_after))
 
@@ -381,7 +379,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     async def _party_what(self, interaction: discord.Interaction, current: str):
         """/check's own list of subjects, with no investigator's values (the campaign's ruleset here)."""
         with get_conn(self.db_path) as conn:
-            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            lang = replies.language(conn, interaction)
             svc = CampaignService(conn)
             here = svc.campaign_for_channel(getattr(interaction, "channel_id", None))
             rules = svc.channel_rules(here.id)[1] if here is not None else None
@@ -412,21 +410,20 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         except NotFound as e:
             closest = _closest_what(self.db_path, e, ctx.lang)
             if closest is None:
-                await reply_error(interaction, e, ctx)
+                await replies.reply_error(interaction, e, ctx.db_path)
             else:
-                from apps.discord_bot.posts.panels import error_text
-                await _send(interaction, error_text(e, ctx) + "\n" + closest)
+                await replies.private(interaction, replies.error_text(e, ctx.lang, ctx.db_path) + "\n" + closest)
             return
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         if not quiet and (not here or here.id != camp.id):
-            await _send(interaction, render("kp_applied", ctx.lang))
+            await replies.private(interaction, render("kp_applied", ctx.lang))
         receipt = announcer.Receipt(interaction)
         if quiet or text:
             await announcer.post(interaction, text, receipt=receipt)
         if not receipt.text and not interaction.response.is_done():
-            await _send(interaction, render("kp_applied", ctx.lang))
+            await replies.private(interaction, render("kp_applied", ctx.lang))
 
     async def _change_what(self, interaction: discord.Interaction, current: str):
         """`/keeper change`'s what: the participant's characteristics and skills (as /check
@@ -444,9 +441,9 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 old, camp = rename_campaign(conn, interaction.user.id, camp.id, name,
                                             getattr(interaction, "guild_id", None))
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
-        await _send(interaction, render("sw_k_renamed", ctx.lang, old=old, new=camp.name))
+        await replies.private(interaction, render("sw_k_renamed", ctx.lang, old=old, new=camp.name))
         await announce(interaction, self.db_path, camp.id,
                        render("sw_k_renamed_post", ctx.lang, keeper=mention(interaction.user.id), old=old,
                               new=camp.name), ctx.lang)
@@ -460,7 +457,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             with get_conn(self.db_path) as conn:
                 camp, names = check_end(conn, interaction.user.id, camp.id)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         await confirm_end(interaction, ctx, camp, names)
 

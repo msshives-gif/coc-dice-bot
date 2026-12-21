@@ -6,9 +6,9 @@ import logging
 
 import discord
 
-from apps.discord_bot.posts import announcer
-from apps.discord_bot.posts.once_views import _say, ctx_for
-from apps.discord_bot.posts.panels import reply_error, PANEL_TIMEOUT
+from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts.once_views import ctx_for
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from apps.discord_bot.posts.post_views import drop_buttons, shown_view
 from apps.discord_bot.posts.questions import QuestionView
 
@@ -82,13 +82,13 @@ class WakeView(QuestionView):
                                 "removed_at IS NULL", (self.condition_id, int(self.investigator_id))).fetchone()
             why = wake_refusal(conn, self.campaign_id, self.investigator_id, self.since, self.name)
         if not keeper:
-            await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+            await replies.private(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
             return
         if here is None:
-            await _say(interaction, f"⚠️ {render('b16s_wake_gone', self.lang, name=self.name)}")
+            await replies.private(interaction, f"⚠️ {render('b16s_wake_gone', self.lang, name=self.name)}")
             return
         if why is not None:
-            await _say(interaction, f"⚠️ {localize(why, self.lang)}")
+            await replies.private(interaction, f"⚠️ {localize(why, self.lang)}")
             return
         try:
             with self.answering(interaction, "wake") as conn:
@@ -99,7 +99,7 @@ class WakeView(QuestionView):
                 CampaignService(conn).remove_condition(interaction.user.id, self.campaign_id, self.condition_id,
                                                        render("b16s_wake_reason", "en")[:200])
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         self.wake_button.disabled = True
         self.stop()

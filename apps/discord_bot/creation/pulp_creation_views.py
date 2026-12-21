@@ -13,11 +13,12 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation
 from apps.discord_bot.creation.point_forms import points_field_label, signed_in_set
-from apps.discord_bot.posts.panels import Ctx, reply_error, service, OwnedModal, OwnedView
+from apps.discord_bot.posts.panels import Ctx, service, OwnedModal, OwnedView
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, check_current
 from cocbot.db import repo_investigators as repo
@@ -282,7 +283,7 @@ class ArchetypeStepView(Question, StepView):
                 result = PulpService(conn).set_archetype(self.ctx.owner_id, self.investigator_id, key, core,
                                                          expect_rev=self.rev)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         arch = pulp_data.archetype(result.archetype_key)
         content = render("pc_arch_saved", lang, name=arch.name if arch else key, core=result.core)
@@ -305,7 +306,7 @@ class ArchetypeStepView(Question, StepView):
                 after = svc.reroll_core(self.ctx.owner_id, self.investigator_id, rng=make_rng(),
                                         previous_core=self.previous_core, expect_rev=self.rev)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         core = after.core_characteristic
         lines = [render("pc_rerolled_core", lang, core=core, formula=generation.CORE_FORMULA,
@@ -324,7 +325,7 @@ class ArchetypeStepView(Question, StepView):
                 inv = svc.keep_core(self.ctx.owner_id, self.investigator_id, core=self.core or "",
                                     expect_rev=self.rev)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         core = inv.core_characteristic
         await self.show(interaction, "talents", content=render("pc_core_kept", self.ctx.lang, core=core,
@@ -335,7 +336,7 @@ class ArchetypeStepView(Question, StepView):
             with self.roll_button.question.answering(interaction, "roll"), service(self.ctx) as svc:
                 inv = svc.roll_characteristics(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await self.show(interaction, "talents", content=rolled_text(inv, self.ctx.lang))
 
@@ -471,11 +472,9 @@ class TalentsStepView(StepView):
     async def _choices(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.creation.pulp_talent_choice import ChooseTalentView
         await interaction.response.defer()          # this step's message stays the one the answer redraws
-        await interaction.followup.send(
-            render("hc_choose_ph", self.ctx.lang),
-            view=ChooseTalentView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id, self.held,
-                                  redraw=self._redrawer(interaction)),
-            ephemeral=True)
+        await replies.private(interaction, render("hc_choose_ph", self.ctx.lang),
+                              view=ChooseTalentView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id, self.held,
+                                  redraw=self._redrawer(interaction)))
 
     def _on_table(self, table: str):
         async def cb(interaction: discord.Interaction) -> None:
@@ -494,7 +493,7 @@ class TalentsStepView(StepView):
                 result = PulpService(conn).set_creation_talents(self.ctx.owner_id, self.investigator_id, list(keys),
                                                                 expect_rev=self.rev)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         # a line carrying English-only talent names is shown once, in English, in bilingual mode
         saved = (render("pc_tal_saved", data_lang(lang), list=_talent_names(result.talents)) if result.talents
@@ -654,7 +653,7 @@ class ArchetypePointsView(StepView):
                 except ArchetypeRejected as e:
                     result = e.result
                 except CharacterError as e:
-                    await reply_error(interaction, e, self.ctx)
+                    await replies.reply_error(interaction, e, self.ctx.db_path)
                     return
         await self.show(interaction, "allocation", screen="archetype", apage=self.apage, page=self.alloc_page,
                         mode=self.mode, named=self.named, named_specs=carry,
@@ -811,7 +810,7 @@ class PulpOptionsView(OwnedView):
                 after = svc.set_talents_allowed(self.ctx.owner_id, self.inv.id, value, expect_rev=self.rev)
             embed, view = render_options(self.ctx, self.inv.id)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         content = render("pc_talents_allowed_done", self.ctx.lang, old=before.creation_talents,
                          new=after.creation_talents)
@@ -827,7 +826,7 @@ class PulpOptionsView(OwnedView):
                 after = svc.set_low_pulp_hp(self.ctx.owner_id, self.inv.id, not before.low_pulp_hp, expect_rev=self.rev)
             embed, view = render_options(self.ctx, self.inv.id)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         old, new = before.derived().hp_max, after.derived().hp_max
         content = render("pc_low_done", self.ctx.lang, old="—" if old is None else old, new="—" if new is None else new)
@@ -849,7 +848,7 @@ async def show_options(interaction: discord.Interaction, ctx: Ctx, investigator_
     try:
         embed, view = render_options(ctx, investigator_id, in_campaign)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     await interaction.response.edit_message(content=None, embed=embed, view=view)
 
@@ -929,7 +928,7 @@ class RulesetView(Question, OwnedView):
             with self.answering(interaction, "switch"), service(self.ctx) as svc:
                 switch = svc.switch_ruleset(self.ctx.owner_id, self.inv.id, self.target, expect_rev=self.rev)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         inv = switch.investigator
         content = render("pc_ruleset_done", lang, rules=rules_name(inv.ruleset, lang))
@@ -949,7 +948,7 @@ async def show_ruleset(interaction: discord.Interaction, ctx: Ctx, investigator_
     try:
         embed, view = render_ruleset(ctx, investigator_id)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     await interaction.response.edit_message(content=None, embed=embed, view=view)
 

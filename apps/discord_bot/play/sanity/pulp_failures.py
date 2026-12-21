@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
@@ -26,7 +26,6 @@ from cocbot.ui.quick_adjust_text import armour_note
 from cocbot.campaigns.quick_adjust import player_adjust
 from cocbot.pulp.service import PulpService
 from cocbot.db import repo_investigators as repo
-from apps.discord_bot.posts.replies import _reply, _err
 
 
 class HitChoice(QuestionView):
@@ -87,7 +86,7 @@ class HitChoice(QuestionView):
 
                 result = self.write(tx, inv, reduce)
         except (CharacterError, CheckTargetError) as e:
-            await _reply(interaction, localize(e.args[0], self.lang))
+            await replies.private(interaction, localize(e.args[0], self.lang))
             return
         self.stop()
         await self.post(interaction, result, "\n".join(notes))
@@ -99,7 +98,7 @@ class HitChoice(QuestionView):
 
 
 async def personal_post(db_path, interaction, iid, name, result, lang, note="", source="wound"):
-    from apps.discord_bot.play.luck.pulp_cog import send_parts
+    from apps.discord_bot.play.luck.pulp_cog import send_result
     from apps.discord_bot.play.wounds.pulp_next import WoundNextView
     from apps.discord_bot.posts.once_views import ctx_for
     wound, hp = result
@@ -112,7 +111,7 @@ async def personal_post(db_path, interaction, iid, name, result, lang, note="", 
             armour = armour_note(conn, iid, name, lang)
         if armour:
             text += "\n" + armour
-    await send_parts(interaction, "\n".join(filter(None, (note, text))), view=view, public=hp != wound.hp_before)
+    await send_result(interaction, "\n".join(filter(None, (note, text))), view=view, public=hp != wound.hp_before)
 
 
 def write_wound(tx, hero, damage, guild, channel, *, reserve=None, off=0, reduce=None):
@@ -254,7 +253,7 @@ def injury_button(parent, roll, damage):
                     res = F.apply(tx, parent.roll_id, actor, interaction.id, expected=damage,
                                   guild=interaction.guild_id, channel=interaction.channel_id)
         except CharacterError as e:
-            await _reply(interaction, _err(e, parent.lang))
+            await replies.reply_error(interaction, e, parent.db_path)
             return
         if choice:
             await choice.present(interaction, choice.prompt(damage))
@@ -294,7 +293,7 @@ def con_view(db_path, hero, damage, lang, preview_id, *, guild=None, channel=Non
                 roll = out.roll
                 F.remember_hit(tx, roll, damage)
         except (CharacterError, CheckTargetError) as e:
-            await _reply(interaction, localize(e.args[0], lang))
+            await replies.private(interaction, localize(e.args[0], lang))
             return
         view.stop()
         name = roll.investigator_name

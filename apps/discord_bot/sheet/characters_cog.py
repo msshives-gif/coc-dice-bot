@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 from discord import app_commands
 from discord.ext import commands
 
-from apps.discord_bot.posts.panels import Ctx, reply_error, service
+from apps.discord_bot.posts.panels import Ctx, service
 from apps.discord_bot.sheet.collection_views import ConfirmDeleteView, delete_warning, render_collection, scope_label
 from apps.discord_bot.sheet.editor_views import BioModal, render_panel
 from apps.discord_bot.sheet.sheet_embed import sheet_embed
@@ -21,7 +21,6 @@ from cocbot.characters.service import CharacterError, GLOBAL_SCOPE, guild_scope
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_skill_defs import resolve_skill, search_skills
 from cocbot.i18n import render, label
-from cocbot.preferences import get_language
 from cocbot.ui.creation_text import occupation_title, occupation_label
 from cocbot.rulesets import default_ruleset
 from cocbot.occupations.service import all_skill_keys
@@ -49,8 +48,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         super().__init__()
 
     def ctx(self, interaction: discord.Interaction) -> Ctx:
-        with get_conn(self.db_path) as conn:
-            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+        lang = replies.language(self.db_path, interaction)
         return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
                    channel_id=getattr(interaction, "channel_id", None))
 
@@ -98,7 +96,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             inv = None
         ruleset = inv.ruleset if inv is not None else default_ruleset()
         with get_conn(self.db_path) as conn:
-            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            lang = replies.language(conn, interaction)
             offered = set(all_skill_keys(conn, ruleset))     # Pulp-only skills for Pulp heroes only
             if inv is not None:
                 offered -= modern.hidden(conn, inv)
@@ -134,7 +132,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             with get_conn(self.db_path) as conn:
                 plan = plan_creation(conn, interaction.user.id, interaction.guild_id, ctx.channel_id, campaign, chosen)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         await interaction.response.send_modal(BioModal(
             ctx, None, from_panel=False, ruleset=plan.ruleset,
@@ -168,7 +166,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             with service(ctx) as svc:
                 embed = sheet_embed(svc, inv, interaction.guild_id, ctx.channel_id, ctx.lang)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         view = SheetPagesView(interaction.user.id, ctx.lang, player_loader(ctx, inv.id))
         hold(view, await interaction.response.send_message(embed=embed, view=view, ephemeral=not public))
@@ -190,7 +188,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             inv = self._resolve(interaction, investigator)
             embed, view = render_panel(self.ctx(interaction), inv.id)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
@@ -206,7 +204,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                 svc.select(interaction.user.id, inv.id, interaction.guild_id, everywhere=everywhere)
                 here, here_scope = svc.active_with_scope(interaction.user.id, interaction.guild_id)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         scope = GLOBAL_SCOPE if everywhere or interaction.guild_id is None else guild_scope(interaction.guild_id)
         msg = f"⭐ **{inv.name}** is now active {scope_label(scope)}."
@@ -215,7 +213,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                     f"Use `/character unselect` to clear it so your default is used.")
         else:
             msg += " `/check` will use their values here."
-        await interaction.response.send_message(msg, ephemeral=True)
+        await replies.private(interaction, msg)
 
     @announcer.command(name="unselect", description="Clear your investigator choice for this server (or your default)")
     @app_commands.describe(everywhere="Clear your default for all servers instead of this server's choice")
@@ -230,7 +228,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             msg = f"Cleared {what}."
         msg += (f" `/check` here now uses **{now.name}**." if now
                 else " You have no active investigator here; `/check` uses base values.")
-        await interaction.response.send_message(msg, ephemeral=True)
+        await replies.private(interaction, msg)
 
     @announcer.command(name="skill", description="Set a trained skill value on an investigator")
     @app_commands.describe(skill="Skill name", value="Skill value (0-200); leave it out to clear the skill (back to base)",
@@ -262,7 +260,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                 if own is not None:
                     shown = names_for(svc.conn, ["language_own"], lang, investigator=inv).get("language_own", shown)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         if not svc.sheet_changed:
             text = render("sheet_unchanged", lang)
@@ -274,8 +272,8 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             text = render("skill_cleared", lang, name=inv.name, skill=shown)
         else:
             text = f"📚 **{inv.name}**: {shown} = **{value}**"
-        text = "\n".join([text, *follow])[:2000]
-        await interaction.response.send_message(text, ephemeral=True)
+        text = "\n".join([text, *follow])
+        await replies.private(interaction, text)
 
     @announcer.command(name="tick", description="Set or clear a skill's improvement tick by hand")
     @app_commands.describe(skill="Skill name", ticked="True to tick it, False to clear the tick",
@@ -288,16 +286,15 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             with service(ctx, atomic=True) as svc:
                 inv, key, changed = set_tick(svc.conn, interaction.user.id, inv.id, skill, ticked)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         if changed:
-            await interaction.response.send_message(render("kp_applied", ctx.lang), ephemeral=True)
+            await replies.private(interaction, render("kp_applied", ctx.lang))
             return
         code = "b3_tick_unchanged_on" if ticked else "b3_tick_unchanged_off"
         with get_conn(self.db_path) as conn:
             shown = {c: skill_name(conn, key, c) for c in ("en", "zh")}
-        await interaction.response.send_message(render(code, ctx.lang, name=inv.name, skill=shown),
-                                                ephemeral=True)
+        await replies.private(interaction, render(code, ctx.lang, name=inv.name, skill=shown))
 
     @announcer.command(name="development", description="Roll your investigator's ticked skills (outside a campaign)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
@@ -307,10 +304,10 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             inv = self._resolve(interaction, investigator)
             text = run_development(self.db_path, interaction.user.id, inv.id, None, ctx.lang)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
-        from apps.discord_bot.play.luck.pulp_cog import send_parts       # the whole result, in as many messages as it needs
-        await send_parts(interaction, text, public=True, allowed_mentions=discord.AllowedMentions.none())
+        from apps.discord_bot.play.luck.pulp_cog import send_result       # the whole result, in as many messages as it needs
+        await send_result(interaction, text, public=True, allowed_mentions=discord.AllowedMentions.none())
 
     @announcer.command(name="archive", description="Archive an investigator (reversible)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC)
@@ -319,10 +316,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             with service(self.ctx(interaction)) as svc:
                 inv = svc.archive(interaction.user.id, svc.find(interaction.user.id, investigator).id)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
-        await interaction.response.send_message(
-            f"🗄️ **{inv.name}** archived. Restore with `/character restore`.", ephemeral=True)
+        await replies.private(interaction, f"🗄️ **{inv.name}** archived. Restore with `/character restore`.")
 
     @announcer.command(name="restore", description="Restore an archived investigator")
     @app_commands.describe(investigator="An archived investigator")
@@ -332,9 +328,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                 inv = svc.restore(interaction.user.id,
                                   svc.find(interaction.user.id, investigator, include_archived=True).id)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
-        await interaction.response.send_message(f"♻️ **{inv.name}** restored.", ephemeral=True)
+        await replies.private(interaction, f"♻️ **{inv.name}** restored.")
 
     @announcer.command(name="copy", description="Save a separate copy of one of your investigators")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one",
@@ -347,10 +343,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             with service(ctx) as svc:
                 new = svc.copy(interaction.user.id, src.id, name)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
-        await interaction.response.send_message(render("un_copy_made", ctx.lang, copy=new.name, name=src.name),
-                                                ephemeral=True)
+        await replies.private(interaction, render("un_copy_made", ctx.lang, copy=new.name, name=src.name))
 
     @announcer.command(name="delete", description="Permanently delete an archived investigator")
     @app_commands.describe(investigator="An archived investigator")
@@ -362,17 +357,16 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                 if not inv.is_archived:
                     raise CharacterError("Only archived investigators can be deleted. Archive it first.")
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
-        await interaction.response.send_message(delete_warning(inv.name, ctx.lang), view=ConfirmDeleteView(ctx, inv),
-                                                ephemeral=True)
+        await replies.private(interaction, delete_warning(inv.name, ctx.lang), view=ConfirmDeleteView(ctx, inv))
 
     # --- occupation-based creation ------------------------------
     async def occupation_autocomplete(self, interaction: discord.Interaction, current: str):
         ruleset = self._ruleset_for(interaction)          # Pulp heroes see Pulp occupations first
         with get_conn(self.db_path) as conn:
             found = catalogue.search(conn, interaction.user.id, current, 25, ruleset=ruleset)
-            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            lang = replies.language(conn, interaction)
         return [app_commands.Choice(name=occupation_label(o, lang)[:100], value=str(o.id)) for o in found]
 
     @announcer.command(name="creation", description="Open the occupation & skill-point creation steps")
@@ -382,7 +376,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         try:
             inv = self._resolve(interaction, investigator)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         await open_creation(interaction, ctx, inv.id, edit=False)
 
@@ -397,7 +391,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             # the occupation's card with Take and Back, as the Occupation step shows it; nothing is set yet
             embed, view = render_step(ctx, inv.id, "occupation", card=occupation)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
@@ -412,12 +406,12 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                        investigator: Optional[str] = None) -> None:
         ctx = self.ctx(interaction)
         if occupation_points is None and interest_points is None:
-            await interaction.response.send_message("Give occupation_points and/or interest_points.", ephemeral=True)
+            await replies.private(interaction, "Give occupation_points and/or interest_points.")
             return
         try:
             inv = self._resolve(interaction, investigator)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         # the same preview as the points boxes; nothing is saved until Save these points
         await command_preview(interaction, ctx, inv.id, skill, occupation_points, interest_points)

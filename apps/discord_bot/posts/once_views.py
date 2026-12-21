@@ -6,7 +6,7 @@ import logging
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView
 from apps.discord_bot.posts.post_gate import refused     # an ended campaign, a hero gone
 from apps.discord_bot.posts.post_views import drop_buttons, shown_view
@@ -24,13 +24,6 @@ log = logging.getLogger(__name__)
 def ctx_for(db_path: str, interaction: discord.Interaction, lang: str) -> Ctx:
     return Ctx(db_path=db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
                channel_id=getattr(interaction, "channel_id", None))
-
-
-async def _say(interaction: discord.Interaction, text: str) -> None:
-    if interaction.response.is_done():
-        await interaction.followup.send(text, ephemeral=True)
-    else:
-        await interaction.response.send_message(text, ephemeral=True)
 
 
 class _OnceView(Question, OwnedView):
@@ -101,22 +94,22 @@ class _OnceView(Question, OwnedView):
             keeper = self.by_keeper(interaction)
             if (self.keeper_campaign is not None and not keeper
                     and str(interaction.user.id) != str(self.ctx.owner_id)):     # in plain words
-                await _say(interaction, f"⚠️ {render('sw_w_not_yours_keeper', self.ctx.lang)}")
+                await replies.private(interaction, f"⚠️ {render('sw_w_not_yours_keeper', self.ctx.lang)}")
                 return
             if self.used:
-                await _say(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
+                await replies.private(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
                 return
             closed = refused(self.ctx.db_path, interaction, lambda: (
                 getattr(self, "campaign_id", None) or self.keeper_campaign, self.about[0] if self.about else None))
             if closed is not None:
-                await _say(interaction, closed)
+                await replies.private(interaction, closed)
                 return
             why = self.precheck()               # the reason for the button, read now
             pinned_roll = getattr(self, "roll_subject", None) and b is getattr(self, "con_button", None)
             if why is None and not keeper and not pinned_roll:
                 why = self._switched(interaction)
             if why is not None:
-                await _say(interaction, f"⚠️ {why}")
+                await replies.private(interaction, f"⚠️ {why}")
                 return
             self.used = True                    # taken now: a second press while this one runs is refused
             message = getattr(interaction, "message", None)

@@ -16,11 +16,10 @@ from dataclasses import asdict
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.questions import QuestionView, QuestionModal
 from apps.discord_bot.posts.post_gate import gate
 from apps.discord_bot.play.rolls.check_post import _talents, campaign_name, roll_embed
-from apps.discord_bot.posts.replies import _err, _lang, _reply
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.service import CampaignService
@@ -145,7 +144,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         view.therapy_button = discord.ui.Button(label=label("fx17w_month", lang, 80))
 
         async def record(interaction):
-            caller = _lang(db_path, interaction.user.id, getattr(interaction, "locale", None))
+            caller = replies.language(db_path, interaction)
             await press_psy_fumble(view, interaction, caller, failed=True)
         view.therapy_button.callback = record
         view.add_item(view.therapy_button)
@@ -156,11 +155,10 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
 
 def settle_change(tx, interaction, db, roll, how, lang, reduce):
     """Everything that follows a changed roll, before its transaction commits."""
-    from apps.discord_bot.play.wounds.wound_views import actor_lang
     user = interaction.user.id
     undone = judged.undo(CampaignService(tx), roll, user, how)
     intelligence = int_resettle(tx, roll, user, lang)
-    recovery = wounds.luck_resettle(tx, roll, user, actor_lang(db, interaction))
+    recovery = wounds.luck_resettle(tx, roll, user, replies.language(db, interaction))
     code = {judged.PUSH: "b15j_ps_reason_push", judged.LUCK: "b14l_ps_reason",
             judged.TALENT: "con1b_talent_cost"}[how]
     payment = psychic.luck_resettle(tx, user, interaction.guild_id, getattr(interaction, "channel_id", None),
@@ -307,8 +305,7 @@ class LuckButtonView(QuestionView):
     def _bout(self, key: str):
         async def cb(interaction: discord.Interaction) -> None:
             from apps.discord_bot.play.sanity.bout_views import press_bout
-            await press_bout(self, interaction, _lang(self.db_path, interaction.user.id,
-                                                      getattr(interaction, "locale", None)), key)
+            await press_bout(self, interaction, replies.language(self.db_path, interaction), key)
         return cb
 
     def _next(self, which: str):
@@ -318,7 +315,7 @@ class LuckButtonView(QuestionView):
             from apps.discord_bot.play.wounds.pulp_psychic import press_psychic
             from apps.discord_bot.play.sanity.psychoanalysis_views import press_psy_fumble, press_treat
             from apps.discord_bot.play.wounds.fatal_first_aid import press_fatal
-            lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+            lang = replies.language(self.db_path, interaction)
             if which == "treat" and self.recorded_patient is not None:
                 from apps.discord_bot.play.sanity.psychoanalysis_views import treat_recorded
                 return await treat_recorded(self, interaction, lang, self.recorded_patient)
@@ -330,20 +327,20 @@ class LuckButtonView(QuestionView):
     async def _push(self, interaction: discord.Interaction) -> None:
         """The roller's Push opens the form; anyone else, or a roll that can no longer be pushed, is told
         privately. The form's submission decides again (cocbot/rolls/push.py)."""
-        lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+        lang = replies.language(self.db_path, interaction)
         try:
             with get_conn(self.db_path) as conn:
                 svc = RollService(conn)
                 roll = svc.get(interaction.user.id, self.roll_id)
                 why = refusal(svc, roll)
         except NotFound:
-            await _reply(interaction, f"⚠️ {render('push_not_yours', lang)}")
+            await replies.private(interaction, f"⚠️ {render('push_not_yours', lang)}")
             return
         except CharacterError as e:
-            await _reply(interaction, _err(e, lang))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         if why is not None:
-            await _reply(interaction, f"⚠️ {localize(why, lang)}")
+            await replies.private(interaction, f"⚠️ {localize(why, lang)}")
             return
         source = None if getattr(self, "recovery", False) else getattr(interaction, "message", None)
         await interaction.response.send_modal(PushModal(self, lang, public_post(self.db_path, roll, source)))
@@ -361,7 +358,7 @@ class LuckButtonView(QuestionView):
         """A talent part applied after the roll: the service writes a new roll; the message shows
         it, with a rebuilt view. Only the roller may press (the service answers "not found" to anyone else)."""
         async def cb(interaction: discord.Interaction) -> None:
-            lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+            lang = replies.language(self.db_path, interaction)
             from apps.discord_bot.play.wounds.pulp_psychic import with_cost
             def write(tx, reduce):
                 out = RollTalentService(tx).apply(interaction.user.id, self.roll_id, choice.talent_key,
@@ -413,19 +410,19 @@ class LuckButtonView(QuestionView):
                     return
                 await with_cost(self.db_path, interaction, lang, self.roll_id, write, post, retry=True, question=question)
             except NotFound:
-                await _reply(interaction, f"⚠️ {render('rt_apply_not_yours', lang)}")
+                await replies.private(interaction, f"⚠️ {render('rt_apply_not_yours', lang)}")
                 return
             except CharacterError as e:
-                await _reply(interaction, _err(e, lang))
+                await replies.reply_error(interaction, e, self.db_path)
                 return
             except RollStored:
                 log.exception("Could not read back the replacement. Transaction rolled back.")
-                await _reply(interaction, render("pulp_changed", lang))
+                await replies.private(interaction, render("pulp_changed", lang))
         return cb
 
     async def _open(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.play.rolls.luck_views import LuckConfirmView, settled_reply
-        lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+        lang = replies.language(self.db_path, interaction)
         try:
             with get_conn(self.db_path) as conn:
                 status = RollService(conn).luck_status(interaction.user.id, self.roll_id)
@@ -435,20 +432,20 @@ class LuckButtonView(QuestionView):
                 from cocbot.combat_damage import damage_choices
                 damage = bool(damage_choices(conn, status.roll))     # Luck first, then damage
         except NotFound:
-            await _reply(interaction, f"⚠️ {render('luck_not_yours', lang)}")
+            await replies.private(interaction, f"⚠️ {render('luck_not_yours', lang)}")
             return
         except CharacterError as e:
-            await _reply(interaction, _err(e, lang))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         if posted and status.eligible:
-            await _reply(interaction, f"⚠️ {render('fx15l_luck_from_post', lang)}")
+            await replies.private(interaction, f"⚠️ {render('fx15l_luck_from_post', lang)}")
             return
         if not status.eligible:
             if status.reason == "luck_already_spent":
                 await settled_reply(interaction, self.db_path, self.roll_id, lang, self.display_name,
                                     f"⚠️ {render(status.reason, lang)}")
                 return
-            await _reply(interaction, f"⚠️ {render(status.reason, lang)}")
+            await replies.private(interaction, f"⚠️ {render(status.reason, lang)}")
             return
         source = None if getattr(self, "recovery", False) else getattr(interaction, "message", None)
         view = LuckConfirmView(self.db_path, status, self.display_name, lang,
@@ -532,10 +529,10 @@ class PushModal(QuestionModal):
         try:
             await with_cost(p.db_path, interaction, lang, p.roll_id, write, post, retry=True, question=self, answer="push", line=str(line))
         except NotFound:
-            await _reply(interaction, f"⚠️ {render('push_not_yours', lang)}")
+            await replies.private(interaction, f"⚠️ {render('push_not_yours', lang)}")
             return
         except CharacterError as e:
-            await _reply(interaction, _err(e, lang))
+            await replies.reply_error(interaction, e, p.db_path)
             return
 
 

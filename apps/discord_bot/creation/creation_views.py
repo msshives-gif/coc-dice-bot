@@ -17,7 +17,8 @@ from typing import Dict, Iterator, List, Optional, Tuple
 
 import discord
 
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, OwnedView
+from apps.discord_bot.posts import replies
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView
 from apps.discord_bot.posts.screen_tags import tag_step
 from cocbot import specializations as specs
 from cocbot.characters import age as age_rules
@@ -244,7 +245,7 @@ class StepView(OwnedView):
         try:
             embed, view = render_step(self.ctx, self.investigator_id, step, **state)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await interaction.response.edit_message(content=content, embed=embed, view=view)
 
@@ -312,7 +313,7 @@ async def open_creation(interaction: discord.Interaction, ctx: Ctx, investigator
                 content = why if not content else f"{why}\n{content}"
         embed, view = render_step(ctx, investigator_id, step, **state)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     if edit:
         await interaction.response.edit_message(content=content, embed=embed, view=view)

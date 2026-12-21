@@ -4,6 +4,7 @@ from functools import partial
 
 import discord
 
+from apps.discord_bot.posts import replies
 from cocbot.rolls.check_run import args_pick, verify_request
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
@@ -65,8 +66,7 @@ async def _post_set(db, interaction, dmg, plan, new, lang):
     from apps.discord_bot.play.combat.damage_views import damage_view
     from apps.discord_bot.play.combat.combat_views import luck_on
     from apps.discord_bot.play.rolls.keeper_pick_views import post_request_roll
-    from apps.discord_bot.play.sanity.sanity_day_views import send_parts
     view = damage_view(db, dmg, lang, plan.private) if new else None
     text = damage_text(dmg, lang, luck=new and luck_on(view), db_path=db)
-    await send_parts(partial(post_request_roll, interaction, lang), interaction.followup.send, text, view,
+    await replies.send_parts(partial(post_request_roll, interaction, lang), interaction.followup.send, text, view,
                      allowed_mentions=discord.AllowedMentions.none())

@@ -4,7 +4,7 @@ import logging
 from io import BytesIO
 from typing import Optional
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -16,7 +16,6 @@ from apps.discord_bot.play.luck.pulp_cog import PulpCog
 from apps.discord_bot.play.rolls.check_command import register_check, register_check_autocompletes
 from apps.discord_bot.play.rolls.roll_command import register_roll
 from apps.discord_bot.play.rolls.roll_history import register_rolls
-from apps.discord_bot.posts.panels import reply_error
 # The restart path is imported at start-up, not at the first press: a fault in it shows in the start-up log.
 from apps.discord_bot.recovery import dead_buttons, question_recovery, screen_recovery  # noqa: F401
 from cocbot.bug_reports import TEXT_LIMIT, issue_link, report
@@ -25,7 +24,7 @@ from cocbot.db.connection import get_conn
 from cocbot.db.bootstrap import bootstrap
 from cocbot.i18n import render, LANG_NAMES
 from cocbot.campaigns.questions import expire
-from cocbot.preferences import get_language, set_language
+from cocbot.preferences import set_language
 from cocbot.rulesets import ENV_DEFAULT, default_ruleset
 from apps.discord_bot.recovery.dead_buttons import catch, damage_again
 from apps.discord_bot.keeper.adjust_commands import register_adjust
@@ -143,18 +142,18 @@ def register_commands(bot: CocBot) -> None:
                        language: Optional[app_commands.Choice[str]] = None) -> None:
         with get_conn(bot.db_path) as conn:
             if language is None:
-                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+                lang = replies.language(conn, interaction)
                 text = render("lang_current", lang, name=LANG_NAMES[lang])
             else:
                 lang = set_language(conn, interaction.user.id, language.value)
                 text = render("lang_set", lang, name=LANG_NAMES[lang])
-        await interaction.response.send_message(text, ephemeral=True)
+        await replies.private(interaction, text)
 
     @tree.error
     async def on_app_command_error(interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:
         # Single error funnel for every command (including the /character group):
         # user-facing CharacterErrors are shown as-is, anything else is logged.
-        await reply_error(interaction, getattr(error, "original", error))
+        await replies.reply_error(interaction, getattr(error, "original", error), bot.db_path)
 
     register_adjust(bot)        # /adjust
 

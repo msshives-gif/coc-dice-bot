@@ -11,9 +11,10 @@ from typing import Dict, List, Optional
 
 import discord
 
+from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.posts.panels import Ctx, reply_error, service, OwnedModal, OwnedView
+from apps.discord_bot.posts.panels import Ctx, service, OwnedModal, OwnedView
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError, check_current
 from cocbot.i18n import label, localize, render
@@ -129,7 +130,7 @@ class MethodPreview(Question, OwnedView):
                 svc.set_characteristics(self.ctx.owner_id, self.inv.id, {k: str(v) for k, v in self.values.items()},
                                         expect_rev=self.rev)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         lang = self.ctx.lang
         content = (render("sw_p_m_saved_left", lang, left=self.left, total=M.POINT_BUY_TOTAL) if self.left

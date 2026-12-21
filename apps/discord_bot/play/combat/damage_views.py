@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import discord
 
+from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.questions import QuestionView, QuestionModal
-from apps.discord_bot.play.combat.combat_replies import _err, _lang, _say
 from apps.discord_bot.play.combat.combat_result import heavy_hitter_line
 from apps.discord_bot.play.combat.combat_views import DAMAGE_WINDOW, DamageView, luck_on
 from apps.discord_bot.play.combat.damage_text import _weapon_label, damage_text, per_lang
@@ -47,7 +47,7 @@ def _press(parent, key: str):
             roll = RollService(conn)._get(parent.roll_id)
         if roll is not None and _number_roll(roll) and str(interaction.user.id) == str(roll.user_id):
             # a Keeper's number roll: the attacker's damage bonus first (blank: none)
-            await interaction.response.send_modal(BonusModal(parent, key, _lang(parent.db_path, interaction)))
+            await interaction.response.send_modal(BonusModal(parent, key, replies.language(parent.db_path, interaction)))
             return
         await press_damage(parent, interaction, key)
     return cb
@@ -83,7 +83,7 @@ class NpcDamageModal(QuestionModal):
     async def on_submit(self, interaction):
         flags = (self.impales.value, self.last_bonus.value)
         if any(v not in (True, False, "x", "X", "✓", None, "") for v in flags):
-            await _say(interaction, render("fx18x_mark", _lang(self.parent.db_path, interaction)))
+            await replies.private(interaction, render("fx18x_mark", replies.language(self.parent.db_path, interaction)))
             return
         await press_damage(self.parent, interaction, NPC_KEY,
                            question=self, npc=(self.formula.value.strip(), bool(self.impales.value), bool(self.last_bonus.value)))
@@ -103,7 +103,7 @@ class BonusModal(QuestionModal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         text = str(self.bonus.value or "").strip()
         if text and C.db_terms(text, "full") is None:
-            await _say(interaction, f"⚠️ {render('b15w_db_bad', self.lang, text=text[:20])}")
+            await replies.private(interaction, f"⚠️ {render('b15w_db_bad', self.lang, text=text[:20])}")
             return
         await press_damage(self.parent, interaction, self.key, bonus=text, question=self)
 
@@ -111,8 +111,7 @@ class BonusModal(QuestionModal):
 # --- pressing Roll damage -----------------------------------------------------------------------------------------
 
 async def press_damage(parent, interaction: discord.Interaction, key: str, bonus: Optional[str] = None, npc=None, question=None) -> None:
-    from apps.discord_bot.play.sanity.sanity_day_views import send_parts
-    lang = _lang(parent.db_path, interaction)
+    lang = replies.language(parent.db_path, interaction)
     try:
         if key == NPC_KEY and npc is None:
             with get_conn(parent.db_path) as conn:
@@ -126,21 +125,25 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, bonus
                                    bonus, npc)
             private = RollService(conn)._get(parent.roll_id).private
     except NotFound:
-        await _say(interaction, f"⚠️ {render('cb_not_roller', lang)}")
+        await replies.private(interaction, f"⚠️ {render('cb_not_roller', lang)}")
         return
     except CharacterError as e:
-        await _say(interaction, _err(e, lang))
+        await replies.reply_error(interaction, e, parent.db_path)
         again = getattr(parent, "resync", None)         # an opposed roll's old winner's button
         if again is not None:
             await again(interaction)
         return
     if not new:
-        await _say(interaction, f"{render('cb_already', lang)}\n{damage_text(dmg, lang, luck=False, db_path=parent.db_path)}")
+        await replies.private(interaction, f"{render('cb_already', lang)}\n{damage_text(dmg, lang, luck=False, db_path=parent.db_path)}")
         return
     view = damage_view(parent.db_path, dmg, lang, private)
     text = damage_text(dmg, lang, luck=luck_on(view), db_path=parent.db_path)
     kw = {"allowed_mentions": discord.AllowedMentions.none()}
-    await send_parts(interaction.response.send_message, interaction.followup.send, text, view, ephemeral=private, **kw)
+    if private:
+        await replies.private(interaction, text, view, track=True, **kw)
+    else:
+        await replies.send_parts(interaction.response.send_message, interaction.followup.send, text, view,
+                                 ephemeral=False, **kw)
 
 
 # --- the damage post's buttons ------------------------------------------------------------------------------------

@@ -6,8 +6,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.creation.creation_views import Pending, StepView, creation, pending_name
-from apps.discord_bot.posts import announcer
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error
+from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from apps.discord_bot.posts.screen_tags import tag_form
 from cocbot import specializations as specs
 from cocbot.characters.models import Investigator
@@ -131,7 +131,7 @@ async def submit_batch(view: StepView, interaction: discord.Interaction,
             except BatchRejected as e:
                 result = e.result
             except CharacterError as e:
-                await reply_error(interaction, e, view.ctx)
+                await replies.reply_error(interaction, e, view.ctx.db_path)
                 return
             read = {"rev": None}
     await view.show(interaction, "allocation", page=page, mode=mode, named_specs=carry,

@@ -11,14 +11,14 @@ from dataclasses import asdict
 from typing import Optional
 
 from cocbot.campaigns import event_kinds as ek
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.posts.questions import Decision, Question, QuestionView, QuestionModal
-from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, onset_event, original_post, send_parts
+from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, onset_event, original_post
 from apps.discord_bot.play.sanity.insane_talent_views import talent_receipt
 
-from apps.discord_bot.posts.panels import Ctx, reply_error, ConfirmView
+from apps.discord_bot.posts.panels import Ctx, ConfirmView
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import sanity_loss as SL
 from cocbot.campaigns import questions, sanity_day as SD
@@ -30,7 +30,6 @@ from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
 from cocbot.ui.sanity_loss_text import loss_text
 from cocbot.ui.pulp_text import split_message, confirm_text
-from cocbot.preferences import get_language
 from cocbot.campaigns.sanity_day import reduced_to, assess, INDEFINITE
 from cocbot.characters import experience
 from cocbot.db import repo_investigators as repo
@@ -43,20 +42,8 @@ from cocbot.campaigns.concealed import concealed_campaign
 log = logging.getLogger(__name__)
 
 
-def _lang(db_path: str, interaction) -> str:
-    with get_conn(db_path) as conn:
-        return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
-
-
 def _ctx(db_path: str, interaction, lang: str) -> Ctx:
     return Ctx(db_path, interaction.user.id, interaction.guild_id, lang, getattr(interaction, "channel_id", None))
-
-
-async def _private(interaction: discord.Interaction, text: str) -> None:
-    if interaction.response.is_done():
-        await interaction.followup.send(text[:2000], ephemeral=True)
-    else:
-        await interaction.response.send_message(text[:2000], ephemeral=True)
 
 
 def _already(rec: SL.SanityLoss, lang: str, db_path: Optional[str] = None) -> str:
@@ -85,7 +72,7 @@ def _already(rec: SL.SanityLoss, lang: str, db_path: Optional[str] = None) -> st
 async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: int, refresh=None) -> None:
     """The roll's "Sanity loss" button: Keeper roles only; opens the form. ``refresh`` rebuilds the roll message's
     view once the loss is in (the button leaves it)."""
-    lang = _lang(db_path, interaction)
+    lang = replies.language(db_path, interaction)
     try:
         with get_conn(db_path) as conn:
             roll = SL.check_press(conn, interaction.user.id, roll_id)
@@ -93,10 +80,10 @@ async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: in
             known = known_names(conn, roll.campaign_id)
             spared = package_reminder(conn, roll.investigator_id, lang)     # what the package spares
     except SL.AlreadyApplied as e:
-        await _private(interaction, _already(e.loss, lang, db_path))
+        await replies.private(interaction, _already(e.loss, lang, db_path))
         return
     except CharacterError as e:
-        await reply_error(interaction, e, _ctx(db_path, interaction, lang))
+        await replies.reply_error(interaction, e, db_path)
         return
     await interaction.response.send_modal(SanityLossModal(db_path, roll_id, roll.investigator_name or "?", lang,
                                                           getattr(interaction, "message", None), refresh, known,
@@ -146,10 +133,10 @@ class SanityLossModal(QuestionModal):
         try:
             found = bout_running(self.db_path, interaction.user.id, self.roll_id, self.loss.value)
         except SL.AlreadyApplied as e:
-            await _private(interaction, _already(e.loss, self.lang, self.db_path))
+            await replies.private(interaction, _already(e.loss, self.lang, self.db_path))
             return
         except CharacterError as e:
-            await reply_error(interaction, e, _ctx(self.db_path, interaction, self.lang))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         if found is not None:
             await ask_bout(interaction, self, found)
@@ -174,10 +161,10 @@ class SanityLossModal(QuestionModal):
                                     creature or None, lang, bout=bout,
                                     question=bout or self, interaction=interaction)
         except SL.AlreadyApplied as e:
-            await _private(interaction, _already(e.loss, lang, self.db_path))
+            await replies.private(interaction, _already(e.loss, lang, self.db_path))
             return
         except CharacterError as e:
-            await reply_error(interaction, e, _ctx(self.db_path, interaction, lang))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         if bout is not None:
             await bout._close(interaction, "fx13z_bout_over_closed")
@@ -263,7 +250,7 @@ async def ask_bout(interaction: discord.Interaction, modal: "SanityLossModal", f
     name = modal.investigator_name
     view = BoutQuestionView(modal, found[0], found[1], name)
     await view.present(interaction,
-        render("fx13z_bout_question", modal.lang, name=name, bout=found[2], typed=str(modal.loss.value).strip())[:2000],
+        render("fx13z_bout_question", modal.lang, name=name, bout=found[2], typed=str(modal.loss.value).strip()),
         ephemeral=True)
 
 
@@ -304,10 +291,10 @@ class BoutQuestionView(QuestionView):
 
     async def _gate(self, interaction) -> bool:
         if self.done:
-            await _private(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return False
         if not self._keeper(interaction):
-            await _private(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+            await replies.private(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
             return False
         return True
 
@@ -343,7 +330,7 @@ class BoutQuestionView(QuestionView):
             with self.answering(interaction, "still") as tx:
                 self.modal.recheck(tx, interaction.user.id)
         except CharacterError as exc:
-            await reply_error(interaction, exc, _ctx(self.db_path, interaction, self.lang))
+            await replies.reply_error(interaction, exc, self.db_path)
             return
         await self._close(interaction, "fx13z_bout_still_closed")
         try:
@@ -392,9 +379,8 @@ async def ask_typed_bout(interaction: discord.Interaction, entry: TypedLoss, cam
     the other values typed, which "Still in the bout" enters without the Sanity loss."""
     view = BoutQuestionView(entry, campaign_id, found[0], entry.investigator_name)
     code = "fx14l_bout_question_rest" if rest else "fx13z_bout_question"
-    await view.present(interaction,
-        render(code, entry.lang, name=entry.investigator_name, bout=found[1], typed=typed, rest=rest)[:2000],
-        ephemeral=not public)
+    text = render(code, entry.lang, name=entry.investigator_name, bout=found[1], typed=typed, rest=rest)
+    await view.present(interaction, text[:2000] if public else text, ephemeral=not public)
 
 
 async def answer_typed(view: "BoutQuestionView", interaction: discord.Interaction, over: bool) -> None:
@@ -412,7 +398,7 @@ async def answer_typed(view: "BoutQuestionView", interaction: discord.Interactio
             if res is not None and entry.ready is not None:
                 res = entry.ready(res)
     except CharacterError as e:
-        await reply_error(interaction, e, _ctx(view.db_path, interaction, view.lang))
+        await replies.reply_error(interaction, e, view.db_path)
         return
     name = view.name
     if over:
@@ -477,7 +463,7 @@ class ReduceView(QuestionView):
         await drop_buttons(self)
 
     async def _press(self, interaction: discord.Interaction) -> None:
-        lang = _lang(self.db_path, interaction)
+        lang = replies.language(self.db_path, interaction)
         message = getattr(interaction, "message", None)
         if hasattr(self, "sanity_post_id"):
             message = original_post(self, interaction)
@@ -490,14 +476,14 @@ class ReduceView(QuestionView):
                 hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
                                                      getattr(interaction, "channel_id", None))
         except CharacterError as e:
-            await reply_error(interaction, e, _ctx(self.db_path, interaction, lang))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         if done is not None:
-            await _private(interaction, f"{render('rs3_reduce_done_already', lang)}\n{loss_text(rec, lang, done)}")
+            await replies.private(interaction, f"{render('rs3_reduce_done_already', lang)}\n{loss_text(rec, lang, done)}")
             return
         if not rec.failed:                       # after a success only Resilient reduces (p. 25)
             if "resilient" not in hero.inv.talents:
-                await _private(interaction, f"⚠️ {render('sw_s_halve_success', lang, name=rec.investigator_name)}")
+                await replies.private(interaction, f"⚠️ {render('sw_s_halve_success', lang, name=rec.investigator_name)}")
                 return
             await interaction.response.send_modal(ResilientModal(self, rec, lang, message, False))
             return
@@ -523,7 +509,7 @@ class ReduceView(QuestionView):
                 # Losses with no sibling decision need their own post pointer on Confirm.
                 post_id = None if loss_message_id(conn, rec, channel) else getattr(message, "id", None)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         expect = plan.expected()
         view: ConfirmView
@@ -542,7 +528,7 @@ class ReduceView(QuestionView):
                         text, news = self._rejudged(conn, it.user.id, current, res)
                         keep = self._after_reduce(conn, it.user.id, news)
             except CharacterError as e:
-                await reply_error(it, e, ctx)
+                await replies.reply_error(it, e, ctx.db_path)
                 return
             if res.replayed:
                 await it.response.edit_message(content=f"{render('rs3_reduce_done_already', lang)}\n{text}"[:2000],
@@ -566,7 +552,7 @@ class ReduceView(QuestionView):
                 if recovered:
                     await it.response.edit_message(content=render("rs3_reduce_done", lang), embed=None, view=None)
                 if len(parts) > 1:
-                    sent = await send_parts(it.followup.send, it.followup.send, "\n".join(parts[1:]), keep,
+                    sent = await replies.send_parts(it.followup.send, it.followup.send, "\n".join(parts[1:]), keep,
                                             allowed_mentions=discord.AllowedMentions.none())
                     if keep and getattr(sent, "id", None):
                         self._move_questions(sent.id)
@@ -575,7 +561,7 @@ class ReduceView(QuestionView):
                 if not it.response.is_done():
                     await it.response.defer()
                 correction = render("sanity_loss_correction", lang, id=self.roll_id) + "\n" + text
-                sent = await send_parts(it.followup.send, it.followup.send, correction, keep,
+                sent = await replies.send_parts(it.followup.send, it.followup.send, correction, keep,
                                         allowed_mentions=discord.AllowedMentions.none())
                 if keep and getattr(sent, "id", None):
                     self._move_questions(sent.id)
@@ -737,7 +723,7 @@ class ResilientModal(announcer.Modal):
         halve = answer in self.YES
         top = self.half if halve else self.rec.loss
         if not (text.isascii() and text.isdigit()) or int(text) > top or not (halve or answer in self.NO):
-            await _private(interaction, f"⚠️ {render('rs3_resilient_invalid', self.lang, max=top)}")
+            await replies.private(interaction, f"⚠️ {render('rs3_resilient_invalid', self.lang, max=top)}")
             return
         await self.parent.prompt(interaction, self.rec, self.lang, int(text), self.message, halve)
 

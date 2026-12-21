@@ -23,12 +23,12 @@ from types import SimpleNamespace
 from typing import Dict, List, Optional, Tuple
 from dataclasses import asdict
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, error_text, OwnedView
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView
 from cocbot.campaigns import questions as store, sanity_loss as SL
 from cocbot.campaigns.party import Award, Readout, Row, readout, parse_award, award
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
@@ -53,24 +53,12 @@ TEXT_MAX = 2000
 DIFFICULTIES = ("regular", "hard", "extreme")
 
 
-def _lang(db_path: str, interaction) -> str:
-    with get_conn(db_path) as conn:
-        return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
-
-
-async def _private(interaction, text: str) -> None:
-    if interaction.response.is_done():
-        await interaction.followup.send(text[:TEXT_MAX], ephemeral=True)
-    else:
-        await interaction.response.send_message(text[:TEXT_MAX], ephemeral=True)
-
-
 async def _still_here(db_path, interaction, ro, lang) -> bool:
     with get_conn(db_path) as conn:
         here = CampaignService(conn).campaign_for_channel(getattr(interaction, "channel_id", None))
     if here is not None and here.id == ro.campaign_id:
         return True
-    await _private(interaction, render("fx17c_party_moved", lang, campaign=ro.campaign_name))
+    await replies.private(interaction, render("fx17c_party_moved", lang, campaign=ro.campaign_name))
     return False
 
 
@@ -157,20 +145,20 @@ def _how(lang: str, difficulty: str, bp: int) -> str:
 
 async def party_command(bot, db_path: str, interaction: discord.Interaction, what: str) -> None:
     """`/keeper party what:`: the readout, private to the Keeper, with its controls."""
-    lang = _lang(db_path, interaction)
+    lang = replies.language(db_path, interaction)
     ctx = Ctx(db_path, interaction.user.id, getattr(interaction, "guild_id", None), lang,
               getattr(interaction, "channel_id", None))
     try:
         ro = _read(db_path, interaction, what)
     except CheckTargetError as e:
-        await _private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
+        await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     view = ReadoutView(bot, ctx, ro)
-    await interaction.response.send_message(readout_text(ro, lang), view=view, ephemeral=True,
-                                            allowed_mentions=discord.AllowedMentions.none())
+    await replies.private(interaction, readout_text(ro, lang), view=view,
+                          allowed_mentions=discord.AllowedMentions.none())
 
 
 class _Typed:
@@ -206,7 +194,7 @@ class LossModal(announcer.Modal):
         try:
             parse_loss(self.loss.value)
         except CharacterError as e:
-            await reply_error(interaction, e, self.panel.ctx)
+            await replies.reply_error(interaction, e, self.panel.ctx.db_path)
             return
         self.panel.loss = " ".join(str(self.loss.value).split())
         dropped = self.panel.award                      # a loss and an award are two kinds of prompt
@@ -219,7 +207,7 @@ class LossModal(announcer.Modal):
             text += "\n" + render("b16p1_loss_creature", lang, creature=self.panel.creature)
         if dropped:
             text += "\n" + render("b16n_award_dropped", lang, award=dropped)
-        await _private(interaction, text)
+        await replies.private(interaction, text)
 
 
 class AwardModal(announcer.Modal):
@@ -239,14 +227,14 @@ class AwardModal(announcer.Modal):
         try:
             side = parse_award(self.award.value)
         except CharacterError as e:
-            await reply_error(interaction, e, self.panel.ctx)
+            await replies.reply_error(interaction, e, self.panel.ctx.db_path)
             return
         dropped = self.panel.loss
         self.panel.award, self.panel.loss, self.panel.creature = side.text, None, None
         text = render("fx17c3_luck_set" if self.panel.ro.luck else "b16n_award_set", lang, award=side.text)
         if dropped:
             text += "\n" + render("b16n_loss_dropped", lang, loss=dropped)
-        await _private(interaction, text)
+        await replies.private(interaction, text)
 
 
 class ReadoutView(OwnedView):
@@ -305,7 +293,7 @@ class ReadoutView(OwnedView):
         with get_conn(self.ctx.db_path) as conn:
             ok = CampaignService(conn).role_of(self.ro.campaign_id, interaction.user.id) in KEEPER_ROLES
         if not ok:
-            await _private(interaction, f"⚠️ {render('fx15p_not_keeper', self.ctx.lang, campaign=self.ro.campaign_name)}")
+            await replies.private(interaction, f"⚠️ {render('fx15p_not_keeper', self.ctx.lang, campaign=self.ro.campaign_name)}")
         return ok
 
     # --- the settings ---
@@ -333,7 +321,7 @@ class ReadoutView(OwnedView):
         try:
             bp = int(self.bp_select.values[0])
             if abs(bp) > MAX_BONUS_PENALTY_DICE:
-                return await _private(interaction, render("fx18w_dice", self.ctx.lang))
+                return await replies.private(interaction, render("fx18w_dice", self.ctx.lang))
             self.bp = bp
         except (IndexError, ValueError):
             self.bp = 0
@@ -359,10 +347,10 @@ class ReadoutView(OwnedView):
                 self.ro = readout(conn, interaction.user.id, self.ro.campaign_id, self.ro.what,
                                   getattr(interaction, "guild_id", None))
         except CheckTargetError as e:
-            await _private(interaction, f"❌ {localize(e.args[0] if e.args else e, self.ctx.lang)}")
+            await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, self.ctx.lang)}")
             return None
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return None
         return self.ro
 
@@ -376,13 +364,13 @@ class ReadoutView(OwnedView):
         if ro is None:
             return
         if not self.picked:
-            await _private(interaction, f"⚠️ {render('b15r_pick_first', lang)}")
+            await replies.private(interaction, f"⚠️ {render('b15r_pick_first', lang)}")
             return
         rows = self._chosen(ro)
         cannot = [r for r in rows if r.value is None]
         rows = [r for r in rows if r.value is not None]
         if not rows:
-            await _private(interaction, f"⚠️ {render('b15r_none_able', lang, people=_names(cannot, lang) or '—')}")
+            await replies.private(interaction, f"⚠️ {render('b15r_none_able', lang, people=_names(cannot, lang) or '—')}")
             return
         down = [r for r in rows if r.down]
         if not down:
@@ -414,10 +402,8 @@ class ReadoutView(OwnedView):
 
         # one name a line, sent in parts at whole lines with the buttons on the last (nothing cut)
         people = "\n".join(f"• {_names([r], lang, marks=True)}" for r in down)
-        from apps.discord_bot.play.sanity.sanity_day_views import send_parts
-        await send_parts(interaction.response.send_message, interaction.followup.send,
-                         render("b15r_confirm_down", lang, people=people), ConfirmView(self.ctx, confirm, cancel),
-                         ephemeral=True)
+        await replies.private(interaction, render("b15r_confirm_down", lang, people=people),
+                              ConfirmView(self.ctx, confirm, cancel))
 
     async def _prompt_all(self, interaction: discord.Interaction) -> None:
         ro = await self._fresh(interaction)
@@ -427,7 +413,7 @@ class ReadoutView(OwnedView):
         down = [r for r in ro.rows if r.value is not None and r.down]
         cannot = [r for r in ro.rows if r.value is None]
         if not able:
-            await _private(interaction, f"⚠️ {render('b15r_none_able', self.ctx.lang, people=_names(down + cannot, self.ctx.lang, marks=True) or '—')}")
+            await replies.private(interaction, f"⚠️ {render('b15r_none_able', self.ctx.lang, people=_names(down + cannot, self.ctx.lang, marks=True) or '—')}")
             return
         await self._post(interaction, ro, able, down, cannot)
 
@@ -442,7 +428,7 @@ class ReadoutView(OwnedView):
         lowest = ro.lowest(among)
         down = [r for r in among if r.down]
         if lowest is None:
-            await _private(interaction, f"⚠️ {render('b15r_none_able', self.ctx.lang, people=_names(down, self.ctx.lang, marks=True) or '—')}")
+            await replies.private(interaction, f"⚠️ {render('b15r_none_able', self.ctx.lang, people=_names(down, self.ctx.lang, marks=True) or '—')}")
             return
         await self._post(interaction, ro, [lowest], down, [], group="picked" if self.picked else True,
                          among=[r.investigator_id for r in among] if self.picked else None)
@@ -453,7 +439,7 @@ class ReadoutView(OwnedView):
         if not await self._gate(interaction):
             return
         if len(self.picked) != 1:
-            await _private(interaction, f"⚠️ {render('b15r_hidden_one', self.ctx.lang)}")
+            await replies.private(interaction, f"⚠️ {render('b15r_hidden_one', self.ctx.lang)}")
             return
         bp = self.bp
         await check_command(self.ctx.db_path, interaction, str(self.picked[0]), self.ro.what,
@@ -468,7 +454,7 @@ class ReadoutView(OwnedView):
         bp = self.bp
         if bp and (ro.no_dice or abs(bp) > MAX_BONUS_PENALTY_DICE):
             code = ("fx18w_luck_dice" if ro.luck else "fx17d_san_dice") if ro.no_dice else "fx18w_dice"
-            return await _private(interaction, render(code, self.ctx.lang))
+            return await replies.private(interaction, render(code, self.ctx.lang))
         loss = self.loss if ro.sanity else None
         if (ro.sanity or ro.luck) and self.award and not group:
             view = AwardPromptView(self.bot, self.ctx.db_path, ro, interaction.user.id, rows, self.award, down,
@@ -477,7 +463,6 @@ class ReadoutView(OwnedView):
             view = PromptView(self.bot, self.ctx.db_path, ro, interaction.user.id, rows, difficulty, bp, loss, group,
                               down, cannot, self.ctx.lang, creature=self.creature if loss else None, among=among,
                               channel=interaction.channel_id)
-        from apps.discord_bot.play.sanity.sanity_day_views import send_parts
         users = [discord.Object(id=int(r.user_id)) for r in rows]
         mentions = discord.AllowedMentions(users=users, everyone=False, roles=False)
 
@@ -486,9 +471,9 @@ class ReadoutView(OwnedView):
         # a long post goes in parts split at line ends (nobody's line cut), the Roll button on the last
         if confirmed:
             await interaction.response.edit_message(content=render("b15r_posted", self.ctx.lang), view=None)
-            await send_parts(later, later, view.text(), view, allowed_mentions=mentions)
+            await replies.send_parts(later, later, view.text(), view, allowed_mentions=mentions)
         else:
-            await send_parts(interaction.response.send_message, later, view.text(), view, allowed_mentions=mentions)
+            await replies.send_parts(interaction.response.send_message, later, view.text(), view, allowed_mentions=mentions)
 
 
 class PromptView(QuestionView):
@@ -695,18 +680,18 @@ class PromptView(QuestionView):
         uid = str(interaction.user.id)
         self._channel = getattr(interaction, "channel_id", None)
         self._regrouped = False
-        lang = _lang(self.db_path, interaction)
+        lang = replies.language(self.db_path, interaction)
         if not await _still_here(self.db_path, interaction, self.ro, lang):
             return
         why = self._regroup(interaction, lang)
         if why is not None:
-            await _private(interaction, f"⚠️ {why}")
+            await replies.private(interaction, f"⚠️ {why}")
             return
         if self._regrouped:                             # the post names who rolls now
             await self._redraw(SimpleNamespace(message=getattr(interaction, "message", None) or self.message))
             if uid not in self.prompted and not self._is_keeper(uid):
                 now = next(iter(self.prompted.values()))
-                await _private(interaction, "⚠️ " + render("b16p1_group_instead", lang, old=self.instead_of.name,
+                await replies.private(interaction, "⚠️ " + render("b16p1_group_instead", lang, old=self.instead_of.name,
                                                             new=now.name, who=f"<@{now.user_id}>"))
                 return
         if uid not in self.prompted and self._is_keeper(uid):      # the roll of a player not here
@@ -714,19 +699,19 @@ class PromptView(QuestionView):
             return
         why = self._refusal(uid)
         if why is not None:
-            await _private(interaction, f"⚠️ {why}")
+            await replies.private(interaction, f"⚠️ {why}")
             return
         from apps.discord_bot.play.combat.weapon_pick_views import picking
         row = self.prompted[uid]
         plain = (self.bot or interaction.client).tree.get_command("check").extras["plain_check"]
-        lang = _lang(self.db_path, interaction)
+        lang = replies.language(self.db_path, interaction)
         notes: list = []
 
         async def go(it, a) -> None:
             """The player's own /check (plain_check in check_command.py), at the press or at the weapon question's answer."""
             again = self._refusal(uid)
             if again is not None:
-                await _private(it, f"⚠️ {again}")
+                await replies.private(it, f"⚠️ {again}")
                 return
             self.rolled[uid] = None                     # a second press while this one runs is refused
             try:
@@ -750,18 +735,18 @@ class PromptView(QuestionView):
         one). It is the investigator's own roll, made at the Keeper's press as a Keeper-pressed CON roll is
         (followup_checks.keeper_con_roll: posted in the open naming the Keeper, Luck and Push the player's), and counts as
         that player's one roll for the prompt."""
-        lang = _lang(self.db_path, interaction)
+        lang = replies.language(self.db_path, interaction)
         self._sync_answers()
         waiting = [u for u in self.prompted if u not in self.rolled]
         if not waiting:
-            await _private(interaction, f"⚠️ {render('b15j_k_none_left', lang)}")
+            await replies.private(interaction, f"⚠️ {render('b15j_k_none_left', lang)}")
             return
         prompt = SimpleNamespace(message=getattr(interaction, "message", None) or self.message)
         if len(waiting) == 1:
             await self._keeper_roll(interaction, waiting[0], prompt, lang)
             return
-        await interaction.response.send_message(render("b15j_k_which", lang), ephemeral=True,
-                                                view=KeeperWhichView(self, waiting, prompt, lang))
+        await replies.private(interaction, render("b15j_k_which", lang),
+                              view=KeeperWhichView(self, waiting, prompt, lang))
 
     def _keeper_refusal(self, keeper: object, uid: str, lang: str) -> Optional[str]:
         """Why a Keeper's roll for uid is not made now: the presser no longer a Keeper of the campaign
@@ -791,7 +776,7 @@ class PromptView(QuestionView):
         row = self.prompted[uid]
         why = self._keeper_refusal(interaction.user.id, uid, lang)
         if why is not None:
-            await _private(interaction, f"⚠️ {why}")
+            await replies.private(interaction, f"⚠️ {why}")
             return
         args = CheckArgs(self.ro.what, self.bp, self.difficulty, prompted=True)
         keeper = interaction.user.id
@@ -800,7 +785,7 @@ class PromptView(QuestionView):
         async def go(it, a) -> None:
             again = self._keeper_refusal(it.user.id, uid, lang)
             if again is not None:
-                await _private(it, f"⚠️ {again}")
+                await replies.private(it, f"⚠️ {again}")
                 return
             self.rolled[uid] = None
             box: dict = {}
@@ -830,7 +815,6 @@ class PromptView(QuestionView):
         """The post redrawn. Its text split at line ends over the post's messages in order (the parts
         before the Roll button's message, that message, the parts sent after it); a part more than the post has is sent
         with send (the pressing interaction's follow-up), so no line is dropped."""
-        from apps.discord_bot.play.sanity.sanity_day_views import _editable
         self._sync_answers()
         everyone = all(self.rolled.get(u) is not None for u in self.prompted)
         if everyone:
@@ -857,7 +841,7 @@ class PromptView(QuestionView):
                 log.warning("campaign %s: a part of the roll prompt had nowhere to go", self.ro.campaign_id)
                 break
             try:
-                self.later_messages.append(_editable(await send(part, allowed_mentions=none, wait=True)))
+                self.later_messages.append(replies.editable(await send(part, allowed_mentions=none, wait=True)))
             except discord.HTTPException:
                 log.warning("campaign %s: could not post a part of the roll prompt", self.ro.campaign_id)
 
@@ -874,13 +858,11 @@ class PromptView(QuestionView):
         except SL.AlreadyApplied:
             return None
         except CharacterError as e:
-            ctx = Ctx(self.db_path, self.keeper_id, getattr(interaction, "guild_id", None), lang, self._channel)
-            return render("b15r_loss_refused", lang, name=row.name, reason=error_text(e, ctx)), None
+            return render("b15r_loss_refused", lang, name=row.name, reason=replies.error_text(e, lang, self.db_path)), None
 
     async def _say_loss(self, interaction, notes: list) -> None:
         """The loss entered for the roll, posted under it (send_parts: the Sanity loss form's post). The loss is
         written already: a failed send loses only this message."""
-        from apps.discord_bot.play.sanity.sanity_day_views import send_parts
         for note in notes:
             if note is None:
                 continue
@@ -945,7 +927,7 @@ class AwardPromptView(PromptView):
     async def _roll(self, interaction: discord.Interaction) -> None:
         uid = str(interaction.user.id)
         self._channel = getattr(interaction, "channel_id", None)
-        lang = _lang(self.db_path, interaction)
+        lang = replies.language(self.db_path, interaction)
         if not await _still_here(self.db_path, interaction, self.ro, lang):
             return
         if uid not in self.prompted and self._is_keeper(uid):      # a Keeper's press: for a player not here
@@ -953,7 +935,7 @@ class AwardPromptView(PromptView):
             return
         why = self._refusal(uid)
         if why is not None:
-            await _private(interaction, f"⚠️ {why}")
+            await replies.private(interaction, f"⚠️ {why}")
             return
         prompt = SimpleNamespace(message=getattr(interaction, "message", None) or self.message)
         await self._give(interaction, uid, interaction.user.id, prompt, lang)
@@ -961,7 +943,7 @@ class AwardPromptView(PromptView):
     async def _keeper_roll(self, interaction, uid: str, prompt, lang: str) -> None:
         why = self._keeper_refusal(interaction.user.id, uid, lang)
         if why is not None:
-            await _private(interaction, f"⚠️ {why}")
+            await replies.private(interaction, f"⚠️ {why}")
             return
         await self._give(interaction, uid, interaction.user.id, prompt, lang)
 
@@ -979,7 +961,7 @@ class AwardPromptView(PromptView):
         except CharacterError as e:
             del self.rolled[uid]
             reason = localize(e.args[0] if e.args else e, lang)
-            await _private(interaction, f"⚠️ {render('b16n_award_refused', lang, name=row.name, reason=reason)}")
+            await replies.private(interaction, f"⚠️ {render('b16n_award_refused', lang, name=row.name, reason=reason)}")
             return
         self.rolled[uid] = got.event_id or 0
         by = None if str(actor) == uid else mention(actor)
@@ -1025,7 +1007,7 @@ class KeeperWhichView(QuestionView):
         if not values:
             return
         if self.used:
-            await _private(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return
         self.used = True
         self.stop()

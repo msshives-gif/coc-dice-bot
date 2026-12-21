@@ -24,11 +24,12 @@ from typing import Optional, Set
 
 import discord
 
+from apps.discord_bot.posts import replies
 from apps.discord_bot.keeper.adjust_commands import ADJUST_CONFIRM_PREFIX
 from apps.discord_bot.play.rolls import opposed_views
 from cocbot.rolls.outcome import outcome
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render, localize
+from cocbot.i18n import label, render
 from cocbot.rolls.opposed import can_answer
 from cocbot.rolls.service import RollService
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
@@ -89,16 +90,6 @@ def catch(client, interaction) -> None:
     task = asyncio.get_running_loop().create_task(reply(client, interaction))
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)
-
-
-def _language(client, interaction) -> str:
-    try:
-        from cocbot.preferences import get_language
-        with get_conn(client.db_path) as conn:
-            return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
-    except Exception:                      # noqa: BLE001 - the reply still goes, in the default language
-        log.exception("Could not read the presser's language")
-        return "en"
 
 
 def _why(client, interaction) -> str:
@@ -179,7 +170,11 @@ def _opposed_reply(db_path, interaction, custom, lang):
 
 
 async def reply(client, interaction) -> None:
-    lang = _language(client, interaction)
+    try:
+        lang = replies.language(client.db_path, interaction)
+    except Exception:  # The restart hint can still go out in English.
+        log.exception("Could not read the presser's language")
+        lang = "en"
     why = _why(client, interaction)
     from apps.discord_bot.recovery.question_recovery import recover
     raw = str((interaction.data or {}).get("custom_id", ""))
@@ -257,7 +252,7 @@ async def reply(client, interaction) -> None:
             camp = svc.campaign_for_channel(getattr(interaction, "channel_id", None))
             keeper = camp and svc.role_of(camp.id, interaction.user.id) in KEEPER_ROLES
         pointer = "\n" + render("wl_dead", lang).replace("\n", " / ") if keeper else ""
-        return specific(keeper)[:2000 - len(pointer)] + pointer
+        return specific(keeper) + pointer
     try:
         if interaction.response.is_done():
             return
@@ -270,10 +265,7 @@ async def reply(client, interaction) -> None:
                 await interaction.response.edit_message(view=None)      # the dead buttons go from the post
             except discord.HTTPException:
                 log.warning("Could not take dead buttons off a post")
-            else:
-                await interaction.followup.send(text(), ephemeral=True, **controls)
-                return
-        await interaction.response.send_message(text(), ephemeral=True, **controls)
+        await replies.private(interaction, text(), **controls)
     except discord.HTTPException:
         log.warning("Could not answer a press on a dead post")
 
@@ -380,7 +372,7 @@ def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
         try:                                            # never offered once the press would be refused
             damage_gate(conn, roll)
         except CharacterError as e:
-            return None, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}"
+            return None, replies.error_text(e, lang, db_path)
         if roll.channel_id is None or str(roll.channel_id) != str(channel_id):
             return None, render("b16b_rolls_damage_elsewhere", lang, id=roll.id)
         if opposed:

@@ -10,7 +10,8 @@ from typing import Callable, List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.posts.panels import reply_error, service
+from apps.discord_bot.posts import replies
+from apps.discord_bot.posts.panels import service
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -112,11 +113,11 @@ async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, lo
             shown, ticks = load(conn)
             values = sp.sheet_values(conn, shown, ticks, lang)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, db_path)
         return
     problem = not_ready(values.kind, lang)
     if problem is not None:
-        await interaction.response.send_message(problem, ephemeral=True)
+        await replies.private(interaction, problem)
         return
     await interaction.response.defer(ephemeral=True, thinking=True)
     folder = sp.sheets_dir()
@@ -125,7 +126,7 @@ async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, lo
                                          folder / sp.CJK_FONT_FILE)
     except Exception:            # a damaged or different blank: say so, keep the bot running
         log.exception("filling the %s sheet failed", values.kind)
-        await interaction.followup.send(render("sp_failed", lang, file=sp.SHEET_FILES[values.kind]), ephemeral=True)
+        await replies.private(interaction, render("sp_failed", lang, file=sp.SHEET_FILES[values.kind]))
         return
     with get_conn(db_path) as conn:
         lines = [render("sp_ready", lang, name=shown.name)] + [f"- {n}" for n in notes(conn, values, result, lang, keeper)]
@@ -146,7 +147,7 @@ async def player_pdf(cog, interaction: discord.Interaction, investigator: Option
     try:
         inv = cog._resolve(interaction, investigator, include_archived=True)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
 
     def load(conn):

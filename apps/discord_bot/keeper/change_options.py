@@ -7,6 +7,7 @@ from typing import List, Optional
 import discord
 from discord import app_commands
 
+from apps.discord_bot.posts import replies
 from apps.discord_bot.campaigns.campaign_context import resolve_campaign
 from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
@@ -16,7 +17,6 @@ from cocbot.db.connection import get_conn
 from cocbot.db.repo_skill_defs import search_skills
 from cocbot.i18n import Msg, render, skill_names_by_lang
 from cocbot.occupations.service import all_skill_keys, skill_bases
-from cocbot.preferences import get_language
 from cocbot.specializations import held
 
 
@@ -32,7 +32,7 @@ def change_choices(db_path: str, interaction: discord.Interaction, current: str)
     out: List[app_commands.Choice[str]] = []
     try:
         with get_conn(db_path) as conn:
-            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            lang = replies.language(conn, interaction)
             svc = CampaignService(conn)
             camp = resolve_campaign(svc, interaction.user.id, getattr(interaction, "channel_id", None),
                                     getattr(ns, "campaign", None), KEEPER_ROLES)

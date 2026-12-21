@@ -3,9 +3,8 @@ from __future__ import annotations
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.play.combat.appearance import KeeperPicks, ask_appearance
-from apps.discord_bot.play.combat.combat_replies import _err, _say
 from apps.discord_bot.play.combat.combat_views import luck_on
 from apps.discord_bot.play.combat.damage_text import damage_text
 from apps.discord_bot.play.combat.damage_views import damage_view
@@ -19,14 +18,13 @@ from cocbot.pulp.one_tx import one_tx
 
 
 async def _post_set(db_path, interaction, dmg, plan, new, lang):
-    from apps.discord_bot.play.sanity.sanity_day_views import send_post
     if not new:
-        await _say(interaction, f"{render('cb_replayed', lang)}\n{damage_text(dmg, lang, db_path=db_path, luck=False)}")
+        await replies.private(interaction, f"{render('cb_replayed', lang)}\n{damage_text(dmg, lang, db_path=db_path, luck=False)}")
         return
     view = damage_view(db_path, dmg, lang, plan.private)
     text = damage_text(dmg, lang, db_path=db_path, luck=luck_on(view))
     if plan.private:
-        await send_post(interaction, text, view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        await replies.private(interaction, text, view, track=True, allowed_mentions=discord.AllowedMentions.none())
     else:
         await announcer.post(interaction, text, view, attack=f"damage:{dmg.id}")
     if any(v.get("aug") for v in dmg.detail["volleys"]):
@@ -51,11 +49,11 @@ async def several_shots(db_path: str, interaction: discord.Interaction, args, la
         await ask_targets(db_path, interaction, args, lang)
         return
     except CheckTargetError as e:
-        await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
+        await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
     except CharacterError as e:
         if not await empty_reply(db_path, interaction, e, lang):     # an empty gun offers Reload
-            await _say(interaction, _err(e, lang))
+            await replies.reply_error(interaction, e, db_path)
         return
     await _post_set(db_path, interaction, dmg, plan, new, lang)
 
@@ -72,10 +70,10 @@ async def auto_fire(db_path: str, interaction: discord.Interaction, args, lang: 
         await ask_appearance(db_path, interaction, args, lang, k)
         return
     except CheckTargetError as e:
-        await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
+        await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
     except CharacterError as e:
         if not await empty_reply(db_path, interaction, e, lang):     # an empty gun offers Reload
-            await _say(interaction, _err(e, lang))
+            await replies.reply_error(interaction, e, db_path)
         return
     await _post_set(db_path, interaction, dmg, plan, new, lang)

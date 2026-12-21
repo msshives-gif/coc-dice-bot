@@ -6,7 +6,8 @@ from typing import Optional
 
 import discord
 
-from apps.discord_bot.posts.panels import Ctx, reply_error
+from apps.discord_bot.posts import replies
+from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.announcer import keeper_mention
 from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.carried import leave_line     # the marks it carries
@@ -41,7 +42,7 @@ async def _post_to(interaction: discord.Interaction, target: Optional[str], text
     except Exception:                                   # noqa: BLE001 - the action stands; say so
         logging.getLogger(__name__).info("public line not posted", exc_info=True)
     try:
-        await interaction.followup.send(render("un_not_notified", lang), ephemeral=True)
+        await replies.private(interaction, render("un_not_notified", lang))
     except Exception:                                   # noqa: BLE001
         logging.getLogger(__name__).warning("could not tell the actor either")
 
@@ -56,7 +57,7 @@ async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: s
             with view.answering(it, kind):
                 text = action()
         except CharacterError as e:
-            await reply_error(it, e, ctx)
+            await replies.reply_error(it, e, ctx.db_path)
             return
         text, post = text if isinstance(text, tuple) else (text, None)
         await it.response.edit_message(content=text, embed=None, view=None)
@@ -70,7 +71,7 @@ async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: s
     view.ask(ctx.db_path, "campaign." + kind, "opener" if kind == "leave" else "opener_keeper",
              campaign=cid, user=ctx.owner_id, channel=ctx.channel_id, prompt=prompt,
              data=dict(guild=ctx.guild_id, target=target, reason=reason))
-    await interaction.response.send_message(prompt, view=view, ephemeral=True)
+    await replies.private(interaction, prompt, view=view)
 
 
 async def confirm_leave(interaction, ctx, camp):
@@ -132,7 +133,7 @@ async def confirm_end(interaction, ctx, camp, names):
                 from cocbot.campaigns.carried import end_lines      # the marks each carries
                 carries = end_lines(conn, camp.id, ctx.lang)
         except CharacterError as e:
-            await reply_error(it, e, ctx)
+            await replies.reply_error(it, e, ctx.db_path)
             return
         await it.response.edit_message(content=render("sw_k_ended", ctx.lang, campaign=done.name, n=len(freed),
                                                       id=done.id)[:2000], embed=None, view=None)
@@ -146,13 +147,7 @@ async def confirm_end(interaction, ctx, camp, names):
         await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
 
     from apps.discord_bot.posts.panels import ConfirmView
-    parts = split_message(prompt) or [""]       # in parts at line ends, nothing cut; the buttons last
     view = ConfirmView(ctx, confirm, cancel)
     view.ask(ctx.db_path, "campaign.end", "opener_keeper", campaign=camp.id, user=ctx.owner_id,
              channel=ctx.channel_id, prompt=prompt, data=dict(guild=ctx.guild_id))
-    for n, part in enumerate(parts):
-        last = {"view": view} if n == len(parts) - 1 else {}
-        if n == 0:
-            await interaction.response.send_message(part, ephemeral=True, **last)
-        else:
-            await interaction.followup.send(part, ephemeral=True, **last)
+    await replies.private(interaction, prompt, view)

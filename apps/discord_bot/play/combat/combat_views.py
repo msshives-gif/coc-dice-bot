@@ -7,9 +7,8 @@ from typing import List, Optional, Sequence
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.questions import QuestionView, QuestionModal
-from apps.discord_bot.play.combat.combat_replies import _err, _lang, _say
 from apps.discord_bot.play.combat.damage_text import _blast_lines, _damage_weapon, damage_text, per_lang
 from cocbot import combat as C
 from cocbot.combat_apply import Applied, free_reverted
@@ -21,7 +20,6 @@ from cocbot.i18n import Msg, label, localize, render
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import split_message
 from cocbot.ui.quick_adjust_text import armour_note, result_text, format_hit
-from cocbot.preferences import get_language
 from cocbot.rolls.service import RollService
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.skill_names import skill_name
@@ -48,7 +46,7 @@ def ended_refusal(db_path: str, interaction, campaign_id: Optional[int]) -> Opti
         camp = conn.execute("SELECT name, status FROM campaigns WHERE campaign_id=?", (int(campaign_id),)).fetchone()
         if camp is None or camp[1] == "active":
             return None
-        lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+        lang = replies.language(conn, interaction)
     return f"⚠️ {render('fx13x_ended', lang, campaign=camp[0])}"
 
 
@@ -149,10 +147,10 @@ class DamageView(QuestionView):
         d = self._damage()
         closed = None if d is None else ended_refusal(self.db_path, interaction, d.campaign_id)
         if closed is not None:
-            await _say(interaction, closed)
+            await replies.private(interaction, closed)
             return None
         if d is None or not _is_keeper(self.db_path, d.campaign_id, interaction.user.id):
-            await _say(interaction, f"⚠️ {render('cb_keeper_only', _lang(self.db_path, interaction))}")
+            await replies.private(interaction, f"⚠️ {render('cb_keeper_only', replies.language(self.db_path, interaction))}")
             return None
         return d
 
@@ -160,7 +158,7 @@ class DamageView(QuestionView):
         d = await self._keeper_only(interaction)
         if d is None:
             return
-        await interaction.response.send_modal(ArmourModal(self, _lang(self.db_path, interaction), d.armour,
+        await interaction.response.send_modal(ArmourModal(self, replies.language(self.db_path, interaction), d.armour,
                                                           getattr(interaction, "message", None)))
 
     async def _apply(self, interaction: discord.Interaction, offset: int = 0) -> None:
@@ -168,13 +166,13 @@ class DamageView(QuestionView):
         d = await self._keeper_only(interaction)
         if d is None:
             return
-        plang = _lang(self.db_path, interaction)
+        plang = replies.language(self.db_path, interaction)
         from cocbot.pulp.one_tx import one_tx             # a hit whose line was reverted is free again
         with get_conn(self.db_path) as conn:
             with one_tx(conn) as tx:
                 d = free_reverted(tx, d.id) or d
         if d.applied_to is not None:
-            await _say(interaction, f"⚠️ {render('cb_applied_already', plang, name=_name_of(self.db_path, d.applied_to))}")
+            await replies.private(interaction, f"⚠️ {render('cb_applied_already', plang, name=_name_of(self.db_path, d.applied_to))}")
             return
         try:
             with get_conn(self.db_path) as conn:
@@ -184,27 +182,27 @@ class DamageView(QuestionView):
                 if d.detail.get("blast_yards"):
                     people = [p for p in people if str(p[0]) not in d.detail.get("applied_hits", {})]
         except CharacterError as e:
-            await _say(interaction, _err(e, plang))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         if not people:
             code = "fx18f1_complete" if d.detail.get("blast_yards") else "cb_apply_nobody"
-            await _say(interaction, f"⚠️ {render(code, plang)}")
+            await replies.private(interaction, f"⚠️ {render(code, plang)}")
             return
         view = ApplyPickView(self, people, plang, offset)
         if offset:
             await interaction.response.edit_message(content=render("cb_apply_pick", plang), view=view)
         else:
-            await interaction.response.send_message(render("cb_apply_pick", plang), ephemeral=True, view=view)
+            await replies.private(interaction, render("cb_apply_pick", plang), view=view)
 
     async def _tick(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.play.rolls.improvement_views import _tick
         roll = await _tick(self.db_path, interaction, self.tick_roll, self.tick_button.question)
         if roll is None:
             return
-        plang = _lang(self.db_path, interaction)
+        plang = replies.language(self.db_path, interaction)
         with get_conn(self.db_path) as conn:
             name = skill_name(conn, roll.subject_key or "", plang)
-        await interaction.response.send_message(render("b3_ticked_line", plang, skill=name), ephemeral=True)
+        await replies.private(interaction, render("b3_ticked_line", plang, skill=name))
         self.remove_item(self.tick_button)
         await self.redraw(getattr(interaction, "message", None), interaction.followup.send)
 
@@ -290,7 +288,6 @@ async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: s
     buttons moving to the last; a shorter text leaves its spare first messages saying the post goes on below.
     Returns (the message holding the buttons now, the messages before it)."""
     from apps.discord_bot.posts.post_views import hold
-    from apps.discord_bot.play.sanity.sanity_day_views import _editable
     held = [*earlier, message]
     parts = split_message(text) or [""]
     if len(parts) < len(held):
@@ -307,11 +304,11 @@ async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: s
     none = discord.AllowedMentions.none()
     for n, part in enumerate(rest):
         if n < len(rest) - 1:
-            out_earlier.append(_editable(await send(part, allowed_mentions=none)))
+            out_earlier.append(replies.editable(await send(part, allowed_mentions=none)))
             continue
         sent = await send(part, allowed_mentions=none, **({"view": view} if view is not None else {}))
         hold(view, sent)
-        last = _editable(sent)
+        last = replies.editable(sent)
     return last, out_earlier
 
 
@@ -345,27 +342,26 @@ class ArmourModal(QuestionModal):
         d = self.parent._damage()
         closed = None if d is None else ended_refusal(self.parent.db_path, interaction, d.campaign_id)
         if closed is not None:
-            await _say(interaction, closed)
+            await replies.private(interaction, closed)
             return
         if d is None or not _is_keeper(self.parent.db_path, d.campaign_id, interaction.user.id):
-            await _say(interaction, f"⚠️ {render('cb_keeper_only', self.lang)}")
+            await replies.private(interaction, f"⚠️ {render('cb_keeper_only', self.lang)}")
             return
         if d.applied_to is not None:
-            await _say(interaction, f"⚠️ {render('cb_armour_after_apply', self.lang)}")
+            await replies.private(interaction, f"⚠️ {render('cb_armour_after_apply', self.lang)}")
             return
         try:
             n = C.clean_armour(self.points.value)
         except ValueError:
-            await _say(interaction, f"⚠️ {render('cb_armour_bad', self.lang, text=str(self.points.value)[:20])}")
+            await replies.private(interaction, f"⚠️ {render('cb_armour_bad', self.lang, text=str(self.points.value)[:20])}")
             return
         try:
             with self.answering(interaction, n, validate=self.validate) as conn:
                 C.set_armour(conn, d.id, n, interaction.user.id)
         except CharacterError as exc:
-            await _say(interaction, _err(exc, self.lang))
+            await replies.reply_error(interaction, exc, self.parent.db_path)
             return
-        await interaction.response.send_message(render("cb_armour_set", self.lang, armour="—" if n is None else n),
-                                                ephemeral=True)
+        await replies.private(interaction, render("cb_armour_set", self.lang, armour="—" if n is None else n))
         await self.parent.refresh_distribution(interaction, self.message)
 
 

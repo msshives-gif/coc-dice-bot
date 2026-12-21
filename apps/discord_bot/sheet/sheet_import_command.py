@@ -8,7 +8,7 @@ from typing import List
 
 import discord
 
-from apps.discord_bot.posts.panels import error_text
+from apps.discord_bot.posts import replies
 from apps.discord_bot.sheet.editor_views import render_panel
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -27,23 +27,22 @@ async def import_command(cog, interaction: discord.Interaction, sheet: discord.A
     ctx = cog.ctx(interaction)
     lang = ctx.lang
     if sheet.size > si.MAX_BYTES:
-        await interaction.response.send_message(render("b16i_too_big", lang, mb=si.MAX_BYTES // (1024 * 1024)),
-                                                ephemeral=True)
+        await replies.private(interaction, render("b16i_too_big", lang, mb=si.MAX_BYTES // (1024 * 1024)))
         return
     await interaction.response.defer(ephemeral=True, thinking=True)
     try:
         data = await sheet.read()
     except (discord.HTTPException, discord.NotFound):
-        await interaction.followup.send(render("b16i_download_failed", lang), ephemeral=True)
+        await replies.private(interaction, render("b16i_download_failed", lang))
         return
     try:
         fields = await asyncio.wait_for(asyncio.to_thread(si.fields_from_pdf, data), READ_SECONDS)
         read = si.read_fields(fields)
     except si.ImportRefused as e:
-        await interaction.followup.send("⚠️ " + localize(e.msg, lang), ephemeral=True)
+        await replies.private(interaction, "⚠️ " + localize(e.msg, lang))
         return
     except asyncio.TimeoutError:          # a file that takes this long is not one of the two sheets
-        await interaction.followup.send("⚠️ " + render("b16i_malformed", lang), ephemeral=True)
+        await replies.private(interaction, "⚠️ " + render("b16i_malformed", lang))
         return
     finally:
         del data
@@ -62,14 +61,13 @@ async def finish_import(interaction: discord.Interaction, ctx, read: si.SheetRea
     except Exception as e:
         if result is not None:          # the draft was kept (the import committed): the reply says so
             log.exception("reading back an imported draft failed")
-            await interaction.followup.send(render("fx15x_failed_after", lang, name=result.investigator.name),
-                                            ephemeral=True)
+            await replies.private(interaction, render("fx15x_failed_after", lang, name=result.investigator.name))
             return
         if isinstance(e, CharacterError):
-            await interaction.followup.send(error_text(e, ctx), ephemeral=True)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         log.exception("importing a sheet failed")
-        await interaction.followup.send(render("fx15i_failed", lang), ephemeral=True)
+        await replies.private(interaction, render("fx15i_failed", lang))
         return
     inv = result.investigator
     kind = {c: localize(si.kind_label(inv), c) for c in ("en", "zh")}
@@ -91,7 +89,7 @@ async def finish_import(interaction: discord.Interaction, ctx, read: si.SheetRea
     try:
         embed, view = render_panel(ctx, inv.id)
     except CharacterError:
-        await interaction.followup.send(text, ephemeral=True)
+        await replies.private(interaction, text)
         return
     await interaction.followup.send(text, embed=embed, view=view, ephemeral=True)
 

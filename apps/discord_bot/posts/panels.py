@@ -1,4 +1,4 @@
-"""Context, timeouts, database access and error replies for private panels."""
+"""Context, timeouts, and database access for private panels."""
 from __future__ import annotations
 
 import logging
@@ -8,17 +8,15 @@ from typing import Awaitable, Callable, Iterator, Optional, Tuple
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.screen_tags import tag
 from cocbot.campaigns.keeper_sheet import follow_lines
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError, InvestigatorService, StaleScreen, check_current
 from cocbot.db.connection import get_conn, using_connection
-from cocbot.i18n import Msg, label, localized_names, localize, render
-from cocbot.preferences import get_language      # in the reader's language, not the panel owner's
+from cocbot.i18n import label, render
 from cocbot.pulp.one_tx import one_tx
-from cocbot.ui.pulp_text import readable_rulesets
 
 log = logging.getLogger(__name__)
 
@@ -38,31 +36,6 @@ class Ctx:
 def service(ctx: Ctx, *, atomic: bool = False) -> Iterator[InvestigatorService]:
     with get_conn(ctx.db_path) as conn, (one_tx(conn) if atomic else nullcontext(conn)) as tx:
         yield InvestigatorService(tx)
-
-
-def error_text(err: Exception, ctx: Optional[Ctx] = None) -> str:
-    """User-facing text for an error, localized when it carries a Msg and the language is known."""
-    if not isinstance(err, CharacterError):
-        return "⚠️ Something went wrong. Please try again."
-    payload = err.args[0] if err.args else str(err)
-    if isinstance(payload, Msg):
-        readable = readable_rulesets(payload)          # ruleset codes shown as names
-        if ctx is not None and ctx.lang != "en":
-            with get_conn(ctx.db_path) as conn:
-                return f"⚠️ {localize(readable, ctx.lang, localized_names(conn))}"
-        if readable is not payload:
-            return f"⚠️ {readable}"
-    return f"⚠️ {err}"
-
-
-async def reply_error(interaction: discord.Interaction, err: Exception, ctx: Optional[Ctx] = None) -> None:
-    msg = error_text(err, ctx)
-    if not isinstance(err, CharacterError):
-        log.exception("Unhandled error in character UI", exc_info=err)
-    if interaction.response.is_done():
-        await interaction.followup.send(msg, ephemeral=True)
-    else:
-        await interaction.response.send_message(msg, ephemeral=True)
 
 
 class OwnedModal(announcer.Modal):
@@ -87,7 +60,7 @@ class OwnedModal(announcer.Modal):
         if isinstance(error, StaleScreen):
             await show_stale(interaction, self.ctx, error.investigator_id, self.redraw)
             return
-        await reply_error(interaction, error, self.ctx)
+        await replies.reply_error(interaction, error, self.ctx.db_path)
 
     async def apply(self, svc: InvestigatorService) -> Investigator:  # pragma: no cover - overridden
         raise NotImplementedError
@@ -120,7 +93,7 @@ class OwnedModal(announcer.Modal):
                         follow = follow_lines(svc.conn, svc.sheet_follow, inv.name, self.ctx.lang)
                         notice = "\n".join([render("kp_applied", self.ctx.lang), *follow])
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         if self.from_panel:
             try:
@@ -154,9 +127,8 @@ class OwnedView(announcer.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.ctx.owner_id:
-            with get_conn(self.ctx.db_path) as conn:
-                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
-            await interaction.response.send_message(render("panel_not_yours", lang), ephemeral=True)
+            lang = replies.language(self.ctx.db_path, interaction)
+            await replies.private(interaction, render("panel_not_yours", lang))
             return False
         return True
 
@@ -170,7 +142,7 @@ class OwnedView(announcer.View):
         if isinstance(error, StaleScreen):
             await show_stale(interaction, self.ctx, error.investigator_id, self.redraw)
             return
-        await reply_error(interaction, error, self.ctx)
+        await replies.reply_error(interaction, error, self.ctx.db_path)
 
 
 def btn(ctx: Ctx, code: str, style=discord.ButtonStyle.secondary, emoji: Optional[str] = None,
@@ -201,6 +173,6 @@ class ConfirmView(Question, OwnedView):
                 with self.answering(interaction, "cancel", withdrawn=True):
                     pass
             except CharacterError as exc:
-                await reply_error(interaction, exc, self.ctx)
+                await replies.reply_error(interaction, exc, self.ctx.db_path)
                 return
         await self._on_cancel(interaction)

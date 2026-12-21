@@ -9,6 +9,7 @@ from typing import Optional
 import discord
 from discord import app_commands
 
+from apps.discord_bot.posts import replies
 from cocbot.db.connection import get_conn
 from cocbot.db.sheet_outbox import current, prune, request
 from cocbot.i18n import render
@@ -127,7 +128,6 @@ def _sender(it):
 
 async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=None, signed=False):
     """Attach the change to a ruling or button. Plain changes can wait for finish()."""
-    from apps.discord_bot.play.sanity.sanity_day_views import send_parts
     # A post with its own first line (a hit applied, a heal, a ruling) says what was done. A bare change is signed,
     # and so is a post from the Keeper's private panels (signed=True), where nothing else names the Keeper.
     receipt = receipt or Receipt(it if signed or not text.strip() else None)
@@ -136,7 +136,7 @@ async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=No
         return
     quiet = bool(receipt.req and receipt.req.quiet)
     try:
-        await send_parts(_sender(it), it.followup.send, body, view, ephemeral=quiet,
+        await replies.send_parts(_sender(it), it.followup.send, body, view, ephemeral=quiet,
                          allowed_mentions=discord.AllowedMentions.none())
     except (discord.HTTPException, PermissionError):
         if not fallback or quiet or not receipt.ids:
@@ -145,8 +145,8 @@ async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=No
         with get_conn(receipt.req.path) as conn:
             row = conn.execute("SELECT language FROM sheet_outbox WHERE id=?", (receipt.ids[0],)).fetchone()
         notice = render("con1d_private", row[0])
-        await send_parts(_sender(it), it.followup.send, notice + "\n" + body, view, ephemeral=True,
-                         allowed_mentions=discord.AllowedMentions.none())
+        await replies.private(it, notice + "\n" + body, view, track=True,
+                              allowed_mentions=discord.AllowedMentions.none())
         receipt.claim(private=True)
     else:
         receipt.claim(attack=attack)
@@ -177,8 +177,7 @@ async def _deliver(path, rows, *, it=None, channel=None, late=False):
                     raise  # never send another actor's backlog privately to this user
                 destination = "private"
                 text = render("con1d_private", rows[0]["language"]) + "\n" + part
-                for chunk in split_message(text):
-                    await _sender(it)(chunk, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+                await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
         _mark(path, ids, destination, late)
 
 

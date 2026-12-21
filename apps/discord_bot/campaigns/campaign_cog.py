@@ -7,9 +7,8 @@ import discord
 from discord import app_commands
 
 from apps.discord_bot.campaigns.campaign_confirmations import confirm_leave
-from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, _Base, _send, resolve_campaign
-from apps.discord_bot.posts import announcer
-from apps.discord_bot.posts.panels import reply_error
+from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, _Base, resolve_campaign
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.announcer import keeper_mention
 from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.service import ROLE_KEEPER, Campaign, CampaignService, ROLE_ASSISTANT, ROLE_PLAYER
@@ -50,7 +49,7 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
                                                                 "cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]   # join notes, marks included: the table hears them too
     if package:
         post += "\n" + notes_text(package, lang)
-    return text[:2000], post
+    return text, post
 
 
 def _leaving(svc: CampaignService, user_id: object, channel_id: Optional[object], ref: Optional[str]) -> Campaign:
@@ -114,13 +113,13 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
                     svc.set_rules(interaction.user.id, camp.id, ruleset=ruleset.value)
                 rules = svc.channel_rules(camp.id)[1]
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         linked = render("camp_created_channel", ctx.lang) if link_channel and interaction.guild_id else ""
         text = render("camp_created", ctx.lang, name=camp.name, id=camp.id, channel=linked)
         text += "\n" + render("sw_k_created_ruleset", ctx.lang,
                               ruleset={c: ruleset_name(rules.ruleset, c) for c in ("en", "zh")})
-        await _send(interaction, text)
+        await replies.private(interaction, text)
 
     @announcer.command(name="info", description="Show this channel's campaign, its Keeper and its rules")
     async def info(self, interaction: discord.Interaction) -> None:
@@ -129,7 +128,7 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
             svc = CampaignService(conn)
             camp = svc.campaign_for_channel(ctx.channel_id)
             if camp is None:
-                await _send(interaction, render("camp_info_none", ctx.lang))
+                await replies.private(interaction, render("camp_info_none", ctx.lang))
                 return
             version, rules = svc.channel_rules(camp.id)
             keeper = conn.execute("SELECT user_id FROM campaign_members WHERE campaign_id=? AND role='keeper' "
@@ -168,9 +167,9 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
                 inv = InvestigatorService(conn).find(interaction.user.id, investigator)
                 text, post = join_action(conn, interaction.user.id, cid, inv.id, ctx.lang)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
-        await _send(interaction, text)
+        await replies.private(interaction, text)
         await announce(interaction, self.db_path, cid, post, ctx.lang)          # the Keeper is told
 
     @join.autocomplete("investigator")
@@ -189,7 +188,7 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
             with get_conn(self.db_path) as conn:
                 camp = _leaving(CampaignService(conn), interaction.user.id, ctx.channel_id, campaign)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
 
         await confirm_leave(interaction, ctx, camp)

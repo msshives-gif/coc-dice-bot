@@ -7,10 +7,10 @@ from types import SimpleNamespace
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 from discord import app_commands
 
-from apps.discord_bot.posts.panels import reply_error, Ctx
+from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.keeper.magic_views import ask_magic
 from cocbot.campaigns.questions import absolute_values
 from cocbot.campaigns.quick_adjust import find_investigator, keeper_adjust, player_adjust, quick_adjust
@@ -167,7 +167,7 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
         try:
             targets = parse_adjust(raw, current)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         if any(old is not None and targets[k] < old for k, old in expected.items()):
             from apps.discord_bot.posts.panels import ConfirmView
@@ -177,7 +177,7 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
             async def cancel(it):
                 nonlocal closed
                 if view.is_finished():
-                    return await _say(it, render(closed, ctx.lang))
+                    return await replies.private(it, render(closed, ctx.lang))
                 closed = "kp_cancelled"
                 view.stop()
                 await it.response.edit_message(content=render(closed, ctx.lang), view=None)
@@ -185,7 +185,7 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
             async def accept(it):
                 nonlocal closed
                 if view.is_finished():
-                    return await _say(it, render(closed, ctx.lang))
+                    return await replies.private(it, render(closed, ctx.lang))
                 closed = "sfb_already_set"
                 view.stop()
                 refusal = await player_command(db_path, it, **raw, reason=reason, confirmed=snapshot)
@@ -209,7 +209,7 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
                 lines.append(render("tr3_set_prompt", ctx.lang, field=field, new=target, old=old))
                 if old is not None and 0 < target < old:
                     lines.append(render("tr3_spend", ctx.lang, field=field, n=target))
-            await interaction.response.send_message("\n".join(lines), ephemeral=True, view=view)
+            await replies.private(interaction, "\n".join(lines), view=view)
             return
     if not here and hp:
         from apps.discord_bot.play.wounds.zero_hit import personal_offer
@@ -218,10 +218,10 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
                 personal = (personal_offer(conn, ctx, interaction, raw)
                             if CampaignService(conn).campaign_for_channel(channel) is None else None)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         if personal:
-            await interaction.response.send_message(personal.prompt(), view=personal, ephemeral=True)
+            await replies.private(interaction, personal.prompt(), view=personal)
             return
     if here and await ask_magic(interaction, ctx, here.campaign.id, here.investigator, raw, reason):
         return
@@ -257,7 +257,7 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
         if here and hp and await _typed_hit(ctx, interaction, here.campaign.id, here.investigator, raw, reason):
             return
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     await _player_write(db_path, interaction, ctx, user, channel, raw, reason, None,
                         expected=expected if confirmed or hp else None)
@@ -270,10 +270,10 @@ async def _player_write(db_path: str, interaction: discord.Interaction, ctx, use
             res = player_adjust(conn, user, channel, raw, reason, expected=expected)
             _, news = _assess(conn, user, res, ctx.lang)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     if not res.changes:
-        await _say(interaction, render("qa_nothing", ctx.lang))
+        await replies.private(interaction, render("qa_nothing", ctx.lang))
         return
     # a change fully stopped at a bound writes nothing; the result is shown to the caller only
     await _post(db_path, interaction, res, ctx.lang, public=res.posted or bool(res.states), actor=user,
@@ -304,7 +304,7 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
                 if await _typed_hit(ctx, interaction, camp.id, inv, raw, reason, keeper=True, quiet=quiet):
                     return
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     keeper = interaction.user.id
     if entry is not None:
@@ -342,23 +342,16 @@ async def _keeper_write(db_path: str, interaction: discord.Interaction, ctx, kee
             _, news = _assess(conn, keeper, res, ctx.lang)
             here = CampaignService(conn).campaign_for_channel(channel)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     if not res.changes:
-        await _say(interaction, render("qa_nothing", ctx.lang))
+        await replies.private(interaction, render("qa_nothing", ctx.lang))
         return
     public = (not quiet
               and (res.posted or bool(res.states)))           # a hit at 0 that set a state, both rulesets
     if public and (not here or here.id != campaign_id):
-        await _say(interaction, render("kp_applied", ctx.lang))
+        await replies.private(interaction, render("kp_applied", ctx.lang))
     await _post(db_path, interaction, res, ctx.lang, public=public, actor=keeper, said=said, assessed=news)
-
-
-async def _say(interaction: discord.Interaction, text: str) -> None:
-    if interaction.response.is_done():
-        await interaction.followup.send(text, ephemeral=True)
-    else:
-        await interaction.response.send_message(text, ephemeral=True)
 
 
 def _without_san(raw, with_san: bool):
@@ -368,9 +361,12 @@ def _without_san(raw, with_san: bool):
 
 
 async def _said(interaction: discord.Interaction, text: str, public: bool) -> None:
+    if not public:
+        await replies.private(interaction, text, allowed_mentions=discord.AllowedMentions.none())
+        return
     try:
         send = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
-        await send(text[:2000], ephemeral=not public, allowed_mentions=discord.AllowedMentions.none())
+        await send(text[:2000], ephemeral=False, allowed_mentions=discord.AllowedMentions.none())
     except discord.HTTPException:
         log.warning("Could not say the bout question's answer")
 
@@ -415,7 +411,7 @@ async def _ask_bout(db_path: str, interaction: discord.Interaction, ctx, campaig
             from cocbot.campaigns.hits import typed_questions
             pending = inv and any(typed_questions(conn, campaign_id, inv, given, short))
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     typed = ", ".join(f"{resource_name(f, lang)} {v}" for f, v in given.items())
 
@@ -430,7 +426,8 @@ async def _ask_bout(db_path: str, interaction: discord.Interaction, ctx, campaig
         question = _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, found, raw,
                                  write, post, ready, private_hit, short, reason, origin)
         text = render("fx18f3_bout", lang, name=name, bout=found[1], typed=typed, rest=rest)
-        await question.present(interaction, (text + details)[:2000], ephemeral=not public)
+        text += details
+        await question.present(interaction, text[:2000] if public else text, ephemeral=not public)
         return
     await ask_typed_bout(interaction, entry, campaign_id, found, typed, public=public, rest=rest)
 
@@ -464,7 +461,7 @@ def _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, f
                 if not offer:
                     out = enter(db, _without_san(raw, over))
         except CharacterError as e:
-            await reply_error(it, e, ctx)
+            await replies.reply_error(it, e, ctx.db_path)
             return
         if not offer:
             await question._close(it, "fx14l_bout_over_closed" if over else "fx13z_bout_still_closed")
@@ -551,11 +548,11 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
     actor = interaction.user.id if actor is None else actor
     text, joined = post_content(db_path, res, lang, public, actor, str(interaction.id), followed, tough, assessed)
     if console and not interaction.response.is_done():
-        await _say(interaction, render("kp_applied", lang))
+        await replies.private(interaction, render("kp_applied", lang))
     # A stopped shortfall has its own line and no sheet write to annotate.
     receipt = announcer.Receipt(interaction, iid=res.investigator.id, asked={c.field: c.asked for c in res.changes if c.applied})
     if not receipt.text and not public:
-        await _say(interaction, "\n".join(filter(None, (said, text))))
+        await replies.private(interaction, "\n".join(filter(None, (said, text))))
     elif text or joined or said or (receipt.req and receipt.req.quiet) or any(c.stopped for c in res.changes):
         await announcer.post(interaction, "\n".join(filter(None, (said, text))), joined, receipt=receipt)
 

@@ -3,17 +3,14 @@ every item's callback is wrapped so a press after the campaign ended, or after t
 privately in words and acts on nothing."""
 from __future__ import annotations
 
-import logging
 from typing import Callable, Optional, Tuple
 
 import discord
 
+from apps.discord_bot.posts import replies
 from cocbot.db.connection import get_conn
 from cocbot.i18n import localize
 from cocbot.campaigns.standing import refusal
-from cocbot.preferences import get_language
-
-log = logging.getLogger(__name__)
 
 
 def refused(db_path: str, interaction, about: Callable[[], Tuple[Optional[int], Optional[int]]]) -> Optional[str]:
@@ -23,18 +20,8 @@ def refused(db_path: str, interaction, about: Callable[[], Tuple[Optional[int], 
         why = refusal(conn, campaign_id, investigator_id)
         if why is None:
             return None
-        lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+        lang = replies.language(conn, interaction)
     return f"⚠️ {localize(why, lang)}"
-
-
-async def say(interaction, text: str) -> None:
-    try:
-        if interaction.response.is_done():
-            await interaction.followup.send(text[:2000], ephemeral=True)
-        else:
-            await interaction.response.send_message(text[:2000], ephemeral=True)
-    except discord.HTTPException:       # pragma: no cover - the interaction is gone
-        log.warning("Could not answer a press on a closed post")
 
 
 def gate(view: discord.ui.View, db_path: str, about: Callable[[], Tuple[Optional[int], Optional[int]]]) -> None:
@@ -48,11 +35,11 @@ def gate(view: discord.ui.View, db_path: str, about: Callable[[], Tuple[Optional
         async def run(interaction, _cb=cb):
             text = refused(db_path, interaction, about)
             if text is not None:
-                await say(interaction, text)
+                await replies.private(interaction, text)
                 return None
             return await _cb(interaction)
         run.fx13x_gated = True          # type: ignore[attr-defined]
         item.callback = run             # type: ignore[assignment]
 
 
-__all__ = ["gate", "refused", "say"]
+__all__ = ["gate", "refused"]

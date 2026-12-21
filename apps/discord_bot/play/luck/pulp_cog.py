@@ -11,14 +11,14 @@ from __future__ import annotations
 from typing import List, Optional
 
 from cocbot.campaigns import event_kinds as ek
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 from apps.discord_bot.play.luck.pulp_views import rng, start_spend
 from apps.discord_bot.play.sanity.insane_talent_views import draw_insane_talent
-from apps.discord_bot.posts.panels import Ctx, reply_error
+from apps.discord_bot.posts.panels import Ctx
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -46,7 +46,6 @@ from cocbot.ui.pulp_text import (
 )
 from cocbot.pulp.one_tx import one_tx
 from cocbot.pulp.understanding import use
-from cocbot.preferences import get_language
 from cocbot.campaigns.hits import plan
 from cocbot.campaigns.creation import talents_in_force
 from cocbot.campaigns.sanity_bouts import is_bout_table, log_bout
@@ -88,28 +87,21 @@ _NO_ENTRY = data.TableEntry(0, 0, "", "")
 _SOURCE = {"pulp": "award", "insane": "insanity"}
 
 
-async def send_parts(interaction: discord.Interaction, text: str, public: bool = False, parts=None, view=None,
+async def send_result(interaction: discord.Interaction, text: str, public: bool = False, parts=None, view=None,
                      allowed_mentions=None) -> None:
     """The whole text, in as many messages as it needs: the first answers the command, the rest follow, with the
     same visibility. ``parts``: the messages already split. ``view``: buttons on the last message,
     which the view holds (to remove them when it times out). ``allowed_mentions``: on every message, when given."""
-    from apps.discord_bot.posts.post_views import hold
+    mentions = {"allowed_mentions": allowed_mentions} if allowed_mentions is not None else {}
+    if not public:
+        await replies.private(interaction, text, view, parts=parts, track=True, **mentions)
+        return
     changes = announcer.Receipt(interaction)
-    if public and changes.text:
+    if changes.text:
         await announcer.post(interaction, text, view, receipt=changes)
         return
-    parts = parts or split_message(text)
-    last = len(parts) - 1
-    mentions = {"allowed_mentions": allowed_mentions} if allowed_mentions is not None else {}
-    extra = {"view": view} if view is not None and last == 0 else {}
-    sent = await interaction.response.send_message(parts[0], ephemeral=not public, **extra, **mentions)
-    if extra:
-        hold(view, sent)
-    for n, part in enumerate(parts[1:], start=1):
-        extra = {"view": view} if view is not None and n == last else {}
-        sent = await interaction.followup.send(part, ephemeral=not public, **extra, **mentions)
-        if extra:
-            hold(view, sent)
+    await replies.send_parts(interaction.response.send_message, interaction.followup.send, text, view,
+                             ephemeral=False, parts=parts, **mentions)
 
 
 async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, hero, damage: int,
@@ -121,13 +113,16 @@ async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, 
                                          if question else one_tx(conn)) as tx:
             res = write_wound(tx, hero, damage, interaction.guild_id, ctx.channel_id, reserve=reserve, off=off)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return False
     if res is None:
         camp = hero.ctx.campaign.name if hero.ctx else None
         hp, top = PulpService.hit_points(hero.inv)
         text = wound_text(hero.inv.name, R.wound_outcome(top, hp, 0), camp, ctx.lang, hero.inv.talents)
-        await interaction.response.send_message(f"{note}\n{text}"[:2000], ephemeral=hero.ctx is None)
+        if hero.ctx is None:
+            await replies.private(interaction, f"{note}\n{text}")
+        else:
+            await interaction.response.send_message(f"{note}\n{text}"[:2000], ephemeral=False)
     elif hero.ctx:
         await post_result(db_path, interaction, res, ctx.lang, said=note, first_hit=reserve is None)
     else:
@@ -152,7 +147,7 @@ class UnderstandingView(announcer.View):
             with get_conn(ctx.db_path) as db, one_tx(db) as tx:
                 use(tx, interaction.user.id, ctx.owner_id, self.iid, self.rev, self.cid, self.request)
         except CharacterError as exc:
-            await reply_error(interaction, exc, ctx)
+            await replies.reply_error(interaction, exc, ctx.db_path)
             return
         self.stop()
         await interaction.response.edit_message(
@@ -167,8 +162,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         super().__init__()
 
     def ctx(self, interaction: discord.Interaction) -> Ctx:
-        with get_conn(self.db_path) as conn:
-            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+        lang = replies.language(self.db_path, interaction)
         return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
                    channel_id=getattr(interaction, "channel_id", None))
 
@@ -177,10 +171,6 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         """The hero PulpService acts on here (raises its own refusals)."""
         return PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
                                              getattr(interaction, "channel_id", None))
-
-    @staticmethod
-    async def _send(interaction: discord.Interaction, text: str, public: bool = False, parts=None, view=None) -> None:
-        await send_parts(interaction, text, public, parts, view)
 
     def _table_scope(self, interaction: discord.Interaction):
         """The participant context for a table roll here: set when the caller plays in this channel's active
@@ -199,9 +189,9 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         campaign channel, wording that fits a command that changes nothing."""
         payload = e.args[0] if e.args else None
         if read_only and getattr(payload, "code", None) == "pulp_campaign_channel":
-            await self._send(interaction, render(key, ctx.lang, command=read_only))
+            await send_result(interaction, render(key, ctx.lang, command=read_only))
             return
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
 
     # --- Luck spends (2.2-2.6, talents 1.8) -------------------------------------------------------
     async def _spend(self, interaction: discord.Interaction, kind: str, **opts) -> None:
@@ -264,13 +254,13 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 camp = CampaignService(conn).campaign_for_channel(ctx.channel_id)
                 if camp is not None:
                     standard = CampaignService(conn).channel_rules(camp.id)[1].ruleset != PULP
-                    await self._send(interaction, render("lk_recover_campaign_7e" if standard else "pp_recover_campaign",
+                    await send_result(interaction, render("lk_recover_campaign_7e" if standard else "pp_recover_campaign",
                                                          ctx.lang))
                     return
                 hero = self._hero(conn, interaction)
                 last = PulpService(conn).last_recovery(investigator_id=hero.inv.id)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
 
         def roll(named=None):
@@ -282,9 +272,9 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             try:
                 res = roll()
             except CharacterError as e:
-                await reply_error(interaction, e, ctx)
+                await replies.reply_error(interaction, e, ctx.db_path)
                 return
-            await self._send(interaction, recovery_text(res, ctx.lang))
+            await send_result(interaction, recovery_text(res, ctx.lang))
             return
         await confirm_recovery(interaction, ctx, hero.inv, last, interaction.id)
 
@@ -303,20 +293,20 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             return
         camp = hero.ctx.campaign.name if hero.ctx is not None else None
         if hero.rules.ruleset != PULP:
-            await self._send(interaction, needs_pulp_text(hero.inv, camp, ctx.lang))
+            await send_result(interaction, needs_pulp_text(hero.inv, camp, ctx.lang))
             return
         try:
             # the service's one reader of Pulp hit points refuses unknown values and a maximum of 0
             hp, hp_max = PulpService.hit_points(hero.inv)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         try:
             with get_conn(self.db_path) as conn:
                 ask = apply and damage and plan(conn, hero.ctx.campaign.id if hero.ctx else None, hero.inv,
                                                 "wound", damage).question
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         if not apply or damage == 0 or ask:
             w = R.wound_outcome(hp_max, hp, damage)
@@ -324,9 +314,9 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             text = wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents)
             if apply and damage:
                 view = wound_choice(self.db_path, ctx.lang, hero, damage, interaction)
-                await self._send(interaction, text + "\n" + view.prompt(damage), public=bool(hero.ctx), view=view)
+                await send_result(interaction, text + "\n" + view.prompt(damage), public=bool(hero.ctx), view=view)
             else:
-                await self._send(interaction, text, view=con_view(
+                await send_result(interaction, text, view=con_view(
                     self.db_path, hero, damage, ctx.lang, interaction.id,
                     guild=interaction.guild_id, channel=interaction.channel_id))
             return
@@ -345,7 +335,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 hero = self._hero(conn, interaction)
                 if hero.rules.ruleset != PULP:
                     camp = hero.ctx.campaign.name if hero.ctx is not None else None
-                    await self._send(interaction, needs_pulp_text(hero.inv, camp, ctx.lang))
+                    await send_result(interaction, needs_pulp_text(hero.inv, camp, ctx.lang))
                     return
                 res = PulpService(conn).heal(interaction.user.id, kind.value, rng(), extreme=extreme,
                                              medicine_success=medicine, guild_id=interaction.guild_id,
@@ -353,10 +343,10 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 from cocbot.pulp.spend_warnings import heal_notes      # no roll behind it, a second day
                 notes = [localize(n, ctx.lang) for n in heal_notes(conn, res, interaction.user.id)]
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         # a participant's healing is posted in the campaign's channel, where the Keeper sees it (applied)
-        await self._send(interaction, "\n".join([heal_text(res, ctx.lang)] + notes), public=hero.ctx is not None)
+        await send_result(interaction, "\n".join([heal_text(res, ctx.lang)] + notes), public=hero.ctx is not None)
 
     # --- roll tables (3.1-3.3, 4.3, 1.8) -------------------------------------------------------------
     @announcer.command(name="table", description="Roll on a Pulp table and post the result")
@@ -370,7 +360,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         try:                                        # who the result is about
             target = resolve_target(self.db_path, interaction, investigator)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         inv = None                                  # a Keeper's roll about nobody named had no inv here
         if table.value == "random_talents":
@@ -390,11 +380,11 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             try:
                 draw = draw_insane_talent(self.db_path, ctx.lang, target, interaction.user.id, ctx.channel_id, rng())
             except CharacterError as e:
-                await reply_error(interaction, e, ctx)
+                await replies.reply_error(interaction, e, ctx.db_path)
                 return
             if draw:
                 text, view = draw
-                await self._send(interaction, text, public=True, view=view)
+                await send_result(interaction, text, public=True, view=view)
                 return
         if table.value == "random_talents":
             rolled = random_talents(n, rng(), exclude=held)
@@ -420,13 +410,13 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                         am_lines, am_view = amnesia_post(self.db_path, interaction.user.id, target, table.value,
                                                         tr.entry, extras, ctx.lang, tx=tx)
                 except CharacterError as e:
-                    await reply_error(interaction, e, ctx)
+                    await replies.reply_error(interaction, e, ctx.db_path)
                     return
                 text = "\n".join([text] + am_lines)
                 if am_view is not None:
                     from apps.discord_bot.posts.post_views import join_views
                     view = join_views(view, am_view)
-        await self._send(interaction, text, public=True, parts=parts, view=view)
+        await send_result(interaction, text, public=True, parts=parts, view=view)
 
     @table.autocomplete("investigator")
     async def _table_investigator_choices(self, interaction: discord.Interaction, current: str):
@@ -443,13 +433,13 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             await self._refuse(interaction, e, ctx, read_only)
             return None
         if not hero.inv.is_pulp:
-            await self._send(interaction, needs_pulp_text(hero.inv, None, ctx.lang))
+            await send_result(interaction, needs_pulp_text(hero.inv, None, ctx.lang))
             return None
         return hero
 
     async def _talent_changed(self, interaction: discord.Interaction, hero, change, ctx: Ctx, names) -> None:
         if hero.ctx is None:
-            await interaction.response.send_message(render("kp_applied", ctx.lang), ephemeral=True)
+            await replies.private(interaction, render("kp_applied", ctx.lang))
         else:
             await announcer.post(interaction)
 
@@ -462,7 +452,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             from apps.discord_bot.creation.pulp_talent_choice import choose_view
             view = choose_view(self.db_path, ctx.lang, interaction.user.id, hero.inv.id, hero.inv.talents,
                                public=hero.ctx is not None)          # make or change a talent's choice
-            await self._send(interaction, "", parts=talents_messages(hero.inv, ctx.lang,
+            await send_result(interaction, "", parts=talents_messages(hero.inv, ctx.lang,
                                                                      campaign=keeper_applies(context=hero.ctx)),
                              view=view)
             if "insane_understanding" in hero.inv.talents and hero.rules.ruleset == PULP:
@@ -486,7 +476,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                                                       channel_id=getattr(interaction, "channel_id", None))
                 names = localized_names(conn)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         await self._talent_changed(interaction, hero, change, ctx, names)
         from apps.discord_bot.creation.pulp_talent_choice import ask_choice          # its choice, asked now
@@ -515,7 +505,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 change = PulpService(conn).remove_talent(interaction.user.id, hero.inv.id, talent)
                 names = localized_names(conn)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         await self._talent_changed(interaction, hero, change, ctx, names)
 
@@ -542,7 +532,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                     text += "\n" + render("fx17b2_modern_ref", ctx.lang)
                     for lang in (("en", "zh") if ctx.lang == "both" else (ctx.lang,)):
                         text += "\n" + " · ".join(w[lang] for w in WL.weapons() if w["era"] == "modern")
-        await self._send(interaction, text)
+        await send_result(interaction, text)
 
 
 __all__: List[str] = ["PulpCog", "TABLE_CHOICES", "TOPIC_CHOICES"]
@@ -562,7 +552,7 @@ async def confirm_recovery(interaction, ctx, inv, last, request):
                                                 channel_id=ctx.channel_id, request_id=request,
                                                 investigator=(inv.id, inv.name))
         except CharacterError as e:
-            await reply_error(it, e, ctx)
+            await replies.reply_error(it, e, ctx.db_path)
             return
         text = recovery_text(res, ctx.lang)
         if res.replayed:
@@ -580,5 +570,4 @@ async def confirm_recovery(interaction, ctx, inv, last, request):
     view.ask(ctx.db_path, "personal.luck", "opener", user=ctx.owner_id, investigator=inv.id,
              channel=ctx.channel_id, amounts={"luck": inv.luck}, data=dict(request=request, guild=ctx.guild_id))
     view.confirm_button.label = label("lk_btn_again", ctx.lang, 80)
-    await interaction.response.send_message(recent_recovery_text(last, ctx.lang, name=inv.name), view=view,
-                                            ephemeral=True)
+    await replies.private(interaction, recent_recovery_text(last, ctx.lang, name=inv.name), view=view)

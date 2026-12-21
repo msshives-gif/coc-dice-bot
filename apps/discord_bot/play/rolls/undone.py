@@ -6,9 +6,8 @@ import logging
 import discord
 
 from apps.discord_bot.play.wounds.pulp_next import DyingView
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import Ctx
-from apps.discord_bot.posts.post_views import hold
 
 from cocbot.campaigns.service import CampaignService
 from cocbot.db.connection import get_conn
@@ -57,9 +56,8 @@ async def post_undone(interaction: discord.Interaction, db_path: str, u, lang: s
     extra = {"view": view} if view is not None and view.children else {}
     try:
         if private:
-            sent = await interaction.followup.send(undone_text(u, lang)[:2000], ephemeral=True,
-                                                   allowed_mentions=discord.AllowedMentions.none(), **extra)
-            hold(extra.get("view"), sent)
+            await replies.private(interaction, undone_text(u, lang), allowed_mentions=discord.AllowedMentions.none(),
+                                  track=True, **extra)
         else:
             await announcer.post(interaction, undone_text(u, lang), extra.get("view"))
     except discord.HTTPException:
@@ -88,6 +86,6 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
     except discord.HTTPException:
         log.warning("Could not post the Luck correction for roll %s", roll.id)
     try:
-        await interaction.followup.send(f"{render('nb_luck_correction_failed', lang)}", ephemeral=True)
+        await replies.private(interaction, f"{render('nb_luck_correction_failed', lang)}")
     except discord.HTTPException:
         log.warning("Could not tell the player the Luck correction was not posted")

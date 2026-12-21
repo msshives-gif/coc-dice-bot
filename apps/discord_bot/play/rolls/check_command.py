@@ -8,8 +8,7 @@ from typing import List, Optional
 import discord
 from discord import app_commands
 
-from apps.discord_bot.posts import announcer
-from apps.discord_bot.posts.panels import reply_error, Ctx
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.post_views import hold         # its buttons are removed from it when their time is up
 from apps.discord_bot.play.rolls.after_roll import (after_read,       # one follow-up
                                                     after_augment)     # an augmented use's Sanity
@@ -40,7 +39,6 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.mechanics.checks import RAW_RULES
 from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
-from cocbot.preferences import get_language
 from cocbot.pulp.roll_talents import RollStored, declare_choices, settle_choices, combined_choices
 from cocbot.rolls.check_run import CheckArgs, run_check
 from cocbot.rolls.combined import not_with
@@ -150,38 +148,36 @@ def register_check(bot) -> app_commands.Command:
                          (weapon or "").strip() or None, also=(also or "").strip() or None,
                          need=need.value if need else "both", targets=targets if targets is not None else 1,
                          yards=yards or 0, volley=volley)
-        with get_conn(bot.db_path) as conn:
-            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+        lang = replies.language(bot.db_path, interaction)
         if (not bullets and any(x is not None for x in (targets, yards, volley))) or (yards and args.targets < 2):
-            await interaction.response.send_message(render("fx18a_options", lang), ephemeral=True)
+            await replies.private(interaction, render("fx18a_options", lang))
             return
         if abs(bonus_penalty) > MAX_BONUS_PENALTY_DICE:
-            await interaction.response.send_message(render("fx18w_dice", lang), ephemeral=True)
+            await replies.private(interaction, render("fx18w_dice", lang))
             return
         if dual:                                # dual wielding (Pulp Cthulhu p. 71)
             refused = with_args(args, bullets=bool(bullets))
             if refused is not None:
-                await interaction.response.send_message(f"❌ {render(refused, lang)}", ephemeral=True)
+                await replies.private(interaction, f"❌ {render(refused, lang)}")
                 return
             args = dataclasses.replace(args, dual=True, bonus_penalty=args.bonus_penalty - 1)
         if args.also:                           # a combined roll is no attack or opposed roll
             with_ = not_with(opposed=opposed, bullets=bullets, shots=bool(shots and shots > 1), range=range,
                              weapon=args.weapon)
             if with_ is not None:
-                await interaction.response.send_message(f"❌ {render('b16r_not_with', lang, option=with_)}",
-                                                        ephemeral=True)
+                await replies.private(interaction, f"❌ {render('b16r_not_with', lang, option=with_)}")
                 return
         elif need is not None:                  # need: alone asks for nothing; said, not ignored
-            await interaction.response.send_message(f"❌ {render('b16r_need_alone', lang)}", ephemeral=True)
+            await replies.private(interaction, f"❌ {render('b16r_need_alone', lang)}")
             return
         if shots and shots > 1 and (bullets or opposed):     # several shots are neither
-            await interaction.response.send_message(f"❌ {render('sw_d_shots_not_with', lang)}", ephemeral=True)
+            await replies.private(interaction, f"❌ {render('sw_d_shots_not_with', lang)}")
             return
         if (range or bullets) and opposed:      # a range or bullets go with an attack, not an opposed roll
             # a Throw's extended distance is one penalty die, typed by hand here (K p. 77)
             why = "fx16t_not_opposed_range" if range and range.value in ("long", "very_long") and not bullets \
                 else "cb_not_opposed"
-            await interaction.response.send_message(f"❌ {render(why, lang)}", ephemeral=True)
+            await replies.private(interaction, f"❌ {render(why, lang)}")
             return
         async def go(interaction, args) -> None:
             if shots and shots > 1:             # several shots in a round, one post as automatic fire
@@ -202,8 +198,7 @@ def register_check(bot) -> app_commands.Command:
         lang = "en"
         channel_id = getattr(interaction, "channel_id", None)
         try:
-            with get_conn(bot.db_path) as conn:
-                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            lang = replies.language(bot.db_path, interaction)
             # Pulp talents: a declared part acts on the roll, then the automatic talent die (nothing
             # for standard 7e; talents:false turns it off), all recorded with the roll in its transaction. The
             # plan and the roll go through run_check, the path the Keeper's request rolls through too.
@@ -215,19 +210,18 @@ def register_check(bot) -> app_commands.Command:
                     stored(out.roll)
         except CheckTargetError as e:
             from cocbot.i18n import localize
-            await interaction.response.send_message(f"❌ {localize(e.args[0] if e.args else e, lang)}", ephemeral=True)
+            await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return
         except CharacterError as e:
             from apps.discord_bot.play.combat.ammo_views import empty_reply      # an empty gun offers Reload
             if await empty_reply(bot.db_path, interaction, e, lang):
                 return
             # every refusal of the declare option follows the viewer's language, as the apply refusals do
-            await reply_error(interaction, e, Ctx(bot.db_path, interaction.user.id, interaction.guild_id, lang,
-                                                  getattr(interaction, "channel_id", None)))
+            await replies.reply_error(interaction, e, bot.db_path)
             return
         except RollStored:                      # the roll is stored; reading it back failed
             log.exception("/check: the roll is stored, but reading it back failed")
-            await interaction.response.send_message(f"⚠️ {render('kv_roll_stored', lang)}", ephemeral=True)
+            await replies.private(interaction, f"⚠️ {render('kv_roll_stored', lang)}")
             return
         if out.ask is not None:
             # a Keeper picks the declared part's effect first; the request is public, nothing is rolled
@@ -280,7 +274,7 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
         cur = (current or "").strip()
         out: List[app_commands.Choice[str]] = []
         with get_conn(bot.db_path) as conn:
-            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            lang = replies.language(conn, interaction)
             skill, inv, ruleset = None, None, None
             modern = False
             raw = str(getattr(getattr(interaction, "namespace", None), "target_or_skill", "") or "")
@@ -324,7 +318,7 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
         if current.strip().isdigit():
             return [app_commands.Choice(name=f"Target {current.strip()}"[:100], value=current.strip()[:100])]
         with get_conn(bot.db_path) as conn:
-            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            lang = replies.language(conn, interaction)
             channel_id = getattr(interaction, "channel_id", None)
             ctx = CampaignService(conn).context(interaction.user.id, channel_id)
             inv = ctx.investigator if ctx is not None else \
@@ -343,7 +337,7 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
         # the other options as filled in so far (who settles a two-effect part depends on them)
         net, asked_difficulty = _asked(ns)
         with get_conn(bot.db_path) as conn:
-            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            lang = replies.language(conn, interaction)
             plan = None
             if typed:
                 try:

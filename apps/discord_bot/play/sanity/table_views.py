@@ -11,8 +11,8 @@ from apps.discord_bot.play.sanity.table_changes import PendingBout, apply_change
 from apps.discord_bot.play.sanity.table_targets import (
     Target, _is_keeper, _linked, _plays, _suspends, no_pulp_talents, require_insane_offer,
 )
-from apps.discord_bot.posts import announcer
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error
+from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from apps.discord_bot.posts.questions import Decision, QuestionView, QuestionModal
 
 from cocbot.campaigns.hits import plan
@@ -34,13 +34,6 @@ from cocbot.ui.pulp_text import table_text, dice_unit
 log = logging.getLogger(__name__)
 
 TALENT_SOURCE = {"pulp": "award", "insane": "insanity"}      # as /pulp talent_add (docs/PULP.md 2.19, 3.3)
-
-
-async def _say(interaction: discord.Interaction, text: str) -> None:
-    if interaction.response.is_done():
-        await interaction.followup.send(text, ephemeral=True)
-    else:
-        await interaction.response.send_message(text, ephemeral=True)
 
 
 def reopened_battered(conn, db_path, event_id, lang):
@@ -144,7 +137,7 @@ class TableNextView(QuestionView):
 
         async def run(interaction: discord.Interaction) -> None:
             if id(b) in self.used:
-                await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
+                await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
                 return
             if self.message is None:
                 self.message = getattr(interaction, "message", None)
@@ -168,26 +161,21 @@ class TableNextView(QuestionView):
     async def _keeper_only(self, interaction: discord.Interaction) -> bool:
         if not (self.target.campaign_id is not None and _is_keeper(self.db_path, self.target.campaign_id,
                                                                    interaction.user.id)):
-            await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+            await replies.private(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
             return False
         if not _linked(self.db_path, self.target.campaign_id, getattr(interaction, "channel_id", None)):
-            await _say(interaction, f"⚠️ {render('nt_unlinked', self.lang)}")
+            await replies.private(interaction, f"⚠️ {render('nt_unlinked', self.lang)}")
             return False
         return True
 
     async def _owner_only(self, interaction: discord.Interaction) -> bool:
         if str(interaction.user.id) != str(self.target.inv.owner_user_id):
-            await _say(interaction, f"⚠️ {render('nt_owner_only', self.lang, name=self.target.name)}")
+            await replies.private(interaction, f"⚠️ {render('nt_owner_only', self.lang, name=self.target.name)}")
             return False
         if self.target.campaign_id is None and _plays(self.db_path, self.target.inv.id):
-            await _say(interaction, f"⚠️ {render('nt_in_campaign', self.lang, name=self.target.name)}")
+            await replies.private(interaction, f"⚠️ {render('nt_in_campaign', self.lang, name=self.target.name)}")
             return False
         return True
-
-    def _ctx(self, interaction: discord.Interaction) -> Ctx:
-        return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=self.lang,
-                   channel_id=getattr(interaction, "channel_id", None))
-
 
     async def _answer_bout(self, interaction, question, over):
         await self._apply(interaction, self.apply_button, question, over)
@@ -201,7 +189,6 @@ class TableNextView(QuestionView):
         from apps.discord_bot.play.sanity.pulp_failures import HitChoice
         from apps.discord_bot.play.wounds.zero_hit import ZeroChoice, stamp
         from apps.discord_bot.posts.post_views import join_views
-        from apps.discord_bot.play.sanity.sanity_day_views import send_parts
         cid, iid, actor = self.target.campaign_id, self.target.inv.id, interaction.user.id
         views = []
 
@@ -268,7 +255,7 @@ class TableNextView(QuestionView):
             if callable(text):
                 text = text()
         except CharacterError as e:
-            await reply_error(interaction, e, self._ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         if isinstance(text, PendingBout):
             view = BoutQuestionView(self, cid, text.event, self.target.name, answer=self._answer_bout)
@@ -279,7 +266,6 @@ class TableNextView(QuestionView):
             return
         self.used.add(id(b))  # all questions on this result share its one Apply
         from apps.discord_bot.posts.post_views import join_views
-        from apps.discord_bot.play.sanity.sanity_day_views import send_parts
         first = interaction.response.send_message
         if question:
             await question._close(interaction, "fx14l_bout_over_closed" if over else "fx14l_bout_still_closed_rest")
@@ -295,7 +281,7 @@ class TableNextView(QuestionView):
         success, the Treasured Possession was not taken; a failure, it was (the bot's reading of the roll's sense)."""
         from apps.discord_bot.play.rolls.followup_checks import post_check_roll
         if str(interaction.user.id) != str(self.target.inv.owner_user_id):
-            await _say(interaction, f"⚠️ {render('b16s_robbed_who', self.lang, name=self.target.name)}")
+            await replies.private(interaction, f"⚠️ {render('b16s_robbed_who', self.lang, name=self.target.name)}")
             return
         channel = getattr(interaction, "channel_id", None)
         with get_conn(self.db_path) as conn:
@@ -306,7 +292,7 @@ class TableNextView(QuestionView):
                 act = InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
                 now = act.id if act is not None else None
         if now != self.target.inv.id:
-            await _say(interaction, f"⚠️ {render('nb_switched', self.lang, name=self.target.name)}")
+            await replies.private(interaction, f"⚠️ {render('nb_switched', self.lang, name=self.target.name)}")
             return
         self.used.add(id(b))                     # taken now: a second press while this one rolls is refused
         roll = await post_check_roll(interaction, self.db_path, "LUCK", self.lang, dying_roll=False)
@@ -371,7 +357,7 @@ class TableNextView(QuestionView):
 
     async def add_condition(self, interaction: discord.Interaction, b: discord.ui.Button, picked: Optional[str]) -> None:
         if id(b) in self.used:
-            await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return
         base = self.entry.condition.label
         if any(is_amnesia(k, self.entry) for k in _BOUTS) and no_pulp_talents(self.db_path, self.target):
@@ -385,7 +371,7 @@ class TableNextView(QuestionView):
                                                                 self.target.inv.id, text)
         except CharacterError as e:
             self.used.discard(id(b))
-            await reply_error(interaction, e, self._ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         added = ""
         if self.entry.condition.pick in ("phobia", "mania"):     # its effect while insane
@@ -412,7 +398,7 @@ class TableNextView(QuestionView):
                     names = localized_names(conn)
             except CharacterError as e:
                 self.used.discard(id(b))
-                await reply_error(interaction, e, self._ctx(interaction))
+                await replies.reply_error(interaction, e, self.db_path)
                 return
             await announcer.post(interaction)
             await self._done(interaction, b)

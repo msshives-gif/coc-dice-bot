@@ -7,8 +7,8 @@ import discord
 
 from apps.discord_bot.creation.creation_views import Pending, R, StepView, creation, pending_name
 from apps.discord_bot.creation.skill_picker_views import OPTIONS_PER_PAGE
-from apps.discord_bot.posts import announcer
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error
+from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from apps.discord_bot.posts.screen_tags import tag_form
 from cocbot import specializations as specs
 from cocbot.characters.service import CharacterError, InvalidState
@@ -112,7 +112,7 @@ class SpecNameView(StepView):
                             raise InvalidState(Msg("spec_base_needed", skill=self.family))
                         pend = ((key, self.family, label_text, int(row[0]) if row else specs.clean_base(given)),)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await self.use(interaction, key, points, pend)
 

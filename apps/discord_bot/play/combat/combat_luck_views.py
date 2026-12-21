@@ -11,11 +11,10 @@ from functools import partial
 from typing import Awaitable, Callable, List, Optional
 from dataclasses import replace
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
-from apps.discord_bot.posts.replies import _err, _lang, _reply
 from apps.discord_bot.play.rolls.check_post import campaign_name
 from cocbot import combat as C
 from cocbot.campaigns.concealed import concealed_campaign
@@ -36,22 +35,22 @@ After = Callable[[discord.Interaction, object, dict], Awaitable[None]]
 
 async def open_luck(interaction: discord.Interaction, db_path: str, roll_id: int, after: After, edit: bool = False):
     """The private Luck prompt for one roll, for its roller only; ``after`` redraws the post the roll is in."""
-    lang = _lang(db_path, interaction.user.id, getattr(interaction, "locale", None))
+    lang = replies.language(db_path, interaction)
     try:
         with get_conn(db_path) as conn:
             status = RollService(conn).luck_status(interaction.user.id, roll_id)
             name = campaign_name(conn, status.roll)
     except NotFound:
-        await _reply(interaction, f"⚠️ {render('luck_not_yours', lang)}")
+        await replies.private(interaction, f"⚠️ {render('luck_not_yours', lang)}")
         return
     except CharacterError as e:
-        await _reply(interaction, _err(e, lang))
+        await replies.reply_error(interaction, e, db_path)
         return
     if not status.eligible:
         from apps.discord_bot.play.rolls.luck_views import settled_already
         settled = settled_already(db_path, roll_id, interaction.user.id, lang) \
             if status.reason == "luck_already_spent" else None
-        await _reply(interaction, settled or f"⚠️ {render(status.reason, lang)}")
+        await replies.private(interaction, settled or f"⚠️ {render(status.reason, lang)}")
         return
     view = LuckConfirmView(db_path, status, interaction.user.display_name, lang, after=after)
     embed = discord.Embed(description=luck_prompt(status, lang, name)[:4000], color=discord.Color.green())
@@ -77,7 +76,7 @@ def fumble_button(view: discord.ui.View, db_path: str, roll, lang: str, text: st
         from apps.discord_bot.posts.once_views import ctx_for
         from apps.discord_bot.play.combat.fumbles import fumble_chain_key
         from apps.discord_bot.play.luck.pulp_views import start_spend
-        plang = _lang(db_path, interaction.user.id, getattr(interaction, "locale", None))
+        plang = replies.language(db_path, interaction)
         with get_conn(db_path) as conn:
             now = RollService(conn)._get(roll_id)
             key = fumble_chain_key(conn, roll_id)
@@ -86,7 +85,7 @@ def fumble_button(view: discord.ui.View, db_path: str, roll, lang: str, text: st
         if why is None and limit is not None:           # the limits ordinary Luck has
             why = limit
         if why is not None:
-            await _reply(interaction, f"⚠️ {render(why, plang)}")
+            await replies.private(interaction, f"⚠️ {render(why, plang)}")
             return
         message = getattr(interaction, "message", None)
 
@@ -220,7 +219,7 @@ def side_after(p, first_id: int, message, *, recovering=False, comparison=False)
                 return await interaction.followup.send(wait=True, **kw)
 
             if not await repost(p, interaction, out, correct, lead=lead):
-                await _reply(interaction, render("nb_luck_correction_failed", p.lang))
+                await replies.private(interaction, render("nb_luck_correction_failed", p.lang))
             return
         # the new comparison first; the old one's buttons go only once it is up
         if not await repost(p, interaction, out, partial(interaction.followup.send, wait=True), lead=lead):
@@ -349,7 +348,7 @@ def _row_label(v: dict, auto: bool, lang: str) -> str:
 async def _press_set_luck(view, interaction: discord.Interaction) -> None:
     """The roller picks which shot or volley takes Luck (asked only when more than one can), then the ordinary
     prompt; afterwards the post is drawn again with what changed."""
-    lang = _lang(view.db_path, interaction.user.id, getattr(interaction, "locale", None))
+    lang = replies.language(view.db_path, interaction)
     auto, spent, stale = False, [], False
     with get_conn(view.db_path) as conn:
         d = C.damage_by_id(conn, view.damage_id)
@@ -375,10 +374,10 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
         if stale:       # the post is behind the set (its edit and its repost failed): what stands
             from apps.discord_bot.play.combat.damage_text import damage_text       # now, then the post drawn again with its Apply
             now = f"{render('fx15y_set_now', lang)}\n{damage_text(d, lang, db_path=view.db_path, luck=False)}"
-            await _reply(interaction, (f"{settled}\n{now}" if settled else now)[:2000])
+            await replies.private(interaction, f"{settled}\n{now}" if settled else now)
             await redraw_fresh(view, message, interaction.followup.send)
             return
-        await _reply(interaction, settled or f"⚠️ {render(why, lang)}")
+        await replies.private(interaction, settled or f"⚠️ {render(why, lang)}")
         return
 
     after = set_after(view, message)
@@ -387,7 +386,7 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
         return
     pick = _SetPick(view.db_path, ok, auto, lang, after)
     pick.select.custom_id = view.set_luck_button.custom_id
-    await interaction.response.send_message(render("b15l_pick_which", lang), view=pick, ephemeral=True)
+    await replies.private(interaction, render("b15l_pick_which", lang), view=pick)
 
 
 class _SetPick(announcer.View):
@@ -403,7 +402,7 @@ class _SetPick(announcer.View):
 
     async def _pick(self, interaction: discord.Interaction) -> None:
         if self.select.values[0] not in {option.value for option in self.select.options}:
-            await _reply(interaction, render("shot_luck_closed", self.lang))
+            await replies.private(interaction, render("shot_luck_closed", self.lang))
             return
         await open_luck(interaction, self.db_path, int(self.select.values[0]), self.after, edit=True)
 
@@ -434,12 +433,11 @@ async def redraw_fresh(view, message, send) -> None:
         hold(fresh, fresh.message)
         return
     from apps.discord_bot.play.combat.damage_text import damage_text
-    from apps.discord_bot.play.sanity.sanity_day_views import send_parts
     try:
         fresh.earlier_messages = []
         from apps.discord_bot.play.combat.combat_views import luck_on
         changes = announcer.Receipt(fields={"luck", "tick"})
-        sent = await send_parts(send, send, changes.with_text(f"{render('fx15l_set_reposted', view.lang)}\n"
+        sent = await replies.send_parts(send, send, changes.with_text(f"{render('fx15l_set_reposted', view.lang)}\n"
                                 f"{damage_text(d, view.lang, db_path=view.db_path, luck=luck_on(fresh))}"),
                                 fresh if fresh.children else None, allowed_mentions=discord.AllowedMentions.none())
     except discord.HTTPException:

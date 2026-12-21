@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.posts.panels import reply_error, OwnedView
+from apps.discord_bot.posts.panels import OwnedView
 from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns import belief
 from cocbot.characters.service import CharacterError, InvalidState
@@ -34,7 +34,7 @@ def _line(price, lang, prompt=False):
 
 async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, private_loss=False,
                   pending=None, question=None, over=None, luck=None, decision=None):
-    from apps.discord_bot.play.sanity.sanity_day_views import follow, send_post
+    from apps.discord_bot.play.sanity.sanity_day_views import follow
     from apps.discord_bot.posts.announcer import post_channel
     try:
         actor = ctx.owner_id
@@ -52,7 +52,7 @@ async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, priv
             result = belief.convert(db, actor, iid, channel, ctx.lang, encounter=encounter, confirmed=confirmed,
                                     pending=pending, keeper=interaction.user.id, over=over, luck=luck)
     except CharacterError as exc:
-        await reply_error(interaction, exc, ctx)
+        await replies.reply_error(interaction, exc, ctx.db_path)
         return False
     if isinstance(result, belief.PendingLuck):
         from apps.discord_bot.posts.questions import Decision
@@ -69,8 +69,8 @@ async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, priv
                                      investigator=iid, channel=ctx.channel_id, event=result.source,
                                      premises={"reducible": result.source}, data=dict(price=asdict(result.price), source=result.source,
                                      news=asdict(encounter), private=private_loss, guild=ctx.guild_id))
-        await interaction.response.send_message(render("fx18q_ask", ctx.lang, name=result.price.name),
-                                                view=view, ephemeral=True)
+        await replies.private(interaction, render("fx18q_ask", ctx.lang, name=result.price.name),
+                              view=view)
         return True
     if result is None:
         await question._close(interaction, "fx18q_wait")
@@ -141,7 +141,7 @@ async def choose(interaction, ctx, iid):
         with get_conn(ctx.db_path) as conn:
             cost = belief.price(conn, interaction.user.id, iid, interaction.channel_id)
     except CharacterError as exc:
-        await reply_error(interaction, exc, ctx)
+        await replies.reply_error(interaction, exc, ctx.db_path)
         return
-    await interaction.response.send_message(_line(cost, ctx.lang, prompt=True), ephemeral=True,
-                                            view=ConfirmBelief(ctx, iid, cost))
+    await replies.private(interaction, _line(cost, ctx.lang, prompt=True),
+                          view=ConfirmBelief(ctx, iid, cost))

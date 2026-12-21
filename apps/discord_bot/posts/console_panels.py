@@ -6,7 +6,8 @@ from typing import Callable, Iterator, Optional, Tuple
 
 import discord
 
-from apps.discord_bot.posts.panels import Ctx, reply_error
+from apps.discord_bot.posts import replies
+from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.screen_tags import tag
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError
@@ -86,6 +87,6 @@ async def show(interaction: discord.Interaction, ctx: Ctx, builder: Callable[[],
     try:
         embed, view = builder()
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     await interaction.response.edit_message(content=content, embed=embed, view=view)

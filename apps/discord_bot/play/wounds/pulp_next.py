@@ -8,9 +8,9 @@ import logging
 import discord
 
 from apps.discord_bot.play.rolls.followup_checks import con_roll_for, post_check_roll
-from apps.discord_bot.posts import announcer
-from apps.discord_bot.posts.once_views import _OnceView, _say, ctx_for, post_followup
-from apps.discord_bot.posts.panels import Ctx, reply_error
+from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts.once_views import _OnceView, ctx_for, post_followup
+from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.post_views import shown_view
 
 from cocbot.campaigns import event_kinds as ek
@@ -123,7 +123,7 @@ class WoundNextView(_OnceView):
     async def _con(self, interaction: discord.Interaction) -> bool:
         why = self._gone()
         if why is not None:
-            await _say(interaction, f"⚠️ {why}")
+            await replies.private(interaction, f"⚠️ {why}")
             return False
         box: dict = {}
 
@@ -261,7 +261,7 @@ async def drop_stale(interaction, view):
         with view.answering(interaction, "remove") as tx:
             keys, hp, name = drop_unfit(CampaignService(tx), cid, iid, interaction.user.id)
     except CharacterError as exc:
-        await reply_error(interaction, exc, view.ctx)
+        await replies.reply_error(interaction, exc, view.ctx.db_path)
         return True
     if not keys:
         return True
@@ -356,7 +356,7 @@ class DyingView(_OnceView):
             return await std_dying_con(self, interaction)
         why = self._gone((DYING,))
         if why is not None:
-            await _say(interaction, f"⚠️ {why}")
+            await replies.private(interaction, f"⚠️ {why}")
             return False
         if await drop_stale(interaction, self):
             return True                                 # Dying no longer fitted; nothing rolled
@@ -369,11 +369,11 @@ class DyingView(_OnceView):
     async def _avoid(self, interaction: discord.Interaction) -> bool:
         from apps.discord_bot.play.luck.pulp_views import start_spend
         if self.by_keeper(interaction):                 # the player's Luck, the player's choice
-            await _say(interaction, f"⚠️ {render('sw_w_luck_player_only', self.ctx.lang, name=self.name)}")
+            await replies.private(interaction, f"⚠️ {render('sw_w_luck_player_only', self.ctx.lang, name=self.name)}")
             return False
         why = self._gone((DYING, DEAD))
         if why is not None:
-            await _say(interaction, f"⚠️ {why}")
+            await replies.private(interaction, f"⚠️ {why}")
             return False
         if await drop_stale(interaction, self):
             return True                                 # the Dying it was for no longer fitted; no Luck

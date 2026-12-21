@@ -16,10 +16,10 @@ from __future__ import annotations
 
 from typing import Awaitable, Callable, List, Optional, Sequence
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, reply_error, Ctx
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, skill_names
@@ -28,7 +28,6 @@ from cocbot.pulp.service import PulpService, CHOICE_TEXT_MAX
 from cocbot.specializations import name_options, LABEL_MAX, suggestions
 from cocbot.ui.pulp_text import talent_display
 from apps.discord_bot.posts.screen_tags import tag, tag_form
-from apps.discord_bot.posts.replies import _lang      # the presser's language
 
 OPTIONS_MAX = 25
 Redraw = Optional[Callable[[], Awaitable[None]]]     # the screen that asked for the choice, drawn again after it
@@ -70,8 +69,8 @@ class _Owned(announcer.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
-            lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
-            await interaction.response.send_message(render("panel_not_yours", lang), ephemeral=True)
+            lang = replies.language(self.db_path, interaction)
+            await replies.private(interaction, render("panel_not_yours", lang))
             return False
         return True
 
@@ -144,15 +143,14 @@ async def set_choice(interaction: discord.Interaction, db_path: str, lang: str, 
             inv, key, before, _ = PulpService(conn).set_talent_choice(interaction.user.id, investigator_id,
                                                                       talent_key, value)
     except CharacterError as e:
-        await reply_error(interaction, e, Ctx(db_path=db_path, owner_id=interaction.user.id,
-                                              guild_id=getattr(interaction, "guild_id", None), lang=lang))
+        await replies.reply_error(interaction, e, db_path)
         return
     if inv.status == "ready":
-        await interaction.response.send_message(render("kp_applied", lang), ephemeral=True)
+        await replies.private(interaction, render("kp_applied", lang))
     else:
         now = next(k for k in inv.talents if k == key)
         text = render("hc_set", _dl(lang), name=inv.name, talent=talent_display(now))
-        await interaction.response.send_message(text[:2000], ephemeral=True)
+        await replies.private(interaction, text)
     if redraw is not None:
         await redraw()
 
@@ -164,7 +162,7 @@ async def ask_choice(interaction: discord.Interaction, db_path: str, lang: str, 
     if not choice_kind(talent_key):
         return
     view = TalentChoiceView(db_path, lang, interaction.user.id, investigator_id, talent_key, public, redraw)
-    await interaction.followup.send(prompt_text(talent_key, lang), view=view, ephemeral=True)
+    await replies.private(interaction, prompt_text(talent_key, lang), view=view)
 
 
 class ChooseTalentView(_Owned):
@@ -193,7 +191,7 @@ class ChooseTalentView(_Owned):
         if choice_kind(key) == "text":
             await interaction.response.send_modal(TalentChoiceModal(view))
             return
-        await interaction.response.send_message(prompt_text(key, self.lang), view=view, ephemeral=True)
+        await replies.private(interaction, prompt_text(key, self.lang), view=view)
 
 
 def choose_view(db_path: str, lang: str, owner_id: int, investigator_id: int, talents: Sequence[str],

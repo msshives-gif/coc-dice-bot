@@ -12,9 +12,9 @@ from typing import Callable, Dict, Optional, Tuple
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.console_panels import _with_waiting, campaigns, show, t
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, OwnedView, ConfirmView, btn
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView, ConfirmView, btn
 from apps.discord_bot.posts.post_views import announce
 from apps.discord_bot.posts.questions import QuestionModal
 from cocbot.campaigns import questions as store
@@ -66,7 +66,7 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
             with view.answering(it, "confirm"):
                 done = action()
         except CharacterError as e:
-            await reply_error(it, e, ctx)
+            await replies.reply_error(it, e, ctx.db_path)
             return
         done, post = done if isinstance(done, tuple) else (done, None)
         await show(it, ctx, back, content=done)
@@ -137,7 +137,7 @@ class DetailView(OwnedView):
             with campaigns(self.ctx) as svc:
                 entry = svc.entry(interaction.user.id, self.campaign_id, self.investigator_id)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         ctx = replace(self.ctx, channel_id=interaction.channel_id)
         await interaction.response.send_modal(AdjustModal(ctx, self.campaign_id, entry))
@@ -149,7 +149,7 @@ class DetailView(OwnedView):
                 embed = keeper_sheet_embed(svc.conn, interaction.user.id, self.campaign_id, self.investigator_id,
                                            self.ctx.lang)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         from apps.discord_bot.sheet.sheet_rest_views import SheetPagesView, keeper_loader     # the sheet's pages
         view = SheetPagesView(interaction.user.id, self.ctx.lang, keeper_loader(
@@ -162,7 +162,7 @@ class DetailView(OwnedView):
             with campaigns(self.ctx) as svc:
                 svc.entry(interaction.user.id, self.campaign_id, self.investigator_id)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         ctx = replace(self.ctx, channel_id=interaction.channel_id)
         await interaction.response.send_modal(ChangeModal(ctx, self.campaign_id, self.investigator_id, self.name))
@@ -207,7 +207,7 @@ class KeeperModal(QuestionModal):
         return interaction.user.id == self.ctx.owner_id
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
-        await reply_error(interaction, error, self.ctx)
+        await replies.reply_error(interaction, error, self.ctx.db_path)
 
 
 class AdjustModal(KeeperModal):
@@ -243,15 +243,14 @@ class AdjustModal(KeeperModal):
         if parent["status"] != "open":
             view, prompt = recover(self.ctx.db_path, interaction.user.id, getattr(interaction, "channel_id", None),
                                    self.ctx.lang, custom=self.custom_id)
-            await interaction.response.send_message(
-                (prompt or t(self.ctx, "con1c_recovered" if view else "fxcc_new_form"))[:2000],
-                ephemeral=True, **({"view": view} if view else {}))
+            await replies.private(interaction, prompt or t(self.ctx, "con1c_recovered" if view else "fxcc_new_form"),
+                                  view)
             return
         with self.forwarding(interaction, "magic", "typed.zero", "typed.resist", "bout", "console"):
             try:
                 await self._submit(interaction)
             except CharacterError as e:
-                await reply_error(interaction, e, self.ctx)
+                await replies.reply_error(interaction, e, self.ctx.db_path)
 
     async def _submit(self, interaction):
         actor = interaction.user.id
@@ -299,7 +298,7 @@ class AdjustModal(KeeperModal):
                     await announcer.post(interaction, post, view, signed=True)
                     return
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
 
         def action():
@@ -441,7 +440,7 @@ class ChangeModal(KeeperModal):
                                     self.what.value, self.value.value, self.reason.value or None, seen=self.seen)
                 post = change_ruling(svc.conn, res, self.ctx.lang)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await show(interaction, self.ctx, lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id),
                    content=t(self.ctx, "kp_applied"))
@@ -469,7 +468,7 @@ class ConditionModal(KeeperModal):
                 svc.add_condition(interaction.user.id, self.campaign_id, self.investigator_id,
                                   self.label_input.value, reason=self.reason.value or None)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await show(interaction, self.ctx, lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id),
                    content=t(self.ctx, "kp_applied"))

@@ -5,6 +5,7 @@ import re
 
 import discord
 
+from apps.discord_bot.posts import replies
 from apps.discord_bot.keeper.console_history import render_history
 from apps.discord_bot.keeper.roster_views import render_roster
 from apps.discord_bot.posts.panels import Ctx, service
@@ -130,8 +131,7 @@ async def recover_table_control(db, interaction, parts, lang):
     if (view and hasattr(view, "sanity_post_id") and msg
             and not getattr(getattr(msg, "flags", None), "ephemeral", False)):
         view.sanity_post = msg
-    await interaction.response.send_message(line or render("con1c_recovered", lang), ephemeral=True,
-                                            **({"view": view} if view else {}))
+    await replies.private(interaction, line or render("con1c_recovered", lang), view)
     return True
 
 

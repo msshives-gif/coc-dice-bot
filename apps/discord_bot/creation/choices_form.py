@@ -26,13 +26,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.creation import creation_standing as standing
 from apps.discord_bot.creation.creation_views import StepView, _base_embed, creation
 from apps.discord_bot.creation.choices_views import choice_slots
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, error_text
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from cocbot import specializations as specs
 from cocbot.characters.service import CharacterError
 from cocbot.i18n import Msg, label, render, skill_names
@@ -363,7 +363,7 @@ class ChoicesFormView(StepView):
                             key, label_text, _ = specs.prepare(svc.conn, part.family, text)
                         except CharacterError as e:
                             refused.append(self.r.t("cf_refused", text=text, skill=part.family,
-                                                  why=error_text(e, self.ctx)))
+                                                  why=replies.error_text(e, self.ctx.lang, self.ctx.db_path)))
                             continue
                         resolved[part.slot] = (key,)
                         if specs.family_of(key):
@@ -432,7 +432,7 @@ class ChoicesFormView(StepView):
                 picks = load_picks(plain.conn, iid)
                 names = skill_names(plain.conn, self.ctx.lang)
         except CharacterError as e:          # ChoicesChanged too: nothing saved, the answers kept for the form
-            await self.show(interaction, "choices", content=error_text(e, self.ctx) + "\n" + self.r.t("cf_kept"),
+            await self.show(interaction, "choices", content=replies.error_text(e, self.ctx.lang, self.ctx.db_path) + "\n" + self.r.t("cf_kept"),
                             cf_draft=draft)
             return
         if hold:                             # the answers as resolved, for Confirm (and the names typed, the families)

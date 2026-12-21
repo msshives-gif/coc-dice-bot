@@ -4,9 +4,8 @@ from __future__ import annotations
 import discord
 
 from apps.discord_bot.play.sanity.table_targets import Target, _linked, no_pulp_talents
-from apps.discord_bot.play.sanity.table_views import _say, table_view
-from apps.discord_bot.posts import announcer
-from apps.discord_bot.posts.panels import Ctx, reply_error
+from apps.discord_bot.play.sanity.table_views import table_view
+from apps.discord_bot.posts import announcer, replies
 
 from cocbot.campaigns import event_kinds as ek, sanity_day as SD
 from cocbot.campaigns.quick_adjust import quick_adjust
@@ -45,16 +44,16 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         keeper = roll is not None and CampaignService(conn).role_of(roll.campaign_id, interaction.user.id) in KEEPER_ROLES
         done = roll is not None and TE.bout_done(conn, roll.id)
     if not keeper:
-        await _say(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
+        await replies.private(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
         return
     if not _linked(parent.db_path, roll.campaign_id, roll.channel_id):
-        await _say(interaction, f"⚠️ {render('rs3_unlinked', lang)}")
+        await replies.private(interaction, f"⚠️ {render('rs3_unlinked', lang)}")
         return
     if changed:
-        await _say(interaction, render("fx17c_bout_rules", lang))
+        await replies.private(interaction, render("fx17c_bout_rules", lang))
         return
     if due is None or done:
-        await _say(interaction, f"⚠️ {render('nb_used', lang)}")
+        await replies.private(interaction, f"⚠️ {render('nb_used', lang)}")
         return
     talent_key, part = due
     tr = R.roll_table(table_key, rng())
@@ -103,9 +102,7 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
             am_lines, am_view = amnesia_post(parent.db_path, interaction.user.id, target, table_key, tr.entry,
                                              rolled, lang, tx=conn)
     except CharacterError as e:
-        await reply_error(interaction, e, Ctx(db_path=parent.db_path, owner_id=interaction.user.id,
-                                              guild_id=interaction.guild_id, lang=lang,
-                                              channel_id=getattr(interaction, "channel_id", None)))
+        await replies.reply_error(interaction, e, parent.db_path)
         return
     lines = [table_text(tr, lang, campaign=True, rolled=rolled, about=target.name,
                         standard=no_pulp_talents(parent.db_path, target))]
@@ -126,6 +123,5 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     if am_view is not None:
         from apps.discord_bot.posts.post_views import join_views
         view = join_views(view, am_view)
-    from apps.discord_bot.play.sanity.sanity_day_views import send_post       # a long post goes on in more messages
     await announcer.post(interaction, "\n".join(lines), view)
     await _redraw_roll(parent, getattr(interaction, "message", None))

@@ -5,10 +5,11 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot.posts import replies
 from apps.discord_bot.creation.creation_views import Pending, R, StepView, _base_embed, creation
 from apps.discord_bot.creation.skill_picker_views import PickerMixin, _picker_status
 from apps.discord_bot.creation.specialization_views import SpecNameView, _merge_pending, spec_lines, spec_options
-from apps.discord_bot.posts.panels import Ctx, error_text, reply_error
+from apps.discord_bot.posts.panels import Ctx
 from cocbot import specializations as specs
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.i18n import Msg, label, skill_names
@@ -174,7 +175,7 @@ class ChoicesStepView(PickerMixin, StepView):
                                                                   queue=tuple(families[1:]), before=self.draft))
             return
         if self.count is not None and len(new) > self.count:
-            await reply_error(interaction, InvalidState(Msg("group_too_many", n=self.count)), self.ctx)
+            await replies.reply_error(interaction, InvalidState(Msg("group_too_many", n=self.count)), self.ctx.db_path)
             return
         if new and (self.count is None or len(new) == self.count) and tuple(new) != self.saved:
             self.compare_first()
@@ -234,11 +235,11 @@ class ChoicesStepView(PickerMixin, StepView):
                 picks = load_picks(svc.conn, inv.id)
                 names = skill_names(svc.conn, self.ctx.lang)
         except ChoicesChanged as e:         # shown again with the numbers as they are now; nothing saved
-            await self.show(interaction, "choices", content=error_text(e, self.ctx),
+            await self.show(interaction, "choices", content=replies.error_text(e, self.ctx.lang, self.ctx.db_path),
                             **self._state(draft=tuple(keys), named_specs=named_specs, naming=None, queue=()))
             return
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         saved = self.t("group_saved_msg", skills=", ".join(names.get(k, k) for k in keys) or "—")
         await self._after_save(interaction, saved, follow, occ, picks)
@@ -335,7 +336,7 @@ class ChoiceSpecView(SpecNameView):
             if self.count == 1:
                 new = (key,)
             else:
-                await reply_error(interaction, InvalidState(Msg("group_too_many", n=self.count)), self.ctx)
+                await replies.reply_error(interaction, InvalidState(Msg("group_too_many", n=self.count)), self.ctx.db_path)
                 return
         named_specs = _merge_pending(self.named_specs, pend, new)
         name = self.pending_name

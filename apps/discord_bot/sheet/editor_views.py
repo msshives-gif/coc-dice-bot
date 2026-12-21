@@ -11,9 +11,10 @@ from typing import Optional, Tuple
 
 import discord
 
+from apps.discord_bot.posts import replies
 from apps.discord_bot.campaigns.join_views import offer_join
 from apps.discord_bot.creation.creation_views import render_step
-from apps.discord_bot.posts.panels import Ctx, OwnedModal, OwnedView, reply_error, service
+from apps.discord_bot.posts.panels import Ctx, OwnedModal, OwnedView, service
 from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.screen_tags import tag
 from apps.discord_bot.sheet.sheet_embed import campaign_context_for, sheet_embed
@@ -169,7 +170,7 @@ class ReviewBioModal(BioModal):
             with service(self.ctx) as svc:
                 await self.apply(svc)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         embed, view = self.redraw()
         notice = None if svc.sheet_changed else render("sheet_unchanged", self.ctx.lang)

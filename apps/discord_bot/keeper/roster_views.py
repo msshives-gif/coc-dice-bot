@@ -5,10 +5,11 @@ from typing import List, Optional, Tuple
 
 import discord
 
+from apps.discord_bot.posts import replies
 from apps.discord_bot.keeper.console_history import render_history
 from apps.discord_bot.keeper.keeper_views import ask_confirmation, render_detail
 from apps.discord_bot.posts.console_panels import ROSTER_COLOR, _with_waiting, campaigns, show, t
-from apps.discord_bot.posts.panels import Ctx, OwnedView, btn, reply_error
+from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
 from apps.discord_bot.posts.post_views import announce
 from apps.discord_bot.posts.questions import Question
 from cocbot.campaigns.questions import keeper_waiting
@@ -134,7 +135,7 @@ class RequestView(Question, OwnedView):
                 notes = svc.join_warnings(self.campaign_id, inv) if inv is not None else ()
                 camp = svc._campaign(self.campaign_id)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         content = t(self.ctx, "cs_k_approved", name=inv.name) if inv else t(self.ctx, "kp_approved")
         if notes:

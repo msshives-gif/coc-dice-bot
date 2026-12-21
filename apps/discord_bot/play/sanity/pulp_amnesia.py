@@ -23,11 +23,10 @@ from contextlib import nullcontext
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.posts.panels import Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError
 from cocbot.rolls.check_run import CheckArgs, run_check
@@ -39,13 +38,6 @@ from cocbot.pulp.service import PulpService
 from cocbot.characters.check_target import CheckTargetError
 
 log = logging.getLogger(__name__)
-
-
-async def _say(interaction: discord.Interaction, text: str) -> None:
-    if interaction.response.is_done():
-        await interaction.followup.send(text, ephemeral=True)
-    else:
-        await interaction.response.send_message(text, ephemeral=True)
 
 
 def _keeper(db_path: str, campaign_id: int, user_id: object) -> bool:
@@ -81,10 +73,6 @@ class AmnesiaView(QuestionView):
                  investigator=s.investigator_id, user=player_id, condition=s.condition_id,
                  data=dict(name=name, mark=asdict(s)), tx=tx)
 
-    def _ctx(self, interaction: discord.Interaction) -> Ctx:
-        return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=self.lang,
-                   channel_id=getattr(interaction, "channel_id", None))
-
     def _gone(self) -> str:
         """This post's suspension is no longer held: replaced by a later bout's (still held, say how it
         ends), or removed."""
@@ -109,16 +97,16 @@ class AmnesiaView(QuestionView):
     async def _return(self, interaction: discord.Interaction) -> None:
         if str(interaction.user.id) != self.player_id and not _keeper(self.db_path, self.s.campaign_id,
                                                                      interaction.user.id):
-            await _say(interaction, f"⚠️ {render('am_return_who', self.lang, name=self.name)}")
+            await replies.private(interaction, f"⚠️ {render('am_return_who', self.lang, name=self.name)}")
             return
         try:
             with self.answering(interaction, "return") as conn:
                 done = A.end(conn, interaction.user.id, self.s.condition_id)
         except CharacterError as e:
-            await reply_error(interaction, e, self._ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         if not done:
-            await _say(interaction, f"⚠️ {self._gone()}")
+            await replies.private(interaction, f"⚠️ {self._gone()}")
             await self._close(interaction)
             return
         await announcer.post(interaction, render("am_returned", self.lang, name=self.name))
@@ -128,10 +116,10 @@ class AmnesiaView(QuestionView):
         from apps.discord_bot.play.rolls.followup_checks import post_check_roll
         from apps.discord_bot.play.luck.pulp_views import rng
         if str(interaction.user.id) != self.player_id:
-            await _say(interaction, f"⚠️ {render('am_crisis_who', self.lang, name=self.name)}")
+            await replies.private(interaction, f"⚠️ {render('am_crisis_who', self.lang, name=self.name)}")
             return
         if not _active(self.db_path, self.s.condition_id):
-            await _say(interaction, f"⚠️ {self._gone()}")
+            await replies.private(interaction, f"⚠️ {self._gone()}")
             await self._close(interaction)
             return
         try:
@@ -139,10 +127,10 @@ class AmnesiaView(QuestionView):
                 hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
                                                       getattr(interaction, "channel_id", None))
         except CharacterError as e:
-            await reply_error(interaction, e, self._ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         if hero.inv.id != self.s.investigator_id:
-            await _say(interaction, f"⚠️ {render('nb_switched', self.lang, name=self.name)}")
+            await replies.private(interaction, f"⚠️ {render('nb_switched', self.lang, name=self.name)}")
             return
         from apps.discord_bot.play.rolls.followup_checks import post_stored_check
         try:
@@ -156,7 +144,7 @@ class AmnesiaView(QuestionView):
                     raise InvalidState(Msg("nb_switched", name=self.name))
                 removed = A.crisis_roll(conn, interaction.user.id, self.s.condition_id, roll.id, outcome(roll).passed)
         except (CharacterError, CheckTargetError) as e:
-            await reply_error(interaction, e, self._ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         await post_stored_check(interaction, self.db_path, roll, self.lang)
         if removed is None:

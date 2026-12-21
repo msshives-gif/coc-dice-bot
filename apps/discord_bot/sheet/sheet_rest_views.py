@@ -10,10 +10,10 @@ from apps.discord_bot.posts.screen_tags import tag
 
 from typing import Callable, Dict, List, Optional, Tuple
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, service, OwnedModal, OwnedView
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, service, OwnedModal, OwnedView
 from apps.discord_bot.sheet.editor_views import render_panel
 from cocbot.characters import sheet_rest as sr
 from cocbot.characters.models import STATUS_DRAFT, Investigator
@@ -25,7 +25,6 @@ from cocbot.specializations import names_for
 from cocbot.ui.experience_text import sheet_fields         # the experience package and its note
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.sheet_log import playing_campaign_id
-from apps.discord_bot.posts.replies import _lang          # the presser's language, not the viewer's
 
 PAGES = (("sheet", "b1_btn_sheet", "📄"), ("backstory", "b1_btn_backstory", "📖"), ("story", "b1_btn_story", "🎒"))
 LABEL_MAX = 20
@@ -130,14 +129,6 @@ def keeper_loader(db_path: str, keeper_id: object, campaign_id: int, investigato
     return load
 
 
-def _ctx_of(interaction, db_path: Optional[str], lang: str) -> Optional[Ctx]:
-    """For reply_error: the refusal in the viewer's language (None without a database to read names from)."""
-    if not db_path:
-        return None
-    return Ctx(db_path=db_path, owner_id=interaction.user.id, guild_id=getattr(interaction, "guild_id", None),
-               lang=lang)
-
-
 class SheetPagesView(announcer.View):
     """Read-only page buttons under a sheet: only the person it was shown to turns the pages."""
 
@@ -159,9 +150,9 @@ class SheetPagesView(announcer.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if str(interaction.user.id) != str(self.viewer_id):
-            lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None)) \
+            lang = replies.language(self.db_path, interaction) \
                 if self.db_path else self.lang
-            await interaction.response.send_message(render("panel_not_yours", lang), ephemeral=True)
+            await replies.private(interaction, render("panel_not_yours", lang))
             return False
         return True
 
@@ -179,7 +170,7 @@ class SheetPagesView(announcer.View):
             try:
                 embed = self.loader(page)
             except CharacterError as e:
-                await reply_error(interaction, e, _ctx_of(interaction, self.db_path, self.lang))
+                await replies.reply_error(interaction, e, self.db_path)
                 return
             view = SheetPagesView(self.viewer_id, self.lang, self.loader, page)
             await interaction.response.edit_message(embed=embed, view=view)
@@ -210,7 +201,7 @@ async def open_story(interaction: discord.Interaction, ctx: Ctx, investigator_id
     try:
         embed, view = render_story(ctx, investigator_id, page)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     await interaction.response.edit_message(content=None, embed=embed, view=view)
 
@@ -279,7 +270,7 @@ class StoryView(OwnedView):
                 new_key = box is not None and had is None and self.inv.ruleset != "pulp" \
                     and key_loss_reminded(conn, self.inv.id)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         content = render("kp_applied", self.ctx.lang)
         if remind:
@@ -383,7 +374,7 @@ class WeaponsView(OwnedView):
             current = {w.id: w for w in sr.load_weapons(conn, self.inv.id)}
         weapon = current.get(self.selected)       # type: ignore[arg-type]
         if weapon is None:
-            await reply_error(interaction, CharacterError(Msg("b1_weapon_gone")), self.ctx)
+            await replies.reply_error(interaction, CharacterError(Msg("b1_weapon_gone")), self.ctx.db_path)
             return
         await interaction.response.send_modal(WeaponModal(self.ctx, self._fresh(), weapon))
 
@@ -393,7 +384,7 @@ class WeaponsView(OwnedView):
                 sr.SheetRestService(conn).remove_weapon(self.ctx.owner_id, self.inv.id, self.selected,  # type: ignore[arg-type]
                                                         expect_rev=self.rev)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         embed, view = render_weapons(self.ctx, self.inv.id)
         await interaction.response.edit_message(embed=embed, view=view)
@@ -444,7 +435,7 @@ class RestModal(OwnedModal):
             with get_conn(self.ctx.db_path) as conn:
                 self.save(sr.SheetRestService(conn))
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         embed, view = self.redraw()
         await interaction.response.edit_message(content=self.notice, embed=embed, view=view)

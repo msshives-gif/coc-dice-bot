@@ -13,10 +13,10 @@ from typing import Optional
 from types import SimpleNamespace
 
 from cocbot.campaigns import event_kinds as ek
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, reply_error
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.concealed import concealed_check, post_concealed, concealed_campaign
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
@@ -87,7 +87,7 @@ async def sheet_command(db_path: str, interaction: discord.Interaction, investig
             camp, iid = _resolve(conn, interaction, investigator, campaign)
             embed = keeper_sheet_embed(conn, interaction.user.id, camp.id, iid, ctx.lang)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     from apps.discord_bot.sheet.sheet_rest_views import SheetPagesView, keeper_loader     # the sheet's pages
     view = SheetPagesView(interaction.user.id, ctx.lang, keeper_loader(db_path, interaction.user.id, camp.id, iid,
@@ -133,7 +133,7 @@ async def check_command(db_path: str, interaction: discord.Interaction, investig
     ctx = _ctx(db_path, interaction)
     from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
     if max(abs(bonus or 0), abs(penalty or 0)) > MAX_BONUS_PENALTY_DICE:
-        await interaction.response.send_message(render("fx18w_dice", ctx.lang), ephemeral=True)
+        await replies.private(interaction, render("fx18w_dice", ctx.lang))
         return
     try:
         with get_conn(db_path) as conn:
@@ -144,10 +144,10 @@ async def check_command(db_path: str, interaction: discord.Interaction, investig
                                    guild_id=interaction.guild_id, channel_id=getattr(interaction, "channel_id", None),
                                    title=lambda plan: specialization_title(conn, plan, ctx.lang))
     except CheckTargetError as e:
-        await interaction.response.send_message(f"❌ {localize(e.args[0] if e.args else e, ctx.lang)}", ephemeral=True)
+        await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, ctx.lang)}")
         return
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     name = interaction.user.display_name
     embed = _embed(db_path, roll, name, ctx.lang, "ks_concealed_line", interaction.user.id, difficulty)
@@ -215,10 +215,10 @@ class PostConcealedView(announcer.View):
                 roll = post_concealed(conn, interaction.user.id, self.roll_id, record=False)
             if self.publication_only and (str(roll.user_id) != str(interaction.user.id)
                                           or str(roll.channel_id) != str(getattr(interaction, "channel_id", None))):
-                await interaction.response.send_message(render("roll_not_found", ctx.lang), ephemeral=True)
+                await replies.private(interaction, render("roll_not_found", ctx.lang))
                 return
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await replies.reply_error(interaction, e, ctx.db_path)
             return
         await interaction.response.defer()
         embed = _embed(self.db_path, roll, self.keeper_name, self.lang, "ks_posted_line", interaction.user.id)
@@ -248,7 +248,7 @@ class PostConcealedView(announcer.View):
         except Exception:                               # noqa: BLE001 - logged; the Keeper is told, and can retry
             log.info("campaign %s: concealed check not posted", self.campaign_id, exc_info=True)
             try:
-                await interaction.followup.send(render("ks_not_posted", ctx.lang), ephemeral=True)
+                await replies.private(interaction, render("ks_not_posted", ctx.lang))
             except Exception:                           # noqa: BLE001
                 log.warning("campaign %s: could not tell the Keeper either", self.campaign_id)
             return

@@ -24,13 +24,13 @@ from dataclasses import asdict
 import discord
 
 from cocbot.campaigns import event_kinds as ek
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 from apps.discord_bot.play.sanity.table_targets import Target, require_insane_offer, no_pulp_talents
 from apps.discord_bot.play.sanity.insane_talent_views import draw_insane_talent, legacy_award, onset_roll, talent_receipt
 
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import sanity_day as SD, questions
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
@@ -44,7 +44,7 @@ from cocbot.pulp.states import condition_name, condition_text
 from cocbot.campaigns.sanity_bouts import bout_rolled, bout_tables, button_code, claim_bout
 from cocbot.rolls.service import RollService
 from cocbot.pulp import rules as R, table_effects as TE
-from cocbot.ui.pulp_text import table_text, split_message, displayed_unit
+from cocbot.ui.pulp_text import table_text, displayed_unit
 from cocbot.pulp.one_tx import one_tx
 from cocbot.campaigns.questions import get
 from cocbot.campaigns.self_help import phase_event
@@ -251,13 +251,6 @@ def _mythos_key(news: SD.News) -> Optional[int]:
     return found[0].event_id if found else None
 
 
-async def _say(interaction: discord.Interaction, text: str) -> None:
-    if interaction.response.is_done():
-        await interaction.followup.send(text[:2000], ephemeral=True)
-    else:
-        await interaction.response.send_message(text[:2000], ephemeral=True)
-
-
 def original_post(view, interaction):
     """A recovered control is private. Edit only its original public post."""
     message = getattr(view, "sanity_post", None)
@@ -409,7 +402,7 @@ class SanityButtons:
 
         async def run(interaction: discord.Interaction) -> None:
             if id(b) in self.used:
-                await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
+                await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
                 return
             await cb(interaction, b)
         b.callback = run  # type: ignore[assignment]
@@ -471,7 +464,6 @@ class SanityButtons:
     # --- Roll INT ----------------------------------------------------------------------------------------------
     async def _int(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
         from apps.discord_bot.play.rolls.followup_checks import post_check_roll
-        from apps.discord_bot.posts.post_views import hold
         news = self.news
         # a Keeper or assistant may press it for the player (as the CON buttons), not the player's hero
         keeper = str(interaction.user.id) != str(news.user_id) and self._keeper(interaction)
@@ -479,7 +471,7 @@ class SanityButtons:
             with get_conn(self.db_path) as conn:
                 SD.check_int(conn, interaction.user.id, news, keeper)
         except CharacterError as e:
-            await reply_error(interaction, e, self._ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         self.used.add(id(b))                    # taken now: a second press while this one rolls is refused
         box: dict = {}
@@ -516,7 +508,7 @@ class SanityButtons:
             with b.question.answering(interaction, "mythos") as conn:
                 res = SD.mythos(conn, interaction.user.id, self.campaign_id, self.mythos_event)
         except CharacterError as e:
-            await reply_error(interaction, e, self._ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         await announcer.post(interaction, mythos_text(res, interaction.user.id, self.lang))
         await self._spent(interaction, b)
@@ -527,7 +519,7 @@ class SanityButtons:
         insane_talents` does about this hero (its Add press is the player's). Refused once the insanity is gone."""
         from apps.discord_bot.play.luck.pulp_views import rng
         if not self._keeper(interaction):
-            await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+            await replies.private(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
             return
         try:
             with get_conn(self.db_path) as conn:
@@ -537,7 +529,7 @@ class SanityButtons:
             text, view = draw_insane_talent(self.db_path, self.lang, target, interaction.user.id,
                                             interaction.channel_id, rng(), self.talent_roll)
         except CharacterError as e:
-            await reply_error(interaction, e, self._ctx(interaction))
+            await replies.reply_error(interaction, e, self.db_path)
             return
         self.used.add(id(b))
         await announcer.post(interaction, text, view)
@@ -553,11 +545,10 @@ class SanityButtons:
     # --- the bout of madness (Pulp) -------------------------------------------------------------------------------
     def _bout(self, key: str):
         async def cb(interaction: discord.Interaction, b: discord.ui.Button) -> None:
-            from apps.discord_bot.posts.post_views import hold
             from apps.discord_bot.play.sanity.table_views import table_view
             from apps.discord_bot.play.luck.pulp_views import rng
             if not self._keeper(interaction):
-                await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+                await replies.private(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
                 return
             from apps.discord_bot.play.sanity.pulp_amnesia import post as amnesia_post
             try:
@@ -588,10 +579,10 @@ class SanityButtons:
                                                    self.name, self.insanity_event)
                     if why:
                         e = InvalidState(why)
-                await reply_error(interaction, e, self._ctx(interaction))
+                await replies.reply_error(interaction, e, self.db_path)
                 return
             if not claimed:                     # the loss's other post rolled it first
-                await _say(interaction, f"⚠️ {render('fx13s_bout_rolled', self.lang, name=self.name)}")
+                await replies.private(interaction, f"⚠️ {render('fx13s_bout_rolled', self.lang, name=self.name)}")
                 return
             self.used.update(id(x) for x in self.bout_buttons)
             text = table_text(tr, self.lang, campaign=True, rolled=extras, about=inv.name,
@@ -706,46 +697,6 @@ def with_lines(text: str, lines: List[str], reason: Optional[str] = None) -> str
     return "\n".join([text, *lines])
 
 
-async def send_parts(first, rest, text: str, view: Optional[discord.ui.View], **kw):
-    """The one way a writer's post goes out: a text past Discord's 2,000 characters goes as more than
-    one message, split at a line end (cocbot.ui.pulp_text.split_message: nothing cut), the buttons on the last, which
-    holds them. ``first`` sends the first message, ``rest`` each later one (both: (text, **kw) -> what was sent).
-    Returns what the last send returned."""
-    from apps.discord_bot.posts.post_views import hold
-    parts = split_message(text) or [""]
-    sent = None
-    earlier: list = []
-    for n, part in enumerate(parts):
-        extra = dict(kw)
-        if view is not None and n == len(parts) - 1:
-            extra["view"] = view
-        sent = await (first if n == 0 else rest)(part, **extra)
-        if "view" in extra:
-            hold(view, sent)
-        elif view is not None:
-            earlier.append(_editable(sent))
-    if view is not None:
-        view.earlier_messages = earlier     # the post's messages before the one holding the view (None: not editable)
-    return sent
-
-
-def _editable(sent):
-    """A sent message that can be edited later with the bot's own token (None: it cannot, e.g. a private one)."""
-    msg = getattr(sent, "resource", sent)
-    if msg is None or not hasattr(msg, "edit") or not hasattr(msg, "id"):
-        return None
-    if getattr(getattr(msg, "flags", None), "ephemeral", False):
-        return None
-    partial = getattr(getattr(msg, "channel", None), "get_partial_message", None)
-    return partial(msg.id) if partial is not None else msg
-
-
-async def send_post(interaction: discord.Interaction, text: str, view: Optional[discord.ui.View], **kw) -> None:
-    """The post as the answer to the interaction (send_parts: split at a line when it is long, the view on the last
-    message, held so its buttons are removed when their time is up)."""
-    await send_parts(interaction.response.send_message, interaction.followup.send, text, view, **kw)
-
-
 def _held_insanity(db_path: str, campaign_id: int, investigator_id: int) -> Optional[Tuple[str, str]]:
     """(key, label) of an insanity the bot set that the participant holds now (the gravest), or None."""
     with get_conn(db_path) as conn:
@@ -792,7 +743,6 @@ async def post_int_after(interaction: discord.Interaction, db_path: str, settled
     if settled is None:
         return
     try:
-        from apps.discord_bot.posts.post_views import hold
         loss, res = settled
         news = news_for(db_path, roll.user_id, roll.campaign_id, roll.investigator_id, loss, lang)
         if news is None:
@@ -807,7 +757,6 @@ async def after_int(db_path: str, interaction: discord.Interaction, roll, lang: 
     """A typed INT check that was read as the loss's INT roll (SD.judge_typed_int, in run_check): its
     reading posted as Roll INT's is, so both end the same way."""
     try:
-        from apps.discord_bot.posts.post_views import hold
         with get_conn(db_path) as conn:
             got = SD.int_reading(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
         if got is None:
@@ -888,7 +837,7 @@ class RecoveryOffers(QuestionView):
                     remaining = [m.shown(ctx.lang) for m in entry.conditions
                                  if m.id != mark.id and m.bot_key in (SD.TEMPORARY, SD.INDEFINITE)]
             except CharacterError as e:
-                await reply_error(interaction, e, ctx)
+                await replies.reply_error(interaction, e, ctx.db_path)
                 return
             text = render("fx18f2_remaining" if remaining else "fx18z_ended", ctx.lang,
                           name=entry.investigator.name, mark=mark.shown(ctx.lang), remaining=", ".join(remaining))
@@ -916,7 +865,7 @@ def recovery_offers(conn, ctx, campaign_id, kind=SD.TEMPORARY):
 async def post_recovery(interaction, posts):
     for text, view in posts:
         send = interaction.followup.send
-        await send_parts(send, send, text, view, allowed_mentions=discord.AllowedMentions.none())
+        await replies.send_parts(send, send, text, view, allowed_mentions=discord.AllowedMentions.none())
 
 
 def previous_rest(conn, campaign_id, day):
@@ -963,14 +912,14 @@ async def day_command(db_path: str, interaction: discord.Interaction) -> None:
         with get_conn(db_path) as conn:
             camp = CampaignService(conn).campaign_for_channel(channel)
             if camp is None:
-                await interaction.response.send_message(render("s2_day_need_channel", ctx.lang), ephemeral=True)
+                await replies.private(interaction, render("s2_day_need_channel", ctx.lang))
                 return
             number, rows = SD.begin_day(conn, interaction.user.id, camp.id)
             text = day_text(conn, camp.id, interaction.user.id, number, rows, ctx.lang)
             day_event = SD.current_day(conn, camp.id)[0]
             offers = recovery_offers(conn, ctx, camp.id)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     from apps.discord_bot.play.wounds.wound_views import RestDayView
     await announcer.post(interaction, text, RestDayView(db_path, ctx.lang, camp.id, day_event))
@@ -978,4 +927,4 @@ async def day_command(db_path: str, interaction: discord.Interaction) -> None:
 
 
 __all__ = ["SanityButtons", "SanityView", "buttons_for", "day_command", "day_text", "follow", "int_text", "onset_event",
-           "mythos_text", "news_for", "news_lines", "revert_bouts", "send_parts", "send_post", "withdrawn_lines"]
+           "mythos_text", "news_for", "news_lines", "revert_bouts", "withdrawn_lines"]

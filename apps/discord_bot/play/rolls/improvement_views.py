@@ -9,7 +9,7 @@ from typing import Dict, Optional
 
 import discord
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
@@ -28,8 +28,6 @@ from cocbot.ui.keeper_text import resource_name
 from cocbot.campaigns.hardened import halved_loss
 from cocbot.campaigns.self_help import self_help, extra_die_for, key_text, marked_key, phase_event, used
 from cocbot.db import repo_investigators as repo
-from apps.discord_bot.posts.panels import reply_error
-from apps.discord_bot.posts.replies import _lang as lang_of, _reply
 
 log = logging.getLogger(__name__)
 DEVELOPMENT_WINDOW_SECONDS = 12 * 60 * 60       # the phase's message answers for a session's evening
@@ -43,7 +41,7 @@ def pow_button(db_path, roll_id, lang, private):
             with get_conn(db_path) as conn:
                 name, old, check, gain, new, before, after = improve(conn, interaction.user.id, roll_id, interaction.id)
         except CharacterError as e:
-            await _private(interaction, localize(e.args[0], _lang(db_path, interaction)))
+            await replies.private(interaction, localize(e.args[0], replies.language(db_path, interaction)))
             return
         text = render("fx18v_pow_roll", lang, name=name, id=roll_id, check=check, old=old)
         text += " " + (render("fx18v_pow_gain", lang, gain=gain, old=old, new=new, before=before, after=after)
@@ -51,7 +49,7 @@ def pow_button(db_path, roll_id, lang, private):
         if gain and new < old + gain:
             text += " " + render("fx18v_pow_cap", lang, cap=new)
         if private:
-            await interaction.response.send_message(text, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+            await replies.private(interaction, text, allowed_mentions=discord.AllowedMentions.none())
         else:
             await announcer.post(interaction, text)
         view = button.view
@@ -64,14 +62,6 @@ def pow_button(db_path, roll_id, lang, private):
 
     button.callback = press
     return button
-
-
-def _lang(db_path: str, interaction) -> str:
-    return lang_of(db_path, interaction.user.id, getattr(interaction, "locale", None))
-
-
-async def _private(interaction, text: str) -> None:
-    await _reply(interaction, text)
 
 
 def tick_button(db_path: str, roll: Roll, lang: str, *, cost_pending=False) -> discord.ui.Button:
@@ -148,22 +138,22 @@ def _unheld_lines(db_path: str, roll_id: int, lang: str) -> list:
 
 async def _tick(db_path: str, interaction, roll_id: int, question):
     """The press itself: the roll when the tick was set now; None when the presser was answered privately."""
-    lang = _lang(db_path, interaction)
+    lang = replies.language(db_path, interaction)
     try:
         with question.answering(interaction, "tick") as conn:
             roll, new = imp.tick_from_roll(conn, interaction.user.id, roll_id)
     except NotFound:
-        await _private(interaction, f"⚠️ {render('b3_tick_not_yours', lang)}")
+        await replies.private(interaction, f"⚠️ {render('b3_tick_not_yours', lang)}")
         return None
     except CharacterError as e:
         lines = _unheld_lines(db_path, roll_id, lang)      # which skill, and why
-        await _private(interaction, "\n".join(f"⚠️ {x}" for x in lines) if lines else
-                       f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
+        await replies.private(interaction, "\n".join(f"⚠️ {x}" for x in lines) if lines else
+                       replies.error_text(e, lang, db_path))
         return None
     if not new:
         with get_conn(db_path) as conn:
             name = _names(conn, roll, lang)
-        await _private(interaction, render("b3_tick_already", lang, skill=name))
+        await replies.private(interaction, render("b3_tick_already", lang, skill=name))
         return None
     return roll
 
@@ -190,9 +180,9 @@ async def press_tick(view, interaction) -> None:
     from apps.discord_bot.posts.post_views import hold
     hold(new_view, message)
     view.stop()
-    lines = _unheld_lines(view.db_path, roll.id, _lang(view.db_path, interaction))     # a skill the press could not tick
+    lines = _unheld_lines(view.db_path, roll.id, replies.language(view.db_path, interaction))     # a skill the press could not tick
     if lines:
-        await interaction.followup.send("\n".join(f"⚠️ {x}" for x in lines)[:2000], ephemeral=True)
+        await replies.private(interaction, "\n".join(f"⚠️ {x}" for x in lines))
 
 
 class OpposedTickView(QuestionView):
@@ -311,24 +301,24 @@ class DevelopmentView(QuestionView):
 
     def _press(self, inv_id: int):
         async def cb(interaction) -> None:
-            from apps.discord_bot.play.luck.pulp_cog import send_parts
-            lang = _lang(self.db_path, interaction)
+            from apps.discord_bot.play.luck.pulp_cog import send_result
+            lang = replies.language(self.db_path, interaction)
             with get_conn(self.db_path) as conn:            # the campaign has ended since
                 camp = CampaignService(conn)._campaign(self.campaign_id)
             if camp is not None and camp.status != "active":
-                await _private(interaction, render("cs_k_dev_ended", lang, campaign=camp.name))
+                await replies.private(interaction, render("cs_k_dev_ended", lang, campaign=camp.name))
                 return
             try:
                 with self.buttons[inv_id].question.answering(interaction, "develop"):
                     text = run_development(self.db_path, interaction.user.id, inv_id, self.campaign_id, self.lang,
                                        channel_id=getattr(interaction, "channel_id", None))
             except CharacterError as e:
-                await _private(interaction, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
+                await replies.reply_error(interaction, e, self.db_path)
                 return
             helper = self_help_view(self.db_path, self.campaign_id, inv_id, self.lang)    # then self-help
             if helper:
                 text += "\n" + helper.stakes()
-            await send_parts(interaction, text, public=True, allowed_mentions=discord.AllowedMentions.none(),
+            await send_result(interaction, text, public=True, allowed_mentions=discord.AllowedMentions.none(),
                              view=helper)
             button = self.buttons.get(inv_id)
             message = getattr(interaction, "message", None)
@@ -433,14 +423,13 @@ class SelfHelpView(QuestionView):
 
     def _press(self, key: bool, skip: bool, extra_for=None):
         async def cb(interaction) -> None:
-            lang = _lang(self.db_path, interaction)
             try:
                 with self.answering(interaction, (key, skip, extra_for)) as conn:
                     res = self_help(conn, interaction.user.id, self.campaign_id, self.investigator_id, key, skip,
                                     offered_box=self.key_box, offered_text=self.key_text, offered_phase=self.phase,
                                     extra_for=extra_for)
             except CharacterError as e:
-                await _private(interaction, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
+                await replies.reply_error(interaction, e, self.db_path)
                 return
             text = self_help_text(res, self.lang)
             view = None                         # downtime: no day's total, no insanity check
@@ -451,8 +440,8 @@ class SelfHelpView(QuestionView):
                     await message.edit(view=None)
                 except discord.HTTPException:       # pragma: no cover - message gone
                     log.warning("Could not remove the self-help buttons")
-            from apps.discord_bot.play.luck.pulp_cog import send_parts
-            await send_parts(interaction, text, public=True, view=view,
+            from apps.discord_bot.play.luck.pulp_cog import send_result
+            await send_result(interaction, text, public=True, view=view,
                              allowed_mentions=discord.AllowedMentions.none())
         return cb
 
@@ -510,22 +499,19 @@ async def keeper_development(interaction, ctx, camp) -> None:
                 from cocbot.campaigns.sanity_day import INDEFINITE
                 offers = recovery_offers(conn, ctx, camp.id, INDEFINITE)
     except CharacterError as e:
-        await reply_error(interaction, e, ctx)
+        await replies.reply_error(interaction, e, ctx.db_path)
         return
     if here is None or here.id != camp.id:      # its buttons raise skills and Sanity: only at the campaign's table
-        await interaction.response.send_message(render("b3_dev_wrong_channel", ctx.lang, campaign=camp.name),
-                                                ephemeral=True)
+        await replies.private(interaction, render("b3_dev_wrong_channel", ctx.lang, campaign=camp.name))
         return
     if not people:
-        await interaction.response.send_message(render("b3_dev_no_participants", ctx.lang, campaign=camp.name),
-                                                ephemeral=True)
+        await replies.private(interaction, render("b3_dev_no_participants", ctx.lang, campaign=camp.name))
         return
     none = discord.AllowedMentions.none()
     for n in range(0, len(people), BUTTONS_PER_MESSAGE):
         view = DevelopmentView(ctx.db_path, camp.id, people[n:n + BUTTONS_PER_MESSAGE], ctx.lang)
         if n == 0:                          # a long list of tallies goes on in more messages, not cut
-            from apps.discord_bot.play.sanity.sanity_day_views import send_parts
-            sent = await send_parts(interaction.response.send_message, interaction.followup.send,
+            sent = await replies.send_parts(interaction.response.send_message, interaction.followup.send,
                                     _with_used(render("b3_dev_open", ctx.lang, campaign=camp.name) + "\n"
                                                + render("sw_k_dev_more", ctx.lang), used, ctx.lang),
                                     view, allowed_mentions=none)

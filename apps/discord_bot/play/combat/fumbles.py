@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import discord
 
+from apps.discord_bot.posts import replies
 from apps.discord_bot.play.rolls.roll_actions import _done, _ours, _redraw_roll, _same_hero
-from apps.discord_bot.posts.once_views import _say, ctx_for
+from apps.discord_bot.posts.once_views import ctx_for
 
 from cocbot.campaigns.standing import pulp_changed
 from cocbot.db.connection import get_conn
@@ -59,11 +60,11 @@ async def press_fumble(parent, interaction: discord.Interaction, lang: str) -> N
         roll = RollService(conn)._get(parent.roll_id)
         changed = roll and pulp_changed(conn, roll.campaign_id)
     if changed:
-        await _say(interaction, render("fx17c_talent_rules", lang))
+        await replies.private(interaction, render("fx17c_talent_rules", lang))
         return
     why = _same_hero(parent.db_path, interaction, roll)
     if why is not None:
-        await _say(interaction, f"⚠️ {render(why, lang)}")
+        await replies.private(interaction, f"⚠️ {render(why, lang)}")
         return
     message = getattr(interaction, "message", None)
 

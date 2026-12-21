@@ -11,7 +11,7 @@ import logging
 from functools import partial
 from typing import Optional
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
 from cocbot.characters.service import CharacterError, InvalidState, StaleScreen
@@ -28,16 +28,6 @@ log = logging.getLogger(__name__)
 WINDOW = 10 * 60                # the refusal's and the question's buttons stay this long
 
 
-async def _send(interaction, text: str, view=None) -> None:
-    kw = {"ephemeral": True}
-    if view is not None:
-        kw["view"] = view
-    if interaction.response.is_done():
-        await interaction.followup.send(text[:2000], **kw)
-    else:
-        await interaction.response.send_message(text[:2000], **kw)
-
-
 async def empty_reply(db_path: str, interaction, e: Exception, lang: str, *, player: object = None,
                       campaign_id: Optional[int] = None) -> bool:
     """When ``e`` is an empty gun's refusal: the refusal in words with Reload, privately; True. False otherwise.
@@ -52,7 +42,7 @@ async def empty_reply(db_path: str, interaction, e: Exception, lang: str, *, pla
     text = localize(e.args[0], lang) if isinstance(e, ShortGun) else render(key, lang, weapon=e.name)
     if e.listed:                                # picked from the list by the name of the sheet's own gun
         text += "\n" + render("b16c1_listed_is_sheet", lang, weapon=e.name)
-    await _send(interaction, f"⚠️ {text}", view)
+    await replies.private(interaction, f"⚠️ {text}", view)
     return True
 
 
@@ -75,7 +65,7 @@ class ReloadView(announcer.View):
 
     async def interaction_check(self, interaction) -> bool:
         if str(interaction.user.id) != self.owner:
-            await interaction.response.send_message(render("panel_not_yours", self.lang), ephemeral=True)
+            await replies.private(interaction, render("panel_not_yours", self.lang))
             return False
         return True
 
@@ -139,7 +129,7 @@ class ReloadView(announcer.View):
         if not await self.interaction_check(interaction):
             return
         if self.is_finished() or (self.offered is not None and count is None):
-            await _send(interaction, render("nb_used", self.lang))
+            await replies.private(interaction, render("nb_used", self.lang))
             return
         try:
             result = self._step(interaction.user.id, capacity, count)
@@ -149,7 +139,7 @@ class ReloadView(announcer.View):
             await show_stale(interaction, self.sheet.ctx, self.investigator_id, self.sheet.redraw)
             return
         except CharacterError as e:
-            await _send(interaction, f"⚠️ {localize(e.args[0] if e.args else e, self.lang)}")
+            await replies.reply_error(interaction, e, self.db_path)
             return
         if result is None:
             await interaction.response.send_modal(SizeModal(self))
@@ -165,7 +155,7 @@ class ReloadView(announcer.View):
         if getattr(interaction, "message", None) is not None or self.sheet:
             await interaction.response.edit_message(content=text, view=view)
         else:
-            await _send(interaction, text, view)
+            await replies.private(interaction, text, view)
 
 
 class SizeModal(announcer.Modal):
@@ -191,7 +181,7 @@ async def ask_targets(db_path: str, interaction, args, lang: str) -> None:
     from apps.discord_bot.play.combat.weapon_pick_views import _latest_roll, pinned
     view = TargetView(db_path, interaction, args, lang, _latest_roll(db_path, interaction.user.id))
     view.pin = pinned(db_path, interaction.user.id, interaction, args.target_or_skill)
-    await _send(interaction, render("b15a_targets_ask", lang), view)
+    await replies.private(interaction, render("b15a_targets_ask", lang), view)
 
 
 class TargetView(announcer.View):
@@ -215,7 +205,7 @@ class TargetView(announcer.View):
 
     async def interaction_check(self, interaction) -> bool:
         if str(interaction.user.id) != self.owner:
-            await interaction.response.send_message(render("panel_not_yours", self.lang), ephemeral=True)
+            await replies.private(interaction, render("panel_not_yours", self.lang))
             return False
         return True
 
@@ -227,7 +217,7 @@ class TargetView(announcer.View):
 
     async def _go(self, interaction, same: bool) -> None:
         if self.used:
-            await interaction.response.send_message(render("nb_used", self.lang), ephemeral=True)
+            await replies.private(interaction, render("nb_used", self.lang))
             return
         self.used = True
         self.stop()

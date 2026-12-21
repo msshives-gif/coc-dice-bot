@@ -13,13 +13,13 @@ from apps.discord_bot.posts.screen_tags import tag_form
 
 from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 
-from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation, render_step
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, service, OwnedView
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, service, OwnedView
 from cocbot.characters import age as age_rules
 from cocbot.characters.service import AGE_MAX, AGE_MIN, CharacterError, InvalidState, parse_int
 from cocbot.i18n import Msg, label, localize, render
@@ -182,7 +182,7 @@ class AgeStepView(Question, StepView):
             with self.answering(interaction, content_code), creation(self.ctx) as (inv_svc, _):
                 fn(inv_svc)
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await self.show(interaction, "age", content=self.t(content_code, **kw), rev=None)
 
@@ -266,7 +266,7 @@ class AgeModal(announcer.Modal):
             with service(p.ctx) as svc:
                 svc.update_bio(p.ctx.owner_id, p.investigator_id, expect_rev=p.rev, **bio)
         except CharacterError as e:
-            await reply_error(interaction, e, p.ctx)
+            await replies.reply_error(interaction, e, p.ctx.db_path)
             return
         await p.show(interaction, "age", content=p.t("ag_age_saved" if svc.sheet_changed else "sheet_unchanged"), rev=None)
 
@@ -322,7 +322,7 @@ class AgeChangeView(Question, OwnedView):
                                **self.bio)
             embed, view = render_step(self.ctx, self.investigator_id, "age")
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await interaction.response.edit_message(content=render("ag_changed", self.ctx.lang,
                                                                band=before.get("band") or "—"),
@@ -332,7 +332,7 @@ class AgeChangeView(Question, OwnedView):
         try:
             embed, view = self.back()
         except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
+            await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await interaction.response.edit_message(content=render("ag_kept", self.ctx.lang), embed=embed, view=view)
 
