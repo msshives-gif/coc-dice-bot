@@ -34,43 +34,81 @@ def error_text(err: Exception, lang: str, db_path: PathLike | None) -> str:
     names = None
     if isinstance(payload, Msg):
         payload = readable_rulesets(payload)
-        if lang != "en" and db_path is not None:
-            with get_conn(db_path) as conn:
-                names = localized_names(conn)
+        if lang == "en":
+            # Msg already contains the English spelling supplied by the rules.
+            return f"⚠️ {payload}"
+        if db_path is not None:
+            try:
+                with get_conn(db_path) as conn:
+                    names = localized_names(conn)
+            except Exception:
+                log.exception("Could not look up localized skill names")
     return f"⚠️ {localize(payload, lang, names)}"
 
 
 async def reply_error(interaction: discord.Interaction, err: Exception, db_path: PathLike | None) -> None:
-    # A database failure must still reach the log and get an answer.
-    lang = language(db_path, interaction) if isinstance(err, CharacterError) else "en"
+    if isinstance(err, discord.HTTPException):
+        return
+    lang = "en"
+    if isinstance(err, CharacterError):
+        try:
+            lang = language(db_path, interaction)
+        except Exception:
+            log.exception("Could not look up the presser's language")
+            lang = language_from_locale(getattr(interaction, "locale", None))
+            db_path = None  # Don't retry the failed database for skill names.
+    elif isinstance(err, discord.InteractionResponded) or getattr(interaction.response, "type", None) in (
+        discord.InteractionResponseType.channel_message, discord.InteractionResponseType.message_update
+    ):
+        # A later step can fail after the player has already seen a receipt. A defer alone isn't a receipt.
+        log.exception("Discord error after answering the interaction", exc_info=err)
+        return
     await private(interaction, error_text(err, lang, db_path))
 
 
 async def private(interaction: discord.Interaction, text: str, view: discord.ui.View | None = None, *,
                   track: bool = False, **options):
-    """Answer only the presser. A caller may acknowledge delivery only after all parts succeed."""
-    try:
-        first = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
-        return await send_parts(first, interaction.followup.send, text, view, track=track, ephemeral=True, **options)
-    except Exception:
-        log.exception("Could not send a private reply")
-        raise
+    """Answer only the presser. None means delivery failed, so leave any receipt unclaimed."""
+    first = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+    return await send_parts(first, interaction.followup.send, text, view, track=track, ephemeral=True, **options)
+
+
+async def edit_private(interaction: discord.Interaction, text: str, view: discord.ui.View | None = None, *,
+                       clear_embed: bool = False):
+    """Replace a private prompt, clearing its old controls. Send overflow privately."""
+    edit = interaction.edit_original_response if interaction.response.is_done() else interaction.response.edit_message
+
+    async def replace(part, *, ephemeral, view=None):
+        if clear_embed:
+            return await edit(content=part, view=view, embed=None)
+        return await edit(content=part, view=view)
+
+    return await send_parts(replace, interaction.followup.send, text, view, track=False, ephemeral=True)
 
 
 async def send_parts(first, rest, text: str, view: discord.ui.View | None, *, parts=None, track=True, **options):
-    """Split at line ends unless given preformatted pages. Return the last send, which carries the controls."""
+    """Return the last send with the controls. Private delivery failures return None. Public failures propagate."""
     from apps.discord_bot.posts.post_views import hold  # post_views uses this sender too
 
-    parts = parts or split_message(text) or [""]
+    parts = [part for part in (parts or split_message(text)) if part.strip()]
+    if not parts:
+        return None
     earlier = []
     for n, part in enumerate(parts):
         last = n == len(parts) - 1
         extra = dict(options)
         if not last:
-            extra.pop("embed", None)
+            for key in ("embed", "embeds", "file", "files"):
+                extra.pop(key, None)
         elif view is not None:
             extra["view"] = view
-        sent = await (first if n == 0 else rest)(part, **extra)
+        try:
+            sent = await (first if n == 0 else rest)(part, **extra)
+        except discord.HTTPException:
+            if not options.get("ephemeral"):
+                raise
+            log.exception("Could not send a private reply")
+            return None
         # A private copy of a public control must not replace its original message or question ID.
         if track and view is not None:
             if last:

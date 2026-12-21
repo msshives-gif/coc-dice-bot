@@ -253,21 +253,18 @@ async def reply(client, interaction) -> None:
             keeper = camp and svc.role_of(camp.id, interaction.user.id) in KEEPER_ROLES
         pointer = "\n" + render("wl_dead", lang).replace("\n", " / ") if keeper else ""
         return specific(keeper) + pointer
-    try:
-        if interaction.response.is_done():
-            return
-        # Leave shared public posts untouched. Re-sending their components as a plain View
-        # would register callback-less buttons and prevent the next press reaching catch().
-        shared = not private and any(getattr(item, "custom_id", None) != raw and not getattr(item, "disabled", False)
-                                     for item in items)
-        if component and not shared and not opposed and custom[0] not in ("question", "san.reduce", "san.talent"):
-            try:
-                await interaction.response.edit_message(view=None)      # the dead buttons go from the post
-            except discord.HTTPException:
-                log.warning("Could not take dead buttons off a post")
-        await replies.private(interaction, text(), **controls)
-    except discord.HTTPException:
-        log.warning("Could not answer a press on a dead post")
+    if interaction.response.is_done():
+        return
+    # Leave shared public posts untouched. Re-sending their components as a plain View
+    # would register callback-less buttons and prevent the next press reaching catch().
+    shared = not private and any(getattr(item, "custom_id", None) != raw and not getattr(item, "disabled", False)
+                                 for item in items)
+    if component and not shared and not opposed and custom[0] not in ("question", "san.reduce", "san.talent"):
+        try:
+            await interaction.response.edit_message(view=None)      # the dead buttons go from the post
+        except discord.HTTPException:
+            log.warning("Could not take dead buttons off a post")
+    await replies.private(interaction, text(), **controls)
 
 
 def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object, display_name: str, lang: str):

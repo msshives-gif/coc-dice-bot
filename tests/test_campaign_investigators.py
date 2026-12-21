@@ -343,6 +343,25 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         self.assertIn("Masks ·", kw["embed"].footer.text)
         self.assertNotIn("is not in", kw["embed"].description)
 
+    def test_join_notifies_keeper_when_the_private_receipt_fails_partway(self):
+        from types import SimpleNamespace
+        import discord
+        from apps.discord_bot.posts import replies
+
+        cid = self.campaign(pulp=False)
+        i = self.it(play.BOB, play.TABLE)
+        expired = discord.NotFound(SimpleNamespace(status=404, reason="expired"), "Unknown interaction")
+        i.followup.send = mock.AsyncMock(side_effect=[expired, object()])
+        with mock.patch.object(CampaignService, "join_warnings", return_value=["x" * 2001]), \
+                self.assertLogs(replies.log, "ERROR"):
+            self.arun(self.campaign_cog.join.callback(self.campaign_cog, i, "Bob"))
+        with self.conn() as conn:
+            self.assertEqual(CampaignService(conn)._member(cid, play.BOB).status, "requested")
+        failed, announcement = i.followup.send.await_args_list
+        self.assertTrue(failed.kwargs["ephemeral"])
+        self.assertFalse(announcement.kwargs.get("ephemeral"))
+        self.assertIn(f"<@{play.KEEPER}>", announcement.args[0])
+
     def test_request_approve_leave_each_post_a_line(self):
         from apps.discord_bot.keeper.roster_views import render_request
         from apps.discord_bot.posts.panels import Ctx

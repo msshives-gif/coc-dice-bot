@@ -250,6 +250,13 @@ class SpecializationIdentityScreenTests(spec_tests.ScreenTests):
 
 
     # the sheet's Skill form, /character skill and its autocomplete
+    def test_skill_refusal_keeps_the_english_family_name(self):
+        inv_id = self.hero(occupation=None)
+        for key, name in (("art_craft", "Art/Craft"), ("language_foreign", "Language(Foreign)")):
+            it = fake_interaction(ALICE)
+            self.arun(self.cog.skill.callback(self.cog, it, key, 97, str(inv_id)))
+            self.assertIn(name, it.response.calls[0][1][0])
+
     def test_sheet_skill_form_and_skill_command_refuse_the_family_and_name_new_ones(self):
         from apps.discord_bot.sheet.editor_views import SkillModal
         from cocbot.characters.service import InvestigatorService, ValidationError

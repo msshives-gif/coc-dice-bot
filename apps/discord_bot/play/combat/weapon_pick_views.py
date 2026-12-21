@@ -115,8 +115,8 @@ async def picking(db_path: str, interaction, args, lang: str, go: Go, *, contest
         await go(interaction, args)
     except PickNeeded as need:
         view = PickView(db_path, interaction, need.plan, args, lang, go, before, contest=contest)
-        await replies.private(interaction, view.text(), view=view)
-        return view
+        sent = await replies.private(interaction, view.text(), view=view)
+        return view if sent is not None else None
     await offer_add(db_path, interaction, before, lang)
     return None
 
@@ -387,10 +387,7 @@ async def offer_add_for(db_path: str, interaction, roll, lang: str, *, player: o
         return
     view = AddView(db_path, interaction.user.id, inv.id, inv.name, pick, lang, player=player, campaign_id=campaign_id,
                    roll_id=int(roll.id))
-    try:
-        await replies.private(interaction, render("b15w_add_ask", lang, weapon=pick.name, hero=inv.name), view=view)
-    except discord.HTTPException:                       # the roll is posted; the question is only a convenience
-        log.warning("Could not ask to add %s to the sheet", pick.name)
+    await replies.private(interaction, render("b15w_add_ask", lang, weapon=pick.name, hero=inv.name), view=view)
 
 
 class AddView(announcer.View):

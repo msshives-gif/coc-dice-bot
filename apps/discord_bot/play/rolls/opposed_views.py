@@ -572,10 +572,7 @@ class TieLuckView(QuestionView):
             return
         # the judged result first; this button goes only once it is up
         if not await repost(self.parent, interaction, out, interaction.response.send_message):
-            try:
-                await replies.private(interaction, f"⚠️ {render('fx15l_post_failed', lang)}")
-            except discord.HTTPException:           # pragma: no cover - Discord down
-                log.warning("Could not say the tie Luck post of opposed roll %s failed", self.first_id)
+            await replies.private(interaction, f"⚠️ {render('fx15l_post_failed', lang)}")
             return
         self.stop()
         message = getattr(interaction, "message", None)

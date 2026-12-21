@@ -54,12 +54,12 @@ async def post_undone(interaction: discord.Interaction, db_path: str, u, lang: s
         from apps.discord_bot.play.wounds.wound_views import StabilisedView
         view = StabilisedView(ctx, u.campaign_id, u.investigator_id, u.name, key)
     extra = {"view": view} if view is not None and view.children else {}
+    if private:
+        await replies.private(interaction, undone_text(u, lang), allowed_mentions=discord.AllowedMentions.none(),
+                              track=True, **extra)
+        return
     try:
-        if private:
-            await replies.private(interaction, undone_text(u, lang), allowed_mentions=discord.AllowedMentions.none(),
-                                  track=True, **extra)
-        else:
-            await announcer.post(interaction, undone_text(u, lang), extra.get("view"))
+        await announcer.post(interaction, undone_text(u, lang), extra.get("view"))
     except discord.HTTPException:
         log.warning("Could not post an undone judgement (roll %s)", u.roll_id)
 
@@ -85,7 +85,4 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
         return
     except discord.HTTPException:
         log.warning("Could not post the Luck correction for roll %s", roll.id)
-    try:
-        await replies.private(interaction, f"{render('nb_luck_correction_failed', lang)}")
-    except discord.HTTPException:
-        log.warning("Could not tell the player the Luck correction was not posted")
+    await replies.private(interaction, render("nb_luck_correction_failed", lang))

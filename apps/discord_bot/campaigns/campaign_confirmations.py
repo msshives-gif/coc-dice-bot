@@ -19,7 +19,6 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.rolls.improvement import ticks as held_ticks
 from cocbot.ui.keeper_text import mention
-from cocbot.ui.pulp_text import split_message
 
 
 async def _post_to(interaction: discord.Interaction, target: Optional[str], text: str, lang: str) -> None:
@@ -32,12 +31,12 @@ async def _post_to(interaction: discord.Interaction, target: Optional[str], text
         here = getattr(interaction, "channel_id", None)
         if here is not None and str(here) == str(target):
             send = interaction.followup.send
+            first = send if interaction.response.is_done() else interaction.response.send_message
         else:
             client = interaction.client
             channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
-            send = channel.send
-        for part in split_message(text) or [""]:
-            await send(part, allowed_mentions=discord.AllowedMentions.none())
+            first = send = channel.send
+        await replies.send_parts(first, send, text, None, allowed_mentions=discord.AllowedMentions.none())
         return
     except Exception:                                   # noqa: BLE001 - the action stands; say so
         logging.getLogger(__name__).info("public line not posted", exc_info=True)
@@ -60,7 +59,7 @@ async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: s
             await replies.reply_error(it, e, ctx.db_path)
             return
         text, post = text if isinstance(text, tuple) else (text, None)
-        await it.response.edit_message(content=text, embed=None, view=None)
+        await replies.edit_private(it, text, clear_embed=True)
         if post is not None:
             await announce(it, ctx.db_path, post[0], post[1], ctx.lang)
 
@@ -135,8 +134,8 @@ async def confirm_end(interaction, ctx, camp, names):
         except CharacterError as e:
             await replies.reply_error(it, e, ctx.db_path)
             return
-        await it.response.edit_message(content=render("sw_k_ended", ctx.lang, campaign=done.name, n=len(freed),
-                                                      id=done.id)[:2000], embed=None, view=None)
+        await replies.edit_private(it, render("sw_k_ended", ctx.lang, campaign=done.name, n=len(freed),
+                                              id=done.id), clear_embed=True)
         post = render("sw_k_ended_post", ctx.lang, keeper=mention(it.user.id), campaign=done.name, n=len(freed))
         post += "\n" + render("fx13k_ended_post_more", ctx.lang, closed=closed)
         if carries:                                 # sent in parts (_post_to), nothing cut

@@ -25,12 +25,14 @@ class FakeResponse:
 
     async def send_message(self, *a, **k):
         await self._record("send_message", *a, **k)
+        return SimpleNamespace(resource=None)  # Successful callback, without a simulated message.
 
     async def send_modal(self, modal):
         await self._record("send_modal", modal)
 
     async def edit_message(self, *a, **k):
         await self._record("edit_message", *a, **k)
+        return SimpleNamespace(resource=None)
 
     async def defer(self, *a, **k):
         await self._record("defer", *a, **k)
@@ -42,6 +44,7 @@ class FakeFollowup:
 
     async def send(self, *a, **k):
         self.calls.append((a, k))
+        return SimpleNamespace(flags=SimpleNamespace(ephemeral=k.get("ephemeral", False)))
 
 
 def fake_interaction(user_id, guild_id=GUILD, name="Player"):

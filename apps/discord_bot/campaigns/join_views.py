@@ -6,7 +6,6 @@ from typing import Optional
 import discord
 
 from apps.discord_bot.posts import replies
-from cocbot.ui.pulp_text import split_message
 from apps.discord_bot.posts.panels import Ctx, OwnedView
 from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.post_views import announce
@@ -57,10 +56,7 @@ class JoinOfferView(Question, OwnedView):
             except CharacterError as e:
                 await replies.reply_error(interaction, e, self.ctx.db_path)
                 return
-            parts = split_message(text)
-            await interaction.response.edit_message(content=parts[0], view=None)
-            if len(parts) > 1:
-                await replies.private(interaction, text, parts=parts[1:])
+            await replies.edit_private(interaction, text)
             self.stop()
             await announce(interaction, self.ctx.db_path, campaign_id, post, self.ctx.lang)
         return join

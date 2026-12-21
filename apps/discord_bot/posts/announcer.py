@@ -145,11 +145,13 @@ async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=No
         with get_conn(receipt.req.path) as conn:
             row = conn.execute("SELECT language FROM sheet_outbox WHERE id=?", (receipt.ids[0],)).fetchone()
         notice = render("con1d_private", row[0])
-        await replies.private(it, notice + "\n" + body, view, track=True,
-                              allowed_mentions=discord.AllowedMentions.none())
-        receipt.claim(private=True)
+        sent = await replies.private(it, notice + "\n" + body, view, track=True,
+                                     allowed_mentions=discord.AllowedMentions.none())
+        if sent is not None:
+            receipt.claim(private=True)
     else:
-        receipt.claim(attack=attack)
+        if not quiet:
+            receipt.claim(attack=attack)
 
 
 async def _deliver(path, rows, *, it=None, channel=None, late=False):
@@ -177,8 +179,11 @@ async def _deliver(path, rows, *, it=None, channel=None, late=False):
                     raise  # never send another actor's backlog privately to this user
                 destination = "private"
                 text = render("con1d_private", rows[0]["language"]) + "\n" + part
-                await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
-        _mark(path, ids, destination, late)
+                sent = await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
+                if sent is None:
+                    break  # Leave this group pending for the next sweep.
+        else:
+            _mark(path, ids, destination, late)
 
 
 async def sweep(path, *, it=None, bot=None):

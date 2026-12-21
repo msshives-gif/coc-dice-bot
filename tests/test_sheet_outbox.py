@@ -148,7 +148,7 @@ def test_all_interactions_and_recovery():
         assert "Late · **Ada** · Luck 45 → 44" in late.response.calls[0][1][0]
         assert not late.followup.calls
         refused = it(ALICE)
-        refused.response.send_message = AsyncMock(side_effect=[PermissionError(), None])
+        refused.response.send_message = AsyncMock(side_effect=[PermissionError(), SimpleNamespace(resource=None)])
         await command.callback(refused)
         assert refused.response.send_message.call_args.kwargs["ephemeral"]
         with get_conn(path) as db:

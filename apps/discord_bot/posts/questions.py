@@ -74,6 +74,8 @@ class Question:
         elif options.get("ephemeral"):
             options.pop("ephemeral")
             sent = await replies.private(interaction, text, self, **options)
+            if sent is None:
+                return
         else:
             send = interaction.followup.send if followup else interaction.response.send_message
             sent = await send(text, view=self, **options)

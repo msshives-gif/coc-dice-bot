@@ -30,7 +30,7 @@ from cocbot.mechanics import dice
 from cocbot.pulp.service import PulpService, SanityBout, PulpExpectation
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import (
-    confirm_text, needs_pulp_text, outcome_text, recent_recovery_text, recovery_table, split_message,
+    confirm_text, needs_pulp_text, outcome_text, recent_recovery_text, recovery_table,
 )
 from cocbot.campaigns.questions import finish, check, get
 from cocbot.campaigns.sanity_day import assess, pulp_san_event
@@ -118,30 +118,27 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
             with get_conn(ctx.db_path) as conn:
                 prior = receipt(conn, view.question_id, it.user.id)
             if prior:
-                parts = split_message(f"{render('pp_replayed', ctx.lang)}\n{prior}")
-                await it.response.edit_message(content=parts[0], embed=None, view=None)
-                for part in parts[1:]:
-                    await it.followup.send(part, ephemeral=True)
+                await replies.edit_private(it, f"{render('pp_replayed', ctx.lang)}\n{prior}", clear_embed=True)
                 return
             await replies.reply_error(it, e, ctx.db_path)
             return
         text = conn.receipt
         if getattr(result, "replayed", False):
-            parts = split_message(f"{render('pp_replayed', ctx.lang)}\n{text}")
-            await it.response.edit_message(content=parts[0], embed=None, view=None)
-            for part in parts[1:]:
-                await it.followup.send(part, ephemeral=True)
+            await replies.edit_private(it, f"{render('pp_replayed', ctx.lang)}\n{text}", clear_embed=True)
             return
         text = outcome(result) + correction
         nxt = after(result) if after is not None else None
-        await it.response.edit_message(content=render("pp_posted", ctx.lang), embed=None, view=nxt)
+        prompt_edit = await replies.edit_private(it, render("pp_posted", ctx.lang), view=nxt, clear_embed=True)
         if not await (poster or post_public)(it, text):
             changes = announcer.Receipt()
-            parts = split_message(f"{render('pp_post_failed', ctx.lang)}\n{changes.with_text(text)}")
-            await it.edit_original_response(content=parts[0], embed=None, view=nxt)
-            for part in parts[1:]:
-                await it.followup.send(part, ephemeral=True)
-            changes.claim(private=True)
+            fallback = f"{render('pp_post_failed', ctx.lang)}\n{changes.with_text(text)}"
+            if prompt_edit is None:
+                # A partial public post may now be the interaction's original response.
+                sent = await replies.private(it, fallback, view=nxt)
+            else:
+                sent = await replies.edit_private(it, fallback, view=nxt, clear_embed=True)
+            if sent is not None:
+                changes.claim(private=True)
         if then is not None:
             await then(result)
 
