@@ -395,7 +395,7 @@ async def ask_adjustment_bout(db_path: str, interaction: discord.Interaction, ct
                     player_id: object, name: str, found, raw, write, post, public: bool, ready=None,
                     private_hit=False, short=0, reason=None, origin=None) -> None:
     """Hold the whole typed entry until the Keeper answers about this bout."""
-    from apps.discord_bot.play.sanity.sanity_loss_views import TypedLoss, ask_typed_bout
+    from apps.discord_bot.play.sanity.bout_gate import TypedLoss, ask_typed_bout
     lang = ctx.lang
     given = {f: v.strip().replace(" ", "") for f, v in raw.items() if (v or "").strip()}
     try:
@@ -436,7 +436,7 @@ def _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, f
                   write, post, ready, private_hit, short, reason, origin):
     db_path = ctx.db_path
     # The Keeper's answer selects the fields. Save the answer and those fields together on the hit press.
-    from apps.discord_bot.play.sanity.sanity_loss_views import BoutQuestionView
+    from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
     async def answer(it, question, over):
         actor = it.user.id
 
@@ -477,7 +477,7 @@ def _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, f
 
 def restore_adjustment(conn, db, q, lang):
     from apps.discord_bot.keeper.magic_point_shortfall import MagicChoice
-    from apps.discord_bot.play.sanity.sanity_loss_views import TypedLoss, BoutQuestionView
+    from apps.discord_bot.play.sanity.bout_gate import TypedLoss, BoutQuestionView
     cid, iid = q["campaign_id"], q["investigator_id"]
     data = q["snapshot"]["data"]
     actor, raw, reason = data["actor"], data["raw"], data["reason"]

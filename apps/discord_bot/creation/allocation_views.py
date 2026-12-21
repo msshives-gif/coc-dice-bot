@@ -113,7 +113,7 @@ def allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: bo
         return experience_views.package_screen(r, check, apage, page, mode, named=named, focus=focus,
                                                named_specs=named_specs)
     if screen == "archetype":                 # Pulp archetype points (docs/PULP.md 1.13)
-        from apps.discord_bot.creation.pulp_creation_views import archetype_points_screen
+        from apps.discord_bot.creation.archetype_points_views import archetype_points_screen
         if naming:
             from apps.discord_bot.creation.creation_display import balance
             e = base_embed(r, "allocation")

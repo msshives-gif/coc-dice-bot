@@ -32,10 +32,10 @@ from cocbot.pulp.states import unfit_line
 from cocbot.rulesets import PULP, default_ruleset
 from cocbot.ui.keeper_text import mention, rules_summary
 from cocbot.ui.pulp_text import notes_text, ruleset_name
-from apps.discord_bot.play.sanity.sanity_day_views import day_command
+from apps.discord_bot.play.sanity.game_day_views import day_command
 from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
 from apps.discord_bot.play.rolls.improvement_views import keeper_development
-from apps.discord_bot.play.wounds.wound_views import rest_command, recovery_command
+from apps.discord_bot.play.wounds.rest_recovery_views import rest_command, recovery_command
 from apps.discord_bot.keeper.sheet_and_check import sheet_command, check_command
 from apps.discord_bot.keeper.party_views import party_command
 from apps.discord_bot.sheet.sheet_pdf_command import keeper_pdf

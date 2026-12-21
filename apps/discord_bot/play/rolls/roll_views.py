@@ -393,7 +393,7 @@ class LuckButtonView(QuestionView):
                 self.stop()
                 await post_undone(interaction, self.db_path, undone, lang, private=bool(new.private))
                 from apps.discord_bot.play.wounds.pulp_psychic import post_psychic_luck
-                from apps.discord_bot.play.wounds.wound_views import post_recovery_luck
+                from apps.discord_bot.play.wounds.rest_recovery_views import post_recovery_luck
                 from apps.discord_bot.play.sanity.sanity_day_views import post_int_after
                 await post_recovery_luck(interaction, rec, lang)
                 await post_psychic_luck(interaction, self.db_path, psy, new, lang, talent=True)
@@ -519,7 +519,7 @@ class PushModal(QuestionModal):
                     log.warning("Could not update roll %s after it was pushed", first.id)
             from apps.discord_bot.play.rolls.undone import post_undone
             from apps.discord_bot.play.wounds.pulp_psychic import post_psychic_luck
-            from apps.discord_bot.play.wounds.wound_views import post_recovery_luck
+            from apps.discord_bot.play.wounds.rest_recovery_views import post_recovery_luck
             await post_undone(interaction, p.db_path, undone, p.lang, private=bool(new.private))
             await post_recovery_luck(interaction, rec, p.lang, pushed=True)
             await post_psychic_luck(interaction, p.db_path, psy, new, p.lang, pushed=True)

@@ -232,7 +232,7 @@ class TableNextView(QuestionView):
         return view, text
 
     async def _apply(self, interaction: discord.Interaction, b: discord.ui.Button, question=None, over=None) -> None:
-        from apps.discord_bot.play.sanity.sanity_loss_views import BoutQuestionView
+        from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
         if not await (self._keeper_only(interaction) if self.target.campaign_id is not None
                       else self._owner_only(interaction)):
             return
@@ -427,7 +427,7 @@ def restore_table(conn, db_path, lang, q):
     view = TableNextView(db_path, lang, target, entry, [TE.RolledDice(**r) for r in saved["rolled"]])
     view.halve_from, view.insanity_at_roll, view.bout_data = saved["hp"], saved["mark"], saved
     if q["kind"] == "bout":
-        from apps.discord_bot.play.sanity.sanity_loss_views import BoutQuestionView
+        from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
         return BoutQuestionView(view, q["campaign_id"], q["bout_id"], inv.name, answer=view._answer_bout)
     for item in list(view.children):
         if item is not (view.apply_button if q["kind"] == "table" else view.condition_button):

@@ -255,7 +255,7 @@ class IntegrationTests(unittest.TestCase):
     # --- ruleset switch -------------------------------------------------------------------
     def test_confirmation_lists_exactly_what_this_hero_loses(self):
         """The confirmation lists preview_switch_ruleset's codes for this hero; a refusal comes first."""
-        from apps.discord_bot.creation.pulp_creation_views import render_ruleset
+        from apps.discord_bot.creation.pulp_options import render_ruleset
         from cocbot.characters.service import CharacterError, InvestigatorService
         iid = self.hero(archetype="beefcake", talents=("keen_vision", "hardened"), select=False)
         embed, _ = self.build(lambda: render_ruleset(self.ctx(), iid))

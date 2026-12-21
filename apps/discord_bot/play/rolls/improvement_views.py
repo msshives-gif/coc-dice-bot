@@ -497,7 +497,7 @@ async def keeper_development(interaction, ctx, camp) -> None:
             if here is not None and here.id == camp.id and people:     # every tally of a horror falls by 1
                 from cocbot.campaigns.sanity_used import development_phase
                 used = development_phase(conn, interaction.user.id, camp.id, [i for i, _ in people])
-                from apps.discord_bot.play.sanity.sanity_day_views import post_recovery, recovery_offers
+                from apps.discord_bot.play.sanity.game_day_views import post_recovery, recovery_offers
                 from cocbot.campaigns.sanity_day import INDEFINITE
                 offers = recovery_offers(conn, ctx, camp.id, INDEFINITE)
     except CharacterError as e:

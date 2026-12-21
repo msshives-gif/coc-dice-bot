@@ -483,7 +483,7 @@ class ScreenTests(unittest.TestCase):
 
     # the archetype points screen
     def test_archetype_screen_adds_a_specialization_and_gives_it_points(self):
-        from apps.discord_bot.creation import pulp_creation_views as P
+        from apps.discord_bot.creation import archetype_points_views as P
         from apps.discord_bot.creation.allocation_views import ArchetypeSpecView
         h = self.hero("pulp", "pulp_archaeologist", archetype="adventurer")
         _, ap = self.step(h, "allocation", screen="archetype")

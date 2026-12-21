@@ -160,7 +160,7 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
 
 
 def restore_sanity_bout(conn, db, q, lang):
-    from apps.discord_bot.play.sanity.sanity_loss_views import BoutQuestionView, TypedLoss
+    from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView, TypedLoss
     from apps.discord_bot.play.sanity.sanity_day_views import follow, with_lines
     data = q["snapshot"]["data"]
     spend, owner = data["spend"], data["actor"]
@@ -193,7 +193,7 @@ def restore_sanity_bout(conn, db, q, lang):
 
 async def _ask_sanity_bout(player, ctx, pending, run, key, outcome, poster, details, parent):
     """The Keeper answers in the channel. The spend still belongs to the player and the original confirmation."""
-    from apps.discord_bot.play.sanity.sanity_loss_views import TypedLoss, ask_typed_bout
+    from apps.discord_bot.play.sanity.bout_gate import TypedLoss, ask_typed_bout
 
     def write(conn, over):
         finish(conn, parent, "answered", player.user.id, "over" if over else "still")

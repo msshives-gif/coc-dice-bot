@@ -288,7 +288,7 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         SAN 0 again, Permanent held and said. (A later loss to 0 before the halving now refuses it.) Day 1's loss of 10 halved, day 2 begun, the
         give-back reverted: nothing set, and the post says an earlier day is the Keeper's."""
         from cocbot.campaigns.service import CampaignService
-        from apps.discord_bot.play.sanity.sanity_day_views import withdrawn_lines
+        from apps.discord_bot.play.sanity.sanity_news import withdrawn_lines
 
         def revert_give_back():
             event = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='san'")[0][0]

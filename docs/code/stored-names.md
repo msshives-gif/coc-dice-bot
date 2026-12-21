@@ -277,8 +277,8 @@ reads the custom id. These formats are parsed, so posts already in Discord need 
 | `fight_back:<contest>:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/play/combat/weapon_pick_views.py::PickSearchModal.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` (a hint only) |
 | `concealed:<roll id>` | `apps/discord_bot/keeper/sheet_and_check.py::PostConcealedView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `set.luck:<roll id>` | `apps/discord_bot/play/combat/combat_luck_views.py::_add_set_luck` | `apps/discord_bot/recovery/screen_recovery.py::recover_table_control` |
-| `san.reduce:<roll id>:<event id>` | `apps/discord_bot/play/sanity/sanity_loss_views.py::ReduceView.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
-| `san.resilient:<roll id>:<event id>:<suffix>` | `apps/discord_bot/play/sanity/sanity_loss_views.py::ResilientModal.__init__` | `apps/discord_bot/recovery/screen_recovery.py::recover_table_control` |
+| `san.reduce:<roll id>:<event id>` | `apps/discord_bot/play/sanity/sanity_reduce_views.py::ReduceView.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
+| `san.resilient:<roll id>:<event id>:<suffix>` | `apps/discord_bot/play/sanity/sanity_reduce_views.py::ResilientModal.__init__` | `apps/discord_bot/recovery/screen_recovery.py::recover_table_control` |
 | `san.talent:<event id>:<roll id or 0>` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
 | `screen:<screen>:<channel id>:<investigator id>:<detail>:<suffix>` | `apps/discord_bot/posts/screen_tags.py::tag`, `apps/discord_bot/posts/screen_tags.py::tag_form`, `apps/discord_bot/posts/screen_tags.py::tag_step` | `apps/discord_bot/recovery/screen_recovery.py::recover` |
 | `tr3_adjust:<interaction id>:set` or `:cancel` | `apps/discord_bot/keeper/adjust_commands.py::player_command` | `apps/discord_bot/recovery/dead_buttons.py::reply` (an expiry reply only) |

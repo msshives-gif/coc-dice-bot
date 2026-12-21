@@ -349,7 +349,7 @@ def summary_lines(r: R, check) -> List[str]:
     # Show the Bio title alongside the occupation used for the rules.
     lines = [r.t("u5_sum_name", name=r.inv.name, occupation=occupation_title(r.svc.conn, r.inv, r.lang) or "—")]
     if r.inv.is_pulp:
-        from apps.discord_bot.creation.pulp_creation_views import creation_talents
+        from apps.discord_bot.creation.pulp_steps import creation_talents
         arch = pulp_data.archetype(r.inv.archetype_key) if r.inv.archetype_key else None
         arch_text = (f"{arch.name} ({r.inv.core_characteristic})" if arch and r.inv.core_characteristic
                      else arch.name if arch else "—")

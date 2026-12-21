@@ -1,56 +1,44 @@
-"""What a Sanity loss in a campaign brings, on the loss's post (cocbot.campaigns.sanity_day).
+"""Attach Sanity decisions to a loss post and follow up INT checks, bouts and Mythos gains.
 
-Every writer of a participant's Sanity (the Keeper's "Sanity loss" button, /pulp sanity, /adjust, /keeper adjust, the
-Keeper Console's Adjust, a table's Apply, a bout's fixed loss) hands its SAN event to follow(): the day's total line,
-indefinite or permanent insanity when the loss brings it (set by the bot), and the buttons:
-
-* "Roll INT: <name>" (a loss of 5 or more; the loss's player): an ordinary INT check posted as /check posts it, its
-  result read for them once per loss: a failure holds together, a success is temporarily insane for 1D10 hours (the
-  condition set) and, in a Pulp campaign, the Keeper gets the bout-of-madness buttons.
-* "The Mythos caused it" (where the bot has just set an insanity; Keepers): Cthulhu Mythos +5 the first time, +1
-  after that, once per insanity.
-* a loss while the participant holds an insanity the bot set says another bout follows (Keeper Rulebook
-  pp. 156-158) and, in a Pulp campaign on a public post, carries the bout buttons, once per loss.
-
-Buttons are held in memory and removed from a public message when their time is up (post_views.hold/drop_buttons).
-"""
+Live INT offers share int_posts. Stored questions can reopen after a restart.
+See sanity_news for the wording and game_day_views for a new day and recovery."""
 from __future__ import annotations
 
 import logging
-from weakref import WeakValueDictionary
-from typing import List, Optional, Tuple
 from dataclasses import asdict
+from typing import List, Optional, Tuple
+from weakref import WeakValueDictionary
 
 import discord
 
-from cocbot.campaigns import event_kinds as ek
+from apps.discord_bot.play.sanity.insane_talent_draw import (
+    draw_insane_talent, legacy_award, onset_roll, talent_receipt,
+)
+from apps.discord_bot.play.sanity.sanity_news import (
+    _fallback, _int_prompt, mythos_text, news_lines, onset_event,
+)
+from apps.discord_bot.play.sanity.table_targets import Target, no_pulp_talents, require_insane_offer
 from apps.discord_bot.posts import announcer, replies
-
+from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
 from apps.discord_bot.posts.questions import QuestionView
-from apps.discord_bot.play.sanity.table_targets import Target, require_insane_offer, no_pulp_talents
-from apps.discord_bot.play.sanity.insane_talent_draw import draw_insane_talent, legacy_award, onset_roll, talent_receipt
 
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
-from cocbot.rolls.outcome import outcome
-from cocbot.campaigns import sanity_day as SD
-from cocbot.campaigns import questions
-from cocbot.campaigns import sanity_day as day
-from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
-from cocbot.characters.service import CharacterError, InvalidState
-from cocbot.rolls.check_run import CheckArgs
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, render, localize
-from cocbot.rulesets import PULP
-from cocbot.ui.keeper_text import mention
-from cocbot.pulp.states import condition_name, condition_text
-from cocbot.campaigns.sanity_bouts import bout_rolled, bout_tables, button_code, claim_bout
-from cocbot.rolls.service import RollService
-from cocbot.pulp import rules as R, table_effects as TE
-from cocbot.ui.pulp_text import table_text, displayed_unit
+from cocbot.campaigns import questions, sanity_day as SD, sanity_day as day
 from cocbot.campaigns.questions import get
-from cocbot.campaigns.self_help import phase_event
+from cocbot.campaigns.sanity_bouts import bout_rolled, bout_tables, button_code, claim_bout
+from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.db.connection import get_conn
+from cocbot.i18n import Msg, label, localize, render
+from cocbot.pulp import rules as R, table_effects as TE
+from cocbot.pulp.states import condition_name
+from cocbot.rolls.check_run import CheckArgs
+from cocbot.rolls.outcome import outcome
+from cocbot.rolls.service import RollService
+from cocbot.rulesets import PULP
+from cocbot.ui.pulp_text import displayed_unit, table_text
 
 log = logging.getLogger(__name__)
+
 
 # A typed INT check can settle a live loss post too. Discord owns the views' lifetimes.
 int_posts = WeakValueDictionary()
@@ -80,139 +68,6 @@ def news_for(db_path: str, actor_id: object, campaign_id: Optional[int], investi
     except Exception:                                   # noqa: BLE001 - the loss stands whatever happens here
         log.warning("Could not read the day's Sanity for event %s", event_id, exc_info=True)
         return None
-
-
-def _name(ins: SD.Insanity, lang: str):
-    """An insanity's condition named by its key in the reader's language (each language its own, in both)."""
-    return condition_name(None, ins.key, ins.label, lang)
-
-
-def _int_prompt(news, lang):
-    insane = news.insanity(SD.INDEFINITE) or news.insanity(SD.PERMANENT)
-    if news.int_typed:
-        code = "cs_s_int_line_insane" if insane else "s2_int_line"
-    else:
-        code = "fx16l_int_line_insane" if insane else "fx16l_int_line"
-    return render(code, lang, loss=news.loss, name=news.name)
-
-
-def _fallback(news, lang):
-    return render("tr2_int_typed" if news.int_typed else "tr2_int_manual", lang, name=news.name)
-
-
-def news_lines(news: SD.News, lang: str, button: bool,
-               bouts: Optional[bool] = None, earlier: bool = False, part_of_bout: bool = False) -> List[str]:
-    """The lines a loss's post carries. button: the post carries Roll INT. earlier: the loss was of an earlier
-    game day, so no insanity is announced for it (withdrawn_lines says what stands). part_of_bout: the loss
-    is part of a bout just rolled (Insane recall's point, Pulp Cthulhu p. 77), so it brings no other bout."""
-    st = news.state
-    pre = "fx3_" if earlier else ""             # an earlier day's loss is "that day", not "today"
-    lines = [render(pre + "s2_day_line", lang, day=st.day, lost=st.lost, at=st.threshold, start=st.start_san)
-             if st.threshold is not None else render(pre + "s2_day_line_none", lang, day=st.day, lost=st.lost)]
-    if news.int_roll:
-        if news.int_rolled:
-            if news.restored:
-                lines.append(render("fx18q_restored", lang, loss=news.loss, label=_name(news.restored, lang)))
-            else:
-                lines.append(render("s2_int_line_done", lang, loss=news.loss))
-        elif news.san <= 0:                     # at Sanity 0 no INT roll is offered
-            lines.append(render("cs_s_int_at_zero", lang, loss=news.loss, name=news.name))
-        elif button:                            # beside an insanity, a failure avoids only this
-            lines.insert(0, _int_prompt(news, lang))
-        else:
-            lines.append(render("qa_san_insanity", lang, loss=news.loss))
-    if earlier:
-        return lines
-    ind = news.insanity(SD.INDEFINITE)
-    if ind is not None and ind.held:
-        lines.append(render("s2_indefinite_held", lang, name=news.name, lost=st.lost, start=st.start_san,
-                            at=st.threshold, label=_name(ind, lang)))
-    elif ind is not None:
-        lines.append(render("s2_indefinite", lang, name=news.name, lost=st.lost, start=st.start_san, at=st.threshold,
-                            label=_name(ind, lang)))
-    perm = news.insanity(SD.PERMANENT)
-    if perm is not None:
-        lines.append(render("s2_permanent", lang, name=news.name, label=_name(perm, lang)))
-        if news.ruleset == PULP:
-            lines.append(render("fx18z_blaze", lang))
-    if part_of_bout:
-        if news.loss > 0 and (news.again is not None or onset_event(news) is not None):
-            lines.append(render("fx13s_recall_no_bout", lang, name=news.name))
-    elif news.again is not None and news.loss > 0:      # already insane, another bout (pp. 156-158)
-        held = condition_name(None, news.again[0], news.again[1], lang)
-        lines.append(render("in_again", lang, name=news.name, label=held))
-        here = news.again_first if bouts is None else bouts        # bouts: the post carries the buttons
-        if news.ruleset == PULP:
-            lines.append(render("in_again_buttons" if here else "in_again_offered", lang))
-        else:                                       # a standard 7e campaign rolls the 7e tables
-            lines.append(render("sw_s_bout_buttons_7e" if here else "sw_s_bout_offered_7e", lang))
-    elif news.bout_rolled:
-        lines.append(render("fx13s_bout_rolled_line", lang, name=news.name))
-    elif news.restored:
-        lines.append(render("s2_bout_offer" if news.ruleset == PULP else "sw_s_bout_offer_7e", lang))
-    elif onset_event(news) is not None:             # becoming indefinitely insane begins with a bout
-        here = True if bouts is None else bouts
-        lines.append(render(("s2_bout_offer" if news.ruleset == PULP else "sw_s_bout_offer_7e") if here else
-                            ("in_again_offered" if news.ruleset == PULP else "sw_s_bout_offered_7e"), lang))
-    if news.new_insanity or news.restored:
-        lines.append(render("s2_mythos_offer", lang))
-    if button and news.int_roll and not news.int_rolled and news.san > 0:
-        lines.append(_fallback(news, lang))
-    return lines
-
-
-def onset_event(news: SD.News) -> Optional[int]:
-    """The indefinite insanity this loss set (not one held already): its event, for its bout; None."""
-    ind = news.insanity(SD.INDEFINITE)
-    return ind.event_id if ind is not None and not ind.held and news.loss > 0 else None
-
-
-def withdrawn_lines(settled: Optional[SD.Settled], lang: str) -> List[str]:
-    """What a revert or a reduction did to the bot's insanities (sanity_day.settle_in_tx): each one withdrawn and why,
-    the Mythos gain made for it (given back, or left to the Keeper), an insanity a revert set, and one line for those
-    the hero still holds."""
-    if settled is None:
-        return []
-    st, name = settled.state, settled.name
-    out: List[str] = []
-    for w in settled.withdrawn:
-        why = (Msg("s2_why_reverted") if w.key == SD.TEMPORARY else
-               Msg("s2_why_under", lost=st.lost, at=st.threshold) if w.key == SD.INDEFINITE and
-               st.threshold is not None else
-               Msg("s2_why_no_day") if w.key == SD.INDEFINITE else Msg("s2_why_above_zero"))
-        out.append(render("s2_withdrawn", lang, name=w.name, label=condition_name(None, w.key, w.label, lang), why=why))
-        if w.mythos is not None:
-            cm_old, cm_new, max_old, max_new = w.mythos
-            out.append(render("s2_mythos_back", lang, name=w.name, old=cm_old, new=cm_new, max_old=max_old,
-                              max_new=max_new))
-            if w.hardened_withdrawn:
-                out.append(render("fx17c_hardened_back", lang, name=w.name))
-        elif w.mythos_by_hand is not None:
-            out.append(render("s2_mythos_by_hand", lang, name=w.name, then=w.mythos_by_hand[0],
-                              now=w.mythos_by_hand[1]))
-    for ins in settled.set_now:
-        if ins.key == SD.INDEFINITE:
-            out.append(render("s2_indefinite", lang, name=name, lost=st.lost, start=st.start_san, at=st.threshold,
-                              label=_name(ins, lang)))
-        elif ins.key == SD.PERMANENT:
-            out.append(render("s2_permanent", lang, name=name, label=_name(ins, lang)))
-            if settled.pulp:
-                out.append(render("fx18z_blaze", lang))
-    if settled.held:
-        def items(c: str) -> str:
-            return ", ".join(render("s2_still_item", c, label=condition_text(None, h.key, h.label, c), day=h.day)
-                             for h in settled.held)
-        labels = {c: items(c) for c in ("en", "zh")} if lang == "both" else items(lang)
-        if st.threshold is not None:
-            out.append(render("s2_still_held", lang, name=name, day=st.day, lost=st.lost, at=st.threshold,
-                              labels=labels))
-        else:
-            out.append(render("s2_still_held_none", lang, name=name, day=st.day, lost=st.lost, labels=labels))
-    if settled.earlier is not None:                 # an earlier day's marks are the Keeper's
-        code = ("fx2_earlier_day_zero" if getattr(settled, "san_zero", False) else
-                "fx_y_earlier_day" if settled.held else "fx_y_earlier_day_none")
-        out.append(render(code, lang, then=settled.earlier, day=st.day, name=name))
-    return out
 
 
 def revert_bouts(db_path: str, settled: Optional[SD.Settled], lang: str) -> Tuple[List[str], Optional[discord.ui.View]]:
@@ -691,7 +546,7 @@ def follow(db_path: str, actor_id: object, campaign_id: Optional[int], investiga
     if buttons is None:
         return lines, host, news
     if host is not None:
-        host.sanity_buttons = buttons           # the host may change them later (sanity_loss_views.ReduceView)
+        host.sanity_buttons = buttons           # the host may change them later (sanity_reduce_views.ReduceView)
         return lines, buttons.attach(host), news
     return lines, SanityView(buttons), news
 
@@ -781,162 +636,6 @@ async def after_int(db_path: str, interaction: discord.Interaction, roll, lang: 
         log.warning("Could not post a typed INT roll's reading (roll %s)", getattr(roll, "id", None), exc_info=True)
 
 
-def mythos_text(res: SD.MythosResult, keeper_id: object, lang: str) -> str:
-    text = render("s2_mythos_post", lang, keeper=mention(keeper_id), name=res.name, old=res.cm_old, new=res.cm_new,
-                  gain=res.gain, why={c: render("s2_mythos_why_first" if res.first else "s2_mythos_why_later", c)
-                                      for c in ("en", "zh")},
-                  max_old=res.max_old, max_new=res.max_new)
-    if getattr(res, "permanent", False):                  # the lowered maximum brought Sanity to 0
-        text += "\n" + render("s2_permanent", lang, name=res.name,
-                              label={c: render("s2_cond_permanent", c) for c in ("en", "zh")})
-        if res.pulp:
-            text += "\n" + render("fx18z_blaze", lang)
-        text += "\n" + render("fx3_mythos_way", lang)      # the way out is by hand
-    return text
-
-
-def _period(conn, campaign_id, kind):
-    return (phase_event(conn, campaign_id) if kind == SD.INDEFINITE
-            else SD.current_day(conn, campaign_id)[0])
-
-
-def _last_removal(conn, mark):
-    # Revert restores the same condition id. A button drawn before the removal stays spent.
-    return conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? "
-                        f"AND kind='{ek.CONDITION_REMOVE}' AND ref_id=?", (mark.campaign_id, mark.id)).fetchone()[0]
-
-
-def _can_recover(entry):
-    return entry.investigator.san != 0 and not any(m.bot_key == SD.PERMANENT for m in entry.conditions)
-
-
-class RecoveryOffers(QuestionView):
-    """A separate row of offers so a full page of improvement buttons still fits."""
-
-    def __init__(self, ctx, period, rows):
-        super().__init__(timeout=PANEL_TIMEOUT)
-        self.message = None
-        for name, mark, removed in rows:
-            button = discord.ui.Button(label=label("fx18z_end", ctx.lang, 80, name=name, id=mark.id))
-            from apps.discord_bot.posts.questions import Decision
-            question = Decision(button).ask(ctx.db_path, "recovery", "keeper", campaign=mark.campaign_id,
-                                            investigator=mark.investigator_id, channel=ctx.channel_id,
-                                            data=dict(period=period, mark=asdict(mark), removed=removed, name=name))
-            button.callback = self._end(ctx, period, mark, removed, question)
-            self.add_item(button)
-
-    async def on_timeout(self):
-        from apps.discord_bot.posts.post_views import drop_buttons
-        await drop_buttons(self)
-
-    def _end(self, ctx, period, mark, removed, question):
-        async def press(interaction):
-            actor, cid = interaction.user.id, mark.campaign_id
-            try:
-                with question.answering(interaction, "end") as conn:
-                    svc = CampaignService(conn)
-                    entry = svc.entry(actor, cid, mark.investigator_id)
-                    # Treatment may have shortened this very mark since the post.
-                    here = svc.campaign_for_channel(interaction.channel_id)
-                    if (not here or here.id != cid or not _can_recover(entry) or mark not in entry.conditions
-                            or removed != _last_removal(conn, mark)
-                            or period != _period(conn, cid, mark.bot_key)):
-                        raise InvalidState(Msg("fx18z_stale"))
-                    svc.remove_condition(actor, cid, mark.id)
-                    remaining = [m.shown(ctx.lang) for m in entry.conditions
-                                 if m.id != mark.id and m.bot_key in (SD.TEMPORARY, SD.INDEFINITE)]
-            except CharacterError as e:
-                await replies.reply_error(interaction, e, ctx.db_path)
-                return
-            text = render("fx18f2_remaining" if remaining else "fx18z_ended", ctx.lang,
-                          name=entry.investigator.name, mark=mark.shown(ctx.lang), remaining=", ".join(remaining))
-            await announcer.post(interaction, text if remaining else "")
-        return press
-
-
-def recovery_offers(conn, ctx, campaign_id, kind=SD.TEMPORARY):
-    roster = CampaignService(conn).roster(ctx.owner_id, campaign_id)
-    rows = [(e.investigator.name, m, _last_removal(conn, m)) for e in roster if _can_recover(e)
-            for m in e.conditions if m.bot_key == kind]
-    period = _period(conn, campaign_id, kind)
-    code = "fx18z_sleep" if kind == SD.TEMPORARY else "fx18z_phase"
-    if kind == SD.INDEFINITE and CampaignService(conn).channel_rules(campaign_id)[1].ruleset == PULP:
-        code = "tr2_phase_pulp"
-    heading = render(code, ctx.lang)
-    posts = []
-    for i in range(0, len(rows), 25):
-        group = rows[i:i + 25]
-        lines = [f"• #{mark.id} **{name}** · {mark.shown(ctx.lang)}" for name, mark, _ in group]
-        posts.append(("\n".join([heading, *lines]), RecoveryOffers(ctx, period, group)))
-    return posts
-
-
-async def post_recovery(interaction, posts):
-    for text, view in posts:
-        send = interaction.followup.send
-        await replies.send_parts(send, send, text, view, allowed_mentions=discord.AllowedMentions.none())
-
-
-def previous_rest(conn, campaign_id, day):
-    """Start of yesterday if the Keeper gave that day's rest, including across restarts."""
-    previous = conn.execute(f"SELECT ref_id FROM campaign_events WHERE campaign_id=? AND kind='{ek.REST_DAY}' "
-                            "AND new_value=? ORDER BY event_id DESC LIMIT 1",
-                            (campaign_id, str(day - 1))).fetchone()
-    return previous[0] if previous else None
-
-
-def day_text(conn, campaign_id: int, keeper_id: object, number: int, rows, lang: str) -> str:
-    """/keeper day's post."""
-    camp = CampaignService(conn)._campaign(campaign_id)
-    since = previous_rest(conn, campaign_id, number)
-    if since is None:
-        lines = [render("s2_day_begin", lang, day=number, campaign=camp.name if camp else "?", keeper=mention(keeper_id))]
-    else:
-        lines = [render("tr2_day", lang, day=number, campaign=camp.name)]
-        changed = {str(uid) for uid, in conn.execute(
-            "SELECT p.user_id FROM campaign_events e JOIN campaign_investigators p "
-            "ON p.investigator_id=e.investigator_id AND p.campaign_id=e.campaign_id "
-            f"WHERE e.campaign_id=? AND e.event_id>? AND (e.kind='{ek.JOIN}' OR e.field IN ('san','cthulhu_mythos'))",
-            (campaign_id, since))}
-    for r in rows:
-        if since is not None and str(r.user_id) not in changed:
-            continue
-        at = (int(r.san) + 4) // 5 if r.san else None
-        code = "s2_day_row" if at else "s2_day_row_none"
-        if since is not None:
-            code = "tr2_day_row" if at else "tr2_day_row_none"
-        lines.append(render(code, lang, name=r.name, user=mention(r.user_id), san="—" if r.san is None else r.san,
-                            max="—" if r.maximum is None else r.maximum, at=at))
-    if not rows:
-        lines.append(render("s2_day_empty", lang))
-    return "\n".join(lines)
-
-
-async def day_command(db_path: str, interaction: discord.Interaction) -> None:
-    """/keeper day: in a campaign channel, a Keeper or assistant begins a new game day, posted there."""
-    from apps.discord_bot.campaigns.campaign_context import campaign_command_context
-    ctx = campaign_command_context(db_path, interaction)
-    channel = getattr(interaction, "channel_id", None)
-    try:
-        with get_conn(db_path) as conn:
-            camp = CampaignService(conn).campaign_for_channel(channel)
-            if camp is None:
-                await replies.private(interaction, render("s2_day_need_channel", ctx.lang))
-                return
-            number, rows = SD.begin_day(conn, interaction.user.id, camp.id)
-            text = day_text(conn, camp.id, interaction.user.id, number, rows, ctx.lang)
-            day_event = SD.current_day(conn, camp.id)[0]
-            offers = recovery_offers(conn, ctx, camp.id)
-    except CharacterError as e:
-        await replies.reply_error(interaction, e, ctx.db_path)
-        return
-    from apps.discord_bot.play.wounds.wound_views import RestDayView
-    await announcer.post(interaction, text, RestDayView(db_path, ctx.lang, camp.id, day_event))
-    await post_recovery(interaction, offers)
-
-
-__all__ = ["SanityButtons", "SanityView", "buttons_for", "day_command", "day_text", "follow", "int_text",
-           "onset_event", "mythos_text", "news_for", "news_lines", "revert_bouts", "withdrawn_lines",
-           "RecoveryOffers", "after_int", "int_posts", "legacy_talent", "original_post", "post_int_after",
-           "post_recovery", "previous_rest", "recover_talent", "recovery_offers", "reopened_belief",
-           "restore_sanity_news", "with_lines"]
+__all__ = ["SanityButtons", "SanityView", "buttons_for", "follow", "int_text", "news_for", "revert_bouts",
+           "after_int", "int_posts", "legacy_talent", "original_post", "post_int_after", "recover_talent",
+           "reopened_belief", "restore_sanity_news", "with_lines"]

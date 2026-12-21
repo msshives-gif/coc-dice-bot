@@ -192,8 +192,8 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `wake` | the Keeper's Wakes up on a heal's post | keeper | `apps/discord_bot/play/wounds/wake_views.py::WakeView` | the same class |
 | `fatal.pick` | which patient a fatal First Aid outcome concerns | opener | `apps/discord_bot/play/wounds/fatal_first_aid.py::FatalPickView` | the same class |
 | `fatal.rule` | the Keeper's ruling on that outcome | keeper | `apps/discord_bot/play/wounds/fatal_first_aid.py::FatalChoiceView` | the same class |
-| `rest` | a day's rest for the campaign | keeper | `apps/discord_bot/play/wounds/wound_views.py::RestDayView` | the same class |
-| `week` | a week's recovery roll | either on the post, opener for the dice menu | `apps/discord_bot/play/wounds/wound_views.py::RecoveryView`, `apps/discord_bot/play/wounds/wound_views.py::RecoveryDiceView` | `apps/discord_bot/play/wounds/wound_views.py::RecoveryDiceView` in both cases |
+| `rest` | a day's rest for the campaign | keeper | `apps/discord_bot/play/wounds/rest_recovery_views.py::RestDayView` | the same class |
+| `week` | a week's recovery roll | either on the post, opener for the dice menu | `apps/discord_bot/play/wounds/rest_recovery_views.py::RecoveryView`, `apps/discord_bot/play/wounds/rest_recovery_views.py::RecoveryDiceView` | `apps/discord_bot/play/wounds/rest_recovery_views.py::RecoveryDiceView` in both cases |
 | `therapy` | the patient of a Psychoanalysis roll | opener | `apps/discord_bot/play/sanity/psychoanalysis_views.py::PatientPickView` | the same class |
 | `therapy.month` | treat anyway inside the month | opener | `apps/discord_bot/play/sanity/psychoanalysis_views.py::TreatAgainView` | the same class |
 | `run.verdict` | the Keeper's verdict on a talent run's roll | keeper | `apps/discord_bot/play/combat/talent_run_controls.py::controls` | `apps/discord_bot/play/combat/talent_run_controls.py::controls` |
@@ -202,10 +202,10 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `mythos` | the Mythos caused this loss | keeper | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityView` |
 | `san.bout` | the Keeper rolls the bout of madness | keeper | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityView` |
 | `belief.first` | become a believer after a first-hand encounter | either | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityView` |
-| `recovery` | the Keeper ends an insanity | keeper | `apps/discord_bot/play/sanity/sanity_day_views.py::RecoveryOffers` | the same class |
+| `recovery` | the Keeper ends an insanity | keeper | `apps/discord_bot/play/sanity/game_day_views.py::RecoveryOffers` | the same class |
 | `loss` | the Keeper enters a Sanity loss | keeper | `apps/discord_bot/play/sanity/sanity_loss_views.py::SanityLossModal` | the same form |
-| `reduce` | confirm the price of Reduce with Luck | opener | `apps/discord_bot/play/sanity/sanity_loss_views.py::ReduceView` | Resume, `apps/discord_bot/play/sanity/sanity_loss_views.py::ReduceView` |
-| `bout` | is the bout over, before a loss is written | keeper | `apps/discord_bot/play/sanity/sanity_loss_views.py::BoutQuestionView` | depends on the snapshot, see below |
+| `reduce` | confirm the price of Reduce with Luck | opener | `apps/discord_bot/play/sanity/sanity_reduce_views.py::ReduceView` | Resume, `apps/discord_bot/play/sanity/sanity_reduce_views.py::ReduceView` |
+| `bout` | is the bout over, before a loss is written | keeper | `apps/discord_bot/play/sanity/bout_gate.py::BoutQuestionView` | depends on the snapshot, see below |
 | `belief` | confirm becoming a believer | opener | `apps/discord_bot/play/sanity/belief_views.py::ConfirmBelief` | the same class |
 | `belief.luck` | pay Luck while becoming a believer | opener | `apps/discord_bot/play/sanity/belief_views.py::convert` | a button built in `rebuild` that calls `apps/discord_bot/play/sanity/belief_views.py::convert` |
 | `amnesia` | the Amnesia post: talents return, or the Crisis Luck roll | opener or either | `apps/discord_bot/play/sanity/pulp_amnesia.py::AmnesiaView` | the same class |
@@ -213,7 +213,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `table.mark` | add a table result as a condition | keeper or opener | `apps/discord_bot/play/sanity/table_views.py::TableNextView` | `apps/discord_bot/play/sanity/table_views.py::restore_table` |
 | `table.hit` | the hit decision that applying a table result raises | either, keeper or opener | `apps/discord_bot/play/sanity/table_views.py::TableNextView` | `apps/discord_bot/play/sanity/table_views.py::restore_table`, then its hit offer |
 | `san.add` | add the insane talent an insanity offers | opener | `apps/discord_bot/play/sanity/insane_talent_draw.py::insane_talent_view` | `apps/discord_bot/play/sanity/insane_talent_draw.py::restore_insane_talent` |
-| `party` | one prompted player's roll on a party prompt | either | `apps/discord_bot/keeper/party_views.py::PromptView` | `apps/discord_bot/keeper/party_views.py::PromptView` or `apps/discord_bot/keeper/party_views.py::AwardPromptView` |
+| `party` | one prompted player's roll on a party prompt | either | `apps/discord_bot/keeper/party_prompts.py::PromptView` | `apps/discord_bot/keeper/party_prompts.py::PromptView` or `apps/discord_bot/keeper/party_prompts.py::AwardPromptView` |
 | `develop` | roll a participant's improvements | either | `apps/discord_bot/play/rolls/improvement_views.py::DevelopmentView` | the same class |
 | `self_help` | self-help, or skip it, in the development phase | either | `apps/discord_bot/play/rolls/improvement_views.py::SelfHelpView` | the same class |
 
@@ -257,7 +257,7 @@ roll itself.
    `apps/discord_bot/recovery/question_recovery.py::recover` with the id, which recognises three patterns:
    - `question:<question_id>:<suffix>`: a stored question, rebuilt as below.
    - `san.reduce:<roll>:<event>`: Reduce with Luck on a posted Sanity loss, rebuilt from the loss record by
-     `apps/discord_bot/play/sanity/sanity_loss_views.py::recover_reduction`. The loss itself is the offer; only confirming
+     `apps/discord_bot/play/sanity/sanity_reduce_views.py::recover_reduction`. The loss itself is the offer; only confirming
      the price is a question (`reduce`).
    - `san.talent:<event>:<roll or 0>`: the insane-talent button on a loss post, rebuilt by
      `apps/discord_bot/play/sanity/sanity_day_views.py::recover_talent` from the `mythos` question of that event.

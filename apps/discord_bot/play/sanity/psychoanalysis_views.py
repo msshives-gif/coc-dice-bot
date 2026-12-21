@@ -173,7 +173,7 @@ class PatientPickView(Question, OwnedView):
                     assessed = assess(conn, interaction.user.id, self.campaign_id, patient_id,
                                       done.result.san_event if done.result else None, self.lang)
         except PA.BoutPending as e:
-            from apps.discord_bot.play.sanity.sanity_loss_views import BoutQuestionView
+            from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
 
             async def settle(press, prompt, ended):
                 await self._do(press, patient_id, anyway=anyway, question=prompt, over=ended)

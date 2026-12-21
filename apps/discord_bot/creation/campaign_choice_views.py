@@ -172,7 +172,7 @@ class CampaignChoiceView(OwnedView):
     async def _back(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sheet.editor_views import refresh_panel
         if self.origin == "options":
-            from apps.discord_bot.creation.pulp_creation_views import render_options
+            from apps.discord_bot.creation.pulp_options import render_options
             try:
                 embed, view = render_options(self.ctx, self.inv.id)
             except CharacterError:      # no Pulp options for this draft now (switched elsewhere): the editor

@@ -307,11 +307,11 @@ class ScreenTests(spec_tests.ScreenTests):
 
 
     def options(self, a):
-        from apps.discord_bot.creation.pulp_creation_views import render_options
+        from apps.discord_bot.creation.pulp_options import render_options
         return self.build(lambda: render_options(self.ctx(), a))[1]
 
     def ruleset(self, a):
-        from apps.discord_bot.creation.pulp_creation_views import render_ruleset
+        from apps.discord_bot.creation.pulp_options import render_ruleset
         return self.build(lambda: render_ruleset(self.ctx(), a))[1]
 
 
@@ -427,7 +427,7 @@ class ScreenTests(spec_tests.ScreenTests):
     def test_finish_confirmation_after_a_ruleset_switch_elsewhere_finishes_nothing(self):
         """Review's finish confirmation in one panel, a ruleset switch and new
         characteristics in another; the confirmation used to finish an unchecked sheet that could not be reopened."""
-        from apps.discord_bot.creation.pulp_creation_views import render_ruleset
+        from apps.discord_bot.creation.pulp_options import render_ruleset
         a = self.fixture("finishable")
         _, review = self.step(a, "review")
         _, _, kw = self.click(review._finish)

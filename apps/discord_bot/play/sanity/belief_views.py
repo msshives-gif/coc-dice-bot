@@ -79,7 +79,7 @@ async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, priv
                            render("fx18q_wait", ctx.lang, name=pending.price.name), ctx.lang, None)
         return True
     if isinstance(result, belief.PendingBout):
-        from apps.discord_bot.play.sanity.sanity_loss_views import BoutQuestionView
+        from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
 
         async def answer(press, view, ended):
             await convert(press, ctx, iid, encounter=encounter, confirmed=confirmed, private_loss=private_loss,

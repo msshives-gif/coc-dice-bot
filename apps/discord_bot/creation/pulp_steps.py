@@ -1,0 +1,166 @@
+"""Build the Archetype and Talents screens and describe the draft's talent choices."""
+from __future__ import annotations
+
+from typing import List, Optional, Sequence, Tuple
+
+import discord
+
+from apps.discord_bot.creation.creation_views import R, base_embed
+
+from cocbot.campaigns.creation import creation_rules, talents_bound, talents_in_force
+from cocbot.characters.models import Investigator
+from cocbot.db import repo_investigators as repo
+from cocbot.i18n import render
+from cocbot.mechanics import generation
+from cocbot.pulp import data as pulp_data, rules as pulp_rules
+from cocbot.ui.pulp_text import talent_display
+
+CONTENT_LIMIT = 2000           # Discord message content
+FIELD_LIMIT = 1024             # embed field value
+
+
+def _clip(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def creation_talents(conn, investigator_id: int) -> List[str]:
+    """The hero's creation talents, in the order chosen."""
+    return [k for k, kind, source, _ in repo.load_talents(conn, investigator_id)
+            if kind == "pulp" and source == "creation"]
+
+
+def talents_number(inv: Investigator, conn=None) -> int:
+    """Talents this hero takes at creation: its own setting, 0-4 (docs/PULP.md 1.8, 1.20), or
+    (given the connection) its campaign's number when that decides it (cocbot.campaigns.creation.talents_in_force)."""
+    if conn is None:
+        return int(inv.creation_talents)
+    return talents_in_force(conn, inv)
+
+
+def talent_rule_text(n: int, lang: str) -> str:
+    """How many talents a draft takes, said in words that fit the number (0, 1, more)."""
+    return render("ha_talent_rule_0" if n == 0 else "ha_talent_rule_1" if n == 1 else "pc_talent_rule", lang, n=n)
+
+
+def _skill_list(r: R, tokens: Sequence[str]) -> str:
+    """An archetype's skills in the player's language; a group token reads as "Fighting (any)"."""
+    out = []
+    for tok in tokens:
+        if tok.startswith("@"):
+            out.append(r.t(f"pc_group_{pulp_data.GROUP_TOKENS[tok]}"))
+        else:
+            out.append(r.names.get(tok, tok))
+    return ", ".join(out)
+
+
+def _talent_names(keys: Sequence[str]) -> str:
+    return ", ".join(pulp_data.talent(k).name if pulp_data.talent(k) else k for k in keys)
+
+
+# --- step: archetype (docs/PULP.md 1.2, 1.3) -----------------------------------------------------
+
+def archetype_step(r: R, preview: Optional[str] = None, reroll: Sequence[str] = (),
+                   previous_core: Optional[str] = None) -> Tuple[discord.Embed, "ArchetypeStepView"]:
+    """``reroll`` and ``previous_core`` come from ``PulpService.set_archetype``: the
+    characteristics the core-only re-roll would roll, and the old core when the core moved. The re-roll
+    and keep choices are offered while the stored ``core_pending`` flag is set."""
+    from apps.discord_bot.creation.pulp_creation_views import ArchetypeStepView
+    e = base_embed(r, "archetype", "tr3_arch_footer")
+    inv = r.inv
+    current = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
+    from apps.discord_bot.creation import creation_display as standing
+    lines = [r.t("pc_arch_intro", formula=generation.CORE_FORMULA), ""]
+    if r.svc.occupation_of(inv) is not None:          # the balance block, once there are budgets
+        lines[:0] = [standing.balance(r), ""]
+    lines.append(standing.once("pc_arch_current", r.lang, name=current.name, core=inv.core_characteristic)
+                 if current is not None and inv.core_characteristic else r.t("pc_arch_none"))
+    shown = pulp_data.archetype(preview) if preview else None
+    core = inv.core_characteristic
+    core_value = inv.characteristics.get(core) if core else None
+    old = previous_core if previous_core and previous_core != core and previous_core in reroll else None
+    offer = core_value is not None and shown is None and inv.core_pending
+    if shown is not None:
+        lines += ["", f"**{shown.name}** (p. {shown.page})"]
+        if len(shown.core) == 1:
+            core_text = r.t("pc_core_one", core=shown.core[0], formula=generation.CORE_FORMULA)
+        else:
+            core_text = r.t("pc_core_two", options=standing.joined("pc_or", shown.core),
+                            formula=generation.CORE_FORMULA)
+        e.add_field(name=r.t("pc_f_core"), value=core_text[:FIELD_LIMIT], inline=False)
+        e.add_field(name=r.t("pc_f_arch_skills", points=shown.bonus_points)[:256],
+                    value=_clip(_skill_list(r, shown.skills), FIELD_LIMIT), inline=False)
+        n = talents_number(inv, r.svc.conn)          # the number THIS draft takes (campaign's or own)
+        rule = [talent_rule_text(n, r.lang)]
+        required = pulp_rules.required_talents(shown, n)
+        if required:            # talent names are English-only data, said once
+            rule.append(standing.once("pc_talent_required", r.lang, list=_talent_names(required)))
+        if shown.recommended_talents and n >= 1:      # no recommendation when the hero takes none
+            rule.append(standing.once("pc_talent_recommended", r.lang, list=_talent_names(shown.recommended_talents)))
+        e.add_field(name=r.t("pc_f_talent_rule"), value=_clip(" ".join(rule), FIELD_LIMIT), inline=False)
+        if shown.traits:                # the suggested traits, names only (English data, said once)
+            e.add_field(name=r.t("sw_o_f_traits"), value=_clip(", ".join(shown.traits), FIELD_LIMIT), inline=False)
+        if shown.suggested_occupations:
+            e.add_field(name=r.t("pc_f_suggested"), value=_clip(", ".join(shown.suggested_occupations), FIELD_LIMIT),
+                        inline=False)
+        if shown.special:
+            e.add_field(name=r.t("pc_f_special"), value=_clip(shown.special, FIELD_LIMIT), inline=False)
+        hint = standing.each("pc_arch_core_hint") if len(shown.core) > 1 else ""
+        lines += ["", r.t("pc_arch_confirm_hint", core_hint=hint)]
+    elif offer:
+        lines += ["", r.t("pc_arch_reroll_prompt", core=core, value=core_value, formula=generation.CORE_FORMULA)]
+        if old:
+            lines.append(r.t("pc_arch_reroll_old", old=old, value=inv.characteristics.get(old),
+                             formula=generation.formulas(inv.ruleset)[old]))
+    if shown is None:
+        if current is None or not core:
+            lines += ["", r.t("pc_next_choose_arch")]
+        elif inv.missing_characteristics:
+            lines += ["", r.t("pc_next_chars")]
+        elif not offer:
+            lines += ["", r.t("pc_next_talents")]
+    e.description = _clip("\n".join(lines), 4096)
+    return e, ArchetypeStepView(r.ctx, inv.id, preview=shown, current=current, core=core,
+                                missing=bool(inv.missing_characteristics), reroll=offer, core_value=core_value,
+                                previous_core=old)
+
+
+def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
+    from apps.discord_bot.creation.pulp_creation_views import TalentsStepView
+    from apps.discord_bot.creation import creation_display as standing
+    e = base_embed(r, "talents", "tr3_talent_footer")
+    inv = r.inv
+    arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
+    n = talents_number(inv, r.svc.conn)
+    chosen = creation_talents(r.svc.conn, inv.id)
+    # The campaign's talent count binds the draft.
+    errors, warnings = pulp_rules.talent_problems(chosen, arch, n, talents_bound(r.svc.conn, inv))
+    lines = [r.t("ha_tal_intro_0" if n == 0 else "pc_tal_intro", n=n), "",      # at 0, nothing to choose
+             r.t("pc_tal_count", have=len(chosen), n=n)]
+    if r.svc.occupation_of(inv) is not None:          # the balance block, once there are budgets
+        lines[:0] = [standing.balance(r), ""]
+    required = pulp_rules.required_talents(arch, n)          # the creation check's own rule
+    if required:            # talent names are English-only data, said once
+        lines.append(standing.once("pc_talent_required", r.lang, list=_talent_names(required)))
+    if arch is not None and arch.recommended_talents and n >= 1:      # none when the hero takes none
+        lines.append(standing.once("pc_talent_recommended", r.lang, list=_talent_names(arch.recommended_talents)))
+    if chosen:
+        lines.append("")
+        line_lang = "en" if r.lang == "both" else r.lang      # English data: no doubled lines
+        held = {str(k): k for k in inv.talents}              # each with its choice ("Fast Load: Handgun")
+        for k in chosen:
+            t = pulp_data.talent(k)
+            lines.append("• " + render("pc_tal_line", line_lang, name=talent_display(held.get(k, k)) if t else k,
+                                       summary=t.summary if t else ""))
+    else:
+        lines.append(r.t("pc_tal_none"))
+    if errors or warnings:
+        lines += ["", r.t("pc_tal_problems")]
+        lines += [f"❌ {r.t(m.code, **m.params)}" for m in errors] + [f"• {r.t(m.code, **m.params)}" for m in warnings]
+    decided = creation_rules(r.svc.conn, inv)          # the campaign's number, when it decides it
+    lines += ["", r.t("ha_tal_setting_campaign_1" if n == 1 else "ha_tal_setting_campaign", n=n,
+                      campaign=decided.campaign.name) if decided.talents is not None
+              else r.t(standing.counted("pc_tal_setting", n), n=n)]
+    if not errors:
+        lines += ["", "**" + r.t("pc_btn_next_occupation") + "** ▶"]
+    e.description = _clip("\n".join(lines), 4096)
+    return e, TalentsStepView(r.ctx, inv.id, chosen, n, held=inv.talents)

@@ -15,7 +15,7 @@ from cocbot.i18n import timestamp
 
 def restore_console(conn, ctx, q):
     from apps.discord_bot.recovery.question_recovery import resume
-    from apps.discord_bot.play.sanity.sanity_loss_views import TypedLoss, BoutQuestionView
+    from apps.discord_bot.play.sanity.bout_gate import TypedLoss, BoutQuestionView
     data = q["snapshot"]["data"]
     cid, iid, db = q["campaign_id"], q["investigator_id"], ctx.db_path
     if "event" in data:

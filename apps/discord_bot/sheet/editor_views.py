@@ -129,7 +129,7 @@ class BioModal(OwnedModal):
                               name=self.name_input.value, **bio)
 
     def created_message(self, inv: Investigator) -> Optional[str]:
-        from apps.discord_bot.creation.pulp_creation_views import rules_name
+        from apps.discord_bot.creation.pulp_options import rules_name
         rules = render("pc_created_rules", self.ctx.lang, rules=rules_name(inv.ruleset, self.ctx.lang))
         from apps.discord_bot.creation.campaign_choice_views import created_campaign_line, created_override_line
         if self.campaign_gone:
@@ -142,7 +142,7 @@ class BioModal(OwnedModal):
             rules += "\n" + created_override_line(self.ctx.lang, inv, self.ruleset_asked, self.campaign_name or "?",
                                                    self.campaign_gone)
         if inv.is_pulp:
-            from apps.discord_bot.creation.pulp_creation_views import knacks_text
+            from apps.discord_bot.creation.pulp_options import knacks_text
             with get_conn(self.ctx.db_path) as conn:      # the number of talents THIS draft takes
                 knacks = knacks_text(talents_in_force(conn, inv), self.ctx.lang)
             return render("pc_created_pulp", self.ctx.lang, name=inv.name, knacks=knacks, id=inv.id) + "\n" + rules
@@ -187,7 +187,7 @@ class CharacteristicsModal(Question, OwnedModal):
         for key in keys:
             current = inv.luck if key == "LUCK" else inv.characteristics.get(key)
             if inv.is_pulp:      # Pulp dice and the quick-fire hint (docs/PULP.md 1.3, 1.5, 1.18)
-                from apps.discord_bot.creation.pulp_creation_views import characteristic_input
+                from apps.discord_bot.creation.pulp_options import characteristic_input
                 field, placeholder = characteristic_input(inv, key, ctx.lang)
             else:
                 field = label("sheet_char_roll", ctx.lang, 45, stat=Msg("res_luck") if key == "LUCK" else key,
@@ -560,7 +560,7 @@ class EditorView(Question, OwnedView):
     # Ruleset and Pulp hero controls (labels set in _ruleset_buttons).
     @discord.ui.button(label="Rules", style=discord.ButtonStyle.secondary, emoji="⚙️", row=2)
     async def rules_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        from apps.discord_bot.creation.pulp_creation_views import show_ruleset
+        from apps.discord_bot.creation.pulp_options import show_ruleset
         await show_ruleset(interaction, self.ctx, self.inv.id)
 
     @discord.ui.button(label="Archetype", style=discord.ButtonStyle.primary, emoji="🦸", row=0)
@@ -575,7 +575,7 @@ class EditorView(Question, OwnedView):
 
     @discord.ui.button(label="Pulp options", style=discord.ButtonStyle.secondary, emoji="⚙️", row=2)
     async def pulp_options_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        from apps.discord_bot.creation.pulp_creation_views import show_options
+        from apps.discord_bot.creation.pulp_options import show_options
         await show_options(interaction, self.ctx, self.inv.id)     # in a campaign or not: read there
 
     # row 3 while every button is first added (six would not fit row 2); _lay_out moves it to row 2 (LAYOUT)

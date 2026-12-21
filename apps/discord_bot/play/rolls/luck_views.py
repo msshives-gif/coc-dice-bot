@@ -133,7 +133,7 @@ class LuckConfirmView(QuestionView):
                 view = roll_view(self.db_path, r, self.display_name, self.lang)
                 from apps.discord_bot.play.rolls.undone import post_undone
                 from apps.discord_bot.play.wounds.pulp_psychic import post_psychic_luck
-                from apps.discord_bot.play.wounds.wound_views import post_recovery_luck
+                from apps.discord_bot.play.wounds.rest_recovery_views import post_recovery_luck
                 private = r.private and self.after is None
                 try:
                     if private:

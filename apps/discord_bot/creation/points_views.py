@@ -1,319 +1,37 @@
-"""The Skill points overview and its boxes: one text box per pool of points, filled in with that
-pool's skills one a line ("Listen: 40"), read generously, and shown as a preview before anything is saved.
+"""The Skill points overview, entry form and preview shared with /character allocate.
 
-The pools are the investigator's occupation and interest points, a Pulp hero's archetype points and an
-experience package's points. A box writes nothing: submitting it shows what would change, the pool's balance
-before and after, every line that could not be read and every refusal the service gives. Save
-then sends the same values, in set mode, with the revision the box was filled from. /character allocate
-answers with the same preview.
-"""
+Submitting a box opens the preview. Save uses the revision the player saw."""
 from __future__ import annotations
 
-import re
 import unicodedata
-from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.creation.creation_views import R, StepView, base_embed, with_pending, creation
-from apps.discord_bot.creation.point_forms import (
-    carry_specializations, skill_receipt_names, set_show_all_skills, show_all_skills, submit_batch,
-)
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
-from cocbot import specializations as specs
-from cocbot.characters.models import STATUS_DRAFT
-from cocbot.characters.service import CharacterError, InvalidState, ValidationError
-from cocbot.db.repo_skill_defs import resolve_skill
-from cocbot.i18n import Msg, label, localize, localized_names, render, skill_names
-from cocbot.occupations.rules import MODE_SET, alternative_stats, suggested_stat
-from cocbot.occupations.service import (
-    ArchetypeRejected, BatchRejected, ChoicesChanged, QuickRejected, all_skill_keys, load_archetype_points,
-    creation_bases, load_package_points, load_points, skill_bases, skill_offered,
-)
 from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, balance, fit
-from apps.discord_bot.creation.points_box import (BOX_MAX, box_language, box_text, interest_rows,
-                                                 occupation_rows, pool_points)
-from cocbot.pulp import quick_skills, quick_skills as _qs
-from cocbot.characters.experience import ExperienceService, PackageRejected
-from cocbot.campaigns import modern
+from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation, with_pending
+from apps.discord_bot.creation.point_forms import (
+    carry_specializations, set_show_all_skills, show_all_skills, skill_receipt_names, submit_batch,
+)
+from apps.discord_bot.creation.points_box import (
+    BOTH, BOX_MAX, Change, Outcome, Reading, _apply_totals, _proposals, box_language, box_text, evaluate,
+    interest_rows, occupation_rows, pool_code, pool_left, pool_points, pools_for, read_box, resolve_name, save,
+)
+from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
 from apps.discord_bot.posts.screen_tags import tag, tag_form
 
-BOTH = "both"                       # /character allocate: occupation and interest points in one batch
+from cocbot import specializations as specs
+from cocbot.campaigns import modern
+from cocbot.characters.models import STATUS_DRAFT
+from cocbot.characters.service import CharacterError, InvalidState, ValidationError
+from cocbot.i18n import Msg, label, localize, localized_names, render, skill_names
+from cocbot.occupations.rules import MODE_SET, alternative_stats, suggested_stat
+from cocbot.occupations.service import ChoicesChanged, all_skill_keys, skill_bases
+from cocbot.pulp import quick_skills, quick_skills as _qs
+
 MESSAGE = 2000                      # Discord's longest message
 PREVIEW_FIELDS = 6                  # fields a preview may run on into after its description
-POINTS_MAX = 999                    # a longer number is not read (the services refuse far smaller ones)
-_SIGN = "+-−"                       # a sign: the number would be a change, which these boxes never take
-_LINE = re.compile(r"(?P<name>.*?)\s*[:=]?\s*(?P<sign>[" + re.escape(_SIGN) + r"]?)\s*(?P<num>\d+)")
-_BASE = re.compile(r"(?P<name>.*?\S)\s*(?:\bbase|基础)\s*(?P<base>\d+)", re.IGNORECASE)
-_TOTAL_WORDS = "|".join(re.escape(render("points_total", lang)) for lang in ("en", "zh"))
-_TOTAL_SUFFIX = re.compile(r"\s+[#＃]\s*(?:" + _TOTAL_WORDS + r")\s+([0-9０-９]+)\s*$")
-
-
-# --- pools ----------------------------------------------------------------------------------------------------
-
-def pools_for(inv, check) -> List[str]:
-    """The pools this investigator has: occupation and interest always; archetype for a Pulp hero with an
-    archetype; package when an experience package with points is taken."""
-    out = ["quick" if getattr(check, "quick", None) is not None else "occupation", "interest"]
-    if inv.is_pulp and check.archetype_budget is not None:
-        out.append("archetype")
-    if check.package_budget is not None:
-        out.append("package")
-    return out
-
-
-def pool_code(kind: str, pool: str) -> str:
-    """The i18n code of a pool's button, title, label or word (the quick-fire values' own)."""
-    return f"b15c_{kind}_quick" if pool == "quick" else f"pts_{kind}_{pool}"
-
-
-def pool_left(check, pool: str) -> Optional[int]:
-    if pool == "quick":
-        return len(check.quick.owed)           # values that may stay (skills left out) are not owed
-    if pool == "occupation":
-        return check.occupation_remaining
-    if pool == "interest":
-        return check.interest_remaining
-    if pool == "archetype":
-        return check.archetype_remaining
-    return None if check.package_budget is None else check.package_budget - check.package_spent
-
-
-# --- reading a box ----------------------------------------------------------------------------------------------
-
-@dataclass
-class Reading:
-    entries: Dict[str, object] = field(default_factory=dict)       # skill key -> points, in the box's order
-    pending: List[tuple] = field(default_factory=list)              # specializations named here, not defined yet
-    unread: List[Tuple[int, str, object]] = field(default_factory=list)   # (line number, its text, why)
-    totals: Dict[str, Tuple[int, str, int]] = field(default_factory=dict)  # key -> line, text, requested total
-
-
-def resolve_name(conn, inv, name: str) -> Tuple[Optional[str], Optional[tuple], Optional[object]]:
-    """(key, pending definition or None, refusal or None) for a skill name typed in a box: any name or alias
-    in either language; a specialization written in full, also one nobody has named yet (defined by the save
-    that gives it points: cocbot.specializations), with a base typed after it in a family that takes one
-    ("Firearms (Crossbow) base 20")."""
-    typed_base = None
-    m = _BASE.fullmatch(name)
-    if m and resolve_skill(name, conn=conn) is None:
-        name, typed_base = m.group("name").strip(), m.group("base")
-    sd = resolve_skill(name, conn=conn)
-    if sd is not None:
-        if not skill_offered(conn, inv.ruleset, sd.key):
-            return None, None, Msg("skill_not_in_ruleset", skill=sd.key)
-        return sd.key, None, None
-    parsed = specs.parse_name(conn, name)
-    if parsed is None:
-        return None, None, Msg("pts_r_unknown")
-    family, text = parsed
-    try:
-        key, stored, exists = specs.prepare(conn, family, text)
-        if not skill_offered(conn, inv.ruleset, family):
-            return None, None, Msg("skill_not_in_ruleset", skill=family)
-        if exists or specs.family_of(key) is None:
-            return key, None, None
-        pend: tuple = (key, family, stored)
-        if family in specs.TYPED_BASE:
-            given = typed_base if typed_base is not None else specs.TYPED_BASE[family]
-            if given is None:
-                return None, None, Msg("spec_base_needed", skill=family)
-            pend += (specs.clean_base(given),)
-        return key, pend, None
-    except ValidationError as e:
-        return None, None, e.args[0] if e.args else str(e)
-
-
-def read_box(conn, inv, text: str) -> Reading:
-    """Read a skill and a number per line ("Listen: 40", "Listen 40", "listen=40", "图书馆使用：40").
-    Skip blank and comment lines. Only a complete total suffix is separate from the skill and points."""
-    out = Reading()
-    first: Dict[str, int] = {}
-    for n, raw in enumerate((text or "").splitlines(), 1):
-        line = raw.strip()
-        if not line or line[0] in "#＃":
-            continue
-        suffix = _TOTAL_SUFFIX.search(raw)
-        entry = raw[:suffix.start()].strip() if suffix else line
-        s = unicodedata.normalize("NFKC", entry)
-        m = _LINE.fullmatch(s)
-        name = m.group("name").strip() if m else ""
-        if m is None or not name:
-            out.unread.append((n, line, Msg("pts_r_no_number")))
-            continue
-        if m.group("sign"):
-            out.unread.append((n, line, Msg("pts_r_signed")))
-            continue
-        value = int(m.group("num"))
-        if value > POINTS_MAX:
-            out.unread.append((n, line, Msg("pts_r_too_big")))
-            continue
-        key, pend, why = resolve_name(conn, inv, name)
-        if key is None:
-            out.unread.append((n, line, why))
-            continue
-        if key in first:
-            out.unread.append((n, line, Msg("pts_r_twice", first=first[key])))
-            continue
-        first[key] = n
-        out.entries[key] = value
-        if suffix:
-            out.totals[key] = n, line, int(suffix[1])
-        if pend is not None:
-            out.pending.append(pend)
-    return out
-
-
-# --- what a batch would do ----------------------------------------------------------------------------------------
-
-@dataclass
-class Change:
-    key: str
-    old_total: Optional[int]
-    new_total: Optional[int]
-    deltas: List[Tuple[str, int]]        # (pool, points added or removed)
-    given: Optional[Tuple[Optional[int], Optional[int]]] = None   # a quick-fire value held without points (before, after)
-
-
-@dataclass
-class Outcome:
-    pool: str
-    proposals: dict                      # as the service takes them
-    pending: Tuple[tuple, ...]
-    changes: List[Change] = field(default_factory=list)
-    balances: List[Tuple[str, int, int, int]] = field(default_factory=list)    # (pool, budget, before, after)
-    errors: List[object] = field(default_factory=list)
-    expect: Dict[str, Tuple[Optional[int], Optional[int]]] = field(default_factory=dict)
-    notes: List[object] = field(default_factory=list)                 # what the preview explains (not refusals)
-
-
-def _proposals(pool: str, entries: Dict[str, object]) -> dict:
-    if pool == "occupation":
-        return {k: (v, None) for k, v in entries.items()}
-    if pool == "interest":
-        return {k: (None, v) for k, v in entries.items()}
-    return dict(entries)          # archetype, package and quick (the values): one number;          # archetype and package: one number; BOTH: (occupation, interest) already
-
-
-def _totals(conn, inv, bases=None):
-    """skill key -> what it is at now (base and every pool), None when its base cannot be worked out."""
-    if bases is None:
-        bases = creation_bases(conn, inv)
-    pts = load_points(conn, inv.id)
-    extra = load_archetype_points(conn, inv.id) if inv.is_pulp else {}
-    pkg = load_package_points(conn, inv.id)
-
-    def total(key: str) -> Optional[int]:
-        base = bases.get(key)
-        if base is None and specs.family_of(key):
-            base = bases.get(specs.family_of(key))
-        if base is None:
-            return None
-        o, i = pts.get(key, (0, 0))
-        return base + o + i + extra.get(key, 0) + pkg.get(key, 0)
-    return total
-
-
-def _apply_totals(conn, inv, pool: str, have: Dict[str, int], reading: Reading) -> None:
-    """Translate total edits into this pool's entries before dropping unchanged lines."""
-    if not reading.totals:
-        return
-    bases = creation_bases(conn, inv)
-    for pending in reading.pending:
-        if len(pending) == 4:
-            bases[pending[0]] = pending[3]
-    total = _totals(conn, inv, bases)
-    for key, (n, line, target) in reading.totals.items():
-        current = total(key)
-        if current is None or current == target:
-            continue
-        old = have.get(key, 0)
-        typed = reading.entries[key]
-        # A quick-fire assignment includes the base. Zero clears it and old placements
-        # below base contribute no points.
-        base = (bases.get(key) or 0) if pool == "quick" else 0
-        points = max(0, old - base) + target - current
-        wanted = points + base if points > 0 else points
-        if typed != old and typed != wanted:
-            reading.unread.append((n, line, Msg("pts_r_conflict")))
-            del reading.entries[key]
-        else:
-            reading.entries[key] = wanted
-    reading.unread.sort(key=lambda item: item[0])
-
-
-def evaluate(svc, inv, pool: str, proposals: dict, pending: Sequence[tuple] = ()) -> Outcome:
-    """What saving the proposals in a pool would do, from the service's own preview; nothing is kept (a
-    specialization named here is defined only inside this check, then rolled back)."""
-    out = Outcome(pool, dict(proposals), tuple(pending))
-    conn = svc.conn
-    try:
-        specs.ensure_all(conn, pending)
-        total = _totals(conn, inv)
-        if pool == "quick":           # the quick-fire values
-            res = svc.preview_quick(inv, proposals)
-            for key, old, new in res.changes:
-                t = total(key)
-                out.changes.append(Change(key, t, None if t is None else t + new - old, [("quick", new - old)]))
-            done = {ch.key for ch in out.changes}
-            for key, before, after in res.moved:        # a value taken by a skill that keeps its base
-                if key not in done:
-                    t = total(key)
-                    out.changes.append(Change(key, t, t, [], (before, after)))
-            names = skill_names(conn, "en")
-            out.notes = [Msg("fx17a3_move", names, skill=k, value=v, base=res.bases[k])
-                         for k, v in res.held.items() if v and k not in proposals]
-        elif pool in ("occupation", "interest", BOTH):
-            res = svc.preview_batch(inv, proposals, MODE_SET)
-            for ch in res.changes:
-                deltas = [(p, ch.new[i] - ch.old[i]) for i, p in enumerate(("occupation", "interest"))
-                          if ch.new[i] != ch.old[i]]
-                t = total(ch.key)
-                out.changes.append(Change(ch.key, t, None if t is None else t + sum(d for _, d in deltas), deltas))
-                out.expect[ch.key] = tuple(ch.old[i] if ch.new[i] != ch.old[i] else None for i in (0, 1))
-            for i, p in enumerate(("occupation", "interest")):
-                if pool in (p, BOTH) and res.budgets[i] is not None:
-                    out.balances.append((p, res.budgets[i], res.spent_before[i], res.spent_after[i]))
-        else:
-            res = (svc.preview_archetype_batch(inv, proposals, MODE_SET) if pool == "archetype"
-                   else ExperienceService(conn).preview_batch(inv, proposals, MODE_SET))
-            for ch in res.changes:
-                t = total(ch.key)
-                out.changes.append(Change(ch.key, t, None if t is None else t + ch.new - ch.old,
-                                          [(pool, ch.new - ch.old)]))
-            out.balances.append((pool, res.budget, res.spent_before, res.spent_after))
-        out.errors = list(res.errors)
-    except CharacterError as e:
-        out.errors = [e.args[0] if e.args else str(e)]
-    finally:
-        conn.rollback()
-    return out
-
-
-def save(ctx: Ctx, investigator_id: int, rev: Optional[int], shown: Outcome):
-    """Save what the preview showed: (True, None) when saved; (False, fresh Outcome) when the service refuses
-    it now. ChoicesChanged, StaleScreen and any other refusal are raised."""
-    pool = shown.pool
-    with creation(ctx) as (_, svc):
-        try:
-            if pool == "quick":
-                svc.set_quick_skills(ctx.owner_id, investigator_id, shown.proposals, pending=shown.pending,
-                                     expect_rev=rev)
-            elif pool in ("occupation", "interest", BOTH):
-                svc.allocate_batch(ctx.owner_id, investigator_id, shown.proposals, MODE_SET, pending=shown.pending,
-                                   expect=shown.expect, expect_rev=rev)
-            elif pool == "archetype":
-                svc.allocate_archetype(ctx.owner_id, investigator_id, shown.proposals, MODE_SET,
-                                       pending=shown.pending, expect_rev=rev)
-            else:
-                ExperienceService(svc.conn).allocate(ctx.owner_id, investigator_id, shown.proposals, MODE_SET,
-                                                     pending=shown.pending, expect_rev=rev)
-        except (BatchRejected, ArchetypeRejected, PackageRejected, QuickRejected):
-            inv = svc.investigators.get(ctx.owner_id, investigator_id)
-            return False, evaluate(svc, inv, pool, shown.proposals, shown.pending)
-    return True, None
 
 
 # --- the preview ----------------------------------------------------------------------------------------------------
@@ -836,5 +554,5 @@ class AllocationStepView(StepView):
         await submit_batch(self, interaction, proposals, parse_errors, 0, MODE_SET)
 
 
-__all__ = ["AllocationStepView", "PointsBoxModal", "PointsPreviewView", "box_text", "command_preview", "evaluate",
-           "overview", "pools_for", "read_box", "resolve_name", "preview_screen"]
+__all__ = ["AllocationStepView", "PointsBoxModal", "PointsPreviewView", "command_preview", "overview",
+           "preview_screen"]

@@ -100,7 +100,7 @@ async def recover_table_control(db, interaction, parts, lang):
             if not view:
                 line = render("shot_luck_closed", lang)
         else:
-            from apps.discord_bot.play.sanity.sanity_loss_views import recover_reduction
+            from apps.discord_bot.play.sanity.sanity_reduce_views import recover_reduction
             if old:
                 # Match the translated roll marker, not another number in the hero or campaign name.
                 markers = [render("rs3_head", loc, name="", campaign="", roll="{}", result="").split("· ")[-1]
@@ -158,7 +158,7 @@ def _sheet(ctx, screen, iid, detail):
         from apps.discord_bot.sheet.weapon_list_views import render_list
         return render_list(ctx, iid)
     if screen == "options":
-        from apps.discord_bot.creation.pulp_creation_views import render_options
+        from apps.discord_bot.creation.pulp_options import render_options
         return render_options(ctx, iid)
     if inv.status == "draft":
         if screen == "campaign":

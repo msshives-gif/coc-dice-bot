@@ -254,7 +254,7 @@ class PanelScreenTests(unittest.TestCase):
     def test_archetype_form_follows_the_mode(self):
         """Climb holds 30 archetype points. In add mode +10 makes 40 (it used to be read as a new total of
         10); in set mode 10 makes 10."""
-        from apps.discord_bot.creation.pulp_creation_views import ArchetypePointsModal
+        from apps.discord_bot.creation.archetype_points_views import ArchetypePointsModal
         from cocbot.occupations.rules import MODE_ADD, MODE_SET
         embed, view = self.step(screen="archetype", mode=MODE_ADD)
         self.assertIn("The forms add or remove points.", embed.description)
@@ -290,7 +290,7 @@ class PanelScreenTests(unittest.TestCase):
         """+10 in a form that sets points would silently become a total of 10. Each form says so instead."""
         from apps.discord_bot.creation.allocation_views import InterestPointsModal
         from apps.discord_bot.creation.point_forms import SkillEditModal
-        from apps.discord_bot.creation.pulp_creation_views import ArchetypePointsModal
+        from apps.discord_bot.creation.archetype_points_views import ArchetypePointsModal
         from tests.fakes import set_input
         before = self.points()
         from apps.discord_bot.creation.point_forms import signed_in_set

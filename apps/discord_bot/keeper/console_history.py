@@ -142,7 +142,7 @@ class HistoryView(OwnedView):
             if dying:
                 hint = "s3_dying_hint" if getattr(dying, "std", False) else "s1_dying_hint"
                 post = t(self.ctx, hint, name=dying.name)
-            from apps.discord_bot.play.sanity.sanity_day_views import withdrawn_lines
+            from apps.discord_bot.play.sanity.sanity_news import withdrawn_lines
             post += "".join("\n" + line for line in withdrawn_lines(withdrawn, self.ctx.lang)) + permanent
             # a mark put back carries its buttons (Roll CON (dying), Roll CON (hourly))
             from apps.discord_bot.play.wounds.wound_followups import dying_view

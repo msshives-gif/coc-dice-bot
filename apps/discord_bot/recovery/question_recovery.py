@@ -69,7 +69,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             if (len(parts) == 3 and parts[0] in ("san.reduce", "san.talent")
                     and all(p.isdecimal() and len(p) <= 18 for p in parts[1:])):
                 if parts[0] == "san.reduce":
-                    from apps.discord_bot.play.sanity.sanity_loss_views import recover_reduction
+                    from apps.discord_bot.play.sanity.sanity_reduce_views import recover_reduction
                     return recover_reduction(conn, db_path, user, channel, lang, int(parts[1]), int(parts[2]))
                 from apps.discord_bot.play.sanity.sanity_day_views import recover_talent
                 return recover_talent(conn, db_path, user, channel, lang, int(parts[1]), int(parts[2]))
@@ -212,7 +212,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             if picker:
                 found.append((picker, None))
         if roll and not found:
-            from apps.discord_bot.play.sanity.sanity_loss_views import recover_reduction
+            from apps.discord_bot.play.sanity.sanity_reduce_views import recover_reduction
             return recover_reduction(conn, db_path, user, channel, lang, roll)
         if len(found) == 1:
             return found[0]
@@ -324,7 +324,7 @@ def rebuild(conn, db_path, q, lang):
             callback = parent._con
         return resume(db_path, q, lang, callback)
     if kind == "party":
-        from apps.discord_bot.keeper.party_views import PromptView, AwardPromptView
+        from apps.discord_bot.keeper.party_prompts import PromptView, AwardPromptView
         ro = Readout(**dict(data["readout"], rows=tuple(Row(**r) for r in data["readout"]["rows"])))
         saved = {r["user_id"]: r for r in store.party_group(conn, q)}
         rows = [r for r in ro.rows if r.user_id in saved and
@@ -408,7 +408,7 @@ def rebuild(conn, db_path, q, lang):
                                         belief=kind == "belief.first", private_loss=data.get("private", False)))
     if kind == "belief.luck" or (kind == "bout" and data and "belief" in data):
         from apps.discord_bot.play.sanity.belief_views import convert
-        from apps.discord_bot.play.sanity.sanity_loss_views import BoutQuestionView
+        from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
         news = restore_sanity_news(data["news"]) if data["news"] else None
         if kind == "belief.luck":
             result = PendingLuck(Price(**data["price"]), data["source"])
@@ -514,7 +514,7 @@ def rebuild(conn, db_path, q, lang):
             return AmnesiaView(db_path, lang, Suspension(**data["mark"]), data["name"], q["user_id"])
         ctx = Ctx(db_path, int(q["user_id"] or 0), None, lang, q["channel_id"])
         if kind == "recovery":
-            from apps.discord_bot.play.sanity.sanity_day_views import RecoveryOffers
+            from apps.discord_bot.play.sanity.game_day_views import RecoveryOffers
             return RecoveryOffers(ctx, data["period"], [(data["name"], Condition(**data["mark"]), data["removed"])])
         if kind == "con.wound":
             return next_views.WoundNextView(ctx, data["key"], data["about"], data["hit"])
@@ -608,14 +608,15 @@ def rebuild(conn, db_path, q, lang):
         ctx = Ctx(db_path, int(q["user_id"]), data["guild"], lang, q["channel_id"])
         return ConfirmBelief(ctx, iid, Price(**data["price"]))
     if kind == "reduce":
-        from apps.discord_bot.play.sanity.sanity_loss_views import ReduceView, loss_message_id
+        from apps.discord_bot.play.sanity.sanity_reduce_views import ReduceView, loss_message_id
         rec = stored(conn, q["roll_id"])
         if rec and rec.event_id == q["event_id"]:
             view = ReduceView(db_path, rec, lang)
             view.sanity_post_id = q["message_id"] or loss_message_id(conn, rec, q["channel_id"])
             return resume(db_path, q, lang, lambda it: view.prompt(it, rec, lang, data["resilient"], None, data["halve"]))
     if kind == "loss" or (kind == "bout" and data and "loss" in data):
-        from apps.discord_bot.play.sanity.sanity_loss_views import SanityLossModal, BoutQuestionView
+        from apps.discord_bot.play.sanity.sanity_loss_views import SanityLossModal
+        from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
         form = SanityLossModal(db_path, q["roll_id"], data["name"], lang, known=data.get("known", ()),
                                spared=data.get("spared"))
         if kind == "loss":
@@ -650,7 +651,7 @@ def rebuild(conn, db_path, q, lang):
         options = [discord.SelectOption(label=n, value=v) for n, v in details["options"]]
         pick = PatientPickView(parent, roll, options, lang, details["what"], owner=details["owner"])
         if kind == "bout":
-            from apps.discord_bot.play.sanity.sanity_loss_views import BoutQuestionView
+            from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
             async def settle(it, prompt, ended):
                 await pick._do(it, iid, anyway=data["anyway"], question=prompt, over=ended)
             inv = repo.get(conn, iid)

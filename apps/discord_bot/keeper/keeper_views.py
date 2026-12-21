@@ -325,7 +325,7 @@ class AdjustModal(KeeperModal):
 
     async def _ask_bout(self, interaction: discord.Interaction, bout, changes, zero, reason, expected) -> None:
         """Ask about the bout before writing any part of the form."""
-        from apps.discord_bot.play.sanity.sanity_loss_views import TypedLoss, ask_typed_bout
+        from apps.discord_bot.play.sanity.bout_gate import TypedLoss, ask_typed_bout
         actor = interaction.user.id
         typed = "; ".join([line[2:] for line in change_lines(changes, self.ctx.lang)]
                           + ([self._zero_line(zero, self.ctx.lang)] if zero else []))

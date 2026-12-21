@@ -63,7 +63,7 @@ it replaces, then `settle_change` runs. The old roll row is never changed.
 
 ## The same path entered elsewhere
 
-- **Party prompt.** A prompted player's Roll press (`apps/discord_bot/keeper/party_views.py::PromptView`) calls the
+- **Party prompt.** A prompted player's Roll press (`apps/discord_bot/keeper/party_prompts.py::PromptView`) calls the
   very `plain_check` that `/check` uses, through `check.extras["plain_check"]`. A prompt that carries a
   Sanity loss or an award passes its stored question, so `plain_check` runs `run_check` inside
   `question.answering(interaction, "roll")`. The roll's own `BEGIN` becomes a savepoint, and the prompt's
