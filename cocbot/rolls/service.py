@@ -374,8 +374,13 @@ class RollService:
         return roll
 
     def recent(self, user_id: object, limit: int = 10) -> List[Roll]:
-        rows = self.conn.execute(f"SELECT {_COLUMNS} FROM rolls WHERE user_id=? ORDER BY roll_id DESC LIMIT ?",
-                                 (str(user_id), int(limit))).fetchall()
+        return self._recent(user_id, limit)
+
+    def _recent(self, value: object, limit: int, *, by_channel=False) -> List[Roll]:
+        """Internal reader. Channel-wide results belong only in local diagnostic data."""
+        column = "channel_id" if by_channel else "user_id"
+        rows = self.conn.execute(f"SELECT {_COLUMNS} FROM rolls WHERE {column}=? ORDER BY roll_id DESC LIMIT ?",
+                                 (str(value), int(limit))).fetchall()
         return [_roll(r, self.conn) for r in rows]
 
     def events(self, user_id: object, roll_id: int) -> List[RollEvent]:

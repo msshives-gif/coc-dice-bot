@@ -60,6 +60,8 @@ class Settings:
     DISCORD_TOKEN: str = field(default_factory=lambda: os.getenv("DISCORD_TOKEN", ""))
     # Optional: a development guild for instant slash-command sync. Never required.
     DISCORD_GUILD_ID: Optional[int] = field(default_factory=lambda: _optional_int("DISCORD_GUILD_ID"))
+    ISSUES_URL: str = field(default_factory=lambda: os.getenv(
+        "COC_ISSUES_URL", "https://github.com/msshives-gif/coc-dice-bot/issues/new").strip())
 
     # Ruleset for new investigators and campaigns ("coc7e" or "pulp"). Display only: the
     # services read it at call time through cocbot.rulesets.default_ruleset().

@@ -198,7 +198,7 @@ async def sweep(path, *, it=None, bot=None):
             _active.discard(key)
 
 
-async def run(it, callback, *args, **kwargs):
+async def run(it, callback, *args, retry_pending=True, **kwargs):
     if current.get() is not None:
         return await callback(*args, **kwargs)
     path = getattr(getattr(it, "client", None), "db_path", None)
@@ -215,18 +215,19 @@ async def run(it, callback, *args, **kwargs):
                                             "AND delivery='pending' ORDER BY id", (req.key,)).fetchall()
                     if rows:
                         await _deliver(req.path, rows, it=it)
-                    await sweep(req.path, it=it)
+                    if retry_pending:
+                        await sweep(req.path, it=it)
             except Exception:
                 log.exception("Sheet delivery failed. Keeping pending rows for retry")
             finally:
                 _active.discard(req.key)
 
 
-def _entry(callback, index):
+def _entry(callback, index, *, retry_pending=True):
     @wraps(callback)
     async def wrapped(*args, **kwargs):
         it = args[index] if len(args) > index else kwargs["interaction"]
-        return await run(it, callback, *args, **kwargs)
+        return await run(it, callback, *args, retry_pending=retry_pending, **kwargs)
     wrapped.sheet_entry = True
     if inspect.isfunction(callback):
         wrapped.__signature__ = inspect.signature(callback, eval_str=True)
@@ -248,9 +249,9 @@ class Tree(app_commands.CommandTree):
                 raise TypeError(f"Register {child.qualified_name} with announcer.command")
         return super().add_command(command, **kwargs)
 
-    def command(self, **options):
+    def command(self, *, retry_pending=True, **options):
         register = super().command(**options)
-        return lambda fn: register(_entry(fn, 0))
+        return lambda fn: register(_entry(fn, 0, retry_pending=retry_pending))
 
 
 class View(discord.ui.View):

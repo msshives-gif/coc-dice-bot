@@ -888,6 +888,10 @@ class CampaignService:
                 limit: int = 15, offset: int = 0, *, recent=False) -> List[Event]:
         """Newest first; ``offset``: how many newer lines to skip (the History screen's pages)."""
         self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
+        return self._history(campaign_id, investigator_id, limit, offset, recent=recent)
+
+    def _history(self, campaign_id, investigator_id=None, limit=15, offset=0, *, recent=False):
+        """Internal data for Keeper History and the operator's local bug reports only."""
         sql = ("SELECT event_id FROM campaign_events e WHERE campaign_id=?"
                + (" AND investigator_id=?" if investigator_id is not None else "")
                + (f" AND NOT ({RECEIPT_ONLY})" if recent else "")

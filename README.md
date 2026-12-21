@@ -143,6 +143,13 @@ Built as a personal passion project to support real tabletop play rather than a 
 * Every change records who did it, when, the old and new value and the reason; a player's edits to a finished
   investigator's skills or characteristics while it plays are listed in the campaign's history too
 
+Use **/report** where something went wrong, even in a DM. Type a short description and optionally
+add your `roll:` number from `/rolls`. The bot replies privately and saves your words and recent
+game activity for its operator (`python scripts/reports.py list`). The optional GitHub link opens
+a draft with your words, bot version, ruleset, language and channel type. Check your text for
+private details before opening the link. Only you submit the issue. Set `COC_ISSUES_URL` to
+your own GitHub new-issue URL or leave it empty to disable the link.
+
 ### Skill System
 
 * Normalized **SQL / SQLite schema** for skills and categories

@@ -64,6 +64,7 @@ A button marked (Keeper) is yours; the bot refuses it to players.
 - Unless you press a dead button, the bot says nothing: open `/keeper panel`, read Waiting on
   you. A dead button says "Recovered after restart or timeout." and offers a fresh one.
   `/rolls roll:22` in the original channel brings a roll's buttons back. Never re-roll.
+- Something looks wrong: `/report text:...` in that channel. Only you see the reply.
 
 ## What the bot does not do
 - NPCs: no sheets, hit points, Luck or Luck spends; no Look Out Master. No chases.

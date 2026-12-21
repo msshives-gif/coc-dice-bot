@@ -12,6 +12,7 @@ from apps.discord_bot.campaign_cog import CampaignCog, KeeperCog
 from apps.discord_bot.characters_cog import CharacterCog
 from apps.discord_bot.pulp_cog import PulpCog
 from apps.discord_bot.views import reply_error
+from cocbot.bug_reports import TEXT_LIMIT, report
 from cocbot.characters.check_target import (
     NUMERIC_MAX,
     NUMERIC_MIN,
@@ -241,6 +242,16 @@ def subject_choices(conn, lang: str, current: str, inv, ruleset: str,
 def register_commands(bot: CocBot) -> None:
     from cocbot.i18n import render
     tree = bot.tree
+
+    # A report about a stuck announcement must not itself retry the announcement in public.
+    @tree.command(name="report", description=render("rep_command"), retry_pending=False)
+    @app_commands.describe(text=render("rep_text", limit=TEXT_LIMIT), roll=render("rep_roll"))
+    async def report_bug(interaction: discord.Interaction, text: app_commands.Range[str, 1, TEXT_LIMIT],
+                         roll: Optional[int] = None) -> None:
+        with get_conn(bot.db_path) as conn:
+            reply = report(conn, interaction.user.id, interaction.guild_id, interaction.channel_id,
+                           getattr(interaction, "locale", None), text, roll)
+        await interaction.response.send_message(reply, ephemeral=True, suppress_embeds=True)
 
     @tree.command(name="roll", description="Roll dice like d20, 2d6+1, 1d3+1d4, 1d8+db.")
     @app_commands.describe(expr="Dice expression (e.g., d20, 2d6+1, 1d10+1d6, 1d8+db for your damage bonus)",

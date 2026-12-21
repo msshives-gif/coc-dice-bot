@@ -1,7 +1,6 @@
 # Player guide: the dice bot at the table
 
-You type commands in the campaign channel. Results are posted for everyone unless marked
-"only you". Buttons under a post work for 30 minutes.
+Use the campaign channel. Results are public unless marked "only you". Buttons last 30 minutes.
 
 ## Before the first session
 - `/character create` opens a form; the editor then walks you through archetype, rolling,
@@ -70,3 +69,4 @@ You type commands in the campaign channel. Results are posted for everyone unles
 ## After a bot restart
 - A dead button answers "Recovered after restart or timeout." with a fresh one: press that.
   `/rolls roll:23` in the same channel brings a roll back. Never roll again: the first stands.
+- Something looks wrong: `/report text:...` in that channel. Only you see the reply.

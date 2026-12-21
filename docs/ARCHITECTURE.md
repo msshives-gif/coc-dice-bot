@@ -75,6 +75,19 @@ with closing(connect("bot.sqlite3")) as db, db:
     db.execute("UPDATE investigators SET notes=? WHERE investigator_id=?", ("Corrected", 42))
 ```
 
+### Bug reports
+
+Migration 193 adds `bug_reports`. In one transaction `cocbot/bug_reports.py` saves the description,
+reporter, location, active sheet revision, optional roll, version, language and ruleset. Its 20 KiB
+JSON snapshot holds recent channel rolls, campaign History, open questions, pending or privately
+delivered announcements, the reporter's resources and conditions, and the campaign rules line.
+This can include other players' and Keepers' private activity. Keep the database and output private.
+The optional issue link uses only the reporter's text, version, ruleset, language and kind of channel.
+
+Run `python scripts/reports.py list` (or `list --all`), `show 12`, `close 12 --note "Fixed"` or
+`reopen 12`. Put `--db PATH` before the command to select another database. Closing records the
+local account and UTC time. Reopening clears the closure details.
+
 ## Significant decisions
 
 1. **Investigators belong to users, not servers.** The personal library is independent of any server; servers only influence which investigator is *active*.
@@ -158,7 +171,7 @@ For a public ruling or buttons, use `post` or attach a `Receipt` to the message
 and claim it after a successful send. For an edit, pass the target as `Receipt(message=message)`.
 An ephemeral edit cannot claim public delivery. Only `cocbot/ui/sheet_changes.lines` formats
 these rows. Use the channel of the current interaction, even for a resumed question.
-`on_ready` retries pending rows and each interaction retries its own channel.
+`on_ready` retries pending rows and each interaction except `/report` retries its own channel.
 The startup sweep removes offline, unchanged, quiet and delivered rows older than 30 days.
 Migration 191 dates existing rows from the upgrade and preserves quiet History event IDs
 separately so a later revert stays private. Pending rows never age out.
