@@ -1,0 +1,12 @@
+apps/discord_bot/damage_text.py::_name_of_conn -> cocbot/combat_damage.py::_name_of_conn
+apps/discord_bot/damage_text.py::BLAST_RINGS -> cocbot/combat_apply.py::BLAST_RINGS
+apps/discord_bot/combat_views.py::free_reverted -> cocbot/combat_apply.py::free_reverted
+apps/discord_bot/combat_views.py::PendingHit -> cocbot/combat_apply.py::PendingHit
+apps/discord_bot/combat_views.py::ZeroHits -> cocbot/combat_apply.py::ZeroHits
+apps/discord_bot/combat_views.py::Applied -> cocbot/combat_apply.py::Applied
+apps/discord_bot/combat_views.py::_paid_soak -> cocbot/combat_apply.py::_paid_soak
+apps/discord_bot/combat_views.py::_hit_id -> cocbot/combat_apply.py::_hit_id
+apps/discord_bot/combat_views.py::menu_expect -> cocbot/combat_apply.py::menu_expect
+apps/discord_bot/combat_views.py::_claim_hits -> cocbot/combat_apply.py::_claim_hits
+apps/discord_bot/combat_views.py::apply_damage -> cocbot/combat_apply.py::apply_damage
+apps/discord_bot/combat_views.py::_apply_damage -> cocbot/combat_apply.py::_apply_damage

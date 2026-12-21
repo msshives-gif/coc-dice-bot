@@ -1,0 +1,22 @@
+apps/discord_bot/main.py::specialization_title -> cocbot/skill_names.py::specialization_title
+apps/discord_bot/improvement_views.py::skill_name -> cocbot/skill_names.py::skill_name
+cocbot/ui/keeper_text.py::parse_adjust -> cocbot/campaigns/adjust_parse.py::parse_adjust
+cocbot/ui/check_embed_old.py -> apps/discord_bot/check_embed.py
+cocbot/ui/sheet_embed.py -> apps/discord_bot/sheet_embed.py
+apps/discord_bot/combat_views.py::band_dice -> cocbot/combat.py::band_dice
+apps/discord_bot/wound_views.py::_plain_con -> cocbot/pulp/states_std.py::_plain_con
+apps/discord_bot/wound_views.py::judge_standard_dying -> cocbot/pulp/states_std.py::judge_standard_dying
+apps/discord_bot/wound_views.py::judge_standard_check -> cocbot/pulp/states_std.py::judge_standard_check
++ cocbot/rolls/check_run.py::log
+apps/discord_bot/roll_views.py::CheckArgs -> cocbot/rolls/check_run.py::CheckArgs
+apps/discord_bot/roll_views.py::PickNeeded -> cocbot/rolls/check_run.py::PickNeeded
+apps/discord_bot/roll_views.py::args_pick -> cocbot/rolls/check_run.py::args_pick
+apps/discord_bot/roll_views.py::_args_pick -> cocbot/rolls/check_run.py::_args_pick
+apps/discord_bot/roll_views.py::RequestGone -> cocbot/rolls/check_run.py::RequestGone
+apps/discord_bot/roll_views.py::PickWithdrawn -> cocbot/rolls/check_run.py::PickWithdrawn
+apps/discord_bot/roll_views.py::regular_only -> cocbot/rolls/check_run.py::regular_only
+apps/discord_bot/roll_views.py::combined_plan -> cocbot/rolls/check_run.py::combined_plan
+apps/discord_bot/roll_views.py::verify_request -> cocbot/rolls/check_run.py::verify_request
+apps/discord_bot/roll_views.py::run_check -> cocbot/rolls/check_run.py::run_check
+apps/discord_bot/roll_views.py::recent_embed -> apps/discord_bot/roll_history.py::recent_embed
+apps/discord_bot/roll_views.py::detail_embed -> apps/discord_bot/roll_history.py::detail_embed

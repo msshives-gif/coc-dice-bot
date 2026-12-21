@@ -47,7 +47,7 @@ class WriteScan:
         self.writes, self.unresolved = writes, unresolved
         self.aliases = defaultdict(set)
         self.assigned = defaultdict(list)
-        nodes = list(ast.walk(tree))
+        nodes = self.nodes(tree)
         for node in nodes:
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 for edge in edges(node, mod, paths):
@@ -69,6 +69,9 @@ class WriteScan:
                     modules = self.objects(node.value)
                     if modules or self.dynamic_module(node.value):
                         self.record(node, modules, node.attr)
+
+    def nodes(self, tree):
+        return list(ast.walk(tree))
 
     def member(self, base, name):
         child = base + "." + name

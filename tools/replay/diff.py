@@ -1,4 +1,7 @@
-"""Compare UTF-8 replay files by scenario and step. Exit 0 only on byte equality."""
+"""Compare UTF-8 replay files by scenario and step. Exit 0 only on byte
+equality with consecutive steps starting at 1 and one final state per
+scenario. Exit 1 for differences or broken sequences, 2 for unreadable input.
+"""
 import json
 import sys
 from pathlib import Path
@@ -10,17 +13,39 @@ NOUNS = {"messages":"message", "embeds":"embed", "fields":"field", "controls":"c
 
 def read(path):
     entries = {}
+    issues = []
+    current = None
+    expected = 1
     with Path(path).open("rb") as f:
         for pos, raw in enumerate(f, 1):
             try:
                 item = json.loads(raw.decode("utf-8"))
-                key = item["scenario"], item["step"]
+                name, step = key = item["scenario"], item["step"]
+                if not isinstance(name, str) or (type(step) is not int and step != "state"):
+                    raise ValueError("expected a scenario name and step number or 'state'")
                 if key in entries:
-                    raise ValueError(f"duplicate scenario and step {key}")
+                    issues.append(f"{path}, line {pos}: duplicate scenario and step {key}")
+                    continue
+                if name != current:
+                    if current is not None:
+                        issues.append(f"{path}: missing final state for {current}")
+                    current, expected = name, 1
+                if step == "state":
+                    current = None
+                else:
+                    if (name, "state") in entries or step != expected:
+                        issues.append(f"{path}, line {pos}: {name} expected step {expected}, got {step}")
+                    expected = step + 1
                 entries[key] = pos, raw
             except (ValueError, KeyError, TypeError) as error:
                 raise ValueError(f"{path}, line {pos}: {error}") from error
-    return entries
+    if current is not None:
+        issues.append(f"{path}: missing final state for {current}")
+    if not entries:
+        issues.append(f"{path}: no scenarios")
+    for issue in issues:
+        print(issue)
+    return entries, len(issues)
 
 
 def show(value):
@@ -35,9 +60,12 @@ def changes(a, b, path="", field=""):
         return
     if isinstance(a, dict) and isinstance(b, dict):
         for k in sorted(a.keys() | b.keys()):
-            if k == "rows" and not path:
+            if k == "rows" and not path and all(isinstance(r.get(k), dict) for r in (a, b)):
                 for table in sorted(a[k].keys() | b[k].keys()):
                     old, new = a[k].get(table, {}), b[k].get(table, {})
+                    if not isinstance(old, dict) or not isinstance(new, dict):
+                        yield from changes(a[k].get(table, ABSENT), b[k].get(table, ABSENT), table)
+                        continue
                     for row in sorted(old.keys() | new.keys()):
                         yield from changes(old.get(row, ABSENT), new.get(row, ABSENT), f"{table} row {row}")
                     if not old and not new and (table in a[k]) != (table in b[k]):
@@ -59,7 +87,7 @@ def changes(a, b, path="", field=""):
 
 
 def compare(left, right):
-    a, b = read(left), read(right)
+    (a, bad_a), (b, bad_b) = read(left), read(right)
     scenarios = set()
     steps = count = 0
     # A missing step should not mark every subsequent scenario as reordered.
@@ -87,8 +115,8 @@ def compare(left, right):
             steps += 1
             count += len(lines)
     print(f"{count} differences across {steps} records in {len(scenarios)} scenarios "
-          f"({len(a)} vs {len(b)} records)")
-    return int(bool(count))
+          f"({len(a)} vs {len(b)} records), {bad_a + bad_b} sequence errors")
+    return int(bool(count or bad_a or bad_b))
 
 
 if __name__ == "__main__":

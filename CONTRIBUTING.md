@@ -21,7 +21,8 @@ one running copy, pushing) are in [AGENTS.md](AGENTS.md). Read them; they are no
   Many `cocbot/` feature modules also import from it.
 - `apps/dashboard/` is an unfinished web scaffold. Nothing uses it.
 
-Inside each layer the modules import each other freely. Do not read the package names as a strict hierarchy.
+Within each layer, `tools/layers.py` checks the intended package order while files move.
+Existing exceptions are listed in `tools/layers_allowed.txt`.
 
 ## Where each moment of play lives
 
@@ -83,8 +84,10 @@ and what the database holds.
 
 - `python tools/replay/replay.py <source dir> <output file>` records one tree of the code
   (about 150 seconds). Two runs of the same code give byte-identical files.
-- `python tools/replay/diff.py a b` lists what the table would see differently between two
-  recordings; `python tools/replay/cmp_tables.py a b` lists what the database holds differently.
+- `python tools/replay/diff.py a b` checks the exact recording. Both it and
+  `python tools/replay/cmp_tables.py a b` reject missing, duplicate or out-of-order steps
+  and scenarios. The latter checks stored state. Repeat `--allow table.column` to permit
+  specific value changes and see their counts. Row additions and removals still fail.
 - Recordings go in the git-ignored `.replay/` folder. Never commit one.
 - A refactoring must leave the recording identical. A behaviour change must explain every
   difference.
@@ -97,13 +100,24 @@ sequences. Use `--out .replay/upgrade.json` to inspect the replies and final sta
 
 ## Moving code
 
+After any change under `tools/`, run `python tools/selfcheck.py`. It checks good and
+broken examples, then rechecks earlier moves from Git. Use `--quick` for examples alone.
+
+- `python tools/patch_targets.py DIR` checks module names patched in tests and tools.
+  Inspect dynamic targets and verify that each test exercises the intended lookup.
+- `python tools/layers.py DIR` measures imports against the intended order in
+  `tools/packages.py`. Drop each mapping when the destination folder supplies it.
+  `--check` rejects new and stale exceptions. `--write-allowed` regenerates
+  `tools/layers_allowed.txt`. Review the diff and keep only removals.
 - `python tools/imports.py DIR --json graph.json` lists imports by name, cycles and conflicts to inspect before lifting an import.
+  A top-level cycle exits 1.
 - `python tools/lift_imports.py DIR --json plan.json` explains each local import by name. Add `--apply` to move the safe names.
   - A name leaves a function only if every local binding of it goes. The tool also keeps imports
     to preserve restart lookups, keep a comment with its import or avoid leaving a suite empty.
 - `python tools/moved.py BEFORE AFTER MANIFEST` checks definitions and name bindings against the declared moves.
   - The checker follows each local name through the declared moves. Changing the source, moving
     an import within its suite, or splitting or merging statements leaves the import local.
+    An import moved within its suite must still come before every use of its name.
     Keep the same objects in the same order in each branch. Removing only some imports of one
     name from a function fails.
   - For a lifted import, the same name must resolve to the same stable object at the top of the file.
@@ -112,7 +126,10 @@ sequences. Use `--out .replay/upgrade.json` to inspect the replies and final sta
     Omit the manifest for lifts alone.
   - Keep imports inside try and type guards. The checker allows a declared move out of a try
     catching only project exceptions if another moved name already loads both the old and new
-    modules at the top of the respective files. The other lift checks still apply.
+    modules at the top of the respective files. Review each reported site and handler class.
+    The other lift checks still apply.
+  - Declare class members only for definitions in the class body. A transfer between owners
+    needs resolvable callers. An instance attribute rename cannot be declared.
   - Run `python tools/cold_start.py DIR` after every lift. The checker rejects direct third-party
     lifts outside Discord. It cannot prove safe start-up order, availability of indirect optional
     dependencies or absence of indirect writes. Check the reported write sites by hand.

@@ -13,7 +13,12 @@ paths, one declaration per line (# comments). For example:
     ~ cocbot/a.py::Outer.method docstring
 
 Members follow their class, definitions follow their module. A more specific
-line takes precedence. The empty manifest permits no moves. Compare complete
+line takes precedence. A member declaration moves a definition in a class
+body. Its callers must still resolve to that definition. For a transfer
+between owners, an unknown receiver such as a.ask() can hide a stale call.
+Reject that spelling even if a different class might be meant. Prefer
+explicit class references. A renamed instance attribute cannot be declared.
+The empty manifest permits no moves. Compare complete
 ASTs except imports, source positions and references renamed by declared
 moves. Preserve the order of statements left in each scope. Imports are
 reported separately, including unexplained ones for review. Import edits
@@ -26,11 +31,13 @@ level and no other binding in the function or enclosing functions. The
 summary counts name sites per file. --json saves all accepted lifts.
 Compare local imports by function and bound name. A declared move can
 change the source without lifting the name. Allow regrouping and changes
-of line within a suite. Reject partial removals, using statement positions
+of line within a suite. The import must still come before every use.
+Reject partial removals, using statement positions
 to identify missing copies where possible. Reject lifts out of try and
 type guards. For a declared move, a try catching only project exceptions
 does not guard an import from a module already loaded at the top in both
-trees through another moved binding. Reject direct third-party lifts outside Discord,
+trees through another moved binding. Each such lift lists its handlers on
+screen and in the JSON guard field. Reject direct third-party lifts outside Discord,
 late module bindings and new top-level cycles including package imports.
 
 This checker examines both trees without using the lifter's decisions.
@@ -318,6 +325,42 @@ def member_changes(src, dst, old, new, moves):
         yield f"{receiver}.{name}: {left or 'unresolved'} -> {right or 'unresolved'}"
 
 
+def check_member_moves(before, after, moves, left, right, problems):
+    members = [(src, dst) for src, dst in moves.items()
+               if any("." in k.partition("::")[2] for k in (src, dst))]
+    if not members:
+        return
+    old, new = Classes(before, left), Classes(after, right)
+    for src, dst in members:
+        for key, classes in ((src, old), (dst, new)):
+            cls = owner(key)
+            if cls in classes.bases and key not in classes.members:
+                name = key.rsplit(".", 1)[1]
+                if any(isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store)
+                       and isinstance(n.value, ast.Name) and n.value.id == "self" and n.attr == name
+                       for k, stmts in classes.members.items() if owner(k) == cls
+                       for stmt in stmts for n in ast.walk(stmt)):
+                    raise ValueError(f"{key}: a renamed instance attribute cannot be declared")
+        if destination(owner(src), moves) == owner(dst) or owner(src) not in old.bases:
+            continue
+        for change in member_changes(src, dst, old, new, moves):
+            problems.append(f"binding {label(src, before)} -> {label(dst, after)} {change}")
+        # compare_uses handles lexical names and explicit Class.member.
+        # It cannot see the type of a parameter or the result of a call.
+        name = src.rsplit(".", 1)[1]
+        for mod, tree in after.trees.items():
+            for node in ast.walk(tree):
+                if not (isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load)
+                        and node.attr == name):
+                    continue
+                use = right.get(node)
+                if use and (use.origin == dst or use.origin in new.members
+                            or use.root in after.paths and use.origin in after.bindings[use.root].values()):
+                    continue
+                problems.append(f"{after.paths[mod]}:{node.lineno} cannot resolve {ast.unparse(node)} "
+                                f"after moving {src} -> {dst}")
+
+
 class ReplaceReferences(ast.NodeTransformer):
     def __init__(self, replacements):
         self.replacements = replacements
@@ -509,13 +552,7 @@ def collect(index, skip_docs, declarations):
 def compare(before, after, moves, checked, added, gone, docs, problems, right):
     left = references(before)
     registered, aliases, export_edits, logger_uses = [], [], [], []
-    transfers = [(k, v) for k, v in moves.items() if "::" in k and "." in k.split("::")[1]
-                 and destination(owner(k), moves) != owner(v)]
-    if transfers:
-        a, b = Classes(before, left[0]), Classes(after, right[0])
-        for src, dst in transfers:
-            for change in member_changes(src, dst, a, b, moves):
-                problems.append(f"binding {label(src, before)} -> {label(dst, after)} {change}")
+    check_member_moves(before, after, moves, left[0], right[0], problems)
     # Only a genuinely new module may gain a docstring without a declaration.
     sources = {key.partition("::")[0] for key in moves.keys() | gone.keys()}
     destinations = {key.partition("::")[0] for key in set(moves.values()) | added.keys()}
@@ -683,6 +720,8 @@ class LocalImport:
     target: str
     guard: str
     binding: str
+    suite: list
+    handlers: tuple
 
 
 def project_errors_only(node, index, mod):
@@ -707,14 +746,18 @@ def local_imports(index, moves):
     scopes = {}
     sites = defaultdict(list)
 
-    def walk(parent, scope, functions, path=(), guarded=""):
+    def walk(parent, scope, functions, path=(), guarded="", handlers=()):
         for field, suite in ast.iter_fields(parent):
             if not isinstance(suite, list):
                 continue
             guard = guarded
+            caught = handlers
             if isinstance(parent, TRIES) and guarded in ("", "project errors"):
                 guard = ("project errors" if moves and field == "body" and project_errors_only(parent, index, mod)
                          else "try")
+                if guard == "project errors":
+                    caught += tuple(n.id for h in parent.handlers for n in ast.walk(h.type)
+                                    if isinstance(n, ast.Name))
             if isinstance(parent, ast.If) and field == "body" and type_test(parent.test, aliases):
                 guard = "TYPE_CHECKING"
             position = 0
@@ -728,15 +771,15 @@ def local_imports(index, moves):
                                 # "import pkg.child" binds pkg but must still load the same child.
                                 obj = e.target if isinstance(child, ast.Import) else index.resolve(origin)
                                 sites[key].append(LocalImport(child, place, origin, e.target, guard,
-                                                              destination(obj, moves)))
+                                                              destination(obj, moves), suite, caught))
                     continue
                 if isinstance(child, DEFINITIONS):
                     key = (scope + "." + child.name).strip(".")
                     owners = functions if isinstance(child, ast.ClassDef) else (*functions, child)
                     scopes[mod + "::" + key] = owners
-                    walk(child, key, owners, (), guard)
+                    walk(child, key, owners, (), guard, caught)
                 elif isinstance(child, (ast.stmt, ast.ExceptHandler, ast.match_case)):
-                    walk(child, scope, functions, place, guard)
+                    walk(child, scope, functions, place, guard, caught)
                 position += 1
 
     for mod, tree in index.trees.items():
@@ -746,7 +789,19 @@ def local_imports(index, moves):
     return scopes, sites
 
 
-def check_retained(where, name, function, old, new, problems):
+def crossed_use(name, old, new):
+    """Check statements passed by an import moving down its suite."""
+    start, stop = old.place[-1][1], new.place[-1][1]
+    if stop <= start:
+        return
+    statements = [s for s in new.suite if not isinstance(s, (ast.Import, ast.ImportFrom))]
+    for stmt in statements[start:stop]:
+        for node in ast.walk(stmt):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id == name:
+                return node.lineno
+
+
+def check_retained(where, path, name, function, old, new, problems):
     """A surviving local import rules out a lift, even if its source changed."""
     if len(new) < len(old):
         # Use exact landmarks for diagnostics only. Two copies at one
@@ -769,14 +824,21 @@ def check_retained(where, name, function, old, new, problems):
         groups = defaultdict(list)
         for site in sites:
             suite = site.place[:-1], site.place[-1][0]
-            groups[suite].append(site.binding)
+            groups[suite].append(site)
         return groups
 
     current = suites(new)
     for suite, expected in suites(old).items():
         actual = iter(current[suite])
-        if not all(origin in actual for origin in expected):
-            problems.append(f"{where} local import {name}: {expected} -> {current[suite]}")
+        for site in expected:
+            match = next((s for s in actual if s.binding == site.binding), None)
+            if not match:
+                line = (current[suite] or new)[0].node.lineno
+                bindings = [s.binding for s in current[suite]]
+                problems.append(f"{path}:{line} local import {name}: expected {site.binding}, got {bindings}")
+                break
+            if line := crossed_use(name, site, match):
+                problems.append(f"{path}:{match.node.lineno} local import {name} below use on line {line}")
 
 
 def replaced_by_move(expected, dst, name, parents, after, uses):
@@ -817,7 +879,7 @@ def lifted_imports(args, before, after, moves, gone, problems, uses):
         src, _, function = scope.partition("::")
         dst = dest.partition("::")[0]
         if kept := remaining.get((dest, name)):
-            check_retained(where, name, function.split(".")[-1], sites, kept, problems)
+            check_retained(where, after.paths[dst], name, function.split(".")[-1], sites, kept, problems)
             continue
         for site in sites:
             node, origin, target, guard = site.node, site.origin, site.target, site.guard
@@ -848,8 +910,12 @@ def lifted_imports(args, before, after, moves, gone, problems, uses):
             if problem:
                 problems.append(f"lifted import {where}:{node.lineno} {name}: {problem}")
             else:
-                lifted.append(dict(file=before.paths[src], function=function, line=node.lineno,
-                                   name=name, origin=origin, resolved=resolved))
+                entry = dict(file=before.paths[src], function=function, line=node.lineno,
+                             name=name, origin=origin, resolved=resolved)
+                if site.guard == "project errors":
+                    entry["guard"] = list(dict.fromkeys(site.handlers))
+                    print(f"lift from try {where}:{node.lineno} {name} catches {', '.join(entry['guard'])}")
+                lifted.append(entry)
     return lifted
 
 

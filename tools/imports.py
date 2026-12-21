@@ -5,6 +5,7 @@ edge groups names from one statement by target module. A package import
 of a submodule goes to that submodule. Origins are module or module::name,
 following repository re-exports. Importing a child from outside its package
 also runs the package initializer.
+Exit 1 for a top-level project cycle, 0 otherwise.
 
 The table counts local project edges by *module* (Repeat first, then a
 top-level return path, then a return path needing local imports, then Clear).
@@ -317,7 +318,8 @@ def main():
     for edge in result["boundary"]:
         print(edge)
     print(f"{time.perf_counter() - start:.2f}s")
+    return int(bool(result["top_cycles"]))
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
