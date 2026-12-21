@@ -201,7 +201,7 @@ family missing from `WHAT` prints `(not described)`.
 | `po_` | 28 | `cocbot/ui/opposed_text.py`, `apps/discord_bot/play/rolls/opposed_views.py`, `cocbot/rolls/opposed.py` and 4 more | opposed rolls |
 | `pp_` | 163 | `cocbot/ui/pulp_text.py`, `apps/discord_bot/play/luck/pulp_views.py`, `apps/discord_bot/play/luck/pulp_cog.py` and 14 more | Pulp play: Luck spends, talents, healing, rules, reference |
 | `ps_` | 24 | `apps/discord_bot/play/wounds/pulp_psychic.py`, `cocbot/pulp/psychic.py`, `apps/discord_bot/play/rolls/roll_history.py` | psychic powers' CON cost |
-| `pts_` | 57 | `apps/discord_bot/creation/points_views.py` | creation: the points screen (`pts_<kind>_<pool>`) |
+| `pts_` | 55 | `apps/discord_bot/creation/points_views.py`, `apps/discord_bot/creation/allocation_views.py`, `apps/discord_bot/creation/experience_views.py` | creation: the points screen (`pts_<kind>_<pool>`) |
 | `pulp_` | 27 | `cocbot/pulp/service.py`, `cocbot/pulp/insane_failures.py`, `cocbot/pulp/roll_talents.py` and 23 more | Pulp service refusals |
 | `push_` | 19 | `cocbot/rolls/push.py`, `apps/discord_bot/play/rolls/roll_views.py`, `cocbot/ui/roll_text.py` and 4 more | pushing a roll |
 | `qa_` | 9 | `cocbot/campaigns/quick_adjust.py`, `apps/discord_bot/keeper/adjust_commands.py`, `cocbot/ui/quick_adjust_text.py` and 4 more | `/adjust` quick changes |
@@ -216,7 +216,7 @@ family missing from `WHAT` prints `(not described)`.
 | `s1_` | 36 | `cocbot/pulp/states.py`, `apps/discord_bot/play/wounds/pulp_next.py`, `apps/discord_bot/play/wounds/wound_views.py` and 10 more | Pulp states: dying, dead, unconscious (`s1_state_*`) |
 | `s2_` | 45 | `apps/discord_bot/play/sanity/sanity_day_views.py`, `cocbot/campaigns/sanity_day.py`, `apps/discord_bot/play/sanity/sanity_loss_views.py` and 8 more | Sanity by game day; insanity conditions (`s2_cond_*`) |
 | `s3_` | 86 | `apps/discord_bot/play/wounds/wound_views.py`, `cocbot/pulp/states_std.py`, `cocbot/campaigns/wounds.py` and 5 more | standard 7e wounds: Major Wound, stabilised, rest, recovery |
-| `screen_` | 21 | `apps/discord_bot/recovery/screen_recovery.py`, `apps/discord_bot/recovery/question_recovery.py`, `apps/discord_bot/recovery/dead_buttons.py` and 1 more | dead creation, editor and Console controls: how to reopen the screen |
+| `screen_` | 22 | `apps/discord_bot/recovery/screen_recovery.py`, `apps/discord_bot/recovery/question_recovery.py`, `apps/discord_bot/creation/creation_views.py` and 2 more | dead creation, editor and Console controls: how to reopen the screen |
 | `sfb_` | 12 | `apps/discord_bot/keeper/adjust_commands.py`, `apps/discord_bot/keeper/keeper_cog.py`, `apps/discord_bot/play/combat/damage_text.py` and 5 more | short button and footer text: quiet changes, Tough Guy targets |
 | `sheet_` | 15 | `apps/discord_bot/sheet/editor_views.py`, `cocbot/ui/keeper_text.py`, `cocbot/campaigns/event_kinds.py` and 6 more | character sheet embed, backstory and key connection in History |
 | `skill_` | 5 | `cocbot/export/sheet_pdf.py`, `cocbot/characters/service.py`, `cocbot/export/sheet_import.py` and 4 more | skill value refusals |
@@ -240,7 +240,7 @@ family missing from `WHAT` prints `(not described)`.
 | `xp_` | 66 | `apps/discord_bot/creation/experience_views.py`, `cocbot/characters/experience.py`, `apps/discord_bot/creation/review_views.py` and 8 more | experience packages |
 | other | 166 | `cocbot/campaigns/service.py`, `cocbot/occupations/service.py`, `cocbot/occupations/rules.py` and 63 more | plain-word families of fewer than 5 keys: `adjust`, `already`, `arch`, `archetype`, `assistant`, `base`, `basic`, `below`, `bio`, `budget`, `budgets`, `campaign`, `cannot`, `change`, `changed`, `channel`, `choices`, `choose`, `con`, `condition`, `confirm`, `convert`, `core`, `credit`, `ct`, `delete`, `diff`, `difficulty`, `enter`, `event`, `f`, `field`, `finish`, `first`, `footer`, `hr`, `int`, `join`, `keeper`, `keepers`, `kv`, `lang`, `low`, `manual`, `modal`, `mythos`, `no`, `note`, `over`, `own`, `panel`, `pick`, `picks`, `points`, `primary`, `psychoanalysis`, `reason`, `reconciled`, `remaining`, `remove`, `request`, `res`, `resource`, `result`, `review`, `ruleset`, `sanity`, `set`, `sfa`, `sfc`, `shot`, `slot`, `stat`, `table`, `talents`, `understanding`, `unknown`, `unspent`, `user` |
 
-4389 keys in 257 families; 178 rows of their own, 79 merged into other.
+4388 keys in 257 families; 178 rows of their own, 79 merged into other.
 
 ## Keys built from stored values
 

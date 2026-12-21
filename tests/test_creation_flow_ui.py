@@ -216,6 +216,40 @@ class CreationFlowUITests(unittest.TestCase):
             follow(self.step(seven, "review", lang)[0].footer.text, seven, "characteristics")
 
 
+    def test_full_roll_preserves_partial_sheets_until_confirmed(self):
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.service import CreationService
+        from tests.test_quick_fire_skills import QUICK
+
+        def ask(iid, view):
+            before = self.inv(iid)
+            _, _, reply = self.click(view.roll_button.callback)
+            after = self.inv(iid)
+            self.assertEqual((after.characteristics, after.luck), (before.characteristics, before.luck))
+            self.assertEqual(reply["view"].confirm, "roll")
+            return reply["view"]
+
+        seven = self.seven(chars=False, occupation="accountant")
+        hero = self.pulp(archetype="adventurer", core="DEX")
+        with self.conn() as conn:
+            svc = InvestigatorService(conn)
+            svc.set_characteristics(ALICE, seven, {"LUCK": 0})
+            svc.set_characteristics(ALICE, hero, dict(QUICK, LUCK=None))
+            CreationService(conn).set_occupation(ALICE, hero, "pulp_archaeologist")
+
+        # Standard Review opens the editor. Pulp Review and the step menu both offer a roll.
+        _, review = self.step(seven, "review")
+        ask(seven, self.click(review.fix_buttons[0].callback)[2]["view"])
+        ask(hero, self.panel(hero)[1])
+        _, points = self.step(hero, "allocation")
+        review_button = next(b for b in points.children if getattr(b, "label", "") == "Review")
+        review = self.click(review_button.callback)[2]["view"]
+        ask(hero, self.click(review.fix_buttons[0].callback)[2]["view"])
+        points.pulp_nav._values = ["archetype"]
+        confirm = ask(hero, self.click(points.pulp_nav.callback)[2]["view"])
+        self.click(confirm.roll_button.callback)
+        self.assertIsNotNone(self.inv(hero).luck)
+
     # --- occupation choices save themselves --------------------------------------------------
     def choices(self, inv_id, category):
         _, view = self.step(inv_id, "choices", group=0)

@@ -240,8 +240,12 @@ roll itself.
    in which discord.py handed the press to its view store, it calls
    `apps/discord_bot/recovery/dead_buttons.py::catch`. Before that check,
    `apps/discord_bot/posts/announcer.py::watch_response` times the first answer, including a defer,
-   through discord.py 2.7's cached response (`_cs_response`). A delay over two seconds on arrival or
-   on the answer logs one warning with both timings and the interaction and control IDs or command name.
+   through discord.py 2.7's cached response (`_cs_response`). The first successful reply counts,
+   including an error handler's reply. Answers taking over two seconds are logged individually.
+   A single check after 90 seconds reports an unanswered interaction. Arrival delays over two seconds
+   alone get one sample and count at most once a minute to limit clock skew noise. Warnings run
+   off the event loop and include the interaction ID, control kind or command name and both timings.
+   Control IDs can contain private sheet data and must stay out of logs.
 2. `apps/discord_bot/recovery/dead_buttons.py::answered` repeats discord.py's own lookup (dynamic items, then the
    view stored under the message's id, then under no id; forms by custom id). This reads private
    discord.py 2.7.1 structures. Anything unexpected reads as "cannot tell", and the bot then says nothing.
@@ -284,13 +288,14 @@ roll itself.
 
 `apps/discord_bot/posts/screen_tags.py::tag` puts a `screen:` prefix on the plain controls of a screen, and
 `apps/discord_bot/posts/screen_tags.py::tag_form` on its forms. The id carries navigation only: the screen, the
-channel, the investigator and a detail such as the page, the occupation card or the arrangement being made,
-never an answer or typed text. `apps/discord_bot/recovery/screen_recovery.py::recover` draws the screen again from the
+channel, the investigator and a detail such as the page, the occupation card or the arrangement being made.
+Treat those details as private. `apps/discord_bot/recovery/screen_recovery.py::recover` draws the screen again from the
 database for the presser: a draft at its creation step, the editor, a sheet page, the list, the Console roster
 or one participant, History, a Keeper's view of a sheet. The reply names the command that reopens it, and for a
 form says that what was typed must be entered again. A press from another channel is told to reopen the screen
 there. The `create`, `delete`, `party` and `prompt` screens are not drawn again; the reply says which command to
 run. A dead `sheet.*` question whose screen is gone gets the command that resumes the draft or the editor.
+For archived investigators the owner gets `/character restore` with the investigator number.
 
 ### Rebuilding a stored question
 

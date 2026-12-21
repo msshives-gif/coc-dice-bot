@@ -13,6 +13,7 @@ accounts (A and B), and a fresh database (`COC_DB_PATH=data/test.sqlite3`).
 - [ ] Submitting age `abc` shows a clear error and creates nothing.
 - [ ] **STR-APP** and **INT-Luck** forms pre-fill current values; saving updates the sheet; HP/MP/SAN/DB/Build/MOV appear once their inputs exist.
 - [ ] **Roll** on a sheet with values asks for a second click, then fills all nine values (multiples of 5, SIZ/INT/EDU ≥ 40).
+- [ ] Leave only Luck blank on a Pulp hero. Reach Archetype from Review and from the step menu. Both rolls must ask before replacing anything. Repeat with only Luck filled and with quick-fire characteristics.
 - [ ] **Skill**: "Spot Hidden" 70, then "侦查" blank → skill removed.
 - [ ] **HP·MP·SAN**: HP above max is rejected; blank HP resets to max. On a draft a blank box keeps following the starting value (closing sweep P): save Luck with the other three blank, raise CON and POW, Finish: HP, MP and SAN are full. A finished hero's SAN label names the value a blank gives (POW now, less a package's Sanity).
 - [ ] Set HP below max, then lower CON: HP drops only if it is now above the new max. Raise CON again: HP does not heal. With HP blank (full), HP follows the new max.
@@ -77,6 +78,8 @@ Use a fresh draft with characteristics entered (account A).
 - [ ] During occupation creation, `/character skill` is refused and the editor's **Skill** button is disabled; **Review & finish** opens the Review step.
 - [ ] On a draft with hand-entered skills from before choosing an occupation (e.g. Cthulhu Mythos 30, Listen 60): Review blocks finishing and lists them; **Discard** Cthulhu Mythos (convert is refused), **Convert** Listen (points are spent, value kept); then finishing works.
 - [ ] Make another investigator active. Follow the original draft's footer with `/character creation` and its investigator number. The first unfinished step opens with saved work intact.
+- [ ] Finish in another panel. Follow the old footer's **After Finish** command to the same sheet. Archive it and try an old creation button after restart. The recovery hint offers **/character restore** with its number.
+- [ ] Check the age split preview, a choice awaiting a refund, and a new specialization on the archetype and package points screens. None promises an immediate save. Reopen before saving and check that the sheet is unchanged.
 - [ ] Picking a different occupation after spending points asks for confirmation; interest points survive the change.
 - [ ] After finishing: badge "Created (occupation rules checked)", creation steps disappear, `/character skill` edits work again.
 - [ ] An M1 investigator (no occupation) still finishes with **Finish unchecked** and its message says the occupation rules were not checked.
@@ -298,7 +301,7 @@ Written for a **new player who has never seen the bot**. Give them only: "Type `
 2. Search `film` and choose **Film Actor**.
    - [ ] **One group at a time** opens the panel, which says "Group 1/2: choose 2 of Charm, Fast Talk, Intimidate, Persuade" and shows those four in one menu that allows ticking two.
 3. Tick two skills in the menu.
-   - [ ] They fill the group, so they are saved at once: "✅ Saved: …"; the step lists every group again, and **Choose: any 2 other skills** opens "Group 2/2: any 2 skills" with a category menu. The footer says a complete group is saved at once (it never says changes save immediately on this step).
+   - [ ] They fill the group, so they are saved at once: "✅ Saved: …"; the step lists every group again, and **Choose: any 2 other skills** opens "Group 2/2: any 2 skills" with a category menu. The footer explains when to press **Save choices**.
 4. Pick the **Physical & outdoors** category and tick one skill.
    - [ ] "Selected (1/2): …" and "Not saved yet"; **Save choices** is enabled (it would save the partial group).
 5. Switch to **Knowledge** and try ticking two more.
@@ -570,7 +573,7 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
 ### 2. Finish the hero (A)
 1. **Next: occupation** → choose a Pulp occupation (e.g. Pulp Archaeologist); make its choices; spend occupation, interest and archetype points (Skill points → Archetype points).
    - [ ] Three budgets are shown; archetype points go only to the archetype's skills [1.13].
-   - [ ] With no Survival specialization, the archetype box gives a commented example. Enter `Survival (Arctic): 20` on its own line, preview and save. Reopen the box and check that the saved skill replaces its hint.
+   - [ ] With no Survival specialization, the archetype box lists Survival in one comment with any other families needing a kind. Add `Survival (Arctic): 20` on a new line, preview and save. Reopen the box and check that Survival has its own line and has left the hint.
    - [ ] **Review** works while points remain and turns blue at zero in every pool. After a restart, pressing it restores Skill points. Press the restored **Review** to continue.
 2. **Review** → **Finish**.
    - [ ] The hero is ready. (Optional: a second hero finished with **Finish unchecked** first asks for a second click and says archetype, talents and skill points are not checked [FX15].)

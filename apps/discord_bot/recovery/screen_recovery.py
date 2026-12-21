@@ -147,7 +147,9 @@ def _sheet(ctx, screen, iid, detail):
         page = detail if detail in {p for p, _, _ in rest.PAGES} else "sheet"
         return loader(page), rest.SheetPagesView(ctx.owner_id, ctx.lang, loader, page)
     with service(ctx) as svc:
-        inv = svc.get(ctx.owner_id, iid, include_archived=False)
+        inv = svc.get(ctx.owner_id, iid)
+    if inv.is_archived:
+        return None, None
     if screen in ("backstory", "story"):
         return rest.render_story(ctx, iid, screen)
     if screen == "weapons":
@@ -216,6 +218,8 @@ def recover(db, interaction, parts, lang):
             code = "screen_keeper_sheet" if screen == "keeper_sheet" else "screen_console"
         else:
             embed, view = _sheet(ctx, screen, iid, detail)
+            if view is None:
+                return render("screen_restore", lang, id=iid), {}
             code = {"list": "screen_list", "view": "screen_view"}.get(screen, "screen_edit")
             if screen in STEPS and getattr(view, "drawn", None):
                 code = "screen_edit" if view.resume_in_editor else "screen_creation"

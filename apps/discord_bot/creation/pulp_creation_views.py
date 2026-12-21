@@ -339,7 +339,10 @@ class ArchetypeStepView(Question, StepView):
                                                                 value=inv.characteristics.get(core)))
 
     async def _roll(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.sheet.editor_views import ask_before_roll
         try:
+            if await ask_before_roll(interaction, self.ctx, self.investigator_id, self.rev):
+                return
             with self.roll_button.question.answering(interaction, "roll"), service(self.ctx) as svc:
                 inv = svc.roll_characteristics(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev)
         except CharacterError as e:

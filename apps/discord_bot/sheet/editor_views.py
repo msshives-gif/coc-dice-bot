@@ -253,6 +253,27 @@ class ResourcesModal(Question, OwnedModal):
 
 # --- views --------------------------------------------------------------------
 
+async def ask_before_roll(interaction: discord.Interaction, ctx: Ctx, iid: int, rev: int) -> bool:
+    """Both creation routes must ask before a full roll replaces even one entered value."""
+    with service(ctx) as svc:
+        check_current(svc.conn, iid, rev)
+        inv = svc.get(ctx.owner_id, iid, include_archived=False)
+        has_values = any(v is not None for v in inv.characteristics.values()) or inv.luck is not None
+        no_core = inv.is_pulp and not inv.core_characteristic
+        if not has_values and not no_core:
+            return False
+    embed, panel = render_panel(ctx, iid)
+    view = EditorView(ctx, inv, confirm="roll", in_campaign=panel.in_campaign)
+    content = _render("b16p1_roll_replaces", ctx.lang)
+    if no_core:
+        content = render("pc_roll_no_arch", ctx.lang, formula=generation.CORE_FORMULA)
+        if has_values:
+            content += "\n" + render("pc_roll_overwrite", ctx.lang)
+        view.roll_button.label = label("pc_btn_roll_anyway", ctx.lang, EditorView.LABEL_MAX)
+    await interaction.response.edit_message(content=content, embed=embed, view=view)
+    return True
+
+
 class EditorView(Question, OwnedView):
     """The investigator sheet editor: one button per step of the sheet.
 
@@ -413,23 +434,10 @@ class EditorView(Question, OwnedView):
 
     @discord.ui.button(label="Roll", style=discord.ButtonStyle.secondary, emoji="🎲", row=0)
     async def roll_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        self._compare_first()               # it reads the sheet to decide whether to roll now
-        inv = self._fresh()
-        has_values = any(v is not None for v in inv.characteristics.values()) or inv.luck is not None
-        no_core = inv.is_pulp and not inv.core_characteristic      # docs/PULP.md 1.3: the archetype picks it
-        if (has_values or no_core) and self.confirm != "roll":
-            embed, _ = render_panel(self.ctx, inv.id)
-            view = EditorView(self.ctx, inv, confirm="roll", in_campaign=self._in_campaign())
-            content = _render("b16p1_roll_replaces", self.ctx.lang)
-            if no_core:
-                content = render("pc_roll_no_arch", self.ctx.lang, formula=generation.CORE_FORMULA)
-                if has_values:
-                    content += "\n" + render("pc_roll_overwrite", self.ctx.lang)
-                view.roll_button.label = label("pc_btn_roll_anyway", self.ctx.lang, EditorView.LABEL_MAX)
-            await interaction.response.edit_message(content=content, embed=embed, view=view)
+        if self.confirm != "roll" and await ask_before_roll(interaction, self.ctx, self.inv.id, self.rev):
             return
         with button.question.answering(interaction, "roll"), service(self.ctx) as svc:
-            inv = svc.roll_characteristics(self.ctx.owner_id, inv.id, expect_rev=self.rev)
+            inv = svc.roll_characteristics(self.ctx.owner_id, self.inv.id, expect_rev=self.rev)
         if inv.is_pulp:
             from apps.discord_bot.creation.pulp_creation_views import rolled_text
             await refresh_panel(interaction, self.ctx, inv.id, content=rolled_text(inv, self.ctx.lang))

@@ -252,15 +252,13 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("**Archetype** 0 of 100 · 100 left", desc)
         self.assertIn("for Adventurer's skills only", desc)
         self.assertIn(f"EDU×4 = {inv.characteristics['EDU'] * 4}", desc)        # occupations.json: EDU x 4
-        # The box must offer Survival even before a kind is held. Its commented example
-        # should work as input and leave every other skill alone.
+        # The box must offer Survival before a kind is held. Add a line for it alone.
         _, (box,), _ = self.click(alloc.box_buttons["archetype"].callback)
-        example = re.search(r"^#.*?(Survival \([^)]+\): \d+)", box.box.default, re.M)
-        self.assertIsNotNone(example)
-        set_input(box.box, box.box.default + "\n" + example.group(1))
+        self.assertIn("Survival", box.box.default)
+        set_input(box.box, box.box.default + "\nSurvival (Desert): 15")
         _, _, preview = self.click(box.on_submit)
         self.assertFalse(preview["view"].save_button.disabled)
-        self.assertEqual([c.key.split("__")[0] for c in preview["view"].outcome.changes], ["survival"])
+        self.assertEqual([c.key for c in preview["view"].outcome.changes], ["survival__desert"])
         # archetype points: only the archetype's skills, three budgets apart (1.13)
         arch_btn = [c for c in alloc.children if getattr(c, "label", "") == "Archetype points"][0]
         _, _, kw = self.click(arch_btn.callback)

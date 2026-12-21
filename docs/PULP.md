@@ -158,7 +158,8 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   another; any specialization of a listed family may take archetype points, and keeps them when the
   archetype or core changes to one that still lists the family.
 - **Points boxes.** When an archetype or experience package offers a skill with no named kind
-  to list, a comment gives an example. Type the full name and points on a line without the #.
+  to list, one comment names the families that need a kind. Add a new line with the full
+  name and points. A name chosen on a points screen stays there until you save points for it.
   On a Pulp hero's Skill points screen, **Review** turns blue when all pools are spent. With
   four boxes and the quick-fire switch, the step menu holds the **Experience package** shortcut.
 - **Talents.** Linguist's bonus die applies to every Language specialization; the Lore talent

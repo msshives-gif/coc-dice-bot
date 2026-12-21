@@ -25,7 +25,8 @@ Built as a personal passion project to support real tabletop play rather than a 
   skills, current HP / MP / SAN / Luck, and finishing; a Pulp hero lands on the first creation step,
   the **Archetype** (the step menu's **Sheet** opens the editor)
 * **/character creation** opens the first unfinished step or **Review**. When characteristics or Luck
-  come next, use **/character edit** to enter or roll them. The footer names the draft to reopen.
+  come next, use **/character edit** to enter or roll them. A full roll asks before replacing
+  any entered value. After Finish, reopen the sheet with **/character edit**.
 * The editor's buttons are short enough for a phone (this fork): the first row is the creation path in
   order (Pulp: Archetype, Roll, Rearrange, Talents, Occupation & skills), the second row typing values
   by hand (Bio, STR-APP, INT-Luck, Skill, HP·MP·SAN), the third Make active, Rules or Pulp options,
@@ -53,8 +54,8 @@ Built as a personal passion project to support real tabletop play rather than a 
   custom one, make the occupation's skill choices, then spend occupation points (from the
   occupation's formula) and personal interest points (INT×2) with both budgets tracked, each pool typed
   in one box and previewed before it is saved. The bot
-  enforces occupation-only spending, the Credit Rating range and the 99 cap, and saves every step
-  so creation can be resumed later. A standard 7e investigator's age is its own step before the occupation
+  enforces occupation-only spending, the Credit Rating range and the 99 cap. Resume from the
+  last save. A standard 7e investigator's age is its own step before the occupation
   (docs/ROLLS.md, "Age at creation").
 * **Rearrange** (rolls; this fork): after the bot rolls a draft's characteristics, the eight numbers can
   be traded between characteristics. One house rule limits it: a roll from stronger dice (2D6+6, or a

@@ -71,7 +71,7 @@ class DeadButtonTests(unittest.TestCase):
 
         async def run():
             live = discord.ui.View(timeout=60)
-            button = discord.ui.Button(label="live", custom_id="late-test")
+            button = discord.ui.Button(label="live", custom_id="screen:occupation:123:4:Private Job:abc")
 
             async def answer(interaction):
                 live.stop()                     # leaves the store before its first await, as many views do
@@ -97,7 +97,8 @@ class DeadButtonTests(unittest.TestCase):
             with self.assertLogs("apps.discord_bot.posts.announcer", level="WARNING") as timing:
                 live_calls = self.t.arun(run())
         self.assertEqual(len(timing.records), 1)
-        self.assertIn("late-test", timing.output[0])
+        self.assertIn("screen:occupation", timing.output[0])
+        self.assertNotIn("Private Job", timing.output[0])
         self.assertEqual([("send", "live")], live_calls)                       # one answer, the view's own
         self.assertEqual(("edit", {"view": None}), calls[0])                    # the dead buttons go
         self.assertEqual("followup", calls[1][0])

@@ -217,14 +217,17 @@ def resume_in_editor(inv: Investigator) -> bool:
 
 
 def _base_embed(r: R, step: str, footer_code: str = "footer_saves") -> discord.Embed:
-    """A creation step's embed; its footer (``footer_code``: what saving does on this step) always ends with the
-    campaign line (a step with its own footer text keeps it too)."""
+    """Default to navigation alone. Many steps carry unsaved input between screens."""
     from apps.discord_bot.creation.campaign_choice_views import header_line
     from apps.discord_bot.creation.creation_standing import step_heading      # which step of how many
     age_on = r.inv.is_pulp or age_rules.campaign_allows(r.svc.conn, r.inv)      # also once done
     e = discord.Embed(title=f"{r.inv.name} — {step_heading(step, r.lang, r.inv.is_pulp, age_on)}"[:256],
                       color=discord.Color.dark_teal())
-    hint = "creation_resume_chars" if resume_in_editor(r.inv) else "creation_resume"
+    # An older copy of the message can stay open after Finish in another panel.
+    if r.inv.status != STATUS_DRAFT:
+        hint = "screen_resume_edit"
+    else:
+        hint = "creation_resume_chars" if resume_in_editor(r.inv) else "creation_resume"
     footer = r.t(footer_code, resume=Msg(hint, id=r.inv.id))
     made_for = header_line(r.svc.conn, r.inv, r.lang)       # the campaign and its cap, read now
     if made_for:

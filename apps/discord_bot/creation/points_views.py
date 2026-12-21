@@ -132,14 +132,6 @@ def box_text(r: R, check, pool: str) -> str:
     have = pool_points(r.svc.conn, r.inv, pool)
     keys = box_keys(r, check, pool)
     lines = [f"{names.get(k, k)}: {have.get(k, 0)}" for k in keys if not specs.is_family(k)]
-    # A family with neither catalogue members nor a held specialization would disappear entirely.
-    if pool in ("archetype", "package"):
-        represented = {specs.family_of(k) for k in keys}
-        for k in keys:
-            if not specs.is_family(k) or k in specs.FIXED_CATEGORY or k in represented:
-                continue
-            kind = render(f"pts_example_{k}", lg)
-            lines.append(render("pts_note_kind", lg, example=specs.spec_name(r.svc.conn, k, kind, lg)))
     if pool == "quick":
         lines.append(render("b15c_note_box", lg, array=quick_skills.method(r.inv).array))
         occ = r.svc.occupation_of(r.inv)
@@ -158,6 +150,12 @@ def box_text(r: R, check, pool: str) -> str:
     lines.append(render("pts_note_kept", lg))
     if pool == "interest":
         lines.append(render("pts_note_any", lg))
+    if pool in ("archetype", "package"):
+        represented = {specs.family_of(k) for k in keys}
+        missing = [names[k] if lg == "zh" else specs.family_name(k) for k in keys
+                   if specs.is_family(k) and k not in specs.FIXED_CATEGORY and k not in represented]
+        if missing:
+            lines.append(render("pts_note_families", lg, families=("、" if lg == "zh" else ", ").join(missing)))
     if pool != "occupation":
         lines.append(render("pts_note_named", lg))
     return "\n".join(lines)[:BOX_MAX]

@@ -451,7 +451,7 @@ class PackageSpecView(SpecNameView):
         name = self.pending_name
         await self.show(interaction, "allocation", screen="package", page=self.alloc_page, mode=self.mode,
                         named=named, named_specs=_merge_pending(self.named_specs, pend, named), focus=key,
-                        content=self.t("spec_named_msg", skill={"en": name, "zh": name}))
+                        content=self.t("pts_named", skill={"en": name, "zh": name}))
 
 
 def naming_screen(r: R, check, family: str, ppage: int, alloc_page: int, mode: str, named, named_specs):

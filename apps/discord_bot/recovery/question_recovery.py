@@ -80,13 +80,16 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             if linked and linked["kind"].startswith("sheet."):
                 if not store.allowed(conn, linked, user, channel):
                     return None, render("screen_gone", lang)
-                if linked["investigator_id"] and not conn.execute(
-                        "SELECT 1 FROM investigators WHERE investigator_id=?", (linked["investigator_id"],)).fetchone():
+                iid = linked["investigator_id"]
+                inv = repo.get(conn, iid) if iid else None
+                if iid and inv is None:
                     return None, render("screen_sheet_deleted", lang)
-                inv = repo.get(conn, linked["investigator_id"]) if linked["kind"] == "sheet.step" else None
-                creation = inv is not None and inv.status == STATUS_DRAFT and not resume_in_editor(inv)
+                if inv and inv.is_archived:
+                    return None, render("screen_restore", lang, id=iid)
+                creation = (linked["kind"] == "sheet.step" and inv is not None
+                            and inv.status == STATUS_DRAFT and not resume_in_editor(inv))
                 code = "screen_resume_creation" if creation else "screen_resume_edit"
-                sheet_hint = render(code, lang, id=linked["investigator_id"])
+                sheet_hint = render(code, lang, id=iid)
                 if linked["status"] != "open":
                     return None, sheet_hint
             if linked and linked["kind"] == "keeper.adjust" and linked["status"] == "answered":
