@@ -335,6 +335,7 @@ def _save(conn, user, guild, channel, lang, text, roll):
     # SQLITE_FULL on an optional insert can roll back its entire transaction.
     kind = place(guild, campaign_id)
     try:
+        conn.execute("PRAGMA busy_timeout=300")  # the file is optional: do not spend the reply's time waiting for it
         with conn:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute("SELECT report_id, created_at, reporter_id, investigator_id, version, ruleset, roll_id, "
