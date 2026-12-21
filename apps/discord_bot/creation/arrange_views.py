@@ -12,7 +12,6 @@ from typing import Dict, List, Mapping, Optional, Tuple
 import discord
 
 from apps.discord_bot.posts.panels import Ctx, reply_error, service, OwnedView
-from apps.discord_bot.sheet.views import refresh_panel
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, check_current
 from cocbot.i18n import Msg, label, render
@@ -124,9 +123,11 @@ class ArrangeView(OwnedView):
         await show_arrange(interaction, self.ctx, self.inv.id, self.rolls, self.rev)
 
     async def _back(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.sheet.views import refresh_panel
         await refresh_panel(interaction, self.ctx, self.inv.id)
 
     async def _save(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.sheet.views import refresh_panel
         try:
             with service(self.ctx) as svc:
                 check_current(svc.conn, self.inv.id, self.rev)      # out of date first

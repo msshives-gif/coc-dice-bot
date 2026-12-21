@@ -17,8 +17,7 @@ from apps.discord_bot.creation.creation_views import (
     EMBED_ROOM, PANEL_FIELDS, R, ReviewStepView, _base_embed, _skills_blocks, choice_slots, creation,
     render_step,
 )
-from apps.discord_bot.posts.panels import Ctx, reply_error, service
-from apps.discord_bot.sheet.views import BioModal
+from apps.discord_bot.posts.panels import Ctx, reply_error
 from cocbot.characters.service import (CharacterError, zero_stops,          # CON 0 or starting Sanity 0
                                        UNSPENT_NOTE_CODES)      # read from the values instead (finish_warnings)
 from cocbot.i18n import label, localize, render, Msg, skill_names, localized_names
@@ -471,6 +470,7 @@ class ReviewFixView(ReviewStepView):
             return inv_svc.get(self.ctx.owner_id, self.investigator_id)
 
     async def go(self, interaction: discord.Interaction, where: tuple) -> None:
+        from apps.discord_bot.sheet.views import ReviewBioModal
         kind = where[0]
         if kind == "step":
             await self.show(interaction, where[1], **where[2])
@@ -535,28 +535,6 @@ class ReviewFixView(ReviewStepView):
         return redraw
 
 
-class ReviewBioModal(BioModal):
-    """Edit basics opened from Review (the age a package needs): saved, then Review is drawn again."""
-
-    def redraw(self):
-        return render_step(self.ctx, self.investigator_id, "review")
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        self.compare_first()
-        from apps.discord_bot.creation.age_views import asks_first      # an age change that undoes a band asks
-        if await asks_first(interaction, self.ctx, self.investigator_id, self.rev, self.bio_values(), self.redraw):
-            return
-        try:
-            with service(self.ctx) as svc:
-                await self.apply(svc)
-        except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
-            return
-        embed, view = self.redraw()
-        notice = None if svc.sheet_changed else render("sheet_unchanged", self.ctx.lang)
-        await interaction.response.edit_message(content=notice, embed=embed, view=view)
-
-
 def review_gear_modal(ctx: Ctx, inv):
     """The gear form (TextModal) opened from Review, drawing Review again after saving."""
     from apps.discord_bot.sheet.sheet_rest_views import TextModal
@@ -605,5 +583,5 @@ def resume(ctx: Ctx, investigator_id: int) -> Tuple[Optional[str], dict, Optiona
     return "review", {}, why
 
 
-__all__ = ["Findings", "Fix", "ReviewBioModal", "ReviewFixView", "findings", "resume", "review_step",
+__all__ = ["Findings", "Fix", "ReviewFixView", "findings", "resume", "review_step",
            "summary_lines"]

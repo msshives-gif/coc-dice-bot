@@ -1,3 +1,4 @@
+local apps.discord_bot.creation.arrange_views -> discord.sheet
 local apps.discord_bot.creation.campaign_choice_views -> discord.sheet
 local apps.discord_bot.creation.char_methods -> discord.sheet
 local apps.discord_bot.creation.creation_views -> discord.sheet
@@ -13,6 +14,7 @@ local apps.discord_bot.play.combat.weapon_pick_views -> discord.sheet
 local apps.discord_bot.play.luck.pulp_cog -> discord.keeper
 local apps.discord_bot.play.sanity.belief_views -> discord.keeper
 local apps.discord_bot.play.sanity.pulp_failures -> discord.keeper
+local apps.discord_bot.play.sanity.pulp_table_next -> discord.recovery
 local apps.discord_bot.play.sanity.sanity_day_views -> discord.keeper
 local apps.discord_bot.play.sanity.sanity_day_views -> discord.recovery
 local apps.discord_bot.play.wounds.wound_views -> discord.keeper
@@ -50,13 +52,6 @@ local cocbot.ui.creation_text -> rules.sheet
 local cocbot.ui.keeper_text -> rules.play
 local cocbot.ui.quick_adjust_text -> rules.sheet
 local cocbot.weapon_list -> rules.sheet
-top apps.discord_bot.creation.arrange_views -> apps.discord_bot.sheet.views refresh_panel=apps.discord_bot.sheet.views::refresh_panel
-top apps.discord_bot.creation.char_methods -> apps.discord_bot.sheet.views refresh_panel=apps.discord_bot.sheet.views::refresh_panel
-top apps.discord_bot.creation.review_views -> apps.discord_bot.sheet.views BioModal=apps.discord_bot.sheet.views::BioModal
-top apps.discord_bot.keeper.adjust_commands -> apps.discord_bot.recovery.dead_buttons ADJUST_CONFIRM_PREFIX=apps.discord_bot.recovery.dead_buttons::ADJUST_CONFIRM_PREFIX
-top apps.discord_bot.play.luck.pulp_views -> apps.discord_bot.keeper.keeper_views ConfirmView=apps.discord_bot.keeper.keeper_views::ConfirmView, post_channel=apps.discord_bot.keeper.keeper_views::post_channel
-top apps.discord_bot.play.sanity.pulp_table_next -> apps.discord_bot.recovery.question_recovery recover=apps.discord_bot.recovery.question_recovery::recover
-top apps.discord_bot.play.sanity.sanity_loss_views -> apps.discord_bot.keeper.keeper_views ConfirmView=apps.discord_bot.keeper.keeper_views::ConfirmView
 top cocbot.campaigns.questions -> cocbot.campaigns.service CampaignService=cocbot.campaigns.service::CampaignService, KEEPER_ROLES=cocbot.campaigns.service::KEEPER_ROLES
 top cocbot.campaigns.self_help -> cocbot.characters.sheet_rest load=cocbot.characters.sheet_rest::load
 top cocbot.characters.service -> cocbot.campaigns.event_kinds ek=cocbot.campaigns.event_kinds

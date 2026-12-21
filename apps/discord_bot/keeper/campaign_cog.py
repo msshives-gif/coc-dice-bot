@@ -307,7 +307,7 @@ async def _post_to(interaction: discord.Interaction, target: Optional[str], text
 async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: str, action, cid, kind, target, reason=None) -> None:
     """Slash-command confirmation: post a private prompt whose Confirm runs ``action`` (its reply, or (reply,
     (campaign, public line)) to post once it has answered)."""
-    from apps.discord_bot.keeper.keeper_views import ConfirmView
+    from apps.discord_bot.posts.panels import ConfirmView
 
     async def confirm(it: discord.Interaction) -> None:
         try:
@@ -894,7 +894,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @announcer.command(name="end", description="End (archive) a campaign: its investigators are released (asks first)")
     @app_commands.describe(campaign=CAMPAIGN_DESC)
     async def end(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
-        from apps.discord_bot.keeper.keeper_views import post_channel
+        from apps.discord_bot.posts.announcer import post_channel
         ctx = self.ctx(interaction)
         try:
             camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
@@ -963,7 +963,7 @@ async def confirm_remove(interaction, ctx, camp, user, reason):
 
 
 async def confirm_end(interaction, ctx, camp, names):
-    from apps.discord_bot.keeper.keeper_views import post_channel
+    from apps.discord_bot.posts.announcer import post_channel
     listed = ", ".join(f"**{n}**" for n in names) if names else "—"
     prompt = render("sw_k_end_confirm", ctx.lang, campaign=camp.name, n=len(names), who=listed, id=camp.id)
     with get_conn(ctx.db_path) as conn:            # unrolled improvement ticks
@@ -996,7 +996,7 @@ async def confirm_end(interaction, ctx, camp, names):
     async def cancel(it: discord.Interaction) -> None:
         await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
 
-    from apps.discord_bot.keeper.keeper_views import ConfirmView
+    from apps.discord_bot.posts.panels import ConfirmView
     parts = split_message(prompt) or [""]       # in parts at line ends, nothing cut; the buttons last
     view = ConfirmView(ctx, confirm, cancel)
     view.ask(ctx.db_path, "campaign.end", "opener_keeper", campaign=camp.id, user=ctx.owner_id,

@@ -29,10 +29,10 @@ EXCEPTIONS = {
     "post_views": "JoinedView",
     "pulp_talent_choice": "_Owned TalentChoiceView TalentChoiceModal ChooseTalentView",
     "question_recovery": "Offers ReopenForm Pages",
-    "review_views": "ReviewFixView ReviewBioModal _Modal",
+    "review_views": "ReviewFixView _Modal",
     "sanity_loss_views": "ResilientModal",
     "sheet_rest_views": "SheetPagesView StoryView WeaponsView RestModal BackstoryModal TextModal LookModal MoneyModal WeaponModal ArmourSheetModal",
-    "views": "CollectionView ConfirmDeleteView BioModal",
+    "views": "CollectionView ConfirmDeleteView BioModal ReviewBioModal",
     "weapon_list_views": "WeaponListView SearchModal",
     "weapon_pick_views": "PickView PickSearchModal AddView",
 }

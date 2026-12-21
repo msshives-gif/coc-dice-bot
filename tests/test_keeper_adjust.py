@@ -130,7 +130,7 @@ class KeeperAdjustBase(unittest.TestCase):
         return i
 
     def adjust(self, uid=ALICE, channel=TABLE, *, confirm=True, **opts):
-        from apps.discord_bot.keeper.keeper_views import ConfirmView
+        from apps.discord_bot.posts.panels import ConfirmView
         i = self.it(uid, channel)
         self.arun(self.bot.tree.get_command("adjust").callback(i, **opts))
         (call,) = i.response.calls

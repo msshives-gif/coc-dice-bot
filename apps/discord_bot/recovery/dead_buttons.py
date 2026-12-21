@@ -24,6 +24,7 @@ from typing import Optional, Set
 
 import discord
 
+from apps.discord_bot.keeper.adjust_commands import ADJUST_CONFIRM_PREFIX
 from apps.discord_bot.play.rolls import opposed_views
 from cocbot.rolls.outcome import outcome
 from cocbot.db.connection import get_conn
@@ -42,7 +43,6 @@ from cocbot.characters.service import CharacterError
 
 log = logging.getLogger("cocbot")
 
-ADJUST_CONFIRM_PREFIX = "tr3_adjust"  # Expiry only. Older posts keep the same custom id.
 _TASKS: Set[asyncio.Task] = set()
 
 

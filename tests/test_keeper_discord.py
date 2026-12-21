@@ -120,7 +120,8 @@ class KeeperDiscordTests(unittest.TestCase):
             self.assertIn("⚠️", args[0])
 
     def test_adjust_decrease_needs_confirmation(self):
-        from apps.discord_bot.keeper.keeper_views import AdjustModal, ConfirmView, DetailView
+        from apps.discord_bot.keeper.keeper_views import AdjustModal, DetailView
+        from apps.discord_bot.posts.panels import ConfirmView
         cid = self.setup_campaign()
         _, roster, _ = self.panel()
         roster.pick._values = [str(self.ada_id)]

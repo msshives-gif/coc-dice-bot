@@ -11,7 +11,6 @@ from apps.discord_bot.posts import announcer
 from discord import app_commands
 
 from apps.discord_bot.posts.panels import reply_error, Ctx
-from apps.discord_bot.recovery.dead_buttons import ADJUST_CONFIRM_PREFIX
 from apps.discord_bot.keeper.magic_views import ask_magic
 from cocbot.campaigns.questions import absolute_values
 from cocbot.campaigns.quick_adjust import find_investigator, keeper_adjust, player_adjust, quick_adjust
@@ -30,6 +29,8 @@ from cocbot.pulp.states import DEAD, held, con_roll_due
 from cocbot.rulesets import PULP
 
 log = logging.getLogger(__name__)
+
+ADJUST_CONFIRM_PREFIX = "tr3_adjust"  # Expiry only. Older posts keep the same custom id.
 
 DESCRIBE = {key: render("tr3_adjust_desc", "both", field=key.upper()) for key in ("hp", "mp", "san", "luck")}
 DESCRIBE["reason"] = render("tr3_reason", "both")
@@ -169,7 +170,7 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
             await reply_error(interaction, e, ctx)
             return
         if any(old is not None and targets[k] < old for k, old in expected.items()):
-            from apps.discord_bot.keeper.keeper_views import ConfirmView
+            from apps.discord_bot.posts.panels import ConfirmView
 
             closed = "tr3_adjust_expired"
 

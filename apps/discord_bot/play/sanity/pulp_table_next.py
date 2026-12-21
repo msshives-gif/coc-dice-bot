@@ -28,7 +28,6 @@ from apps.discord_bot.posts import announcer
 import discord
 
 from apps.discord_bot.posts.questions import Decision, Question, QuestionView, QuestionModal
-from apps.discord_bot.recovery.question_recovery import recover
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.rolls.outcome import outcome
@@ -805,6 +804,7 @@ def legacy_award(conn, event):
 
 def legacy_add(conn, db_path, interaction, lang):
     """Import a result only from its own Add post and only for its named participant."""
+    from apps.discord_bot.recovery.question_recovery import recover
     msg, channel, user = interaction.message, interaction.channel_id, interaction.user.id
     table = data.tables()["insane_talents"]
     head = (msg.content or "").partition("\n")[0]
@@ -850,6 +850,7 @@ def legacy_add(conn, db_path, interaction, lang):
 
 def draw_insane_talent(db_path, lang, target, actor, channel, rng, roll=None):
     """Claim the draw and its Add together. A free table roll has no onset to claim."""
+    from apps.discord_bot.recovery.question_recovery import recover
     cid, iid = target.campaign_id, target.inv.id
     with get_conn(db_path) as db, one_tx(db) as conn:
         event = target.insanity_event or current_insanity(conn, target, channel)

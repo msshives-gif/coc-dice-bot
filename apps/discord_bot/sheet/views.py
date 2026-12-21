@@ -15,6 +15,7 @@ from typing import Dict, Optional, Tuple
 
 import discord
 
+from apps.discord_bot.creation.creation_views import render_step
 from apps.discord_bot.posts.panels import Ctx, OwnedModal, OwnedView, reply_error, service
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
@@ -277,6 +278,28 @@ class BioModal(OwnedModal):
             from apps.discord_bot.creation.creation_views import render_step
             return render_step(self.ctx, inv.id, "archetype")
         return render_panel(self.ctx, inv.id)
+
+
+class ReviewBioModal(BioModal):
+    """Edit basics opened from Review (the age a package needs): saved, then Review is drawn again."""
+
+    def redraw(self):
+        return render_step(self.ctx, self.investigator_id, "review")
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        self.compare_first()
+        from apps.discord_bot.creation.age_views import asks_first      # an age change that undoes a band asks
+        if await asks_first(interaction, self.ctx, self.investigator_id, self.rev, self.bio_values(), self.redraw):
+            return
+        try:
+            with service(self.ctx) as svc:
+                await self.apply(svc)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        embed, view = self.redraw()
+        notice = None if svc.sheet_changed else render("sheet_unchanged", self.ctx.lang)
+        await interaction.response.edit_message(content=notice, embed=embed, view=view)
 
 
 class CharacteristicsModal(Question, OwnedModal):
@@ -882,6 +905,6 @@ def scope_label(scope: str) -> str:
 
 
 __all__ = [
-    "BioModal", "EditorView", "CollectionView", "ConfirmDeleteView", "render_collection",
+    "BioModal", "ReviewBioModal", "EditorView", "CollectionView", "ConfirmDeleteView", "render_collection",
     "render_panel", "sheet_embed", "guild_scope", "scope_label",
 ]

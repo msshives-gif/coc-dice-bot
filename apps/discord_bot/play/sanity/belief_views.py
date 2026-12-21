@@ -34,7 +34,8 @@ def _line(price, lang, prompt=False):
 async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, private_loss=False,
                   pending=None, question=None, over=None, luck=None, decision=None):
     from apps.discord_bot.play.sanity.sanity_day_views import follow, send_post
-    from apps.discord_bot.keeper.keeper_views import announce, post_channel
+    from apps.discord_bot.keeper.keeper_views import announce
+    from apps.discord_bot.posts.announcer import post_channel
     try:
         actor = ctx.owner_id
         if pending is None and interaction.user.id != actor:

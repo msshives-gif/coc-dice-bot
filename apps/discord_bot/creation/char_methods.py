@@ -14,7 +14,6 @@ import discord
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.posts.panels import Ctx, reply_error, service, OwnedModal, OwnedView
-from apps.discord_bot.sheet.views import refresh_panel
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError, check_current
 from cocbot.i18n import label, localize, render
@@ -123,6 +122,7 @@ class MethodPreview(Question, OwnedView):
         return render_panel(self.ctx, self.inv.id)
 
     async def _save(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.sheet.views import refresh_panel
         try:
             with self.answering(interaction, "save"), service(self.ctx) as svc:
                 check_current(svc.conn, self.inv.id, self.rev)
@@ -146,6 +146,7 @@ class MethodPreview(Question, OwnedView):
         await interaction.response.send_modal(modal)
 
     async def _back(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.sheet.views import refresh_panel
         await refresh_panel(interaction, self.ctx, self.inv.id)
 
 

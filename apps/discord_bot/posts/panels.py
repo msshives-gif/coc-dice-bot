@@ -4,17 +4,18 @@ from __future__ import annotations
 import logging
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
-from typing import Iterator, Optional, Tuple
+from typing import Awaitable, Callable, Iterator, Optional, Tuple
 
 import discord
 
 from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.screen_tags import tag
 from cocbot.campaigns.keeper_sheet import follow_lines
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError, InvestigatorService, StaleScreen, check_current
 from cocbot.db.connection import get_conn, using_connection
-from cocbot.i18n import Msg, localized_names, localize, render
+from cocbot.i18n import Msg, label, localized_names, localize, render
 from cocbot.preferences import get_language      # in the reader's language, not the panel owner's
 from cocbot.pulp.one_tx import one_tx
 from cocbot.ui.pulp_text import readable_rulesets
@@ -170,3 +171,36 @@ class OwnedView(announcer.View):
             await show_stale(interaction, self.ctx, error.investigator_id, self.redraw)
             return
         await reply_error(interaction, error, self.ctx)
+
+
+def btn(ctx: Ctx, code: str, style=discord.ButtonStyle.secondary, emoji: Optional[str] = None,
+        row: int = 0, disabled: bool = False) -> discord.ui.Button:
+    return discord.ui.Button(label=label(code, ctx.lang, 80), style=style, emoji=emoji, row=row, disabled=disabled)
+
+
+class ConfirmView(Question, OwnedView):
+    """Two-step confirmation: the action runs only on Confirm, and is re-authorized then."""
+
+    def __init__(self, ctx: Ctx, on_confirm: Callable[[discord.Interaction], Awaitable[None]],
+                 on_cancel: Callable[[discord.Interaction], Awaitable[None]]):
+        super().__init__(ctx)
+        self._on_confirm, self._on_cancel = on_confirm, on_cancel
+        self.confirm_button = btn(ctx, "kp_btn_confirm", discord.ButtonStyle.danger, "✔️")
+        self.cancel_button = btn(ctx, "kp_btn_cancel")
+        self.confirm_button.callback = self._confirm  # type: ignore[assignment]
+        self.cancel_button.callback = self._cancel    # type: ignore[assignment]
+        self.add_item(self.confirm_button)
+        self.add_item(self.cancel_button)
+
+    async def _confirm(self, interaction: discord.Interaction) -> None:
+        await self._on_confirm(interaction)
+
+    async def _cancel(self, interaction: discord.Interaction) -> None:
+        if hasattr(self, "question_id"):
+            try:
+                with self.answering(interaction, "cancel", withdrawn=True):
+                    pass
+            except CharacterError as exc:
+                await reply_error(interaction, exc, self.ctx)
+                return
+        await self._on_cancel(interaction)

@@ -688,7 +688,7 @@ async def recovery_command(db_path: str, interaction: discord.Interaction) -> No
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
         return
-    from apps.discord_bot.keeper.keeper_views import ConfirmView
+    from apps.discord_bot.posts.panels import ConfirmView
     from apps.discord_bot.play.luck.pulp_views import _close
     view: ConfirmView
 

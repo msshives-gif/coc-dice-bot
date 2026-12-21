@@ -4,6 +4,7 @@ from __future__ import annotations
 import inspect
 import logging
 from functools import wraps
+from typing import Optional
 
 import discord
 from discord import app_commands
@@ -100,6 +101,17 @@ def earlier_ammo(conn, attack):
                             (attack, req.channel)).fetchall()
         return "\n".join(line for line, _ in lines(conn, rows))
     return ""
+
+
+def post_channel(db_path: str, campaign_id: int, here: Optional[object]) -> Optional[str]:
+    """Where a campaign's public line goes. No channel is stored as the main one: the channel the action happened in
+    when it is one of the campaign's, else the first linked; None when it has none."""
+    with get_conn(db_path) as conn:
+        linked = [r[0] for r in conn.execute("SELECT channel_id FROM campaign_channels WHERE campaign_id=? "
+                                             "ORDER BY added_at, rowid", (int(campaign_id),))]
+    if not linked:
+        return None
+    return str(here) if here is not None and str(here) in linked else linked[0]
 
 
 def _sender(it):

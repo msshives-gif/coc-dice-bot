@@ -388,7 +388,7 @@ class ReadoutView(OwnedView):
         if not down:
             await self._post(interaction, ro, rows, [], cannot)
             return
-        from apps.discord_bot.keeper.keeper_views import ConfirmView
+        from apps.discord_bot.posts.panels import ConfirmView
 
         def terms():
             return (tuple(self.picked), self.award, self.loss, self.creature, self.difficulty, self.bp)

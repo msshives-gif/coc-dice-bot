@@ -9,17 +9,18 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import replace
-from typing import Awaitable, Callable, Dict, Iterator, List, Optional, Tuple
+from typing import Callable, Dict, Iterator, List, Optional, Tuple
 import logging
 import re
 
 import discord
 
 from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts.announcer import post_channel
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, OwnedView
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, OwnedView, ConfirmView, btn
 from cocbot.campaigns.adjust_parse import parse_adjust
 from cocbot.campaigns.quick_adjust import refuse_if_changed, keeper_adjust
 from cocbot.campaigns.questions import absolute_values, keeper_waiting
@@ -74,11 +75,6 @@ def to_embed(screen: Screen, color: discord.Color = ROSTER_COLOR) -> discord.Emb
 
 def t(ctx: Ctx, code: str, **kw) -> str:
     return render(code, ctx.lang, **kw)
-
-
-def btn(ctx: Ctx, code: str, style=discord.ButtonStyle.secondary, emoji: Optional[str] = None,
-        row: int = 0, disabled: bool = False) -> discord.ui.Button:
-    return discord.ui.Button(label=label(code, ctx.lang, 80), style=style, emoji=emoji, row=row, disabled=disabled)
 
 
 # --- screens -----------------------------------------------------------------------------
@@ -213,17 +209,6 @@ def keeper_mention(conn, campaign_id: int) -> str:
     return mention(r[0]) if r else ""
 
 
-def post_channel(db_path: str, campaign_id: int, here: Optional[object]) -> Optional[str]:
-    """Where a campaign's public line goes. No channel is stored as the main one: the channel the action happened in
-    when it is one of the campaign's, else the first linked; None when it has none."""
-    with get_conn(db_path) as conn:
-        linked = [r[0] for r in conn.execute("SELECT channel_id FROM campaign_channels WHERE campaign_id=? "
-                                             "ORDER BY added_at, rowid", (int(campaign_id),))]
-    if not linked:
-        return None
-    return str(here) if here is not None and str(here) in linked else linked[0]
-
-
 async def announce(interaction: discord.Interaction, db_path: str, campaign_id: int, text: str, lang: str,
                    view: Optional[discord.ui.View] = None) -> bool:
     """Post one public line in the campaign's channel after the action has answered. The action
@@ -253,34 +238,6 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
 
 
 # --- generic confirmation ----------------------------------------------------------------
-
-class ConfirmView(Question, OwnedView):
-    """Two-step confirmation: the action runs only on Confirm, and is re-authorized then."""
-
-    def __init__(self, ctx: Ctx, on_confirm: Callable[[discord.Interaction], Awaitable[None]],
-                 on_cancel: Callable[[discord.Interaction], Awaitable[None]]):
-        super().__init__(ctx)
-        self._on_confirm, self._on_cancel = on_confirm, on_cancel
-        self.confirm_button = btn(ctx, "kp_btn_confirm", discord.ButtonStyle.danger, "✔️")
-        self.cancel_button = btn(ctx, "kp_btn_cancel")
-        self.confirm_button.callback = self._confirm  # type: ignore[assignment]
-        self.cancel_button.callback = self._cancel    # type: ignore[assignment]
-        self.add_item(self.confirm_button)
-        self.add_item(self.cancel_button)
-
-    async def _confirm(self, interaction: discord.Interaction) -> None:
-        await self._on_confirm(interaction)
-
-    async def _cancel(self, interaction: discord.Interaction) -> None:
-        if hasattr(self, "question_id"):
-            try:
-                with self.answering(interaction, "cancel", withdrawn=True):
-                    pass
-            except CharacterError as exc:
-                await reply_error(interaction, exc, self.ctx)
-                return
-        await self._on_cancel(interaction)
-
 
 Post = Optional[Tuple[int, str]]        # (campaign, public line) to post once the action has answered
 
@@ -1021,6 +978,6 @@ def _plain(text: str) -> str:
     return text.replace("**", "").replace("_", "")
 
 
-__all__ = ["AdjustModal", "ConditionModal", "ConfirmView", "DetailView", "HistoryView",
+__all__ = ["AdjustModal", "ConditionModal", "DetailView", "HistoryView",
            "RequestView", "RosterView", "ask_confirmation", "render_detail", "render_history", "render_request",
            "render_roster", "show"]

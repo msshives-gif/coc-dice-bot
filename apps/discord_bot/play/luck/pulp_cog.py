@@ -550,7 +550,7 @@ __all__: List[str] = ["PulpCog", "TABLE_CHOICES", "TOPIC_CHOICES"]
 
 
 async def confirm_recovery(interaction, ctx, inv, last, request):
-    from apps.discord_bot.keeper.keeper_views import ConfirmView
+    from apps.discord_bot.posts.panels import ConfirmView
     from apps.discord_bot.play.luck.pulp_views import _close
     view: ConfirmView
 
