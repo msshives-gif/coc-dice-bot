@@ -144,11 +144,13 @@ Built as a personal passion project to support real tabletop play rather than a 
   investigator's skills or characteristics while it plays are listed in the campaign's history too
 
 Use **/report** where something went wrong, even in a DM. Type a short description and optionally
-add your `roll:` number from `/rolls`. The bot replies privately and saves your words and recent
-game activity for its operator (`python scripts/reports.py list`). The optional GitHub link opens
-a draft with your words, bot version, ruleset, language and channel type. Check your text for
-private details before opening the link. Only you submit the issue. Set `COC_ISSUES_URL` to
-your own GitHub new-issue URL or leave it empty to disable the link.
+add a `roll:` number from `/rolls`. Keepers and assistants can name a player's roll in that channel.
+The bot replies privately and saves your words and recent game activity for its operator
+(`python scripts/reports.py list`). **Check your text for private details before opening the
+optional issue form.** Opening it sends your text, bot version, ruleset, language and channel
+type to the form host. You decide whether to submit the issue. Operators can set `COC_ISSUES_URL`
+to an HTTPS issue form URL, including template or label parameters, or leave it empty to disable
+the link. The startup log names the host or explains why the link is off.
 
 ### Skill System
 

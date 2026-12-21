@@ -1,6 +1,6 @@
 # Player guide: the dice bot at the table
 
-Use the campaign channel. Results are public unless marked "only you". Buttons last 30 minutes.
+Use the campaign channel. Results are public unless marked "only you". Buttons under a post work for 30 minutes.
 
 ## Before the first session
 - `/character create` opens a form; the editor then walks you through archetype, rolling,

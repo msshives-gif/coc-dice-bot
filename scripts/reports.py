@@ -5,6 +5,7 @@ import argparse
 import getpass
 import json
 import locale
+import re
 import sqlite3
 import sys
 from contextlib import closing
@@ -19,6 +20,50 @@ from cocbot.db.connection import connect
 from cocbot.i18n import render
 from cocbot.preferences import language_from_locale
 from cocbot.ui.keeper_text import _age
+
+
+def _preview(text):
+    line = next((s for s in re.split(r"[\r\n]", text) if s.strip()), "")
+    # Keep each escape intact, including C0, C1 and Unicode bidi controls.
+    parts = []
+    size = 0
+    for index, char in enumerate(line):
+        if re.match(r"[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]", char):
+            part = f"\\u{ord(char):04x}"
+        else:
+            part = "\\" + char if char in '"\\' else char
+        size += len(part)
+        if size > 100 or (size == 100 and index + 1 < len(line)):
+            parts.append("…")
+            break
+        parts.append(part)
+    return '"' + "".join(parts) + '"'
+
+
+def _execute(conn, args):
+    if args.action == "list":
+        return conn.execute("SELECT report_id, created_at, status, guild_id, channel_id, campaign_id, "
+                            "reporter_id, text FROM bug_reports WHERE status='open' OR ? "
+                            "ORDER BY report_id DESC", (args.all,)).fetchall()
+    if args.action == "show":
+        return conn.execute("SELECT * FROM bug_reports WHERE report_id=?", (args.number,)).fetchone()
+    if args.action == "close":
+        try:
+            account = getpass.getuser()
+        except (KeyError, OSError, ImportError):
+            account = "unknown"
+        changed = conn.execute("UPDATE bug_reports SET status='closed', closed_by=?, "
+                               "closed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), closing_note=? "
+                               "WHERE report_id=? AND status='open'", (account, args.note, args.number))
+    else:
+        changed = conn.execute("UPDATE bug_reports SET status='open', closed_by=NULL, closed_at=NULL, "
+                               "closing_note=NULL WHERE report_id=? AND status='closed'", (args.number,))
+    if not changed.rowcount:
+        if not conn.execute("SELECT 1 FROM bug_reports WHERE report_id=?", (args.number,)).fetchone():
+            return None
+        if args.action == "close":
+            return "rep_already_closed"
+    return "rep_closed" if args.action == "close" else "rep_open"
 
 
 def main():
@@ -38,41 +83,31 @@ def main():
         sys.exit(render("rep_missing_db", lang, path=args.db))
     try:
         with closing(connect(args.db)) as conn, conn:
-            if args.action == "list":
-                rows = conn.execute("SELECT report_id, created_at, status, guild_id, channel_id, campaign_id, "
-                                    "reporter_id, text FROM bug_reports WHERE status='open' OR ? "
-                                    "ORDER BY report_id DESC", (args.all,))
-                now = datetime.now(timezone.utc)
-                found = False
-                for row in rows:
-                    found = True
-                    when = datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
-                    kind = render(place(row["guild_id"], row["campaign_id"]), lang)
-                    first = json.dumps(row["text"].splitlines()[0], ensure_ascii=False)
-                    status = render("rep_" + row["status"], lang)
-                    print(f"#{row['report_id']}  {status}  {_age(when, now, lang)}  "
-                          f"{kind} {row['channel_id']}  {row['reporter_id']}  {first}")
-                if not found:
-                    print(render("rep_none", lang))
-                return
-            if args.action == "close":
-                conn.execute("UPDATE bug_reports SET status='closed', closed_by=?, "
-                             "closed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), closing_note=? "
-                             "WHERE report_id=? AND status='open'", (getpass.getuser(), args.note, args.number))
-            elif args.action == "reopen":
-                conn.execute("UPDATE bug_reports SET status='open', closed_by=NULL, closed_at=NULL, "
-                             "closing_note=NULL WHERE report_id=? AND status='closed'", (args.number,))
-            row = conn.execute("SELECT * FROM bug_reports WHERE report_id=?", (args.number,)).fetchone()
-            if not row:
-                sys.exit(render("rep_missing", lang, id=args.number))
-            if args.action == "show":
-                data = dict(row)
-                data["context"] = json.loads(data.pop("context_json"))
-                print(json.dumps(data, ensure_ascii=False, indent=2))
-                return
-        print(render("rep_status", lang, id=args.number, status=render("rep_" + row["status"], lang)))
+            result = _execute(conn, args)
     except (sqlite3.Error, OverflowError) as error:
         sys.exit(render("rep_error", lang, error=error))
+
+    # A pager or a full pipe can block indefinitely. Release SQLite before any output.
+    if args.action == "list":
+        now = datetime.now(timezone.utc)
+        for row in result:
+            when = datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
+            kind = render(place(row["guild_id"], row["campaign_id"]), lang)
+            status = render("rep_" + row["status"], lang)
+            print(f"#{row['report_id']}  {status}  {_age(when, now, lang)}  "
+                  f"{kind} {row['channel_id']}  {row['reporter_id']}  {_preview(row['text'])}")
+        if not result:
+            print(render("rep_none", lang))
+    elif result is None:
+        sys.exit(render("rep_missing", lang, id=args.number))
+    elif args.action == "show":
+        data = dict(result)
+        data["context"] = json.loads(data.pop("context_json"))
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    elif result == "rep_already_closed":
+        print(render("rep_already_closed", lang, id=args.number))
+    else:
+        print(render("rep_status", lang, id=args.number, status=render(result, lang)))
 
 
 if __name__ == "__main__":

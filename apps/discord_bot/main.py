@@ -12,7 +12,7 @@ from apps.discord_bot.campaign_cog import CampaignCog, KeeperCog
 from apps.discord_bot.characters_cog import CharacterCog
 from apps.discord_bot.pulp_cog import PulpCog
 from apps.discord_bot.views import reply_error
-from cocbot.bug_reports import TEXT_LIMIT, report
+from cocbot.bug_reports import TEXT_LIMIT, issue_link, report
 from cocbot.characters.check_target import (
     NUMERIC_MAX,
     NUMERIC_MIN,
@@ -84,6 +84,7 @@ class CocBot(commands.Bot):
         with get_conn(self.db_path) as conn:
             applied = bootstrap(conn, log=log.info)
         log.info("Database ready at %s (%d migration(s) applied)", self.db_path, len(applied))
+        log.info(issue_link(settings.ISSUES_URL)[1])
 
         await self.add_cog(CharacterCog(self, self.db_path))
         await self.add_cog(CampaignCog(self, self.db_path))
@@ -243,8 +244,8 @@ def register_commands(bot: CocBot) -> None:
     from cocbot.i18n import render
     tree = bot.tree
 
-    # A report about a stuck announcement must not itself retry the announcement in public.
-    @tree.command(name="report", description=render("rep_command"), retry_pending=False)
+    # No sheet edits. Even checking for pending announcements could block again after a busy refusal.
+    @tree.command(name="report", description=render("rep_command"), announce=False)
     @app_commands.describe(text=render("rep_text", limit=TEXT_LIMIT), roll=render("rep_roll"))
     async def report_bug(interaction: discord.Interaction, text: app_commands.Range[str, 1, TEXT_LIMIT],
                          roll: Optional[int] = None) -> None:

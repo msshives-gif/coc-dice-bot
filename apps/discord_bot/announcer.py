@@ -198,7 +198,7 @@ async def sweep(path, *, it=None, bot=None):
             _active.discard(key)
 
 
-async def run(it, callback, *args, retry_pending=True, **kwargs):
+async def run(it, callback, *args, announce=True, **kwargs):
     if current.get() is not None:
         return await callback(*args, **kwargs)
     path = getattr(getattr(it, "client", None), "db_path", None)
@@ -209,25 +209,24 @@ async def run(it, callback, *args, retry_pending=True, **kwargs):
             return await callback(*args, **kwargs)
         finally:
             try:
-                if req.path:
+                if req.path and announce:
                     with get_conn(req.path) as conn:
                         rows = conn.execute("SELECT * FROM sheet_outbox WHERE interaction_id=? "
                                             "AND delivery='pending' ORDER BY id", (req.key,)).fetchall()
                     if rows:
                         await _deliver(req.path, rows, it=it)
-                    if retry_pending:
-                        await sweep(req.path, it=it)
+                    await sweep(req.path, it=it)
             except Exception:
                 log.exception("Sheet delivery failed. Keeping pending rows for retry")
             finally:
                 _active.discard(req.key)
 
 
-def _entry(callback, index, *, retry_pending=True):
+def _entry(callback, index, *, announce=True):
     @wraps(callback)
     async def wrapped(*args, **kwargs):
         it = args[index] if len(args) > index else kwargs["interaction"]
-        return await run(it, callback, *args, retry_pending=retry_pending, **kwargs)
+        return await run(it, callback, *args, announce=announce, **kwargs)
     wrapped.sheet_entry = True
     if inspect.isfunction(callback):
         wrapped.__signature__ = inspect.signature(callback, eval_str=True)
@@ -249,9 +248,9 @@ class Tree(app_commands.CommandTree):
                 raise TypeError(f"Register {child.qualified_name} with announcer.command")
         return super().add_command(command, **kwargs)
 
-    def command(self, *, retry_pending=True, **options):
+    def command(self, *, announce=True, **options):
         register = super().command(**options)
-        return lambda fn: register(_entry(fn, 0, retry_pending=retry_pending))
+        return lambda fn: register(_entry(fn, 0, announce=announce))
 
 
 class View(discord.ui.View):

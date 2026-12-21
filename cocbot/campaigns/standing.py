@@ -57,6 +57,22 @@ def roll_campaign(roll) -> Optional[int]:
     return getattr(roll, "campaign_id", None)
 
 
+def opposed_number(roll) -> bool:
+    return roll.subject_kind == "numeric" and roll.investigator_id is None and roll.opposed_of is not None
+
+
+def may_roll_damage(conn, roll, user_id: object) -> bool:
+    """The roller or a campaign Keeper can recover the post. An opposed NPC belongs to the Keepers."""
+    from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+    if opposed_number(roll) and roll.campaign_id is not None:
+        camp = roll.campaign_id
+    elif str(roll.user_id) == str(user_id):
+        return True
+    else:
+        camp = roll_campaign(roll) if roll.investigator_id is not None else None
+    return camp is not None and CampaignService(conn).role_of(camp, user_id) in KEEPER_ROLES
+
+
 def require_roll(conn: sqlite3.Connection, roll) -> None:
     """require for a stored roll (cocbot.rolls.service.Roll)."""
     if roll is not None:
@@ -74,4 +90,5 @@ def require_pulp(conn, campaign_id, code="fx17c_talent_rules") -> None:
         raise InvalidState(Msg(code))
 
 
-__all__ = ["refusal", "require", "require_active", "require_roll", "roll_campaign", "pulp_changed", "require_pulp"]
+__all__ = ["refusal", "require", "require_active", "require_roll", "roll_campaign", "pulp_changed", "require_pulp",
+           "opposed_number", "may_roll_damage"]

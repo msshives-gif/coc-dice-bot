@@ -78,11 +78,25 @@ with closing(connect("bot.sqlite3")) as db, db:
 ### Bug reports
 
 Migration 193 adds `bug_reports`. In one transaction `cocbot/bug_reports.py` saves the description,
-reporter, location, active sheet revision, optional roll, version, language and ruleset. Its 20 KiB
-JSON snapshot holds recent channel rolls, campaign History, open questions, pending or privately
-delivered announcements, the reporter's resources and conditions, and the campaign rules line.
-This can include other players' and Keepers' private activity. Keep the database and output private.
-The optional issue link uses only the reporter's text, version, ruleset, language and kind of channel.
+reporter, location, active sheet revision, optional roll, version, language and ruleset. Only
+`/report` sets a 1.5 second SQLite busy timeout. It skips announcement delivery and retries.
+If the database is busy or the reporter has saved a report in the last 20 seconds, the private
+reply returns their text to copy and explains when to try again.
+
+The 20 KiB JSON snapshot includes the campaign rules and the reporter's resources. It considers
+the latest 10 channel rolls and 15 campaign History events first, then up to 30 conditions,
+30 open questions and 20 pending or privately delivered announcements. Entries that don't fit
+are skipped. `omitted` counts excluded entries by kind, including those beyond the limits.
+Questions carry roll, event, damage and user IDs. `live` records what the bot's read-only checks
+can tell about whether an answer is still possible, with `null` for unknown.
+Keep the database and output private. They can include other players' and Keepers' activity
+and the labels they typed.
+
+At startup the log names the issue form host or explains why the link is off. Set `COC_ISSUES_URL`
+to an HTTPS form URL without credentials or leave it empty to disable the link. The bot keeps
+the configured query, drops the fragment and adds a title and body using only the reporter's
+text, bot version, ruleset, language and channel type. Opening the link sends these to the host.
+The report stays saved locally even if the bot cannot build the link.
 
 Run `python scripts/reports.py list` (or `list --all`), `show 12`, `close 12 --note "Fixed"` or
 `reopen 12`. Put `--db PATH` before the command to select another database. Closing records the

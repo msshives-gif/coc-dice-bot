@@ -28,6 +28,7 @@ from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from cocbot import combat as C
 from cocbot import weapon_list as WL
+from cocbot.campaigns.standing import may_roll_damage, opposed_number as _opposed_number
 from apps.discord_bot.appearance import KeeperPicks, ask_appearance
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError, InvalidState, NotFound
@@ -98,10 +99,6 @@ def _number_roll(roll) -> bool:
     """A plain number roll with no investigator (a Keeper's non-player character), not a side of an opposed roll."""
     return roll.subject_kind == "numeric" and roll.investigator_id is None and roll.opposed_of is None \
         and roll.replaced_by is None
-
-
-def _opposed_number(roll) -> bool:
-    return roll.subject_kind == "numeric" and roll.investigator_id is None and roll.opposed_of is not None
 
 
 def damage_choices(conn, roll, opposed: bool = False) -> List[Tuple[str, str]]:
@@ -462,24 +459,6 @@ def damage_gate(conn, roll) -> None:
         camp = _damage_campaign(conn, roll, roll.user_id)
         if camp is not None:
             require_active(conn, camp)
-
-
-def may_roll_damage(conn, roll, user_id: object) -> bool:
-    """Who may press Roll damage on a roll: its roller, or a Keeper or assistant of the campaign the
-    roll is a campaign roll of when it is an investigator's (a Keeper who rolled it for an absent player; the bot keeps
-    no record of which Keeper pressed, so any of them may: ours)."""
-    if _opposed_number(roll) and roll.campaign_id is not None:
-        return _is_keeper_conn(conn, roll.campaign_id, user_id)
-    if str(roll.user_id) == str(user_id):
-        return True
-    from cocbot.campaigns.standing import roll_campaign
-    camp = roll_campaign(roll)
-    return roll.investigator_id is not None and camp is not None and _is_keeper_conn(conn, camp, user_id)
-
-
-def _is_keeper_conn(conn, campaign_id: int, user_id: object) -> bool:
-    from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
-    return CampaignService(conn).role_of(campaign_id, user_id) in KEEPER_ROLES
 
 
 def _damage_campaign(conn, roll, user_id: object) -> Optional[int]:

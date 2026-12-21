@@ -14,6 +14,7 @@ from cocbot.pulp.one_tx import one_tx
 
 # Unlike opener_keeper, these do not bind the decision to the person who opened it.
 KEEPER_AUDIENCES = ("keeper", "either", "member")
+DAMAGE_OFFERS = ("damage.post", "damage.target", "damage.armour", "damage.ring", "damage.auto", "damage.hits")
 
 # An application can be reverted in History after the post was closed.
 # Both readers check remaining claims before offering Apply again.
@@ -121,7 +122,7 @@ class WaitingQuestion:
         return self.kind.startswith("con.") or self.kind in ("int", "party", "week", "develop", "preview")
 
 
-def _keeper_offer(conn, q, data):
+def _keeper_offer(conn, q, data, *, default=True):
     """Some shared posts can still have a player button after the Keeper's part ends."""
     cid, iid = q["campaign_id"], q["investigator_id"]
     if q["kind"] == "int" and q["event_id"]:
@@ -136,7 +137,7 @@ def _keeper_offer(conn, q, data):
     if q["kind"] == "run.end" and q["roll_id"]:
         from cocbot.pulp import runs
         run = runs.of_roll(conn, q["roll_id"])
-        return run and (run.active or run.end == runs.WAIT)
+        return run is not None and (run.active or run.end == runs.WAIT)
     if q["kind"] == "con.dying":
         return not data.get("dead")  # Avoid death alone is the player's choice.
     if q["kind"] == "con.wound" and q["event_id"]:
@@ -155,7 +156,8 @@ def _keeper_offer(conn, q, data):
             if tough_guy.redo_refusal(conn, cid, iid, hits, q["name"], own):
                 return False
         return _same_payment(conn, cid, iid, data)
-    return True
+    # The waiting list includes other kinds. Diagnostics distinguish untested from live.
+    return default
 
 
 def _same_payment(conn, cid, iid, shown):
@@ -179,6 +181,8 @@ def _post_id(q, data):
 def _damage_waiting(conn, q):
     """The Apply button alone says nothing about whether a hero took a hit."""
     from cocbot import combat
+    if conn.execute("SELECT ?<strftime('%Y-%m-%dT%H:%M:%fZ','now','-2 hours')", (q["asked_at"],)).fetchone()[0]:
+        return None  # damage nobody applied within two hours is no longer waiting
     damage = combat.damage_by_id(conn, q["damage_id"])
     if not damage or damage.campaign_id != q["campaign_id"]:
         return None
@@ -272,11 +276,10 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
         if not _keeper_offer(conn, q, data):
             continue
         kind = q["kind"]
-        if kind in ("damage.post", "damage.target", "damage.armour", "damage.ring", "damage.auto", "damage.hits"):
+        if kind in DAMAGE_OFFERS:
             kind = _damage_waiting(conn, q)
-            if not kind or conn.execute("SELECT ?<strftime('%Y-%m-%dT%H:%M:%fZ','now','-2 hours')",
-                                        (q["asked_at"],)).fetchone()[0]:
-                continue    # damage nobody applied within two hours is no longer waiting
+            if not kind:
+                continue
         if q["damage_id"] and kind in ("damage.post", "blast_shares", "hits_left", "damage.ring", "tough"):
             # Target menus and repeated redraws of Apply refer to the same outstanding damage.
             key = (q["damage_id"], kind, q["investigator_id"], q["channel_id"])

@@ -1,20 +1,23 @@
 """Local diagnostic snapshots. The optional issue link has a separate, narrow input list."""
 from __future__ import annotations
 
-import heapq
 import json
 import re
+import sqlite3
+from itertools import zip_longest
+from math import ceil
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
-from cocbot.campaigns import carried
+from cocbot.campaigns import carried, questions
 from cocbot.campaigns.checks import _scope
 from cocbot.campaigns.rules import STANDALONE_PROFILE
 from cocbot.campaigns.service import RESOURCES, CampaignService, resource_value
-from cocbot.characters.service import NotFound
+from cocbot.campaigns.standing import may_roll_damage
+from cocbot.characters.service import CharacterError
 from cocbot.config import settings
 from cocbot.i18n import render
-from cocbot.preferences import get_language
+from cocbot.preferences import get_language, language_from_locale
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService
 from cocbot.ui.keeper_text import rules_summary
@@ -41,7 +44,7 @@ def bot_version(root: Path) -> str:
                     head = next((line.split()[0] for line in refs if line.rstrip().endswith(" " + ref)), "")
         if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", head):
             return head
-    except (OSError, UnicodeError):
+    except (OSError, ValueError):
         pass
     return "unknown"
 
@@ -70,14 +73,43 @@ def _history(conn, campaign):
             yield "history", item
 
 
+def _live(conn, q):
+    """Only use read-side checks. Never recover a view or try answering a question."""
+    try:
+        questions.check_subject(conn, q)
+        kind = q["kind"]
+        if kind in questions.DAMAGE_OFFERS:
+            if q["damage_id"] is None:
+                return None
+            return bool(questions._damage_waiting(conn, q))
+        if kind in ("luck", "push", "tick", "tie", "personal.heal") and q["roll_id"]:
+            questions.check(conn, questions.get(conn, q["question_id"]))
+            return True
+        data = {}
+        if kind in ("con.dying", "tough"):
+            data = json.loads(q["snapshot"]).get("data") or {}
+        offer = questions._keeper_offer(conn, q, data, default=None)
+        if offer and kind == "tough" and data["action"] == "apply":
+            from cocbot.pulp.tough_guy import open_payment
+            return open_payment(conn, q["campaign_id"], q["investigator_id"]) is not None
+        return bool(offer) if offer is not None else None
+    except CharacterError:
+        return False
+    except (KeyError, TypeError, ValueError, AttributeError):
+        # Older snapshots may lack inputs the current reader needs.
+        return None
+
+
 def _questions(conn, channel):
     # Console waiting filters by Keeper audience. Here we need every open audience in just this channel.
     rows = conn.execute(
-        "SELECT question_id, kind, audience, investigator_id, asked_at AS created_at, "
-        "max(0, cast(strftime('%s','now') - strftime('%s',asked_at) AS INTEGER)) AS age_seconds "
-        "FROM questions WHERE channel_id=? AND status='open' ORDER BY asked_at DESC, question_id DESC", (channel,))
+        "SELECT q.*, i.name, max(0, cast(strftime('%s','now') - strftime('%s',asked_at) AS INTEGER)) AS age_seconds "
+        "FROM questions q LEFT JOIN investigators i ON i.investigator_id=q.investigator_id "
+        "WHERE q.channel_id=? AND q.status='open' ORDER BY asked_at DESC, question_id DESC LIMIT 30", (channel,))
     for row in rows:
-        yield "questions", dict(row)
+        item = {key: row[key] for key in ("question_id", "kind", "audience", "investigator_id", "roll_id",
+                                         "event_id", "damage_id", "user_id", "age_seconds")}
+        yield "questions", dict(item, created_at=row["asked_at"], live=_live(conn, row))
 
 
 def _announcements(conn, channel):
@@ -86,7 +118,7 @@ def _announcements(conn, channel):
         "SELECT id, interaction_id, actor_id, investigator_id, field, history_id, delivery, late, "
         "strftime('%Y-%m-%dT%H:%M:%fZ',created_at,'unixepoch') AS created_at "
         "FROM sheet_outbox WHERE channel_id=? AND delivery IN ('pending','private') "
-        "ORDER BY sheet_outbox.created_at DESC, id DESC", (channel,))
+        "ORDER BY sheet_outbox.created_at DESC, id DESC LIMIT 20", (channel,))
     for row in rows:
         yield "announcer", dict(row)
 
@@ -97,21 +129,47 @@ def _context(conn, channel, campaign, inv, rules, lang):
 
     data = dict(rolls=[], history=[], questions=[], announcer=[], investigator=None,
                 rules=rules_summary(rules, lang) if rules else None)
+    marks = []
     if inv:
         _, marks = carried.in_force(conn, inv.id)
         data["investigator"] = {key: resource_value(inv, key) for key in RESOURCES}
-        data["investigator"]["conditions"] = [mark.name(lang) for mark in marks]
+        data["investigator"]["conditions"] = []
 
-    # All four streams are newest first in UTC. Stop at the first entry that would not fit,
-    # without materialising a long backlog or slicing JSON or a multibyte character.
+    # Reserve space for the largest possible omission counts. Count via indexes without
+    # decoding a backlog of rolls, snapshots or History entries under the write lock.
+    def count(source, key):
+        return conn.execute("SELECT count(*) FROM " + source, (key,)).fetchone()[0]
+
+    left = data["omitted"] = dict(
+        rolls=count("rolls WHERE channel_id=?", channel),
+        history=count("campaign_events WHERE campaign_id=?", campaign.id) if campaign else 0,
+        questions=count("questions WHERE status='open' AND channel_id=?", channel),
+        announcer=count("sheet_outbox WHERE delivery IN ('pending','private') AND channel_id=?", channel),
+        conditions=len(marks))
     remaining = CONTEXT_BYTES - len(encode(data).encode())
-    for group, row in heapq.merge(_rolls(conn, channel), _history(conn, campaign),
-                                  _questions(conn, channel), _announcements(conn, channel),
-                                  key=lambda pair: pair[1]["created_at"], reverse=True):
-        remaining -= len(encode(row).encode()) + bool(data[group])
-        if remaining < 0:
-            break
-        data[group].append(row)
+
+    def add(group, row):
+        nonlocal remaining
+        target = data["investigator"]["conditions"] if group == "conditions" else data[group]
+        cost = len(encode(row).encode()) + bool(target)
+        if cost <= remaining:
+            target.append(row)
+            remaining -= cost
+            left[group] -= 1
+
+    for stream in (_rolls(conn, channel), _history(conn, campaign)):
+        for entry in stream:
+            add(*entry)
+    for mark in marks[:30]:
+        add("conditions", mark.name(lang))
+    for pair in zip_longest(_questions(conn, channel), _announcements(conn, channel)):
+        for entry in pair:
+            if entry:
+                add(*entry)
+    if any(left.values()):
+        data["omitted"] = {key: n for key, n in left.items() if n}
+    else:
+        del data["omitted"]
     return encode(data)
 
 
@@ -119,16 +177,29 @@ def place(guild_id, campaign_id):
     return "rep_dm" if guild_id is None else "rep_campaign" if campaign_id else "rep_channel"
 
 
-def _with_link(reply, url, text, version, ruleset, lang, kind):
-    # Never pass a report row or a Discord interaction to the link builder. Rebuild the
-    # query from scratch, including when a configured form already had query parameters.
-    if not url or any(c in url for c in "()<> \n\r\t"):
-        return reply
+def issue_link(url):
+    """Return the form URL and a startup diagnostic that never logs credentials or query values."""
+    if not url:
+        return None, render("rep_link_off")
+    if not url.isprintable() or any(c in url for c in '()<> "\\`{}|^'):
+        return None, render("rep_link_invalid")
     try:
         base = urlsplit(url)
+        if base.scheme != "https":
+            return None, render("rep_link_https")
+        if base.username is not None or base.password is not None:
+            return None, render("rep_link_auth")
+        if not base.hostname or base.port == 0:
+            return None, render("rep_link_invalid")
     except ValueError:
-        return reply
-    if base.scheme != "https" or not base.hostname or base.username is not None:
+        return None, render("rep_link_invalid")
+    return base, render("rep_link_on", host=base.hostname)
+
+
+def _with_link(reply, url, text, version, ruleset, lang, kind):
+    # Never pass a report row or a Discord interaction to the link builder.
+    base, _ = issue_link(url)
+    if not base:
         return reply
     language = "zh" if lang == "zh" else "en"  # one form and one copy of the text in bilingual mode
 
@@ -137,7 +208,10 @@ def _with_link(reply, url, text, version, ruleset, lang, kind):
         title = " ".join(excerpt.split()[:10])[:80]
         body = render("rep_body", language, text=excerpt, version=version, ruleset=ruleset,
                       language=lang, place=render(kind, language))
-        link = urlunsplit((base.scheme, base.netloc, base.path, urlencode(dict(title=title, body=body)), ""))
+        query = urlencode(dict(title=title, body=body))
+        if base.query:
+            query = base.query + "&" + query
+        link = urlunsplit((base.scheme, base.netloc, base.path, query, ""))
         return reply + "\n" + render("rep_link", language, url=link)
 
     full = message(len(text))
@@ -154,9 +228,37 @@ def _with_link(reply, url, text, version, ruleset, lang, kind):
     return best
 
 
+def _named_roll(conn, user, channel, campaign_id, number):
+    if channel is None or number is None or number <= 0:
+        return None
+    try:
+        named = RollService(conn)._get(number)
+    except OverflowError:
+        return None
+    if not named or named.channel_id != channel:
+        return None
+    if named.user_id == str(user):
+        return named.id
+    # Same active role reader as /rolls. A channel can have changed campaigns since the roll.
+    if campaign_id is not None and named.campaign_id == campaign_id and may_roll_damage(conn, named, user):
+        return named.id
+    return None
+
+
 def report(conn, user, guild, channel, locale, text, roll=None):
-    """Save one consistent snapshot. Only the acknowledgement leaves this function."""
-    lang = get_language(conn, user, locale)
+    """This command owns its connection. Even the preference read can meet an exclusive lock."""
+    conn.execute("PRAGMA busy_timeout=1500")
+    lang = language_from_locale(locale)
+    try:
+        lang = get_language(conn, user, locale)
+        return _save(conn, user, guild, channel, lang, text, roll)
+    except sqlite3.OperationalError as error:
+        if (getattr(error, "sqlite_errorcode", 0) & 0xff) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            raise
+        return render("rep_busy", lang) + "\n" + text[:TEXT_LIMIT]
+
+
+def _save(conn, user, guild, channel, lang, text, roll):
     if not text.strip():
         return render("rep_empty", lang)
     if len(text) > TEXT_LIMIT:
@@ -164,20 +266,15 @@ def report(conn, user, guild, channel, locale, text, roll=None):
     channel = str(channel) if channel is not None else None
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        if conn.execute("SELECT 1 FROM bug_reports WHERE reporter_id=? AND "
-                        "created_at>strftime('%Y-%m-%dT%H:%M:%fZ','now','-20 seconds') LIMIT 1",
-                        (str(user),)).fetchone():
-            return render("rep_slow", lang)
-        roll_id = None
-        if roll is not None and channel is not None:
-            try:
-                named = RollService(conn).get(user, roll)
-                if named.channel_id == channel:
-                    roll_id = named.id
-            except NotFound:
-                pass
+        recent = conn.execute(
+            "SELECT round(20 - (julianday('now') - julianday(created_at))*86400, 3) FROM bug_reports "
+            "WHERE reporter_id=? AND created_at>strftime('%Y-%m-%dT%H:%M:%fZ','now','-20 seconds') "
+            "ORDER BY created_at DESC LIMIT 1", (str(user),)).fetchone()
+        if recent:
+            return render("rep_slow", lang, seconds=ceil(recent[0])) + "\n" + text
         campaign, _, inv, _, rules = _scope(conn, user, guild, channel)
         campaign_id = campaign.id if campaign else None
+        roll_id = _named_roll(conn, user, channel, campaign_id, roll)
         ruleset = rules.ruleset if rules else inv.ruleset if inv else STANDALONE_PROFILE.ruleset
         version = bot_version(settings.ROOT)
         context = _context(conn, channel, campaign, inv, rules, lang)
@@ -189,4 +286,8 @@ def report(conn, user, guild, channel, locale, text, roll=None):
     reply = render("rep_saved", lang, id=number) + "\n" + render("rep_reader", lang)
     if roll is not None and roll_id is None:
         reply += "\n" + render("rep_unrecognised", lang)
-    return _with_link(reply, settings.ISSUES_URL, text, version, ruleset, lang, place(guild, campaign_id))
+    try:
+        return _with_link(reply, settings.ISSUES_URL, text, version, ruleset, lang, place(guild, campaign_id))
+    except Exception:
+        # The report has already committed. A broken optional form cannot undo that.
+        return reply

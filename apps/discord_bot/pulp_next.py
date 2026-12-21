@@ -1836,6 +1836,16 @@ class WoundNextView(_OnceView):
         if why is None:
             from cocbot.pulp.states import con_owed     # a typed CON check may have made this roll
             if con_owed(conn, cid, iid) != int(ev):
+                # Only attribute it to healing if the gain came before another hit, roll or new day.
+                from cocbot.campaigns.sanity_day import GAME_DAY
+                from cocbot.pulp import judged
+                change = conn.execute(
+                    "SELECT kind='resource' AND CAST(new_value AS INTEGER)>CAST(old_value AS INTEGER) "
+                    "AND reverted_by_event_id IS NULL FROM campaign_events WHERE campaign_id=? AND event_id>? "
+                    "AND (kind=? OR (investigator_id=? AND (field='hp' OR (kind=? AND field=?)))) "
+                    "ORDER BY event_id LIMIT 1", (cid, ev, GAME_DAY, iid, judged.JUDGED, judged.CON)).fetchone()
+                if change and change[0]:
+                    return Msg("con_wound_treated", name=self._name())
                 return Msg("b16s_con_rolled", name=self._name())
         return why
 

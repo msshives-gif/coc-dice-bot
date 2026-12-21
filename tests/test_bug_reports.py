@@ -14,11 +14,12 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from cocbot.config import settings
 from cocbot.db.connection import get_conn
+from cocbot.db.migrate import MIGRATIONS_DIR
 from cocbot.db.sheet_outbox import request
 from cocbot.rolls.service import RollService
 from tests.helpers import prepared_db
 from tests.test_discord_layer import HAVE_DISCORD
-from tests.test_pulp_discord_play import ALICE, GUILD, KEEPER, TABLE, heroes, it, masks
+from tests.test_pulp_discord_play import ALICE, BOB, GUILD, KEEPER, TABLE, heroes, it, masks
 
 SHA = "0123456789abcdef" * 2 + "deadbeef"
 HERO, CAMPAIGN = "JuniperQuill", "GlassObelisk"
@@ -82,6 +83,8 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("private payload", row["context_json"])
 
     def test_issue_excludes_database_identifiers_and_names(self):
+        self.assertIn("Check your text for private details before opening", self.reply)
+        self.assertIn("[issue form]", self.reply)
         url = self.reply.split("](", 1)[1].split(")", 1)[0]
         params = parse_qs(urlsplit(url).query)
         self.assertEqual(set(params), {"title", "body"})
@@ -89,6 +92,35 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
             f"{TEXT}\n\nVersion: {SHA}\nRuleset: pulp\nLanguage: en\nPlace: campaign channel"])
         for secret in (HERO, CAMPAIGN, str(ALICE), str(KEEPER), str(GUILD), str(TABLE)):
             self.assertNotIn(secret, unquote_plus(url))
+
+    async def test_only_the_keepers_can_name_another_players_roll(self):
+        bot = self.interaction.client
+        with get_conn(bot.db_path) as conn, conn:
+            CampaignService(conn)._set_member(self.cid, BOB, "player", "active")
+        for actor in (KEEPER, BOB):
+            await bot.tree.get_command("report").callback(it(actor, TABLE), TEXT, self.roll)
+        with get_conn(bot.db_path) as conn:
+            rows = dict(conn.execute("SELECT reporter_id, roll_id FROM bug_reports"))
+        self.assertEqual(rows[str(KEEPER)], self.roll)
+        self.assertIsNone(rows[str(BOB)])
+
+    async def test_refusal_returns_the_unsaved_draft_privately(self):
+        bot = self.interaction.client
+        again = it(ALICE, TABLE)
+        draft = "my second report\n" + "字" * 983
+        await bot.tree.get_command("report").callback(again, draft)
+        (_, (reply,), options), = again.response.calls
+        self.assertTrue(options["ephemeral"])
+        self.assertIn("NOT saved", reply)
+        self.assertTrue(reply.endswith("\n" + draft))
+        with get_conn(bot.db_path) as conn:
+            self.assertEqual([r[0] for r in conn.execute("SELECT text FROM bug_reports")], [TEXT])
+
+    def test_replaying_migration_preserves_the_report(self):
+        sql = (MIGRATIONS_DIR / "193_bug_reports.sql").read_text(encoding="utf-8")
+        with get_conn(self.interaction.client.db_path) as conn:
+            conn.executescript(sql)  # bootstrap already ran it once
+            self.assertEqual(conn.execute("SELECT text FROM bug_reports").fetchone()[0], TEXT)
 
 
 class VersionTests(unittest.TestCase):
