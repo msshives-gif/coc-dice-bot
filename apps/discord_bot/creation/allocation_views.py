@@ -22,6 +22,7 @@ from cocbot.occupations.rules import CTHULHU_MYTHOS, MODE_SET, BatchResult
 from cocbot.occupations.service import BatchRejected, ChoicesChanged, all_skill_keys, load_points, skill_bases
 from cocbot.ui.creation_text import batch_result_text, parse_points
 from cocbot.ui.skill_picker import PickerPage, build_search_index, picker_page
+from cocbot.campaigns import modern
 
 class InterestSpecView(SpecNameView):
     """Interest picker: a listed specialization opens the interest-points form for it; a typed one is
@@ -142,7 +143,7 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
 def _interest_picker_step(r: R, check, mode: str, page: int, category: Optional[str], query: str,
                           ppage: int, origin: str = "overview", last: Optional[str] = None,
                           named_specs: Pending = ()) -> Tuple[discord.Embed, discord.ui.View]:
-    from cocbot.campaigns import modern                            # not the modern-only ones (off)
+    # not the modern-only ones (off)
     offered = set(modern.offered(r.svc.conn, r.inv, all_skill_keys(r.svc.conn, r.inv.ruleset)))   # Pulp-only: Pulp only
     offered.update(specs.held(r.svc.conn, r.inv.id))               # and the hero's own specializations
     keys = [k for k in r.names if k != CTHULHU_MYTHOS and k in offered]
