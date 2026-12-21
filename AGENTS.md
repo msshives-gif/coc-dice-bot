@@ -58,9 +58,10 @@ This is a hobby game bot built quickly, not critical infrastructure, so process 
 - Every user-facing string lives in `cocbot/i18n.py` in English and Chinese.
 - Do not keep an old look or behaviour only because it is familiar: when a change makes a command
   clearer or more useful, apply it everywhere it fits.
-- Keep changes to upstream's files small so upstream can still be merged; Pulp code lives in
-  `cocbot/pulp/`, `cocbot/rulesets.py`, `cocbot/ui/pulp_text.py`, `apps/discord_bot/pulp_*.py` and
-  `data/pulp/`. The remote for upstream is named `upstream`.
+- This fork no longer tries to stay mergeable with upstream: put code where a reader would look
+  for it (`CONTRIBUTING.md`), not where it keeps upstream's files small. The remote for upstream
+  is named `upstream`; a fix from there is taken by hand, one change at a time. Migration
+  numbers below 100 remain upstream's.
 - A rule question is settled from the owner's copy of the book, then recorded in `docs/PULP.md`
   with its page number. Readings the book does not settle are marked there as ours.
 - Accepted limits are listed in `docs/PULP.md` section 7. A newly imagined edge case goes on that
