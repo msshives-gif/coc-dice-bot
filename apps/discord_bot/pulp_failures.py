@@ -161,7 +161,7 @@ def wound_choice(db_path, lang, hero, damage, interaction, *, reserve=None, lead
 
 
 def result_line(conn, roll, lang):
-    from apps.discord_bot.combat_views import hit_text
+    from apps.discord_bot.damage_text import hit_text
     from cocbot.pulp.table_effects import halved
     lang = data_lang(lang)
     f = F.current(conn, roll)

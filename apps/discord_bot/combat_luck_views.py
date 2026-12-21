@@ -370,7 +370,7 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
         settled = next((s for s in (settled_already(view.db_path, rid, interaction.user.id, lang) for rid in spent)
                         if s), None)
         if stale:       # the post is behind the set (its edit and its repost failed): what stands
-            from apps.discord_bot.combat_views import damage_text       # now, then the post drawn again with its Apply
+            from apps.discord_bot.damage_text import damage_text       # now, then the post drawn again with its Apply
             now = f"{render('fx15y_set_now', lang)}\n{damage_text(d, lang, db_path=view.db_path, luck=False)}"
             await _reply(interaction, (f"{settled}\n{now}" if settled else now)[:2000])
             await redraw_fresh(view, message, interaction.followup.send)
@@ -430,7 +430,7 @@ async def redraw_fresh(view, message, send) -> None:
         view.stop()
         hold(fresh, fresh.message)
         return
-    from apps.discord_bot.combat_views import damage_text
+    from apps.discord_bot.damage_text import damage_text
     from apps.discord_bot.sanity_day_views import send_parts
     try:
         fresh.earlier_messages = []

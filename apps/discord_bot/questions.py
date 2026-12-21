@@ -298,7 +298,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 if root and not getattr(root, "run_buttons", None):
                     found.append((root, None))
                 elif not roll_is_damaged(conn, r, user):
-                    from apps.discord_bot.combat_views import damage_choices
+                    from cocbot.combat_damage import damage_choices
                     from apps.discord_bot.roll_views import LuckButtonView
                     choices = damage_choices(conn, r, False)
                     if choices:
@@ -307,7 +307,8 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
         if roll and found:
             from cocbot.rolls.service import RollService
             from cocbot.rolls.opposed import answered
-            from apps.discord_bot.combat_views import opposed_damage, may_roll_damage
+            from apps.discord_bot.combat_views import opposed_damage
+            from cocbot.campaigns.standing import may_roll_damage
             from cocbot.combat import damage_rolled
             service = RollService(conn)
             current = service._get(roll)
@@ -337,7 +338,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
 
 
 def roll_is_damaged(conn, roll, user):
-    from apps.discord_bot.combat_views import may_roll_damage
+    from cocbot.campaigns.standing import may_roll_damage
     from cocbot import combat
     return (roll.opposed_of or not may_roll_damage(conn, roll, user)
             or combat.damage_rolled(conn, roll.id) or combat.before_picks(conn, roll))

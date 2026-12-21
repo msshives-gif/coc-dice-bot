@@ -88,5 +88,5 @@ it replaces, then `settle_change` runs. The old roll row is never changed.
   `apps/discord_bot/roll_views.py::KeeperPickView._roll_body`, which calls `run_check` inside the `talent`
   question's `answering` transaction, with the pick and the original interaction id.
 - **Automatic fire and several shots** (`/check bullets:` and `shots:`) leave at `go` for
-  `apps/discord_bot/combat_views.py`, which rolls its own sets in its own transactions. That path is not
+  `apps/discord_bot/combat_views.py` → `cocbot/combat_sets.py`, which rolls its own sets in its own transactions. That path is not
   traced here.

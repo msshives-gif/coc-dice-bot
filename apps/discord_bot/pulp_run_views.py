@@ -70,7 +70,8 @@ def controls(conn, roll, db_path, lang, opposed=None):
                     with get_conn(db_path) as c:
                         group = set_of(c, now.id)
                     if group:
-                        from apps.discord_bot.combat_views import damage_text, damage_view, luck_on
+                        from apps.discord_bot.damage_text import damage_text
+                        from apps.discord_bot.combat_views import damage_view, luck_on
                         from apps.discord_bot.sanity_day_views import send_post
                         damage = group[0]
                         fresh = damage_view(db_path, damage, lang)

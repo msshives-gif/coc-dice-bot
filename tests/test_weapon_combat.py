@@ -141,7 +141,7 @@ class CombatTests(rs.KeeperAdjustBase):
     def test_a_long_automatic_post_keeps_every_line_after_armour(self):
         # 30 bullets at Submachine Gun 99, every die 1 (01: all hit): one message of under 2,000 characters, which
         # typed armour makes longer than one message holds; the rest goes out as a further message with the buttons
-        from apps.discord_bot.combat_views import damage_text
+        from apps.discord_bot.damage_text import damage_text
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Submachine Gun", 99)

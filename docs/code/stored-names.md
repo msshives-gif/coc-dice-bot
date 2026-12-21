@@ -231,8 +231,8 @@ A stored question is a decision posted with buttons that must still work after a
 
 ### Request keys
 
-- **`combat_damage.request_key`:** `dmg:<roll id>:<key>` (`apps/discord_bot/combat_views.py::roll_damage`),
-  `auto:<request>` (`apps/discord_bot/combat_views.py::auto_fire_roll`), `shots:<request>` (`apps/discord_bot/combat_views.py::shots_roll`). `cocbot/combat.py` and
+- **`combat_damage.request_key`:** `dmg:<roll id>:<key>` (`cocbot/combat_damage.py::roll_damage`),
+  `auto:<request>` (`cocbot/combat_sets.py::auto_fire_roll`), `shots:<request>` (`cocbot/combat_sets.py::shots_roll`). `cocbot/combat.py` and
   `cocbot/combat_ammo.py` find rows again with `LIKE 'dmg:%'`, `'auto:%'`, `'shots:%'`; a renamed prefix hides old
   rows from those queries.
 - **`sheet_outbox.attack`:** `damage:<damage id>`, passed to `apps/discord_bot/announcer.py::post` and looked up by

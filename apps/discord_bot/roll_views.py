@@ -245,7 +245,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         if patient is not None:
             patient_name = conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (patient,)).fetchone()[0]
         failed_therapy = offer_failure(conn, roll)
-        from apps.discord_bot.combat_views import damage_choices
+        from cocbot.combat_damage import damage_choices
         from cocbot.combat import damage_rolled
         damage = damage_choices(conn, roll)
         if damage and damage_rolled(conn, roll.id):
@@ -609,7 +609,7 @@ class LuckButtonView(QuestionView):
                 name = campaign_name(conn, status.roll)
                 from cocbot.combat_luck import on_a_post
                 posted = on_a_post(conn, status.roll)       # Luck from the post it is in
-                from apps.discord_bot.combat_views import damage_choices
+                from cocbot.combat_damage import damage_choices
                 damage = bool(damage_choices(conn, status.roll))     # Luck first, then damage
         except NotFound:
             await _reply(interaction, f"⚠️ {render('luck_not_yours', lang)}")

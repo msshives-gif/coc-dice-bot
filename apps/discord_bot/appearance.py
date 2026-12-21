@@ -37,7 +37,7 @@ def _resume(modal, view, interaction, declare):
         plan = _plan(uid, guild, channel, args.target_or_skill, lang)(tx)
         verify_request(tx, plan, (view.campaign_id, view.investigator_id), view.picked_by_id if declare else None)
         if args.bullets or args.shots > 1:
-            from apps.discord_bot.combat_views import auto_fire_roll, shots_roll
+            from cocbot.combat_sets import auto_fire_roll, shots_roll
             roll = auto_fire_roll if args.bullets else shots_roll
             dmg, plan, new = roll(tx, uid, guild, channel, args, lang, view.request_id, keeper_picked=bool(declare))
             return _post_set(db, interaction, dmg, plan, new, lang)
@@ -61,7 +61,8 @@ async def _post_start(db, interaction, first, lang):
 
 
 async def _post_set(db, interaction, dmg, plan, new, lang):
-    from apps.discord_bot.combat_views import damage_text, damage_view, luck_on
+    from apps.discord_bot.damage_text import damage_text
+    from apps.discord_bot.combat_views import damage_view, luck_on
     from apps.discord_bot.roll_views import post_request_roll
     from apps.discord_bot.sanity_day_views import send_parts
     view = damage_view(db, dmg, lang, plan.private) if new else None

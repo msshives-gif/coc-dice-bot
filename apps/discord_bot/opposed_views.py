@@ -14,7 +14,8 @@ from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal, restoring
-from apps.discord_bot.combat_views import damage_gate, opposed_damage
+from cocbot.combat_damage import damage_gate
+from apps.discord_bot.combat_views import opposed_damage
 
 from apps.discord_bot.roll_views import _err, _lang, _public_rolls, _reply, roll_embed
 from cocbot import combat
