@@ -6,7 +6,7 @@ Status: draft for review on `feature/roll-interactions` (based on `feature/keepe
 
 This section describes the bot as this design found it; the sections after it are the design that answered it.
 
-* `/check` (`apps/discord_bot/main.py`) calls `plan_check()` (`cocbot/campaigns/checks.py`), which picks the target, investigator, rule profile and visibility. It then rolls with `d100_check_details()`, builds an embed and posts it (ephemeral when the campaign's rolls were private; this fork no longer has that setting, section 6).
+* `/check` (`apps/discord_bot/play/rolls/check_command.py`) calls `plan_check()` (`cocbot/campaigns/checks.py`), which picks the target, investigator, rule profile and visibility. It then rolls with `d100_check_details()`, builds an embed and posts it (ephemeral when the campaign's rolls were private; this fork no longer has that setting, section 6).
 * Nothing about the roll is stored, except a one-line `campaign_events` row of kind `roll` for private campaign rolls (`record_private_roll`). That row is free text and cannot drive later decisions.
 * Luck lives in `investigators.luck`, one value per investigator. While it plays in a campaign it changes only through `CampaignService` in that campaign's channels (audited; a typed Luck change is Keeper-revertible, a Luck spend on a roll is not: the Keeper corrects it with **Adjust**, section on Luck spending below); otherwise through the player's own sheet and rolls.
 * `success_level()` already takes a `CheckRules` (critical range, fumble rule).
@@ -184,12 +184,13 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
 | Records, reads, atomic spend | `cocbot/rolls/service.py` (`RollService`) |
 | Luck deduction on a campaign roll + audit | `CampaignService.spend_luck_in_tx` |
 | Text (no Discord) | `cocbot/ui/roll_text.py` |
-| `/check`, `/rolls` | `apps/discord_bot/main.py` |
+| `/roll` | `apps/discord_bot/play/rolls/roll_command.py` |
+| `/check` and its suggestions | `apps/discord_bot/play/rolls/check_command.py`, `apps/discord_bot/play/rolls/check_subjects.py` |
 | Keeper talent request | `apps/discord_bot/play/rolls/keeper_pick_views.py` |
 | Check result | `apps/discord_bot/play/rolls/check_post.py` |
 | Check buttons and Push form | `apps/discord_bot/play/rolls/roll_views.py` |
 | Luck confirmation and receipts | `apps/discord_bot/play/rolls/luck_views.py` |
-| `/rolls` embeds | `apps/discord_bot/play/rolls/roll_history.py` |
+| `/rolls` and its embeds | `apps/discord_bot/play/rolls/roll_history.py` |
 
 ## 6. Privacy and history
 

@@ -3,7 +3,7 @@
 The readout (cocbot.campaigns.party) is private to the Keeper. From it the Keeper prompts one name, several or everyone
 (or the lowest Luck for a group Luck roll, Keeper Rulebook p. 90): ONE public post in the campaign's channel names and
 pings them, with a Roll button. A prompted player's press runs /check itself (the registered command's own roll path,
-main.plain_check, through the weapon question where there is one, with the prompt's subject, difficulty and dice), so
+plain_check in check_command.py, through the weapon question where there is one, with the prompt's subject, difficulty and dice), so
 the roll is the player's ordinary /check with all it carries. The roll counts, and the prompt's Sanity loss
 is written, when the roll is written and before anything is posted.
 a Keeper's press makes the roll of a prompted player who has not rolled (several: the Keeper picks
@@ -723,7 +723,7 @@ class PromptView(QuestionView):
         notes: list = []
 
         async def go(it, a) -> None:
-            """The player's own /check (main.plain_check), at the press or at the weapon question's answer."""
+            """The player's own /check (plain_check in check_command.py), at the press or at the weapon question's answer."""
             again = self._refusal(uid)
             if again is not None:
                 await _private(it, f"⚠️ {again}")

@@ -121,8 +121,6 @@ INTENDED = {
 }
 
 TO_SPLIT = {
-    # rolls/check_command, main
-    "apps/discord_bot/main.py",
     # campaigns/game_day, sanity/day
     "cocbot/campaigns/sanity_day.py",
     # errors, characters/service

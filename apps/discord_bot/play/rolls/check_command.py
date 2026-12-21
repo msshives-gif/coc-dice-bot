@@ -1,0 +1,389 @@
+"""Register /check, run checks and suggest options as the player types."""
+from __future__ import annotations
+
+import dataclasses
+import logging
+from typing import List, Optional
+
+import discord
+from discord import app_commands
+
+from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts.panels import reply_error, Ctx
+from apps.discord_bot.posts.post_views import hold         # its buttons are removed from it when their time is up
+from apps.discord_bot.play.rolls.after_roll import (after_read,       # one follow-up
+                                                    after_augment)     # an augmented use's Sanity
+from apps.discord_bot.play.rolls.check_embed import CheckEmbedInput
+from apps.discord_bot.play.rolls.check_subjects import subject_choices
+from apps.discord_bot.play.rolls.keeper_pick_views import keeper_request
+from apps.discord_bot.play.rolls.check_post import roll_embed, difficulty_dropped_line
+from apps.discord_bot.play.rolls.roll_views import roll_view
+from apps.discord_bot.play.combat.weapon_pick_views import picking      # the weapon before the dice
+from apps.discord_bot.play.combat.shot_sets import several_shots, auto_fire
+from apps.discord_bot.play.rolls.opposed_views import start_opposed
+from apps.discord_bot.play.wounds.wound_views import after_check
+from cocbot import combat_pick as P, weapon_list as WL
+from cocbot.campaigns.checks import CheckPlan, plan_check, check_ruleset
+from cocbot.campaigns.rules import standalone_profile
+from cocbot.campaigns.service import CampaignService
+from cocbot.characters.check_target import (
+    NUMERIC_MAX,
+    NUMERIC_MIN,
+    CheckTarget,
+    CheckTargetError,
+)
+from cocbot.characters.service import (CharacterError, InvestigatorService,
+                                       playing_campaign)      # its Luck only in its campaign
+from cocbot.characters.sheet_rest import load_weapons
+from cocbot.combat_dual import with_args
+from cocbot.db.connection import get_conn
+from cocbot.i18n import render
+from cocbot.mechanics.checks import RAW_RULES
+from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
+from cocbot.preferences import get_language
+from cocbot.pulp.roll_talents import RollStored, declare_choices, settle_choices, combined_choices
+from cocbot.rolls.check_run import CheckArgs, run_check
+from cocbot.rolls.combined import not_with
+from cocbot.rolls.service import luck_scope
+from cocbot.rulesets import PULP
+from cocbot.ui.pulp_text import declare_choice_label
+
+log = logging.getLogger("cocbot")
+
+DIFFICULTY_CHOICES = [app_commands.Choice(name="Regular", value="regular"),
+                      app_commands.Choice(name="Hard", value="hard"),
+                      app_commands.Choice(name="Extreme", value="extreme")]
+# a ranged check's band (cocbot.combat.BANDS; Keeper Rulebook p. 112)
+NEED_CHOICES = [app_commands.Choice(name="Both must succeed", value="both"),     # a combined roll
+                app_commands.Choice(name="Either is enough", value="either")]
+RANGE_CHOICES = [app_commands.Choice(name="Normal (base range)", value="normal"),
+                 app_commands.Choice(name="Long (up to twice: Hard; a Throw with no weapon: extended, a penalty die)", value="long"),
+                 app_commands.Choice(name="Very long (up to four times: Extreme)", value="very_long"),
+                 app_commands.Choice(name=render("fx18k_point_choice", "en"), value="point_blank")]
+
+
+def build_check_input(
+    target: CheckTarget, user_display_name: str, roll: int, bonus_penalty: int, bp_candidates,
+    plan: Optional[CheckPlan] = None,
+) -> CheckEmbedInput:
+    label = target.label if not target.detail else f"{target.label} ({target.detail})"
+    actor = user_display_name
+    if target.investigator is not None:
+        actor = f"{target.investigator.name} · {user_display_name}"
+    return CheckEmbedInput(
+        actor_name=actor,
+        skill_name_display=label,
+        skill_value=target.value,
+        rolled=roll,
+        bp_dice=abs(bonus_penalty),
+        bp_mode="bonus" if bonus_penalty > 0 else "penalty" if bonus_penalty < 0 else None,
+        bp_candidates=bp_candidates,
+        base_value=target.base_value if target.detail == "trained" else None,
+        rules=plan.rules.to_check_rules() if plan is not None else RAW_RULES,
+        context_note=plan.note if plan is not None else None,
+    )
+
+
+def _asked(ns) -> tuple:
+    """(net dice, difficulty) a /check's autocomplete reads from the options already filled in (unset: 0,
+    "regular"). hidden no longer changes who settles a part, so it is not read."""
+    try:
+        net = int(getattr(ns, "bonus_penalty", 0) or 0)
+    except (TypeError, ValueError):
+        net = 0
+    difficulty = getattr(ns, "difficulty", None)
+    difficulty = str(getattr(difficulty, "value", difficulty) or "regular").lower()
+    if difficulty not in ("regular", "hard", "extreme"):
+        difficulty = "regular"
+    return net, difficulty
+
+
+def register_check(bot) -> app_commands.Command:
+    tree = bot.tree
+
+    @tree.command(
+        name="check",
+        description="CoC 7e check: a target number, a skill or a characteristic, using your investigator.",
+    )
+    @app_commands.describe(
+        target_or_skill=render("fx18s_check_subject", "en", lo=NUMERIC_MIN, hi=NUMERIC_MAX),
+        bonus_penalty="Bonus (+) or penalty (-) dice",
+        difficulty="Required difficulty (default Regular)",
+        talents="Pulp heroes: add talent bonus dice automatically (default on)",
+        hidden="Only you see the result (a campaign's players cannot use it in the campaign's channels)",
+        declare="Pulp heroes: a talent to use on this roll, said before it (pick from the list; Luck costs are paid)",
+        opposed="Start an opposed roll: anyone else presses Roll against to roll the other side (no difficulty)",
+        range="Firearms, bows, thrown weapons: the band; a Throw with no weapon: normal or long (a penalty die)",
+        bullets=render("fx18a_bullets", "en"),
+        targets=render("fx18a_targets", "en"),
+        yards=render("fx18a_yards", "en"),
+        volley=render("fx18a_volley", "en"),
+        shots="Several shots in one round with one weapon (a handgun's 1 (3), a shotgun's 1 or 2): how many",
+        weapon="The weapon (asked otherwise): one of your sheet's weapons, or one from the full list",
+        also="Combined roll: a second skill or characteristic of yours the same one roll is compared with",
+        need="Combined roll: both must succeed (default), or either is enough",
+        dual="Pulp: one hand's attack with a weapon in each hand (a penalty die, wider fumbles; p. 71)",
+    )
+    @app_commands.choices(difficulty=DIFFICULTY_CHOICES, range=RANGE_CHOICES, need=NEED_CHOICES)
+    async def check(
+        interaction: discord.Interaction,
+        target_or_skill: str,
+        bonus_penalty: int = 0,
+        difficulty: Optional[app_commands.Choice[str]] = None,
+        talents: bool = True,
+        hidden: bool = False,
+        declare: Optional[str] = None,
+        opposed: bool = False,
+        range: Optional[app_commands.Choice[str]] = None,
+        bullets: Optional[app_commands.Range[int, 1, 100]] = None,
+        shots: Optional[app_commands.Range[int, 1, 10]] = None,
+        weapon: Optional[str] = None,
+        also: Optional[str] = None,
+        need: Optional[app_commands.Choice[str]] = None,
+        dual: bool = False,
+        targets: Optional[app_commands.Range[int, 1, 33]] = None,
+        yards: Optional[app_commands.Range[int, 0]] = None,
+        volley: Optional[app_commands.Range[int, 3, 100]] = None,
+    ) -> None:
+        args = CheckArgs(target_or_skill, bonus_penalty, difficulty.value if difficulty else "regular", talents, hidden,
+                         declare, range.value if range else None, int(bullets or 0), int(shots or 0),
+                         (weapon or "").strip() or None, also=(also or "").strip() or None,
+                         need=need.value if need else "both", targets=targets if targets is not None else 1,
+                         yards=yards or 0, volley=volley)
+        with get_conn(bot.db_path) as conn:
+            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+        if (not bullets and any(x is not None for x in (targets, yards, volley))) or (yards and args.targets < 2):
+            await interaction.response.send_message(render("fx18a_options", lang), ephemeral=True)
+            return
+        if abs(bonus_penalty) > MAX_BONUS_PENALTY_DICE:
+            await interaction.response.send_message(render("fx18w_dice", lang), ephemeral=True)
+            return
+        if dual:                                # dual wielding (Pulp Cthulhu p. 71)
+            refused = with_args(args, bullets=bool(bullets))
+            if refused is not None:
+                await interaction.response.send_message(f"❌ {render(refused, lang)}", ephemeral=True)
+                return
+            args = dataclasses.replace(args, dual=True, bonus_penalty=args.bonus_penalty - 1)
+        if args.also:                           # a combined roll is no attack or opposed roll
+            with_ = not_with(opposed=opposed, bullets=bullets, shots=bool(shots and shots > 1), range=range,
+                             weapon=args.weapon)
+            if with_ is not None:
+                await interaction.response.send_message(f"❌ {render('b16r_not_with', lang, option=with_)}",
+                                                        ephemeral=True)
+                return
+        elif need is not None:                  # need: alone asks for nothing; said, not ignored
+            await interaction.response.send_message(f"❌ {render('b16r_need_alone', lang)}", ephemeral=True)
+            return
+        if shots and shots > 1 and (bullets or opposed):     # several shots are neither
+            await interaction.response.send_message(f"❌ {render('sw_d_shots_not_with', lang)}", ephemeral=True)
+            return
+        if (range or bullets) and opposed:      # a range or bullets go with an attack, not an opposed roll
+            # a Throw's extended distance is one penalty die, typed by hand here (K p. 77)
+            why = "fx16t_not_opposed_range" if range and range.value in ("long", "very_long") and not bullets \
+                else "cb_not_opposed"
+            await interaction.response.send_message(f"❌ {render(why, lang)}", ephemeral=True)
+            return
+        async def go(interaction, args) -> None:
+            if shots and shots > 1:             # several shots in a round, one post as automatic fire
+                await several_shots(bot.db_path, interaction, args, lang)
+                return
+            if bullets:                         # automatic fire, its volleys and one summary
+                await auto_fire(bot.db_path, interaction, args, lang)
+                return
+            if opposed:                         # the first side of an opposed roll
+                await start_opposed(bot.db_path, interaction, args)
+                return
+            await plain_check(interaction, args)
+        await picking(bot.db_path, interaction, args, lang, go)
+
+    async def plain_check(interaction, args, stored=None, question=None) -> None:
+        """stored: called with the roll once it is written, before any Discord call (a party prompt counts
+        it and enters its Sanity loss there)."""
+        lang = "en"
+        channel_id = getattr(interaction, "channel_id", None)
+        try:
+            with get_conn(bot.db_path) as conn:
+                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            # Pulp talents: a declared part acts on the roll, then the automatic talent die (nothing
+            # for standard 7e; talents:false turns it off), all recorded with the roll in its transaction. The
+            # plan and the roll go through run_check, the path the Keeper's request rolls through too.
+            from contextlib import nullcontext
+            with (question.answering(interaction, "roll") if question else nullcontext()) as tx:
+                plan, out = run_check(bot.db_path, interaction.user.id, interaction.guild_id, channel_id, args, lang,
+                                      getattr(interaction, "id", None), standard_actor=interaction.user.id, tx=tx)
+                if question and stored and out.roll:
+                    stored(out.roll)
+        except CheckTargetError as e:
+            from cocbot.i18n import localize
+            await interaction.response.send_message(f"❌ {localize(e.args[0] if e.args else e, lang)}", ephemeral=True)
+            return
+        except CharacterError as e:
+            from apps.discord_bot.play.combat.ammo_views import empty_reply      # an empty gun offers Reload
+            if await empty_reply(bot.db_path, interaction, e, lang):
+                return
+            # every refusal of the declare option follows the viewer's language, as the apply refusals do
+            await reply_error(interaction, e, Ctx(bot.db_path, interaction.user.id, interaction.guild_id, lang,
+                                                  getattr(interaction, "channel_id", None)))
+            return
+        except RollStored:                      # the roll is stored; reading it back failed
+            log.exception("/check: the roll is stored, but reading it back failed")
+            await interaction.response.send_message(f"⚠️ {render('kv_roll_stored', lang)}", ephemeral=True)
+            return
+        if out.ask is not None:
+            # a Keeper picks the declared part's effect first; the request is public, nothing is rolled
+            text, request = keeper_request(bot.db_path, plan, out.ask, args, roller=interaction.user.id,
+                                           display_name=interaction.user.display_name, lang=lang,
+                                           guild_id=interaction.guild_id, channel_id=channel_id,
+                                           request_id=getattr(interaction, "id", None))
+            await interaction.response.send_message(text, view=request)
+            request.sent()                      # its window counts from the posting
+            return
+        roll = out.roll
+        if stored is not None and not question:
+            stored(roll)
+
+        judged_now = out.wound
+        embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang,
+                           extra_lines=difficulty_dropped_line(args, roll, lang))
+        kwargs = {"embed": embed}
+        view = roll_view(bot.db_path, roll, interaction.user.display_name, lang)
+        if view is not None:
+            kwargs["view"] = view
+        if roll.private:
+            kwargs["ephemeral"] = True
+        changes = announcer.Receipt()
+        if not roll.private:
+            changes.attach(embed)
+        hold(view, await interaction.response.send_message(**kwargs))
+        if not roll.private:
+            changes.claim(attack=f"roll:{roll.id}")
+        await after_check(bot.db_path, interaction, roll, lang, judged_now)
+        await after_read(bot.db_path, interaction, roll, lang)
+        await after_augment(bot.db_path, interaction, roll, lang)
+
+    check.extras["plain_check"] = plain_check      # a party prompt's roll (party_views.PromptView)
+    return check
+
+
+def register_check_autocompletes(bot, check: app_commands.Command) -> None:
+    @check.autocomplete("weapon")
+    async def weapon_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
+        """The roller's sheet weapons for the skill typed (all of them when it cannot be read), then
+        the weapons list (a search of what is typed, else the weapons for the skill)."""
+        try:                                    # an autocomplete that fails offers nothing, never raises
+            return _weapon_choices(interaction, current)
+        except Exception:                       # noqa: BLE001 - the box shows no choices; typing the weapon still works
+            log.warning("/check weapon autocomplete failed", exc_info=True)
+            return []
+
+    def _weapon_choices(interaction, current: str) -> List[app_commands.Choice[str]]:
+        cur = (current or "").strip()
+        out: List[app_commands.Choice[str]] = []
+        with get_conn(bot.db_path) as conn:
+            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            skill, inv, ruleset = None, None, None
+            modern = False
+            raw = str(getattr(getattr(interaction, "namespace", None), "target_or_skill", "") or "")
+            try:
+                plan = plan_check(conn, interaction.user.id, interaction.guild_id,
+                                  getattr(interaction, "channel_id", None), raw)
+                modern = P.modern_game(plan)
+                skill = plan.target.key if plan.target.kind == "skill" else None
+                inv = plan.target.investigator
+                ruleset = getattr(inv, "ruleset", None) if inv is not None else plan.rules.ruleset
+            except Exception:                   # noqa: BLE001 - an unreadable skill: every sheet weapon, the whole list
+                ctx = CampaignService(conn).context(interaction.user.id, getattr(interaction, "channel_id", None))
+                inv = ctx.investigator if ctx is not None else \
+                    InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
+                modern = bool(ctx and ctx.rules.modern_game)
+                ruleset = getattr(inv, "ruleset", None)
+            low = cur.casefold()
+            if inv is not None:
+                for w in load_weapons(conn, inv.id):
+                    if (skill is None or w.skill_key == skill) and (not low or low in w.name.casefold()):
+                        out.append(app_commands.Choice(name=f"🎒 {w.name}"[:100], value=f"{P.SHEET_PREFIX}{w.id}"))
+                if skill == P.UNARMED_SKILL and (not low or low in render("b15w_opt_unarmed", lang).casefold()):
+                    out.append(app_commands.Choice(name=render("b15w_opt_unarmed", lang)[:100], value=P.UNARMED))
+            found = WL.search(cur) if cur else (P.list_for_skill(skill, ruleset) if skill else WL.weapons())
+            for e in WL.available(found, modern, ruleset):
+                if len(out) >= 25:
+                    break
+                name = e["zh"] if lang == "zh" else e["en"]
+                out.append(app_commands.Choice(name=f"📜 {name}"[:100], value=f"{P.LIST_PREFIX}{e['id']}"[:100]))
+        return out[:25]
+
+    @check.autocomplete("also")
+    async def also_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
+        """The same subjects as target_or_skill, without a plain number."""
+        if current.strip().isdigit():
+            return []
+        return await check_autocomplete(interaction, current)
+
+    @check.autocomplete("target_or_skill")
+    async def check_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
+        if current.strip().isdigit():
+            return [app_commands.Choice(name=f"Target {current.strip()}"[:100], value=current.strip()[:100])]
+        with get_conn(bot.db_path) as conn:
+            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            channel_id = getattr(interaction, "channel_id", None)
+            ctx = CampaignService(conn).context(interaction.user.id, channel_id)
+            inv = ctx.investigator if ctx is not None else \
+                InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
+            # the ruleset /check resolves names under here; Pulp-only skills only where Pulp is in force
+            return subject_choices(conn, lang, current, inv,
+                                   check_ruleset(conn, interaction.user.id, interaction.guild_id, channel_id))
+
+    @check.autocomplete("declare")
+    async def declare_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
+        """The hero's held talent parts that can act on a roll, for the subject typed when it resolves
+        (every such part when it does not); declare-only parts and free ones."""
+        ns = getattr(interaction, "namespace", None)
+        typed = str(getattr(ns, "target_or_skill", None) or "").strip()
+        channel_id = getattr(interaction, "channel_id", None)
+        # the other options as filled in so far (who settles a two-effect part depends on them)
+        net, asked_difficulty = _asked(ns)
+        with get_conn(bot.db_path) as conn:
+            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            plan = None
+            if typed:
+                try:
+                    plan = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, typed)
+                except (CheckTargetError, CharacterError):
+                    plan = None
+            if plan is not None:
+                inv = plan.target.investigator
+            else:
+                # no subject yet: the rules and Luck scope of this channel (a numeric target names no skill)
+                try:
+                    plan = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, "1")
+                except (CheckTargetError, CharacterError):
+                    return []
+                ctx = CampaignService(conn).context(interaction.user.id, channel_id)
+                inv = ctx.investigator if ctx is not None else \
+                    InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
+            # nothing where the rules in force are not Pulp; no part that costs Luck without a Luck scope
+            rules = plan.rules if plan.campaign is not None or inv is None else standalone_profile(inv.ruleset)
+            found = []
+            if inv is not None and rules.ruleset == PULP:
+                can_pay = luck_scope(plan, inv) != "none" and (plan.context is not None
+                                                                or playing_campaign(conn, inv.id) is None)
+                found = (declare_choices(inv.talents, plan.target.kind, plan.target.key, plan.target.alias,
+                                         can_pay=can_pay) if plan.target.investigator is not None
+                         else declare_choices(inv.talents, can_pay=can_pay))
+                also = str(getattr(ns, "also", None) or "").strip()
+                if also and plan.target.investigator is not None:
+                    try:
+                        second = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, also)
+                    except (CheckTargetError, CharacterError):
+                        return []
+                    found = list(combined_choices(inv.talents, plan.target, second.target, can_pay))
+                found = settle_choices(found, plan, net, asked_difficulty)
+                if also:
+                    found = [c for c in found if c.keeper or c.effect == "bonus_die"]
+        cur = (current or "").strip().lower()
+        out: List[app_commands.Choice[str]] = []
+        for c in found:
+            name = declare_choice_label(c, lang)
+            if not cur or cur in name.lower() or cur in c.value:
+                out.append(app_commands.Choice(name=name[:100], value=c.value[:100]))
+        return out[:25]

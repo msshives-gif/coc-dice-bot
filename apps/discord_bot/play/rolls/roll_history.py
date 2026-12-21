@@ -1,8 +1,15 @@
+"""Show recent checks and reopen a stored roll with /rolls."""
 from __future__ import annotations
 
 import dataclasses
+from typing import Optional
 
 import discord
+from discord import app_commands
+
+from apps.discord_bot.posts.panels import reply_error
+from cocbot.characters.service import CharacterError
+from cocbot.preferences import get_language
 
 from apps.discord_bot.play.rolls.check_post import campaign_name, outsider_line
 from cocbot.db.connection import get_conn
@@ -59,3 +66,48 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str, *, show_lu
     if cost:
         e.add_field(name=render("ps_detail_field", lang)[:256], value=cost[:1024], inline=False)
     return e
+
+
+def register_rolls(bot, damage_again) -> None:
+    tree = bot.tree
+
+    @tree.command(name="rolls", description="Your recent checks (private)")
+    @app_commands.describe(roll="Show one roll in detail (its number, e.g. 12)")
+    async def rolls(interaction: discord.Interaction, roll: Optional[app_commands.Range[int, 1]] = None) -> None:
+        with get_conn(bot.db_path) as conn:
+            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+        view = line = None
+        if roll is not None:            # a stored attack's Roll damage, attached again
+            view, line = damage_again(bot.db_path, interaction.user.id, roll, getattr(interaction, "channel_id", None),
+                                      interaction.user.display_name, lang)
+        try:
+            embed = (recent_embed(bot.db_path, interaction.user.id, lang) if roll is None
+                     else detail_embed(bot.db_path, interaction.user.id, roll, lang,
+                                       show_luck=bool(getattr(view, "luck_button", None))))
+        except CharacterError as e:
+            if view is None and line is None:
+                from apps.discord_bot.play.combat.apply_views import finished_damage
+                receipt = finished_damage(bot.db_path, interaction.user.id, getattr(interaction, "channel_id", None),
+                                          lang, roll=roll)
+                if receipt:
+                    from apps.discord_bot.play.sanity.sanity_day_views import send_parts
+                    await send_parts(interaction.response.send_message, interaction.followup.send, receipt, None,
+                                     ephemeral=True)
+                    return
+                await reply_error(interaction, e)
+                return
+            from cocbot.i18n import render
+            from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+            embed = None
+            with get_conn(bot.db_path) as conn:
+                subject = conn.execute("SELECT campaign_id FROM rolls WHERE roll_id=?", (roll,)).fetchone()
+                keeper = (subject and subject[0] and
+                          CampaignService(conn).role_of(subject[0], interaction.user.id) in KEEPER_ROLES)
+            code = "fx16a_rolls_keeper" if keeper else "con1c_on_roll"
+            line = "\n".join(x for x in (render(code, lang, id=roll), line) if x)
+        kwargs = {"embed": embed, "ephemeral": True} if embed is not None else {"ephemeral": True}
+        if view is not None:
+            kwargs["view"] = view
+        if line is not None:
+            kwargs["content"] = line
+        await interaction.response.send_message(**kwargs)

@@ -42,6 +42,7 @@ from apps.discord_bot.keeper.keeper_check import sheet_command, check_command
 from apps.discord_bot.keeper.party_views import party_command
 from apps.discord_bot.sheet.sheet_pdf_command import keeper_pdf
 from apps.discord_bot.posts.announcer import post_channel
+from apps.discord_bot.play.rolls.check_subjects import subject_choices
 
 
 CHECK_DIFFICULTIES = [app_commands.Choice(name="Regular", value="regular"),      # as /check's
@@ -379,7 +380,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
 
     async def _party_what(self, interaction: discord.Interaction, current: str):
         """/check's own list of subjects, with no investigator's values (the campaign's ruleset here)."""
-        from apps.discord_bot.main import subject_choices
         with get_conn(self.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
             svc = CampaignService(conn)

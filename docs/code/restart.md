@@ -319,7 +319,8 @@ offered.
 
 ### `/rolls roll:N`
 
-`/rolls` is registered in `apps/discord_bot/main.py::register_commands`. With a roll number it calls
+`apps/discord_bot/main.py::register_commands` passes the recovery function to
+`apps/discord_bot/play/rolls/roll_history.py::register_rolls`. With a roll number, `/rolls` calls
 `apps/discord_bot/recovery/dead_buttons.py::damage_again` and shows the roll's detail privately with whatever controls
 come back. The reply is private; a control pressed from it posts as the original would have. Controls come
 back only in the roll's own channel, and only to someone allowed to press them: the roller, a Keeper of the

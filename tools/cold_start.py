@@ -16,6 +16,7 @@ import argparse
 import ast
 from concurrent.futures import ThreadPoolExecutor
 import importlib
+import inspect
 import json
 import os
 from pathlib import Path
@@ -97,6 +98,11 @@ def resolve_views():
 def command_data(cmd, tree):
     payload = cmd.to_dict(tree)
     payload["extras"] = cmd.extras
+    if cmd.name == "check" and "plain_check" in cmd.extras:
+        # Party prompts must call the very function captured by /check.
+        plain = cmd.extras["plain_check"]
+        if inspect.getclosurevars(inspect.unwrap(cmd.callback)).nonlocals["plain_check"] is not plain:
+            raise ValueError("The party prompt and /check use different callbacks")
     perms = cmd.default_permissions
     payload["default_member_permissions"] = perms.value if perms is not None else None
     payload["dm_permission"] = not cmd.guild_only
