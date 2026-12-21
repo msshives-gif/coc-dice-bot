@@ -369,6 +369,9 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 
 ## Usage Examples
 
+At the table, one page each: [for the Keeper](docs/KEEPER_GUIDE.md) and [for the players](docs/PLAYER_GUIDE.md).
+They are written for Pulp Cthulhu and say where standard 7e differs.
+
 ```
 /character create                   form → editor with buttons for each part of the sheet
 /character list                     your collection (⭐ = active here)

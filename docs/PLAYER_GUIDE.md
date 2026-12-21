@@ -1,0 +1,72 @@
+# Player guide: the dice bot at the table
+
+You type commands in the campaign channel. Results are posted for everyone unless marked
+"only you". Buttons under a post work for 30 minutes.
+
+## Before the first session
+- `/character create` opens a form; the editor then walks you through archetype, rolling,
+  talents, occupation and skills. Come back to it with `/character edit investigator:Ada`.
+- From a filled-in PDF: `/character import sheet:` makes a draft. Read its warnings.
+- Weapons: 🎒 Story, gear, weapons → 🔫 Weapons → ➕ Add weapon or 📋 Pick from list.
+- Finish: ✅ Review & finish (full check), or ✅ Finish unchecked, then ✅ Confirm unchecked.
+- `/campaign join investigator:Ada`, then wait for the Keeper to approve you.
+
+## Rolling
+- `/check target_or_skill:Spot Hidden`. Add `difficulty:Hard`, and `bonus_penalty:1`
+  (a bonus die) or `bonus_penalty:-1` (a penalty die). Two skills, one roll: `also:Accounting`.
+- The result: ✅ or ❌ and the level reached, the dice after 🎲, your Target, Hard, Extreme.
+  "Required: Extreme — ❌ not met": the dice reached a lower level only.
+- A talent: pick it in `declare:` before rolling (`declare:scary`). If the Keeper picks its
+  effect, wait, then press 🎲 Roll with it.
+- A psychic power: 🔮 Pay the cost (1D6 MP); short of MP, 🎲 Roll CON (psychic cost).
+
+## Luck, pushing and the Tick
+- Luck has a window: 🍀 Spend Luck · 30 min or until your next roll (or before damage, before
+  healing). Decide before you roll again. Prices are shown to you only; press one.
+- 💪 Push: agree what you try and what failure costs with the Keeper first. The form, "Agree
+  risks with Keeper first", asks "What do you do differently?"; sending it posts your answer
+  and rolls at once. That roll stands, with no Luck on it.
+- 📈 Tick [skill] (yours) is yours to press; the bot never ticks for you, and a roll you spent
+  Luck on earns none. Healers too: "press Tick on roll #29". Missed: `/character tick skill:`.
+
+## In a fight
+- Melee: `/check target_or_skill:Brawl opposed:True weapon:Club`; the Keeper rolls against.
+- Guns: `/check target_or_skill:Handgun weapon:Service pistol`, with `range:`, `shots:2`
+  for several shots, or `bullets:6` for automatic fire. Ammunition comes off ("Ammo 8 → 7").
+  Reload: 🔫 Weapons on your sheet → 🔄 Reload.
+- You hit: 💥 Roll damage: [weapon]. 🛡️ Armour (Keeper) and 🩸 Apply to… (Keeper) are not yours.
+- 🛡️ Tough Guy (10 Luck) · Target with talent is on every damage post. Only the hero with the
+  talent who takes that hit presses it (after Apply it reads "· Ada"), then ✔️ Confirm.
+- A jam or fumble: 🍀 Ignore the fumble (10 Luck) if you want. The shot still misses.
+- Damage from no one's roll (a fall, glass): `/pulp wound damage:13` for one hit, or
+  `/adjust hp:-3 reason:Flying glass`. Both say what the hit means.
+
+## Hurt or shaken
+- The hurt hero's button: 🎲 Roll CON to stay conscious; a failure offers Stay conscious (Luck).
+- Dying: at the end of each round press 🩸 Roll CON (dying). 💀 Avoid death (all Luck) needs
+  30 Luck or more and asks ✔️ Confirm. Then 🧠 Roll Sanity.
+- Healing: the healer's First Aid or Medicine `/check`, then 🩹 Heal → the patient.
+- Standard 7e: a big hit is a Major Wound; First Aid leaves 1 HP, then 🩹 Roll CON (hourly)
+  until Medicine succeeds. No Avoid death, no talents.
+- Sanity: the Keeper's prompt pings you; press 🎲 Roll and the bot enters the loss. 5 or more
+  lost: 🍀 Reduce with Luck first if you mean to, then 🎲 Roll INT: [you].
+
+## Changing your own numbers
+- `/adjust` changes your HP, MP, SAN or Luck. A sign changes (`hp:-3`, `luck:+2`); a bare
+  number SETS (`mp:2` makes MP 2). Setting a lower number asks first ("Set MP to 2?
+  Currently 17.") → ✔️ Set or Cancel. To spend 2 MP, type `mp:-2`; regained MP, `mp:+1`.
+- The table sees every `/adjust`, `/pulp wound` and skill change ("Edits to this finished
+  sheet are posted in this channel"); the Keeper can undo an `/adjust`.
+- Only you: sheet views (`/character view investigator:Ada`), forms, Luck prices, `/rolls`.
+- A secret roll: `hidden:True` is refused in the campaign channel. Roll in the private channel
+  the Keeper links for you, without `hidden`: only you and the Keeper see it. A roll made
+  anywhere else is yours alone: no Keeper, no campaign Luck or Push.
+
+## End of session
+- Luck recovery: the Keeper's, one table for everyone. Development: 📈 Roll my improvements:
+  [you], then 🕯️ Self-help, 💞 Self-help with the key connection: [entry], or Skip self-help.
+  Buttons gone? Ask the Keeper for a fresh post.
+
+## After a bot restart
+- A dead button answers "Recovered after restart or timeout." with a fresh one: press that.
+  `/rolls roll:23` in the same channel brings a roll back. Never roll again: the first stands.

@@ -1,0 +1,71 @@
+# Keeper guide: running Pulp with the dice bot
+
+Commands go in the campaign channel. "Only you": only you see it. Buttons last 30 minutes.
+A button marked (Keeper) is yours; the bot refuses it to players.
+
+## Before the first session
+- `/campaign create name:Blackwater ruleset:Pulp Cthulhu` in the channel you play in.
+- `/keeper rules` shows the rules; an option changes one (`luck_spending:True`,
+  `skill_cap:0` for no cap, `talents:`, `certain_death:`, `fumble_cost:`). Changes are posted.
+- `/keeper invite user:@Ada`; players `/campaign join`; in `/keeper panel`,
+  Review a join request (Keeper)… → Approve (Keeper).
+- Secret player rolls: one private channel per player (that player, you, the bot), then
+  `/keeper channel link:True` in it. `hidden:True` is refused in your campaign's channels.
+
+## What the table sees
+- Everyone sees every player roll, the values you type in ⚔️ Roll against and 💥 Roll NPC
+  damage (Keeper), `/keeper change`, and the Console's Adjust, Add condition, Change sheet.
+- Quiet: `quiet:True` on `/keeper change` or `/keeper adjust`; History still keeps it.
+- A roll the player must not see: `/keeper check investigator:Cy subject:Listen`; 📢 Post it.
+- Players change their own sheet and resources (`/adjust`, `/pulp wound`, the editor's
+  📚 Skill). You see only the public line ("Ada · Pilot (Boat) — → 65"); `/adjust` is in History.
+
+## The Console: `/keeper panel`
+- **Waiting on you** lists what you owe ("use Tough Guy?", "blast shares left", "add the
+  condition?"), each linked to its post, with its age and `/rolls roll:N`. **Players still to
+  roll** lists rolls you can make for a player who is away. A failed push and a failed Sanity
+  roll (your involuntary action) stay 30 minutes from the roll, even after you rule.
+- Inspect an investigator… → ❤️ Adjust HP·MP·SAN·Luck (Keeper), 🏷️ Add condition (Keeper),
+  Remove condition (Keeper)…, 📝 Change sheet (Keeper), 📜 History.
+- Undo: 📜 History → Revert a change (Keeper)… → ✔️ Confirm (Keeper); the table sees
+  "Reverted #20". Hit points revert newest first. A `/keeper change` to a skill does not
+  revert: run it again with the old value (its post says "it was 10").
+
+## A fight, press by press
+1. The player: `/check target_or_skill:Brawl opposed:True weapon:Club`.
+2. You: ⚔️ Roll against, and type the NPC's value (`45`).
+3. The NPC attacked? 🔁 The other side attacked (Keeper). Else 🌀 Dodged or ⚔️ Fought back.
+4. Damage: the player's 💥 Roll damage: [weapon], or your 💥 Roll NPC damage (Keeper) (`d6+3`).
+5. 🛡️ Armour (Keeper) for cover or a hide, then 🩸 Apply to… (Keeper) → the hero. A blast:
+   each hero, then Full, Half or Quarter. A second Apply on one hit is not refused.
+6. Enemies' hit points are not tracked: damage to them is shown, never applied ("Keeper,
+   track NPC hit points separately"). Guns: ammunition is counted, a jam is not.
+- Any other hit: `/roll` the dice, then `/keeper adjust investigator:Ada hp:-7 reason:Rifle`.
+
+## When a hero drops
+- The bot marks Dying and Unconscious; the player gets 🩸 Roll CON (dying) and 💀 Avoid death
+  (all Luck). It keeps no round clock: you say when a round ends.
+- A failed pushed First Aid asks "Ada dies (Keeper)" or "Ada · Other ruling" (the sheet stays
+  as it is). If you pick the patient under 💀 Choose dying patient…, Ada is marked Dead.
+- Standard 7e: damage at 0 HP asks Ignore damage (usual) or Killing blow; `/keeper recovery`
+  posts 🩹 Roll recovery for each Major Wound.
+
+## Sanity, time and the end of a session
+- `/keeper party what:SAN` (only you) → 🧠 Set the loss (`0/1D10`, a Creature if any) →
+  📢 Prompt everyone. The bot enters each loss, asks for INT and marks insanity.
+- The loss post: 🌀 Roll the bout in real time (Keeper) or in summary (Keeper), 🐙 The Mythos
+  caused it (Keeper), ✨ Roll an insane talent (Keeper); a summary's 📝 Apply to Ada (Keeper).
+  End insanity #6 (Keeper) · Ada comes after `/keeper day` or `/keeper development`.
+- `/keeper day` posts 🛏️ A day's rest (Keeper): press it once, or use `/keeper rest`.
+- `/keeper luck_recovery` → ✔️ Confirm; `/keeper development`: each player presses
+  📈 Roll my improvements (you may press for them).
+
+## After a bot restart
+- Unless you press a dead button, the bot says nothing: open `/keeper panel`, read Waiting on
+  you. A dead button says "Recovered after restart or timeout." and offers a fresh one.
+  `/rolls roll:22` in the original channel brings a roll's buttons back. Never re-roll.
+
+## What the bot does not do
+- NPCs: no sheets, hit points, Luck or Luck spends; no Look Out Master. No chases.
+- Spells (take MP or SAN with `/keeper adjust`), weird science, burn and stun, firing arcs,
+  suppressing fire, clocks (rounds, hours, a jam), Credit Rating and cash between adventures.
