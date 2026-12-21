@@ -15,7 +15,7 @@ import discord
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation
+from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation, render_step
 from apps.discord_bot.creation.specialization_views import SpecNameView, _merge_pending, spec_lines, spec_options
 from apps.discord_bot.creation.point_forms import _carry, _receipt_names, points_field_label, signed_in_set
 from apps.discord_bot.posts.panels import Ctx, OwnedModal
@@ -467,7 +467,6 @@ class BackstoryReminderModal:
 
     @staticmethod
     def make(ctx: Ctx, inv, form: int):
-        from apps.discord_bot.creation.creation_views import render_step
         from apps.discord_bot.sheet.sheet_rest_views import BackstoryModal
 
         class _Modal(BackstoryModal):

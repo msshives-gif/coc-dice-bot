@@ -11,6 +11,7 @@ from typing import List, Optional, Tuple
 from apps.discord_bot.posts import announcer, replies
 import discord
 
+from apps.discord_bot.play.combat.weapon_pick_views import _name, _option
 from apps.discord_bot.posts.panels import Ctx, service, OwnedView
 from cocbot import weapon_list as WL
 from cocbot.characters import sheet_rest as sr
@@ -21,10 +22,6 @@ from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, skill_names
 from apps.discord_bot.posts.screen_tags import tag, tag_form
-
-
-def _name(entry: dict, lang: str) -> str:
-    return entry["zh"] if lang == "zh" else entry["en"]
 
 
 def _book_pages(pages: str, lang: str) -> str:
@@ -92,14 +89,6 @@ def price_line(entry: dict, ruleset: Optional[str], lang: str) -> str:
     if shown is None:
         return render("b14d_card_no_price", lang, era=era, book=book, rules=rules)
     return render("b14d_card_price", lang, price=shown, era=era, book=book, rules=rules)
-
-
-def _option(entry: dict, lang: str, ruleset: Optional[str] = None) -> discord.SelectOption:
-    v = WL.values(entry, ruleset)                       # the viewer's book's values, as the card shows them
-    desc = f"{v['damage']} · {v['range']} · {v['attacks']}"
-    if entry.get("rare"):
-        desc += " · " + render("sw_d_card_rare", lang)
-    return discord.SelectOption(label=_name(entry, lang)[:100], value=entry["id"], description=desc[:100])
 
 
 def render_list(ctx: Ctx, investigator_id: int, kind: Optional[str] = None, query: Optional[str] = None,

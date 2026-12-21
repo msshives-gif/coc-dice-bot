@@ -10,7 +10,8 @@ from discord.ext import commands
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx
 from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService
-from cocbot.characters.service import NotFound
+from cocbot.characters.models import Investigator
+from cocbot.characters.service import InvestigatorService, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg
 
@@ -22,6 +23,12 @@ def _ctx(db_path: str, interaction: discord.Interaction) -> Ctx:
     lang = replies.language(db_path, interaction)
     return Ctx(db_path=db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
                channel_id=getattr(interaction, "channel_id", None))
+
+
+def campaign_context_for(svc: InvestigatorService, inv: Investigator, channel_id: Optional[int]):
+    """The campaign context when ``inv`` is its owner's investigator in this channel's campaign."""
+    cctx = CampaignService(svc.conn).context(inv.owner_user_id, channel_id)
+    return cctx if cctx is not None and cctx.investigator.id == inv.id else None
 
 
 def resolve_campaign(svc: CampaignService, user_id: object, channel_id: Optional[object], ref: Optional[str],

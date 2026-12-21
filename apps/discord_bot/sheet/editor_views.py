@@ -13,11 +13,12 @@ import discord
 
 from apps.discord_bot.posts import replies
 from apps.discord_bot.campaigns.join_views import offer_join
-from apps.discord_bot.creation.creation_views import render_step
+from apps.discord_bot.creation.creation_views import finish_copy_line, render_step
 from apps.discord_bot.posts.panels import Ctx, OwnedModal, OwnedView, service
 from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.screen_tags import tag
-from apps.discord_bot.sheet.sheet_embed import campaign_context_for, sheet_embed
+from apps.discord_bot.campaigns.campaign_context import campaign_context_for
+from apps.discord_bot.sheet.sheet_embed import sheet_embed
 
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import (CharacterError, InvestigatorService, check_current, guild_scope,
@@ -592,18 +593,6 @@ class EditorView(Question, OwnedView):
 
     def redraw(self) -> Tuple[discord.Embed, "EditorView"]:
         return render_panel(self.ctx, self.inv.id)
-
-
-# --- after Finish -------------------------------------------------------------------------
-
-def finish_copy_line(inv: Investigator, saved: object, lang: str) -> str:
-    """The Finish message's line about the as-created copy (``InvestigatorService.finish_copy``): saved, how to
-    get it back, or that it could not be saved; empty when Finish made none."""
-    if saved is False:
-        return "\n" + render("un_copy_failed", lang, name=inv.name)
-    if isinstance(saved, Investigator):
-        return "\n" + render("un_copy_saved", lang, name=inv.name, copy=saved.name)
-    return ""
 
 
 __all__ = ["BioModal", "ReviewBioModal", "EditorView", "render_panel", "guild_scope"]

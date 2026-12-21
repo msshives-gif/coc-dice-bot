@@ -14,6 +14,7 @@ from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, service, OwnedModal, OwnedView
+from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
 from apps.discord_bot.sheet.editor_views import render_panel
 from cocbot.characters import sheet_rest as sr
 from cocbot.characters.models import STATUS_DRAFT, Investigator
@@ -118,7 +119,6 @@ def player_loader(ctx: Ctx, investigator_id: int) -> Loader:
 def keeper_loader(db_path: str, keeper_id: object, campaign_id: int, investigator_id: int, lang: str) -> Loader:
     """Each page read again with the Keeper's authority (CampaignService.entry), as the Sheet button does."""
     def load(page: str) -> discord.Embed:
-        from apps.discord_bot.keeper.keeper_check import keeper_sheet_embed
         with get_conn(db_path) as conn:
             if page == "sheet":
                 return keeper_sheet_embed(conn, keeper_id, campaign_id, investigator_id, lang)

@@ -7,16 +7,10 @@ local apps.discord_bot.creation.pulp_creation_views -> discord.sheet
 local apps.discord_bot.creation.review_views -> discord.sheet
 local apps.discord_bot.keeper.keeper_views -> discord.recovery
 local apps.discord_bot.play.combat.ammo_views -> discord.sheet
-local apps.discord_bot.play.combat.pulp_tough_guy -> discord.keeper
-local apps.discord_bot.play.combat.weapon_pick_views -> discord.sheet
-local apps.discord_bot.play.luck.pulp_cog -> discord.keeper
 local apps.discord_bot.play.sanity.insane_talent_views -> discord.recovery
-local apps.discord_bot.play.sanity.pulp_failures -> discord.keeper
 local apps.discord_bot.play.sanity.sanity_day_views -> discord.recovery
 local apps.discord_bot.posts.panels -> discord.sheet
 local apps.discord_bot.posts.post_views -> discord.play
-local apps.discord_bot.sheet.sheet_pdf_command -> discord.keeper
-local apps.discord_bot.sheet.sheet_rest_views -> discord.keeper
 local cocbot.campaigns.belief -> rules.keeper
 local cocbot.campaigns.modern -> rules.creation
 local cocbot.campaigns.questions -> rules.play

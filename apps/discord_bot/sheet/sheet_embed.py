@@ -6,6 +6,7 @@ from typing import Dict, Mapping, Optional, Tuple
 
 import discord
 
+from apps.discord_bot.campaigns.campaign_context import campaign_context_for
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.db.repo_skill_defs import skill_display_names
@@ -57,12 +58,6 @@ def build_list_embed(page: ListPage, archived_hidden: int = 0) -> discord.Embed:
         footer += f" · {archived_hidden} archived hidden (show_archived:True)"
     e.set_footer(text=footer)
     return e
-
-
-def campaign_context_for(svc: InvestigatorService, inv: Investigator, channel_id: Optional[int]):
-    """The campaign context when ``inv`` is its owner's investigator in this channel's campaign."""
-    cctx = CampaignService(svc.conn).context(inv.owner_user_id, channel_id)
-    return cctx if cctx is not None and cctx.investigator.id == inv.id else None
 
 
 def with_own_language(inv: Investigator) -> Investigator:

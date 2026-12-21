@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import discord
 
+from apps.discord_bot.play.wounds.adjust_post import post_result
 from apps.discord_bot.posts import announcer, replies
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
@@ -136,7 +137,6 @@ def write_wound(tx, hero, damage, guild, channel, *, reserve=None, off=0, reduce
 
 
 def wound_choice(db_path, lang, hero, damage, interaction, *, reserve=None, lead=None, off=0, payment=None, absorbed=0):
-    from apps.discord_bot.keeper.adjust_commands import post_result
     cid = hero.ctx.campaign.id if hero.ctx else None
 
     def write(tx, inv, reduce):
@@ -197,7 +197,6 @@ def opposed_cost(conn, roll, lang):
 
 
 def injury_choice(parent, live, actor, request, damage, inv, tx, message):
-    from apps.discord_bot.keeper.adjust_commands import post_result
     from apps.discord_bot.play.rolls.roll_actions import _redraw_roll
     cid = live.campaign_id
     def write(db, target, reduce):
@@ -232,7 +231,6 @@ def injury_button(parent, roll, damage):
                                     data=dict(damage=damage))
 
     async def press(interaction):
-        from apps.discord_bot.keeper.adjust_commands import post_result
         from apps.discord_bot.play.rolls.roll_actions import _redraw_roll
         actor = interaction.user.id
         choice = None

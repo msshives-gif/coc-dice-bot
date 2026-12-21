@@ -9,6 +9,7 @@ from apps.discord_bot.posts import replies
 from cocbot.campaigns import event_kinds as ek
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
+from apps.discord_bot.play.wounds.adjust_post import _post
 from apps.discord_bot.posts.panels import OwnedView
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.sanity_bouts import typed_loss_bout
@@ -144,7 +145,7 @@ class MagicChoice(Question, OwnedView):
         return result, news, public, cost, short
 
     async def _choose(self, interaction, pay):
-        from apps.discord_bot.keeper.adjust_commands import _ask_bout, _post, hit_choice
+        from apps.discord_bot.keeper.adjust_commands import _ask_bout, hit_choice
         ctx = self.ctx
         if not await self.interaction_check(interaction):
             return

@@ -24,6 +24,7 @@ from cocbot.rolls.service import RollService
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.skill_names import skill_name
 from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held, MAJOR_WOUND, STABILISED
+from cocbot.pulp.one_tx import one_tx             # a hit whose line was reverted is free again
 
 log = logging.getLogger(__name__)
 
@@ -167,7 +168,6 @@ class DamageView(QuestionView):
         if d is None:
             return
         plang = replies.language(self.db_path, interaction)
-        from cocbot.pulp.one_tx import one_tx             # a hit whose line was reverted is free again
         with get_conn(self.db_path) as conn:
             with one_tx(conn) as tx:
                 d = free_reverted(tx, d.id) or d

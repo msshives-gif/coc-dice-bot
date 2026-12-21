@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import List, Optional
 
 from cocbot.campaigns import event_kinds as ek
+from apps.discord_bot.play.wounds.adjust_post import post_result
 from apps.discord_bot.posts import announcer, replies
 import discord
 from discord import app_commands
@@ -106,7 +107,6 @@ async def send_result(interaction: discord.Interaction, text: str, public: bool 
 
 async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, hero, damage: int,
                       note: Optional[str] = None, *, reserve=None, off=0, question=None) -> bool:
-    from apps.discord_bot.keeper.adjust_commands import post_result
     from apps.discord_bot.play.sanity.pulp_failures import personal_post, write_wound
     try:
         with get_conn(db_path) as conn, (question.answering(interaction, (damage, off))

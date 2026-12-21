@@ -197,6 +197,22 @@ These apply to new code. Existing names are not renamed wholesale.
   or patched name, or avoid a binding conflict. Add a short comment saying why unless
   `tools/imports.py` reports the cycle.
 - **`cocbot` never imports `apps` or `discord`.** `tests/test_layers.py` checks this boundary.
+- **Discord package order.** Import from the same package or an earlier one in `tools/packages.py`.
+  When a screen hands control to a later package, import just the names it uses at the start of
+  the calling function and record the reason below. The list matches `tools/layers_allowed.txt`.
+  - `creation.arrange_views -> discord.sheet` returns to the editor on Save or Back.
+  - `creation.campaign_choice_views -> discord.sheet` returns to the editor on Back, including when Pulp options no longer apply.
+  - `creation.char_methods -> discord.sheet` redraws the editor after preview, Save or Back.
+  - `creation.creation_views -> discord.sheet` opens the editor from a creation step's Sheet button.
+  - `creation.experience_views -> discord.sheet` opens the sheet's backstory form and returns to Review after saving.
+  - `creation.pulp_creation_views -> discord.sheet` returns to the editor from Pulp options or a ruleset choice.
+  - `creation.review_views -> discord.sheet` opens the editor after Finish and the relevant sheet form or page for a fix.
+  - `keeper.keeper_views -> discord.recovery` reopens the pending decision when an old Adjust form is submitted again.
+  - `play.combat.ammo_views -> discord.sheet` asks the editor to redraw a stale reload screen.
+  - `play.sanity.insane_talent_views -> discord.recovery` reopens the saved Add decision for a previous talent draw.
+  - `play.sanity.sanity_day_views -> discord.recovery` routes surviving buttons through restart recovery after disabling a spent one.
+  - `posts.panels -> discord.sheet` opens or redraws the editor after creation, a save or a stale screen.
+  - `posts.post_views -> discord.play` registers a public Luck view so the roll can edit its original message.
 - **Private replies.** Use `apps/discord_bot/posts/replies.py` for the presser’s language,
   private answers and error wording. Put the view on the last part with `replies.private`.
 - **Forms.** A form field is added with `apps/discord_bot/posts/announcer.py::Modal.add_text`. A one-line hint

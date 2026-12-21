@@ -14,7 +14,7 @@ from typing import List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.posts import replies
-from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation, creation_finished_text, render_step
+from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation, creation_finished_text, finish_copy_line, render_step
 from apps.discord_bot.creation.choices_views import choice_slots
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.questions import Question
@@ -478,7 +478,6 @@ class ReviewStepView(Question, StepView):
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
-        from apps.discord_bot.sheet.editor_views import finish_copy_line
         from apps.discord_bot.campaigns.join_views import offer_join
         done = (render("b16i_finished", self.ctx.lang, name=inv.name, n=sum(self.unspent)) if self.imported
                 else creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp))   # not "checked"

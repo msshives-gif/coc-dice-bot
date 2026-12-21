@@ -13,6 +13,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot.campaigns.campaign_context import campaign_context_for
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
@@ -718,7 +719,6 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id, include_archived=False)
         if in_campaign is None:
-            from apps.discord_bot.sheet.sheet_embed import campaign_context_for
             in_campaign = campaign_context_for(svc, inv, ctx.channel_id) is not None
         decided = creation_rules(svc.conn, inv)       # a campaign that decides the number of talents
         from apps.discord_bot.creation.campaign_choice_views import campaign_control_shown

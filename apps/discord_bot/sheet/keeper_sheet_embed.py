@@ -1,0 +1,37 @@
+"""Draw the campaign sheet shared by the Keeper command, Console and page buttons."""
+from __future__ import annotations
+
+import discord
+
+from apps.discord_bot.sheet.sheet_embed import build_sheet_embed
+from cocbot.campaigns.service import CampaignService
+from cocbot.db.repo_skill_defs import skill_display_names
+from cocbot.i18n import label as _label
+from cocbot.specializations import names_for
+from cocbot.ui.creation_text import occupation_title           # as on the player's own sheet
+from cocbot.campaigns.sanity_day import day_line             # Sanity lost today
+from cocbot.campaigns.sanity_used import tally_line             # getting used to a horror
+from cocbot.pulp.states import keys_of, mark_sheet          # the states beside HP
+
+
+def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id: int, lang: str) -> discord.Embed:
+    """The participant's sheet for a Keeper or assistant of the campaign (an active participant only): what the
+    player's own sheet view shows (the campaign's values; the campaign note that tells the player how to change them is
+    left out, and the panel shows the conditions). Refusals raise as CampaignService.entry's do."""
+    from apps.discord_bot.sheet.sheet_embed import creation_notes_field, made_for_field, mark_ticks, with_own_language
+    svc = CampaignService(conn)
+    entry = svc.entry(actor_id, campaign_id, investigator_id)
+    shown = with_own_language(entry.investigator)
+    names = skill_display_names(conn, shown.skills.keys())
+    names.update(names_for(conn, list(shown.skills), lang, investigator=shown))
+    ticks = mark_ticks(conn, shown.id, names, lang)          # as the player's own sheet shows them
+    embed = build_sheet_embed(shown, names, active_here=False, lang=lang, occupation=occupation_title(conn, shown, lang))
+    used = tally_line(conn, campaign_id, investigator_id, lang)
+    today = (_label("s2_field_today", lang, 256),
+             (day_line(conn, campaign_id, investigator_id, lang) + (f"\n{used}" if used else ""))[:1024])
+    for field in (ticks, creation_notes_field(conn, shown, lang), made_for_field(conn, shown, lang), today):
+        if field is not None:
+            embed.add_field(name=field[0], value=field[1], inline=False)
+    mark_sheet(embed, keys_of(entry.conditions), lang)
+    from apps.discord_bot.sheet.sheet_rest_views import add_main_parts      # money, weapons, fellows, portrait
+    return add_main_parts(conn, embed, shown, lang)

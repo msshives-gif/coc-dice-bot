@@ -42,6 +42,18 @@ def creation_finished_text(name: str, lang: str = "en", pulp: bool = False) -> s
     return render("pc_creation_finished" if pulp else "ag_creation_finished", lang, name=name)
 
 
+# --- after Finish -------------------------------------------------------------------------
+
+def finish_copy_line(inv: Investigator, saved: object, lang: str) -> str:
+    """The Finish message's line about the as-created copy (``InvestigatorService.finish_copy``): saved, how to
+    get it back, or that it could not be saved; empty when Finish made none."""
+    if saved is False:
+        return "\n" + render("un_copy_failed", lang, name=inv.name)
+    if isinstance(saved, Investigator):
+        return "\n" + render("un_copy_saved", lang, name=inv.name, copy=saved.name)
+    return ""
+
+
 @contextmanager
 def creation(ctx: Ctx) -> Iterator[Tuple[InvestigatorService, CreationService]]:
     with get_conn(ctx.db_path) as conn:

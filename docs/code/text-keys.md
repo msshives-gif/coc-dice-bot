@@ -180,7 +180,7 @@ family missing from `WHAT` prints `(not described)`.
 | `in_` | 18 | `apps/discord_bot/play/sanity/sanity_day_views.py`, `apps/discord_bot/play/sanity/sanity_loss_views.py`, `cocbot/ui/sanity_loss_text.py` and 5 more | creatures an investigator is used to; joining while in a campaign |
 | `interest_` | 10 | `apps/discord_bot/creation/allocation_views.py` | creation: personal interest points |
 | `kit_` | 10 | `apps/discord_bot/main.py` | start-up checks for the test bot's settings |
-| `kp_` | 56 | `apps/discord_bot/keeper/keeper_views.py`, `apps/discord_bot/keeper/roster_views.py`, `cocbot/ui/keeper_text.py` and 21 more | Keeper Console: roster, buttons, roles (`kp_role_*`) |
+| `kp_` | 56 | `apps/discord_bot/keeper/keeper_views.py`, `apps/discord_bot/keeper/roster_views.py`, `cocbot/ui/keeper_text.py` and 22 more | Keeper Console: roster, buttons, roles (`kp_role_*`) |
 | `ks_` | 9 | `apps/discord_bot/keeper/keeper_check.py`, `cocbot/campaigns/concealed.py`, `apps/discord_bot/keeper/keeper_views.py` and 1 more | Keeper's concealed checks (`ks_history` is stored) |
 | `lk_` | 13 | `cocbot/ui/pulp_text.py`, `apps/discord_bot/play/luck/pulp_views.py`, `apps/discord_bot/play/luck/pulp_cog.py` and 2 more | standard 7e Luck recovery |
 | `lp2_` | 14 | `apps/discord_bot/sheet/sheet_pdf_command.py`, `apps/discord_bot/sheet/sheet_rest_views.py`, `cocbot/characters/sheet_rest.py` and 1 more | sheet PDF: blank fields, starting Luck |
@@ -232,7 +232,7 @@ family missing from `WHAT` prints `(not described)`.
 | `tr3_` | 31 | `apps/discord_bot/keeper/adjust_commands.py`, `apps/discord_bot/keeper/keeper_views.py`, `apps/discord_bot/sheet/editor_views.py` and 10 more | short help text: footers, `/adjust` confirm (`tr3_adjust_*`), restart hint |
 | `u1_` | 29 | `cocbot/ui/creation_text.py`, `apps/discord_bot/creation/creation_standing.py`, `apps/discord_bot/creation/experience_views.py` and 5 more | creation: step counter, money, skill rows |
 | `u5_` | 57 | `apps/discord_bot/creation/review_views.py`, `cocbot/export/sheet_import.py` | creation review: what stops Finish and how to fix it |
-| `un_` | 35 | `apps/discord_bot/campaigns/campaign_confirmations.py`, `cocbot/characters/service.py`, `apps/discord_bot/sheet/editor_views.py` and 12 more | joining and leaving campaigns: posts and refusals |
+| `un_` | 35 | `apps/discord_bot/campaigns/campaign_confirmations.py`, `cocbot/characters/service.py`, `apps/discord_bot/keeper/roster_views.py` and 13 more | joining and leaving campaigns: posts and refusals |
 | `warn_` | 13 | `cocbot/occupations/service.py`, `cocbot/occupations/rules.py`, `apps/discord_bot/creation/review_views.py` and 2 more | creation warnings kept as Keeper notes |
 | `wl_` | 62 | `cocbot/ui/keeper_text.py`, `apps/discord_bot/play/rolls/opposed_views.py`, `apps/discord_bot/posts/console_panels.py` and 1 more | Keeper Console waiting list (`wl_<question kind>`) |
 | `wn_` | 27 | `cocbot/pulp/spend_warnings.py`, `apps/discord_bot/play/wounds/pulp_psychic.py`, `cocbot/ui/pulp_text.py` | Pulp spend warnings: no matching roll found |

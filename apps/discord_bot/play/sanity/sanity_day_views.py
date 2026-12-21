@@ -32,7 +32,7 @@ from apps.discord_bot.play.sanity.insane_talent_views import draw_insane_talent,
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from cocbot.rolls.outcome import outcome
-from cocbot.campaigns import sanity_day as SD, questions
+from cocbot.campaigns import sanity_day as SD, questions, sanity_day as day
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs
@@ -597,9 +597,17 @@ class SanityButtons:
         return cb
 
 
+def _news(saved):
+    values = dict(saved)
+    values["state"] = day.DayState(**values["state"])
+    values["set_now"] = tuple(day.Insanity(**m) for m in values["set_now"])
+    if values["restored"]:
+        values["restored"] = day.Insanity(**values["restored"])
+    return day.News(**values)
+
+
 def reopened_belief(db_path, event_id, lang):
     """A reverted conversion can be offered afresh for the original loss."""
-    from apps.discord_bot.recovery.question_recovery import _news
     with get_conn(db_path) as conn:
         row = conn.execute("SELECT q.question_id FROM questions q JOIN campaign_events e "
                            "ON e.belief_source=q.event_id WHERE q.kind='belief.first' AND e.event_id=? "

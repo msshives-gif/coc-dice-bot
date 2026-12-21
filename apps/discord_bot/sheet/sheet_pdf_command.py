@@ -20,6 +20,8 @@ from cocbot.i18n import render, skill_names
 from cocbot.specializations import names_for
 from cocbot.rolls.improvement import ticked
 from cocbot.campaigns.service import CampaignService
+from apps.discord_bot.campaigns.campaign_context import campaign_context_for
+from apps.discord_bot.campaigns.keeper_target import _ctx, _resolve
 
 log = logging.getLogger(__name__)
 NOTE_LIST_MAX = 12          # skills or weapons named in one line before "and N more"
@@ -142,7 +144,6 @@ async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, lo
 
 async def player_pdf(cog, interaction: discord.Interaction, investigator: Optional[str]) -> None:
     """`/character pdf`: the values the player's own `/character view` shows (a campaign's, in its channel)."""
-    from apps.discord_bot.sheet.sheet_embed import campaign_context_for
     ctx = cog.ctx(interaction)
     try:
         inv = cog._resolve(interaction, investigator, include_archived=True)
@@ -161,7 +162,6 @@ async def player_pdf(cog, interaction: discord.Interaction, investigator: Option
 async def keeper_pdf(db_path: str, interaction: discord.Interaction, investigator: str,
                      campaign: Optional[str]) -> None:
     """`/keeper pdf`: a participant's sheet, for whoever `/keeper sheet` lets see it (CampaignService.entry decides)."""
-    from apps.discord_bot.keeper.keeper_check import _ctx, _resolve
     ctx = _ctx(db_path, interaction)
 
     def load(conn):

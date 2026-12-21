@@ -121,6 +121,18 @@ async def picking(db_path: str, interaction, args, lang: str, go: Go, *, contest
     return None
 
 
+def _name(entry: dict, lang: str) -> str:
+    return entry["zh"] if lang == "zh" else entry["en"]
+
+
+def _option(entry: dict, lang: str, ruleset: Optional[str] = None) -> discord.SelectOption:
+    v = WL.values(entry, ruleset)                       # the viewer's book's values, as the card shows them
+    desc = f"{v['damage']} · {v['range']} · {v['attacks']}"
+    if entry.get("rare"):
+        desc += " · " + render("sw_d_card_rare", lang)
+    return discord.SelectOption(label=_name(entry, lang)[:100], value=entry["id"], description=desc[:100])
+
+
 def _skill_name(conn, key: str, lang: str) -> str:
     return skill_names(conn, lang).get(key, key)
 
@@ -202,7 +214,6 @@ class PickView(announcer.View):
                 more.callback = self._more
                 self.add_item(more)
             if found:
-                from apps.discord_bot.sheet.weapon_list_views import _option
                 self.list_select = discord.ui.Select(placeholder=label("b15w_list_ph", lang, 150), row=0,
                                                      options=[_option(w, lang, self.ruleset) for w in found])
                 self.list_select.callback = self._listed  # type: ignore[assignment]

@@ -24,6 +24,7 @@ import logging
 from dataclasses import dataclass, asdict
 from typing import Awaitable, Callable, List, Optional
 
+from apps.discord_bot.play.wounds.adjust_post import post_result
 from apps.discord_bot.posts import announcer, replies
 import discord
 
@@ -345,7 +346,6 @@ class ToughGuyButtons:
         if about.damage_id is not None:
             await self._send(interaction, *self._damage_receipt(interaction, iid, name, out, line, lang))
         else:
-            from apps.discord_bot.keeper.adjust_commands import post_result
             res = next((r for _, r in out if r is not None), None)
             if res is None:
                 await self._send(interaction, line, None)

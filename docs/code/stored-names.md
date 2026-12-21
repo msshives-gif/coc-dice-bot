@@ -208,7 +208,7 @@ A stored question is a decision posted with buttons that must still work after a
 - **Dataclass fields:** `rebuild` re-creates these classes with `Cls(**data[...])`, so their field names are stored:
   `cocbot/campaigns/party.py::Row` and `cocbot/campaigns/party.py::Readout`;
   `cocbot/campaigns/sanity_day.py::DayState`, `cocbot/campaigns/sanity_day.py::Insanity` and
-  `cocbot/campaigns/sanity_day.py::News` (in `apps/discord_bot/recovery/question_recovery.py::_news`);
+  `cocbot/campaigns/sanity_day.py::News` (in `apps/discord_bot/play/sanity/sanity_day_views.py::_news`);
   `cocbot/campaigns/belief.py::Price`; `apps/discord_bot/play/combat/pulp_tough_guy.py::About`;
   `cocbot/pulp/amnesia.py::Suspension`; `cocbot/campaigns/service.py::Condition`;
   `cocbot/rolls/check_run.py::CheckArgs` with its nested `cocbot/combat_pick.py::Pick`;

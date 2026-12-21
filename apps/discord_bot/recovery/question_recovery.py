@@ -4,6 +4,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from functools import partial
 
+from apps.discord_bot.play.sanity.sanity_day_views import _news
 from apps.discord_bot.keeper.roster_views import RequestView
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
@@ -262,16 +263,6 @@ class Offers(announcer.View):
                 for name, candidate in vars(view).items():
                     if candidate is item and not name.startswith("_"):
                         setattr(self, name, item)
-
-
-def _news(saved):
-    from cocbot.campaigns import sanity_day as day
-    values = dict(saved)
-    values["state"] = day.DayState(**values["state"])
-    values["set_now"] = tuple(day.Insanity(**m) for m in values["set_now"])
-    if values["restored"]:
-        values["restored"] = day.Insanity(**values["restored"])
-    return day.News(**values)
 
 
 def resume(db, q, lang, callback):

@@ -12,6 +12,8 @@ from typing import Callable, Dict, Optional, Tuple
 
 import discord
 
+from apps.discord_bot.play.wounds.adjust_post import post_content
+from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.console_panels import _with_waiting, campaigns, show, t
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView, ConfirmView, btn
@@ -143,7 +145,6 @@ class DetailView(OwnedView):
         await interaction.response.send_modal(AdjustModal(ctx, self.campaign_id, entry))
 
     async def _sheet(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.keeper.keeper_check import keeper_sheet_embed
         try:
             with campaigns(self.ctx) as svc:
                 embed = keeper_sheet_embed(svc.conn, interaction.user.id, self.campaign_id, self.investigator_id,
@@ -384,7 +385,6 @@ class AdjustModal(KeeperModal):
         return _assess(tx, actor, result, self.ctx.lang)
 
     def _post(self, result, news, key):
-        from apps.discord_bot.keeper.adjust_commands import post_content
         return post_content(self.ctx.db_path, result, self.ctx.lang, True, self.ctx.owner_id,
                             str(key), assessed=news)
 
