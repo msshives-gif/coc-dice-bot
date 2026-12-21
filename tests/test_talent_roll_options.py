@@ -55,7 +55,7 @@ class TextTests(unittest.TestCase):
                 return next(p for p in e["parts"] if p["id"] == pid)
         raise KeyError(key)
 
-    def test_w2_versus_is_data_validated_by_the_loader(self):
+    def test_versus_is_data_validated_by_the_loader(self):
         part = next(p for p in R.talent_parts("insane_language") if p.id == "speak")
         self.assertEqual((part.versus, part.declare, part.apply), (75, True, ()))
         found = {(k, p.id): p.versus for k in ALL_TALENTS for p in R.talent_parts(k) if p.versus is not None}
@@ -66,7 +66,7 @@ class TextTests(unittest.TestCase):
         problems = self._planted(lambda d: self._part(d, "scary", "intimidate").update(versus=50))   # not declared
         self.assertTrue(any("versus" in p for p in problems), problems)
 
-    def test_w3_labels_are_required_where_a_player_chooses_between_parts(self):
+    def test_labels_are_required_where_a_player_chooses_between_parts(self):
         found = {(k, p.id): p.label for k in ALL_TALENTS for p in R.talent_parts(k) if p.label}
         self.assertEqual(found, LABELLED)
         for k in ALL_TALENTS:                        # every talent with two choosable parts is in the census
@@ -155,7 +155,7 @@ class CommandTests(_Helpers):
         i.namespace.target_or_skill = subject
         return [c.value for c in self.arun(cb(i, ""))]
 
-    def test_w1_no_roll_message_offers_two_effects_of_one_part(self):
+    def test_no_roll_message_offers_two_effects_of_one_part(self):
         """No button at all for a Keeper's-choice part after the roll; its line says to name it before the
         roll; either effect pressed anyway through the service is refused with tk_apply_before_roll, nothing written."""
         from cocbot.characters.service import CharacterError
@@ -187,7 +187,7 @@ class CommandTests(_Helpers):
                         self.assertEqual(err.exception.args[0].code, "tk_apply_before_roll")
                         self.assertEqual(self.counts(), before)
 
-    def test_w2_insane_language_consequence_follows_75(self):
+    def test_insane_language_consequence_follows_75(self):
         """Four rows (and two at Hard): the consequence line follows the number against 75 at the required
         difficulty, says which number was used, and the part's own text and how stay on the declared roll."""
         self.give("insane_language", "insane", "insanity")
@@ -208,7 +208,7 @@ class CommandTests(_Helpers):
         # (p. 77): the roll itself is made against 75, not the skill (row 4: 78 against 75 fails)
         self.assertEqual(self.q("SELECT natural, natural_level, target FROM rolls WHERE roll_id=4"), [(78, "FAIL", 75)])
 
-    def test_w2_constitution_and_sense_of_direction_keep_their_part_line(self):
+    def test_constitution_and_sense_of_direction_keep_their_part_line(self):
         self.give("insane_constitution", "insane", "insanity")
         self.give("insane_sense_of_direction", "insane", "insanity")
         for key, pid, subject in (("insane_constitution", "halve", "CON"), ("insane_sense_of_direction", "way", "Luck")):
@@ -223,7 +223,7 @@ class CommandTests(_Helpers):
                     (self.assertNotIn if met else self.assertIn)(effect, d)
                     self.assertNotIn("judged against", d)           # the roll as it stands, no other number
 
-    def test_w3_beady_eye_buttons_name_the_part(self):
+    def test_beady_eye_buttons_name_the_part(self):
         self.skill("Handgun", 40)
         self.give("beady_eye")
         i = self.roll("handgun", (5, 2, 7, 8), bp=-2)
@@ -233,7 +233,7 @@ class CommandTests(_Helpers):
         self.assertEqual(sorted(self.autocomplete("handgun")), ["beady_eye:melee:drop_penalty",
                                                                 "beady_eye:small:drop_penalty"])
 
-    def test_w4_who_applies_follows_participation(self):
+    def test_who_applies_follows_participation(self):
         self.campaign()
         self.give("resilient")
         self.hero(KEEPER, "Kay", ["resilient"])
@@ -249,7 +249,7 @@ class CommandTests(_Helpers):
                 self.assertIn(want, d)
                 self.assertNotIn(keeper_line if want == self_line else self_line, d)
 
-    def test_w5_offers_follow_the_rules_in_force(self):
+    def test_offers_follow_the_rules_in_force(self):
         self.skill("Disguise", 50)
         self.give("master_of_disguise")
         self.give("insane_strength", "insane", "insanity")
@@ -269,7 +269,7 @@ class CommandTests(_Helpers):
         self.assertNotIn(hint, self.desc(self.roll("disguise", (9, 9), channel=TABLE)))    # and no hint on the roll
 
 
-    def test_w7_a_held_talent_is_found_by_key_or_name(self):
+    def test_a_held_talent_is_found_by_key_or_name(self):
         # Insane strength, by key and by display name.
         self.give("insane_strength", "insane", "insanity")
         self.give("tough_guy")
@@ -295,7 +295,7 @@ class CommandTests(_Helpers):
         self.pulp_cmd("talent_add", play.it(ALICE), "Tough Guy", play.choice("pulp"))
         self.assertIn("tough_guy", self.inv().talents)
 
-    def test_w8_apply_after_a_cancelled_luck_prompt_clears_the_text(self):
+    def test_apply_after_a_cancelled_luck_prompt_clears_the_text(self):
         """A private STR roll with Power Lifter; open Spend Luck, Cancel, then press Power Lifter."""
         self.give("power_lifter")
         i = self.roll("STR", (5, 6), hidden=True)                              # 65 against 60
@@ -324,7 +324,7 @@ class CommandTests(_Helpers):
             evs = [e for e in CampaignService(c).history(KEEPER, cid) if e.kind == "roll"]
         return [event_line(e, lang) for e in reversed(evs)]
 
-    def test_w10_keeper_record_names_declared_parts_and_replacements(self):
+    def test_keeper_record_names_declared_parts_and_replacements(self):
         self.campaign()
         self.give("insane_strength", "insane", "insanity")
         self.give("night_vision")          # a one-effect part (Shadow's button is gone)

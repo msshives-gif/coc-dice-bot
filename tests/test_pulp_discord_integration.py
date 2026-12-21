@@ -179,7 +179,7 @@ class IntegrationTests(unittest.TestCase):
             return c.execute("SELECT COUNT(*) FROM pulp_events").fetchone()[0]
 
     # --- core characteristic provenance on screen (docs/PULP.md 1.3) ----------------------------
-    def test_fx1_moving_the_core_offers_a_core_only_reroll_of_both(self):
+    def test_moving_the_core_offers_a_core_only_reroll_of_both(self):
         """Adventurer (core DEX or APP) chosen over filled characteristics: DEX flagged; moving the core
         to APP re-rolls APP on (1D6+13)x5 = (2+13)x5 = 75 and the old core DEX on 3D6x5 = 45."""
         from apps.discord_bot import pulp_creation_views as P
@@ -212,7 +212,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(self.inv(iid).characteristics["APP"], 75)
 
 
-    def test_cx12_pending_core_blocks_review_and_an_unusual_value_only_warns(self):
+    def test_pending_core_blocks_review_and_an_unusual_value_only_warns(self):
         """(docs/PULP.md 1.3): the stored pending flag, not the value, blocks finishing. Characteristics
         first, then Beefcake (core STR 80, a value the core dice can give): still pending, re-roll or keep offered,
         review blocks; Keep clears it. STR 60 typed after the core is not pending: a warning naming the core
@@ -252,7 +252,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertNotIn("The core dice", embed.description)
 
     # --- ruleset switch -------------------------------------------------------------------
-    def test_fx2_confirmation_lists_exactly_what_this_hero_loses(self):
+    def test_confirmation_lists_exactly_what_this_hero_loses(self):
         """The confirmation lists preview_switch_ruleset's codes for this hero; a refusal comes first."""
         from apps.discord_bot.pulp_creation_views import render_ruleset
         from cocbot.characters.service import CharacterError, InvestigatorService
@@ -272,7 +272,7 @@ class IntegrationTests(unittest.TestCase):
 
 
     # --- one gate for campaign and hero ruleset -------------------------------------------
-    def test_fx3_keeper_rules_shows_and_sets_other_rulesets_and_info_says_so(self):
+    def test_keeper_rules_shows_and_sets_other_rulesets_and_info_says_so(self):
         cid = self.campaign()
         text = text_of(self.keeper_cmd("rules", it(KEEPER, TABLE)))
         self.assertIn("Other rulesets: **not allowed** (only Pulp Cthulhu investigators can join)", text)
@@ -288,7 +288,7 @@ class IntegrationTests(unittest.TestCase):
         self.arun(self.campaign_cog.app_command.get_command("info").callback(self.campaign_cog, info))
         self.assertNotIn("Other rulesets allowed", info.response.calls[0][2]["embed"].description)
 
-    def test_fx3_join_refusal_reads_clearly_and_warnings_reach_player_and_keeper(self):
+    def test_join_refusal_reads_clearly_and_warnings_reach_player_and_keeper(self):
         from apps.discord_bot.keeper_views import render_request
         cid = self.campaign()
         bob = self.hero(BOB, "Bob", "coc7e", finish=True)
@@ -323,7 +323,7 @@ class IntegrationTests(unittest.TestCase):
 
 
     # --- trigger and sequence (docs/PULP.md 2.2, 2.6) -----------------------------------------
-    def test_fx7_stay_conscious_offers_the_next_round_at_the_service_cost(self):
+    def test_stay_conscious_offers_the_next_round_at_the_service_cost(self):
         self.hero(archetype="beefcake", finish=True)
         call = self.pulp_cmd("conscious", it(ALICE), 1)
         press = it(ALICE)
@@ -351,7 +351,7 @@ class IntegrationTests(unittest.TestCase):
         with self.conn() as c:
             return InvestigatorService(c).active(user, GUILD).luck
 
-    def test_fx7_scratch_at_full_hp_is_refused_with_the_service_answer(self):
+    def test_scratch_at_full_hp_is_refused_with_the_service_answer(self):
         self.hero(archetype="beefcake", finish=True)                             # HP 24 of 24
         call = self.pulp_cmd("scratch", it(ALICE))
         self.assertNotIn("view", call[2])
@@ -359,7 +359,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(self.events(), 0)
 
 
-    def test_fx9_talent_step_uses_the_hero_setting_and_rolls_only_open_talents(self):
+    def test_talent_step_uses_the_hero_setting_and_rolls_only_open_talents(self):
         """Setting 3 (docs/PULP.md 1.20): three talents save (the step no longer passes the archetype's 2);
         "Roll randomly" fills the open places and skips talents the hero holds (D4 then D10, 1.8)."""
         from apps.discord_bot import pulp_creation_views as P
@@ -387,7 +387,7 @@ class IntegrationTests(unittest.TestCase):
         _, _, kw = self.click(kw["view"]._random)
         self.assertIn("nothing to roll", kw["content"])
 
-    def test_fx9_table_random_talents_follow_the_acting_hero(self):
+    def test_table_random_talents_follow_the_acting_hero(self):
         """/pulp table random talents rolls the hero's number, never one it holds; 2 without a hero."""
         from cocbot.characters.service import InvestigatorService
         from cocbot.pulp.service import PulpService
@@ -428,7 +428,7 @@ class IntegrationTests(unittest.TestCase):
             self.click(warning["view"].finish_button.callback)
         self.assertEqual(self.inv(iid).status, "draft")
 
-    def test_fx15_basic_sheet_finish_says_what_is_not_checked(self):
+    def test_basic_sheet_finish_says_what_is_not_checked(self):
         from apps.discord_bot.views import render_panel
         iid = self.hero(archetype="beefcake", select=False)
         panel = self.build(lambda: render_panel(self.ctx(), iid)[1])

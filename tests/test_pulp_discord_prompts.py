@@ -67,7 +67,7 @@ class PulpDiscordPromptsTests(_Base):
             set_language(c, user, value)
 
     # --- one prompt, at most one change ------------------------------------------------------
-    def test_cx1_second_press_of_any_luck_prompt_changes_nothing(self):
+    def test_second_press_of_any_luck_prompt_changes_nothing(self):
         """A second press, delivered by calling the Confirm callback directly,
         returns the stored result and charges nothing twice (the request key is the prompt's). It does not
         show live Discord behaviour: the view has stopped, so the real dispatcher would not deliver that
@@ -93,7 +93,7 @@ class PulpDiscordPromptsTests(_Base):
                 self.assertEqual(second.followup.calls, [])
 
 
-    def test_cx1_keeper_recovery_pressed_twice_rolls_once(self):
+    def test_keeper_recovery_pressed_twice_rolls_once(self):
         """A second Confirm, delivered by calling the callback directly, replays the stored recovery. Shows
         the service's replay, not Discord's dispatch to a stopped view."""
         cid = self.campaign()
@@ -107,7 +107,7 @@ class PulpDiscordPromptsTests(_Base):
         self.assertIn("already done", second.response.calls[0][2]["content"])
 
     # --- split, never cut; English-only data once -------------------------------------------------
-    def test_cx4_talent_list_is_sent_whole_in_bilingual_mode(self):
+    def test_talent_list_is_sent_whole_in_bilingual_mode(self):
         from cocbot.db import repo_investigators as repo
         from cocbot.pulp import data
         from cocbot.pulp import rules as R
@@ -133,7 +133,7 @@ class PulpDiscordPromptsTests(_Base):
                 self.assertIn(p.text, whole, (k, p.id))
 
     # --- talent changes are visible -------------------------------------------------------------
-    def test_cx6_draft_refused_and_campaign_change_announced_and_logged(self):
+    def test_draft_refused_and_campaign_change_announced_and_logged(self):
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             svc = InvestigatorService(c)
@@ -166,7 +166,7 @@ class PulpDiscordPromptsTests(_Base):
             self.assertEqual(CampaignService(c).channel_rules(cid)[1].roll_visibility, "private")
         return cid
 
-    def test_cx7_private_campaign_spend_goes_to_the_player_and_history(self):
+    def test_private_campaign_spend_goes_to_the_player_and_history(self):
         """Under a stored private rule the spend is posted in the channel, and in the history."""
         cid = self.private_campaign()
         self.set_campaign(cid, hp=10)
@@ -179,14 +179,14 @@ class PulpDiscordPromptsTests(_Base):
 
 
     # --- wound with stored HP above the maximum ---------------------------------------------------
-    def test_cx9_wound_above_the_maximum(self):
+    def test_wound_above_the_maximum(self):
         cid = self.campaign()
         self.set_campaign(cid, hp=30)                                  # maximum 24
         text = text_of(self.pulp_cmd("wound", it(ALICE, TABLE), 5))
         self.assertIn("HP 24 → 19 of 24 (-5)", text)
 
     # --- /check under the ruleset in force --------------------------------------------------------
-    def test_cx10_check_and_autocomplete_follow_the_ruleset(self):
+    def test_check_and_autocomplete_follow_the_ruleset(self):
         for text in ("telekinesis", "千里眼", "念力"):          # Lore is a standard skill too now
             interaction = it(BOB)
             self.arun(self.bot.tree.get_command("check").callback(interaction, text, 0, None, True))
@@ -205,7 +205,7 @@ class PulpDiscordPromptsTests(_Base):
         self.assertIn("locksmith", bob)                                 # control: standard skills stay
 
     # --- /keeper rules in a standard 7e campaign ----------------------------------------------------
-    def test_cx11_other_rulesets_line_only_for_pulp_or_when_on(self):
+    def test_other_rulesets_line_only_for_pulp_or_when_on(self):
         from cocbot.campaigns.service import CampaignService
         with self.conn() as c:
             CampaignService(c).create(KEEPER, "Plain", channel_id=TABLE, guild_id=GUILD)    # standard 7e, nobody in it
@@ -221,7 +221,7 @@ class PulpDiscordPromptsTests(_Base):
         self.assertIn("Other rulesets: **not allowed**", text)
 
     # --- a refused public post is not reported as posted ---------------------------------------------
-    def test_cx13_refused_post_shows_the_outcome_privately(self):
+    def test_refused_post_shows_the_outcome_privately(self):
         self.set_res(hp=10, luck=60)
         call = self.pulp_cmd("scratch", it(ALICE))
         press = failing_press(ALICE, LOUNGE)

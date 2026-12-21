@@ -322,7 +322,7 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         self.assertIn("made on game day 1; today is day 2", text)
         self.assertNotIn("indefinitely insane", text)
 
-    def test_fx13x_old_posts_of_an_ended_campaign_change_nothing(self):
+    def test_old_posts_of_an_ended_campaign_change_nothing(self):
         # Masks ends and Ada joins another Keeper's campaign at the same table; the old loss's
         # Reduce and the old roll's Sanity loss button answer in words and charge nothing
         from cocbot.campaigns.lifecycle import end
@@ -344,7 +344,7 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.values(), before)
 
 
-    def test_fx13z_the_bout_question_comes_before_the_loss_and_one_horror_gets_one_bout(self):
+    def test_the_bout_question_comes_before_the_loss_and_one_horror_gets_one_bout(self):
         """Ada loses 6 and her INT succeeds (temporarily insane). Two presses at once on that horror's bout
         buttons, from two posts (each send yields, as Discord's does): one bout. Then a loss of 1D10 entered while
         that bout may run writes nothing and asks the Keeper privately; "Still" writes nothing; entered again, "Over"

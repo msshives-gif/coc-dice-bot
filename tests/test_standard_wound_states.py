@@ -77,7 +77,7 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT state_key FROM campaign_conditions WHERE investigator_id=? "
                                 "AND removed_at IS NULL", self.ada_id), [("major_wound",)])
 
-    def test_fx14x_a_carried_major_wound_owes_its_con_roll_once(self):
+    def test_a_carried_major_wound_owes_its_con_roll_once(self):
         """Bob takes 7 of 12 (Major Wound), leaves before rolling CON and rejoins; two 1-point hits
         each offer the roll still owed: the first press rolls (20 against CON 55: conscious), the second is refused."""
         from cocbot.campaigns.service import CampaignService

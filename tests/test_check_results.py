@@ -20,7 +20,7 @@ def improvement_line(roll):
 
 
 class CheckResultsTests(tr.Base):
-    def test_w1_hard_check_on_70_rolling_96_is_a_fumble(self):
+    def test_hard_check_on_70_rolling_96_is_a_fumble(self):
         roll = self.check(ALICE, "DEX", 96, difficulty="hard")             # DEX 70: Hard needs 35
         self.assertEqual(roll.natural_level, SuccessLevel.FUMBLE)
         self.assertEqual(self.rolls.luck_status(ALICE, roll.id).reason, "luck_not_on_fumble")
@@ -30,7 +30,7 @@ class CheckResultsTests(tr.Base):
         self.assertEqual(self.check(ALICE, "DEX", 96, channel=TABLE, difficulty="hard").natural_level,
                          SuccessLevel.FAIL)                                 # the campaign's 100-only rule holds
 
-    def test_w2_bonus_die_and_two_skills_earn_no_improvement_check(self):
+    def test_bonus_die_and_two_skills_earn_no_improvement_check(self):
         dice.set_rng(SeqRandom([0, 2, 5]))                                  # units 0; tens 2, 5: 20 with a bonus die
         plan = plan_check(self.conn, ALICE, GUILD, LOUNGE, "Spot Hidden")
         roll = self.rolls.roll_check(plan, ALICE, guild_id=GUILD, channel_id=LOUNGE, bonus_penalty=1)
@@ -43,7 +43,7 @@ class CheckResultsTests(tr.Base):
             self.assertIn("never earns one", improvement_line(r))
         self.assertTrue(self.check(ALICE, "Spot Hidden", 10).improvement_eligible)            # control
 
-    def test_w3_typed_dice_refused_before_sanity_and_luck(self):
+    def test_typed_dice_refused_before_sanity_and_luck(self):
         from cocbot.characters.service import InvalidState
         dice.set_rng(SeqRandom([]))
         plan = plan_check(self.conn, ALICE, GUILD, LOUNGE, "Sanity")
@@ -54,19 +54,19 @@ class CheckResultsTests(tr.Base):
             self.rolls.roll_check(plan, ALICE, bonus_penalty=1)
         self.assertEqual(result_lines(self.check(ALICE, "SAN", 10), "en"), [])                  # no dice asked
 
-    def test_w4_missed_required_level_is_headed_as_a_failure(self):
+    def test_missed_required_level_is_headed_as_a_failure(self):
         roll = self.check(ALICE, "Spot Hidden", 20, difficulty="hard")       # 25: Regular success, Hard needs 12
         self.assertEqual((roll.effective_level, roll.headline), (SuccessLevel.SUCCESS, SuccessLevel.FAIL))
         self.assertIn("Rolled: **Regular success**", result_lines(roll, "en"))
         self.assertIn("Failure (Regular success) ❌", recent_line(roll, "en"))
 
-    def test_w5b_skill_typed_with_its_group(self):
+    def test_skill_typed_with_its_group(self):
         for text, key in (("Firearms (Handgun)", "handgun"), ("Fighting (Brawl)", "brawl")):
             self.assertEqual(plan_check(self.conn, ALICE, GUILD, LOUNGE, text).target.key, key)
         with self.assertRaises(CheckTargetError):
             plan_check(self.conn, ALICE, GUILD, LOUNGE, "Fighting (Handgun)")
 
-    def test_w5c_no_investigator_is_told_a_number_works_for_a_skill(self):
+    def test_no_investigator_is_told_a_number_works_for_a_skill(self):
         with self.assertRaises(CheckTargetError) as e:
             plan_check(self.conn, BOB, GUILD, LOUNGE, "Dodge")
         self.assertIn("/check <number>", str(e.exception))
@@ -88,7 +88,7 @@ class CheckResultsDiscordTests(unittest.TestCase):
         self.arun(self.bot.tree.get_command("check").callback(interaction, text, 0, choice))
         return interaction.response.calls[0][2]["embed"]
 
-    def test_w4_w5a_headline_and_luck_footer(self):
+    def test_headline_and_luck_footer(self):
         from cocbot.campaigns.service import CampaignService
         cid = self.setup_campaign()
         with self.conn() as conn:
@@ -100,7 +100,7 @@ class CheckResultsDiscordTests(unittest.TestCase):
         self.assertIn("Luck spending on", embed.footer.text)               # a skill roll can take Luck
         self.assertNotIn("Luck spending on", self.roll("SAN", 20).footer.text)
 
-    def test_w5d_leave_confirmation_asks(self):
+    def test_leave_confirmation_asks(self):
         self.setup_campaign()
         _, args, kw = self.call(self.campaign_cog, "leave", kd.it(kd.ALICE))
         text = args[0] if args else kw.get("content") or ""

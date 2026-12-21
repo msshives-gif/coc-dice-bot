@@ -546,7 +546,7 @@ class PulpDiscordTests(unittest.TestCase):
                 self.assertIn("🌀", talents.value)
                 self.assertIn("5", talents.name)
 
-    def test_cx15_talents_step_shows_a_required_talent_only_when_one_is_allowed(self):
+    def test_talents_step_shows_a_required_talent_only_when_one_is_allowed(self):
         """The screen and the creation check use one rule (rules.required_talents). Cold Blooded
         (Hardened required, docs/PULP.md 1.9) with 0 allowed shows no requirement; planted: set to 0 after
         holding 2; control: 1 allowed shows it."""

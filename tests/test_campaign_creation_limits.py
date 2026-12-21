@@ -218,7 +218,7 @@ class LiveTests(Base):
 
 # --- the campaign's number of talents ---------------------------------------------------------------
 class TalentsTests(Base):
-    def test_b15c_the_campaigns_number_is_exact(self):
+    def test_the_campaigns_number_is_exact(self):
         """(the owner's decision; Pulp pp. 8, 42): fewer talents than the campaign's number stops Finish
         at every number, the 1 and 4 once read as "up to" included."""
         for n, chosen in ((4, THREE[:2]), (1, ())):
@@ -521,7 +521,7 @@ class DiscordTests(unittest.TestCase):
             self.assertEqual(args[0], "⚠️ At most 1 talent may be chosen.")
         return i
 
-    def test_z1_three_talents_come_down_to_a_lowered_one_through_the_step(self):
+    def test_three_talents_come_down_to_a_lowered_one_through_the_step(self):
         self.check_coming_down(1)
 
 
@@ -539,7 +539,7 @@ class DiscordTests(unittest.TestCase):
             InvestigatorService(conn).select(D_ALICE, i, D_GUILD)
 
 
-    def test_z6_allocate_with_two_errors_answers_in_the_readers_language(self):
+    def test_allocate_with_two_errors_answers_in_the_readers_language(self):
         cid = self.campaign("Alpha", 7001)
         capped = self.draft(cid, occupation="government_officials")
         plain = self.draft(None, name="Bea", occupation="government_officials")
@@ -561,7 +561,7 @@ class DiscordTests(unittest.TestCase):
     # =================================================================================================================
     # Expected values written by hand.
     # =================================================================================================================
-    def test_ha3_y1_a_bilingual_line_holds_each_languages_cap_text_once(self):
+    def test_a_bilingual_line_holds_each_languages_cap_text_once(self):
         from apps.discord_bot.campaign_choice_views import render_campaign_choice
         from apps.discord_bot.creation_views import render_step
         from apps.discord_bot.views import sheet_embed
@@ -589,7 +589,7 @@ class DiscordTests(unittest.TestCase):
         self.assertEqual(sum(line.count("低俗克苏鲁") for line in differs), 1)
 
 
-    def test_ha3_y4_one_talent_reads_in_the_singular(self):
+    def test_one_talent_reads_in_the_singular(self):
         from apps.discord_bot.creation_views import render_step
         cid = self.campaign("Beta", 7001, ruleset="pulp", pulp_talents=1)
         i = self.draft(cid, ruleset="pulp", archetype="adventurer", occupation="pulp_elected_official")
@@ -632,7 +632,7 @@ class CampaignCreationLimitsServiceTests(Base):
                                  (cid,)).fetchone()[0]
 
 
-    def test_z6_the_join_note_leaves_out_cthulhu_mythos(self):
+    def test_the_join_note_leaves_out_cthulhu_mythos(self):
         i = self.finished({"cthulhu_mythos": 85, "library_use": 85, "credit_rating": 95})
         notes = [m for m in self.camps.join_warnings(self.campaign(), self.get(i)) if m.code == "ha_join_over_cap"]
         self.assertEqual([str(m.params["skills"]) for m in notes], ["Library Use 85"])

@@ -31,7 +31,7 @@ def _part(key, pid):
 
 class CensusTests(unittest.TestCase):
 
-    def test_y6_beady_eye_summary_keeps_the_aimed_condition(self):
+    def test_beady_eye_summary_keeps_the_aimed_condition(self):
         """(p. 25): the small-target case is for an aimed shot; the part text and the summary both say so."""
         t = data.talents()["beady_eye"]
         self.assertIn("aimed", t.summary.lower())
@@ -43,7 +43,7 @@ class LoaderTests(unittest.TestCase):
     _planted = t4.TextTests._planted
     _part = staticmethod(t4.TextTests._part)
 
-    def test_y6_label_length_is_bounded(self):
+    def test_label_length_is_bounded(self):
         # authored limit: a label is at most 40 characters, not read from the loader
         self.assertTrue(all(len(p.label) <= 40 for k in ALL_TALENTS for p in R.talent_parts(k) if p.label))
         for n, refused in ((41, True), (200, True), (40, False)):
@@ -51,7 +51,7 @@ class LoaderTests(unittest.TestCase):
             with self.subTest(length=n):
                 self.assertEqual(any("label" in p for p in problems), refused, problems)
 
-    def test_y6_versus_is_refused_beside_an_effect_the_bot_applies(self):
+    def test_versus_is_refused_beside_an_effect_the_bot_applies(self):
         problems = self._planted(lambda d: self._part(d, "insane_strength", "die").update(versus=50))
         self.assertTrue(any("Insane strength part die" in p and "versus" in p for p in problems), problems)
         problems = self._planted(lambda d: self._part(d, "insane_language", "speak").update(versus=60))   # control
@@ -121,7 +121,7 @@ class KeeperAgreementTests(_Helpers):
         return kw["embed"].description
 
 
-    def test_y1_gpt_m1_language_after_luck(self):
+    def test_language_after_luck(self):
         """French 70, Insane language declared, 78 rolled, 3 Luck spent: 75 meets the check made against 75.
         No instruction anywhere."""
         self.give("insane_language", "insane", "insanity")
@@ -141,7 +141,7 @@ class KeeperAgreementTests(_Helpers):
                 self.assertNotIn(on_fail, lines[self.last()[0]])
 
 
-    def test_y2_undeclared_versus_part_is_judged_against_its_number(self):
+    def test_undeclared_versus_part_is_judged_against_its_number(self):
         """Insane language held, not declared: its failure emphasis follows 75 at the required difficulty."""
         self.give("insane_language", "insane", "insanity")
         part = _part("insane_language", "speak")
@@ -169,7 +169,7 @@ class KeeperAgreementTests(_Helpers):
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class MessageTests(_Helpers):
-    def test_y3_gpt_m1_beady_eye_applied_lines_name_the_part(self):
+    def test_beady_eye_applied_lines_name_the_part(self):
         """Handgun 40, two penalty dice (units 5, tens 2, 7, 8): melee, then small target: 85 -> 75 -> 25."""
         self.skill("Handgun", 40)
         self.give("beady_eye")
@@ -191,7 +191,7 @@ class MessageTests(_Helpers):
                 self.assertTrue(any("Beady Eye (into a melee)" in l for l in applied), applied)
                 self.assertTrue(any("Beady Eye (small target)" in l for l in applied), applied)
 
-    def test_y4_improvement_line_says_each_thing_once_and_tags_the_talent(self):
+    def test_improvement_line_says_each_thing_once_and_tags_the_talent(self):
         """Master of Disguise declared on Disguise 50, 23 rolled; /rolls detail in every language. Control: a
         roll with no talent says its reason once too."""
         self.skill("Disguise", 50)

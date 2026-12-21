@@ -157,7 +157,7 @@ class ImportTests(unittest.TestCase):
                 self.svc.finalize(ALICE, iid, confirm_unspent=True)
         self.assertEqual(self.svc.finalize(ALICE, i, talents_allowed=0).status, "ready")
 
-    def test_fx15x_an_imported_occupation_and_quick_fire_hero_review_and_finish(self):
+    def test_an_imported_occupation_and_quick_fire_hero_review_and_finish(self):
         """A standard sheet with a catalogue occupation and a Pulp quick-fire hero's sheet each open the
         editor, Review and Finish; the hero is told once its values were not checked, never that it overspent or
         lacks its +20s; a ticked skill the bot does not hold says it was ticked, and the tick is set at Finish

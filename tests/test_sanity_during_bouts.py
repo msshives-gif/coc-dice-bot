@@ -74,7 +74,7 @@ class SanityDuringBoutsTests(rs.KeeperAdjustBase):
         self.assertEqual([e[1:3] for e in self.events_since(last)],
                          [(str(CAROL), "sanity_bout_over"), (str(ALICE), "resource")])
 
-    def test_fx14l_still_in_the_bout_enters_the_rest_quietly(self):
+    def test_still_in_the_bout_enters_the_rest_quietly(self):
         """A quiet `/keeper adjust hp:-3 san:-2` from another channel during a bout: "Still in
         the bout" enters HP 24 -> 21 and not the Sanity loss (45 stays), and nothing of it is posted in public."""
         from cocbot.campaigns.sanity_bouts import record_bout
@@ -89,7 +89,7 @@ class SanityDuringBoutsTests(rs.KeeperAdjustBase):
         self.assertIn("SAN -2 was not entered", args[0])
         self.assertTrue(kw.get("ephemeral"))
 
-    def test_fx14l_a_late_answer_does_not_change_the_next_investigator(self):
+    def test_a_late_answer_does_not_change_the_next_investigator(self):
         """Ada's player leaves and joins with Bea before the Keeper answers Ada's question: both
         answers are refused in words and nothing is written to either."""
         from cocbot.campaigns.sanity_bouts import record_bout

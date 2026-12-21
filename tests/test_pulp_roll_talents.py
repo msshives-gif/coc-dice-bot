@@ -218,7 +218,7 @@ class TalentRollTests(_Helpers):
         return p
 
     # --- automatic effects recorded with the roll; the message reads the rows -----------------------------
-    def test_u2_automatic_die_is_recorded_and_the_message_is_built_from_the_rows(self):
+    def test_automatic_die_is_recorded_and_the_message_is_built_from_the_rows(self):
         from apps.discord_bot.roll_views import roll_embed
         from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE as MAX
         from cocbot.rolls.service import RollService
@@ -244,7 +244,7 @@ class TalentRollTests(_Helpers):
         self.assertIn(f"#{rid} · automatic: **Keen Vision**: a bonus die", self.detail(rid)["Talents"])
 
     # --- declared before the roll -------------------------------------------------------------------------
-    def test_u3_master_of_disguise_pays_luck_adds_the_die_and_withholds_improvement(self):
+    def test_master_of_disguise_pays_luck_adds_the_die_and_withholds_improvement(self):
         self.skill("Disguise", 50)
         self.give("master_of_disguise")
         before = self.counts()
@@ -274,7 +274,7 @@ class TalentRollTests(_Helpers):
         self.assertNotIn("no:", self.detail(self.last_roll()[0])["📈"])
 
 
-    def test_u3_insane_declared_failure_line_for_the_keeper_and_none_on_success(self):
+    def test_insane_declared_failure_line_for_the_keeper_and_none_on_success(self):
         self.give("insane_strength", "insane", "insanity")
         i = self.roll("STR", (9, 9, 8, 2, 4), declare="insane_strength:die:bonus_die")
         rid = self.last_roll()[0]
@@ -327,7 +327,7 @@ class TalentRollTests(_Helpers):
         self.arun(view.take.callback(play.it(ALICE, play.TABLE)))
         self.assertEqual(self.inv().hp, 21)
 
-    def test_u3_declared_die_adds_to_the_automatic_one_within_the_limit(self):
+    def test_declared_die_adds_to_the_automatic_one_within_the_limit(self):
         self.skill("Spot Hidden", 60)
         self.give("keen_vision")
         self.give("insane_vision", "insane", "insanity")
@@ -348,7 +348,7 @@ class TalentRollTests(_Helpers):
 
 
     # --- applied after the roll -------------------------------------------------------------------------------
-    def test_u4_bonus_die_after_the_roll_writes_a_new_roll_and_the_message_follows_it(self):
+    def test_bonus_die_after_the_roll_writes_a_new_roll_and_the_message_follows_it(self):
         self.give("power_lifter")
         i = self.roll("STR", (9, 9))                                           # 99 against STR 60: fails
         old_id, _, _, _, old_dice = self.last_roll()
@@ -376,7 +376,7 @@ class TalentRollTests(_Helpers):
         self.assertIn(f"#{new_id} · applied after the roll: **Power Lifter**: a bonus die", d["Talents"])
         self.assertIn(f"Replaces roll #{old_id}.", d["Talents"])
 
-    def test_u4_u6_replaced_skill_roll_earns_no_improvement_and_the_replacement_is_judged_on_its_dice(self):
+    def test_replaced_skill_roll_earns_no_improvement_and_the_replacement_is_judged_on_its_dice(self):
         self.skill("Spot Hidden", 50)
         self.give("night_vision")          # a one-effect part (Scary's button is gone)
         i = self.roll("spot_hidden", (3, 2), difficulty="hard")                  # 23 against Hard 25: a success
@@ -388,7 +388,7 @@ class TalentRollTests(_Helpers):
         self.assertNotIn("no:", self.detail(new_id)["📈"])
 
 
-    def test_u4_press_is_idempotent_and_only_the_roller_may_press(self):
+    def test_press_is_idempotent_and_only_the_roller_may_press(self):
         self.give("power_lifter")
         i = self.roll("STR", (9, 9))
         view = self.kw(i)["view"]
@@ -407,7 +407,7 @@ class TalentRollTests(_Helpers):
         self.assertEqual(again.response.calls[0][2]["embed"].footer.text, first.response.calls[0][2]["embed"].footer.text)
 
 
-    def test_u4_luck_can_be_spent_on_the_new_roll(self):
+    def test_luck_can_be_spent_on_the_new_roll(self):
         from cocbot.rolls.service import RollService
         self.give("power_lifter")
         i = self.roll("STR", (9, 9))
@@ -419,7 +419,7 @@ class TalentRollTests(_Helpers):
         self.assertEqual(status.options[0].cost, 79 - 60)
 
     # --- one view, the wording of each kind of manual part ------------------------------------------------
-    def test_u5_luck_and_apply_buttons_share_the_view_and_lines_match_the_buttons(self):
+    def test_luck_and_apply_buttons_share_the_view_and_lines_match_the_buttons(self):
         self.give("power_lifter")
         self.give("insane_strength", "insane", "insanity")
         i = self.roll("STR", (9, 9))
@@ -438,7 +438,7 @@ class TalentRollTests(_Helpers):
         self.assertNotIn("press its button", desc)
 
 
-    def test_u5_after_luck_the_message_has_no_apply_wording(self):
+    def test_after_luck_the_message_has_no_apply_wording(self):
         from tests.test_roll_discord import FakeMessage
         self.give("power_lifter")
         self.set_res(luck=50)
@@ -453,7 +453,7 @@ class TalentRollTests(_Helpers):
         self.assertNotIn("press its button", desc)
 
     # --- through /check --------------------------------------------------------------------------------------
-    def test_u7_sharp_witted_on_int_not_on_idea(self):
+    def test_sharp_witted_on_int_not_on_idea(self):
         self.give("sharp_witted")
         i = self.roll("INT", (3, 7, 2))
         rid, bp = self.last_roll()[:2]

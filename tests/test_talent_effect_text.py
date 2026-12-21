@@ -97,7 +97,7 @@ class SurfaceWalkTests(unittest.TestCase):
 class PartTextTests(unittest.TestCase):
 
 
-    def test_v4_declare_without_apply_is_allowed_and_offered(self):
+    def test_declare_without_apply_is_allowed_and_offered(self):
         from tests.helpers import fresh_db
         conn = fresh_db()
         self.assertEqual(data.validate(conn), [])
@@ -117,7 +117,7 @@ class PartTextTests(unittest.TestCase):
                 if p.on_fail:
                     self.assertTrue(p.declare, key)
 
-    def test_v5_insane_language_line_keeps_the_context(self):
+    def test_insane_language_line_keeps_the_context(self):
         part = next(p for p in R.talent_parts("insane_language"))
         line = "\n".join(T.talent_check_lines(["insane_language"], "skill", "language_foreign", "en"))
         self.assertNotIn("/check 75", line)
@@ -125,7 +125,7 @@ class PartTextTests(unittest.TestCase):
             self.assertIn(words, part.how)
         self.assertIn(part.how, line)
 
-    def test_v7_who_changes_a_resource(self):
+    def test_who_changes_a_resource(self):
         # Psychic Power's magic points are taken by the check's Pay the cost button, so it names no resource
         census = {("insane_skill_augmentation", "cost"): "san", ("resilient", "use"): "san"}
         found = {(k, p.id): p.resource for k in ALL_TALENTS for p in R.talent_parts(k) if p.resource}
@@ -160,7 +160,7 @@ class PartTextTests(unittest.TestCase):
                             d = TalentDisplay((), {1: 0}, (R.HeldPart(key, part),), (), frozenset(), True)
                             self.assertIn(want, "\n".join(T.roll_talent_lines(d, roll, lang)))
 
-    def test_v8_held_insane_talent_has_no_fixed_cost(self):
+    def test_held_insane_talent_has_no_fixed_cost(self):
         from cocbot.characters.service import InvalidState
         from cocbot.pulp.service import PulpService
         svc = PulpService.__new__(PulpService)
@@ -174,7 +174,7 @@ class PartTextTests(unittest.TestCase):
             svc._talent_spend_terms(SimpleNamespace(inv=SimpleNamespace(talents=())), 50, "insane_strength")
         self.assertEqual(e.exception.args[0].code, "talent_not_held")
 
-    def test_v9_talents_list_splits_between_talents(self):
+    def test_talents_list_splits_between_talents(self):
         inv = SimpleNamespace(name="Ada", talents=ALL_TALENTS)
         heads = ("• ",)
         for lang in LANGS:
@@ -199,7 +199,7 @@ class PartTextTests(unittest.TestCase):
         old = T.split_message(T.talents_text(inv, "zh"), 700)
         self.assertTrue(any(not m.startswith(heads) for m in old[1:]))
 
-    def test_v12_numbers_in_part_texts_agree_with_the_data(self):
+    def test_numbers_in_part_texts_agree_with_the_data(self):
         """Every number a part text states that the data also holds (an effect value or a Luck cost) is the same."""
         ties = [("quick_healer", "heal", r"gives (\d+) hit points", lambda t: t.effects["healing_per_day"]),
                 ("lucky", "recovery", r"regain (1D\d+)", lambda t: t.effects["luck_recovery_bonus"]),
@@ -254,7 +254,7 @@ class CommandTests(_Helpers):
         kw = self.check(ALICE, "SAN", 0, 0, channel=channel)
         return kw["embed"].description
 
-    def test_v1_a_never_edited_sanity_is_reported(self):
+    def test_a_never_edited_sanity_is_reported(self):
         """POW 95, Mythos 0, SAN 95: the sheet shows 95, the award lowers it to 89."""
         self.chars(POW=95)
         self.set_res(san=95)            # a finished sheet's SAN no longer follows POW
@@ -264,7 +264,7 @@ class CommandTests(_Helpers):
         self.assertNotIn("no change", text)
         self.assertEqual(self.inv().san, 89)
 
-    def test_v3_insane_recall_on_any_skill_and_hardened_at_the_sanity_loss(self):
+    def test_insane_recall_on_any_skill_and_hardened_at_the_sanity_loss(self):
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "History", 40)
@@ -280,7 +280,7 @@ class CommandTests(_Helpers):
         self.assertIn("✋ Manual · **Hardened**: No Sanity loss from attacking other people", prompt)
         self.assertIn("✋ Manual · **Hardened**:", self.public(press))
 
-    def test_v4_declaring_a_part_with_no_effect_records_it_and_shows_the_consequence(self):
+    def test_declaring_a_part_with_no_effect_records_it_and_shows_the_consequence(self):
         self.give("insane_sense_of_direction", "insane", "insanity")
         cb = self.bot.tree.get_command("check")._params["declare"].autocomplete
         i = play.it(ALICE)
@@ -304,13 +304,13 @@ class CommandTests(_Helpers):
         desc = i.response.calls[0][2]["embed"].description
         self.assertNotIn("For the Keeper to apply", desc)
 
-    def test_v8_talent_luck_with_a_held_insane_talent(self):
+    def test_talent_luck_with_a_held_insane_talent(self):
         self.give("insane_strength", "insane", "insanity")
         text = play.text_of(self.pulp_cmd("talent_luck", play.it(ALICE), "insane_strength"))
         self.assertIn("Insane strength has no fixed Luck cost.", text)
         self.assertNotIn("does not have", text)
 
-    def test_v9_talents_command_splits_between_talents(self):
+    def test_talents_command_splits_between_talents(self):
         from cocbot.preferences import set_language
         with self.conn() as c:
             set_language(c, ALICE, "zh")
@@ -329,7 +329,7 @@ class CommandTests(_Helpers):
         for m in msgs[1:]:
             self.assertTrue(m.startswith("• "), m[:60])
 
-    def test_v10_luck_turning_a_failure_into_a_success_drops_the_failure_emphasis(self):
+    def test_luck_turning_a_failure_into_a_success_drops_the_failure_emphasis(self):
         from tests.test_roll_discord import FakeMessage
         self.give("insane_strength", "insane", "insanity")
         self.set_res(luck=50)
@@ -346,7 +346,7 @@ class CommandTests(_Helpers):
         self.assertNotIn("⚠️", desc)
         self.assertIn("if a roll made with it fails", desc)                     # the consequence, not emphasised
 
-    def test_v7_check_in_a_campaign_names_the_keeper(self):
+    def test_check_in_a_campaign_names_the_keeper(self):
         self.give("resilient")
         cid = self.campaign()
         desc = self.check(ALICE, "SAN", 9, 9, channel=TABLE)["embed"].description

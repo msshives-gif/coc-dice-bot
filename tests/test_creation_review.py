@@ -9,7 +9,7 @@ from tests.test_pulp_discord_creation import ALICE, FULL, check_embed_limits, ch
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
-class ReviewFixTests(unittest.TestCase):
+class CreationReviewTests(unittest.TestCase):
     # the set-up and helpers of the Pulp creation tests, without their tests
     setUp, tearDown, arun, build, sub, ctx, svc, click, step = (
         base.PulpDiscordTests.setUp, base.PulpDiscordTests.tearDown, base.PulpDiscordTests.arun, base.PulpDiscordTests.build,

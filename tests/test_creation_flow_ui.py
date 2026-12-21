@@ -139,7 +139,7 @@ class CreationFlowUITests(unittest.TestCase):
         return out
 
     # --- /character create goes into the guided flow ---------------------------------------
-    def test_u1_create_pulp_hero_opens_the_archetype_step(self):
+    def test_create_pulp_hero_opens_the_archetype_step(self):
         from apps.discord_bot.pulp_creation_views import ArchetypeStepView
         from apps.discord_bot.views import EditorView
         kw = self.create("Ada", "pulp")
@@ -160,7 +160,7 @@ class CreationFlowUITests(unittest.TestCase):
         self.assertEqual(kw["view"].inv.name, "Ada")
 
 
-    def test_u1_standard_7e_investigator_still_lands_on_the_sheet_editor(self):
+    def test_standard_7e_investigator_still_lands_on_the_sheet_editor(self):
         from apps.discord_bot.views import EditorView
         kw = self.create("Bram", "coc7e")
         self.assertIsInstance(kw["view"], EditorView)
@@ -173,7 +173,7 @@ class CreationFlowUITests(unittest.TestCase):
         _, _, kw = self.click(view.picker_navigate, category, "", 0)
         return kw
 
-    def test_u3_full_group_without_refund_saves_at_once(self):
+    def test_full_group_without_refund_saves_at_once(self):
         from apps.discord_bot.creation_views import AllocationStepView
         from cocbot.occupations.service import load_picks
         inv_id = self.seven(occupation="accountant")
@@ -184,7 +184,7 @@ class CreationFlowUITests(unittest.TestCase):
         with self.conn() as conn:
             self.assertEqual(load_picks(conn, inv_id), {(6, 0): "charm", (6, 1): "intimidate"})
 
-    def test_u3_partial_group_and_refunding_change_wait_for_save(self):
+    def test_partial_group_and_refunding_change_wait_for_save(self):
         from cocbot.occupations.service import CreationService, load_picks, load_points
         inv_id = self.seven(occupation="accountant")
         kw = self.choices(inv_id, "social")
@@ -217,7 +217,7 @@ class CreationFlowUITests(unittest.TestCase):
 
 
     # --- no green tick over warnings ---------------------------------------------------------
-    def test_u4_review_line_is_amber_with_notes_and_lists_what_stops_finish(self):
+    def test_review_line_is_amber_with_notes_and_lists_what_stops_finish(self):
         inv_id = self.seven(occupation="accountant", picks=((6, 0, "psychology"), (6, 1, "charm")), credit=40)
         embed, view = self.step(inv_id, "review")
         d = embed.description
@@ -245,7 +245,7 @@ class CreationFlowUITests(unittest.TestCase):
         found = [f for f in embed.fields if f.name == title]
         return found[0].value if found else None
 
-    def test_u5_finished_sheet_shows_the_notes_except_unspent_points(self):
+    def test_finished_sheet_shows_the_notes_except_unspent_points(self):
         inv_id = self.seven(occupation="accountant", picks=((6, 0, "psychology"), (6, 1, "charm")), credit=40)
         kw = self.finish_from_review(inv_id)
         self.assertIn("is created", kw["content"])
@@ -265,7 +265,7 @@ class CreationFlowUITests(unittest.TestCase):
         self.assertEqual([n["msg"] for n in json.loads(self.inv(inv_id).creation_notes)], ["ag_line_unset"])
 
 
-    def test_u5_notes_render_in_any_language_with_their_parameters(self):
+    def test_notes_render_in_any_language_with_their_parameters(self):
         """Stored code and parameters (a skill key, a nested message, a number) render in each language."""
         from cocbot.i18n import Msg, decode_msgs, encode_msgs, localize, localized_names
         stored = encode_msgs([Msg("not_occ_skill_has_points", skill="charm"),

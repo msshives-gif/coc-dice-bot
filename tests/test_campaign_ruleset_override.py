@@ -46,7 +46,7 @@ class CampaignRulesetOverrideTests(unittest.TestCase):
     def hero(self, name):
         return next(i for i in self.heroes() if i.name == name)
 
-    def test_hr1_campaign_ruleset_through_the_command_and_the_form(self):
+    def test_campaign_ruleset_through_the_command_and_the_form(self):
         # Each way of finding a campaign, including overriding the option in either direction.
         cases = (
             # source, campaign rules, allow other, requested, stored, override note
@@ -89,7 +89,7 @@ class CampaignRulesetOverrideTests(unittest.TestCase):
                     self.assertFalse(any(m in content for m in NOTE_MARKS), content)
 
     # --- the campaign gone before the form comes back, after an override --------------------------------
-    def test_hr3_campaign_gone_after_an_override(self):
+    def test_campaign_gone_after_an_override(self):
         from apps.discord_bot.pulp_creation_views import render_options
         from apps.discord_bot.views import render_panel
         n = 0
@@ -136,7 +136,7 @@ class CampaignRulesetOverrideTests(unittest.TestCase):
         self.assertIn("Switch to Call of Cthulhu 7e", [getattr(b, "label", None) for b in view.children])
 
     # --- the option's description is true and within Discord's limit ---------------------------------------------
-    def test_hr4_the_ruleset_option_says_the_campaign_wins(self):
+    def test_the_ruleset_option_says_the_campaign_wins(self):
         param = next(p for p in self.chars.create.parameters if p.name == "ruleset")
         self.assertLessEqual(len(param.description), 100)
         self.assertRegex(param.description, re.compile(r"campaign that takes no other wins"))

@@ -146,7 +146,7 @@ class KeeperSheetChangesTests(unittest.TestCase):
                                            (self.camp,)).fetchone()[0], "left")
         self.assertTrue(self.camps.history(KEEPER, self.camp))     # its history stays readable
 
-    def test_fx13x_a_revert_above_0_takes_the_permanent_mark_its_line_set(self):
+    def test_a_revert_above_0_takes_the_permanent_mark_its_line_set(self):
         from cocbot.campaigns.keeper_sheet import keeper_change
         from cocbot.campaigns.sanity_day import INSANITY
 

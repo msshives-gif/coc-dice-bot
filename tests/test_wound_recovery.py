@@ -178,7 +178,7 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
         self.press(later.con_button, BOB, LAMP_CH)
         self.assertEqual(self.marks(self.bob_id), ["major_wound", "unconscious_con"])
 
-    def test_b14l_a_keepers_press_is_the_players_roll_and_7e_stays_conscious_with_luck(self):
+    def test_a_keepers_press_is_the_players_roll_and_7e_stays_conscious_with_luck(self):
         """K presses Bob's Major Wound Roll CON (60 against CON 55: fails); the roll is Bob's player's, K cannot
         spend its Luck, the player can (5 Luck to 55) and Unconscious goes. (Keeper Rulebook p. 125): with Luck
         spending off, /pulp conscious is refused in words; on, the failure's post carries Stay conscious (Luck)."""
@@ -211,7 +211,7 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
         self.assertEqual((self.marks(self.bob_id), self.values(self.bob_id)[3]), (["major_wound"], 49))
         self.assertTrue(paid.followup.calls)
 
-    def test_b14l_luck_on_the_weeks_recovery_roll_heals_by_its_final_result(self):
+    def test_luck_on_the_weeks_recovery_roll_heals_by_its_final_result(self):
         """(Keeper Rulebook p. 121): K presses Roll recovery for Bob (Major Wound, 6 of 12): 60 fails, nothing
         healed; Bob's player buys an Extreme success (11, 49 Luck): 2D3 [2, 3] come now, HP 11, the Major Wound gone."""
         from tests.helpers import store_rules
@@ -274,7 +274,7 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
             CampaignService(c).revert(KEEPER, self.cid, hit)
         self.assertEqual((self.values()[0], self.marks()), (24, []))
 
-    def test_b15j_an_augmented_use_is_compared_twice_and_costs_a_sane_hero_one_sanity_once(self):
+    def test_an_augmented_use_is_compared_twice_and_costs_a_sane_hero_one_sanity_once(self):
         """(Pulp Cthulhu pp. 78-79): Medicine 60, Cthulhu Mythos 10. 08 meets a fifth (12) and the Mythos:
         the goal; 1 SAN off a hero with no insanity mark (45 -> 44), once. With a temporary insanity mark, none."""
         from cocbot.characters.service import InvestigatorService
@@ -304,7 +304,7 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
         self.assertIn("is insane, so the augmented use costs no Sanity", augmented(0, 7))
         self.assertEqual(self.values()[2], 44)
 
-    def test_fx15c_an_augmented_use_fails_on_neither_number_and_its_sanity_is_written_before_the_post(self):
+    def test_an_augmented_use_fails_on_neither_number_and_its_sanity_is_written_before_the_post(self):
         """(Pulp Cthulhu pp. 78-79). Medicine 60, Mythos 10: 37 meets neither 12 nor 10, so it is a failed
         use: Push is offered, Luck is priced to 12 (25) and to 10 (27, both), and a push to 38 carries the reminder.
         At SAN 1 an 09 whose post cannot be sent still leaves SAN 0 with permanent insanity set."""

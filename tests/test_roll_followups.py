@@ -46,7 +46,7 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         self.arun(button.callback(i))
         return i
 
-    def test_n1_fumble_ignored_once(self):
+    def test_fumble_ignored_once(self):
         view = self.check("Brawl", 99)
         self.assertIn("10 Luck", view.fumble_button.label)
         msg = Message()
@@ -59,7 +59,7 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         self.confirm(again, channel=TABLE)
         self.assertEqual(self.values()[3], 40)
 
-    def test_n2_first_aid_heals_another_participant_once(self):
+    def test_first_aid_heals_another_participant_once(self):
         """In a campaign "Heal" asks whom: Ada's Extreme First Aid heals Erin by 4 (10 -> 14), posted and in the
         campaign's history with Alice as actor; Ada at her maximum is not listed; the roll heals once."""
         self.put(hp=24)
@@ -92,7 +92,7 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         call = self.pulp_cmd("wound", play.it(ALICE, TABLE), 12)
         return call[2]["view"]
 
-    def test_n3_roll_con_once(self):
+    def test_roll_con_once(self):
         view = self.wound()
         play.feed(0, 3)
         posted = self.press(view.con_button).response.calls[0]
@@ -100,7 +100,7 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         again = self.press(view.con_button).response.calls[0]
         self.assertIn("used already", play.text_of(again))
 
-    def test_n4_cheat_death_offers_sanity_roll(self):
+    def test_cheat_death_offers_sanity_roll(self):
         prompt = self.pulp_cmd("cheat_death", play.it(ALICE, TABLE))
         press = self.confirm(prompt, channel=TABLE)
         (args, kw), = press.followup.calls
@@ -110,7 +110,7 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         self.assertEqual(posted[2]["view"].sanity_button.label, "Enter Sanity loss 0/1 (Keeper)")
         self.assertIn("used already", play.text_of(self.press(kw["view"].san_button).response.calls[0]))
 
-    def test_j1_a_fumble_is_ignored_once_per_chain(self):
+    def test_a_fumble_is_ignored_once_per_chain(self):
         """Ignore a fumbled Handgun shot (50 -> 40), then apply Rapid Fire after the roll: the replacement still
         fumbles, says the fumble was ignored and offers no second "Ignore"; its button, pressed anyway, charges nothing."""
         from cocbot.characters.service import InvestigatorService
@@ -132,7 +132,7 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         self.confirm(self.press(view.fumble_button).response.calls[0], channel=TABLE)
         self.assertEqual(self.values()[3], 40)
 
-    def test_j2_a_follow_up_acts_on_the_investigator_it_was_about(self):
+    def test_a_follow_up_acts_on_the_investigator_it_was_about(self):
         """A wound to Alice's personal hero Pia at LOUNGE; Alice then makes Ada (in Masks) active: Roll CON and Stay
         conscious refuse and use nothing up (nothing rolled, no Luck taken); back on Pia, Roll CON rolls for Pia.
         Stay conscious (Luck) is offered on the failed roll's post, not here."""
@@ -163,7 +163,7 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT investigator_id, subject_label FROM rolls ORDER BY roll_id DESC")[0],
                          (pia_id, "CON (characteristic)"))
 
-    def test_n6_luck_spend_on_an_uneditable_message_is_posted(self):
+    def test_luck_spend_on_an_uneditable_message_is_posted(self):
         view = self.check("Brawl", 30)
         opened = self.press(view.luck_button, Message(fail=True)).response.calls[0]
         press = play.it(ALICE, TABLE)

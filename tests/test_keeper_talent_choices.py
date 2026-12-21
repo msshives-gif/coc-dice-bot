@@ -151,7 +151,7 @@ class KeeperPickTests(_Helpers):
         return press.edits[0]
 
 
-    def test_i1_the_roll_message_tells_to_name_it_before_the_roll(self):
+    def test_the_roll_message_tells_to_name_it_before_the_roll(self):
         from cocbot.preferences import set_language
         self.table()
         for lang in ("en", "zh", "both"):
@@ -167,7 +167,7 @@ class KeeperPickTests(_Helpers):
 
 
     # --- the request rolls nothing; who may press; one roll -------------------------------------------------------
-    def test_i3_a_request_rolls_nothing(self):
+    def test_a_request_rolls_nothing(self):
         self.table()
         before = self.state()
         i, text, view = self.request()
@@ -179,7 +179,7 @@ class KeeperPickTests(_Helpers):
         self.press(view.pick_buttons["easier"], KEEPER)
         self.assertEqual(self.state(), before)                  # the Keeper's pick writes nothing either
 
-    def test_i4_who_may_press(self):
+    def test_who_may_press(self):
         self.table()
         _, text, view = self.request()
         for uid in (ALICE, BOB, DAVE):
@@ -240,7 +240,7 @@ class KeeperPickTests(_Helpers):
         self.assertFalse(post.get("ephemeral"))
         self.assertIn("one difficulty level easier", post["embed"].description)
 
-    def test_i5_one_roll_and_then_the_request_is_closed(self):
+    def test_one_roll_and_then_the_request_is_closed(self):
         from apps.discord_bot.roll_views import run_check
         self.table()
         i, _, view = self.request()
@@ -274,7 +274,7 @@ class KeeperPickTests(_Helpers):
         self.assertEqual(self.q("SELECT COUNT(*) FROM rolls")[0][0], 1)
 
     # --- the roll is the declared roll ------------------------------------------------------------------
-    def test_i6_the_roll_is_the_declared_roll(self):
+    def test_the_roll_is_the_declared_roll(self):
         """One Hard Intimidate roll per effect with fixed dice, against a hand-written expectation, and the same roll
         declared by the player with /check declare:scary:intimidate:<effect> in a player-rule campaign."""
         self.table()
@@ -302,7 +302,7 @@ class KeeperPickTests(_Helpers):
 
 
     # --- the rule -----------------------------------------------------------------------------------------
-    def test_i9_the_rule_through_keeper_rules(self):
+    def test_the_rule_through_keeper_rules(self):
         from cocbot.campaigns.rules import CampaignRules
         from cocbot.campaigns.service import CampaignService
         from cocbot.ui.keeper_text import rules_summary
@@ -329,7 +329,7 @@ class KeeperPickTests(_Helpers):
         return {n: self.q(f'SELECT COUNT(*) FROM "{n}"')[0][0] for n in names}
 
     # --- the window is counted from the posting --------------------------------------------------------
-    def test_z3_the_request_ends_thirty_minutes_after_it_was_posted(self):
+    def test_the_request_ends_thirty_minutes_after_it_was_posted(self):
         from unittest import mock
         ended = ("⚠️ This request has ended: it lasts 30 minutes from when it was posted. Nothing was rolled; a new "
                  "`/check` starts afresh.")
@@ -359,7 +359,7 @@ class KeeperPickTests(_Helpers):
             self.assertEqual(self.q("SELECT COUNT(*) FROM rolls")[0][0], 1)
 
     # --- names cannot ping -------------------------------------------------------------------------------
-    def test_z4_a_hero_named_with_mentions_pings_nobody(self):
+    def test_a_hero_named_with_mentions_pings_nobody(self):
         from discord.utils import MISSING
         from discord.webhook.async_ import interaction_message_response_params
         name = "<@222222222222222222> @everyone"

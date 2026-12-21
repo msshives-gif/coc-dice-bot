@@ -12,7 +12,7 @@ from cocbot.pulp import data
 from tests.helpers import fresh_db
 
 # Keys added by the Pulp migration. Before migration validate() may report exactly these.
-B1_KEYS = {"lore", "clairvoyance", "divination", "medium", "psychometry", "telekinesis", "@psychic"}
+PULP_SKILL_KEYS = {"lore", "clairvoyance", "divination", "medium", "psychometry", "telekinesis", "@psychic"}
 
 
 def _occupations():
@@ -217,9 +217,9 @@ class AgainstDatabase(unittest.TestCase):
     def tearDown(self):
         self.conn.close()
 
-    def test_validate_reports_only_lane_b1_keys(self):
+    def test_validate_reports_only_pulp_skill_keys(self):
         has_lore = self.conn.execute("SELECT 1 FROM skill_defs WHERE key='lore'").fetchone() is not None
-        allowed = set() if has_lore else B1_KEYS
+        allowed = set() if has_lore else PULP_SKILL_KEYS
         unexpected = []
         for p in data.validate(self.conn):
             m = re.search(r"unknown skill '([^']+)'$", p)

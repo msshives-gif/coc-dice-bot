@@ -178,7 +178,7 @@ class StaleScreensServiceTests(Fixtures, unittest.TestCase):
         self.camps.join(ALICE, self.cid, i)
         return i
 
-    def test_z3_gpt_minor_3_add_talent_takes_the_channel_where_it_did(self):
+    def test_gpt_minor_3_add_talent_takes_the_channel_where_it_did(self):
         """The sixth argument is the channel."""
         import inspect
         i = self.pulp_campaign_member()
@@ -188,7 +188,7 @@ class StaleScreensServiceTests(Fixtures, unittest.TestCase):
         self.assertEqual(params["expect_rev"].kind, inspect.Parameter.KEYWORD_ONLY)
 
 
-    def test_z4_mythos_knowledge_at_creation_over_a_hand_entered_base_value(self):
+    def test_mythos_knowledge_at_creation_over_a_hand_entered_base_value(self):
         """PulpService._clear_base_values: a hand-entered Cthulhu Mythos equal to its base goes, so the starting
         value can be written; one revision."""
         i = self.pulp_draft()
@@ -201,7 +201,7 @@ class StaleScreensServiceTests(Fixtures, unittest.TestCase):
         self.assertIsNone(self.conn.execute("SELECT 1 FROM investigator_skills WHERE investigator_id = ? AND "
                                             "skill_key = 'cthulhu_mythos' AND source = 'manual'", (i,)).fetchone())
 
-    def test_z4_mythos_knowledge_awarded_raises_the_skill(self):
+    def test_mythos_knowledge_awarded_raises_the_skill(self):
         """PulpService._apply_start: awarded to a finished hero, Cthulhu Mythos rises to its starting value."""
         i = self.finished_pulp()
         before = rev(self.conn, i)
@@ -785,7 +785,7 @@ class ScreenTests(spec_tests.ScreenTests):
         again = getattr(view, "previous_button", None)
         self.assertFalse(again is not None and again in view.children, "an Edit ... again that cannot save")
 
-    def test_z1_gpt_minor_1_zero_points_add_skill_back_after_a_change_elsewhere(self):
+    def test_gpt_minor_1_zero_points_add_skill_back_after_a_change_elsewhere(self):
         """Retry after a refusal."""
         a = self.hero()
         kw = self.interest_named(a, "survival", "Raft", "0")                 # Survival (Raft), zero points
@@ -821,7 +821,7 @@ class ScreenTests(spec_tests.ScreenTests):
             camps.join(OWNER, cid, a)
         return a, editor
 
-    def test_z5_gpt_note_2_resources_on_the_editor_drawn_before_joining(self):
+    def test_resources_on_the_editor_drawn_before_joining(self):
         """open the editor, join the campaign, press HP·MP·SAN on the old editor."""
         a, editor = self.z5_joined_after_the_editor()
         luck = self.get(a).luck

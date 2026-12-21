@@ -226,7 +226,7 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT state_key FROM campaign_conditions WHERE removed_at IS NULL"),
                          [("unconscious_con",)])
 
-    def test_b14l_luck_on_the_cost_con_roll_settles_it_as_a_success(self):
+    def test_luck_on_the_cost_con_roll_settles_it_as_a_success(self):
         """(p. 83): the cost's CON roll fails (60 against 55): Unconscious, HP kept; Push offered; 5 Luck makes
         it 55, a success: Unconscious goes, the other 4 come off HP 24 -> 20 and the payment says passed.
         All of it is written with the spend, even when the confirmation's Discord edit fails; Luck pressed again

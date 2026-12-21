@@ -205,7 +205,7 @@ class TalentCommandTests(_PlayHelpers):
         with self.conn() as c:
             return c.execute("SELECT bonus_penalty FROM rolls ORDER BY roll_id DESC").fetchone()[0]
 
-    def test_t3_insane_talent_shows_at_its_roll_and_the_failure_is_emphasised(self):
+    def test_insane_talent_shows_at_its_roll_and_the_failure_is_emphasised(self):
         self.give("insane_strength", "insane", "insanity")
         desc = self.check(play.ALICE, "STR", 9, 9)["embed"].description          # 99 against STR 60: fails
         self.assertIn("✋ Manual · **Insane strength**: Bonus die on one STR roll. Not applied by the bot.", desc)
@@ -218,7 +218,7 @@ class TalentCommandTests(_PlayHelpers):
         desc = self.check(play.ALICE, "DEX", 9, 9)["embed"].description          # another subject: nothing
         self.assertNotIn("Insane strength", desc)
 
-    def test_t4_talents_false_keeps_every_line(self):
+    def test_talents_false_keeps_every_line(self):
         self.skill("Spot Hidden", 60)
         self.give("keen_vision")
         self.give("night_vision")
@@ -228,7 +228,7 @@ class TalentCommandTests(_PlayHelpers):
         self.assertIn("✋ Manual · **Night Vision**: In darkness, Spot Hidden", desc)
         self.assertEqual(self.stored_bp(), 0)
 
-    def test_t5_at_the_dice_limit_one_line_says_not_added(self):
+    def test_at_the_dice_limit_one_line_says_not_added(self):
         from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE as MAX
         self.skill("Spot Hidden", 60)
         self.give("keen_vision")
@@ -238,7 +238,7 @@ class TalentCommandTests(_PlayHelpers):
         self.assertNotIn("added by the bot", desc)
         self.assertEqual(self.stored_bp(), MAX)
 
-    def test_t2a_luck_re_render_keeps_the_tagged_lines(self):
+    def test_luck_re_render_keeps_the_tagged_lines(self):
         from tests.test_roll_discord import FakeMessage
         self.skill("Spot Hidden", 40)
         self.give("keen_vision")
@@ -255,7 +255,7 @@ class TalentCommandTests(_PlayHelpers):
         self.assertIn("🤖 Auto · **Keen Vision**: +1 bonus die, added by the bot.", desc)
         self.assertIn("✋ Manual · **Night Vision**:", desc)
 
-    def test_t2a_check_san_shows_hardened_and_points_resilient_to_pulp_sanity(self):
+    def test_check_san_shows_hardened_and_points_resilient_to_pulp_sanity(self):
         self.give("hardened")
         self.give("resilient")
         desc = self.check(play.ALICE, "SAN", 9, 9)["embed"].description
@@ -263,7 +263,7 @@ class TalentCommandTests(_PlayHelpers):
         self.assertIn("✋ Manual · **Resilient**: Used on the loss after the Sanity roll", desc)
         self.assertIn("/pulp sanity", desc)
 
-    def test_t2b_talent_luck_says_what_the_bot_did_and_what_stays_yours(self):
+    def test_talent_luck_says_what_the_bot_did_and_what_stays_yours(self):
         self.give("tough_guy")
         prompt, press = self.spend("talent_luck", "tough_guy")
         self.assertIn("🤖 Auto · **Tough Guy** for **Ada**: the bot takes the Luck: 50 − 10 = 40.", prompt)
@@ -277,7 +277,7 @@ class TalentCommandTests(_PlayHelpers):
         text = play.text_of(self.pulp_cmd("talent_luck", play.it(play.ALICE), "resilient"))
         self.assertIn("Resilient has no fixed Luck cost; it is used through `/pulp sanity`.", text)
 
-    def test_t2c_wound_lists_damage_talents(self):
+    def test_wound_lists_damage_talents(self):
         self.give("tough_guy")
         self.give("insane_constitution", "insane", "insanity")
         text = play.text_of(self.pulp_cmd("wound", play.it(play.ALICE), 8))
@@ -286,7 +286,7 @@ class TalentCommandTests(_PlayHelpers):
         self.assertIn("✋ Manual · **Insane constitution**: if a roll made with it fails: The hero takes the full damage",
                       text)
 
-    def test_t2d_heal_sanity_and_recovery_tag_the_automatic_effects(self):
+    def test_heal_sanity_and_recovery_tag_the_automatic_effects(self):
         self.give("quick_healer")
         self.give("resilient")
         self.give("lucky")
@@ -304,7 +304,7 @@ class TalentCommandTests(_PlayHelpers):
         text = play.text_of(self.pulp_cmd("recover", play.it(play.ALICE)))
         self.assertIn("🤖 Auto · **Lucky**: +1D10 (6).", text)
 
-    def test_t2e_mythos_knowledge_receipt_says_what_the_bot_changed(self):
+    def test_mythos_knowledge_receipt_says_what_the_bot_changed(self):
         self.set_res(san=95)
         i = play.it(play.ALICE)
         self.pulp_cmd("talent_add", i, "mythos_knowledge", play.choice("pulp"))

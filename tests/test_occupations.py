@@ -333,7 +333,7 @@ class PersistenceAndUpgradeTests(unittest.TestCase):
             self.assertEqual(svc2.next_step(inv2), "choices")   # resumes where it stopped
             conn2.close()
 
-    def test_m1_database_upgrades_without_losing_investigators(self):
+    def test_database_upgrades_without_losing_investigators(self):
         """A database at schema 001-008 gains occupations without data loss."""
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "m1.sqlite3")
@@ -452,7 +452,7 @@ class ManualSkillBypassRegressionTests(Base):
         with self.assertRaises(NotFound):
             self.svc.reconcile(BOB, self.inv.id, "listen", "discard")
 
-    def test_m1_ready_investigators_untouched(self):
+    def test_ready_investigators_untouched(self):
         basic = self.inv_svc.create(ALICE, "Basic")
         self.inv_svc.set_characteristics(ALICE, basic.id, FULL)
         self.inv_svc.set_skill(ALICE, basic.id, "cthulhu_mythos", 12)
