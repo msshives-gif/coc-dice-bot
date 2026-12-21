@@ -19,6 +19,12 @@ import sqlite3
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
+from cocbot.campaigns.event_kinds import (
+    REST_DAY,
+    WOUND_RECOVERY_POST as RECOVERY_POST,
+    WOUND_RECOVERY as RECOVERY_ROLL,
+    WOUND_RECOVERY_LUCK as RECOVERY_LUCK,
+)
 from cocbot.rolls.outcome import Outcome, outcome
 from cocbot.campaigns.sanity_day import current_day
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_max, resource_value
@@ -28,7 +34,6 @@ from cocbot.mechanics import dice
 from cocbot.mechanics.checks import CheckResult, SuccessLevel, success_level
 from cocbot.pulp import states as S
 
-REST_DAY, RECOVERY_POST, RECOVERY_ROLL = "rest_day", "wound_recovery_post", "wound_recovery"
 REST_STD = 1                    # standard 7e: 1 hit point a day without a Major Wound (p. 120)
 # the dice of the week's roll: (key, bonus/penalty dice); what earns each is said in the select (p. 121)
 RECOVERY_DICE = (("none", 0), ("bonus1", 1), ("bonus2", 2), ("penalty1", -1))
@@ -311,9 +316,6 @@ def _heal(svc: CampaignService, actor_id: object, campaign_id: int, investigator
         from cocbot.pulp.states_std import recovery_extreme
         states += recovery_extreme(svc, campaign_id, investigator_id, actor_id, ev)     # back with its revert
     return hp, new, states
-
-
-RECOVERY_LUCK = "wound_recovery_luck"   # ref_id the recovery's line; old_value: the level before; new_value: after
 
 
 def _recovery_line(conn: sqlite3.Connection, roll_id: int):

@@ -12,6 +12,7 @@ import json
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 from datetime import timezone
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.characters.models import Investigator
 from cocbot.i18n import Msg, NamesByLang, label, localize, render
@@ -1151,14 +1152,14 @@ def pulp_event_detail(kind: str, detail: Optional[str], lang: str) -> str:
         d = json.loads(detail)
     except ValueError:
         return ""
-    k = kind[len("pulp_"):] if kind.startswith("pulp_") else kind
+    k = ek.PULP_LUCK.get(kind, kind)
     dice = d.get("dice") or []
-    if k == "scratch":
+    if k == ek.PULP_SCRATCH:
         return render("ev_pulp_detail_scratch", lang, die=dice[0] if dice else "-", heal=d.get("heal", 0))
-    if k == "avoid_death":
+    if k == ek.PULP_AVOID_DEATH:
         return render("ev_pulp_detail_avoid_death", lang, die=dice[0] if dice else "-",
                       bonus=R.AVOID_DEATH_HEAL_BONUS, heal=d.get("heal", 0))
-    if k == "halve_sanity":
+    if k == ek.PULP_HALVE_SANITY:
         text = render("ev_pulp_detail_halve_sanity", lang, loss=d.get("sanity_loss"), final=d.get("sanity_loss_after"))
         extras = ([render("ev_pulp_detail_halved", lang)] if d.get("halved") else []) + (
             [render("ev_pulp_detail_resilient", lang, tag=tag("auto"), points=d["resilient_points"])]
@@ -1166,12 +1167,12 @@ def pulp_event_detail(kind: str, detail: Optional[str], lang: str) -> str:
         if d.get("hardened_half") is not None:
             extras.insert(0, render("fx18r_half", lang, half=d["hardened_half"]))
         return text + (f" ({', '.join(extras)})" if extras else "")
-    if k == "stay_conscious":
+    if k == ek.PULP_STAY_CONSCIOUS:
         return render("ev_pulp_detail_stay_conscious", lang, round=d.get("round_number"))
-    if k == "talent_spend":           # the talent's effect here is the Luck the bot took
+    if k == ek.PULP_TALENT_SPEND:           # the talent's effect here is the Luck the bot took
         return render("ev_pulp_detail_talent", data_lang(lang), tag=tag("auto"),
                       talent=talent_display(d.get("talent_key") or ""))
-    if k == "recover_luck":
+    if k == ek.PULP_RECOVER_LUCK:
         return render("ev_pulp_detail_recover_luck", lang, roll=d.get("recovery_roll"), gain=d.get("luck_gain", 0))
     return ""
 

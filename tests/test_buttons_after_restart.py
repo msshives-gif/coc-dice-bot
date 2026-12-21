@@ -113,13 +113,14 @@ class DeadButtonTests(unittest.TestCase):
         self.assertIn("/keeper panel", pointer)
 
         old = SimpleNamespace(created_at=utcnow() - datetime.timedelta(minutes=5), embeds=[])
-        press = play.it(CAROL, TABLE, message=old)
-        press.type = discord.InteractionType.component
-        press.data = {"custom_id": "tr3_adjust:1"}
-        self.t.arun(reply(self.bot, press))
-        warning, pointer = press.followup.calls[0][0][0].splitlines()
-        self.assertIn("confirmation expired", warning)
-        self.assertIn("/keeper panel", pointer)
+        for action in ("set", "cancel"):
+            press = play.it(CAROL, TABLE, message=old)
+            press.type = discord.InteractionType.component
+            press.data = {"custom_id": f"tr3_adjust:1:{action}"}
+            self.t.arun(reply(self.bot, press))
+            warning, pointer = press.followup.calls[0][0][0].splitlines()
+            self.assertIn("confirmation expired", warning)
+            self.assertIn("/keeper panel", pointer)
 
     def test_concealed_post_survives_restart_but_only_one_copy_can_publish(self):
         from apps.discord_bot.dead_buttons import reply

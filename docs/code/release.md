@@ -68,6 +68,8 @@ Then try one command in a channel where it is harmless, for example `/rolls`.
 
 ## Rollback
 
+Migration 195 changes stored History rows. To roll it back, restore the pre-restart backup from step 6.
+
 - **Code only.** Make a commit that reverts the change, push it (with approval), pull on the
   server and restart. Do not reset the server's clone to an older commit: the next
   `git pull --ff-only` would then have to carry it forward again, and the clone no longer says

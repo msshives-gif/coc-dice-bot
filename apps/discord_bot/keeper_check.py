@@ -12,12 +12,13 @@ from weakref import WeakValueDictionary
 from typing import Optional
 from types import SimpleNamespace
 
+from cocbot.campaigns import event_kinds as ek
 from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.views import PANEL_TIMEOUT, reply_error
 from cocbot.rolls.outcome import outcome
-from cocbot.campaigns.concealed import concealed_check, post_concealed, concealed_campaign, POSTED
+from cocbot.campaigns.concealed import concealed_check, post_concealed, concealed_campaign
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError
@@ -161,7 +162,7 @@ def recover_post(conn, db_path, user, channel, roll_id, name, lang):
         return None
     roll = RollService(conn)._get(roll_id)
     if (not roll or str(roll.user_id) != str(user) or str(roll.channel_id) != str(channel)
-            or conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (POSTED, roll_id)).fetchone()):
+            or conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (ek.CONCEALED_POST, roll_id)).fetchone()):
         return None
     try:
         CampaignService(conn).require_keeper(user, cid)

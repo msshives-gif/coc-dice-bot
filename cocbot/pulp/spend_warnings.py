@@ -29,6 +29,8 @@ import json
 import sqlite3
 from typing import List, Optional
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import PULP_HEAL as HEAL_EVENT, PULP_PSYCHIC_UNTALENTED as PSYCHIC_EVENT
 from cocbot.rolls.outcome import outcome
 from cocbot.i18n import Msg, render
 from cocbot.mechanics.checks import SuccessLevel
@@ -39,11 +41,10 @@ MINUTES = LUCK_WINDOW_SECONDS // 60
 _SINCE = f"strftime('%Y-%m-%dT%H:%M:%fZ','now','-{MINUTES} minutes')"
 _AGO = "CAST(ROUND((julianday('now') - julianday({col})) * 1440) AS INTEGER)"
 MELEE, FIREARMS = "combat", "shooting"           # skill_defs categories (as apps/discord_bot/pulp_next.py reads them)
-HEAL_EVENT = "pulp_heal"                          # a roll's campaign healing (apps/discord_bot/pulp_next.py HEAL_EVENT)
 # a roll the player may not see (a concealed check the Keeper rolled for them, or any private roll) is
 # never looked at here, so no warning or heal note names, numbers or describes it; a concealed check once posted is
 # seen by the table, and counts. Every query of rolls below carries this.
-_SEEN = ("(rolls.visibility='public' OR EXISTS (SELECT 1 FROM campaign_events ce WHERE ce.kind='concealed_post' "
+_SEEN = (f"(rolls.visibility='public' OR EXISTS (SELECT 1 FROM campaign_events ce WHERE ce.kind='{ek.CONCEALED_POST}' "
          "AND ce.ref_id=rolls.roll_id))")
 
 
@@ -285,7 +286,6 @@ def heal_notes(conn: sqlite3.Connection, res, user_id: object) -> List[Msg]:
     if kind != "natural" or cid is None:
         return []
     from cocbot.campaigns.sanity_day import _start_point, current_day, days_kept
-    from cocbot.campaigns.wounds import REST_DAY
     day_event, day = current_day(conn, cid)
     start = _start_point(conn, cid, res.investigator_id)
     r = conn.execute("SELECT created_at FROM campaign_events WHERE event_id=?", (start,)).fetchone()
@@ -304,7 +304,7 @@ def heal_notes(conn: sqlite3.Connection, res, user_id: object) -> List[Msg]:
         if prior is not None:
             out.append(Msg("wn_heal_second_day", name=res.investigator_name, day=day, ago=_ago(int(prior[0]))))
     rest = conn.execute("SELECT event_id, actor_user_id FROM campaign_events WHERE campaign_id=? AND kind=? AND ref_id=?",
-                        (cid, REST_DAY, day_event)).fetchone() if day_event else None
+                        (cid, ek.REST_DAY, day_event)).fetchone() if day_event else None
     if rest is not None and _rest_healed(conn, cid, res.investigator_id, int(day_event), int(rest[0]), day):
         out.append(Msg("fx_y_heal_rest_given", name=res.investigator_name, day=day))     # a route that works
     return out
@@ -316,15 +316,13 @@ def _rest_healed(conn: sqlite3.Connection, campaign_id: int, investigator_id: in
     after the game day began and before the rest's own line, with the rest's reason in any reader's language). A hero
     the rest skipped (full health, a wound it does not heal) was not healed by it."""
     reasons = {render("s3_rest_reason", lang, day=day)[:200] for lang in ("en", "zh", "both")}
-    rows = conn.execute("SELECT reason FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND kind='resource' "
+    rows = conn.execute(f"SELECT reason FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND kind='{ek.RESOURCE}' "
                         "AND field='hp' AND event_id > ? AND event_id < ? AND reverted_by_event_id IS NULL",
                         (int(campaign_id), int(investigator_id), int(day_event), int(rest_event))).fetchall()
     return any(r[0] in reasons for r in rows)
 
 
 # --- things the Keeper should see -----------------------------------------------------------------------------
-
-PSYCHIC_EVENT = "pulp_psychic_untalented"        # a campaign roll of a psychic skill by a hero without the talent
 
 
 def psychic_untalented(conn: sqlite3.Connection, roll) -> bool:

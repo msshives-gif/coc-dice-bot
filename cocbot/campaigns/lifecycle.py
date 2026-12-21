@@ -12,12 +12,15 @@ from __future__ import annotations
 import sqlite3
 from typing import List, Optional, Tuple
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import (
+    CAMPAIGN_RENAMED as RENAME_EVENT,
+    CAMPAIGN_ENDED as END_EVENT,
+    MEMBERSHIP_CLOSED_BY_END as CLOSED_EVENT,
+)
 from cocbot.campaigns.service import NAME_MAX_LEN, ROLE_KEEPER, ROLE_PLAYER, Campaign, CampaignService
 from cocbot.characters.service import InvalidState, ValidationError
 from cocbot.i18n import Msg, render
-
-RENAME_EVENT, END_EVENT = "sw_k_rename", "sw_k_end"
-CLOSED_EVENT = "fx13k_closed"       # a request or invitation closed by the end (new: the user)
 
 
 def _open(svc: CampaignService, actor_id: object, campaign_id: int) -> Campaign:
@@ -61,7 +64,7 @@ def end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[C
                 "('active', 'invited', 'requested') ORDER BY updated_at, user_id", (int(campaign_id), ROLE_PLAYER)
         ).fetchall():
             if status == "active":
-                svc._leave(campaign_id, user_id, actor_id, "remove", reason)
+                svc._leave(campaign_id, user_id, actor_id, ek.REMOVE, reason)
             else:
                 svc._set_member(campaign_id, user_id, ROLE_PLAYER, "removed")
                 svc._log(campaign_id, actor_id, CLOSED_EVENT, field="status", old=status, new=str(user_id))
@@ -69,7 +72,7 @@ def end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[C
                                                 "ORDER BY added_at, rowid", (int(campaign_id),))]
         for ch in channels:
             conn.execute("DELETE FROM campaign_channels WHERE channel_id=? AND campaign_id=?", (ch, int(campaign_id)))
-            svc._log(campaign_id, actor_id, "channel_unlink", old=str(ch))
+            svc._log(campaign_id, actor_id, ek.CHANNEL_UNLINK, old=str(ch))
         svc._log(campaign_id, actor_id, END_EVENT, field="status", old="active", new="archived")
         conn.execute("UPDATE campaigns SET status='archived' WHERE campaign_id=?", (int(campaign_id),))
         conn.execute("UPDATE questions SET status='stale', answer='campaign.end', ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "

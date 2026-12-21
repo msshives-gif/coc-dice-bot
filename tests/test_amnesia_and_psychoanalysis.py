@@ -114,7 +114,7 @@ class AmnesiaAndPsychoanalysisTests(rs.KeeperAdjustBase):
         self.assertIn("can no longer treat", play.text_of(fumble().response.calls[0]))
         self.assertEqual(self.values(self.erin_id)[2], 43)
 
-    def test_luck_treats_the_recorded_patient_once(self):
+    def recorded_treatment(self):
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvestigatorService
         InvestigatorService(self.reader).set_skill(ALICE, self.ada_id, "Psychoanalysis", 50)
@@ -129,6 +129,23 @@ class AmnesiaAndPsychoanalysisTests(rs.KeeperAdjustBase):
         self.press(ask.response.calls[0][2]["view"].option_buttons[0])
         treat = ask.message.edits[-1]["view"].treat_button
         self.assertIn("Erin", treat.label)
+        return treat
+
+    def test_migrated_benefit_blocks_a_pending_treatment_button(self):
+        from cocbot.pulp.psychoanalysis import recorded_patient
+        from cocbot.rolls.service import RollService
+        from tests.test_event_kinds import upgrade_event
+        button = self.recorded_treatment()
+        roll = RollService(self.reader).get(ALICE, button.view.roll_id)
+        self.assertEqual(recorded_patient(self.reader, roll), self.erin_id)
+        upgrade_event(self.reader, self.cid, self.erin_id, "psychoanalysis_luck", ref_id=roll.id, new=roll.id)
+        self.assertIsNone(recorded_patient(self.reader, roll))
+        play.feed(2)
+        self.press(button)
+        self.assertEqual(self.values(self.erin_id)[2], 45)
+
+    def test_luck_treats_the_recorded_patient_once(self):
+        treat = self.recorded_treatment()
         play.feed(2)
         self.press(treat)
         self.press(treat)

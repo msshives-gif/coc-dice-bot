@@ -10,11 +10,10 @@ Every writer here runs inside its caller's transaction.
 """
 from __future__ import annotations
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import CONSCIOUS_LIFT as LIFT, CONSCIOUS_FALL as FALL
 import dataclasses
 from typing import Optional, Tuple
-
-LIFT = "conscious_lift"     # ref_id: the condition lifted; field: its key; new_value: the round paid
-FALL = "conscious_fall"     # ref_id: the condition put back (or the one that could not be); new_value: back | gone
 
 
 def live_lift(conn, campaign_id: int, investigator_id: int) -> Optional[Tuple[int, int, str, str]]:
@@ -40,11 +39,11 @@ def _stands(conn, campaign_id: int, investigator_id: int, line: int, cond: int, 
                            (int(src[0]),)).fetchone()
         if hit is None or hit[0] is not None:
             return False                    # the hit the mark came from was reverted
-    added = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE kind='condition_add' AND ref_id=? "
+    added = conn.execute(f"SELECT reverted_by_event_id FROM campaign_events WHERE kind='{ek.CONDITION_ADD}' AND ref_id=? "
                          "ORDER BY event_id LIMIT 1", (cond,)).fetchone()
     if added is not None and added[0] is not None:
         return False                        # the mark itself was taken back
-    removal = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE kind='condition_remove' AND ref_id=? "
+    removal = conn.execute(f"SELECT reverted_by_event_id FROM campaign_events WHERE kind='{ek.CONDITION_REMOVE}' AND ref_id=? "
                            "AND event_id < ? ORDER BY event_id DESC LIMIT 1", (cond, int(line))).fetchone()
     if removal is not None and removal[0] is not None:
         return False                        # the lift's removal was reverted (the mark is back, or went another way)
@@ -116,10 +115,10 @@ def fall(svc, campaign_id: int, investigator_id: int, actor_id: object):
     svc._log(campaign_id, actor_id, FALL, investigator_id, key, None, "back" if ok else "gone", ref_id=cond)
     if not ok:
         return (), False
-    removal = svc.conn.execute("SELECT event_id FROM campaign_events WHERE kind='condition_remove' AND ref_id=? AND "
+    removal = svc.conn.execute(f"SELECT event_id FROM campaign_events WHERE kind='{ek.CONDITION_REMOVE}' AND ref_id=? AND "
                                "reverted_by_event_id IS NULL ORDER BY event_id DESC LIMIT 1", (cond,)).fetchone()
     svc.conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL WHERE condition_id=?", (cond,))
-    back = svc._log(campaign_id, actor_id, "revert", investigator_id, "condition", None, S.LABELS[key], None,
+    back = svc._log(campaign_id, actor_id, ek.REVERT, investigator_id, "condition", None, S.LABELS[key], None,
                     ref_id=cond, reverts=None if removal is None else int(removal[0]))
     if removal is not None:
         svc.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, int(removal[0])))

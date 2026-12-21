@@ -42,6 +42,7 @@ from cocbot.characters.service import CharacterError
 
 log = logging.getLogger("cocbot")
 
+ADJUST_CONFIRM_PREFIX = "tr3_adjust"  # Expiry only. Older posts keep the same custom id.
 _TASKS: Set[asyncio.Task] = set()
 
 
@@ -238,7 +239,7 @@ async def reply(client, interaction) -> None:
             return "\n".join(filter(None, (render(why, lang), line)))
         if view or line:
             return line or render("con1c_recovered", lang)
-        if custom[0] == "tr3_adjust":
+        if custom[0] == ADJUST_CONFIRM_PREFIX:
             return render("tr3_adjust_expired", lang)
         if keeper:
             return render(why, lang)

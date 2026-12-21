@@ -82,6 +82,19 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
         self.press(use, ALICE)
         self.assertTrue(self.q(held))
 
+    def test_migrated_use_blocks_reverting_an_earlier_talent_change(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvalidState
+        from tests.test_event_kinds import upgrade_event
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "talent Insane understanding", "add")
+        award = self.last_event()
+        # Even when the holding looks identical again, a later use prevents undo.
+        upgrade_event(self.reader, self.cid, self.ada_id, "understanding_used", field="talent",
+                      old="insane_understanding")
+        with self.assertRaisesRegex(InvalidState, "changed again"):
+            CampaignService(self.reader).revert(KEEPER, self.cid, award)
+        self.assertIn("insane_understanding", self.inv().talents)
+
     def test_reverting_understanding_respects_a_later_removal(self):
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvalidState

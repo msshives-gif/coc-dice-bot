@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import List, Mapping, Optional, Sequence, Tuple
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.campaigns.questions import WaitingQuestion
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.campaigns.service import RESOURCES, Event, ResourceChange, RosterEntry, resource_max, resource_value
@@ -182,80 +183,80 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     language (cocbot.i18n.localized_names), so a sheet line names its skill in the reader's language."""
     params = {"old": ev.old_value or "", "new": ev.new_value or "", "ref": ev.reverts_event_id or "",
               "kind": ev.kind, "skill": ev.field or "", "field": ev.field or ""}      # a sheet line's field
-    if ev.kind in ("invite", "deny", "assistant_add"):
+    if ev.kind in (ek.INVITE, ek.DENY, ek.ASSISTANT_ADD):
         params["new"] = mention(ev.new_value)
-    if ev.kind in ("remove", "assistant_remove"):
+    if ev.kind in (ek.REMOVE, ek.ASSISTANT_REMOVE):
         params["old"] = mention(ev.old_value)
-    if ev.kind in ("channel_link",):
+    if ev.kind in (ek.CHANNEL_LINK,):
         params["new"] = f"<#{ev.new_value}>"
-    if ev.kind in ("channel_unlink",):
+    if ev.kind in (ek.CHANNEL_UNLINK,):
         params["old"] = f"<#{ev.old_value}>"
-    if ev.kind == "concealed_roll" and (ev.new_value or "").startswith("["):
+    if ev.kind == ek.CONCEALED_ROLL and (ev.new_value or "").startswith("["):
         stored = decode_msgs(ev.new_value)                 # the line in the reader's language
         if stored:
             params["new"] = localize(stored[0], lang)
-    if ev.kind in ("sanity_bout", "pulp_bout"):
+    if ev.kind in (ek.SANITY_BOUT, ek.PULP_BOUT):
         from cocbot.campaigns.sanity_bouts import bout_result
         params["new"] = bout_result(params["new"])
     cond_keys = getattr(ev, "cond_keys", None)
-    if ev.kind == "b14m_carried":
+    if ev.kind == ek.MARKS_CARRIED:
         from cocbot.campaigns.sanity_bouts import explained_condition
         params["new"] = ", ".join(explained_condition(s, lang) for s in params["new"].split(", "))
     elif cond_keys is None and ev.field == "condition":
         cond_keys = (None, None)
-    if cond_keys is not None or ev.kind == "sanity_insanity" or ev.kind == "sanity_withdrawn":
+    if cond_keys is not None or ev.kind == ek.SANITY_INSANITY or ev.kind == ek.SANITY_WITHDRAWN:
         # a condition the bot set, named by its key in the reader's language
         from cocbot.pulp.states import condition_name
         state_key, bot_key = cond_keys if cond_keys is not None else (None, ev.field)
         for k in ("old", "new"):
             if params[k]:
                 params[k] = condition_name(state_key, bot_key, params[k], lang)
-    if ev.kind == "dying_roll" and ev.new_value in ("held", "died"):
+    if ev.kind == ek.DYING_ROLL and ev.new_value in ("held", "died"):
         params["new"] = {c: render(f"s1_ev_dying_{ev.new_value}", c) for c in ("en", "zh")}
-    elif ev.kind == "dying_roll" and ev.new_value == "stale":     # the Dying mark no longer fitted
+    elif ev.kind == ek.DYING_ROLL and ev.new_value == "stale":     # the Dying mark no longer fitted
         params["new"] = {c: render("fx_x_ev_dying_stale", c, hp=ev.old_value) for c in ("en", "zh")}
     code = f"ev_{ev.kind}"
-    if ev.kind == "fx18z_story":
+    if ev.kind == ek.SHEET_STORY:
         from cocbot.ui.quick_adjust_text import escape_markdown
         text = render(ev.kind, lang, box=render("b1_box_" + ev.field, lang),
                       old=escape_markdown(ev.old_value), new=escape_markdown(ev.new_value))
-    elif ev.kind == "fx18z_key":
+    elif ev.kind == ek.SHEET_KEY_CONNECTION:
         def box(key):
             return render("b1_box_" + key, lang) if key != "—" else key
         text = render(ev.kind, lang, old=box(ev.old_value), new=box(ev.new_value))
-    elif ev.field == "talent" and ev.kind in ("fx18z_talent", "revert"):
+    elif ev.field == "talent" and ev.kind in (ek.KEEPER_TALENT, ek.REVERT):
         action = "ev_pulp_talent_add" if ev.new_value else "ev_pulp_talent_remove"
-        text = (render("ev_revert", lang, **params) + " · " if ev.kind == "revert" else "") + render(action, lang, **params)
-    elif ev.kind == "hp_hit" and ev.field == "absorbed":
+        text = (render("ev_revert", lang, **params) + " · " if ev.kind == ek.REVERT else "") + render(action, lang, **params)
+    elif ev.kind == ek.HP_HIT and ev.field == "absorbed":
         text = render("con1b_absorbed", lang)
-    elif ev.kind == "hp_hit" and ev.old_value in ("kill", "ignore"):
+    elif ev.kind == ek.HP_HIT and ev.old_value in ("kill", "ignore"):
         text = render("fx18w_" + ev.old_value, lang, n=ev.new_value)
-    elif ev.kind == "fx18w_understanding":
+    elif ev.kind == ek.UNDERSTANDING_USED:
         text = render(ev.kind, lang)
-    elif ev.kind == "revert" and ev.field == "insane_understanding":
+    elif ev.kind == ek.REVERT and ev.field == "insane_understanding":
         text = render(code, lang, **params) + " · " + render("fx18w_restored", lang)
-    elif ev.kind == "fx18v_pow":
+    elif ev.kind == ek.LUCK_POW_GAIN:
         text = render(ev.kind, lang, id=ev.ref_id, old=ev.old_value, new=ev.new_value)
-    elif ev.kind == "revert" and ev.field == "pow":
+    elif ev.kind == ek.REVERT and ev.field == "pow":
         text = render(code, lang, **params) + " · " + render("ev_pulp_pow", lang, **params)
-    elif ev.kind == "fx18q_treated":
+    elif ev.kind == ek.PSYCHOANALYSIS_LUCK:
         text = render(ev.kind, lang, id=ev.ref_id)
-    elif ev.kind in ("fx17c2_died", "fx17c2_spared"):
+    elif ev.kind in (ek.FIRST_AID_DIED, ek.FIRST_AID_SPARED):
         text = render(ev.kind, lang, name=ev.new_value)
-    elif ev.kind == "revert" and ev.field == "hit":
+    elif ev.kind == ek.REVERT and ev.field == "hit":
         hit = render("con1b_absorbed" if ev.old_value == "0" else "ev_hp_hit", lang, new=ev.old_value)
         text = f"{render(code, lang, **params)}: {hit}"
-    elif ev.kind == "revert" and ev.field in RESOURCES:
+    elif ev.kind == ek.REVERT and ev.field in RESOURCES:
         what = render("ev_resource", lang, field=resource_name(ev.field, lang), old=ev.old_value, new=ev.new_value)
         text = f"{render(code, lang, **params)}: {what}"
-    elif ev.kind == "revert" and ev.field == "believer":
+    elif ev.kind == ek.REVERT and ev.field == "believer":
         text = render(code, lang, **params) + " · " + render("fx17y_restored", lang)
-    elif ev.kind == "revert":
+    elif ev.kind == ek.REVERT:
         text = render(code, lang, **params)
-    elif ev.kind == "belief":
+    elif ev.kind == ek.BELIEF:
         from cocbot.campaigns.belief import status
         text = status(ev.new_value == "1", lang) + (f" (#{ev.belief_source})" if ev.belief_source else "")
-    elif ev.kind in ("resource", "luck_award"):
+    elif ev.kind in (ek.RESOURCE, ek.LUCK_AWARD):
         text = render("ev_resource", lang, field=resource_name(ev.field or "", lang) if ev.field in RESOURCES else ev.field,
                       old=ev.old_value, new=ev.new_value)
     else:
@@ -264,16 +265,16 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
         except KeyError:
             text = render("ev_other", lang, kind=ev.kind)
     if ev.mp_before is not None:
-        old, new = (0, ev.mp_before) if ev.kind == "revert" else (ev.mp_before, 0)
+        old, new = (0, ev.mp_before) if ev.kind == ek.REVERT else (ev.mp_before, 0)
         text += " · " + render("ev_resource", lang, field=resource_name("mp", lang), old=old, new=new)
-    if ev.belief_source is not None and ev.kind != "belief":
+    if ev.belief_source is not None and ev.kind != ek.BELIEF:
         text += " · " + render("fx17c3_believer", lang) + (f" (#{ev.belief_source})" if ev.belief_source else "")
     if ev.pulp_detail and ev.field == "luck":
         # the Pulp outcome the Keeper acts on (or would have seen in the public post), from the stored event
         extra = pulp_event_detail(ev.kind, ev.pulp_detail, lang)
         if extra:
             text += f" · {extra}"
-    if ev.kind == "roll" and getattr(ev, "roll_detail", None):
+    if ev.kind == ek.ROLL and getattr(ev, "roll_detail", None):
         # a private roll's talent parts (declared, the Keeper's consequence, a replacement's part)
         from cocbot.ui.pulp_text import roll_event_detail
         extra = roll_event_detail(ev.roll_detail, lang)

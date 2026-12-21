@@ -138,6 +138,18 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
 
         conn.create_function("strftime", 2, fixed)
 
+    def test_migrated_story_keeps_both_versions_out_of_reports(self):
+        from tests.test_event_kinds import upgrade_event
+        with closing(fresh_db()) as conn:
+            iid, cid, *_ = _fight(conn)
+            upgrade_event(conn, cid, iid, "sheet_story", field="people", old="OldSecret", new="NewSecret")
+            body = report(conn, KEEPER, GUILD, TABLE, None, TEXT).body
+            context = conn.execute("SELECT context_json FROM bug_reports").fetchone()[0]
+            for text in (body, context):
+                self.assertIn("sheet_story", text)
+                self.assertNotIn("OldSecret", text)
+                self.assertNotIn("NewSecret", text)
+
     def test_private_activity_cannot_displace_or_count_against_visible_entries(self):
         path, ids = self.enterContext(prepared_db(_table))
         with get_conn(path) as conn:

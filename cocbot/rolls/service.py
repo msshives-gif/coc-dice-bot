@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, List, Optional, Tuple
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
@@ -347,14 +348,14 @@ class RollService:
             from cocbot.rolls.combined import history
             summary = (history(self._get(roll_id)) if old.combined else
                        f"#{roll_id} {self._keeper_label(old)} {old.target} ({difficulty}): {dice.chosen:02d} {level.name.lower()}")
-            self.campaigns._log(old.campaign_id, old.user_id, "roll", old.investigator_id, "roll", None,
+            self.campaigns._log(old.campaign_id, old.user_id, ek.ROLL, old.investigator_id, "roll", None,
                                 summary[:200], ref_id=roll_id)
         return roll_id
 
     def _keeper_label(self, old: Roll) -> str:
         """The subject label the Keeper's record of ``old`` used (a fresh roll records the label without its detail,
         e.g. "Stealth", where the roll row says "Stealth (trained)"); the roll row's label when there is no record."""
-        r = self.conn.execute("SELECT new_value FROM campaign_events WHERE kind='roll' AND ref_id=? "
+        r = self.conn.execute(f"SELECT new_value FROM campaign_events WHERE kind='{ek.ROLL}' AND ref_id=? "
                               "ORDER BY event_id LIMIT 1", (int(old.id),)).fetchone()
         prefix, tail = f"#{old.id} ", f" {old.target} ("
         text = str(r[0]) if r and r[0] else ""

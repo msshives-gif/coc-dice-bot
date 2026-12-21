@@ -12,6 +12,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.campaigns.sheet_log import log_sheet_change
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService, ValidationError
@@ -378,7 +379,7 @@ class SheetRestService:
             for key, text in cleaned.items():
                 if boxes.get(key) != text:
                     old, new = _story_excerpts(boxes.get(key), text)
-                    log_sheet_change(self.conn, inv.id, inv.status, actor_id, "fx18z_story", key, old, new)
+                    log_sheet_change(self.conn, inv.id, inv.status, actor_id, ek.SHEET_STORY, key, old, new)
                 if text:
                     boxes[key] = text
                 else:
@@ -390,7 +391,7 @@ class SheetRestService:
                 # so new text there is not the key connection until it is chosen again; said when it was shown
                 changes["key_connection"] = None
                 self.key_emptied = shown
-                log_sheet_change(self.conn, inv.id, inv.status, actor_id, "fx18z_key", "key_connection", marked, None)
+                log_sheet_change(self.conn, inv.id, inv.status, actor_id, ek.SHEET_KEY_CONNECTION, "key_connection", marked, None)
             return svc._write(inv, changes)
 
     def set_key_connection(self, actor_id: object, investigator_id: int, box: Optional[str],
@@ -402,7 +403,7 @@ class SheetRestService:
         with svc.writing(actor_id, investigator_id, expect_rev) as inv:
             if box is not None and not load(self.conn, inv.id).backstory.get(box):
                 raise ValidationError(Msg("sw_p_key_empty", box=Msg("b1_box_" + box)))
-            log_sheet_change(self.conn, inv.id, inv.status, actor_id, "fx18z_key", "key_connection",
+            log_sheet_change(self.conn, inv.id, inv.status, actor_id, ek.SHEET_KEY_CONNECTION, "key_connection",
                              load(self.conn, inv.id).key_connection, box)
             return svc._write(inv, {"key_connection": box})
 

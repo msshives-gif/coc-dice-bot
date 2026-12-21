@@ -14,11 +14,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import List, Optional
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import PULP_AUGMENT_SAN as SAN_EVENT
 from cocbot.rolls.outcome import outcome
 from cocbot.i18n import render, Msg
 
 TALENT, PART = "insane_skill_augmentation", "roll"
-SAN_EVENT = "pulp_augment_san"      # ref_id: the augmented roll; field "san"; old/new: SAN; new_value "insane": none lost
 LOST, INSANE = "lost", "insane"
 _INSANITY_KEYS = ("indefinite", "temporary", "permanent")
 
@@ -155,7 +156,7 @@ def san_line(conn, roll) -> Optional[int]:
                       "new_value IS NOT ? ORDER BY event_id LIMIT 1", (SAN_EVENT, int(roll.id), INSANE)).fetchone()
     if ev is None or ev[1] is None or ev[1] == ev[2]:    # nothing written (halved to nothing)
         return None
-    r = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='san' AND "
+    r = conn.execute(f"SELECT MAX(event_id) FROM campaign_events WHERE kind='{ek.RESOURCE}' AND field='san' AND "
                      "investigator_id=? AND event_id < ?", (int(roll.investigator_id), int(ev[0]))).fetchone()
     return None if r is None or r[0] is None else int(r[0])
 

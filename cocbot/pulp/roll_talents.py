@@ -23,6 +23,7 @@ import dataclasses
 from dataclasses import dataclass, field, replace
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.characters.service import InvalidState
@@ -696,9 +697,9 @@ class RollTalentService:
         the roll's transaction); nothing is refused."""
         if roll.campaign_id is None:
             return
-        from cocbot.pulp.spend_warnings import PSYCHIC_EVENT, psychic_untalented
+        from cocbot.pulp.spend_warnings import psychic_untalented
         if psychic_untalented(self.conn, roll):
-            self.rolls.campaigns._log(roll.campaign_id, user_id, PSYCHIC_EVENT, roll.investigator_id, "skill",
+            self.rolls.campaigns._log(roll.campaign_id, user_id, ek.PULP_PSYCHIC_UNTALENTED, roll.investigator_id, "skill",
                                       None, roll.subject_label, ref_id=roll.id)
 
     def _pay(self, user_id, guild_id, channel_id, inv, key: str, request_id, expect_rev: Optional[int] = None) -> int:

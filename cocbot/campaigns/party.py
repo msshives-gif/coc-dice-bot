@@ -17,6 +17,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES, resource_max, resource_value
 from cocbot.characters.check_target import CheckTargetError, resolve_check_target
 from cocbot.characters.service import ValidationError, InvalidState, NotFound
@@ -199,7 +200,7 @@ def award(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investig
     change = next(iter(res.changes), None)
     event = res.luck_event if luck else res.san_event
     if luck and not res.written:   # At 99 the award still counts as claimed. No resource change to undo.
-        event = svc._log(camp.id, actor_id, "luck_award", inv.id, field, old, old, reason)
+        event = svc._log(camp.id, actor_id, ek.LUCK_AWARD, inv.id, field, old, old, reason)
     return Award(res.investigator.name, side.text, dice, total, change.old if change else old,
                  change.new if change else old, maximum, event, luck)
 

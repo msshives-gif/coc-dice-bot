@@ -11,11 +11,17 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Iterator, Optional
 
-SHEET_SKILL, SHEET_CHAR, DEVELOP = "b3_sheet_skill", "b3_sheet_char", "b3_develop"
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import (
+    SHEET_SKILL,
+    SHEET_CHARACTERISTIC as SHEET_CHAR,
+    DEVELOPMENT_SKILL as DEVELOP,
+)
+
 # a Keeper's change to a participant's sheet (cocbot.campaigns.keeper_sheet) runs the player's writers inside
 # as_keeper(reason): their lines are then the Keeper's kinds, with the reason (campaign_events is append-only, so the
 # line is written so from the start)
-KEEPER_KINDS = {SHEET_SKILL: "sw_k_keeper_skill", SHEET_CHAR: "sw_k_keeper_char"}
+KEEPER_KINDS = {SHEET_SKILL: ek.KEEPER_SKILL, SHEET_CHAR: ek.KEEPER_CHARACTERISTIC}
 _KEEPER: ContextVar[Optional[tuple]] = ContextVar("sheet_log_keeper", default=None)
 
 

@@ -21,6 +21,8 @@ import traceback
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from catalogue_same import read_aliases
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -578,10 +580,19 @@ def problem(g, exc):
 def compare(result, once, end):
     failures = result["failures"]
     actual = result["actual"] = effects(end)
+    expected = result.get("expected", {}).copy()
+    if expected and "195_event_kinds.py" in result["migrations"]:
+        # The old fixtures train skills and make Keeper edits. Translate only
+        # their expected kind column, independently of the migration code.
+        aliases = read_aliases(Path(__file__).with_name("event_kinds_195.txt"))
+        kinds = {old[3:]: new[3:] for old, new in aliases.items()
+                 if new in ("ev_sheet_skill", "ev_keeper_skill")}
+        expected["campaign_events"] = [[kinds.get(k, k), iid, field]
+                                       for k, iid, field in expected["campaign_events"]]
     for table, rows in actual.items():
         if once[table] != rows:
             failures.append(f"repeat changed {table}")
-        if "expected" in result and rows != result["expected"][table]:
+        if expected and rows != expected[table]:
             failures.append(f"{table} differ from uninterrupted play")
 
     # A second draw may be refused at Add, leaving a perfectly ordinary sheet.

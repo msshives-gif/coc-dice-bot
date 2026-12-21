@@ -16,6 +16,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Callable, List, Mapping, Optional, Tuple
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.campaigns.service import (
     KEEPER_ROLES,
     MP_CEILING,
@@ -221,7 +222,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                 continue
             if not c.applied:
                 continue
-            ev = svc._log(camp.id, actor_id, "resource", inv.id, c.field, c.old, c.new, clean, ref_id=ref)
+            ev = svc._log(camp.id, actor_id, ek.RESOURCE, inv.id, c.field, c.old, c.new, clean, ref_id=ref)
             svc._set_value(camp.id, inv.id, c.field, c.new, actor_id, source=ev)
             if c.field == "san":
                 san_event = ev

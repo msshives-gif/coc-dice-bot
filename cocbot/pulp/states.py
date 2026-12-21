@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 import re
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import HP_HIT as HIT_AT_ZERO, DYING_ROLL
 from cocbot.rolls.outcome import outcome
 from cocbot.i18n import render, Msg
 from cocbot.pulp import rules as R
@@ -131,7 +133,7 @@ def _add(svc, campaign_id: int, investigator_id: int, key: str, actor_id: object
     cur = svc.conn.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by, state_key, "
                            "state_source) VALUES (?, ?, ?, ?, ?, ?)",
                            (int(campaign_id), int(investigator_id), LABELS[key], str(actor_id), key, source))
-    svc._log(campaign_id, actor_id, "condition_add", investigator_id, "condition", None, LABELS[key], None,
+    svc._log(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, LABELS[key], None,
              ref_id=int(cur.lastrowid))
     if key == DEAD:
         from cocbot.pulp.psychic import close_pending
@@ -145,7 +147,7 @@ def _remove(svc, campaign_id: int, investigator_id: int, h: Held, actor_id: obje
     """by: the change (its campaign event) that removes the mark, as the removal line's new_value (removed_by)."""
     svc.conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                      "WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), h.condition_id))
-    svc._log(campaign_id, actor_id, "condition_remove", investigator_id, "condition", LABELS[h.key], by, None,
+    svc._log(campaign_id, actor_id, ek.CONDITION_REMOVE, investigator_id, "condition", LABELS[h.key], by, None,
              ref_id=h.condition_id)
     return StateChange(h.key, False, int(campaign_id), int(investigator_id), *who, reverted=reverted, avoided=avoided)
 
@@ -193,8 +195,6 @@ def after_hp(svc, campaign_id: int, investigator_id: int, old: Optional[int], ne
             out.append(StateChange(DEAD, False, int(campaign_id), int(investigator_id), *who, kept=True))
     return tuple(out)
 
-
-HIT_AT_ZERO = "hp_hit"         # the history line of a hit on a hero at 0 (old_value "0", new_value: the hit)
 
 TABLE_REF = -1
 
@@ -338,7 +338,7 @@ def after_revert(svc, campaign_id: int, investigator_id: int, reverted_event: in
                 or not fits(svc, campaign_id, investigator_id, key, hp, h, pulp)):
             continue
         conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL WHERE condition_id=?", (cond,))
-        back = svc._log(campaign_id, actor_id, "revert", investigator_id, "condition", None, LABELS[key], None,
+        back = svc._log(campaign_id, actor_id, ek.REVERT, investigator_id, "condition", None, LABELS[key], None,
                         ref_id=cond, reverts=ev_id)
         conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, ev_id))
         out.append(make(key, True, int(campaign_id), int(investigator_id), *who, restored=True))
@@ -351,7 +351,7 @@ def removed_by(conn, campaign_id: int, investigator_id: int, event: int) -> List
     none. Lines written before removals named their change name none either (those marks are the Keeper's to put back)."""
     return [(int(e), int(c)) for e, c in conn.execute(
         "SELECT e.event_id, e.ref_id FROM campaign_events e JOIN campaign_conditions c ON c.condition_id = e.ref_id "
-        "WHERE e.kind='condition_remove' AND e.campaign_id=? AND e.investigator_id=? AND e.new_value=? "
+        f"WHERE e.kind='{ek.CONDITION_REMOVE}' AND e.campaign_id=? AND e.investigator_id=? AND e.new_value=? "
         "AND e.reverted_by_event_id IS NULL AND c.removed_at IS NOT NULL ORDER BY e.event_id",
         (int(campaign_id), int(investigator_id), str(int(event))))]
 
@@ -366,8 +366,8 @@ def later_lines(conn, campaign_id: int, investigator_id: int, event: int) -> Lis
     marks with it."""
     rows = conn.execute(
         "SELECT e.event_id, e.field, e.kind, c.state_source, e.new_value, e.reverted_by_event_id FROM campaign_events e "
-        "LEFT JOIN campaign_conditions c ON c.condition_id = e.ref_id AND e.kind IN ('condition_add', 'condition_remove') "
-        "WHERE e.campaign_id=? AND e.investigator_id=? AND e.event_id > ? AND e.kind != 'revert' "
+        f"LEFT JOIN campaign_conditions c ON c.condition_id = e.ref_id AND e.kind IN ('{ek.CONDITION_ADD}', '{ek.CONDITION_REMOVE}') "
+        f"WHERE e.campaign_id=? AND e.investigator_id=? AND e.event_id > ? AND e.kind != '{ek.REVERT}' "
         "AND (e.field = 'hp' OR c.state_key IS NOT NULL) ORDER BY e.event_id DESC",
         (int(campaign_id), int(investigator_id), int(event))).fetchall()
     tied = {str(int(event))} | {str(int(r[0])) for r in rows if r[1] == "hp"}
@@ -376,7 +376,7 @@ def later_lines(conn, campaign_id: int, investigator_id: int, event: int) -> Lis
         if reverted is not None:
             continue
         if field != "hp":
-            tie = source if kind == "condition_add" else named
+            tie = source if kind == ek.CONDITION_ADD else named
             if tie is not None and str(tie) in tied:
                 continue
         out.append(int(ev_id))
@@ -496,7 +496,7 @@ def fatal_ruling(svc, cid, iid, actor, ruling, mark):
         "SELECT event_id, kind FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id>?",
         (cid, iid, ruling))}
     svc.conn.execute("INSERT INTO fatal_rulings(ruling, death, removal, temporary_hp) VALUES (?,?,?,?)",
-                     (ruling, events["condition_add"], events["condition_remove"], events.get("resource")))
+                     (ruling, events[ek.CONDITION_ADD], events[ek.CONDITION_REMOVE], events.get(ek.RESOURCE)))
     return changes
 
 
@@ -515,7 +515,6 @@ def dying_failed(svc, campaign_id: int, investigator_id: int, actor_id: object) 
     return tuple(out)
 
 
-DYING_ROLL = "dying_roll"       # a dying hero's CON check, read (ref_id: the roll; new_value: held / died / stale)
 STALE = "stale"                 # the Dying mark no longer fitted (old_value: the hit points then); removed
 
 
@@ -582,7 +581,7 @@ def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
         return None
     last = conn.execute("SELECT COALESCE(MAX(event_id), 0) FROM campaign_events WHERE kind=? AND field=? AND "
                         "campaign_id=? AND investigator_id=?",
-                        (J.JUDGED, J.CON, int(campaign_id), int(investigator_id))).fetchone()[0]
+                        (ek.JUDGED_ROLL, J.CON, int(campaign_id), int(investigator_id))).fetchone()[0]
     from cocbot.campaigns.sanity_day import current_day
     # An absorbed replacement points back to the original hit. Skip both sides of
     # that reversal, without looking past ordinary History reverts or healing.
@@ -594,7 +593,7 @@ def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
                         "ORDER BY event_id DESC LIMIT 2", (campaign_id, investigator_id)).fetchall()
     injuries = {event for event, _ in injury_events(conn, campaign_id, investigator_id)}
     for ev, kind, old, new, reverted, ref, prior in rows:
-        if (kind != "resource" or reverted is not None or ev not in injuries or ev <= last
+        if (kind != ek.RESOURCE or reverted is not None or ev not in injuries or ev <= last
                 or ev <= current_day(conn, campaign_id)[0]):
             return None
         try:

@@ -21,16 +21,20 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import (
+    SELF_HELP_SUCCEEDED as DONE,
+    SELF_HELP_FAILED as FAILED,
+    SELF_HELP_SKIPPED as SKIPPED,
+)
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, Forbidden
 from cocbot.characters.service import InvalidState, NotFound
 from cocbot.i18n import Msg
 from cocbot.rulesets import PULP
-from cocbot.campaigns.sanity_used import DEVELOPMENT_PHASE
 from cocbot.characters.sheet_rest import load
 from cocbot.db import repo_investigators as repo
 
-DONE, FAILED, SKIPPED = "sw_k_self_help", "sw_k_self_help_fail", "sw_k_self_help_skip"
 KINDS = (DONE, FAILED, SKIPPED)
 
 
@@ -63,7 +67,7 @@ class SelfHelp:
 def phase_event(conn: sqlite3.Connection, campaign_id: int) -> Optional[int]:
     """The campaign's latest development phase (its event id), or None."""
     r = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND kind=? "
-                     "AND reverted_by_event_id IS NULL", (int(campaign_id), DEVELOPMENT_PHASE)).fetchone()
+                     "AND reverted_by_event_id IS NULL", (int(campaign_id), ek.DEVELOPMENT_PHASE)).fetchone()
     return None if r is None or r[0] is None else int(r[0])
 
 
@@ -166,9 +170,8 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
         box = marked_key(conn, investigator_id) if key else None
         permanent = cleared = hardened_set = False
         if new != san:
-            from cocbot.campaigns.service import SAN_OUTSIDE_DAY
             from cocbot.i18n import render
-            ev = svc._log(campaign_id, actor_id, SAN_OUTSIDE_DAY, investigator_id, "san", san, new,
+            ev = svc._log(campaign_id, actor_id, ek.SAN_OUTSIDE_DAY, investigator_id, "san", san, new,
                           render("fx13k_sh_reason", "en"))
             svc._set_value(campaign_id, investigator_id, "san", new, actor_id, source=ev)
             hardened_set = H.check(svc, campaign_id, investigator_id, actor_id)
@@ -190,7 +193,7 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
                     conn.execute("UPDATE campaign_conditions SET removed_by=?, "
                                  "removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE condition_id=?",
                                  (str(actor_id), c.id))
-                    svc._log(campaign_id, actor_id, "condition_remove", investigator_id, "condition", c.label, None,
+                    svc._log(campaign_id, actor_id, ek.CONDITION_REMOVE, investigator_id, "condition", c.label, None,
                              None, ref_id=c.id)
                     ended = c.shown("en")
     except Exception:

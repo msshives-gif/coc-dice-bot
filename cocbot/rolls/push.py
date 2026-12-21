@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Optional
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import InvalidState
 from cocbot.i18n import Msg
@@ -135,10 +136,10 @@ def _suspended_die(conn, first: Roll) -> int:
 def _psychic_line(svc: RollService, user_id: object, roll_id: int) -> None:
     """A pushed campaign roll of a psychic skill by a hero without the talent writes the Keeper's line,
     as the first roll does (cocbot.pulp.roll_talents._psychic_line)."""
-    from cocbot.pulp.spend_warnings import PSYCHIC_EVENT, psychic_untalented
+    from cocbot.pulp.spend_warnings import psychic_untalented
     roll = svc._get(roll_id)
     if roll is not None and roll.campaign_id is not None and psychic_untalented(svc.conn, roll):
-        svc.campaigns._log(roll.campaign_id, user_id, PSYCHIC_EVENT, roll.investigator_id, "skill", None,
+        svc.campaigns._log(roll.campaign_id, user_id, ek.PULP_PSYCHIC_UNTALENTED, roll.investigator_id, "skill", None,
                            roll.subject_label, ref_id=roll.id)
 
 

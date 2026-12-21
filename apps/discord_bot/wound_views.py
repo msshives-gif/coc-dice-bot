@@ -21,6 +21,7 @@ from datetime import timezone
 
 import discord
 
+from cocbot.campaigns import event_kinds as ek
 from apps.discord_bot import announcer
 
 from apps.discord_bot.questions import Decision, Question, QuestionView, QuestionModal
@@ -388,7 +389,7 @@ async def give_rest(db_path: str, interaction: discord.Interaction, lang: str, c
             brief = since is not None
             remind = not brief or conn.execute(
                 "SELECT 1 FROM campaign_events WHERE campaign_id=? AND event_id>? "
-                "AND (kind='join' OR field='mp') LIMIT 1", (campaign_id, since)).fetchone()
+                f"AND (kind='{ek.JOIN}' OR field='mp') LIMIT 1", (campaign_id, since)).fetchone()
             low_mp = remind and any(
                 inv.mp is not None and inv.mp < (inv.derived().mp_max or 0)
                 for inv in (e.investigator for e in CampaignService(conn).roster(interaction.user.id, campaign_id)))

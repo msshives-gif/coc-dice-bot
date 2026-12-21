@@ -21,6 +21,7 @@ from __future__ import annotations
 import sqlite3
 from typing import List, Optional, Tuple
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.campaigns.service import CampaignService
 
 HARDENED = "mythos_hardened"        # campaign_conditions.bot_key
@@ -114,7 +115,7 @@ def add(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: 
                            "VALUES (?, ?, ?, ?, ?, ?)", (campaign_id, investigator_id, LABEL, str(actor_id),
                                                          HARDENED, source))
     cond = int(cur.lastrowid)
-    svc._log(campaign_id, actor_id, "condition_add", investigator_id, "condition", None, LABEL, None, ref_id=cond)
+    svc._log(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, LABEL, None, ref_id=cond)
     return cond
 
 
@@ -123,7 +124,7 @@ def undo_source(svc: CampaignService, campaign_id: int, investigator_id: int, ac
     """Undo only the mark created by this event, inside the correction's transaction."""
     row = svc.conn.execute(
         "SELECT c.condition_id, e.event_id FROM campaign_conditions c JOIN campaign_events e "
-        "ON e.ref_id=c.condition_id AND e.kind='condition_add' WHERE c.campaign_id=? AND c.investigator_id=? "
+        f"ON e.ref_id=c.condition_id AND e.kind='{ek.CONDITION_ADD}' WHERE c.campaign_id=? AND c.investigator_id=? "
         "AND c.bot_key=? AND c.state_source=? AND c.removed_at IS NULL",
         (campaign_id, investigator_id, HARDENED, source)).fetchone()
     if row is None:
@@ -136,7 +137,7 @@ def undo_source(svc: CampaignService, campaign_id: int, investigator_id: int, ac
     cond, added = row
     svc.conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                      "WHERE condition_id=?", (str(actor_id), cond))
-    back = svc._log(campaign_id, actor_id, "revert", investigator_id, "condition", LABEL, ref_id=cond, reverts=added)
+    back = svc._log(campaign_id, actor_id, ek.REVERT, investigator_id, "condition", LABEL, ref_id=cond, reverts=added)
     svc.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, added))
     _just_set(svc).discard((campaign_id, investigator_id))
     return True
@@ -168,7 +169,7 @@ def held_before(conn, campaign_id, investigator_id, event_id):
         "SELECT e.new_value FROM campaign_events e JOIN campaign_conditions c ON c.condition_id=e.ref_id "
         "WHERE e.campaign_id=? AND e.investigator_id=? AND e.field='condition' AND c.bot_key=? "
         "AND e.event_id<? AND e.event_id>COALESCE((SELECT MAX(event_id) FROM campaign_events "
-        "WHERE campaign_id=? AND investigator_id=? AND kind='join' AND event_id<?),0) "
+        f"WHERE campaign_id=? AND investigator_id=? AND kind='{ek.JOIN}' AND event_id<?),0) "
         "ORDER BY e.event_id DESC LIMIT 1",
         (campaign_id, investigator_id, HARDENED, event_id, campaign_id, investigator_id, event_id)).fetchone()
     return bool(row and row[0])

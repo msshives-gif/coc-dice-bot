@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from typing import Optional
 import json
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.characters.service import InvalidState
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, render
@@ -240,26 +241,26 @@ def apply(svc, cid, inv, actor, source, amount, *, expected, reason=None, ref=No
     if r.policy.wounds and not r.damage:
         # A spent attack still has a reversible receipt. Keep it out of HP
         # chronology and out of the zero-HP rulings shown on a blast.
-        ev = svc._log(cid, actor, states.HIT_AT_ZERO, iid, "absorbed", "ignore", 0, receipt_reason(), ref_id=ref)
+        ev = svc._log(cid, actor, ek.HP_HIT, iid, "absorbed", "ignore", 0, receipt_reason(), ref_id=ref)
     elif r.ignored and not getattr(conn, "zero_rulings", None):
-        ev = svc._log(cid, actor, states.HIT_AT_ZERO, iid, "hp", "ignore", r.damage, receipt_reason(), ref_id=ref)
+        ev = svc._log(cid, actor, ek.HP_HIT, iid, "hp", "ignore", r.damage, receipt_reason(), ref_id=ref)
     elif r.policy.wounds and old == 0 and r.damage:
         if pulp:
             if r.hit_roll and r.wound and not any(states._hit_plan(states.held(conn, cid, iid), r.wound.outcome)):
                 reason = receipt_reason()
-            ev = svc._log(cid, actor, states.HIT_AT_ZERO, iid, "hp", 0, r.damage, reason, ref_id=ref)
+            ev = svc._log(cid, actor, ek.HP_HIT, iid, "hp", 0, r.damage, reason, ref_id=ref)
             if r.wound:
                 marks = states.wound_marks(svc, cid, iid, actor, ev, r.wound)
         else:
             kill, keeper = states_std.take_ruling(svc, cid, iid, r.damage)
-            ev = svc._log(cid, keeper, states.HIT_AT_ZERO, iid, "hp", "kill" if kill else "ignore",
+            ev = svc._log(cid, keeper, ek.HP_HIT, iid, "hp", "kill" if kill else "ignore",
                           r.damage, reason if kill else receipt_reason(), ref_id=ref)
             if kill:
                 marks = states_std.death_marks(svc, cid, iid, keeper, ev)
             else:
                 r = replace(r, ignored=True)
     elif old != new or reverts:
-        kind = "revert" if reverts else "pulp_hp" if source == "pulp" else "resource"
+        kind = ek.REVERT if reverts else ek.PULP_HP if source == "pulp" else ek.RESOURCE
         ev = svc._log(cid, actor, kind, iid, "hp", old, new, reason, ref_id=ref, reverts=reverts)
         if columns is None:
             _write(svc, cid, iid, new)
@@ -295,12 +296,12 @@ def injury_events(conn, cid, iid):
         "SELECT e.event_id, CASE WHEN e.ref_id>0 THEN e.ref_id ELSE e.event_id END "
         "FROM campaign_events e WHERE e.campaign_id=? AND e.investigator_id=? "
         "AND e.field='hp' AND e.reverted_by_event_id IS NULL AND e.ref_id IS NOT ? "
-        "AND ((e.kind='hp_hit' AND e.old_value!='ignore') OR "
-        "(e.kind='resource' AND CAST(e.new_value AS INTEGER)<CAST(e.old_value AS INTEGER))) "
+        f"AND ((e.kind='{ek.HP_HIT}' AND e.old_value!='ignore') OR "
+        f"(e.kind='{ek.RESOURCE}' AND CAST(e.new_value AS INTEGER)<CAST(e.old_value AS INTEGER))) "
         "AND NOT EXISTS (SELECT 1 FROM battered_applications WHERE hp_event_id=e.event_id) "
         "AND NOT EXISTS (SELECT 1 FROM fatal_rulings WHERE temporary_hp=e.event_id) "
         "AND e.event_id NOT IN (SELECT item.value FROM campaign_events j, json_each(j.old_value) item "
-        "WHERE j.campaign_id=? AND j.investigator_id=? AND j.kind='judged_roll' AND j.field='hourly' "
+        f"WHERE j.campaign_id=? AND j.investigator_id=? AND j.kind='{ek.JUDGED_ROLL}' AND j.field='hourly' "
         "AND item.type='integer')", (cid, iid, NON_INJURY_REF, cid, iid))
 
 
@@ -312,7 +313,7 @@ def zero_stamp(conn, cid, iid):
     """
     event = conn.execute(
         "SELECT MAX(event_id) FROM campaign_events WHERE investigator_id=? AND field='hp' "
-        "AND kind!='hp_hit' AND reverted_by_event_id IS NULL", (iid,)).fetchone()[0]
+        f"AND kind!='{ek.HP_HIT}' AND reverted_by_event_id IS NULL", (iid,)).fetchone()[0]
     change = conn.execute("SELECT MAX(id) FROM sheet_outbox WHERE investigator_id=? AND field='hp'",
                           (iid,)).fetchone()[0]
     if cid is None:

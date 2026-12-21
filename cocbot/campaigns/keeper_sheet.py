@@ -19,6 +19,8 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import KEEPER_CHARACTERISTIC as CHAR_EVENT, KEEPER_SKILL as SKILL_EVENT
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.models import CHAR_COLUMNS, Investigator
 from cocbot.characters.service import InvalidState, InvestigatorService, NotFound, ValidationError
@@ -27,7 +29,6 @@ from cocbot.pulp.one_tx import one_tx
 from cocbot.mechanics.generation import characteristic_max
 from cocbot.campaigns.sheet_log import as_keeper, followed
 
-CHAR_EVENT, SKILL_EVENT = "sw_k_keeper_char", "sw_k_keeper_skill"
 _VALUE = re.compile(r"^([+-]?)\s*(\d{1,4})$")
 CHAR_RANGE = (0, 99)
 MYTHOS_MAX = 99
@@ -211,7 +212,7 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
         def shown(hero):
             return talent_display(next(t for t in hero.talents if t == TALENT))
 
-        svc._log(campaign_id, actor_id, "pulp_talent_choice", inv.id, "talent",
+        svc._log(campaign_id, actor_id, ek.PULP_TALENT_CHOICE, inv.id, "talent",
                  shown(inv), shown(repo.get(conn, inv.id)), clean)
         warning = Msg("fx17w_funded", skill=old) if leaving_power(inv, power) else None
         return KeeperChange(campaign_id, camp.name, inv.id, inv.name, "power", TALENT, old, power, None,
@@ -360,7 +361,6 @@ def _write_follows(svc: CampaignService, actor_id: object, campaign_id: int, bef
     history line of the campaign with the change as its reason (the Keeper's, or the player's own), so History reverts it like any other (HP and
     MP: a resource line; SAN: service.SAN_OUTSIDE_DAY, not a loss of the game day: no horror lowered it, ours).
     Sanity left at 0 holds Permanently insane (Keeper Rulebook p. 156), set here once."""
-    from cocbot.campaigns.service import SAN_OUTSIDE_DAY
     out: List[Tuple[str, int]] = []
     permanent = False
     with svc._tx():
@@ -368,7 +368,7 @@ def _write_follows(svc: CampaignService, actor_id: object, campaign_id: int, bef
             b, a = getattr(before, f"{fld}_current"), getattr(after, f"{fld}_current")
             if b is None or a is None or int(a) == int(b):
                 continue
-            ev = svc._log(campaign_id, actor_id, SAN_OUTSIDE_DAY if fld == "san" else "resource", after.id, fld,
+            ev = svc._log(campaign_id, actor_id, ek.SAN_OUTSIDE_DAY if fld == "san" else ek.RESOURCE, after.id, fld,
                           int(b), int(a), reason)
             out.append((fld, ev))
         san_line = next((ev for f, ev in out if f == "san"), None)

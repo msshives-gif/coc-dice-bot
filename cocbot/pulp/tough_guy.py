@@ -27,6 +27,7 @@ import sqlite3
 from dataclasses import dataclass, replace
 from typing import List, Optional, Sequence, Tuple
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.characters.service import InvalidState, NotFound
 from cocbot.i18n import Msg
 from cocbot.pulp import data
@@ -266,7 +267,7 @@ def lines_since(conn, campaign_id: int, investigator_id: int, mark: int) -> List
     """The hero's hit-point lines written after event "mark" (a hit at 0's line too; no revert lines)."""
     return [int(r[0]) for r in conn.execute(
         "SELECT event_id FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND field='hp' "
-        "AND kind != 'revert' AND event_id > ? ORDER BY event_id", (int(campaign_id), int(investigator_id), int(mark)))]
+        f"AND kind != '{ek.REVERT}' AND event_id > ? ORDER BY event_id", (int(campaign_id), int(investigator_id), int(mark)))]
 
 
 def mark(conn) -> int:

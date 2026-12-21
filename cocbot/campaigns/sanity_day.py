@@ -29,6 +29,18 @@ import re as _re
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import (
+    GAME_DAY,
+    SANITY_INSANITY as INSANITY,
+    SANITY_INT as INT_ROLL,
+    SANITY_MYTHOS as MYTHOS,
+    SANITY_MYTHOS_SAN as MYTHOS_SAN,
+    SANITY_WITHDRAWN as WITHDRAWN,
+    SANITY_MYTHOS_BACK as MYTHOS_BACK,
+    SANITY_BOUT_AGAIN as BOUT_AGAIN,
+    SANITY_INT_AFTER as INT_LUCK,
+)
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.service import CharacterError, InvalidState, NotFound, touch
@@ -36,15 +48,6 @@ from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, render
 from cocbot.mechanics import dice
 
-GAME_DAY, INSANITY, INT_ROLL = "game_day", "sanity_insanity", "sanity_int"
-MYTHOS, MYTHOS_SAN = "sanity_mythos", "sanity_mythos_san"
-# an insanity taken back after a revert or a reduction (settle_in_tx; ref_id: its sanity_insanity event; field: its
-# key; old_value: its label); and the Mythos gain made for it, given back (ref_id: the sanity_mythos event; old/new:
-# Cthulhu Mythos)
-WITHDRAWN, MYTHOS_BACK = "sanity_withdrawn", "sanity_mythos_back"
-# a loss while the participant already holds an insanity the bot set brings another bout (Keeper Rulebook
-# pp. 156-158): logged once per loss (ref_id: the loss event; field: the insanity's key; new_value: its label)
-BOUT_AGAIN = "sanity_bout_again"
 INDEFINITE, TEMPORARY, PERMANENT = "indefinite", "temporary", "permanent"
 INT_LOSS = 5                    # one loss of 5 or more calls for an INT roll (Keeper Rulebook p. 155)
 MYTHOS_FIRST, MYTHOS_LATER = 5, 1     # p. 164
@@ -79,7 +82,7 @@ def days_kept(conn: sqlite3.Connection, campaign_id: int) -> bool:
 def _start_point(conn: sqlite3.Connection, campaign_id: int, investigator_id: int) -> int:
     day_event, _ = current_day(conn, campaign_id)
     r = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
-                     "AND kind='join'", (int(campaign_id), int(investigator_id))).fetchone()
+                     f"AND kind='{ek.JOIN}'", (int(campaign_id), int(investigator_id))).fetchone()
     return max(day_event, int(r[0] or 0))
 
 
@@ -93,10 +96,10 @@ def _window(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
     day = conn.execute("SELECT event_id, new_value FROM campaign_events WHERE campaign_id=? AND kind=? AND event_id<? "
                        "ORDER BY event_id DESC LIMIT 1", (cid, GAME_DAY, ev)).fetchone()
     join = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
-                        "AND kind='join' AND event_id<?", (cid, iid, ev)).fetchone()
+                        f"AND kind='{ek.JOIN}' AND event_id<?", (cid, iid, ev)).fetchone()
     start = max(int(day[0]) if day else 0, int(join[0] or 0))
     end = conn.execute("SELECT MIN(event_id) FROM campaign_events WHERE campaign_id=? AND event_id>? AND "
-                       "(kind=? OR (kind='join' AND investigator_id=?))", (cid, ev, GAME_DAY, iid)).fetchone()[0]
+                       f"(kind=? OR (kind='{ek.JOIN}' AND investigator_id=?))", (cid, ev, GAME_DAY, iid)).fetchone()[0]
     return start, None if end is None else int(end), (_int(day[1]) or 0) if day else 0
 
 
@@ -122,7 +125,7 @@ def reduced_to(conn: sqlite3.Connection, loss_event: int) -> Optional[int]:
     red = _reduction_of(conn, loss_event)
     if red is None or red[1] is None:
         return None
-    back = conn.execute("SELECT event_id FROM campaign_events WHERE kind='resource' AND field='san' AND ref_id=?",
+    back = conn.execute(f"SELECT event_id FROM campaign_events WHERE kind='{ek.RESOURCE}' AND field='san' AND ref_id=?",
                         (red[0],)).fetchone()
     if back is not None and _reverted(conn, int(back[0])):
         return None
@@ -200,7 +203,7 @@ def day_state(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
     lost = back = 0
     for event_id, kind, old, new, ref, reverted in rows:
         o, n = _int(old), _int(new)
-        if kind != "resource" or reverted is not None or o is None or n is None:
+        if kind != ek.RESOURCE or reverted is not None or o is None or n is None:
             continue
         if n < o:
             lost += loss_left(conn, event_id)
@@ -293,7 +296,7 @@ class News:
         return any(not i.held and i.key in (INDEFINITE, PERMANENT) for i in self.set_now)
 
 
-_NOT_WITHDRAWN = (" AND NOT EXISTS (SELECT 1 FROM campaign_events w WHERE w.kind='sanity_withdrawn' "
+_NOT_WITHDRAWN = (f" AND NOT EXISTS (SELECT 1 FROM campaign_events w WHERE w.kind='{ek.SANITY_WITHDRAWN}' "
                   "AND w.ref_id = campaign_events.event_id)")
 # an insanity that arrived with a join (campaign_conditions.carried) is not today's
 _NOT_ARRIVED = (" AND NOT EXISTS (SELECT 1 FROM campaign_conditions a WHERE a.carried IS NOT NULL "
@@ -354,7 +357,7 @@ def assess(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investi
         r = conn.execute("SELECT kind, field, old_value, new_value FROM campaign_events WHERE event_id=? AND "
                          "campaign_id=? AND investigator_id=?", (int(event_id), int(campaign_id),
                                                                  int(investigator_id))).fetchone()
-        old, new = (_int(r[2]), _int(r[3])) if r is not None and r[0] == "resource" and r[1] == "san" else (None, None)
+        old, new = (_int(r[2]), _int(r[3])) if r is not None and r[0] == ek.RESOURCE and r[1] == "san" else (None, None)
         p = svc._participant(campaign_id, investigator_id)
         inv = repo.get(conn, int(investigator_id))
         if old is None or new is None or new >= old or p is None or inv is None:
@@ -640,7 +643,7 @@ def shock_loss(conn, event_id: int) -> int:
 def shock_events(conn, event_id: int) -> Tuple[int, int]:
     """The encounter and belief lines, or the same event twice. One horror has one set of buttons."""
     first = _source(conn, event_id)
-    row = conn.execute("SELECT event_id FROM campaign_events WHERE belief_source=? AND kind='resource' "
+    row = conn.execute(f"SELECT event_id FROM campaign_events WHERE belief_source=? AND kind='{ek.RESOURCE}' "
                        "AND reverted_by_event_id IS NULL", (first,)).fetchone()
     return first, int(row[0]) if row else first
 
@@ -733,7 +736,6 @@ def int_result(conn: sqlite3.Connection, user_id: object, news: News, roll_id: i
 
 
 # --- the INT roll follows its final result ------------------------------------------------------
-INT_LUCK = "sanity_int_after"   # ref_id: the INT_ROLL line; new_value: "#<roll> success" (Luck or a push made it one)
 
 
 def int_record(conn: sqlite3.Connection, roll) -> Optional[Tuple[int, int, int, int, bool]]:
@@ -768,11 +770,11 @@ def sanity_moved(conn: sqlite3.Connection, campaign_id: int, investigator_id: in
         "SELECT 1 FROM campaign_score_history e WHERE e.campaign_id=? AND e.investigator_id=? AND e.event_id>? AND ("
         f"({_SAN_CHANGE} "
         "AND NOT (e.old_value IS ? AND e.new_value IS ?) "
-        "AND NOT (e.kind='resource' AND e.ref_id IS NOT NULL AND e.ref_id IS ?)) "
+        f"AND NOT (e.kind='{ek.RESOURCE}' AND e.ref_id IS NOT NULL AND e.ref_id IS ?)) "
         "OR (e.kind=? AND COALESCE(e.ref_id, -1)<>?) OR e.kind=? OR "
         "(e.kind=? AND COALESCE(e.ref_id, -1) NOT IN (SELECT i.event_id FROM campaign_events i WHERE i.kind=? "
         "AND i.ref_id=?)) OR "
-        "(e.kind IN ('condition_add', 'condition_remove') AND e.ref_id IN (SELECT condition_id FROM "
+        f"(e.kind IN ('{ek.CONDITION_ADD}', '{ek.CONDITION_REMOVE}') AND e.ref_id IN (SELECT condition_id FROM "
         "campaign_conditions WHERE bot_key IN (?, ?, ?)))) LIMIT 1",
         (int(campaign_id), int(investigator_id), int(after_event),
          None if own is None else own[0], None if own is None else own[1], None if red is None else int(red[0]),
@@ -838,7 +840,7 @@ def int_due(conn: sqlite3.Connection, campaign_id: int, investigator_id: int) ->
     that investigator's Sanity or insanity (sanity_moved). The Sanity a Luck reduction gave back is not
     the newest line (it belongs to its loss). None: none."""
     rows = conn.execute("SELECT event_id, ref_id FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
-                        "AND kind='resource' AND field='san' AND reverted_by_event_id IS NULL ORDER BY event_id DESC",
+                        f"AND kind='{ek.RESOURCE}' AND field='san' AND reverted_by_event_id IS NULL ORDER BY event_id DESC",
                         (int(campaign_id), int(investigator_id))).fetchall()
     # the Sanity a Luck reduction gave back belongs to its loss, so it is not the newest line
     r = next((x for x in rows if not _reduction_gain(conn, x[1])), None)
@@ -1086,7 +1088,7 @@ def gain_refusal(conn: sqlite3.Connection, campaign_id: Optional[int], investiga
 def latest_san_event(conn: sqlite3.Connection, campaign_id: int, investigator_id: int) -> Optional[int]:
     """The latest SAN resource event of a participant (for a writer that does not hand back its event's id)."""
     r = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
-                     "AND kind='resource' AND field='san'", (int(campaign_id), int(investigator_id))).fetchone()
+                     f"AND kind='{ek.RESOURCE}' AND field='san'", (int(campaign_id), int(investigator_id))).fetchone()
     return None if r is None or r[0] is None else int(r[0])
 
 
@@ -1094,7 +1096,7 @@ def pulp_san_event(conn: sqlite3.Connection, pulp_event_id: Optional[int]) -> Op
     """The SAN resource event a Pulp action wrote (its ref_id is the action's pulp_events row)."""
     if pulp_event_id is None:
         return None
-    r = conn.execute("SELECT event_id FROM campaign_events WHERE kind='resource' AND field='san' AND ref_id=?",
+    r = conn.execute(f"SELECT event_id FROM campaign_events WHERE kind='{ek.RESOURCE}' AND field='san' AND ref_id=?",
                      (int(pulp_event_id),)).fetchone()
     return None if r is None else int(r[0])
 

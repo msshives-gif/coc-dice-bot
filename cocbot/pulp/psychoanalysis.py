@@ -22,6 +22,14 @@ import re
 from dataclasses import dataclass
 from typing import List, Optional
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import (
+    PSY_TREAT as TREAT_EVENT,
+    PSY_FUMBLE as FUMBLE_EVENT,
+    PSY_BARRED as BARRED_EVENT,
+    PSY_HALVED as HALVED_EVENT,
+    PSYCHOANALYSIS_LUCK as LUCK_TREAT,
+)
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.sanity_day import days_kept
 from cocbot.characters.service import InvalidState, NotFound
@@ -30,10 +38,6 @@ from cocbot.rulesets import PULP
 from cocbot.pulp.one_tx import one_tx
 
 SKILL = "psychoanalysis"
-TREAT_EVENT, FUMBLE_EVENT = "psy_treat", "psy_fumble"     # ref_id: the roll
-BARRED_EVENT = "psy_barred"         # investigator: the patient; field "healer"; new value: the healer's investigator id
-HALVED_EVENT = "psy_halved"         # ref_id: the temporary insanity's condition; old / new: its hours
-LUCK_TREAT = "fx18q_treated"       # the benefit of an already recorded course, never another month
 GAIN_DIE, LOSS_DIE = 3, 6
 _CJK = re.compile("[一-鿿]")
 
@@ -62,7 +66,7 @@ def recorded_patient(conn, roll):
         return None
     row = conn.execute(
         "SELECT t.investigator_id FROM campaign_events t JOIN campaign_events l ON l.ref_id=t.ref_id "
-        "AND l.kind='luck_spend' AND l.event_id>t.event_id WHERE t.kind=? AND t.ref_id=? "
+        f"AND l.kind='{ek.LUCK_SPEND}' AND l.event_id>t.event_id WHERE t.kind=? AND t.ref_id=? "
         "AND t.campaign_id=? AND t.old_value='unchanged'", (TREAT_EVENT, roll.id, roll.campaign_id)).fetchone()
     return row[0] if row and not _done(conn, LUCK_TREAT, roll.id) else None
 
@@ -157,21 +161,23 @@ def _recent(conn, campaign_id, patient_id):
     """(Keeper Rulebook p. 72: therapy of a patient once a game month, whoever the analyst): day and id
     of the patient's latest course whose Sanity line was not reverted, when less than a game
     month before today; None otherwise, or when the campaign keeps no game days."""
-    from cocbot.campaigns.sanity_day import GAME_DAY, current_day
+    from cocbot.campaigns.sanity_day import current_day
     if not days_kept(conn, campaign_id):
         return None
     _, today = current_day(conn, campaign_id)
-    rows = conn.execute("SELECT event_id, old_value FROM campaign_events WHERE campaign_id=? AND kind IN (?, ?) "
+    kinds = (TREAT_EVENT, FUMBLE_EVENT)
+    marks = ",".join("?" for _ in kinds)
+    rows = conn.execute(f"SELECT event_id, old_value FROM campaign_events WHERE campaign_id=? AND kind IN ({marks}) "
                         "AND investigator_id=? ORDER BY event_id DESC",
-                        (campaign_id, TREAT_EVENT, FUMBLE_EVENT, patient_id)).fetchall()
+                        (campaign_id, *kinds, patient_id)).fetchall()
     for ev, change in rows:
         san = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
-                           "AND kind='resource' AND field='san' AND event_id<? ORDER BY event_id DESC LIMIT 1",
+                           f"AND kind='{ek.RESOURCE}' AND field='san' AND event_id<? ORDER BY event_id DESC LIMIT 1",
                            (int(campaign_id), int(patient_id), int(ev))).fetchone()
         if change != "unchanged" and san is not None and san[0] is not None:
             continue                        # that Treat's Sanity was taken back: it does not count
         d = conn.execute("SELECT new_value FROM campaign_events WHERE campaign_id=? AND kind=? AND event_id<? "
-                         "ORDER BY event_id DESC LIMIT 1", (int(campaign_id), GAME_DAY, int(ev))).fetchone()
+                         "ORDER BY event_id DESC LIMIT 1", (int(campaign_id), ek.GAME_DAY, int(ev))).fetchone()
         day = int(d[0]) if d is not None and str(d[0]).isdigit() else 0
         return (day, ev) if today - day < MONTH_DAYS else None
     return None

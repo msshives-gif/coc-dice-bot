@@ -18,6 +18,8 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import PULP_RECOVER_LUCK as RECOVERY_EVENT, SAN_OUTSIDE_DAY
 from cocbot.campaigns.creation import CreationCampaign, campaign_for_creation, choosable_campaigns, latest_rules
 from cocbot.campaigns.rules import RAW_PROFILE, CampaignRules, RulesError, validate
 from cocbot.rulesets import PULP, default_ruleset
@@ -41,10 +43,6 @@ RESOURCES = ("hp", "mp", "san", "luck")
 # the most magic points a Keeper's change may set (Keeper Rulebook p. 176: points from outside may sit above
 # a fifth of POW; three digits, as the adjust grammar reads them; the bot's own ceiling)
 MP_CEILING = 999
-RECOVERY_EVENT = "pulp_recover_luck"    # a Luck recovery's gain (Pulp or standard 7e), Keeper-revertible
-# a Sanity change outside any game day (self-help's downtime, a Keeper's change lowering the
-# maximum): written and revertible like a resource line, but no game day counts it and it brings no insanity check
-SAN_OUTSIDE_DAY = "fx13k_san"
 LUCK_MAX = 99
 QUIET_REF = 0       # ref_id of a `/keeper adjust quiet:` resource event (no real id is 0)
 NON_INJURY_REF = -2  # HP spent or recalculated, not a new wound for treatment (TABLE_REF is -1)
@@ -55,11 +53,11 @@ NAME_MAX_LEN = 80
 
 # A zero-HP ruling may still own an MP payment or have set or removed marks.
 # Only receipts with no sheet effects are independent of later changes.
-RECEIPT_ONLY = """e.kind='hp_hit' AND COALESCE(e.mp_before, 0)=0 AND
+RECEIPT_ONLY = f"""e.kind='{ek.HP_HIT}' AND COALESCE(e.mp_before, 0)=0 AND
     (e.old_value='ignore' OR (e.old_value='0' AND
         NOT EXISTS (SELECT 1 FROM campaign_conditions c WHERE c.state_source=e.event_id
                     AND c.campaign_id=e.campaign_id AND c.investigator_id=e.investigator_id) AND
-        NOT EXISTS (SELECT 1 FROM campaign_events m WHERE m.kind='condition_remove'
+        NOT EXISTS (SELECT 1 FROM campaign_events m WHERE m.kind='{ek.CONDITION_REMOVE}'
                     AND m.campaign_id=e.campaign_id AND m.investigator_id=e.investigator_id
                     AND m.new_value=CAST(e.event_id AS TEXT))))"""
 
@@ -144,16 +142,16 @@ class Event:
 
     @property
     def revertible(self) -> bool:
-        conversion = self.kind == "belief" and self.belief_source is not None
-        return ((conversion or self.kind in ("resource", "condition_add", "condition_remove", "hp_hit",
-                                             RECOVERY_EVENT, SAN_OUTSIDE_DAY, "fx18v_pow", "fx18z_talent",
-                                             "fx18w_understanding"))
+        conversion = self.kind == ek.BELIEF and self.belief_source is not None
+        return ((conversion or self.kind in (ek.RESOURCE, ek.CONDITION_ADD, ek.CONDITION_REMOVE, ek.HP_HIT,
+                                             RECOVERY_EVENT, SAN_OUTSIDE_DAY, ek.LUCK_POW_GAIN, ek.KEEPER_TALENT,
+                                             ek.UNDERSTANDING_USED))
                 and self.reverted_by_event_id is None and self.reverts_event_id is None)
 
     @property
     def quiet(self) -> bool:
         """A resource change made with `/keeper adjust quiet:` (marked by ref_id QUIET_REF; its revert posts nothing)."""
-        return self.kind in ("resource", "hp_hit") and self.ref_id == QUIET_REF
+        return self.kind in (ek.RESOURCE, ek.HP_HIT) and self.ref_id == QUIET_REF
 
 
 @dataclass(frozen=True)
@@ -341,8 +339,8 @@ class CampaignService:
                               "VALUES (?, ?, 'keeper', 'active')", (cid, str(actor_id)))
             self.conn.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) "
                               "VALUES (?, 1, ?, ?)", (cid, first.to_json(), str(actor_id)))
-            self._log(cid, actor_id, "created", new=clean)
-            self._log(cid, actor_id, "game_day", new=1)     # starting the campaign begins day 1 (sanity_day)
+            self._log(cid, actor_id, ek.CREATED, new=clean)
+            self._log(cid, actor_id, ek.GAME_DAY, new=1)     # starting the campaign begins day 1 (sanity_day)
             if channel_id is not None:
                 self._link(cid, actor_id, channel_id, guild_id)
         return self._campaign(cid)  # type: ignore[return-value]
@@ -388,7 +386,7 @@ class CampaignService:
         self.conn.execute("INSERT INTO campaign_channels (channel_id, campaign_id, guild_id, added_by) "
                           "VALUES (?, ?, ?, ?)", (str(channel_id), int(campaign_id),
                                                    None if guild_id is None else str(guild_id), str(actor_id)))
-        self._log(campaign_id, actor_id, "channel_link", new=str(channel_id))
+        self._log(campaign_id, actor_id, ek.CHANNEL_LINK, new=str(channel_id))
 
     def link_channel(self, actor_id: object, campaign_id: int, channel_id: object,
                      guild_id: Optional[object] = None) -> None:
@@ -406,7 +404,7 @@ class CampaignService:
                                   (str(channel_id), int(campaign_id))).rowcount
             if not n:
                 raise NotFound(Msg("channel_not_linked"))
-            self._log(campaign_id, actor_id, "channel_unlink", old=str(channel_id))
+            self._log(campaign_id, actor_id, ek.CHANNEL_UNLINK, old=str(channel_id))
 
     # --- membership ----------------------------------------------------------------------
     def _set_member(self, campaign_id: int, user_id: object, role: str, status: str,
@@ -435,7 +433,7 @@ class CampaignService:
             return self.approve(actor_id, campaign_id, user_id)
         with self._tx():
             self._set_member(campaign_id, user_id, ROLE_PLAYER, "invited", invited_by=actor_id)
-            self._log(campaign_id, actor_id, "invite", new=str(user_id))
+            self._log(campaign_id, actor_id, ek.INVITE, new=str(user_id))
         return "invited"
 
     def join(self, actor_id: object, campaign_id: int, investigator_id: int, expect_rev: Optional[int] = None) -> str:
@@ -470,7 +468,7 @@ class CampaignService:
             return "active"
         with self._tx():
             self._set_member(campaign_id, actor_id, ROLE_PLAYER, "requested", pending=inv.id)
-            self._log(campaign_id, actor_id, "request", investigator_id=inv.id)
+            self._log(campaign_id, actor_id, ek.REQUEST, investigator_id=inv.id)
         return "requested"
 
     def _activate(self, campaign_id: int, user_id: object, inv: Investigator, actor_id: object) -> None:
@@ -494,7 +492,7 @@ class CampaignService:
             cap, entries = over
             reason = fit_over_cap_list(lambda skills: str(Msg("ha_join_over_cap_history", name=inv.name, cap=cap,
                                                               skills=skills)), entries, REASON_MAX_LEN)
-        join_event = self._log(campaign_id, actor_id, "join", investigator_id=inv.id, new=str(user_id), reason=reason)
+        join_event = self._log(campaign_id, actor_id, ek.JOIN, investigator_id=inv.id, new=str(user_id), reason=reason)
         if inv.san is not None and int(inv.san) <= 0 and join_event is not None:
             # a hero joining at Sanity 0 is permanently insane (Keeper Rulebook p. 156): the condition the
             # bot sets at 0, once (its event's ref_id: the join)
@@ -650,7 +648,7 @@ class CampaignService:
             raise NotFound(Msg("no_request"))
         with self._tx():
             self._set_member(campaign_id, user_id, ROLE_PLAYER, "removed")
-            self._log(campaign_id, actor_id, "deny", new=str(user_id))
+            self._log(campaign_id, actor_id, ek.DENY, new=str(user_id))
 
     def remove_player(self, actor_id: object, campaign_id: int, user_id: object,
                       reason: Optional[str] = None, expect_rev: Optional[int] = None) -> None:
@@ -661,14 +659,14 @@ class CampaignService:
         if m.role in KEEPER_ROLES:
             raise InvalidState(Msg("remove_keeper_via_assistant"))
         with self._tx():
-            self._leave(campaign_id, user_id, actor_id, "remove", self._clean_reason(reason), expect_rev)
+            self._leave(campaign_id, user_id, actor_id, ek.REMOVE, self._clean_reason(reason), expect_rev)
 
     def leave(self, actor_id: object, campaign_id: int, expect_rev: Optional[int] = None) -> None:
         camp, m = self._require(campaign_id, actor_id, (ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER))
         if m.role == ROLE_KEEPER:
             raise InvalidState(Msg("primary_cannot_leave"))
         with self._tx():
-            self._leave(campaign_id, actor_id, actor_id, "leave", None, expect_rev)
+            self._leave(campaign_id, actor_id, actor_id, ek.LEAVE, None, expect_rev)
 
     def _leave(self, campaign_id: int, user_id: object, actor_id: object, kind: str, reason: Optional[str],
                expect_rev: Optional[int] = None) -> None:
@@ -697,12 +695,12 @@ class CampaignService:
                 if self._active_participant_of_user(campaign_id, user_id) is not None:
                     raise InvalidState(Msg("assistant_is_player"))
                 self._set_member(campaign_id, user_id, ROLE_ASSISTANT, "active", invited_by=actor_id)
-                self._log(campaign_id, actor_id, "assistant_add", new=str(user_id))
+                self._log(campaign_id, actor_id, ek.ASSISTANT_ADD, new=str(user_id))
             else:
                 if m is None or m.role != ROLE_ASSISTANT or m.status != "active":
                     raise NotFound(Msg("not_an_assistant"))
                 self._set_member(campaign_id, user_id, ROLE_ASSISTANT, "removed")
-                self._log(campaign_id, actor_id, "assistant_remove", old=str(user_id))
+                self._log(campaign_id, actor_id, ek.ASSISTANT_REMOVE, old=str(user_id))
 
     def members(self, actor_id: object, campaign_id: int) -> List[Member]:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
@@ -833,7 +831,7 @@ class CampaignService:
         cur = self.conn.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by) "
                                 "VALUES (?, ?, ?, ?)", (int(campaign_id), int(investigator_id), text, str(actor_id)))
         cond_id = int(cur.lastrowid)
-        self._log(campaign_id, actor_id, "condition_add", investigator_id, "condition", None, text, reason,
+        self._log(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, text, reason,
                   ref_id=cond_id)
         return cond_id
 
@@ -857,7 +855,7 @@ class CampaignService:
             self.conn.execute("UPDATE campaign_conditions SET removed_by=?, "
                               "removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE condition_id=?",
                               (str(actor_id), int(condition_id)))
-            self._log(campaign_id, actor_id, "condition_remove", int(r[0]), "condition", r[1], None,
+            self._log(campaign_id, actor_id, ek.CONDITION_REMOVE, int(r[0]), "condition", r[1], None,
                       self._clean_reason(reason), ref_id=int(condition_id))
 
     # --- history and reverts -----------------------------------------------------------------
@@ -867,18 +865,18 @@ class CampaignService:
             "ce.new_value, ce.reason, ce.ref_id, ce.reverts_event_id, ce.reverted_by_event_id, ce.created_at, "
             "pe.detail_json, ce.mp_before, ce.belief_source FROM campaign_events ce "
             # a Pulp event's line shows its outcome, read from the pulp_events row it refers to
-            "LEFT JOIN pulp_events pe ON pe.event_id = ce.ref_id AND substr(ce.kind, 1, 5) = 'pulp_' "
+            f"LEFT JOIN pulp_events pe ON pe.event_id = ce.ref_id AND substr(ce.kind, 1, {len(ek.PULP_PREFIX)}) = '{ek.PULP_PREFIX}' "
             "WHERE ce.campaign_id=? AND ce.event_id=?", (int(campaign_id), int(event_id))).fetchone()
         if not r:
             return None
         ev = Event(*r[:-2], mp_before=r[-2], belief_source=r[-1])
-        if ev.ref_id is not None and (ev.kind in ("condition_add", "condition_remove")
-                                      or (ev.kind == "revert" and ev.field == "condition")):
+        if ev.ref_id is not None and (ev.kind in (ek.CONDITION_ADD, ek.CONDITION_REMOVE)
+                                      or (ev.kind == ek.REVERT and ev.field == "condition")):
             k = self.conn.execute("SELECT state_key, bot_key FROM campaign_conditions WHERE condition_id=?",
                                   (int(ev.ref_id),)).fetchone()
             if k is not None and (k[0] or k[1]):
                 ev = dataclasses.replace(ev, cond_keys=(k[0], k[1]))
-        if ev.kind == "roll" and ev.ref_id is not None:     # what talents did to the roll
+        if ev.kind == ek.ROLL and ev.ref_id is not None:     # what talents did to the roll
             from cocbot.pulp.roll_talents import keeper_record
             ev = dataclasses.replace(ev, roll_detail=keeper_record(self.conn, ev.ref_id))
         return ev
@@ -913,7 +911,7 @@ class CampaignService:
     def later_belief(self, investigator_id: int, event_id: int) -> bool:
         """A conversion or Keeper correction that still stands on this sheet."""
         return self.conn.execute("SELECT 1 FROM campaign_events WHERE investigator_id=? AND event_id>? "
-                                 "AND reverted_by_event_id IS NULL AND (kind='belief' OR belief_source IS NOT NULL)",
+                                 f"AND reverted_by_event_id IS NULL AND (kind='{ek.BELIEF}' OR belief_source IS NOT NULL)",
                                  (investigator_id, event_id)).fetchone() is not None
 
     last_fatal_roll: Optional[int] = None
@@ -938,7 +936,7 @@ class CampaignService:
             # Undo Dead explicitly. A fresh condition_remove would block a later undo of the original hit.
             tx.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                        "WHERE condition_id=?", (str(actor), current.condition_id))
-            back = svc._log(cid, actor, "revert", iid, "condition", svc._event(cid, death).new_value, None,
+            back = svc._log(cid, actor, ek.REVERT, iid, "condition", svc._event(cid, death).new_value, None,
                             reason, ref_id=current.condition_id, reverts=death)
             tx.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id IN (?,?)",
                        (back, ruling, death))
@@ -982,9 +980,9 @@ class CampaignService:
                                   "WHERE death=? OR removal=? OR temporary_hp=?", (ev.id, ev.id, ev.id)).fetchone()
         if group:
             return self._undo_fatal(actor_id, campaign_id, entry, group, reason)
-        receipt_only = ev.kind == "hp_hit" and self.conn.execute(
+        receipt_only = ev.kind == ek.HP_HIT and self.conn.execute(
             f"SELECT 1 FROM campaign_events e WHERE e.event_id=? AND {RECEIPT_ONLY}", (ev.id,)).fetchone() is not None
-        if (ev.kind == "hp_hit" and not receipt_only) or (ev.kind in ("resource", RECOVERY_EVENT) and ev.field == "hp"):
+        if (ev.kind == ek.HP_HIT and not receipt_only) or (ev.kind in (ek.RESOURCE, RECOVERY_EVENT) and ev.field == "hp"):
             from cocbot.pulp.states import later_lines      # hit points are reverted newest first
             later = later_lines(self.conn, campaign_id, ev.investigator_id, ev.id)
             if later:
@@ -999,7 +997,7 @@ class CampaignService:
                 self.conn.execute("BEGIN IMMEDIATE")
             expected = ev.new_value
             linked = refund = None
-            if (ev.field == "san" and ev.kind == "resource") or ev.belief_source is not None:
+            if (ev.field == "san" and ev.kind == ek.RESOURCE) or ev.belief_source is not None:
                 if not self.conn.in_transaction:
                     self.conn.execute("BEGIN IMMEDIATE")
                 if self._event(campaign_id, ev.id).reverted_by_event_id is not None:
@@ -1019,21 +1017,21 @@ class CampaignService:
                     touch(self.conn, ev.investigator_id)
                     self.conn.execute("UPDATE investigators SET believer=0 WHERE investigator_id=?", (ev.investigator_id,))
                     self.last_belief_restored = True
-            if ev.kind == "fx18z_talent":
+            if ev.kind == ek.KEEPER_TALENT:
                 from cocbot.campaigns.keeper_talents import revert
                 new_id = revert(self, actor_id, ev, reason)
-            elif ev.kind == "fx18w_understanding":
+            elif ev.kind == ek.UNDERSTANDING_USED:
                 from cocbot.pulp.understanding import restore
                 new_id = restore(self, actor_id, ev, reason)
-            elif ev.kind == "fx18v_pow":
+            elif ev.kind == ek.LUCK_POW_GAIN:
                 from cocbot.rolls.luck_pow import revert
                 new_id = revert(self, actor_id, ev, reason)
-            elif ev.kind == "belief":
+            elif ev.kind == ek.BELIEF:
                 if not self.last_belief_restored:
                     raise InvalidState(Msg("fx17c3_stale"))
-                new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "believer", 1, 0,
+                new_id = self._log(campaign_id, actor_id, ek.REVERT, ev.investigator_id, "believer", 1, 0,
                                    reason, reverts=ev.id)
-            elif ev.kind in ("resource", RECOVERY_EVENT, SAN_OUTSIDE_DAY):      # a Luck recovery's gain too
+            elif ev.kind in (ek.RESOURCE, RECOVERY_EVENT, SAN_OUTSIDE_DAY):      # a Luck recovery's gain too
                 p = self._participant(campaign_id, ev.investigator_id)
                 current = getattr(p, ev.field)
                 if str(current) != expected:
@@ -1044,7 +1042,7 @@ class CampaignService:
                 if old is not None and maximum is not None and ev.field != "mp":     # never above a
                     old = min(old, maximum)     # lowered maximum; magic points may stand above it
                 source = None
-                if ev.field == "san" and ev.kind == "resource" and ev.ref_id:
+                if ev.field == "san" and ev.kind == ek.RESOURCE and ev.ref_id:
                     # Undoing a Luck refund restores the original loss as the cause of hardening.
                     from cocbot.campaigns.sanity_day import _loss_of_give_back
                     source = _loss_of_give_back(self.conn, ev.ref_id)
@@ -1054,9 +1052,9 @@ class CampaignService:
                                     current, old, reason=reason, reverts=ev.id).event
                 else:
                     self._set_value(campaign_id, ev.investigator_id, ev.field, old, actor_id, source=source)
-                    new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, ev.field, current, old,
+                    new_id = self._log(campaign_id, actor_id, ek.REVERT, ev.investigator_id, ev.field, current, old,
                                        reason, reverts=ev.id)
-                if ev.field == "san" and ev.kind != "resource" and old is not None:
+                if ev.field == "san" and ev.kind != ek.RESOURCE and old is not None:
                     # Sanity 0 holds Permanently insane (p. 156), once (a resource line's revert
                     # is settled by sanity_day.settle_in_tx below). Set only when not held (no
                     # second line); Sanity above 0 again takes back the mark the bot set for the reverted line
@@ -1066,23 +1064,23 @@ class CampaignService:
                     from cocbot.pulp.states import after_revert
                     self.last_states = after_revert(self, campaign_id, ev.investigator_id, ev.id, current, old,
                                                     actor_id)
-                elif ev.field == "san" and ev.kind == "resource" and ev.old_value not in (None, "None") \
+                elif ev.field == "san" and ev.kind == ek.RESOURCE and ev.old_value not in (None, "None") \
                         and current is not None \
                         and int(current) != int(ev.old_value):     # the change as made, whatever the maximum allows now
                     san_change = int(current) > int(ev.old_value)  # settled once it is marked reverted (below)
-            elif ev.kind == "hp_hit":
+            elif ev.kind == ek.HP_HIT:
                 from cocbot.pulp.states import after_revert
-                new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "hit", ev.new_value, None,
+                new_id = self._log(campaign_id, actor_id, ek.REVERT, ev.investigator_id, "hit", ev.new_value, None,
                                    reason, reverts=ev.id)
                 if not receipt_only:
                     self.last_states = after_revert(self, campaign_id, ev.investigator_id, ev.id, None, None, actor_id)
-            elif ev.kind == "condition_add":
+            elif ev.kind == ek.CONDITION_ADD:
                 n = self.conn.execute("UPDATE campaign_conditions SET removed_by=?, "
                                       "removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                                       "WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), ev.ref_id)).rowcount
                 if not n:
                     raise InvalidState(Msg("changed_since_condition"))
-                new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "condition", ev.new_value,
+                new_id = self._log(campaign_id, actor_id, ek.REVERT, ev.investigator_id, "condition", ev.new_value,
                                    None, reason, ref_id=ev.ref_id, reverts=ev.id)
             else:  # condition_remove
                 from cocbot.campaigns import sanity_day as SD
@@ -1117,7 +1115,7 @@ class CampaignService:
                 if k[0] == "dead":
                     from cocbot.pulp.psychic import close_pending
                     close_pending(self.conn, campaign_id, ev.investigator_id, actor_id)
-                new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "condition", None,
+                new_id = self._log(campaign_id, actor_id, ek.REVERT, ev.investigator_id, "condition", None,
                                    ev.old_value, reason, ref_id=ev.ref_id, reverts=ev.id)
             self.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id IN (?,?,?)",
                               (new_id, ev.id, linked, refund))
@@ -1141,7 +1139,7 @@ class CampaignService:
         if ev.investigator_id is None:
             return ()
         r = self.conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND "
-                              "kind='join'", (int(campaign_id), int(ev.investigator_id))).fetchone()
+                              f"kind='{ek.JOIN}'", (int(campaign_id), int(ev.investigator_id))).fetchone()
         if r is None or r[0] is None or int(ev.id) > int(r[0]):
             return ()
         from cocbot.campaigns.carried import arrived_held
@@ -1156,13 +1154,13 @@ class CampaignService:
         if why is None:
             return
         raises = False
-        if ev.field == "hp" and ev.kind in ("resource", RECOVERY_EVENT):
+        if ev.field == "hp" and ev.kind in (ek.RESOURCE, RECOVERY_EVENT):
             try:
                 raises = int(ev.old_value) > int(ev.new_value)
             except (TypeError, ValueError):
                 raises = False
         dead = held(self.conn, campaign_id, ev.investigator_id).get(DEAD)
-        removes = dead is not None and (dead.source == ev.id or (ev.kind == "condition_add" and ev.ref_id is not None
+        removes = dead is not None and (dead.source == ev.id or (ev.kind == ek.CONDITION_ADD and ev.ref_id is not None
                                                                  and int(ev.ref_id) == dead.condition_id))
         if raises or removes:
             raise InvalidState(why)
@@ -1188,7 +1186,7 @@ class CampaignService:
                     "SELECT e.event_id, e.new_value, c.condition_id FROM campaign_events e JOIN campaign_conditions c ON "
                     "CAST(c.condition_id AS TEXT) = e.old_value WHERE e.campaign_id=? AND e.investigator_id=? AND "
                     "e.kind=? AND e.field=? AND e.ref_id=? AND c.removed_at IS NULL",
-                    (int(campaign_id), iid, SD.INSANITY, SD.PERMANENT, int(ev.id))).fetchall():
+                    (int(campaign_id), iid, ek.SANITY_INSANITY, SD.PERMANENT, int(ev.id))).fetchall():
                 withdrawn.append(SD._withdraw(self, actor_id, campaign_id, iid, int(ins), SD.PERMANENT, label, int(cond)))
         if not withdrawn and not set_now:
             return None
@@ -1200,14 +1198,14 @@ class CampaignService:
         hit points now (a 7e First Aid's Dying removed at 1 hit point), written by a hit-point change that still stands
         and could be reverted now: that change's line (reverting it sets the hit points back and puts the mark back
         with it). None otherwise (the removal is reverted, or refused, as before)."""
-        if ev.kind != "condition_remove" or ev.ref_id is None or not str(ev.new_value or "").isdigit():
+        if ev.kind != ek.CONDITION_REMOVE or ev.ref_id is None or not str(ev.new_value or "").isdigit():
             return None
         from cocbot.pulp.states import later_lines, mark_back_refusal
         k = self.conn.execute("SELECT state_key FROM campaign_conditions WHERE condition_id=?", (ev.ref_id,)).fetchone()
         if k is None or k[0] is None or mark_back_refusal(self, campaign_id, ev.investigator_id, k[0]) is None:
             return None
         cause = self._event(campaign_id, int(ev.new_value))
-        if (cause is None or cause.investigator_id != ev.investigator_id or cause.kind != "resource"
+        if (cause is None or cause.investigator_id != ev.investigator_id or cause.kind != ek.RESOURCE
                 or cause.field != "hp" or cause.reverted_by_event_id is not None or not cause.revertible):
             return None
         if later_lines(self.conn, campaign_id, ev.investigator_id, cause.id):
@@ -1229,7 +1227,7 @@ class CampaignService:
         """Why a later line standing in the way cannot itself be reverted through History (None: it can):
         "avoid_death" for Avoiding Certain Death's hit points, "fixed" for any other line no revert undoes (Pulp
         healing). A line refused only now (a mark's removal that does not fit yet) is not one of them."""
-        if ev.kind == "pulp_hp":
+        if ev.kind == ek.PULP_HP:
             r = self.conn.execute("SELECT kind FROM pulp_events WHERE event_id=?", (ev.ref_id,)).fetchone() \
                 if ev.ref_id is not None else None
             return "avoid_death" if r is not None and r[0] == "avoid_death" else "fixed"
@@ -1306,7 +1304,7 @@ class CampaignService:
         with self._tx():
             self.conn.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) "
                               "VALUES (?, ?, ?, ?)", (int(campaign_id), version + 1, new.to_json(), str(actor_id)))
-            self._log(campaign_id, actor_id, "rules", field="rules", old=current.to_json(), new=new.to_json())
+            self._log(campaign_id, actor_id, ek.RULES, field="rules", old=current.to_json(), new=new.to_json())
             if new.ruleset != current.ruleset:          # no mark the new ruleset has no rules for stays
                 from cocbot.pulp.states import drop_unfit_all, ruleset_changed
                 self.last_marks_removed = ruleset_changed(self, campaign_id, new.ruleset, actor_id)
@@ -1374,10 +1372,10 @@ class CampaignService:
                     commit: bool = True) -> int:
         """Private rolls are logged (with their roll ID) so the Keepers can see them in the history."""
         if not commit:
-            return self._log(ctx.campaign.id, ctx.participant.user_id, "roll", ctx.participant.investigator_id,
+            return self._log(ctx.campaign.id, ctx.participant.user_id, ek.ROLL, ctx.participant.investigator_id,
                              "roll", None, summary[:200], ref_id=roll_id)
         with self._tx():
-            return self._log(ctx.campaign.id, ctx.participant.user_id, "roll", ctx.participant.investigator_id,
+            return self._log(ctx.campaign.id, ctx.participant.user_id, ek.ROLL, ctx.participant.investigator_id,
                              "roll", None, summary[:200], ref_id=roll_id)
 
     def participant_luck(self, campaign_id: int, investigator_id: int, user_id: object) -> Optional[int]:
@@ -1405,7 +1403,7 @@ class CampaignService:
         if cur.rowcount != 1:
             raise InvalidState(Msg("luck_changed"))
         new = int(expected_luck) - int(amount)
-        self._log(campaign_id, user_id, "luck_spend", investigator_id, "luck", expected_luck, new, reason,
+        self._log(campaign_id, user_id, ek.LUCK_SPEND, investigator_id, "luck", expected_luck, new, reason,
                   ref_id=int(roll_id))      # a combined roll's verdict after it, as its post says
         return new
 
@@ -1445,7 +1443,7 @@ class CampaignService:
         if cur.rowcount != 1:
             raise InvalidState(Msg("luck_changed"))
         if luck_after != luck_before:
-            self._log(campaign_id, actor_id, f"pulp_{kind}", investigator_id, "luck", luck_before, luck_after, None,
+            self._log(campaign_id, actor_id, ek.PULP_LUCK[kind], investigator_id, "luck", luck_before, luck_after, None,
                       ref_id=pulp_event_id)
         ev = None
         if hp_after is not None and hp_after != hp_before:

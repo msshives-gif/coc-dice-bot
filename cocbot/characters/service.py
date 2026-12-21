@@ -18,6 +18,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace as _replace
 from typing import Dict, Iterator, List, Mapping, Optional, Tuple
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.characters.models import (
     CHAR_COLUMNS,
     STATUS_ARCHIVED,
@@ -31,8 +32,7 @@ from cocbot.i18n import Msg, render, skill_names, encode_msgs
 from cocbot.mechanics import generation, arrangement
 from cocbot.mechanics.derived import CHARACTERISTICS, compute_derived
 from cocbot.rulesets import PULP, default_ruleset, normalize
-from cocbot.campaigns.sheet_log import (SHEET_CHAR, log_sheet_change,     # in the history
-                                        follow_here, playing_campaign_id, SHEET_SKILL)     # in the history
+from cocbot.campaigns.sheet_log import log_sheet_change, follow_here, playing_campaign_id
 
 MAX_LIVE_INVESTIGATORS = 25   # Discord select menus hold at most 25 options
 NAME_MAX = 64
@@ -619,7 +619,7 @@ class InvestigatorService:
             changes.update(_clamp_resources_for(inv, changes))
             for k, column in CHAR_COLUMNS.items():
                 if column in changes:
-                    log_sheet_change(self.conn, inv.id, inv.status, actor_id, SHEET_CHAR, k,
+                    log_sheet_change(self.conn, inv.id, inv.status, actor_id, ek.SHEET_CHARACTERISTIC, k,
                                      inv.characteristics.get(k), changes[column])
             done = self._write(inv, changes, sync=True, actor=actor_id)
         return self._follow(actor_id, inv, done)
@@ -1001,7 +1001,7 @@ class InvestigatorService:
         self._start_change(inv)
         if rename:
             repo.update(self.conn, inv.id, {"own_language": own})
-        log_sheet_change(self.conn, inv.id, inv.status, actor_id, SHEET_SKILL, sd.key, inv.skills.get(sd.key), n)
+        log_sheet_change(self.conn, inv.id, inv.status, actor_id, ek.SHEET_SKILL, sd.key, inv.skills.get(sd.key), n)
         if n is None:
             repo.remove_skill(self.conn, inv.id, sd.key)
         else:

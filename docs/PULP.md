@@ -1719,7 +1719,7 @@ and 167 point there) for standard 7e, Pulp Cthulhu p. 69 for Pulp; both rulesets
   one (or none) since, it refuses, rolls nothing and says a Keeper runs `/keeper development` again to offer
   self-help with the one marked now. Fix run FXCLS: the same when the text in the marked box was replaced since (another
   connection in the same box, marked again). A Pulp hero in a standard 7e campaign rolls 1D6 (the campaign's rules; **ours**).
-- **Downtime** (Keeper Rulebook p. 169; fix run FX13K). The Sanity is written as a `fx13k_san` line: posted, in the
+- **Downtime** (Keeper Rulebook p. 169; fix run FX13K). The Sanity is written as a `san_outside_day` line: posted, in the
   history and revertible like a resource change, but counted toward no game day, so a failure brings no insanity check
   and no bout (the post says so in a line). The one exception: a failure that leaves Sanity at 0 sets *Permanently
   insane* (p. 156), as every writer of Sanity in a campaign does.

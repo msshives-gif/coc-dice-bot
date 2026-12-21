@@ -11,6 +11,7 @@ from apps.discord_bot import announcer
 from discord import app_commands
 
 from apps.discord_bot.views import reply_error
+from apps.discord_bot.dead_buttons import ADJUST_CONFIRM_PREFIX
 from apps.discord_bot.magic_views import ask_magic
 from cocbot.campaigns.questions import absolute_values
 from cocbot.campaigns.quick_adjust import find_investigator, keeper_adjust, player_adjust, quick_adjust
@@ -194,8 +195,8 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
                     await interaction.edit_original_response(content=render("tr3_set_requested", ctx.lang), view=None)
 
             view = ConfirmView(ctx, accept, cancel)
-            view.confirm_button.custom_id = f"tr3_adjust:{interaction.id}:set"
-            view.cancel_button.custom_id = f"tr3_adjust:{interaction.id}:cancel"
+            view.confirm_button.custom_id = f"{ADJUST_CONFIRM_PREFIX}:{interaction.id}:set"
+            view.cancel_button.custom_id = f"{ADJUST_CONFIRM_PREFIX}:{interaction.id}:cancel"
             view.confirm_button.label = label("tr3_set", ctx.lang, 80)
             lines = []
             for k, target in targets.items():

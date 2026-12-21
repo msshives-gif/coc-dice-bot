@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Callable, List, Optional, Tuple
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.quick_adjust import QuickResult, quick_adjust
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_max, resource_value
@@ -293,7 +294,7 @@ def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed:
         event_id = None
         if new != old:                                  # the resource event the writer just logged
             event_id = svc.conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND "
-                                        "investigator_id=? AND kind='resource' AND field='san'",
+                                        f"investigator_id=? AND kind='{ek.RESOURCE}' AND field='san'",
                                         (camp.id, inv.id)).fetchone()[0]
         rec = SanityLoss(roll.id, str(roll.user_id), int(inv.id), inv.name, camp.id, camp.name, str(keeper_id),
                          str(typed).strip()[:MAX_LOSS_TEXT], side.text, rolled, fumble, failed, loss, old, new,
@@ -356,7 +357,7 @@ def check_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int,
         if r is None or r[0] is not None:               # the Keeper reverted the loss: nothing to reduce
             raise InvalidState(Msg("rs3_reduce_reverted"))
         # A conversion at zero cost has no later Sanity loss to block reducing its trigger.
-        if conn.execute("SELECT 1 FROM campaign_events WHERE kind='belief' AND belief_source=? "
+        if conn.execute(f"SELECT 1 FROM campaign_events WHERE kind='{ek.BELIEF}' AND belief_source=? "
                         "AND reverted_by_event_id IS NULL",
                         (rec.event_id,)).fetchone():
             raise InvalidState(Msg("fx17c3_converted_already"))

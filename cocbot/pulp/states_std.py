@@ -24,6 +24,7 @@ import json
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.campaigns.service import CampaignService
 from cocbot.i18n import render, Msg
 from cocbot.pulp import states as S
@@ -69,7 +70,7 @@ def _add(svc, campaign_id: int, investigator_id: int, key: str, actor_id: object
     cur = svc.conn.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by, state_key, "
                            "state_source) VALUES (?, ?, ?, ?, ?, ?)",
                            (int(campaign_id), int(investigator_id), S.LABELS[key], str(actor_id), key, source))
-    svc._log(campaign_id, actor_id, "condition_add", investigator_id, "condition", None, S.LABELS[key], None,
+    svc._log(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, S.LABELS[key], None,
              ref_id=int(cur.lastrowid))
     return StdChange(key, True, int(campaign_id), int(investigator_id), *who, **kw)
 
@@ -80,7 +81,7 @@ def _remove(svc, campaign_id: int, investigator_id: int, h: Held, actor_id: obje
     reverting that change puts back only what it removed (S.removed_by)."""
     svc.conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                      "WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), h.condition_id))
-    svc._log(campaign_id, actor_id, "condition_remove", investigator_id, "condition", S.LABELS[h.key], by, None,
+    svc._log(campaign_id, actor_id, ek.CONDITION_REMOVE, investigator_id, "condition", S.LABELS[h.key], by, None,
              ref_id=h.condition_id)
     return StdChange(h.key, False, int(campaign_id), int(investigator_id), *who, **kw)
 
@@ -229,12 +230,12 @@ def major_con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int
     c = conn.execute("SELECT carried FROM campaign_conditions WHERE condition_id=?", (mw.condition_id,)).fetchone()
     if c is not None and c[0] and json.loads(c[0]).get("con_made"):
         return None
-    added = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE kind IN ('condition_add', 'revert') AND "
+    added = conn.execute(f"SELECT MAX(event_id) FROM campaign_events WHERE kind IN ('{ek.CONDITION_ADD}', '{ek.REVERT}') AND "
                          "ref_id=? AND field='condition'", (mw.condition_id,)).fetchone()
     since = int(added[0]) if added and added[0] is not None else 0
     rolled = conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND field=? AND campaign_id=? AND "
                           "investigator_id=? AND event_id > ? LIMIT 1",
-                          (J.JUDGED, J.MAJOR_CON, int(campaign_id), int(investigator_id), since)).fetchone()
+                          (ek.JUDGED_ROLL, J.MAJOR_CON, int(campaign_id), int(investigator_id), since)).fetchone()
     return None if rolled is not None else (mw.source if mw.source is not None else 0)
 
 

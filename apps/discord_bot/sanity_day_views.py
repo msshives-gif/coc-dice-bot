@@ -23,6 +23,7 @@ from dataclasses import asdict
 
 import discord
 
+from cocbot.campaigns import event_kinds as ek
 from apps.discord_bot import announcer
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
@@ -845,7 +846,7 @@ def _period(conn, campaign_id, kind):
 def _last_removal(conn, mark):
     # Revert restores the same condition id. A button drawn before the removal stays spent.
     return conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? "
-                        "AND kind='condition_remove' AND ref_id=?", (mark.campaign_id, mark.id)).fetchone()[0]
+                        f"AND kind='{ek.CONDITION_REMOVE}' AND ref_id=?", (mark.campaign_id, mark.id)).fetchone()[0]
 
 
 def _can_recover(entry):
@@ -921,7 +922,7 @@ async def post_recovery(interaction, posts):
 
 def previous_rest(conn, campaign_id, day):
     """Start of yesterday if the Keeper gave that day's rest, including across restarts."""
-    previous = conn.execute("SELECT ref_id FROM campaign_events WHERE campaign_id=? AND kind='rest_day' "
+    previous = conn.execute(f"SELECT ref_id FROM campaign_events WHERE campaign_id=? AND kind='{ek.REST_DAY}' "
                             "AND new_value=? ORDER BY event_id DESC LIMIT 1",
                             (campaign_id, str(day - 1))).fetchone()
     return previous[0] if previous else None
@@ -938,7 +939,7 @@ def day_text(conn, campaign_id: int, keeper_id: object, number: int, rows, lang:
         changed = {str(uid) for uid, in conn.execute(
             "SELECT p.user_id FROM campaign_events e JOIN campaign_investigators p "
             "ON p.investigator_id=e.investigator_id AND p.campaign_id=e.campaign_id "
-            "WHERE e.campaign_id=? AND e.event_id>? AND (e.kind='join' OR e.field IN ('san','cthulhu_mythos'))",
+            f"WHERE e.campaign_id=? AND e.event_id>? AND (e.kind='{ek.JOIN}' OR e.field IN ('san','cthulhu_mythos'))",
             (campaign_id, since))}
     for r in rows:
         if since is not None and str(r.user_id) not in changed:

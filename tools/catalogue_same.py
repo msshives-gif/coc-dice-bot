@@ -8,7 +8,8 @@ may also remain with identical text. Many-to-one requires equal pairs.
 
 For the stored-value constructions in docs/code/text-keys.md require the old
 lookup as well, including guarded families. This conservatively protects
-whole prefixes. Keep the list in step with new builders. Does not infer
+whole prefixes. Only exact aliases covered by History migration 195 may
+retire those lookups. Keep the list in step with new builders. Does not infer
 reachable rows, inspect arbitrary serialized Msg codes or test rendering.
 Exit 0 equal, 1 different, 2 unreadable input. Use trusted trees.
 """
@@ -16,6 +17,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import runpy
 import sys
 import time
 
@@ -24,8 +26,9 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--child"]:
 
 from offline import child, isolate
 
-STORED = set("""fx18z_story fx18z_key fx18w_understanding fx18v_pow fx18q_treated
-fx17c2_died fx17c2_spared fx18w_kill fx18w_ignore""".split())
+DIRECT = set("""sheet_story sheet_key_connection understanding_used luck_pow_gain
+psychoanalysis_luck first_aid_died first_aid_spared""".split())
+STORED = DIRECT | {"fx18w_kill", "fx18w_ignore"}
 PREFIXES = tuple("""ev_ b1_box_ s1_ev_dying_ s1_dying_roll_ s1_state_ s3_state_ s2_cond_
 fx18y_ wl_ con1d_ res_ sw_k_kc_f_ lvl_ diff_ fx18v_ sw_w_how_ sw_w_undone_
 sw_w_failed_ sw_w_held_ rules_fumble_ tk_rules_pick_ kp_role_ rep_ fx13c_off_
@@ -87,7 +90,17 @@ def read_aliases(path):
     return aliases
 
 
+def migrated_lookups():
+    # Use the frozen migration beside this tool, independently of the supplied aliases.
+    path = Path(__file__).resolve().parents[1] / "data/sql/195_event_kinds.py"
+    for old, new in runpy.run_path(str(path))["KINDS"]:
+        if new != "keeper_talent":  # reuses the talent add/remove text
+            prefix = "" if new in DIRECT else "ev_"
+            yield prefix + old, prefix + new
+
+
 def differences(before, after, aliases):
+    migrated = dict(migrated_lookups())
     old, old_data = before
     new, new_data = after
     for key in sorted(old_data.keys() | new_data.keys()):
@@ -107,7 +120,8 @@ def differences(before, after, aliases):
             for lang, left, right in zip(("en", "zh"), pair, new[target]):
                 if left != right:
                     yield f"changed {target} {lang}"
-        if key != target and (key in STORED or key.startswith(PREFIXES)) and new.get(key) != pair:
+        stored = key in STORED or key in migrated or key.startswith(PREFIXES)
+        if key != target and stored and migrated.get(key) != target and new.get(key) != pair:
             yield f"stored lookup changed or missing {key}"
     for key in sorted(new.keys() - expected.keys()):
         if key not in aliases or new[key] != old.get(key):

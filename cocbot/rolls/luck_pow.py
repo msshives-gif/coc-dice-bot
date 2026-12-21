@@ -1,6 +1,8 @@
 """A natural 01 on Luck can improve POW once (Keeper Rulebook pp. 179, 419)."""
 from __future__ import annotations
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import LUCK_POW_GAIN as GAIN
 from cocbot.campaigns import concealed, standing
 from cocbot.campaigns.service import CampaignService, Forbidden, KEEPER_ROLES
 from cocbot.campaigns.sheet_log import playing_campaign_id
@@ -10,8 +12,6 @@ from cocbot.i18n import Msg
 from cocbot.mechanics import dice, generation
 from cocbot.pulp.one_tx import one_tx
 from cocbot.rolls.service import RollService
-
-GAIN = "fx18v_pow"
 
 
 def eligible(roll):
@@ -48,7 +48,7 @@ def improve(conn, actor, roll_id, request_id):
             raise InvalidState(Msg("fx18v_pow_missing"))
         owner = str(actor) == str(inv.owner_user_id)
         if hidden and not tx.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
-                                     (concealed.POSTED, roll.id)).fetchone():
+                                     (ek.CONCEALED_POST, roll.id)).fetchone():
             owner = False
         if not owner and (cid is None or svc.role_of(cid, actor) not in KEEPER_ROLES):
             raise Forbidden(Msg("fx18v_pow_who"))
@@ -84,4 +84,4 @@ def revert(svc, actor, ev, reason):
     if str(current) != ev.new_value:
         raise InvalidState(Msg("changed_since", field="POW", current=current, expected=ev.new_value))
     _write(conn, inv, int(ev.old_value))
-    return svc._log(ev.campaign_id, actor, "revert", inv.id, "pow", current, ev.old_value, reason, reverts=ev.id)
+    return svc._log(ev.campaign_id, actor, ek.REVERT, inv.id, "pow", current, ev.old_value, reason, reverts=ev.id)

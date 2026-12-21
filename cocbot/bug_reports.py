@@ -10,6 +10,7 @@ from math import ceil
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot import report_context
 from cocbot.campaigns import carried, questions, sanity_day, standing
 from cocbot.campaigns.checks import _scope
@@ -71,7 +72,7 @@ def _history(conn, campaign):
             item = dict(event_id=event.id, kind=event.kind, investigator_id=event.investigator_id,
                         field=event.field, created_at=event.created_at, reverted=event.reverted_by_event_id is not None)
             # Reasons and backstory edits are free prose. Keep the field that changed.
-            if event.kind != "fx18z_story":
+            if event.kind != ek.SHEET_STORY:
                 item.update(old=event.old_value, new=event.new_value)
             yield "history", item
 

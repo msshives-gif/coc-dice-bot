@@ -20,6 +20,8 @@ successful push takes back what the failure set and applies the success, as Luck
 Every writer here runs inside its caller's transaction.
 """
 from __future__ import annotations
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import JUDGED_ROLL as JUDGED, JUDGED_UNDONE as UNDONE
 from cocbot.rolls.outcome import outcome
 from cocbot.i18n import Msg
 
@@ -27,8 +29,6 @@ import json
 from dataclasses import dataclass
 from typing import Callable, Optional, Tuple
 
-JUDGED = "judged_roll"      # ref_id: the roll; field: the kind; old_value: JSON list of the lines written; new_value: failed | held
-UNDONE = "judged_undone"    # ref_id: the judged roll; field: the kind; old_value: how; new_value: the roll that succeeded
 DYING, CON, MAJOR_CON, HOURLY = "dying", "con", "major_con", "hourly"
 PSYCHIC = "psychic"         # the psychic cost's CON roll (cocbot.pulp.psychic.settle; not in KINDS: no state of its own)
 KINDS = (DYING, CON, MAJOR_CON, HOURLY)
@@ -112,7 +112,7 @@ def record(svc, roll, kind: str, campaign_id: int, investigator_id: int, start: 
         return
     rows = svc.conn.execute(
         "SELECT event_id FROM campaign_events WHERE event_id > ? AND campaign_id=? AND investigator_id=? AND "
-        "(kind IN ('condition_add', 'condition_remove') OR (kind='resource' AND field='hp')) ORDER BY event_id",
+        f"(kind IN ('{ek.CONDITION_ADD}', '{ek.CONDITION_REMOVE}') OR (kind='{ek.RESOURCE}' AND field='hp')) ORDER BY event_id",
         (int(start), int(campaign_id), int(investigator_id))).fetchall()
     passed = outcome(roll).regular_passed
     lines = [] if passed else [int(r[0]) for r in rows]
@@ -180,21 +180,20 @@ def undo(svc, roll, actor_id: object, how: str) -> Optional[Undone]:
                                   "campaign_events WHERE event_id=?", (int(line),)).fetchone()
     # the marks it set go first, then the hit points come back, then the marks it removed (so a Dying comes back
     # once the Dead beside it has gone, and a Stabilised once its hit point is back)
-    order = {"condition_add": 0, "resource": 1, "condition_remove": 2}
+    order = {ek.CONDITION_ADD: 0, ek.RESOURCE: 1, ek.CONDITION_REMOVE: 2}
     for line in sorted((x for x in j.lines if rows[x] is not None), key=lambda x: (order.get(rows[x][0], 3), -x)):
         e = rows[line]
         if e[5] is not None:                        # reverted already (the Keeper's Revert): nothing left to take back
             continue
         kind, field, old, new, ref, _ = e
-        if kind == "condition_add":
+        if kind == ek.CONDITION_ADD:
             n = conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ',"
                              "'now') WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), int(ref))).rowcount
             if not n:                               # removed since: nothing to take back; a round of staying
-                from cocbot.pulp.conscious import FALL  # conscious that lifted it no longer puts it back
-                svc._log(cid, actor_id, FALL, iid, None, None, "gone", ref_id=int(ref))
+                svc._log(cid, actor_id, ek.CONSCIOUS_FALL, iid, None, None, "gone", ref_id=int(ref))
                 continue
-            back = svc._log(cid, actor_id, "revert", iid, "condition", new, None, None, ref_id=int(ref), reverts=line)
-        elif kind == "condition_remove":
+            back = svc._log(cid, actor_id, ek.REVERT, iid, "condition", new, None, None, ref_id=int(ref), reverts=line)
+        elif kind == ek.CONDITION_REMOVE:
             k = conn.execute("SELECT state_key FROM campaign_conditions WHERE condition_id=? AND removed_at IS NOT NULL",
                              (int(ref),)).fetchone()
             h = S.held(conn, cid, iid)
@@ -206,8 +205,8 @@ def undo(svc, roll, actor_id: object, how: str) -> Optional[Undone]:
                 continue
             conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL WHERE condition_id=?",
                          (int(ref),))
-            back = svc._log(cid, actor_id, "revert", iid, "condition", None, old, None, ref_id=int(ref), reverts=line)
-        elif kind == "resource" and field == "hp":
+            back = svc._log(cid, actor_id, ek.REVERT, iid, "condition", None, old, None, ref_id=int(ref), reverts=line)
+        elif kind == ek.RESOURCE and field == "hp":
             p = svc._participant(cid, iid)
             if p is None or str(p.hp) != str(new) or old in (None, "None"):
                 partial = True
@@ -228,7 +227,7 @@ def heal_refusal(conn, roll) -> Optional[str]:
     it): its Heal was already given from this result, as Luck after a roll's damage is refused."""
     if roll is None or roll.subject_kind != "skill" or roll.subject_key not in ("first_aid", "medicine"):
         return None
-    done = conn.execute("SELECT 1 FROM campaign_events WHERE kind='pulp_heal' AND ref_id=? LIMIT 1",
+    done = conn.execute(f"SELECT 1 FROM campaign_events WHERE kind='{ek.PULP_HEAL}' AND ref_id=? LIMIT 1",
                         (int(roll.id),)).fetchone() or conn.execute(
         "SELECT 1 FROM pulp_events WHERE request_id=? LIMIT 1", (f"nb_heal:{int(roll.id)}",)).fetchone()
     return "sw_w_luck_after_heal" if done else None
@@ -246,7 +245,7 @@ def first_aid_before(conn, campaign_id: int, investigator_id: int, skill: str = 
     hit = last_injury(conn, campaign_id, investigator_id)
     for ev, rid, healer in conn.execute(
             "SELECT e.event_id, e.ref_id, r.investigator_name FROM campaign_events e JOIN rolls r "
-            "ON r.roll_id = e.ref_id WHERE e.kind='pulp_heal' AND e.campaign_id=? AND e.investigator_id=? "
+            f"ON r.roll_id = e.ref_id WHERE e.kind='{ek.PULP_HEAL}' AND e.campaign_id=? AND e.investigator_id=? "
             "AND r.subject_key=? ORDER BY e.event_id DESC", (int(campaign_id), int(investigator_id), str(skill))):
         if hit > ev:
             return None
@@ -259,7 +258,7 @@ def _button_heal_stands(conn, heal_event: int, investigator_id: int) -> bool:
     """Whether a Heal button's healing still stands: the hit-point gain written with it (the
     investigator's latest 'resource' gain before its pulp_heal line, in the same transaction) is not reverted."""
     r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE investigator_id=? AND event_id < ? AND "
-                     "kind='resource' AND field='hp' AND CAST(new_value AS INTEGER) > CAST(old_value AS INTEGER) "
+                     f"kind='{ek.RESOURCE}' AND field='hp' AND CAST(new_value AS INTEGER) > CAST(old_value AS INTEGER) "
                      "ORDER BY event_id DESC LIMIT 1", (int(investigator_id), int(heal_event))).fetchone()
     return r is not None and r[0] is None
 
@@ -284,13 +283,13 @@ def medicine_heals(conn, campaign_id: int, investigator_id: int) -> Tuple[Medici
     out = []
     for ev, rid, healer in conn.execute(
             "SELECT e.event_id, e.ref_id, r.investigator_name FROM campaign_events e JOIN rolls r ON r.roll_id = e.ref_id "
-            "WHERE e.kind='pulp_heal' AND e.campaign_id=? AND e.investigator_id=? AND r.subject_key='medicine'",
+            f"WHERE e.kind='{ek.PULP_HEAL}' AND e.campaign_id=? AND e.investigator_id=? AND r.subject_key='medicine'",
             (cid, iid)):
         if _button_heal_stands(conn, int(ev), iid):
             out.append(MedicineHeal(int(ev), int(rid), str(healer or "?")))
     for ev, detail in conn.execute(
             "SELECT e.event_id, p.detail_json FROM campaign_events e JOIN pulp_events p ON p.event_id = e.ref_id "
-            "WHERE e.kind='pulp_hp' AND e.campaign_id=? AND e.investigator_id=? AND p.kind='heal' AND "
+            f"WHERE e.kind='{ek.PULP_HP}' AND e.campaign_id=? AND e.investigator_id=? AND p.kind='heal' AND "
             "e.reverted_by_event_id IS NULL AND CAST(e.new_value AS INTEGER) > CAST(e.old_value AS INTEGER)",
             (cid, iid)):
         try:
@@ -316,11 +315,11 @@ def _medicine_given(conn, campaign_id: int, investigator_id: int, heals) -> bool
     start, _ = current_day(conn, campaign_id)
     for ev, kind, detail in conn.execute(
             "SELECT e.event_id, e.kind, p.detail_json FROM campaign_events e "
-            "LEFT JOIN pulp_events p ON e.kind='pulp_hp' AND p.event_id=e.ref_id AND p.kind='heal' "
+            f"LEFT JOIN pulp_events p ON e.kind='{ek.PULP_HP}' AND p.event_id=e.ref_id AND p.kind='heal' "
             "WHERE e.campaign_id=? AND e.investigator_id=? AND e.event_id>? AND e.reverted_by_event_id IS NULL "
-            "AND ((e.kind='pulp_heal' AND e.old_value='medicine_point') OR p.event_id IS NOT NULL)",
+            f"AND ((e.kind='{ek.PULP_HEAL}' AND e.old_value='medicine_point') OR p.event_id IS NOT NULL)",
             (campaign_id, investigator_id, start)):
-        if kind == "pulp_heal":
+        if kind == ek.PULP_HEAL:
             if _button_heal_stands(conn, ev, investigator_id):
                 return True
         else:
@@ -358,7 +357,7 @@ def medicine_point(conn, campaign_id: int, investigator_id: int, name: str) -> O
 
 
 # the condition lines that can change a wound mark the bot holds (a condition with a state_key)
-_MARK_KINDS = ("condition_add", "condition_remove", "conscious_lift", "conscious_fall")
+_MARK_KINDS = (ek.CONDITION_ADD, ek.CONDITION_REMOVE, ek.CONSCIOUS_LIFT, ek.CONSCIOUS_FALL)
 
 
 def later_change(conn, roll) -> Optional[str]:
@@ -393,8 +392,8 @@ def stands_after(conn, after: int, campaign_id: int, investigator_id: int) -> bo
         "SELECT 1 FROM campaign_events e LEFT JOIN campaign_events o ON o.event_id = e.reverts_event_id "
         f"LEFT JOIN campaign_conditions c ON c.condition_id = COALESCE(o.ref_id, e.ref_id) AND COALESCE(o.kind, e.kind) "
         f"IN ({marks}) WHERE e.event_id > ? AND e.campaign_id=? AND e.investigator_id=? AND e.reverted_by_event_id IS "
-        "NULL AND NOT (COALESCE(o.kind, e.kind)='hp_hit' AND COALESCE(o.old_value, e.old_value, '')='ignore') "
-        "AND (COALESCE(o.field, e.field) = 'hp' OR COALESCE(o.kind, e.kind) = 'hp_hit' OR c.state_key IS NOT NULL) "
+        f"NULL AND NOT (COALESCE(o.kind, e.kind)='{ek.HP_HIT}' AND COALESCE(o.old_value, e.old_value, '')='ignore') "
+        f"AND (COALESCE(o.field, e.field) = 'hp' OR COALESCE(o.kind, e.kind) = '{ek.HP_HIT}' OR c.state_key IS NOT NULL) "
         "LIMIT 1", (*_MARK_KINDS, int(after), int(campaign_id), int(investigator_id))).fetchone()
     return later is not None
 

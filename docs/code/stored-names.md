@@ -38,6 +38,7 @@ a column breaks the script. `bug_reports.status` is CHECK-bounded (`open`, `clos
 Migration 194 stores the reporter's shareable text in `bug_report_shares.body`, keyed by
 `bug_reports.report_id` through `bug_report_shares.report_id`. The operator's `share` command
 reads the text verbatim. Keep it separate from the private `bug_reports.context_json`.
+Existing reports and shares keep the original event spellings in `bug_reports.context_json` and `bug_report_shares.body`.
 
 ## The families
 
@@ -88,20 +89,44 @@ Each family says where the name is written, where it is read, one example, and w
 - **Read:** SQL filters on `kind` across `cocbot/` and `apps/`, Python comparisons of `ev.kind` (for example the
   revert code in `cocbot/campaigns/service.py`), the triggers above, and the History renderer
   `cocbot/ui/keeper_text.py::event_line`.
-- **Rule:** no CHECK; the kinds are string constants spread over the modules that log them (grep `_log(` and
-  `log_sheet_change(`). Several kinds carry work labels and look like text keys, and seven of them **are** text
-  keys: `event_line` renders `fx18z_story`, `fx18z_key`, `fx18w_understanding`, `fx18v_pow`, `fx18q_treated`,
-  `fx17c2_died` and `fx17c2_spared` with `render(ev.kind, ...)`, so renaming one of those catalogue keys crashes
-  History for every campaign holding such a row. Every other kind is shown through `ev_<kind>`, which falls back to
-  `ev_other` when the key is missing.
-- **Example:** `b3_sheet_skill` (`cocbot/campaigns/sheet_log.py::SHEET_SKILL`), shown by `ev_b3_sheet_skill`.
+- **Rule:** use the constants in `cocbot/campaigns/event_kinds.py` for both writes and reads, including SQL.
+  Migration `data/sql/195_event_kinds.py` changed the following names in History only. The score view
+  reads the same rows. All other event kinds keep their spelling.
+- **History text:** the default lookup is `ev_<kind>` with `ev_other` as fallback. The seven direct keys below
+  are rendered as the kind itself. Keeper talent changes reuse the talent add and remove lines.
+  Compare releases across 195 with `python tools/catalogue_same.py BEFORE AFTER tools/event_kinds_195.txt`.
+
+| Kind | Before migration 195 | History lookup |
+|---|---|---|
+| `sheet_skill` | `b3_sheet_skill` | `ev_<kind>` |
+| `sheet_characteristic` | `b3_sheet_char` | `ev_<kind>` |
+| `development_skill` | `b3_develop` | `ev_<kind>` |
+| `keeper_skill` | `sw_k_keeper_skill` | `ev_<kind>` |
+| `keeper_characteristic` | `sw_k_keeper_char` | `ev_<kind>` |
+| `marks_carried` | `b14m_carried` | `ev_<kind>` |
+| `membership_closed_by_end` | `fx13k_closed` | `ev_<kind>` |
+| `san_outside_day` | `fx13k_san` | `ev_<kind>` |
+| `keeper_talent` | `fx18z_talent` | talent add or remove |
+| `sheet_story` | `fx18z_story` | direct |
+| `sheet_key_connection` | `fx18z_key` | direct |
+| `understanding_used` | `fx18w_understanding` | direct |
+| `luck_pow_gain` | `fx18v_pow` | direct |
+| `psychoanalysis_luck` | `fx18q_treated` | direct |
+| `first_aid_died` | `fx17c2_died` | direct |
+| `first_aid_spared` | `fx17c2_spared` | direct |
+| `campaign_renamed` | `sw_k_rename` | `ev_<kind>` |
+| `campaign_ended` | `sw_k_end` | `ev_<kind>` |
+| `self_help_succeeded` | `sw_k_self_help` | `ev_<kind>` |
+| `self_help_failed` | `sw_k_self_help_fail` | `ev_<kind>` |
+| `self_help_skipped` | `sw_k_self_help_skip` | `ev_<kind>` |
+| `low_hp_changed` | `sw_p_low_hp` | `ev_<kind>` |
 
 ### Values inside campaign events that are parsed back
 
 `campaign_events.field`, `old_value` and `new_value` are not only shown: some readers test or parse them.
 
 - `field` is a closed vocabulary that readers compare: resources `hp`, `mp`, `san`, `luck`; `condition`, `talent`,
-  `believer`, `pow`, `hit`, `absorbed`, `insane_understanding`; story box keys on `fx18z_story`; judged kinds
+  `believer`, `pow`, `hit`, `absorbed`, `insane_understanding`; story box keys on `sheet_story`; judged kinds
   (`dying`, `con`, `major_con`, `hourly`, `psychic`, from `cocbot/pulp/judged.py`) on `judged_roll` and
   `judged_undone`.
 - `hp_hit.old_value` `kill` or `ignore` selects `fx18w_kill` / `fx18w_ignore` in `event_line`.

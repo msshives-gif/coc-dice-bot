@@ -18,6 +18,8 @@ from functools import lru_cache
 from typing import Optional, Tuple
 from dataclasses import replace
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import SANITY_BOUT as BOUT_EVENT, SANITY_BOUT_OVER as BOUT_OVER
 from cocbot.i18n import Msg, render
 from cocbot.pulp import data
 from cocbot.rulesets import PULP
@@ -25,8 +27,7 @@ from cocbot.rulesets import PULP
 BOUT_TABLES_PULP = ("bout_real_time", "bout_summary")
 BOUT_TABLES_7E = ("bout_real_time_7e", "bout_summary_7e")
 PICK_TABLES = {"phobia": "phobias", "mania": "manias"}      # a bout's new phobia or mania, rolled on its list
-BOUT_EVENT, BOUT_OVER = "sanity_bout", "sanity_bout_over"
-_BOUT_KINDS = (BOUT_EVENT, "pulp_bout")
+_BOUT_KINDS = (BOUT_EVENT, ek.PULP_BOUT)
 
 
 def bout_tables(ruleset: Optional[str]) -> Tuple[str, str]:
@@ -244,8 +245,9 @@ def open_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
     event 'before', when given) that the Keeper has not said is over; None: none may be running."""
     from cocbot.campaigns.sanity_day import _start_point
     start = _start_point(conn, campaign_id, investigator_id)
-    sql = ("SELECT event_id, new_value FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND kind IN (?, ?) "
-           "AND event_id>?")
+    marks = ",".join("?" for _ in _BOUT_KINDS)
+    sql = ("SELECT event_id, new_value FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
+           f"AND kind IN ({marks}) AND event_id>?")
     args: list = [int(campaign_id), int(investigator_id), *_BOUT_KINDS, start]
     if before is not None:
         sql += " AND event_id<?"

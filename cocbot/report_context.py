@@ -6,8 +6,9 @@ from collections import Counter
 from datetime import datetime
 from itertools import groupby, islice
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot import combat_pick, specializations, weapon_list
-from cocbot.campaigns import carried, concealed, keeper_talents, sheet_log
+from cocbot.campaigns import carried, concealed, keeper_talents
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES, RESOURCES, resource_value
 from cocbot.campaigns.standing import may_roll_damage
 from cocbot.characters.check_target import STAT_LABELS
@@ -33,9 +34,9 @@ def _visibility(conn, roll, user, cid):
         if campaign == cid and conn.execute(
             "SELECT 1 FROM campaign_events p WHERE p.kind=? AND p.ref_id=? AND p.campaign_id=? "
             "AND (SELECT l.kind FROM campaign_events l WHERE l.campaign_id=p.campaign_id "
-            "AND l.event_id<p.event_id AND ((l.kind='channel_link' AND l.new_value=?) "
-            "OR (l.kind='channel_unlink' AND l.old_value=?)) ORDER BY l.event_id DESC LIMIT 1)='channel_link'",
-            (concealed.POSTED, roll.id, cid, roll.channel_id, roll.channel_id)
+            f"AND l.event_id<p.event_id AND ((l.kind='{ek.CHANNEL_LINK}' AND l.new_value=?) "
+            f"OR (l.kind='{ek.CHANNEL_UNLINK}' AND l.old_value=?)) ORDER BY l.event_id DESC LIMIT 1)='{ek.CHANNEL_LINK}'",
+            (ek.CONCEALED_POST, roll.id, cid, roll.channel_id, roll.channel_id)
         ).fetchone():
             return "posted"
         if roll.user_id == user or (campaign == cid and CampaignService(conn).role_of(cid, user) in KEEPER_ROLES):
@@ -53,7 +54,7 @@ def _visible_rolls(conn, channel, user, cid, catalogue):
         "SELECT r.roll_id FROM rolls r WHERE channel_id=? AND "
         "(visibility='public' OR user_id=? OR (campaign_id=? AND (? OR EXISTS "
         "(SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=r.roll_id AND campaign_id=?)))) "
-        "ORDER BY r.roll_id DESC", (channel, user, cid, keeper, concealed.POSTED, cid))
+        "ORDER BY r.roll_id DESC", (channel, user, cid, keeper, ek.CONCEALED_POST, cid))
     for row in rows:
         roll = service._get(row[0])
         visibility = _visibility(conn, roll, user, cid)
@@ -189,20 +190,20 @@ def _change(row, skills, catalogue):
 def _event(event, quiet, talent, skills, person):
     kind, field = event.kind, event.field
     text = f"#{event.id} {kind}"
-    if kind in (concealed.CONCEALED, concealed.POSTED, "roll") and event.ref_id:
+    if kind in (ek.CONCEALED_ROLL, ek.CONCEALED_POST, ek.ROLL) and event.ref_id:
         text += f" → #{event.ref_id}"
-    elif kind in ("invite", "deny", "assistant_add", "join") and event.new_value:
+    elif kind in (ek.INVITE, ek.DENY, ek.ASSISTANT_ADD, ek.JOIN) and event.new_value:
         text += " " + person(event.new_value)
-    elif kind in ("remove", "assistant_remove") and event.old_value:
+    elif kind in (ek.REMOVE, ek.ASSISTANT_REMOVE) and event.old_value:
         text += " " + person(event.old_value)
     elif talent:
         text += " " + talent
     elif field == "condition":
         text += " " + _condition(*(event.cond_keys or (None, None)))
-    elif kind in ("sanity_insanity", "sanity_withdrawn"):
+    elif kind in (ek.SANITY_INSANITY, ek.SANITY_WITHDRAWN):
         text += " " + _condition(None, field)
     elif field in RESOURCES or field in STAT_LABELS or kind in (
-            sheet_log.SHEET_SKILL, sheet_log.KEEPER_KINDS[sheet_log.SHEET_SKILL], sheet_log.DEVELOP):
+            ek.SHEET_SKILL, ek.KEEPER_SKILL, ek.DEVELOPMENT_SKILL):
         text += " " + (field if field in RESOURCES else _subject(field, skills))
         text += _values(event.old_value, event.new_value)
     if quiet:

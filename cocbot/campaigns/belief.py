@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Optional
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.campaigns import hardened, sanity_day as SD
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.sanity_bouts import bout_rolled, end_bout, open_bout
@@ -32,13 +33,13 @@ def correct(db, actor, cid, iid, value, reason):
         camp = svc.require_keeper(actor, cid)
         # An explicit yes after forced belief confirms it independently of the loss.
         last = conn.execute("SELECT belief_source FROM campaign_events WHERE investigator_id=? "
-                            "AND (kind='belief' OR belief_source IS NOT NULL) AND reverted_by_event_id IS NULL "
+                            f"AND (kind='{ek.BELIEF}' OR belief_source IS NOT NULL) AND reverted_by_event_id IS NULL "
                             "ORDER BY event_id DESC LIMIT 1", (iid,)).fetchone()
         if inv.believer == bool(new) and not (new and last and last[0]):
             raise InvalidState(Msg("fx17c3_unchanged"))
         touch(conn, iid)
         repo.update(conn, iid, {"believer": new})
-        svc._log(cid, actor, "belief", iid, "believer", int(inv.believer), new, reason)
+        svc._log(cid, actor, ek.BELIEF, iid, "believer", int(inv.believer), new, reason)
         return KeeperChange(cid, camp.name, iid, inv.name, "belief", "believer", int(inv.believer), new, None, reason)
 
 
@@ -56,14 +57,14 @@ def linked_changes(svc, cid, ev):
     reduction = SD._reduction_of(svc.conn, ev.id)
     if reduction:
         gain = svc.conn.execute("SELECT event_id, old_value, new_value FROM campaign_events WHERE campaign_id=? "
-                                "AND investigator_id=? AND kind='resource' AND field='san' AND ref_id=? "
+                                f"AND investigator_id=? AND kind='{ek.RESOURCE}' AND field='san' AND ref_id=? "
                                 "AND reverted_by_event_id IS NULL", (cid, ev.investigator_id, reduction[0])).fetchone()
         if gain:
             refund, before, after = gain
             if before != expected:
                 raise InvalidState(Msg("fx18q_intervening"))
             expected = after
-    if kind == "resource":
+    if kind == ek.RESOURCE:
         if old != expected:
             raise InvalidState(Msg("fx18q_intervening"))
         expected = new
@@ -153,7 +154,7 @@ def convert(db, actor, iid, channel, lang, *, encounter: Optional[SD.News] = Non
         else:
             source = encounter.event_id
             ev = svc._event(cid, source)
-            if (encounter.campaign_id != cid or ev is None or ev.investigator_id != iid or ev.kind != "resource"
+            if (encounter.campaign_id != cid or ev is None or ev.investigator_id != iid or ev.kind != ek.RESOURCE
                     or ev.field != "san" or SD.loss_left(conn, source) < 1):
                 raise InvalidState(Msg("fx17c3_stale"))
             if source <= SD._start_point(conn, cid, iid):
@@ -186,8 +187,8 @@ def convert(db, actor, iid, channel, lang, *, encounter: Optional[SD.News] = Non
         if cid is None:
             repo.update(conn, iid, {"san_current": now.new})
         else:
-            event = (svc._log(cid, actor, "belief", iid, "believer", 0, 1) if now.old == now.new else
-                     svc._log(cid, actor, "resource", iid, "san", now.old, now.new))
+            event = (svc._log(cid, actor, ek.BELIEF, iid, "believer", 0, 1) if now.old == now.new else
+                     svc._log(cid, actor, ek.RESOURCE, iid, "san", now.old, now.new))
             conn.execute("UPDATE campaign_events SET belief_source=? WHERE event_id=?", (source, event))
             if now.old != now.new:
                 svc._set_value(cid, iid, "san", now.new, actor, source=event)

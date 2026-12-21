@@ -23,6 +23,7 @@ from dataclasses import dataclass, asdict
 from typing import List, Optional, Sequence, Tuple
 from contextlib import nullcontext
 
+from cocbot.campaigns import event_kinds as ek
 from apps.discord_bot import announcer
 import discord
 
@@ -90,7 +91,7 @@ def require_insane_offer(conn, campaign_id, iid, channel_id, event_id) -> None:
         raise InvalidState(Msg("fx17c_talent_rules"))
     if event_id is not None and not conn.execute(
             "SELECT 1 FROM campaign_conditions c JOIN campaign_events e ON e.old_value=CAST(c.condition_id AS TEXT) "
-            "WHERE e.event_id=? AND e.kind='sanity_insanity' AND c.campaign_id=? AND c.investigator_id=? "
+            f"WHERE e.event_id=? AND e.kind='{ek.SANITY_INSANITY}' AND c.campaign_id=? AND c.investigator_id=? "
             "AND c.removed_at IS NULL", (event_id, campaign_id, iid)).fetchone():
         raise InvalidState(Msg("fx17c_talent_gone"))
 
@@ -360,7 +361,7 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                     isvc.set_characteristics(inv.owner_user_id, inv.id, {"POW": new})
                 if target.campaign_id is not None:
                     svc = CampaignService(conn)
-                    svc._log(target.campaign_id, actor_id, "pulp_pow", inv.id, "pow", old, new, reason[:200])
+                    svc._log(target.campaign_id, actor_id, ek.PULP_POW, inv.id, "pow", old, new, reason[:200])
                     follow_change(conn, actor_id, target.campaign_id, isvc, before,
                                         render("fxclp_table_reason", "en", old=old, new=new, reason=reason)[:200])
                     conn.commit()
@@ -765,7 +766,7 @@ def current_insanity(conn, target, channel):
         "ON e.old_value=CAST(c.condition_id AS TEXT) JOIN questions q ON q.event_id=e.event_id "
         "WHERE e.kind=? AND e.field IN (?,?) AND e.campaign_id=? AND e.investigator_id=? "
         "AND c.removed_at IS NULL AND q.kind='mythos' AND q.channel_id=? ORDER BY e.event_id DESC LIMIT 1",
-        (sanity_day.INSANITY, sanity_day.TEMPORARY, sanity_day.INDEFINITE, target.campaign_id,
+        (ek.SANITY_INSANITY, sanity_day.TEMPORARY, sanity_day.INDEFINITE, target.campaign_id,
          target.inv.id, str(channel))).fetchone()
     return row[0] if row else None
 
@@ -775,7 +776,7 @@ def onset_roll(conn, event):
     row = conn.execute(
         "SELECT coalesce(a.new_value,r.new_value) FROM campaign_events e JOIN campaign_events r "
         "ON r.ref_id=e.ref_id AND r.kind=? LEFT JOIN campaign_events a ON a.ref_id=r.event_id AND a.kind=? "
-        "WHERE e.event_id=? AND e.field=?", (sanity_day.INT_ROLL, sanity_day.INT_LUCK,
+        "WHERE e.event_id=? AND e.field=?", (ek.SANITY_INT, ek.SANITY_INT_AFTER,
                                              event, sanity_day.TEMPORARY)).fetchone()
     return int(row[0].split()[0][1:]) if row else None
 
@@ -790,7 +791,7 @@ def legacy_award(conn, event):
     rows = conn.execute(
         "SELECT a.new_value, a.investigator_id FROM campaign_events e JOIN campaign_events a ON a.campaign_id=e.campaign_id "
         "AND a.investigator_id=e.investigator_id WHERE e.event_id=? AND a.event_id>e.event_id "
-        "AND a.kind='pulp_talent_add' AND a.reverted_by_event_id IS NULL "
+        f"AND a.kind='{ek.PULP_TALENT_ADD}' AND a.reverted_by_event_id IS NULL "
         "AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.kind='san.add' AND q.investigator_id=e.investigator_id "
         "AND q.event_id>e.event_id AND q.event_id<a.event_id AND q.status='answered') ORDER BY a.event_id", (event,))
     keys = {entry.name: key for key, entry in R.insane_talents().items()}
@@ -1022,7 +1023,7 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         insane = svc.conn.execute("SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND "
                                   "bot_key IN ('indefinite', 'temporary', 'permanent') AND removed_at IS NULL",
                                   (cid, iid)).fetchone() is not None
-        bout_event = svc._log(cid, interaction.user.id, TE.BOUT_EVENT, iid, "bout", None, f"{table_name}: {tr.entry.name}",
+        bout_event = svc._log(cid, interaction.user.id, ek.PULP_BOUT, iid, "bout", None, f"{table_name}: {tr.entry.name}",
                               ref_id=TE.bout_key(svc.conn, roll.id))
         if not insane:
             loss_event = SD.latest_san_event(svc.conn, cid, iid) if changes else None

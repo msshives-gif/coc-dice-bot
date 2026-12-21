@@ -3,7 +3,7 @@
 A campaign's rule (CampaignRules.pulp_low_hp) decides it for the Pulp drafts made for that campaign, at Finish
 (cocbot.characters.service, cocbot.campaigns.creation.low_hp_in_force). A hero finished before, or elsewhere, keeps
 its own setting until a Keeper of a campaign it plays in applies the setting to it here: one participant at a time,
-logged in the campaign history (kind "sw_p_low_hp": old and new maximum, the hit points before and after in the
+logged in the campaign history (kind low_hp_changed: old and new maximum, the hit points before and after in the
 reason) and posted by the command. Ours: the damage taken is kept across the change (20 of 24
 becomes 8 of 12, and back again 20 of 24), never below 1 by this command (a hero at 0 stays at 0); the post says
 when it stopped at 1. The new current hit points are also logged as an ordinary hit-point change ("resource", field
@@ -15,13 +15,12 @@ import sqlite3
 from dataclasses import dataclass, replace
 from typing import Optional
 
+from cocbot.campaigns.event_kinds import LOW_HP_CHANGED as KIND
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import STATUS_READY
 from cocbot.characters.service import InvalidState, touch
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
-
-KIND = "sw_p_low_hp"
 
 
 @dataclass(frozen=True)

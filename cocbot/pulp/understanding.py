@@ -1,4 +1,6 @@
 """Insane understanding (Pulp p. 78). The Keeper answers at the table."""
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import UNDERSTANDING_USED as EVENT
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.sheet_log import playing_campaign_id
 from cocbot.characters.service import InvalidState, touch
@@ -8,7 +10,6 @@ from cocbot.pulp.service import PulpService
 from cocbot.rulesets import PULP
 
 KEY = "insane_understanding"
-EVENT = "fx18w_understanding"
 
 
 def use(tx, actor, owner, iid, rev, cid, request):
@@ -50,5 +51,5 @@ def restore(svc, actor, event, reason):
         raise InvalidState(Msg("pulp_changed"))
     touch(tx, iid)
     repo.add_talent(tx, iid, KEY, "insane", "insanity")
-    return svc._log(event.campaign_id, actor, "revert", iid, KEY, None, KEY, reason, reverts=event.id)
+    return svc._log(event.campaign_id, actor, ek.REVERT, iid, KEY, None, KEY, reason, reverts=event.id)
 

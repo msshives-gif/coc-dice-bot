@@ -49,15 +49,25 @@ class KeeperSheetChangesTests(unittest.TestCase):
         with self.assertRaises(CharacterError):                     # a player is not a Keeper
             keeper_change(self.conn, ALICE, self.camp, self.ada, "Occult", "+5")
         line = self.camps.history(KEEPER, self.camp, self.ada, limit=5)
-        keeper = [e for e in line if e.kind.startswith("sw_k_keeper")]
+        keeper = [e for e in line if e.kind in ("keeper_characteristic", "keeper_skill")]
         self.assertEqual([(e.kind, e.actor_user_id, e.reason) for e in keeper],
-                         [("sw_k_keeper_char", str(KEEPER), None),
-                          ("sw_k_keeper_skill", str(KEEPER), "the Necronomicon")])
+                         [("keeper_characteristic", str(KEEPER), None),
+                          ("keeper_skill", str(KEEPER), "the Necronomicon")])
         self.assertFalse(any(e.revertible for e in keeper))
         # what the change lowered is a line of its own, revertible; SAN's counts toward no day
         self.assertEqual([(e.kind, e.field, e.old_value, e.new_value, e.revertible) for e in line
                           if e.field in ("hp", "san")],
-                         [("resource", "hp", "12", "9", True), ("fx13k_san", "san", "45", "39", True)])
+                         [("resource", "hp", "12", "9", True), ("san_outside_day", "san", "45", "39", True)])
+
+    def test_upgrade_does_not_reopen_self_help(self):
+        from cocbot.campaigns.self_help import self_help
+        from cocbot.characters.service import InvalidState
+        from tests.test_event_kinds import upgrade_event
+        for result in ("self_help_succeeded", "self_help_failed", "self_help_skipped"):
+            self.camps._log(self.camp, KEEPER, "development_phase")
+            upgrade_event(self.conn, self.camp, self.ada, result)
+            with self.assertRaisesRegex(InvalidState, "already had self-help"):
+                self_help(self.conn, ALICE, self.camp, self.ada, False)
 
     def test_self_help_once_a_phase_with_the_rulesets_die_and_the_key_connection(self):
         from cocbot.campaigns.quick_adjust import keeper_adjust
@@ -178,7 +188,7 @@ class KeeperSheetChangesTests(unittest.TestCase):
         self.assertEqual((self.inv().skills["dodge"], svc.sheet_follow.raised), (45, (("dodge", 39, 45),)))
         self.assertTrue(svc.sheet_follow.dead_set and DEAD in held(self.conn, self.camp, self.ada))
         lines = [(e.kind, e.field) for e in self.camps.history(KEEPER, self.camp, self.ada, limit=20)]
-        self.assertIn(("fx13k_san", "san"), lines)
+        self.assertIn(("san_outside_day", "san"), lines)
         self.assertIn(("resource", "hp"), lines)                       # CON 0: maximum HP lower, a line of its own
 
     def test_cs_p_an_old_self_help_button_refuses_another_key_connection(self):

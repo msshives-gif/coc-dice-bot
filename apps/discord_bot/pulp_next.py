@@ -19,6 +19,8 @@ from typing import Optional
 from weakref import WeakValueDictionary
 from dataclasses import asdict
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import PULP_HEAL as HEAL_EVENT, FIRST_AID_FATAL as FATAL_EVENT
 from apps.discord_bot import announcer
 import discord
 
@@ -45,7 +47,7 @@ from cocbot.campaigns.carried import in_force
 from cocbot.combat_luck import on_a_post
 from cocbot.rolls.push import can_push
 from cocbot.rolls.service import RollService
-from cocbot.campaigns.sanity_day import int_record, GAME_DAY
+from cocbot.campaigns.sanity_day import int_record
 from cocbot.pulp.amnesia import (held_at,     # rolled while the hero's talents were suspended
                                  refusal as suspended)
 from cocbot.campaigns.standing import refusal, pulp_changed, require_pulp
@@ -91,9 +93,6 @@ def fumble_chain_key(conn, roll_id: int) -> str:
             return fumble_key(rid)
         seen.add(prev)
         rid = prev
-
-
-HEAL_EVENT = "pulp_heal"        # the campaign event that says a roll's healing was given (ref_id: the roll)
 
 
 def heal_done(conn, roll_id: int) -> bool:
@@ -223,7 +222,7 @@ def result_lines(conn, roll, lang: str):
     dying = dying_roll_outcome(conn, roll.id) if roll.campaign_id is not None else None
     judged = judged_lines(conn, roll, lang)     # a judged roll's outcome, as it now stands
     if dying == "stale":        # the Dying mark no longer fitted; removed, nothing judged
-        hp = conn.execute("SELECT old_value FROM campaign_events WHERE kind='dying_roll' AND ref_id=?",
+        hp = conn.execute(f"SELECT old_value FROM campaign_events WHERE kind='{ek.DYING_ROLL}' AND ref_id=?",
                           (int(roll.id),)).fetchone()
         out.append(render("fx_x_dying_roll_stale", lang, name=roll.investigator_name or "?",
                           hp=hp[0] if hp else "?"))
@@ -289,9 +288,6 @@ def _std_state_roll(roll, keys) -> bool:
             and bool({DYING, STABILISED} & set(keys)))
 
 
-FATAL_EVENT = "first_aid_fatal"     # a fumbled or failed pushed First Aid applied to a dying patient
-
-
 def first_aid_roll(roll):
     """The roll as the fatal choice reads it: First Aid's own fumble first, else First Aid and the verdict
     agreeing (cocbot.rolls.combined.as_skill)."""
@@ -317,9 +313,10 @@ def fatal_kind(conn, roll) -> Optional[str]:
 
 
 def _fatal_result(conn, roll):
-    return conn.execute("SELECT kind, new_value FROM campaign_events WHERE kind IN (?, ?, ?) AND ref_id=? "
-                        "AND reverted_by_event_id IS NULL",
-                        (FATAL_EVENT, "fx17c2_died", "fx17c2_spared", roll.id)).fetchone()
+    kinds = (FATAL_EVENT, ek.FIRST_AID_DIED, ek.FIRST_AID_SPARED)
+    marks = ",".join("?" for _ in kinds)
+    return conn.execute(f"SELECT kind, new_value FROM campaign_events WHERE kind IN ({marks}) AND ref_id=? "
+                        "AND reverted_by_event_id IS NULL", (*kinds, roll.id)).fetchone()
 
 
 def _fatal_patients(conn, roll):
@@ -467,9 +464,9 @@ class FatalPickView(Question, OwnedView):
                 roll, (name, mark) = self._current(conn, iid)
                 changed = self.direct and _withdraw_fatal(conn, self.roll_id, actor, iid)
                 changes = ()
-                event = "fx17c2_spared"
+                event = ek.FIRST_AID_SPARED
                 if dies:
-                    event = FATAL_EVENT if self.kind in ("push", "fumble") else "fx17c2_died"
+                    event = FATAL_EVENT if self.kind in ("push", "fumble") else ek.FIRST_AID_DIED
                 ruling = svc._log(cid, actor, event, iid, roll.subject_key, None, name, ref_id=self.roll_id)
                 if dies:
                     changes = fatal_ruling(svc, cid, iid, actor, ruling, mark)
@@ -887,7 +884,7 @@ def wake_refusal(conn, campaign_id: int, investigator_id: int, since: int, name:
             or {DEAD, DYING, UNCONSCIOUS_ZERO} & set(held(conn, campaign_id, investigator_id))):
         return Msg("fx16c_wake_down", name=name)
     hit = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id>? AND "
-                       "field='hp' AND reverted_by_event_id IS NULL AND ((kind='hp_hit' AND old_value!='ignore') OR (kind='resource' AND "
+                       f"field='hp' AND reverted_by_event_id IS NULL AND ((kind='{ek.HP_HIT}' AND old_value!='ignore') OR (kind='{ek.RESOURCE}' AND "
                        "CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER))) LIMIT 1",
                        (int(campaign_id), int(investigator_id), int(since))).fetchone()
     return None if hit is None else Msg("fx16c_wake_hurt", name=name)
@@ -1514,10 +1511,10 @@ class WoundNextView(_OnceView):
             if con_owed(conn, cid, iid) != int(ev):
                 # Only attribute it to healing if the gain came before another hit, roll or new day.
                 change = conn.execute(
-                    "SELECT kind='resource' AND CAST(new_value AS INTEGER)>CAST(old_value AS INTEGER) "
+                    f"SELECT kind='{ek.RESOURCE}' AND CAST(new_value AS INTEGER)>CAST(old_value AS INTEGER) "
                     "AND reverted_by_event_id IS NULL FROM campaign_events WHERE campaign_id=? AND event_id>? "
                     "AND (kind=? OR (investigator_id=? AND (field='hp' OR (kind=? AND field=?)))) "
-                    "ORDER BY event_id LIMIT 1", (cid, ev, GAME_DAY, iid, judged.JUDGED, judged.CON)).fetchone()
+                    "ORDER BY event_id LIMIT 1", (cid, ev, ek.GAME_DAY, iid, ek.JUDGED_ROLL, judged.CON)).fetchone()
                 if change and change[0]:
                     return Msg("con_wound_treated", name=self._name())
                 return Msg("b16s_con_rolled", name=self._name())

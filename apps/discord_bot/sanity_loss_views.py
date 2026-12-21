@@ -10,6 +10,7 @@ import logging
 from dataclasses import asdict
 from typing import Optional
 
+from cocbot.campaigns import event_kinds as ek
 from apps.discord_bot import announcer
 import discord
 
@@ -659,7 +660,7 @@ class ReduceView(QuestionView):
             "((event_id=? AND kind IN ('int','belief.first','belief.luck','san.bout','reduce')) OR "
             "(kind IN ('mythos','san.add') AND event_id IN "
             "(SELECT event_id FROM campaign_events WHERE kind=? AND ref_id=?)))",
-            (self.event_id, SD.INSANITY, self.event_id)).fetchall()
+            (self.event_id, ek.SANITY_INSANITY, self.event_id)).fetchall()
         onset = onset_event(news) if news else None
         standing = {i.event_id for i in news.set_now} if news else set()
         saved = {}

@@ -10,6 +10,8 @@ import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import PULP_BOUT as BOUT_EVENT
 from cocbot.pulp import data
 
 CONDITION_ROOM = 40             # cocbot.campaigns.service.CONDITION_MAX_LEN
@@ -101,7 +103,7 @@ def bout_condition(conn, campaign_id, investigator_id, onset=None, before=None):
     or the latest active mark for a free table roll."""
     args = (campaign_id, investigator_id)
     query = ("SELECT c.condition_id FROM campaign_conditions c LEFT JOIN campaign_events e ON "
-             "e.campaign_id=c.campaign_id AND e.investigator_id=c.investigator_id AND e.kind='sanity_insanity' "
+             f"e.campaign_id=c.campaign_id AND e.investigator_id=c.investigator_id AND e.kind='{ek.SANITY_INSANITY}' "
              "AND e.old_value=CAST(c.condition_id AS TEXT) WHERE c.campaign_id=? AND c.investigator_id=? "
              "AND c.bot_key IN ('indefinite','temporary','permanent') AND c.removed_at IS NULL ")
     if onset is not None:
@@ -120,13 +122,13 @@ def insanity_hp(conn, campaign_id, investigator_id, condition_id, current=None):
     if condition_id is None:
         return None
     row = conn.execute("SELECT event_id FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
-                       "AND kind='sanity_insanity' AND old_value=?",
+                       f"AND kind='{ek.SANITY_INSANITY}' AND old_value=?",
                        (campaign_id, investigator_id, str(condition_id))).fetchone()
     if not row:
         return None
     args = (campaign_id, investigator_id, row[0])
     changes = (" FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND field='hp' "
-               "AND kind IN ('resource','pulp_hp','revert') AND event_id")
+               f"AND kind IN ('{ek.RESOURCE}','{ek.PULP_HP}','{ek.REVERT}') AND event_id")
     hp = conn.execute("SELECT old_value" + changes + ">? ORDER BY event_id LIMIT 1", args).fetchone()
     if not hp:
         hp = conn.execute("SELECT new_value" + changes + "<? ORDER BY event_id DESC LIMIT 1", args).fetchone()
@@ -153,9 +155,6 @@ def bout_due(conn, roll) -> Optional[Tuple[str, "data.Part"]]:
             if due:
                 return t.talent_key, part
     return None
-
-
-BOUT_EVENT = "pulp_bout"         # the campaign event that says the bout of a roll was rolled (ref_id: the roll)
 
 
 def bout_key(conn, roll_id: int) -> int:

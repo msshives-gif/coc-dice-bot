@@ -5,6 +5,7 @@ from functools import partial
 
 import discord
 
+from cocbot.campaigns import event_kinds as ek
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.views import OwnedView, reply_error
@@ -133,7 +134,7 @@ class MagicChoice(Question, OwnedView):
                               mp_over=self.keeper, magic_hit=pay and bool(cost), prior_hp=before, planned=planned,
                               reduce=reduce if not pay else None)
         if pay and result.zero_hit and conn.execute(
-                "SELECT 1 FROM campaign_events WHERE event_id=? AND kind='hp_hit' AND old_value='ignore'",
+                f"SELECT 1 FROM campaign_events WHERE event_id=? AND kind='{ek.HP_HIT}' AND old_value='ignore'",
                 (result.hp_event_id,)).fetchone():
             cost = None  # The ruling already describes the ignored shortfall.
         news = assess(conn, actor, self.cid, self.iid, result.san_event, self.ctx.lang)

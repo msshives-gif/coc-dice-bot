@@ -10,7 +10,7 @@ arrive() transfers the marks the joining campaign uses.
   a mania, anything else). What stays: Talents suspended by Amnesia (bound to rounds or a crisis in that campaign) and
   everything bound to the campaign's game day (Sanity lost today, the day's threshold), which is read from that
   campaign's history and is not a mark.
-* take() removes the marks from the campaign it leaves (one history line, b14m_carried, names them), so a hero who
+* take() removes the marks from the campaign it leaves (one history line, marks_carried, names them), so a hero who
   leaves and rejoins the same campaign gets them back once, through arrive(), never twice.
 * a mark arrives as the mark it was. Each arrived row is tagged (campaign_conditions.carried, with what its
   state needs: a Major Wound's CON roll already made), and nothing at or after the join re-derives it: the join's
@@ -33,12 +33,13 @@ import json
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence, Set, Tuple
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import MARKS_CARRIED as EVENT
 from cocbot.i18n import Msg, render, localize, label
 from cocbot.pulp import states as S
 from cocbot.rulesets import PULP
 from cocbot.campaigns.sheet_log import playing_campaign_id
 
-EVENT = "b14m_carried"          # the history line of the marks taken out of a campaign (new_value: their names)
 INSANITIES = ("indefinite", "temporary", "permanent")
 PULP_UNUSED = (S.MAJOR_WOUND, S.STABILISED)
 TEMPORARY = "temporary"
@@ -257,7 +258,7 @@ def arrive(svc, campaign_id: int, investigator_id: int, actor_id: object, join_e
                 conn.execute("UPDATE campaign_conditions SET carried=? WHERE carried IS NULL AND removed_at IS NULL AND "
                              "bot_key=? AND condition_id IN (SELECT CAST(old_value AS INTEGER) FROM campaign_events "
                              "WHERE kind=? AND ref_id=? AND old_value IS NOT NULL)",
-                             (tag, m.bot_key, sanity_day.INSANITY, int(join_event)))
+                             (tag, m.bot_key, ek.SANITY_INSANITY, int(join_event)))
         else:
             cond = svc._insert_condition(campaign_id, investigator_id, m.label, actor_id, None, once=True)
             if cond is not None:

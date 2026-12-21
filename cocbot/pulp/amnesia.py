@@ -17,12 +17,13 @@ import re
 from dataclasses import dataclass
 from typing import Optional, Sequence, Tuple
 
+from cocbot.campaigns import event_kinds as ek
+from cocbot.campaigns.event_kinds import AMNESIA_LUCK as LUCK_EVENT
 from cocbot.i18n import Msg
 from cocbot.pulp import data
 from cocbot.rulesets import PULP
 
 KEY = "talents_suspended"
-LUCK_EVENT = "amnesia_luck"      # a crisis Luck roll read (ref_id: the roll; new_value: success / failure)
 BOUT_TABLES = ("bout_real_time", "bout_summary")
 LABEL_ROUNDS = "Talents suspended ({rounds} rounds)"
 LABEL_CRISIS = "Talents suspended (until a crisis)"
@@ -143,7 +144,7 @@ def suspend(svc, actor_id: object, campaign_id: int, investigator_id: int, round
     text = label_for(rounds)
     cur = svc.conn.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by, bot_key) "
                            "VALUES (?, ?, ?, ?, ?)", (int(campaign_id), int(investigator_id), text, str(actor_id), KEY))
-    svc._log(campaign_id, actor_id, "condition_add", investigator_id, "condition", None, text, None,
+    svc._log(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, text, None,
              ref_id=int(cur.lastrowid))
     return Suspension(int(cur.lastrowid), int(campaign_id), int(investigator_id), rounds)
 
@@ -156,7 +157,7 @@ def lift(svc, actor_id: object, s: Suspension) -> bool:
         return False
     svc.conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                      "WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), int(s.condition_id)))
-    svc._log(s.campaign_id, actor_id, "condition_remove", s.investigator_id, "condition", r[0], None, None,
+    svc._log(s.campaign_id, actor_id, ek.CONDITION_REMOVE, s.investigator_id, "condition", r[0], None, None,
              ref_id=int(s.condition_id))
     return True
 

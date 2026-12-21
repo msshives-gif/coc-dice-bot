@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
+from cocbot.campaigns import event_kinds as ek
 from apps.discord_bot import announcer
 import discord
 from discord import app_commands
@@ -154,7 +155,7 @@ class UnderstandingView(announcer.View):
             return
         self.stop()
         await interaction.response.edit_message(
-            content=f"**{self.name}** · {render('fx18w_understanding', ctx.lang)}", view=None)
+            content=f"**{self.name}** · {render(ek.UNDERSTANDING_USED, ctx.lang)}", view=None)
 
 
 class PulpCog(commands.GroupCog, group_name="pulp",

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Dict, Optional, Tuple
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.models import STATUS_READY, Investigator
 from cocbot.characters.service import InvalidState, NotFound, ValidationError, playing_campaign, touch
@@ -22,7 +23,7 @@ from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, NO_IMPROVEMENT_SKILLS
 from cocbot.rolls.service import Roll, RollService, _parse_ts, _utcnow
-from cocbot.campaigns.sheet_log import DEVELOP, log_sheet_change
+from cocbot.campaigns.sheet_log import log_sheet_change
 
 TICK_WINDOW_SECONDS = LUCK_WINDOW_SECONDS       # the tick is offered with the roll's other buttons
 SANITY_SKILL_LEVEL = 90
@@ -152,13 +153,12 @@ def before_phase(conn: sqlite3.Connection, roll: Roll) -> bool:
     p. 94: the checks of an adventure are rolled in its development phase). A roll outside a campaign: never."""
     if roll.campaign_id is None:
         return False
-    from cocbot.campaigns.sanity_used import DEVELOPMENT_PHASE
     row = conn.execute(
         "SELECT 1 FROM campaign_events e JOIN rolls r ON r.roll_id = ? "
         "LEFT JOIN development_roll_order d ON d.event_id=e.event_id WHERE e.campaign_id = ? AND e.kind = ? "
         "AND e.reverted_by_event_id IS NULL AND (julianday(e.created_at) > julianday(r.created_at) OR "
         "(julianday(e.created_at) = julianday(r.created_at) AND (d.event_id IS NULL OR r.roll_id <= d.last_roll_id))) LIMIT 1",
-        (int(roll.id), int(roll.campaign_id), DEVELOPMENT_PHASE)).fetchone()
+        (int(roll.id), int(roll.campaign_id), ek.DEVELOPMENT_PHASE)).fetchone()
     return row is not None
 
 
@@ -412,7 +412,7 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
                 san = int(rng.randint(1, 6)) + int(rng.randint(1, 6))
             if die:                             # a skill at its base gets its first value here: base + the gain
                 repo.set_skill(conn, inv.id, key, new)
-                log_sheet_change(conn, inv.id, inv.status, actor_id, DEVELOP, key, value, new,
+                log_sheet_change(conn, inv.id, inv.status, actor_id, ek.DEVELOPMENT_SKILL, key, value, new,
                                  campaign_id=campaign_id)
             if sources[key] is not None:
                 conn.execute("INSERT OR IGNORE INTO developed_rolls (roll_id) VALUES (?)", (sources[key],))
@@ -432,7 +432,7 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
             after = min(maximum, before + total) if maximum is not None else before + total
             if after != before:
                 if svc is not None:
-                    ev = svc._log(campaign_id, actor_id, "resource", inv.id, "san", before, after)
+                    ev = svc._log(campaign_id, actor_id, ek.RESOURCE, inv.id, "san", before, after)
                     svc._set_value(campaign_id, inv.id, "san", after, actor_id, source=ev)
                 else:
                     repo.update(conn, inv.id, {"san_current": after})

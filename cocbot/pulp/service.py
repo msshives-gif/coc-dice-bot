@@ -20,6 +20,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.campaigns.rules import CampaignRules, standalone_profile
 from cocbot.campaigns.service import CampaignContext, CampaignService, Forbidden
 from cocbot.characters.models import STATUS_DRAFT, Investigator
@@ -417,7 +418,7 @@ class PulpService:
         for camp in self.campaigns.participations(inv.id):
             if camp is None or camp.status != "active":
                 continue
-            event = self.campaigns._log(camp.id, actor_id, "pulp_talent_add" if added else "pulp_talent_remove",
+            event = self.campaigns._log(camp.id, actor_id, ek.PULP_TALENT_ADD if added else ek.PULP_TALENT_REMOVE,
                                         inv.id, "talent", None if added else name, name if added else None)
             if award:
                 from cocbot.campaigns.keeper_talents import record_effects
@@ -565,7 +566,7 @@ class PulpService:
             if inv.status != STATUS_DRAFT:
                 for camp in self.campaigns.participations(inv.id):
                     if camp is not None and camp.status == "active":
-                        self.campaigns._log(camp.id, actor_id, "pulp_talent_choice", inv.id, "talent",
+                        self.campaigns._log(camp.id, actor_id, ek.PULP_TALENT_CHOICE, inv.id, "talent",
                                             talent_display(held[key]) if before else t.name, talent_display(now))
             self.conn.commit()
         except Exception:                     # the revision too: nothing is kept (touch)
@@ -742,7 +743,7 @@ class PulpService:
                 states = tuple(states) + tuple(lift(self.campaigns, campaign_id, inv.id, actor_id,  # type: ignore[arg-type]
                                                     int(outcome.get("round_number") or 1)))
             if san_changes:       # the event /adjust writes (player as actor), so the Keeper can revert it
-                ev = self.campaigns._log(campaign_id, actor_id, "resource", inv.id, "san", san_before, san_after,
+                ev = self.campaigns._log(campaign_id, actor_id, ek.RESOURCE, inv.id, "san", san_before, san_after,
                                          None, ref_id=event_id)
                 self.campaigns._set_value(campaign_id, inv.id, "san", san_after, actor_id, source=ev)
         else:

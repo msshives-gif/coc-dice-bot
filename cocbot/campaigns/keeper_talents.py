@@ -1,6 +1,7 @@
 """Talent edits from the Keeper's sheet tools. The caller holds the campaign write transaction."""
 import json
 
+from cocbot.campaigns import event_kinds as ek
 from cocbot.characters.service import InvalidState, ValidationError, touch
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
@@ -92,7 +93,7 @@ def change(svc, actor, camp, inv, key, value, reason):
     changes = {k: [before.get(k), after.get(k)] for k in before.keys() | after.keys()
                if before.get(k) != after.get(k)}
     old, new = (None, shown) if adding else (shown, None)
-    event = svc._log(camp.id, actor, "fx18z_talent", iid, "talent", old, new, reason)
+    event = svc._log(camp.id, actor, ek.KEEPER_TALENT, iid, "talent", old, new, reason)
     record_effects(conn, event, row, changes)
 
     def number(key, val):
@@ -108,13 +109,12 @@ def change(svc, actor, camp, inv, key, value, reason):
 
 def check_later_changes(conn, ev, key):
     """A removed and re-awarded talent can look identical to the original. Check all three writers."""
-    from cocbot.pulp.understanding import EVENT
     later = conn.execute(
         "SELECT 1 FROM campaign_events e LEFT JOIN keeper_talent_changes k ON k.event_id=e.event_id "
         "WHERE e.investigator_id=? AND e.event_id>? AND e.reverted_by_event_id IS NULL AND "
-        "(k.talent_key=? OR (e.kind IN ('pulp_talent_add','pulp_talent_remove') AND "
+        f"(k.talent_key=? OR (e.kind IN ('{ek.PULP_TALENT_ADD}','{ek.PULP_TALENT_REMOVE}') AND "
         "COALESCE(e.new_value,e.old_value)=?) OR (e.kind=? AND e.old_value=?)) LIMIT 1",
-        (ev.investigator_id, ev.id, key, catalogue()[key].name, EVENT, key)).fetchone()
+        (ev.investigator_id, ev.id, key, catalogue()[key].name, ek.UNDERSTANDING_USED, key)).fetchone()
     if later:
         raise InvalidState(Msg("fx18z_changed"))
 
@@ -152,4 +152,4 @@ def revert(svc, actor, ev, reason):
         removed = hardened.undo_source(svc, ev.campaign_id, iid, actor, ev.id)
         marked = hardened.check(svc, ev.campaign_id, iid, actor)
         svc.last_hardened_withdrawn = removed and not marked
-    return svc._log(ev.campaign_id, actor, "revert", iid, "talent", ev.new_value, ev.old_value, reason, reverts=ev.id)
+    return svc._log(ev.campaign_id, actor, ek.REVERT, iid, "talent", ev.new_value, ev.old_value, reason, reverts=ev.id)
