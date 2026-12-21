@@ -14,6 +14,8 @@ from apps.discord_bot.keeper.campaign_cog import CampaignCog, KeeperCog
 from apps.discord_bot.sheet.characters_cog import CharacterCog
 from apps.discord_bot.play.luck.pulp_cog import PulpCog
 from apps.discord_bot.posts.panels import reply_error, Ctx
+# The restart path is imported at start-up, not at the first press: a fault in it shows in the start-up log.
+from apps.discord_bot.recovery import dead_buttons, question_recovery, screen_recovery  # noqa: F401
 from cocbot.bug_reports import TEXT_LIMIT, issue_link, report
 from cocbot.characters.check_target import (
     NUMERIC_MAX,
