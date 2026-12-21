@@ -139,7 +139,7 @@ class SanityAndHealingTests(rs.KeeperAdjustBase):
 
     def test_no_int_roll_at_sanity_zero_and_a_failure_does_not_promise_sanity(self):
         call = self.adjust(san="-9")
-        self.assertIn("avoid only the temporary insanity of this shock", play.text_of(call))
+        self.assertIn("Failure leaves existing insanity in place", play.text_of(call))
         self.put(san=5)
         call = self.kadjust(san="-5")
         self.assertIn("no INT roll for a temporary insanity is made", play.text_of(call))

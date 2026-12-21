@@ -48,7 +48,8 @@ class DailySanityTests(rs.KeeperAdjustBase):
             CampaignService(c).revert(KEEPER, self.cid, latest_san_event(c, self.cid, self.ada_id))
         self.assertEqual(self.lost_today(), (6, 9))
         text = play.text_of(self.kadjust(san="-3"))
-        self.assertIn("**Ada is indefinitely insane**: 9 Sanity lost today, and a fifth of the 45", text)
+        self.assertIn("Sanity lost today 9 · indefinite insanity at 9 (a fifth of 45)", text)
+        self.assertIn("**Ada is indefinitely insane**", text)
         self.assertEqual(self.conditions(), [("Indefinitely insane", "indefinite")])
         text = play.text_of(self.kadjust(san="-2"))              # once a day
         self.assertNotIn("indefinitely insane", text)
@@ -250,7 +251,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
     def test_int_prompt_with_an_earlier_insanity(self):
         self.kadjust(san="-9")
         self.keeper_cmd("day", self.it(KEEPER, TABLE))
-        self.assertIn("temporary insanity from this loss", play.text_of(self.kadjust(san="-5")))
+        self.assertIn("Success adds 1D10 hours of temporary insanity", play.text_of(self.kadjust(san="-5")))
 
     def test_reverting_zero_cost_belief_reopens_the_loss_button(self):
         from cocbot.campaigns.service import CampaignService
@@ -279,7 +280,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
         call = self.adjust(hp="-12", san="-6")
         text, view = play.text_of(call), call[2]["view"]
         self.assertIn("Condition — → Dying, Condition — → Unconscious", text)
-        self.assertIn("**Ada** makes an INT roll with **Roll INT** below", text)
+        self.assertIn("**Ada**, roll INT for 6 Sanity lost at once", text)
         self.assertEqual([(b.label, b.row) for b in view.children],
                          [("Roll CON (dying)", 0), ("Avoid death (all Luck)", 0), ("Roll INT: Ada", 1)])
         check_view_limits(self, view)

@@ -390,12 +390,19 @@ def heal_how(dice, lang: str) -> str:
 
 # --- a day's rest ---------------------------------------------------------------------------------------------
 
-def rest_text(res: WD.RestResult, keeper_id: object, lang: str) -> str:
+def rest_text(res: WD.RestResult, keeper_id: object, lang: str, *, brief=False, low_mp=False) -> str:
     from cocbot.ui.pulp_text import state_lines
-    lines = [render("s3_rest_head", lang, day=res.day, keeper=mention(keeper_id)),
-             render("s3_rest_pulp_note" if res.pulp else "s3_rest_std_note", lang)]
+    if brief:
+        lines = [render("tr2_rest", lang, day=res.day)]
+        if res.rows and all(r.outcome == "full" for r in res.rows):
+            lines.append(render("tr2_rest_none", lang))
+    else:
+        lines = [render("s3_rest_head", lang, day=res.day, keeper=mention(keeper_id)),
+                 render("s3_rest_pulp_note" if res.pulp else "s3_rest_std_note", lang)]
+    if low_mp:
+        lines.append(render("tr2_mp", lang))
     for r in res.rows:
-        if r.old == r.new:
+        if r.old == r.new and not (brief and r.outcome == "full"):
             lines.append("• " + render(f"s3_rest_row_{r.outcome}", lang, name=r.name, old=r.old, new=r.new, max=r.maximum))
         if getattr(r, "quick_off", False):          # Quick Healer not counted (Amnesia)
             lines.append(render("am_rest_quick_off", lang, name=r.name))
@@ -419,13 +426,21 @@ async def give_rest(db_path: str, interaction: discord.Interaction, lang: str, c
         with (question.answering(interaction, "rest") if question else get_conn(db_path)) as conn:
             res = WD.day_rest(conn, interaction.user.id, campaign_id, day_event, actor_lang(db_path, interaction))
         with get_conn(db_path) as conn:
-            from apps.discord_bot.sanity_day_views import post_recovery, recovery_offers
+            from apps.discord_bot.sanity_day_views import previous_rest, post_recovery, recovery_offers
             offers = recovery_offers(conn, ctx, campaign_id)
+            since = previous_rest(conn, campaign_id, res.day)
+            brief = since is not None
+            remind = not brief or conn.execute(
+                "SELECT 1 FROM campaign_events WHERE campaign_id=? AND event_id>? "
+                "AND (kind='join' OR field='mp') LIMIT 1", (campaign_id, since)).fetchone()
+            low_mp = remind and any(
+                inv.mp is not None and inv.mp < (inv.derived().mp_max or 0)
+                for inv in (e.investigator for e in CampaignService(conn).roster(interaction.user.id, campaign_id)))
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return False
     from apps.discord_bot.sanity_day_views import send_post
-    await announcer.post(interaction, rest_text(res, interaction.user.id, lang))
+    await announcer.post(interaction, rest_text(res, interaction.user.id, lang, brief=brief, low_mp=low_mp))
     await post_recovery(interaction, offers)
     return True
 
@@ -605,7 +620,7 @@ class RecoveryDiceView(QuestionView):
             changes.claim()
         except discord.HTTPException:
             log.warning("Could not post a recovery roll")
-        await p.spent(self.investigator_id)
+        await p.spent(self.investigator_id, res)
 
 
 class RecoveryView(QuestionView):
@@ -614,6 +629,8 @@ class RecoveryView(QuestionView):
     def __init__(self, db_path: str, lang: str, campaign_id: int, post_event: int, rows: List[WD.Wounded]):
         super().__init__(timeout=PANEL_TIMEOUT)
         self.db_path, self.lang, self.campaign_id, self.post_event = db_path, lang, campaign_id, post_event
+        self.rows = {w.investigator_id: w for w in rows}
+        self.content = None
         self.message = None
         self.buttons = {}
         for n, w in enumerate(rows[:PER_MESSAGE]):
@@ -636,8 +653,9 @@ class RecoveryView(QuestionView):
         async def cb(interaction: discord.Interaction) -> None:
             ctx = Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id,
                       lang=self.lang, channel_id=getattr(interaction, "channel_id", None))
-            if self.message is None and getattr(interaction, "message", None) is not None:
+            if self.content is None and getattr(interaction, "message", None) is not None:
                 self.message = interaction.message
+                self.content = getattr(self.message, "content", "")
             try:
                 with get_conn(self.db_path) as conn:
                     WD.check_recovery(conn, interaction.user.id, self.campaign_id, self.post_event, w.investigator_id)
@@ -649,14 +667,27 @@ class RecoveryView(QuestionView):
                                                                           interaction.user.id))
         return cb
 
-    async def spent(self, investigator_id: int) -> None:
+    async def spent(self, investigator_id: int, res: WD.Recovery) -> None:
         b = self.buttons.get(investigator_id)
         if b is None:
             return
         b.disabled = True
         if self.message is not None:
+            w = self.rows[investigator_id]
+            before = render("s3_rec_row", self.lang, name=w.name, user=mention(w.user_id), hp=w.hp, max=w.maximum)
+            cleared = any(c.key == S.MAJOR_WOUND and not c.added for c in res.states)
+            code = "tr2_major_cleared" if cleared else "tr2_major_stays"
+            status = {c: render(code, c) for c in ("en", "zh")}
+            after = render("tr2_week_done", self.lang, name=res.name, hp=res.new, max=res.maximum, status=status)
+            if len(self.rows) == 1 and self.content and before in self.content:
+                self.content = after
+            elif self.content and before in self.content:
+                self.content = self.content.replace(before, after, 1)
+            else:
+                b.label = after[:80]
             try:
-                await self.message.edit(view=self)
+                await self.message.edit(view=self, allowed_mentions=discord.AllowedMentions.none(),
+                                        **({"content": self.content} if self.content else {}))
             except discord.HTTPException:
                 log.warning("Could not disable a Roll recovery button")
 

@@ -184,11 +184,25 @@ def _int_note(conn, roll) -> str:
             (False, False): "fx16c_int_note_none"}[(bool(luck), bool(push))]
 
 
+def consequence_title(conn, roll, lang):
+    """Outcomes where the ordinary success/failure heading alone would mislead."""
+    if roll.subject_key == "INT":
+        from cocbot.campaigns.sanity_day import int_record
+        rec = int_record(conn, roll)
+        if rec and not rec[4]:
+            return render("tr2_int_safe", lang, name=roll.investigator_name or "?")
+    if roll.rules.ruleset == PULP and offer_psychic(conn, roll):
+        return render("tr2_power_wait", lang, title="{title}")
+
+
 def result_lines(conn, roll, lang: str):
     """Lines the roll's message adds once a next step was taken on it."""
     out = [render("nb_fumble_ignored", lang)] if _done(conn, fumble_chain_key(conn, roll.id)) else []
     from cocbot.pulp.states import dying_roll_outcome, held_keys, names_text
     keys = held_keys(conn, roll.campaign_id, roll.investigator_id)       # informs; never refuses
+    if roll.subject_key in ("SAN", "INT"):
+        from cocbot.pulp.states import MAJOR_WOUND
+        keys = tuple(k for k in keys if k != MAJOR_WOUND)
     dying = dying_roll_outcome(conn, roll.id) if roll.campaign_id is not None else None
     judged = judged_lines(conn, roll, lang)     # a judged roll's outcome, as it now stands
     if dying == "stale":        # the Dying mark no longer fitted; removed, nothing judged
@@ -206,7 +220,7 @@ def result_lines(conn, roll, lang: str):
     out += roll_lines(conn, roll, lang)     # the cost as it stands (or still owed after a failed roll)
     from cocbot.campaigns.sanity_day import int_record      # the loss's INT roll, said before any Luck
     rec = int_record(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
-    if rec is not None or (roll.subject_key == "CON" and (judged is not None or dying in ("held", "died"))):
+    if roll.subject_key == "CON" and (judged is not None or dying in ("held", "died")):
         out.append(render("fx18v_regular", lang, target=roll.target))
     if rec is not None:             # a failure's line names only the Luck and Push its post carries
         code = "b16s_int_note_insane" if rec[4] else _int_note(conn, roll)
@@ -698,7 +712,8 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
         if not people:
             await _say(interaction, f"⚠️ {render('nb_heal_nobody', lang)}")
             return
-        await interaction.response.send_message(render("nb_heal_pick", lang), ephemeral=True,
+        pick = "tr2_aid_pick" if roll.subject_key == "first_aid" else "nb_heal_pick"
+        await interaction.response.send_message(render(pick, lang), ephemeral=True,
                                                 view=HealPickView(parent, roll, people, lang,
                                                                   getattr(interaction, "message", None)))
         return
@@ -916,6 +931,14 @@ class HealPickView(Question, OwnedView):
         from apps.discord_bot.improvement_views import heal_tick_hint
         text += heal_tick_hint(self.parent.db_path, self.roll_id, self.lang)
         view = dying_view(self.parent.db_path, res.states, self.lang, f"heal:{self.roll_id}") if std else None
+        if std:
+            from cocbot.pulp.states import MAJOR_WOUND, UNCONSCIOUS_ZERO, held_keys, names_text
+            with get_conn(self.parent.db_path) as conn:
+                keys = held_keys(conn, res.campaign.id, target_id)
+            remaining = [k for k in keys if k in (UNCONSCIOUS_ZERO, MAJOR_WOUND)]
+            if remaining:
+                text += "\n" + render("tr2_still", self.lang, name=res.investigator.name,
+                                      marks={c: names_text(remaining, c) for c in ("en", "zh")})
         saved = [] if std else dying_removed(res.states)
         if saved:               # (pp. 66-67): back from the edge of death, a Sanity roll (0/1) follows
             c = saved[0]
@@ -1150,7 +1173,8 @@ async def post_check(interaction: discord.Interaction, db_path: str, subject: st
 
 async def post_check_roll(interaction: discord.Interaction, db_path: str, subject: str, lang: str,
 
-                          dying_roll: bool = True, judge=None, bare_line: Optional[str] = None, question=None):
+                          dying_roll: bool = True, judge=None, bare_line: Optional[str] = None, question=None,
+                          near_death=False):
     """post_check, returning the roll posted (None: refused, nothing rolled). CON rolls and Roll
     INT read its result. dying_roll False: the roll is never read as a dying hero's CON roll (a wound's Roll CON).
     judge, called with the roll before it is drawn, writes what the roll's result sets, so the roll's
@@ -1172,12 +1196,14 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
         await reply_error(interaction, e, ctx_for(db_path, interaction, lang))
         return None
     roll = out.roll
-    return await post_stored_check(interaction, db_path, roll, lang, bare_line)
+    return await post_stored_check(interaction, db_path, roll, lang, bare_line, near_death=near_death)
 
 
-async def post_stored_check(interaction, db_path, roll, lang, bare_line=None):
+async def post_stored_check(interaction, db_path, roll, lang, bare_line=None, *, near_death=False):
     """Draw the stored roll after its judgement commits."""
     from apps.discord_bot.roll_views import roll_embed, roll_view
+    if near_death and outcome(roll).passed:
+        bare_line = render("tr2_near_pass", lang)
     if bare_line is not None:       # a roll posted without Luck or Push, the line saying why
         kwargs = {"embed": roll_embed(db_path, roll, interaction.user.display_name, lang, extra_lines=[bare_line],
                                       buttons=False)}
@@ -1187,6 +1213,8 @@ async def post_stored_check(interaction, db_path, roll, lang, bare_line=None):
         return roll
     kwargs = {"embed": roll_embed(db_path, roll, interaction.user.display_name, lang)}
     view = roll_view(db_path, roll, interaction.user.display_name, lang)
+    if near_death and view and view.sanity_button:
+        view.sanity_button.label = label("tr2_near_fail", lang, 80)
     if view is not None:
         kwargs["view"] = view
     if roll.private:
@@ -2172,7 +2200,8 @@ class SanityRollView(_OnceView):
         self.ask(ctx.db_path, "san.roll", "opener", user=ctx.owner_id, channel=ctx.channel_id, data=dict(about=about))
 
     async def _san(self, interaction: discord.Interaction) -> bool:
-        return await post_check_roll(interaction, self.ctx.db_path, "SAN", self.ctx.lang, question=self) is not None
+        return await post_check_roll(interaction, self.ctx.db_path, "SAN", self.ctx.lang,
+                                     question=self, near_death=True) is not None
 
 
 def _undone_code(kind: str) -> str:
@@ -2339,6 +2368,13 @@ def treat_text(t, lang: str, db_path: str = "") -> str:
     from cocbot.ui.quick_adjust_text import result_text
     name = t.result.investigator.name
     lines = [render("am_psy_treated", lang, healer=t.healer, name=name, roll=t.roll), result_text(t.result, lang)]
+    if db_path and t.result.campaign:
+        from cocbot.campaigns.sanity_day import INDEFINITE
+        from cocbot.campaigns.service import CampaignService
+        with get_conn(db_path) as conn:
+            marks = CampaignService(conn).conditions(t.result.campaign.id, t.result.investigator.id)
+        if any(m.bot_key == INDEFINITE for m in marks):
+            lines.append(render("tr2_psy_mark", lang, name=name))
     if t.halved is not None and t.halved.old is None:
         lines.append(render("fx18f2_halve", lang, name=name))
     elif t.halved is not None:

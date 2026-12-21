@@ -103,6 +103,9 @@ async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, priv
     if marked:
         text += "\n" + render("b16n_hardened_set", ctx.lang, name=paid.name)
     if news:
+        extra = paid.old - paid.new
+        if encounter and news.loss > extra > 0:
+            text += render("tr2_shock", ctx.lang, first=news.loss - extra, extra=extra, total=news.loss)
         lines, view, _ = follow(ctx.db_path, actor, paid.campaign, iid, news.event_id, ctx.lang, assessed=news)
         text = "\n".join([text, *lines])
     elif paid.campaign is None and paid.old > paid.new:

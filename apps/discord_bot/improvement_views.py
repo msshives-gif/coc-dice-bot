@@ -82,11 +82,12 @@ def skill_name(conn, key: str, lang: str) -> str:
     return " · ".join(dict.fromkeys(out))
 
 
-def tick_button(db_path: str, roll: Roll, lang: str) -> discord.ui.Button:
+def tick_button(db_path: str, roll: Roll, lang: str, *, cost_pending=False) -> discord.ui.Button:
     with get_conn(db_path) as conn:
         name = _names(conn, roll, lang)
-    button = discord.ui.Button(label=label("b3_btn_tick", lang, 80, skill=name), emoji="📈",
-                             style=discord.ButtonStyle.success)
+    code = "tr2_tick_after" if cost_pending else "b3_btn_tick"
+    button = discord.ui.Button(label=label(code, lang, 80, skill=name), emoji="📈",
+                               style=discord.ButtonStyle.secondary if cost_pending else discord.ButtonStyle.success)
 
     Decision(button).ask(db_path, "tick", "opener", user=roll.user_id, roll=roll.id,
                          investigator=roll.investigator_id, campaign=roll.campaign_id,
@@ -339,6 +340,8 @@ class DevelopmentView(QuestionView):
                 await _private(interaction, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
                 return
             helper = self_help_view(self.db_path, self.campaign_id, inv_id, self.lang)    # then self-help
+            if helper:
+                text += "\n" + helper.stakes()
             await send_parts(interaction, text, public=True, allowed_mentions=discord.AllowedMentions.none(),
                              view=helper)
             button = self.buttons.get(inv_id)
@@ -430,6 +433,15 @@ class SelfHelpView(QuestionView):
 
         participant_question(self, db_path, "self_help", campaign_id, investigator_id,
                              dict(key_box=key_box, key_text=key_text, phase=phase, extra_for=extra_for))
+
+    def stakes(self):
+        from cocbot.campaigns.hardened import halved_loss
+        with get_conn(self.db_path) as conn:
+            loss, _ = halved_loss(conn, self.campaign_id, self.investigator_id, 1)
+        text = render("tr2_stakes", self.lang, loss=loss)
+        if not self.key_box:
+            text += "\n" + render("tr2_no_key", self.lang)
+        return text
 
     async def on_timeout(self) -> None:
         from apps.discord_bot.pulp_next import drop_buttons
@@ -551,7 +563,8 @@ async def keeper_development(interaction, ctx, camp) -> None:
             helper = self_help_view(ctx.db_path, camp.id, inv_id, ctx.lang)
             if helper is None:
                 continue
-            sent = await interaction.followup.send(render("fx13k_sh_again", ctx.lang, name=name), view=helper,
+            text = render("fx13k_sh_again", ctx.lang, name=name) + "\n" + helper.stakes()
+            sent = await interaction.followup.send(text, view=helper,
                                                    allowed_mentions=none)
             hold(helper, sent)
 

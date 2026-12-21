@@ -104,10 +104,10 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         prompt = self.pulp_cmd("cheat_death", play.it(ALICE, TABLE))
         press = self.confirm(prompt, channel=TABLE)
         (args, kw), = press.followup.calls
-        self.assertIn("Sanity roll follows", args[0])
+        self.assertIn("roll Sanity for the brush with death (0/1)", args[0])
         play.feed(0, 8)
         posted = self.press(kw["view"].san_button).response.calls[0]
-        self.assertIsNotNone(posted[2]["view"].sanity_button)        # the Keeper's "Sanity loss" button
+        self.assertEqual(posted[2]["view"].sanity_button.label, "Enter Sanity loss 0/1 (Keeper)")
         self.assertIn("used already", play.text_of(self.press(kw["view"].san_button).response.calls[0]))
 
     def test_j1_a_fumble_is_ignored_once_per_chain(self):

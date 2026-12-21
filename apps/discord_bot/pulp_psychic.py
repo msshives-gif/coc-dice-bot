@@ -324,7 +324,7 @@ class PsychicConView(Question, OwnedView):
             message = self.message or getattr(interaction, "message", None)
             if message is not None:
                 try:
-                    await message.edit(view=self)
+                    await message.edit(content=cost_line(s.payment, self.lang), view=self)
                 except discord.HTTPException:
                     log.warning("Could not disable Roll CON")
             nxt = _hit_view(db, interaction, lang, s, hit, f"ps:{self.roll_id}")

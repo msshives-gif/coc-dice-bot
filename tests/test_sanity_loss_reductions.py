@@ -80,7 +80,7 @@ class SanityLossReductionsTests(rs.KeeperAdjustBase):
         call = self.adjust(san="-1")                          # 9 today: indefinitely insane
         buttons = call[2]["view"].buttons
         self.assertEqual(len(buttons.bout_buttons), 2)
-        self.assertIn("begins with a bout of madness", play.text_of(call))
+        self.assertIn("Keeper, roll the bout", play.text_of(call))
         bob = self.adjust(BOB, LAMP_CH, san="-5")[2]["view"].buttons     # standard 7e: INT due
         play.feed(1, 1, 8)
         i = play.it(BOB, LAMP_CH, message=Message())

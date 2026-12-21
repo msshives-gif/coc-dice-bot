@@ -246,7 +246,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.arun(pkw["view"].option_buttons[labels.index("Extreme: −56 Luck")].callback(press))
         self.assertIn("63 → 07", press.response.calls[0][2]["content"])
         self.assertEqual(self.inv().luck, 0)
-        self.assertIn("Luck was spent on this roll (Pulp rule)", self.rolls_detail(ALICE, 1))
+        self.assertIn("Luck spent (Pulp Cthulhu p. 62)", self.rolls_detail(ALICE, 1))
 
     def test_improvement_wording_for_an_upgraded_natural_success(self):
         """A natural success that Luck only upgraded. Pulp: no check, reason = Luck spent.
@@ -262,7 +262,7 @@ class PulpDiscordTests(unittest.TestCase):
             pkw = click.response.calls[0][2]
             self.assertIn("forfeits", pkw["embed"].description)     # the prompt warns in both
             self.arun(pkw["view"].option_buttons[0].callback(it(uid)))   # Hard: 10 Luck
-        self.assertIn("Luck was spent on this roll (Pulp rule)", self.rolls_detail(ALICE, 1))
+        self.assertIn("Luck spent (Pulp Cthulhu p. 62)", self.rolls_detail(ALICE, 1))
         self.assertNotIn("reached with Luck", self.rolls_detail(ALICE, 1))
         self.assertIn("Luck was spent on this roll (Keeper Rulebook p. 99)", self.rolls_detail(BOB, 2))
 

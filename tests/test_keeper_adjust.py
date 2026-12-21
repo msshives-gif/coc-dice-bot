@@ -539,12 +539,12 @@ class LineTests(KeeperAdjustBase):
                 text = play.text_of(self.adjust(uid, ch, san=typed))
                 with self.subTest(who=uid, san=san, typed=typed):
                     self.assertIn(f"{n} Sanity lost at once", text)
-                    self.assertIn("no INT roll" if san + int(typed) <= 0 else "**Roll INT**", text)
+                    self.assertIn("no INT roll" if san + int(typed) <= 0 else "roll INT for", text)
             for san, typed in absent:
                 self.put(iid=iid, cid=cid, san=san)
                 text = play.text_of(self.adjust(uid, ch, san=typed))
                 with self.subTest(who=uid, san=san, typed=typed):
-                    self.assertNotIn("5 or more", text)
+                    self.assertNotIn("Sanity lost at once", text)
 
 
 if __name__ == "__main__":

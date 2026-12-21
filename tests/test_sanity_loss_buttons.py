@@ -69,11 +69,11 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         self.assertIn("SAN 45 → 41 of 99 (-4)", text)
         self.assertIn(INVOLUNTARY, self.roll_text)
         self.assertNotIn(INVOLUNTARY, text)
-        self.assertNotIn("5 or more", text)
+        self.assertNotIn("Sanity lost at once", text)
         self.assertEqual(self.values()[2], 41)
         self.assertEqual(self.events(last), [(str(KEEPER), "resource", "san", "45", "41")])
         # the button stays on the roll, so that a reverted loss can be entered again
-        self.assertEqual([c.label for c in roll_msg.edits[-1]["view"].children], ["Sanity loss"])
+        self.assertEqual([c.label for c in roll_msg.edits[-1]["view"].children], ["Sanity loss recorded (Keeper)"])
         # a second press, and the old form sent again, apply nothing
         again = self.press(view)
         self.assertTrue(again.response.calls[0][2].get("ephemeral"))
@@ -118,7 +118,7 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         (_, args, _), _, _ = self.enter(self.check(99), "1/1D6")    # no die is fed: none is rolled
         self.assertIn("A fumble takes the most the dice can give: 1D6 = **6**", args[0])
         self.assertIn("SAN 44 → 38 of 99 (-6)", args[0])
-        self.assertIn("6 Sanity lost at once (5 or more)", args[0])
+        self.assertIn("6 Sanity lost at once", args[0])
         self.assertIn(INVOLUNTARY, self.roll_text)
         self.assertEqual(self.values()[2], 38)
 
@@ -172,7 +172,7 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         text = posted.edits[-1]["content"]
         self.assertIn("spent 16 Luck and the loss is **4** instead of 8", text)
         self.assertIn("SAN 37 → 41 of 99 (+4)", text)                       # SAN as it is now
-        self.assertNotIn("5 or more", text)
+        self.assertNotIn("Sanity lost at once", text)
         self.assertEqual(self.values()[2:], (41, 34))
         self.assertEqual(self.events(last), [(str(KEEPER), "resource", "san", "45", "37"),
                                              (str(ALICE), "pulp_halve_sanity", "luck", "50", "34"),
@@ -212,6 +212,19 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.values()[2:], (40, 47))                          # 3 Luck, 3 points back: no halving
         self.assertIn("the loss is **5** instead of 8", posted.edits[-1]["content"])
 
+
+    def test_int_closes_luck_but_keeps_the_indefinite_bout(self):
+        (_, args, kw), _, _ = self.enter(self.check(80), "10")
+        posted = Message()
+        posted.content = args[0]
+        view = kw["view"]
+        self.assertFalse(view.reduce_button.disabled)
+        play.feed(3, 9)
+        self.arun(view.sanity_buttons.int_button.callback(play.it(ALICE, TABLE, message=posted)))
+        edit = posted.edits[-1]
+        self.assertTrue(edit["view"].reduce_button.disabled)
+        self.assertNotIn("20 Luck", edit["content"])
+        self.assertTrue(any(not b.disabled for b in edit["view"].sanity_buttons.bout_buttons))
 
     def test_a_reduced_loss_withdraws_the_insanity_only_the_full_loss_brought(self):
         """SAN 45 (a fifth: 9); a loss of 10 sets Indefinitely insane; halved to 5 the day's total is 5, so it is

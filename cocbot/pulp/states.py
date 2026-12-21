@@ -662,6 +662,8 @@ def condition_name(state_key: Optional[str], bot_key: Optional[str], label: str,
         m = re.search(r"\d+", label or "")
         # A PDF status box gives no hours.
         code = "fx18k_temporary" if bot_key == "temporary" and not m else f"s2_cond_{bot_key}"
+        if bot_key == "temporary" and m and m.group(0) == "1":
+            code = "tr2_temporary_hour"
         params = {"hours": m.group(0)} if m else {}
         if lang == "both":
             return {c: render(code, c, **params) for c in ("en", "zh")}

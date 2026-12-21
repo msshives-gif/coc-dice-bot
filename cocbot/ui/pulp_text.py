@@ -414,6 +414,11 @@ def roll_talent_lines(display, roll, lang: str, bout_done: bool = False, consequ
                                 old=t.replaces_roll_id, new=t.roll_id))
     buttons = {(c.talent_key, c.part_id): c.effect for c in display.buttons}
     for h in display.manual:
+        if h.talent == "psychic_power" and h.part.id == "mp":
+            # The cost button and its receipt replace the generic instructions on this roll.
+            from cocbot.pulp.psychic import charge
+            if can_pay and charge(roll) and roll.opposed_of is None:
+                continue
         state = ("button" if (h.talent, h.part.id) in buttons
                  else "overflow" if (h.talent, h.part.id) in display.overflow else None)
         if h.talent == "rapid_fire" and not state:
@@ -848,6 +853,9 @@ def table_text(tr, lang: str, campaign: bool = False, rolled: Sequence = (), abo
     table = data.tables()[tr.table_key]
     dl = data_lang(lang)
     extra = table_extra_lines(tr.entry, rolled, about, lang)
+    from cocbot.campaigns.sanity_bouts import is_bout_table
+    if about and is_bout_table(tr.table_key):
+        extra.append(render("tr2_handover", lang, name=about))
     if tr.table_key == "insane_talents":
         lines = [render("pp_table_head", dl, table=table.name, die=tr.die, roll=tr.roll, entry=tr.entry.name)]
         lines += extra + part_list_lines(R.insane_talent_key(tr.entry.name), lang, campaign)
@@ -879,6 +887,13 @@ def dice_unit(unit: str, n: int, lang: str) -> str:
     return render(f"nt_unit_{unit}", lang, n=n)
 
 
+def displayed_unit(unit: str, n: int, lang: str) -> str:
+    """Keep the stored condition label (dice_unit) unchanged."""
+    if n == 1 and unit in ("hours", "rounds"):
+        return render(f"tr2_{unit[:-1]}", lang, n=n)
+    return dice_unit(unit, n, lang)
+
+
 def change_words(changes, lang: str) -> str:
     """"POW +6, SAN -4" / "HP halved" (cocbot.pulp.table_effects.Change)."""
     from cocbot.ui.keeper_text import resource_name
@@ -897,13 +912,13 @@ def table_extra_lines(entry, rolled: Sequence, about: Optional[str], lang: str) 
     lines = [about_line(about, lang)] if about else []
     for r in rolled:
         if r.id == "usual_duration":
-            lines.append(render("fx18v_duration", lang, hours=r.total))
+            lines.append(render("fx18v_duration", lang, hours=displayed_unit("hours", r.total, lang)))
             continue
         if r.id == "radius":
             lines.append(render("fx18v_radius", lang, die=r.dice[0], yards=r.total))
             continue
         how = f"{r.roll} ({'+'.join(str(d) for d in r.dice)})" if len(r.dice) > 1 else r.roll
-        lines.append(render("nt_dice", lang, dice=how, what=dice_unit(r.unit, r.total, lang)))
+        lines.append(render("nt_dice", lang, dice=how, what=displayed_unit(r.unit, r.total, lang)))
     changes = TE.changes(entry, rolled)
     if changes:
         lines.append(render("nt_changes", lang, list=change_words(changes, lang)))

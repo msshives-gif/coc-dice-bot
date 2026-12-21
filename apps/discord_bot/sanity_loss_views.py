@@ -207,15 +207,35 @@ def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creatur
         assessed = assess(conn, actor, rec.campaign_id, rec.investigator_id, rec.event_id, lang)
         pulp = CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset == PULP
         reducible = pulp and SL.offers_reduce(conn, rec)        # not after a success
+        halve = reducible and rec.failed and SL._halving_on(conn, rec)
     view = ReduceView(db_path, rec, lang) if reducible else None
     # the day's total, any insanity, and Roll INT for the player (sanity_day_views)
     from apps.discord_bot.sanity_day_views import follow, with_lines
     lines, view, news = follow(db_path, actor, rec.campaign_id, rec.investigator_id,
-                               rec.event_id, lang, host=view, reducible=view is not None, assessed=assessed)
+                               rec.event_id, lang, host=view, assessed=assessed)
     if near:                                    # a new creature name close to one already used
         lines = [render("in_near" if rec.event_id is not None else "in_near_zero", lang, typed=rec.creature,
                         known=", ".join(near)), *lines]     # a loss of 0 has nothing to revert
-    return with_lines(loss_text(rec, lang, insanity_line=news is None), lines), view
+    text = with_lines(loss_text(rec, lang, insanity_line=news is None), lines)
+    if reducible and news:
+        from cocbot.campaigns.sanity_day import INDEFINITE
+        from cocbot.pulp.rules import halve_sanity_loss
+        sb = getattr(view, "sanity_buttons", None)
+        if halve:
+            cost, half = halve_sanity_loss(rec.loss)
+            mark = news.insanity(INDEFINITE)
+            prevents = (mark and not mark.held and news.state.threshold is not None
+                        and news.state.lost - rec.lost + half < news.state.threshold)
+            hint = render("tr2_prevent" if prevents else "tr2_halve", lang, name=news.name, cost=cost, half=half)
+        else:
+            hint = render("tr2_resilient", lang, name=news.name)
+        if sb and sb.int_button:
+            hint += " " + render("s2_int_line_reduce", lang)
+        if sb and sb.belief_button:
+            hint += "\n" + render("fx18q_reduce", lang, name=news.name)
+        view.luck_hint = hint
+        text = hint + "\n" + text
+    return text, view
 
 
 def bout_running(db_path: str, keeper_id: object, roll_id: int, typed: object):
@@ -584,6 +604,7 @@ class ReduceView(QuestionView):
         while what is left of the loss is still 5 or more, the Mythos while the insanity it counts for stands; the
         spent Reduce button shown disabled. None: nothing left to press."""
         self.reduce_button.disabled = True
+        self.reduced_news = news
         sb = getattr(self, "sanity_buttons", None)
         if sb is None:
             return None

@@ -115,6 +115,8 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         tick = single and offer_tick(conn, roll)
         from apps.discord_bot.pulp_next import result_lines as next_lines
         steps = next_lines(conn, roll, lang)                  # a next step taken on the roll
+        from apps.discord_bot.pulp_next import consequence_title
+        heading = consequence_title(conn, roll, lang)
         one_lines = natural_one_lines(roll, lang, conn)
         from cocbot.pulp.table_effects import bout_done
         bout = roll.campaign_id is not None and bout_done(conn, roll.id)
@@ -180,6 +182,13 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         words=check_words(lang),
     )
     embed = build_check_embed_old(inp)
+    if heading:
+        embed.title = heading.replace("{title}", embed.title)[:256]
+        embed.color = discord.Color.gold()
+    if roll.subject_key == "SAN" and not result.passed:
+        action = render("rs3_involuntary", lang)
+        if action in embed.description:
+            embed.description = action + "\n" + embed.description.replace("\n" + action, "", 1)
     if result.waiting:
         embed.title = f"{roll.subject_label} — {render('fx17b2_pending', lang)}"
         embed.color = discord.Color.gold()
@@ -220,7 +229,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
     can be applied to the roll now; None when there is neither."""
     from apps.discord_bot.pulp_next import fumble_cost, offer_fumble, offer_heal, offer_psychic
     from apps.discord_bot.pulp_next import offer_psy_fumble, offer_treat
-    from cocbot.campaigns.sanity_loss import can_offer
+    from cocbot.campaigns.sanity_loss import can_offer, standing_loss
     from cocbot.rolls.push import can_push
     with get_conn(db_path) as conn:
         push = can_push(RollService(conn), roll)     # a failed skill or characteristic check (judged too)
@@ -255,6 +264,9 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         if eligible and on_a_post(conn, roll):      # its Luck is spent from the post it is in
             eligible = False
         sanity = can_offer(conn, roll)          # a participant's Sanity check, its loss not yet entered
+        recorded = sanity and standing_loss(conn, roll.id) is not None
+        from cocbot.campaigns.sanity_day import int_record
+        shock = roll.subject_key == "INT" and int_record(conn, roll) is not None
         from apps.discord_bot.pulp_table_next import offer_bout
         bout = offer_bout(conn, roll)           # a declared insane talent failed, a bout due
         from cocbot.rolls.luck_pow import available
@@ -273,6 +285,12 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
                           push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick, treat=treat,
                           psy_fumble=psyf, damage=damage, fatal=fatal, injury=injury)
     view.recovery = recovery
+    if recorded and view.sanity_button:
+        # Keep the Keeper's route to re-entry after a History reversal.
+        view.sanity_button.label = label("tr2_loss_receipt", lang, 80)
+        view.sanity_button.style = discord.ButtonStyle.secondary
+    if shock and view.push_button:
+        view.push_button.style = discord.ButtonStyle.secondary
     if casting:
         from apps.discord_bot.pulp_table_next import casting_button
         view.add_item(casting_button(db_path, roll, lang))
@@ -399,7 +417,7 @@ class LuckButtonView(QuestionView):
         self.tick_button: Optional[discord.ui.Button] = None
         if tick:                    # the roller ticks the skill (apps/discord_bot/improvement_views.py)
             from apps.discord_bot.improvement_views import tick_button
-            self.tick_button = tick_button(db_path, roll, lang)
+            self.tick_button = tick_button(db_path, roll, lang, cost_pending=bool(psychic))
             self.tick_button.callback = self._tick  # type: ignore[assignment]
             self.add_item(self.tick_button)
         self.recorded_patient = None

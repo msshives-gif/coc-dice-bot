@@ -17,6 +17,7 @@ Buttons are held in memory and removed from a public message when their time is 
 from __future__ import annotations
 
 import logging
+from weakref import WeakValueDictionary
 from typing import List, Optional, Tuple
 
 import discord
@@ -36,6 +37,21 @@ from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import mention
 
 log = logging.getLogger(__name__)
+
+# A typed INT check can settle a live loss post too. Discord owns the views' lifetimes.
+_int_posts = WeakValueDictionary()
+
+
+async def _close_int_posts(db_path, loss, interaction, pressed=None):
+    """Close live offers for the same shock, including a pre-conversion loss post."""
+    with get_conn(db_path) as conn:
+        first, last = SD.shock_events(conn, loss)
+    if pressed:
+        await pressed._spent(interaction, pressed.int_button)
+    for event in {first, last}:
+        live = _int_posts.get((db_path, event))
+        if live and getattr(live.host, "message", None) and not live.host.is_finished():
+            await live._spent(interaction, live.int_button, message=live.host.message, combined=event != last)
 
 
 def news_for(db_path: str, actor_id: object, campaign_id: Optional[int], investigator_id: Optional[int],
@@ -58,10 +74,22 @@ def _name(ins: SD.Insanity, lang: str):
     return condition_name(None, ins.key, ins.label, lang)
 
 
-def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
+def _int_prompt(news, lang):
+    insane = news.insanity(SD.INDEFINITE) or news.insanity(SD.PERMANENT)
+    if news.int_typed:
+        code = "cs_s_int_line_insane" if insane else "s2_int_line"
+    else:
+        code = "fx16l_int_line_insane" if insane else "fx16l_int_line"
+    return render(code, lang, loss=news.loss, name=news.name)
+
+
+def _fallback(news, lang):
+    return render("tr2_int_typed" if news.int_typed else "tr2_int_manual", lang, name=news.name)
+
+
+def news_lines(news: SD.News, lang: str, button: bool,
                bouts: Optional[bool] = None, earlier: bool = False, part_of_bout: bool = False) -> List[str]:
-    """The lines a loss's post carries. button: the post carries Roll INT (else the old reminder line); reducible: it
-    carries Reduce with Luck too (the INT line says which comes first). earlier: the loss was of an earlier
+    """The lines a loss's post carries. button: the post carries Roll INT. earlier: the loss was of an earlier
     game day, so no insanity is announced for it (withdrawn_lines says what stands). part_of_bout: the loss
     is part of a bout just rolled (Insane recall's point, Pulp Cthulhu p. 77), so it brings no other bout."""
     st = news.state
@@ -69,7 +97,6 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
     lines = [render(pre + "s2_day_line", lang, day=st.day, lost=st.lost, at=st.threshold, start=st.start_san)
              if st.threshold is not None else render(pre + "s2_day_line_none", lang, day=st.day, lost=st.lost)]
     if news.int_roll:
-        insane = news.insanity(SD.INDEFINITE) is not None or news.insanity(SD.PERMANENT) is not None
         if news.int_rolled:
             if news.restored:
                 lines.append(render("fx18q_restored", lang, loss=news.loss, label=_name(news.restored, lang)))
@@ -78,12 +105,7 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
         elif news.san <= 0:                     # at Sanity 0 no INT roll is offered
             lines.append(render("cs_s_int_at_zero", lang, loss=news.loss, name=news.name))
         elif button:                            # beside an insanity, a failure avoids only this
-            code = "cs_s_int_line_insane" if insane else "s2_int_line"
-            if not news.int_typed:              # a typed /check INT would not be read: not offered
-                code = "fx16l_int_line_insane" if insane else "fx16l_int_line"
-            lines.append(render(code, lang, loss=news.loss, name=news.name))
-            if reducible:
-                lines.append(render("s2_int_line_reduce", lang, name=news.name))
+            lines.insert(0, _int_prompt(news, lang))
         else:
             lines.append(render("qa_san_insanity", lang, loss=news.loss))
     if earlier:
@@ -100,8 +122,6 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
         lines.append(render("s2_permanent", lang, name=news.name, label=_name(perm, lang)))
         if news.ruleset == PULP:
             lines.append(render("fx18z_blaze", lang))
-    if news.new_insanity or news.restored:
-        lines.append(render("s2_mythos_offer", lang))
     if part_of_bout:
         if news.loss > 0 and (news.again is not None or onset_event(news) is not None):
             lines.append(render("fx13s_recall_no_bout", lang, name=news.name))
@@ -120,10 +140,12 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
         lines.append(render("s2_bout_offer" if news.ruleset == PULP else "sw_s_bout_offer_7e", lang))
     elif onset_event(news) is not None:             # becoming indefinitely insane begins with a bout
         here = True if bouts is None else bouts
-        lines.append(render("sw_s_onset_bout" if news.ruleset == PULP else "fx13s_onset_bout_7e", lang,
-                            name=news.name))         # a standard 7e campaign cites the Keeper Rulebook only
         lines.append(render(("s2_bout_offer" if news.ruleset == PULP else "sw_s_bout_offer_7e") if here else
                             ("in_again_offered" if news.ruleset == PULP else "sw_s_bout_offered_7e"), lang))
+    if news.new_insanity or news.restored:
+        lines.append(render("s2_mythos_offer", lang))
+    if button and news.int_roll and not news.int_rolled and news.san > 0:
+        lines.append(_fallback(news, lang))
     return lines
 
 
@@ -309,19 +331,45 @@ class SanityButtons:
 
     def attach(self, view: discord.ui.View) -> discord.ui.View:
         self.host = view
+        if self.int_button:
+            _int_posts[self.db_path, self.loss_event] = self
         for b in self.items:
             view.add_item(b)
         return view
 
-    async def _spent(self, interaction: discord.Interaction, *buttons: discord.ui.Button) -> None:
+    async def _spent(self, interaction: discord.Interaction, *buttons: discord.ui.Button,
+                     message=None, combined=False) -> None:
         for b in buttons:
             self.used.add(id(b))
             b.disabled = True
-        message = getattr(interaction, "message", None)
+        if message is None:
+            message = getattr(interaction, "message", None)
+        reduce = getattr(self.host, "reduce_button", None)
+        if self.int_button in buttons:
+            if reduce is not None:
+                reduce.disabled = True
+            if combined and self.belief_button:
+                self.belief_button.label = label("tr2_converted", self.lang, 80)
+            _int_posts.pop((self.db_path, self.loss_event), None)
         if message is not None and self.host is not None:
             from apps.discord_bot.pulp_next import shown_view
             try:
-                await message.edit(view=shown_view(self.host))     # with a dying hero's buttons, if joined
+                changes = {}
+                if self.int_button in buttons:
+                    if isinstance(message, discord.PartialMessage) and not hasattr(message, "content"):
+                        message = await message.fetch()
+                    content = getattr(message, "content", "")
+                    hint = getattr(self.host, "luck_hint", "")
+                    if hint and hint in content:
+                        content = content.replace(hint + "\n", "", 1)
+                    if content:
+                        updated = getattr(self.host, "reduced_news", None) or self.news
+                        code = "tr2_int_combined" if combined else "s2_int_line_done"
+                        content = content.replace("\n" + _fallback(updated, self.lang), "", 1)
+                        changes["content"] = content.replace(_int_prompt(updated, self.lang),
+                                                            render(code, self.lang, loss=updated.loss), 1)
+                        changes["allowed_mentions"] = discord.AllowedMentions.none()
+                await message.edit(view=shown_view(self.host), **changes)
             except discord.HTTPException:
                 log.warning("Could not disable a Sanity next-step button")
 
@@ -368,7 +416,7 @@ class SanityButtons:
             self.used.discard(id(b))
             return
         res = box["res"]
-        await self._spent(interaction, b)
+        await _close_int_posts(self.db_path, news.event_id, interaction, self)
         text, view = int_text(self.db_path, news, res, self.lang)
         try:
             await announcer.post(interaction, text, view)
@@ -545,23 +593,19 @@ def talent_due(db_path: str, news: SD.News) -> bool:
 
 def follow(db_path: str, actor_id: object, campaign_id: Optional[int], investigator_id: Optional[int],
            event_id: Optional[int], lang: str, public: bool = True, host: Optional[discord.ui.View] = None,
-           reducible: bool = False, part_of_bout: bool = False, assessed: Optional[SD.News] = None
+           part_of_bout: bool = False, assessed: Optional[SD.News] = None
            ) -> Tuple[List[str], Optional[discord.ui.View], Optional[SD.News]]:
     """(lines to add to the post, the view to send it with, the news). host: the post's own view, which gets the
     buttons (returned as the view); else a SanityView when there are buttons. With no news: ([], host, None).
-    reducible: the host carries Reduce with Luck. part_of_bout: the loss is part of a bout just rolled (no other)."""
+    part_of_bout: the loss is part of a bout just rolled (no other)."""
     news = assessed or news_for(db_path, actor_id, campaign_id, investigator_id, event_id, lang, part_of_bout)
     if news is None:
         return [], host, None
     buttons = buttons_for(db_path, news, lang, public, part_of_bout)
-    lines = news_lines(news, lang, button=buttons is not None and buttons.int_button is not None, reducible=reducible,
+    lines = news_lines(news, lang, button=buttons is not None and buttons.int_button is not None,
                        bouts=buttons is not None and bool(buttons.bout_buttons), part_of_bout=part_of_bout)
-    if buttons is not None and buttons.talent_button is not None:
-        lines.append(render("b16s_talent_offer", lang, name=news.name))
     if buttons is None:
         return lines, host, news
-    if reducible and buttons.belief_button is not None:
-        lines.append(render("fx18q_reduce", lang))
     if host is not None:
         host.sanity_buttons = buttons           # the host may change them later (sanity_loss_views.ReduceView)
         return lines, buttons.attach(host), news
@@ -638,8 +682,9 @@ def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple
             return render("fx13s_int_fail_held", lang, name=news.name, roll=res.roll_id,
                           label=condition_name(None, held[0], held[1], lang)), None
         return render("s2_int_fail", lang, name=news.name, roll=res.roll_id), None
-    lines = [render("s2_int_success", lang, name=news.name, hours=res.hours, roll=res.roll_id,
-                    label=_name(res.insanity, lang) if res.insanity else "")]
+    from cocbot.ui.pulp_text import displayed_unit
+    hours = {c: displayed_unit("hours", res.hours, c) for c in ("en", "zh")}
+    lines = [render("s2_int_success", lang, name=news.name, hours=hours, roll=res.roll_id)]
     # the post that says the insanity begins carries its bout, read from the present state: one bout per
     # loss (whichever post's buttons roll it), so none once the loss's bout was rolled; a standard 7e campaign rolls
     # the 7e tables
@@ -687,6 +732,7 @@ async def after_int(db_path: str, interaction: discord.Interaction, roll, lang: 
         if got is None:
             return
         loss, res = got
+        await _close_int_posts(db_path, loss, interaction)
         news = news_for(db_path, roll.user_id, roll.campaign_id, roll.investigator_id, loss, lang)
         if news is None:
             return
@@ -778,7 +824,10 @@ def recovery_offers(conn, ctx, campaign_id, kind=SD.TEMPORARY):
     rows = [(e.investigator.name, m, _last_removal(conn, m)) for e in roster if _can_recover(e)
             for m in e.conditions if m.bot_key == kind]
     period = _period(conn, campaign_id, kind)
-    heading = render("fx18z_sleep" if kind == SD.TEMPORARY else "fx18z_phase", ctx.lang)
+    code = "fx18z_sleep" if kind == SD.TEMPORARY else "fx18z_phase"
+    if kind == SD.INDEFINITE and CampaignService(conn).channel_rules(campaign_id)[1].ruleset == PULP:
+        code = "tr2_phase_pulp"
+    heading = render(code, ctx.lang)
     posts = []
     for i in range(0, len(rows), 25):
         group = rows[i:i + 25]
@@ -793,17 +842,40 @@ async def post_recovery(interaction, posts):
         await send_parts(send, send, text, view, allowed_mentions=discord.AllowedMentions.none())
 
 
+def previous_rest(conn, campaign_id, day):
+    """Start of yesterday if the Keeper gave that day's rest, including across restarts."""
+    previous = conn.execute("SELECT ref_id FROM campaign_events WHERE campaign_id=? AND kind='rest_day' "
+                            "AND new_value=? ORDER BY event_id DESC LIMIT 1",
+                            (campaign_id, str(day - 1))).fetchone()
+    return previous[0] if previous else None
+
+
 def day_text(conn, campaign_id: int, keeper_id: object, number: int, rows, lang: str) -> str:
     """/keeper day's post."""
     camp = CampaignService(conn)._campaign(campaign_id)
-    lines = [render("s2_day_begin", lang, day=number, campaign=camp.name if camp else "?", keeper=mention(keeper_id))]
+    since = previous_rest(conn, campaign_id, number)
+    if since is None:
+        lines = [render("s2_day_begin", lang, day=number, campaign=camp.name if camp else "?", keeper=mention(keeper_id))]
+    else:
+        lines = [render("tr2_day", lang, day=number, campaign=camp.name)]
+        changed = {str(uid) for uid, in conn.execute(
+            "SELECT p.user_id FROM campaign_events e JOIN campaign_investigators p "
+            "ON p.investigator_id=e.investigator_id AND p.campaign_id=e.campaign_id "
+            "WHERE e.campaign_id=? AND e.event_id>? AND (e.kind='join' OR e.field IN ('san','cthulhu_mythos'))",
+            (campaign_id, since))}
     for r in rows:
+        if since is not None and str(r.user_id) not in changed:
+            continue
         at = (int(r.san) + 4) // 5 if r.san else None
         code = "s2_day_row" if at else "s2_day_row_none"
+        if since is not None:
+            code = "tr2_day_row" if at else "tr2_day_row_none"
         lines.append(render(code, lang, name=r.name, user=mention(r.user_id), san="—" if r.san is None else r.san,
                             max="—" if r.maximum is None else r.maximum, at=at))
     if not rows:
         lines.append(render("s2_day_empty", lang))
+    if since is None:
+        lines.insert(0, render("s3_day_rest_line", lang))
     return "\n".join(lines)
 
 
@@ -822,7 +894,6 @@ async def day_command(db_path: str, interaction: discord.Interaction) -> None:
             text = day_text(conn, camp.id, interaction.user.id, number, rows, ctx.lang)
             day_event = SD.current_day(conn, camp.id)[0]
             offers = recovery_offers(conn, ctx, camp.id)
-            text += "\n" + render("s3_day_rest_line", ctx.lang)          # the Keeper's "A day's rest"
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
