@@ -118,6 +118,9 @@ async def reply(client, interaction) -> None:
     view, line = recover(client.db_path, interaction.user.id, getattr(interaction, "channel_id", None), lang,
                          custom=str((interaction.data or {}).get("custom_id", "")))
     custom = str((interaction.data or {}).get("custom_id", "")).split(":")
+    if (view and hasattr(view, "sanity_post_id") and interaction.message is not None
+            and not getattr(getattr(interaction.message, "flags", None), "ephemeral", False)):
+        view.sanity_post = interaction.message
     controls = {"view": view} if view else {}
 
     def specific(keeper) -> str:
@@ -146,7 +149,8 @@ async def reply(client, interaction) -> None:
     try:
         if interaction.response.is_done():
             return
-        if custom[0] != "question" and interaction.type is discord.InteractionType.component and interaction.message is not None:
+        if (custom[0] not in ("question", "san.reduce", "san.talent")
+                and interaction.type is discord.InteractionType.component and interaction.message is not None):
             try:
                 await interaction.response.edit_message(view=None)      # the dead buttons go from the post
             except discord.HTTPException:

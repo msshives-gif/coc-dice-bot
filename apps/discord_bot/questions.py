@@ -172,6 +172,13 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
     with get_conn(db_path) as conn:
         if custom:
             parts = custom.split(":")
+            if (len(parts) == 3 and parts[0] in ("san.reduce", "san.talent")
+                    and all(p.isdecimal() and len(p) <= 18 for p in parts[1:])):
+                if parts[0] == "san.reduce":
+                    from apps.discord_bot.sanity_loss_views import recover_reduction
+                    return recover_reduction(conn, db_path, user, channel, lang, int(parts[1]), int(parts[2]))
+                from apps.discord_bot.sanity_day_views import recover_talent
+                return recover_talent(conn, db_path, user, channel, lang, int(parts[1]), int(parts[2]))
             if len(parts) != 3 or parts[0] != "question" or not parts[1].isdecimal() or len(parts[1]) > 18:
                 return None, None
             keys = [int(parts[1])]
@@ -282,6 +289,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                     line, controls = opposed_damage(conn, db_path, result, lang)
                     if controls:
                         found.append((controls, line))
+        if roll and not found:
+            from apps.discord_bot.sanity_loss_views import recover_reduction
+            return recover_reduction(conn, db_path, user, channel, lang, roll)
         if len(found) == 1:
             return found[0]
         if found:
@@ -476,6 +486,9 @@ def rebuild(conn, db_path, q, lang):
         if kind == "develop":
             return DevelopmentView(db_path, cid, [(iid, data["name"])], lang)
         return SelfHelpView(db_path, cid, iid, lang, **data)
+    if kind == "san.add":
+        from apps.discord_bot.pulp_table_next import restore_insane_talent
+        return restore_insane_talent(conn, db_path, lang, q)
     if kind == "mythos":
         from apps.discord_bot.sanity_day_views import SanityView, SanityButtons
         return SanityView(SanityButtons(db_path, lang, cid, iid, data["name"], mythos_event=q["event_id"]))

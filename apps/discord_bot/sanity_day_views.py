@@ -249,6 +249,72 @@ async def _say(interaction: discord.Interaction, text: str) -> None:
         await interaction.response.send_message(text[:2000], ephemeral=True)
 
 
+def original_post(view, interaction):
+    """A recovered control is private. Edit only its original public post."""
+    message = getattr(view, "sanity_post", None)
+    if message is None and view.sanity_post_id:
+        partial = getattr(getattr(interaction, "channel", None), "get_partial_message", None)
+        if partial:
+            message = partial(int(view.sanity_post_id))
+    return message
+
+
+async def spent_controls(message, button):
+    """Disable just this button. The other original IDs still go through normal restart recovery."""
+    if isinstance(message, discord.PartialMessage) and not hasattr(message, "components"):
+        message = await message.fetch()
+    if not getattr(message, "components", None):
+        return {}
+    view = discord.ui.View.from_message(message)
+
+    async def recover(it):
+        from apps.discord_bot.dead_buttons import reply
+        await reply(it.client, it)
+
+    for item in view.children:
+        if item.custom_id == button.custom_id:
+            item.disabled = True
+        else:
+            item.callback = recover
+    return dict(view=view)
+
+
+def talent_rolled(conn, event):
+    return conn.execute("SELECT 1 FROM questions WHERE kind='san.add' AND event_id=?", (event,)).fetchone()
+
+
+def recover_talent(conn, db_path, user, channel, lang, event, roll):
+    """The optional roll shares the insanity's audience and channel, independently of the Mythos answer."""
+    from apps.discord_bot.pulp_table_next import require_insane_offer
+    from cocbot.campaigns import questions
+    from cocbot.i18n import localize
+    row = conn.execute("SELECT question_id FROM questions WHERE kind='mythos' AND event_id=? AND channel_id=?",
+                       (event, str(channel))).fetchone()
+    if not row:
+        return None, None
+    q = questions.get(conn, row[0])
+    if not questions.allowed(conn, q, user, channel):
+        return None, None
+    if roll:
+        from cocbot.rolls.service import RollService
+        source = RollService(conn)._get(roll)
+        reading = SD.int_reading(conn, source)
+        if (not reading or not reading[1].insanity or reading[1].insanity.event_id != event
+                or str(source.channel_id) != str(channel)):
+            return None, None
+    if talent_rolled(conn, event):
+        return None, render("nb_used", lang)
+    cid, iid = q["campaign_id"], q["investigator_id"]
+    try:
+        require_insane_offer(conn, cid, iid, channel, event)
+    except CharacterError as exc:
+        return None, localize(exc.args[0], lang)
+    view = SanityView(SanityButtons(db_path, lang, cid, iid, q["snapshot"]["data"]["name"],
+                                    talent_event=event, talent_roll=roll))
+    view.sanity_post_id = q["message_id"]
+    return view, None
+
+
 class SanityButtons:
     """The buttons of one post, put on a view of their own or on the post's view (host)."""
 
@@ -256,7 +322,7 @@ class SanityButtons:
                  news: Optional[SD.News] = None, int_button: bool = False, mythos_event: Optional[int] = None,
                  bouts: bool = False, insanity_event: Optional[int] = None, loss_event: Optional[int] = None,
                  ruleset: Optional[str] = None, talent_event: Optional[int] = None, belief: bool = False,
-                 private_loss: bool = False):
+                 private_loss: bool = False, talent_roll: Optional[int] = None):
         self.db_path, self.lang = db_path, lang
         # the loss the bouts are for (news's own, or the change a revert set an insanity again for)
         self.loss_event = loss_event if loss_event is not None else (news.event_id if news is not None else None)
@@ -294,10 +360,12 @@ class SanityButtons:
                      data=dict(name=name, insanity=insanity_event, ruleset=ruleset or (news.ruleset if news else None),
                                repeat=bool(news and news.again)))
         self.talent_event = talent_event    # (Pulp Cthulhu p. 75): the insanity an insane talent may follow
+        self.talent_roll = talent_roll
         self.talent_button = None
         if talent_event is not None:
             self.talent_button = self._button(label("b16s_btn_talent", lang, 80), "✨", self._insane_talent,
                                               discord.ButtonStyle.secondary)
+            self.talent_button.custom_id = f"san.talent:{talent_event}:{talent_roll or 0}"
 
         self.belief_button = None
         self.private_loss = private_loss
@@ -438,31 +506,40 @@ class SanityButtons:
     async def _insane_talent(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
         """(Pulp Cthulhu p. 75): a Keeper rolls the insane talent the insanity may bring, as `/pulp table
         insane_talents` does about this hero (its Add press is the player's). Refused once the insanity is gone."""
-        from apps.discord_bot.pulp_next import hold
-        from apps.discord_bot.pulp_table_next import Target, table_view
+        from apps.discord_bot.pulp_table_next import Target, insane_talent_view, require_insane_offer
         from apps.discord_bot.pulp_views import rng
+        from cocbot.characters.service import InvalidState
+        from cocbot.pulp.one_tx import one_tx
         from cocbot.pulp import rules as R
         from cocbot.ui.pulp_text import table_text
         if not self._keeper(interaction):
             await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
             return
         try:
-            with get_conn(self.db_path) as conn:
-                from apps.discord_bot.pulp_table_next import require_insane_offer
+            with get_conn(self.db_path) as db, one_tx(db) as conn:
                 require_insane_offer(conn, self.campaign_id, self.investigator_id, interaction.channel_id,
                                      self.talent_event)
                 inv = CampaignService(conn).entry(
                     interaction.user.id, self.campaign_id, self.investigator_id).investigator
+                if talent_rolled(conn, self.talent_event):
+                    raise InvalidState(Msg("nb_used"))
+                tr = R.roll_table("insane_talents", rng())
+                target = Target(inv, self.campaign_id, self.talent_event)
+                view = insane_talent_view(conn, self.db_path, self.lang, target, tr.entry, tr.roll,
+                                          self.talent_roll or None, interaction.channel_id, interaction.user.id)
         except CharacterError as e:
             await reply_error(interaction, e, self._ctx(interaction))
             return
         self.used.add(id(b))
-        tr = R.roll_table("insane_talents", rng())
-        target = Target(inv, self.campaign_id, self.talent_event)
-        view = table_view(self.db_path, self.lang, target, tr.entry, (),
-                          [(R.insane_talent_key(tr.entry.name), "insane")])
         text = table_text(tr, self.lang, campaign=True, about=inv.name)
         await announcer.post(interaction, text, view)
+        if hasattr(self.host, "sanity_post_id"):
+            message = original_post(self.host, interaction)
+            try:
+                if message and (controls := await spent_controls(message, b)):
+                    await message.edit(**controls)
+            except discord.HTTPException:
+                log.warning("Could not disable the original insane talent button")
         await self._spent(interaction, b)
 
     # --- the bout of madness (Pulp) -------------------------------------------------------------------------------
@@ -701,7 +778,8 @@ def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple
         lines.append(render("b16s_talent_offer", lang, name=news.name))
     buttons = SanityButtons(db_path, lang, news.campaign_id, news.investigator_id, news.name, news,
                             mythos_event=res.insanity.event_id if res.insanity else None, bouts=bout,
-                            insanity_event=res.insanity.event_id if res.insanity else None, talent_event=talent)
+                            insanity_event=res.insanity.event_id if res.insanity else None, talent_event=talent,
+                            talent_roll=res.roll_id)
     return "\n".join(lines), (SanityView(buttons) if buttons.items else None)
 
 

@@ -740,7 +740,9 @@ class TableNextView(QuestionView):
             self.used.add(id(b))
             try:
                 from cocbot.pulp.one_tx import one_tx
-                with get_conn(self.db_path) as raw, one_tx(raw) as conn:
+                decision = getattr(b, "question", None)
+                with get_conn(self.db_path) as raw, (decision.answering(interaction, key) if decision
+                                                     else one_tx(raw)) as conn:
                     if kind == "insane" and self.target.campaign_id is not None:
                         require_insane_offer(conn, self.target.campaign_id, self.target.inv.id,
                                              interaction.channel_id, self.target.insanity_event)
@@ -754,10 +756,53 @@ class TableNextView(QuestionView):
                 return
             await announcer.post(interaction)
             await self._done(interaction, b)
+            if hasattr(self, "sanity_post_id"):
+                from apps.discord_bot.sanity_day_views import original_post
+                message = original_post(self, interaction)
+                if message:
+                    try:
+                        await message.edit(view=self)
+                    except discord.HTTPException:
+                        log.warning("Could not disable the original Add button")
             from apps.discord_bot.pulp_talent_choice import ask_choice          # its choice, asked now
             await ask_choice(interaction, self.db_path, self.lang, self.target.inv.id, change.talent_key,
                              public=self.target.campaign_id is not None)
         return cb
+
+
+def insane_talent_view(conn, db_path, lang, target, entry, result, roll, channel, actor=None):
+    """The saved Add decision doubles as the receipt for the Keeper's one draw per insanity."""
+    from apps.discord_bot.questions import Decision
+    from cocbot.campaigns.concealed import concealed_campaign
+    from cocbot.campaigns.questions import finish
+    if roll and concealed_campaign(conn, roll) is not None:
+        roll = None
+    key = R.insane_talent_key(entry.name)
+    view = TableNextView(db_path, lang, target, entry, talents=[(key, "insane")])
+    offer = Decision(*view.talent_buttons).ask(
+        db_path, "san.add", "opener", user=target.inv.owner_user_id, campaign=target.campaign_id,
+        investigator=target.inv.id, event=target.insanity_event, roll=roll, channel=channel,
+        data=dict(key=key, result=result), tx=conn)
+    if not view.talent_buttons:
+        if actor is not None:
+            finish(conn, offer.question_id, "withdrawn", actor, "held")
+        return None
+    return view
+
+
+def restore_insane_talent(conn, db_path, lang, q):
+    from cocbot.db import repo_investigators as repo
+    saved = q["snapshot"]["data"]
+    entry = R.insane_talents().get(saved["key"])
+    inv = repo.get(conn, q["investigator_id"])
+    if not entry or not inv or str(inv.owner_user_id) != q["user_id"]:
+        return None
+    require_insane_offer(conn, q["campaign_id"], inv.id, q["channel_id"], q["event_id"])
+    target = Target(inv, q["campaign_id"], q["event_id"])
+    view = insane_talent_view(conn, db_path, lang, target, entry, saved["result"], q["roll_id"], q["channel_id"])
+    if view:
+        view.sanity_post_id = q["message_id"]
+    return view
 
 
 def restore_table(conn, db_path, lang, q):

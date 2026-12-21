@@ -38,6 +38,74 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         confirm = play.it(ALICE, TABLE)
         self.arun(p.response.calls[0][2]["view"].confirm_button.callback(confirm))
 
+    def restart(self, view, button, uid):
+        import discord
+        from apps.discord_bot.dead_buttons import reply
+        from apps.discord_bot.questions import posted
+        message = Message()
+        message.id, message.created_at = 10004, discord.utils.utcnow()
+        message.components = [discord.ActionRow(row) for row in view.to_components()]
+        posted(view, message)
+        view.stop()
+        it = play.it(uid, TABLE, message=message)
+        it.type = discord.InteractionType.component
+        it.data = {"custom_id": button.custom_id}
+        self.arun(reply(self.bot, it))
+        self.assertFalse(message.edits)
+        return message, it.response.calls[0][2]["view"]
+
+    def test_reduce_after_restart_preserves_the_keepers_belief_link(self):
+        from apps.discord_bot.questions import recover
+        from cocbot.campaigns.questions import keeper_waiting
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Believer", "no")
+        _, loss = self.loss("4")
+        post, fresh = self.restart(loss, loss.reduce_button, ALICE)
+        self.assertIsNone(recover(self.db, ALICE, TABLE + 1, "en", roll=loss.roll_id)[0])
+        self.halve(fresh)
+        self.assertEqual(self.values()[2:], (43, 42))
+        self.assertIn("spent 8 Luck", post.edits[-1]["content"])
+        waiting = keeper_waiting(self.reader, self.cid)
+        self.assertIn(("belief.first", str(post.id)), [(q.kind, q.message_id) for q in waiting])
+        belief = next(b for b in post.edits[-1]["view"].children if "First-hand" in b.label and not b.disabled)
+        live, _ = recover(self.db, KEEPER, TABLE, "en", custom=belief.custom_id)
+        self.press(live.buttons.belief_button)
+        self.assertTrue(self.inv().believer)
+
+    def insanity(self):
+        button = self.adjust(san="-5")[2]["view"].buttons.int_button
+        return self.press(button, ALICE, 0, 3, 4).followup.calls[-1][1]["view"]
+
+    def test_recovered_talent_roll_leaves_the_bout_and_mythos_answerable(self):
+        from apps.discord_bot.questions import recover
+        view = self.insanity()
+        button = view.buttons.talent_button
+        post, fresh = self.restart(view, button, KEEPER)
+        other, _ = recover(self.db, KEEPER, TABLE, "en", custom=button.custom_id)
+        result = self.press(fresh.buttons.talent_button, KEEPER, 4)
+        self.assertIn("Insane constitution", play.text_of(result.response.calls[0]))
+        play.feed()  # no second draw
+        self.assertIn("used already", play.text_of(self.press(other.buttons.talent_button).response.calls[0]))
+        buttons = post.edits[-1]["view"].children
+        for label in ("The Mythos", "real time"):
+            old = next(b for b in buttons if label in b.label and not b.disabled)
+            live, _ = recover(self.db, KEEPER, TABLE, "en", custom=old.custom_id)
+            self.press(live.children[0], KEEPER, 3, 3, 3)
+        self.assertEqual(self.inv().skills["cthulhu_mythos"], 5)
+        self.assertTrue(self.q("SELECT 1 FROM campaign_events WHERE kind='sanity_bout'"))
+
+    def test_old_add_and_numbered_roll_share_the_original_talent(self):
+        from apps.discord_bot.questions import recover
+        view = self.insanity()
+        rolled = self.press(view.buttons.talent_button, KEEPER, 4).response.calls[0][2]["view"]
+        post, fresh = self.restart(rolled, rolled.talent_buttons[0], ALICE)
+        play.feed()
+        other, _ = recover(self.db, ALICE, TABLE, "en", roll=view.buttons.talent_roll)
+        self.press(fresh.talent_buttons[0], ALICE)
+        self.assertIn("insane_constitution", self.inv().talents)
+        self.assertTrue(post.edits[-1]["view"].talent_buttons[0].disabled)
+        again = self.press(other.talent_buttons[0], ALICE)
+        self.assertIn("used already", play.text_of(again.response.calls[0]))
+
     def test_a_halving_that_withdraws_the_insanity_leaves_the_int_success_its_own_bout(self):
         """10 from 45 halved to 5, INT passed: the temporary-insanity post carries working bout buttons,
         and once one is rolled the loss post's buttons refuse (one horror, one bout)."""

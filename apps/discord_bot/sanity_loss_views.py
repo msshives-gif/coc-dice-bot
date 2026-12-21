@@ -433,6 +433,34 @@ async def answer_typed(view: "BoutQuestionView", interaction: discord.Interactio
     await entry.post(interaction, res, said)
 
 
+def recover_reduction(conn, db_path, user, channel, lang, roll_id, event=None):
+    """The loss on the roll is the offer. Only confirming a price needs a question of its own."""
+    from cocbot.campaigns.concealed import concealed_campaign
+    from cocbot.i18n import localize
+    rec = SL.stored(conn, roll_id)
+    if not rec or rec.player_id != str(user) or (event is not None and event != rec.event_id):
+        return None, None
+    roll = SL._roll(conn, roll_id)
+    if (not SL.is_sanity_roll(roll) or str(roll.channel_id) != str(channel)
+            or concealed_campaign(conn, roll_id) is not None
+            or CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset != PULP
+            or not SL.offers_reduce(conn, rec)):
+        return None, None
+    try:
+        SL.check_reduce(conn, user, roll_id)
+    except CharacterError as exc:
+        return None, localize(exc.args[0], lang) if event is not None else None
+    if SL.reduction(conn, roll_id):
+        return None, render("rs3_reduce_done_already", lang) if event is not None else None
+    view = ReduceView(db_path, rec, lang)
+    # /rolls is private. The shared post is the one tagged by the other decisions on this loss.
+    row = conn.execute("SELECT message_id FROM questions WHERE event_id=? AND channel_id=? "
+                       "AND kind IN ('int','belief.first','san.bout') AND message_id IS NOT NULL "
+                       "ORDER BY question_id LIMIT 1", (rec.event_id, str(channel))).fetchone()
+    view.sanity_post_id = row[0] if row else None
+    return view, None
+
+
 class ReduceView(QuestionView):
     """Pulp: on the posted loss, the roller's "Reduce with Luck" (anyone else is told privately)."""
 
@@ -441,6 +469,7 @@ class ReduceView(QuestionView):
         self.db_path, self.roll_id, self.lang = db_path, rec.roll_id, lang
         self.event_id, self.loss = rec.event_id, rec.lost     # this post's own loss, never a newer one
         self.reduce_button = discord.ui.Button(label=label("rs3_btn_reduce", lang, 80), emoji="🍀",
+                                               custom_id=f"san.reduce:{rec.roll_id}:{rec.event_id}",
                                                style=discord.ButtonStyle.success)
         self.reduce_button.callback = self._press  # type: ignore[assignment]
         self.add_item(self.reduce_button)
@@ -454,6 +483,9 @@ class ReduceView(QuestionView):
     async def _press(self, interaction: discord.Interaction) -> None:
         lang = _lang(self.db_path, interaction)
         message = getattr(interaction, "message", None)
+        if hasattr(self, "sanity_post_id"):
+            from apps.discord_bot.sanity_day_views import original_post
+            message = original_post(self, interaction)
         try:
             with get_conn(self.db_path) as conn:
                 rec = SL.check_reduce(conn, interaction.user.id, self.roll_id)
@@ -531,7 +563,11 @@ class ReduceView(QuestionView):
                 from cocbot.ui.pulp_text import split_message
                 parts = split_message(text)
                 try:
-                    await message.edit(content=parts[0], view=keep if len(parts) == 1 else None,
+                    controls = dict(view=keep if len(parts) == 1 else None)
+                    if hasattr(self, "sanity_post_id"):
+                        from apps.discord_bot.sanity_day_views import spent_controls
+                        controls = await spent_controls(message, self.reduce_button)
+                    await message.edit(content=parts[0], **controls,
                                        allowed_mentions=discord.AllowedMentions.none())
                     for n, part in enumerate(parts[1:], start=1):     # a long post goes on in more messages
                         sent = await it.followup.send(part, **({"view": keep} if keep is not None and
@@ -595,7 +631,8 @@ class ReduceView(QuestionView):
             if rec.hardened_set:
                 rec = SL.stored(conn, self.roll_id)
         sb = getattr(self, "sanity_buttons", None)
-        int_live = (sb is not None and sb.int_button is not None and news is not None and news.int_roll
+        int_live = ((sb is not None and sb.int_button is not None or hasattr(self, "sanity_post_id"))
+                    and news is not None and news.int_roll
                     and news.san > 0)                   # none at Sanity 0
         earlier = withdrawn is not None and withdrawn.earlier is not None       # nothing announced for it
         lines = news_lines(news, self.lang, button=int_live, earlier=earlier) if news is not None else []
