@@ -789,6 +789,10 @@ def rebuild(conn, db_path, q, lang):
         if kind == "luck":
             status = svc.luck_status(q["user_id"], roll.id)
             if status.eligible and roll.state_version == data["version"]:
+                if roll.opposed_of and not roll.private:
+                    from apps.discord_bot.combat_luck_views import recovered_after
+                    return rolls.LuckConfirmView(db_path, status, data["display"], lang,
+                                                 after=recovered_after(svc, db_path, roll, lang))
                 return rolls.LuckConfirmView(db_path, status, data["display"], lang, extra_lines=data["extra"],
                                              public_message=rolls.public_post(db_path, roll))
             return None

@@ -219,8 +219,9 @@ def _payments(conn, campaign_id, investigator_id):
                                        None, None, None, None, str(payment.left))
 
 
-def _roll_reminders(conn, campaign_id, investigator_id):
-    """These two lines on roll posts have no answer record. Age only the roll itself."""
+def _roll_reminders(conn, campaign_id, investigator_id, keeper):
+    """These reminders live on the roll itself, without a separate question."""
+    from cocbot.rolls.opposed import can_answer
     from cocbot.rolls.outcome import outcome
     from cocbot.rolls.service import RollService
     rolls = RollService(conn)
@@ -229,18 +230,25 @@ def _roll_reminders(conn, campaign_id, investigator_id):
         "WHERE c.status='active' AND r.campaign_id=? AND (? IS NULL OR r.investigator_id=?) "
         "AND r.created_at>strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes') "
         "AND r.created_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-        "AND (r.attempt='pushed' OR (r.subject_kind='characteristic' AND r.subject_key='SAN')) "
+        "AND (r.opposed_of=r.roll_id OR r.attempt='pushed' OR (r.subject_kind='characteristic' AND r.subject_key='SAN')) "
         "ORDER BY r.roll_id", (campaign_id, investigator_id, investigator_id))
     for row in rows:
         roll = rolls._get(row[0])
-        if roll is None or outcome(roll).passed:
+        if roll is None:
             continue
-        kind = "push_failed" if roll.attempt == "pushed" else "involuntary"
+        if roll.opposed_of:
+            if not roll.channel_id or not can_answer(rolls, roll, keeper):
+                continue
+            kind = "opposed"
+        elif outcome(roll).passed:
+            continue
+        else:
+            kind = "push_failed" if roll.attempt == "pushed" else "involuntary"
         yield WaitingQuestion(kind, roll.investigator_name, datetime.fromisoformat(roll.created_at),
                               roll.guild_id, roll.channel_id, None, roll.id)
 
 
-def keeper_waiting(conn, campaign_id, investigator_id=None) -> list[WaitingQuestion]:
+def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> list[WaitingQuestion]:
     """Private Console items in posting order. Never rebuild a view here."""
     rows = conn.execute(
         "SELECT q.*, coalesce(i.name, r.investigator_name) AS name, "
@@ -252,7 +260,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None) -> list[WaitingQuest
         "AND (? IS NULL OR coalesce(q.investigator_id,r.investigator_id)=?) "
         "ORDER BY q.asked_at, q.question_id",
         (campaign_id, *KEEPER_AUDIENCES, investigator_id, investigator_id))
-    items = list(_roll_reminders(conn, campaign_id, investigator_id))
+    items = list(_roll_reminders(conn, campaign_id, investigator_id, keeper))
     payments = dict(_payments(conn, campaign_id, investigator_id))
     repeats = set()
     for q in rows:

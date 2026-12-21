@@ -149,6 +149,7 @@ CATALOG: Dict[str, tuple] = {
     "wl_roll": ("`/rolls roll:{n}`", "`/rolls roll:{n}`"),
     "wl_party": ("party roll", "团体检定"),
     "wl_push_failed": ("pushed roll failed: your consequence", "孤注一掷失败：请决定后果"),
+    "wl_opposed": ("Roll against", "进行对抗检定"),
     "wl_involuntary": ("involuntary action", "非自主行动"),
     "wl_bout": ("is the bout over?", "疯狂发作结束了吗？"),
     "wl_san_bout": ("bout or summary?", "实时发作还是总结？"),
@@ -1510,6 +1511,8 @@ CATALOG: Dict[str, tuple] = {
     "nb_healed": ("🩹 **{healer}** heals **{name}** with {skill} ({how}).", "🩹 **{healer}** 用{skill}治疗了 **{name}**（{how}）。"),
     "nb_luck_correction": ("🍀 Correction: **{who}** spent Luck on roll #{id} ({subject}): {natural} → {effective}, now a **{level}**.",
                            "🍀 更正：**{who}** 在检定 #{id}（{subject}）上消耗了幸运：{natural} → {effective}，现为**{level}**。"),
+    "luck_extreme_correction": ("🍀 Correction: **{who}** spent Luck on roll #{id} ({subject}): {natural} → {effective}, now an **{level}**.",
+                                "🍀 更正：**{who}** 在检定 #{id}（{subject}）上消耗了幸运：{natural} → {effective}，现为**{level}**。"),
     "nb_luck_correction_failed": ("⚠️ The Luck was spent, but the table did not get it: the roll's message could not be updated and no correction could be posted. Tell the table the new result.",
                                   "⚠️ 幸运已消耗，但其他人看不到：检定消息无法更新，也无法发布更正。请告诉大家新的结果。"),
     # a psychic power's magic-point cost, paid from the check (cocbot/pulp/psychic.py)
@@ -2443,6 +2446,8 @@ CATALOG: Dict[str, tuple] = {
     "rolls_pushed_by_tag": ("pushed as #{id}", "已孤注一掷为 #{id}"),
     # --- opposed rolls (docs/ROLLS.md, "Opposed rolls") ---------------------------------------------------
     "po_button": ("Roll against", "对抗"),
+    "opposed_closed": ("This opposed action isn't available to you here anymore.",
+                        "你已无法在这里进行这项对抗操作。"),
     "po_started": ("⚔️ Opposed roll: anyone else can press **Roll against** within 30 minutes to roll the other side.",
                    "⚔️ 对抗检定：其他任何人可在 30 分钟内按 **对抗** 掷另一方。"),
     "po_answered_line": ("⚔️ {skill} · See the latest comparison with #{id}",

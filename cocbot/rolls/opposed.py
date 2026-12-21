@@ -326,6 +326,18 @@ def answered(svc: RollService, first_id: int) -> Optional[Opposed]:
     return None if r is None else _result(svc, int(first_id), int(r[0]), already=True)
 
 
+def _expired(svc, first):
+    return (svc.clock() - _parse_ts(first.created_at)).total_seconds() > OPPOSED_WINDOW_SECONDS
+
+
+def can_answer(svc: RollService, first: Roll, user_id: object) -> bool:
+    """Can this person reopen the public invitation? The form still checks the chosen subject."""
+    from cocbot.campaigns.standing import refusal, roll_campaign
+    return (first.opposed_of == first.id and not first.opposed_by and not first.private
+            and first.user_id != str(user_id) and not _expired(svc, first)
+            and not refusal(svc.conn, roll_campaign(first), first.investigator_id))
+
+
 def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[[object], CheckPlan], *,
            guild_id: Optional[object] = None, channel_id: Optional[object] = None,
            bonus_penalty: int = 0, pick=None, declare: Optional[str] = None, keeper_picked=False) -> Opposed:
@@ -346,7 +358,7 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
             return done
         if str(user_id) == first.user_id:
             raise InvalidState(Msg("po_own"))
-        if (svc.clock() - _parse_ts(first.created_at)).total_seconds() > OPPOSED_WINDOW_SECONDS:
+        if _expired(svc, first):
             raise InvalidState(Msg("po_expired"))
         from cocbot.campaigns.standing import require_roll  # opened in a campaign since ended
         require_roll(conn, first)

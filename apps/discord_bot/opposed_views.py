@@ -1,7 +1,7 @@
 """Opposed rolls on Discord. /check opposed:True posts the first side with a "Roll against" button that anyone
 but the roller can press for 30 minutes; the form takes the presser's subject (a skill or characteristic of their own
 investigator, or a number for a non-player character) and bonus or penalty dice; the bot posts the comparison.
-The decisions are in cocbot/rolls/opposed.py. In memory only: after a restart the button no longer answers."""
+The decisions are in cocbot/rolls/opposed.py. The first roll is the durable invitation."""
 from __future__ import annotations
 
 import logging
@@ -80,16 +80,21 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
 class OpposedView(QuestionView):
     """The first side's one button, "Roll against", for anyone but the roller."""
 
-    def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str):
+    def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, *, recovery=False):
         super().__init__(timeout=OPPOSED_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.starter, self.lang = db_path, roll.id, roll.user_id, lang
         self.names: Dict[int, str] = {roll.id: display_name}
         self.allow_declare = roll.campaign_id is None or roll.rules.ruleset == "pulp"
         self.against_button = discord.ui.Button(label=label("po_button", lang, 80), emoji="⚔️",
                                                 style=discord.ButtonStyle.primary)
+        self.against_button.custom_id = f"against:{roll.id}:{self.against_button.custom_id}"
         self.against_button.callback = self._press  # type: ignore[assignment]
         self.add_item(self.against_button)
         self.luck_button = None
+        self.recovery = recovery
+        self.original = None
+        if recovery:  # Do not register fresh talent questions just to resume one control.
+            return
         with get_conn(db_path) as conn:             # the starter's Luck, before the answer too
             luck = roll.investigator_id is not None and RollService(conn)._status(roll).eligible
             from apps.discord_bot.pulp_run_views import controls
@@ -99,6 +104,7 @@ class OpposedView(QuestionView):
         if luck:
             self.luck_button = discord.ui.Button(label=label("luck_button", lang, 80), emoji="🍀",
                                                  style=discord.ButtonStyle.secondary)
+            self.luck_button.custom_id = f"opposed_luck:{roll.id}:{self.luck_button.custom_id}"
             self.luck_button.callback = self._luck  # type: ignore[assignment]
             self.add_item(self.luck_button)
 
@@ -164,7 +170,48 @@ class OpposedView(QuestionView):
         if str(interaction.user.id) == self.starter:
             await _reply(interaction, f"⚠️ {render('po_own', lang)}")
             return
-        await interaction.response.send_modal(OpposedModal(self, lang, getattr(interaction, "message", None)))
+        message = self.original if self.recovery else getattr(interaction, "message", None)
+        await interaction.response.send_modal(OpposedModal(self, lang, message))
+
+
+def recover_control(conn, db_path, roll, user, channel, lang, *, action=None, message=None):
+    """Private copy of just the answer or the caller's own Luck, never the other roller's detail."""
+    from cocbot.campaigns.standing import refusal, roll_campaign
+    from cocbot.rolls.opposed import can_answer
+    from apps.discord_bot.combat_luck_views import open_luck, recovered_after
+    if (not roll or not roll.opposed_of or roll.private or channel is None
+            or roll.channel_id != str(channel) or refusal(conn, roll_campaign(roll), roll.investigator_id)):
+        return None
+    if getattr(getattr(message, "flags", None), "ephemeral", False):
+        message = None
+    svc = RollService(conn)
+    if action is None:
+        from apps.discord_bot.roll_views import _public_rolls
+        live = _public_rolls.get(("opposed", db_path, roll.opposed_of))
+        if live is not None and not live.is_finished():
+            return None  # Spend from the live comparison while it still has controls.
+    if action != "opposed_luck" and can_answer(svc, roll, user):
+        view = OpposedView(db_path, roll, f"<@{roll.user_id}>", lang, recovery=True)
+        view.original = message
+        return view
+    if (action == "against" or roll.user_id != str(user) or not roll.investigator_id
+            or not svc.luck_status(user, roll.id).eligible):
+        return None
+    out = answered(svc, roll.opposed_of)
+    if out and out.by == "firearm":
+        return None
+    view = _Holder()
+    button = discord.ui.Button(label=label("luck_button", lang, 80), emoji="🍀")
+    button.custom_id = f"opposed_luck:{roll.id}:{button.custom_id}"
+    after = recovered_after(svc, db_path, roll, lang, message)
+
+    async def spend(interaction):
+        await open_luck(interaction, db_path, roll.id, after)
+
+    button.callback = spend
+    view.luck_button = button
+    view.add_item(button)
+    return view
 
 
 class OpposedModal(announcer.Modal):
@@ -173,6 +220,7 @@ class OpposedModal(announcer.Modal):
 
     def __init__(self, parent: OpposedView, lang: str, roll_message=None):
         super().__init__(title=label("po_modal_title", lang, 45, id=parent.roll_id))
+        self.custom_id = f"against:{parent.roll_id}:{self.custom_id}"
         self.parent, self.lang, self.roll_message = parent, lang, roll_message
         self.subject = self.add_text(label("po_field_subject", lang, 45), required=True)
         self.dice = self.add_text(label("po_field_dice", lang, 45), default="0", max_length=3)
@@ -294,7 +342,7 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
         if getattr(view, "side_luck_buttons", None):
             text += "\n" + render("tr1_luck_damage", p.lang)
         await _comparison_parts(interaction, send, text, view)
-        _shown(p, out)
+        _shown(p, out, view)
         return
     from apps.discord_bot.combat_views import opposed_damage
     with get_conn(p.db_path) as conn:
@@ -331,13 +379,19 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
     if below:
         from functools import partial
         await _comparison_parts(interaction, partial(interaction.followup.send, wait=True), extra, damage)
-    _shown(p, out)
+    _shown(p, out, view)
     await _offer_tie_luck(p, interaction, out)
 
 
-def _shown(p: OpposedView, out: Opposed) -> None:
+def _shown(p: OpposedView, out: Opposed, view) -> None:
     """The comparison as last posted (combat_luck_views.resync posts it again when it differs)."""
     from apps.discord_bot.combat_luck_views import shown_sig
+    from apps.discord_bot.roll_views import _public_rolls
+    key = ("opposed", p.db_path, out.first.id)
+    if getattr(view, "side_luck_buttons", None) and getattr(view, "message", None) is not None:
+        _public_rolls[key] = view
+    else:
+        _public_rolls.pop(key, None)
     p.__dict__.setdefault("shown", {})[out.first.id] = shown_sig(out)
 
 

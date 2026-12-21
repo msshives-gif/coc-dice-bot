@@ -871,6 +871,10 @@ class LuckConfirmView(QuestionView):
                     if replay:
                         receipt = RollService(conn).spend_luck(user, self.roll.id, difficulty, request_id=interaction.id)
                 if replay:
+                    if self.roll.opposed_of:
+                        await _reply(interaction, settled_already(self.db_path, self.roll.id, user, self.lang)
+                                     or render("luck_already_spent", self.lang))
+                        return
                     await post(interaction, (receipt, (None, None, None, None, {})), "")
                     return
                 await with_cost(self.db_path, interaction, self.lang, self.roll.id, write, post, retry=True,

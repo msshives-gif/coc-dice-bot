@@ -2255,7 +2255,8 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
     when that fails too, the player is told the table did not get it."""
     from cocbot.rolls.combined import shown_numbers, title
     result = outcome(roll)
-    text = render("nb_luck_correction", lang, who=who, id=roll.id,
+    code = "luck_extreme_correction" if not result.waiting and result.level.name == "EXTREME" else "nb_luck_correction"
+    text = render(code, lang, who=who, id=roll.id,
                   subject=title(roll) if roll.combined else roll.subject_label,
                   natural=shown_numbers(roll, True), effective=shown_numbers(roll),
                   level=render("fx17b2_pending" if result.waiting else f"lvl_{result.level.name}", lang))

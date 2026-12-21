@@ -121,6 +121,33 @@ async def reply(client, interaction) -> None:
     if (view and hasattr(view, "sanity_post_id") and interaction.message is not None
             and not getattr(getattr(interaction.message, "flags", None), "ephemeral", False)):
         view.sanity_post = interaction.message
+    opposed = custom[0] in ("against", "opposed_luck")
+    # Posts already on the table at upgrade have random ids. Their roll footer
+    # or a question on the comparison can still identify the public contest.
+    legacy = len(custom) == 1 and interaction.message is not None
+    number = custom[1] if opposed and len(custom) == 3 else None
+    if legacy:
+        number = _roll_number(interaction.message)
+        if not number and getattr(interaction.message, "content", None):
+            with get_conn(client.db_path) as conn:
+                side = conn.execute(
+                    "SELECT r.roll_id FROM questions q JOIN rolls post ON post.roll_id=q.roll_id "
+                    "JOIN rolls r ON r.opposed_of=post.opposed_of WHERE q.message_id=? AND q.channel_id=? "
+                    "AND q.kind IN ('tick','swap','defence') AND r.user_id=? LIMIT 1",
+                    (getattr(interaction.message, "id", None), interaction.channel_id, interaction.user.id)).fetchone()
+                if side:
+                    number = str(side[0])
+    if number and number.isdecimal() and len(number) <= 18:
+        from apps.discord_bot.opposed_views import recover_control
+        from cocbot.rolls.service import RollService
+        with get_conn(client.db_path) as conn:
+            roll = RollService(conn)._get(int(number))
+            if roll and roll.opposed_of:
+                opposed = True
+                view = recover_control(conn, client.db_path, roll, interaction.user.id, interaction.channel_id,
+                                       lang, action=custom[0], message=interaction.message)
+                if not view:
+                    line = render("opposed_closed", lang)
     controls = {"view": view} if view else {}
 
     def specific(keeper) -> str:
@@ -149,7 +176,7 @@ async def reply(client, interaction) -> None:
     try:
         if interaction.response.is_done():
             return
-        if (custom[0] not in ("question", "san.reduce", "san.talent")
+        if (not opposed and custom[0] not in ("question", "san.reduce", "san.talent")
                 and interaction.type is discord.InteractionType.component and interaction.message is not None):
             try:
                 await interaction.response.edit_message(view=None)      # the dead buttons go from the post
@@ -181,6 +208,21 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
     with get_conn(db_path) as conn:
         svc = RollService(conn)
         roll = svc._get(roll_id)
+        if roll and roll.opposed_of:
+            from apps.discord_bot.opposed_views import recover_control
+            from apps.discord_bot.roll_views import LuckConfirmView
+            # An open menu already offers the exact prices. Keep it alongside any Tick.
+            if any(isinstance(getattr(item, "question", None), LuckConfirmView)
+                   for item in getattr(view, "children", ())):
+                return view, line
+            choices = recover_control(conn, db_path, roll, user_id, channel_id, lang)
+            if not choices or not view:
+                return choices or view, line
+            offers = [(view, line), (choices, None)]
+            try:
+                return Offers(offers), line
+            except ValueError:
+                return Pages(offers, lang), line
         if (not roll or str(roll.user_id) != str(user_id) or str(roll.channel_id) != str(channel_id)
                 or refusal(conn, roll_campaign(roll), roll.investigator_id) or on_a_post(conn, roll)):
             return view, line

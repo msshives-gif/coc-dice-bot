@@ -131,6 +131,7 @@ def side_buttons(view: Optional[discord.ui.View], p, out) -> Optional[discord.ui
     for roll in luck:
         b = discord.ui.Button(label=label("b15l_btn_side_luck", p.lang, 80, name=roll.investigator_name or "?"),
                               emoji="🍀", style=discord.ButtonStyle.secondary)
+        b.custom_id = f"opposed_luck:{roll.id}:{b.custom_id}"
 
         async def cb(interaction: discord.Interaction, rid=roll.id) -> None:
             await open_luck(interaction, p.db_path, rid, side_after(p, first_id, getattr(interaction, "message", None)))
@@ -153,7 +154,27 @@ async def _drop_one(view: discord.ui.View, interaction, button, message) -> None
             log.warning("Could not remove a paid fumble button")
 
 
-def side_after(p, first_id: int, message) -> After:
+def recovered_after(svc, db_path, roll, lang, message=None) -> After:
+    """Restore the comparison callback even when all that survived was a private Luck menu."""
+    from apps.discord_bot.opposed_views import OpposedView
+    first = svc._get(roll.opposed_of)
+    parent = OpposedView(db_path, first, f"<@{first.user_id}>", lang, recovery=True)
+    return side_after(parent, first.id, message, recovering=True, comparison=bool(first.opposed_by))
+
+
+def _comparison_message(conn, interaction, out, original):
+    """Tick and Keeper rulings are posted on the comparison. Never edit a private recovery reply."""
+    row = conn.execute(
+        "SELECT message_id FROM questions WHERE roll_id IN (?,?) AND channel_id=? "
+        "AND kind IN ('tick','defence','swap') AND message_id IS NOT NULL ORDER BY question_id DESC LIMIT 1",
+        (out.first.id, out.second.id, out.first.channel_id)).fetchone()
+    partial = getattr(getattr(interaction, "channel", None), "get_partial_message", None)
+    if row and partial:
+        return partial(int(row[0]))
+    return original
+
+
+def side_after(p, first_id: int, message, *, recovering=False, comparison=False) -> After:
     """After a side's Luck: before the answer, the starter's post drawn again (the answer reads the new result); after
     it, the comparison posted again, judged from the final results, with a line saying whose Luck changed what, and
     the old comparison's buttons gone."""
@@ -166,6 +187,8 @@ def side_after(p, first_id: int, message) -> After:
                       level=render(f"lvl_{outcome(roll).rolled.name}", p.lang))
         with get_conn(p.db_path) as conn:
             out = answered(RollService(conn), first_id)
+            if out and recovering:
+                target = _comparison_message(conn, interaction, out, message if comparison else None)
         if out is None:                     # the starter, before anyone answered
             p.drop_luck()
             from apps.discord_bot.opposed_views import OpposedView
@@ -173,11 +196,26 @@ def side_after(p, first_id: int, message) -> After:
             if message is not None:
                 try:
                     await message.edit(embed=p_new.embed(roll, started=True), view=p_new)
+                    return
                 except discord.HTTPException:       # pragma: no cover - message gone
                     log.warning("Could not redraw opposed roll %s after its Luck", first_id)
+            if recovering:
+                await interaction.followup.send(embed=p_new.embed(roll, started=True), view=p_new)
             return
         opp = (follow or {}).get("opposed") or {}
         out = replace(out, ticks_back=tuple(opp.get("ticks_back") or ()), hh_back=tuple(opp.get("hh_back") or ()))
+        if recovering:
+            async def correct(**kw):
+                if target is not None:
+                    try:
+                        return await target.edit(**{"view": None, **kw})  # clear the old controls too
+                    except discord.HTTPException:
+                        log.warning("Could not edit comparison for roll %s", first_id)
+                return await interaction.followup.send(wait=True, **kw)
+
+            if not await repost(p, interaction, out, correct, lead=lead):
+                await _reply(interaction, render("nb_luck_correction_failed", p.lang))
+            return
         # the new comparison first; the old one's buttons go only once it is up
         if not await repost(p, interaction, out, partial(interaction.followup.send, wait=True), lead=lead):
             return

@@ -64,6 +64,106 @@ class OpposedRollsTests(unittest.TestCase):
         with self.conn() as c:
             return [tuple(r) for r in c.execute("SELECT roll_id, opposed_of FROM rolls ORDER BY roll_id")]
 
+    def restart(self):
+        from apps.discord_bot.main import CocBot, register_commands
+        self.arun(self.bot.close())
+        self.bot = CocBot(db_path=self.db)
+        register_commands(self.bot)
+
+    def detail(self, uid, number, channel=LOUNGE):
+        request = it(uid, channel)
+        self.arun(self.bot.tree.get_command("rolls").callback(request, number))
+        return request.response.calls[0][2].get("view")
+
+    def dead(self, uid, item, message=None):
+        import discord
+        from apps.discord_bot.dead_buttons import reply
+        press = it(uid, message=message)
+        press.type = (discord.InteractionType.modal_submit if isinstance(item, discord.ui.Modal)
+                      else discord.InteractionType.component)
+        press.data = {"custom_id": item.custom_id}
+        self.arun(reply(self.bot, press))
+        return press.response.calls[0][2]["view"]
+
+    def test_restart_with_answer_form_open_and_another_responder(self):
+        first = self.start(ALICE, "STR", 41)["view"]
+        press = it(BOB)
+        self.arun(first.against_button.callback(press))
+        form = press.response.calls[0][1][0]
+        self.restart()
+        self.assertIsNone(self.detail(BOB, 1, TABLE))
+        other = self.detail(KEEPER, 1)
+        reopened = self.dead(BOB, form)
+        result, _ = self.against(reopened, BOB, "DEX", 21)
+        self.assertIn("rolled 41", result["content"])
+        self.assertIn("rolled 21", result["content"])
+        late = it(KEEPER)
+        self.arun(other.against_button.callback(late))
+        self.assertIn("already been answered", late.response.calls[0][1][0])
+        self.assertEqual(self.rows(), [(1, 1), (2, 1)])
+
+    def test_restart_on_comparison_each_player_can_spend_only_on_their_own_side(self):
+        from discord.utils import utcnow
+        first = self.start(ALICE, "Spot Hidden", 10)["view"]
+        result, _ = self.against(first, BOB, "DEX", 40)
+        comparison = FakeMessage()
+        comparison.created_at = utcnow()
+        self.restart()
+        self.assertIsNotNone(self.detail(ALICE, 1).luck_button)
+        self.assertIsNone(self.detail(BOB, 1))
+        live = self.dead(BOB, result["view"].side_luck_buttons[1], comparison)
+        opened = it(BOB)
+        self.arun(live.luck_button.callback(opened))
+        menu = opened.response.calls[0][2]["view"]
+        self.arun(menu.option_buttons[-1].callback(it(BOB)))
+        self.assertIn("wins: Extreme success beats Hard success", comparison.edits[-1]["content"])
+        self.assertFalse(getattr(self.detail(BOB, 2), "luck_button", None))
+        self.start(ALICE, "STR", 31)
+        self.assertFalse(getattr(self.detail(ALICE, 1), "luck_button", None))
+
+    def test_restart_after_opening_luck_reverses_public_winner_and_withdraws_tick(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, Mock
+        import discord
+        from apps.discord_bot.questions import posted
+        from cocbot.characters.service import InvestigatorService
+        with self.conn() as conn:
+            svc = InvestigatorService(conn)
+            for uid in (ALICE, BOB):
+                svc.set_skill(uid, svc.active(uid, GUILD).id, "Spot Hidden", 60)
+        first = self.start(ALICE, "Spot Hidden", 41)["view"]
+        result, _ = self.against(first, BOB, "Spot Hidden", 21)
+        view = result["view"]
+        posted(view, SimpleNamespace(id=846))
+        self.arun(view.buttons[2].callback(it(BOB, message=FakeMessage())))
+        opened = it(ALICE, message=FakeMessage())
+        self.arun(view.side_luck_buttons[0].callback(opened))
+        option = opened.response.calls[0][2]["view"].option_buttons[-1]
+        self.restart()
+        menu = self.dead(ALICE, option)
+        spend = it(ALICE)
+        # The comparison was deleted while the menu was open. Try the saved
+        # public post, then send the new verdict exactly once in this channel.
+        gone = discord.NotFound(SimpleNamespace(status=404, reason="gone"), "gone")
+        missing = SimpleNamespace(edit=AsyncMock(side_effect=gone))
+        spend.channel = SimpleNamespace(get_partial_message=Mock(return_value=missing))
+        self.arun(menu.option_buttons[-1].callback(spend))
+        spend.channel.get_partial_message.assert_called_once_with(846)
+        missing.edit.assert_awaited_once()
+        (_, correction), = spend.followup.calls
+        self.assertFalse(correction.get("ephemeral"))
+        self.assertIn("41 → 12", correction["content"])
+        self.assertIn("🏆 **Ada", correction["content"])
+        self.assertIn("wins: Extreme success beats Hard success", correction["content"])
+        duplicate = it(ALICE, interaction_id=spend.id)
+        self.arun(menu.option_buttons[-1].callback(duplicate))
+        self.assertFalse(duplicate.followup.calls)
+        self.assertTrue(duplicate.response.calls[0][2]["ephemeral"])
+        with self.conn() as conn:
+            self.assertIsNone(conn.execute("SELECT 1 FROM investigator_ticks").fetchone())
+            self.assertEqual(21, conn.execute("SELECT luck FROM investigators WHERE investigator_id=?",
+                                              (self.ada_id,)).fetchone()[0])
+
     def test_skill_against_characteristic_the_better_level_wins_once(self):
         kw = self.start(ALICE, "Spot Hidden", 10)
         view = kw["view"]

@@ -113,7 +113,7 @@ def render_roster(ctx: Ctx, campaign_id: int, start: int = 0) -> Tuple[discord.E
         entries = svc.roster(ctx.owner_id, campaign_id)          # Keeper roles only
         pending = svc.pending(ctx.owner_id, campaign_id)
         version, rules = svc.rules(ctx.owner_id, campaign_id)
-        waiting = keeper_waiting(svc.conn, campaign_id)
+        waiting = keeper_waiting(svc.conn, campaign_id, keeper=ctx.owner_id)
     screen = roster_screen(camp.name, entries, len(pending), version, rules, member.role, ctx.lang,
                            ended=camp.status != "active")
     return _with_waiting(screen, RosterView(ctx, campaign_id, entries, pending), waiting, start,
@@ -132,7 +132,7 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int =
         from cocbot.campaigns.sanity_used import tally_line   # getting used to a horror
         used = tally_line(svc.conn, campaign_id, investigator_id, ctx.lang)
         day = f"{day}\n{used}" if used else day
-        waiting = keeper_waiting(svc.conn, campaign_id, investigator_id)
+        waiting = keeper_waiting(svc.conn, campaign_id, investigator_id, keeper=ctx.owner_id)
     screen = detail_screen(entry, recent, ctx.lang, notes, skills, day)
     return _with_waiting(screen, DetailView(ctx, campaign_id, entry), waiting, start,
                          lambda offset: render_detail(ctx, campaign_id, investigator_id, offset))

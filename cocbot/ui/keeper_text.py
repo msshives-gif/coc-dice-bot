@@ -139,6 +139,8 @@ def waiting_text(items: Sequence[WaitingQuestion], lang: str, start: int = 0) ->
     for item in items[start:start + WAITING_PAGE]:
         code = "wl_" + item.kind.replace(".", "_")
         phrase = render("sfa_payment", lang, left=item.subject) if item.kind == "payment" else render(code, lang)
+        if item.kind == "opposed":
+            phrase += f" <#{item.channel_id}>"
         if item.subject and item.kind != "payment":
             subject = " ".join(item.subject.split()).replace("`", "ʼ")
             phrase += " · `" + (subject if len(subject) <= 28 else subject[:27] + "…") + "`"
