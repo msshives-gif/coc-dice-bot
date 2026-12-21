@@ -2532,3 +2532,16 @@ Other limits:
   a hero who cannot afford to halve a Sanity loss with Luck is told so and still sees the button, which refuses; a
   failed push and an involuntary action stay on the Keeper's waiting list for 30 minutes whether or not the Keeper
   has ruled; after a restart the bot says nothing until someone presses a button or opens the Console.
+- found by the reviews of the report command and of the restart repairs, and left (accepted): a Roll CON button
+  pressed after a later small hit that asks for no roll, or after the healing was reverted in History, still answers
+  that the roll was made already; a public post made before this release keeps the dead buttons the bot cannot rebuild
+  (each press is answered; an old failed roll's Push and Spend Luck answer with the roll number although nothing more
+  may be offered there); a recovered damage post whose hits are all applied keeps Apply and Spend Luck, which refuse,
+  and an answered "Killing blow?" post keeps its buttons; an insane talent rolled with `/pulp table` under the earlier
+  release and never added can be rolled once more from its old post (the old Add then refuses: still one talent), and
+  after an insane talent was awarded by hand following an insanity, neither the post nor the command draws for that
+  insanity (use Change sheet); a Reduce with Luck confirmation that was open at the upgrade posts a labelled
+  correction and does not edit its post; in a report's context file "answerable" says unknown for the kinds the bot
+  cannot check cheaply, and the file is built a moment after the report is saved; an issue link whose own query is
+  very long is logged as on and never fits the reply; nobody has yet seen a private reply with a file, the wrapped
+  form fields or the field hints in a real Discord client.
