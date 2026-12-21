@@ -67,7 +67,7 @@ or `Decision`, unless it is listed in `EXCEPTIONS`. The listed classes do not se
 forward to a question on another view. `EXCEPTIONS` is keyed by the file's name without `.py`, not its
 path, and lists class names separated by spaces. It holds 27 files and 82 classes, for example
 `"keeper_check": "PostConcealedView"`, `"opposed_views": "OpposedModal"`,
-`"party_views": "ReadoutView LossModal AwardModal"`, `"questions": "Offers ReopenForm Pages"` and
+`"party_views": "ReadoutView LossModal AwardModal"`, `"question_recovery": "Offers ReopenForm Pages"` and
 `"announcer": "View Modal"` (the bases themselves). Moving or renaming an exempt class means editing this
 table. The test cannot tell whether a callback actually uses `answering`, and it does not see bases
 attached at run time or under another name.

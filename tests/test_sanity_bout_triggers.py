@@ -55,7 +55,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         return message, it.response.calls[0][2]["view"]
 
     def test_reduce_after_restart_preserves_the_keepers_belief_link(self):
-        from apps.discord_bot.questions import recover
+        from apps.discord_bot.question_recovery import recover
         from cocbot.campaigns.questions import keeper_waiting
         self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Believer", "no")
         _, loss = self.loss("4")
@@ -76,7 +76,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         return self.press(button, ALICE, 0, 3, 4).followup.calls[-1][1]["view"]
 
     def test_recovered_talent_roll_leaves_the_bout_and_mythos_answerable(self):
-        from apps.discord_bot.questions import recover
+        from apps.discord_bot.question_recovery import recover
         view = self.insanity()
         button = view.buttons.talent_button
         post, fresh = self.restart(view, button, KEEPER)
@@ -94,7 +94,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         self.assertTrue(self.q("SELECT 1 FROM campaign_events WHERE kind='sanity_bout'"))
 
     def test_old_add_and_numbered_roll_share_the_original_talent(self):
-        from apps.discord_bot.questions import recover
+        from apps.discord_bot.question_recovery import recover
         view = self.insanity()
         rolled = self.press(view.buttons.talent_button, KEEPER, 4).response.calls[0][2]["view"]
         post, fresh = self.restart(rolled, rolled.talent_buttons[0], ALICE)

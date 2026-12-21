@@ -220,7 +220,7 @@ class KeeperPickTests(_Helpers):
 
     def test_recovered_roll_must_confirm_the_latest_pick_in_the_channel(self):
         from types import SimpleNamespace
-        from apps.discord_bot.questions import recover
+        from apps.discord_bot.question_recovery import recover
         self.table()
         _, _, request = self.request()
         self.press(request.pick_buttons["bonus_die"], KEEPER)

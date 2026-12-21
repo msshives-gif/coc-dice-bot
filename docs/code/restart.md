@@ -90,7 +90,7 @@ the index `questions_by_channel`). It holds:
 
 The rules side is `cocbot/campaigns/questions.py`, and only it decides whether a question can be answered.
 `cocbot/campaigns/questions.py::ask` is the only `INSERT INTO questions`, and only
-`apps/discord_bot/questions.py::Question.ask` calls it. The Discord side is `apps/discord_bot/questions.py`:
+`apps/discord_bot/questions.py::Question.ask` calls it. The Discord question bases live in `apps/discord_bot/questions.py`.
 
 - `apps/discord_bot/questions.py::Question.ask` stores the row (or, while a copy is being rebuilt, reuses the
   existing one) and tags every control's custom id as `question:<question_id>:<suffix>`
@@ -109,16 +109,16 @@ The rules side is `cocbot/campaigns/questions.py`, and only it decides whether a
 ### Question kinds
 
 Every kind the code asks, 94 of them. "Asked in" is where `ask` is called with that kind; "Rebuilt as" is what
-`apps/discord_bot/questions.py::rebuild` builds for it. Five prefixes are built at run time, so a search for the
+`apps/discord_bot/question_recovery.py::rebuild` builds for it. Five prefixes are built at run time, so a search for the
 whole literal misses them: `"campaign." + kind`, `"damage." + kind`, `"run." + kind`, and the pass-through kinds
 of `apps/discord_bot/combat_views.py::damage_form` (`npc`, `bonus`),
 `apps/discord_bot/improvement_views.py::participant_question` (`develop`, `self_help`) and
 `apps/discord_bot/pulp_table_next.py::TableNextView` (`table`, `table.mark`).
 
-A **Resume** in the last column means `rebuild` returns `apps/discord_bot/questions.py::resume`: one Resume
+A **Resume** in the last column means `rebuild` returns `apps/discord_bot/question_recovery.py::resume`: one Resume
 button that re-checks the row and then calls the named function, which asks the question again under the same
 id. A form is never sent straight back: `recover` wraps it in a **Reopen form** button
-(`apps/discord_bot/questions.py::ReopenForm`), because Discord only opens a form in answer to a press.
+(`apps/discord_bot/question_recovery.py::ReopenForm`), because Discord only opens a form in answer to a press.
 
 | Kind | What it asks | Audience | Asked in | Rebuilt as |
 |---|---|---|---|---|
@@ -247,7 +247,7 @@ roll itself.
    random ids (no colon). For the pressed component only, `apps/discord_bot/dead_buttons.py::_legacy_id` maps it
    to the id it would carry now, from its label and the post (the roll footer, a question on that message, the
    printed roll numbers of a comparison), never from who pressed it. `reply` then calls
-   `apps/discord_bot/questions.py::recover` with the id, which recognises three patterns:
+   `apps/discord_bot/question_recovery.py::recover` with the id, which recognises three patterns:
    - `question:<question_id>:<suffix>`: a stored question, rebuilt as below.
    - `san.reduce:<roll>:<event>`: Reduce with Luck on a posted Sanity loss, rebuilt from the loss record by
      `apps/discord_bot/sanity_loss_views.py::recover_reduction`. The loss itself is the offer; only confirming
@@ -291,9 +291,9 @@ run. A dead `sheet.*` question whose screen is gone gets the command that resume
 
 ### Rebuilding a stored question
 
-`apps/discord_bot/questions.py::recover` loads the row, checks the audience and the channel with
+`apps/discord_bot/question_recovery.py::recover` loads the row, checks the audience and the channel with
 `cocbot/campaigns/questions.py::allowed`, checks the subject with
-`cocbot/campaigns/questions.py::check_subject`, and calls `apps/discord_bot/questions.py::rebuild`.
+`cocbot/campaigns/questions.py::check_subject`, and calls `apps/discord_bot/question_recovery.py::rebuild`.
 
 The contract that makes a copy answer the original row: `recover` sets the context variable `_restoring` to
 the row, and `rebuild` calls the same constructor the original post used, with arguments made from the
@@ -306,10 +306,10 @@ So the constructor must be callable from stored data alone: no Discord objects, 
 that only the original command knew. A parent view built only to give a child its context asks with a
 different kind, and `Question.ask` leaves it untagged.
 
-A few kinds are re-asked through a Resume button instead (`apps/discord_bot/questions.py::resume`), when the
+A few kinds are re-asked through a Resume button instead (`apps/discord_bot/question_recovery.py::resume`), when the
 original flow is a function that sends its own prompt rather than a view class. Several open questions at
-once (from `/rolls`) are put on one post by `apps/discord_bot/questions.py::Offers`, or paged one at a time by
-`apps/discord_bot/questions.py::Pages` when they would need more than Discord's five rows.
+once (from `/rolls`) are put on one post by `apps/discord_bot/question_recovery.py::Offers`, or paged one at a time by
+`apps/discord_bot/question_recovery.py::Pages` when they would need more than Discord's five rows.
 
 Some `recover` rules are specific to one kind, and a new kind may need one: an answered `keeper.adjust` that
 forwarded to a further question (its answer is `next:<id>`) recovers that further question; a `keeper.change`
@@ -415,7 +415,7 @@ id names. A new id of that sort needs its branch in `reply` and a row in [stored
 4. In each callback, do every read and write that settles the answer on the connection from
    `with self.answering(interaction, answer) as tx:` (`apps/discord_bot/questions.py::Question.answering`),
    and send the reply after the block. Optional checks go in `validate_press(tx, q)`.
-5. Add a branch to `apps/discord_bot/questions.py::rebuild` that calls the same constructor from `q`'s
+5. Add a branch to `apps/discord_bot/question_recovery.py::rebuild` that calls the same constructor from `q`'s
    snapshot and ids, and returns None when the subject no longer allows the offer. A Discord-free check that
    belongs to the kind goes in `cocbot/campaigns/questions.py::check`.
 6. If the audience is `keeper`, `either` or `member`, add the text key `wl_<kind with _ for .>` in English and
@@ -449,7 +449,7 @@ break: a wrong rebuild fails quietly, because the presser just sees a dead butto
   checks that the write happened once and that a second copy is refused. Working examples of the "kill the
   view" step: the new `CocBot` in this file's `setUp`, `restart` and `dead` in `tests/test_opposed_rolls.py`,
   `restart` in `tests/test_sanity_bout_triggers.py` (which stops the view and records its message with
-  `posted`). Calling `apps/discord_bot/questions.py::recover` directly with `custom=` or `roll=` is the
+  `posted`). Calling `apps/discord_bot/question_recovery.py::recover` directly with `custom=` or `roll=` is the
   shorter form many feature tests use.
 - `tests/test_questions.py` fails when a new view or form class is neither a question nor a reviewed
   exception.

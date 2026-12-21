@@ -559,7 +559,7 @@ class DetailView(OwnedView):
 
 
 def restore_console(conn, ctx, q):
-    from apps.discord_bot.questions import resume
+    from apps.discord_bot.question_recovery import resume
     from apps.discord_bot.sanity_loss_views import TypedLoss, BoutQuestionView
     data = q["snapshot"]["data"]
     cid, iid, db = q["campaign_id"], q["investigator_id"], ctx.db_path
@@ -640,7 +640,7 @@ class AdjustModal(KeeperModal):
                  seen=getattr(self, "seen", None)))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.questions import recover
+        from apps.discord_bot.question_recovery import recover
         with get_conn(self.ctx.db_path) as conn:
             parent = store.get(conn, self.question_id)
         if parent["status"] != "open":

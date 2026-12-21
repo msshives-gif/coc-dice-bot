@@ -96,7 +96,7 @@ family missing from `WHAT` prints `(not described)`.
 | `cb_` | 105 | `apps/discord_bot/damage_text.py`, `apps/discord_bot/combat_views.py`, `apps/discord_bot/sheet_rest_views.py` and 13 more | combat: damage posts, hits, armour, ammo lines |
 | `cf_` | 30 | `apps/discord_bot/choices_form.py`, `apps/discord_bot/creation_views.py`, `apps/discord_bot/occupation_views.py` | creation: the occupation choices form |
 | `con1b_` | 4 | `apps/discord_bot/pulp_psychic.py`, `cocbot/ui/keeper_text.py`, `apps/discord_bot/roll_views.py` | absorbed hits and psychic-cost damage lines |
-| `con1c_` | 16 | `apps/discord_bot/questions.py`, `cocbot/campaigns/questions.py`, `apps/discord_bot/adjust_commands.py` and 13 more | stored questions refused because something changed since |
+| `con1c_` | 16 | `apps/discord_bot/question_recovery.py`, `cocbot/campaigns/questions.py`, `apps/discord_bot/adjust_commands.py` and 13 more | stored questions refused because something changed since |
 | `con1d_` | 54 | `cocbot/ui/pulp_text.py`, `cocbot/ui/sheet_changes.py`, `apps/discord_bot/views.py` and 3 more | sheet-change posts: field names (`con1d_<field>`), Pulp spends |
 | `cs_` | 56 | `apps/discord_bot/campaign_cog.py`, `cocbot/campaigns/keeper_sheet.py`, `apps/discord_bot/keeper_views.py` and 28 more | lanes `cs_c` combat, `cs_k` Keeper, `cs_p` player, `cs_s` Sanity notes |
 | `edit_` | 5 | `apps/discord_bot/points_views.py` | creation: the edit-one-skill menu |
@@ -168,7 +168,7 @@ family missing from `WHAT` prints `(not described)`.
 | `fxc_` | 1 | `cocbot/campaigns/questions.py` | a form replaced by a newer one |
 | `fxca_` | 3 | `apps/discord_bot/magic_views.py`, `apps/discord_bot/pulp_psychic.py`, `cocbot/campaigns/questions.py` and 1 more | MP costs and hits on someone already Dead |
 | `fxcb_` | 5 | `apps/discord_bot/pulp_next.py`, `cocbot/campaigns/questions.py`, `apps/discord_bot/zero_hit.py` | Keeper rulings on an injury that changed |
-| `fxcc_` | 4 | `apps/discord_bot/questions.py`, `apps/discord_bot/keeper_views.py`, `cocbot/campaigns/keeper_sheet.py` and 1 more | Keeper Console forms that changed or expired |
+| `fxcc_` | 4 | `apps/discord_bot/question_recovery.py`, `apps/discord_bot/keeper_views.py`, `cocbot/campaigns/keeper_sheet.py` and 1 more | Keeper Console forms that changed or expired |
 | `fxcd_` | 1 | `apps/discord_bot/announcer.py` | the 'by' name on a delivered sheet change |
 | `fxclp_` | 3 | `apps/discord_bot/campaign_cog.py`, `apps/discord_bot/pulp_table_next.py`, `cocbot/pulp/states.py` | CON 0 death; Pulp-only rule switches |
 | `fxcls_` | 5 | `apps/discord_bot/pulp_next.py`, `cocbot/pulp/judged.py`, `cocbot/pulp/service.py` | Medicine once per game day |
@@ -215,7 +215,7 @@ family missing from `WHAT` prints `(not described)`.
 | `s1_` | 36 | `apps/discord_bot/pulp_next.py`, `cocbot/pulp/states.py`, `apps/discord_bot/wound_views.py` and 8 more | Pulp states: dying, dead, unconscious (`s1_state_*`) |
 | `s2_` | 45 | `apps/discord_bot/sanity_day_views.py`, `cocbot/campaigns/sanity_day.py`, `apps/discord_bot/sanity_loss_views.py` and 8 more | Sanity by game day; insanity conditions (`s2_cond_*`) |
 | `s3_` | 86 | `apps/discord_bot/wound_views.py`, `cocbot/pulp/states_std.py`, `cocbot/campaigns/wounds.py` and 5 more | standard 7e wounds: Major Wound, stabilised, rest, recovery |
-| `screen_` | 21 | `apps/discord_bot/screen_recovery.py`, `apps/discord_bot/questions.py`, `apps/discord_bot/dead_buttons.py` and 1 more | dead creation, editor and Console controls: how to reopen the screen |
+| `screen_` | 21 | `apps/discord_bot/screen_recovery.py`, `apps/discord_bot/question_recovery.py`, `apps/discord_bot/dead_buttons.py` and 1 more | dead creation, editor and Console controls: how to reopen the screen |
 | `sfb_` | 12 | `apps/discord_bot/adjust_commands.py`, `apps/discord_bot/campaign_cog.py`, `apps/discord_bot/damage_text.py` and 5 more | short button and footer text: quiet changes, Tough Guy targets |
 | `sheet_` | 15 | `apps/discord_bot/views.py`, `cocbot/ui/keeper_text.py`, `cocbot/campaigns/event_kinds.py` and 6 more | character sheet embed, backstory and key connection in History |
 | `skill_` | 5 | `cocbot/export/sheet_pdf.py`, `cocbot/characters/service.py`, `cocbot/export/sheet_import.py` and 4 more | skill value refusals |

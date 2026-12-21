@@ -3,7 +3,7 @@
 Use the bot's virtual environment. Import each apps and cocbot module first
 in a fresh interpreter (four at once). Separately run the real setup_hook on
 a disposable database with synthetic settings, no login, gateway or sync.
-Resolve direct imports and module attributes in questions.rebuild and
+Resolve direct imports and module attributes in question_recovery.rebuild and
 dead_buttons, including local aliases. This does not exercise view factories,
 computed attribute names or the contents of saved rows.
 
@@ -38,11 +38,12 @@ def resolve_views():
     root = Path.cwd()
     paths = files(root)
     checked, failures = set(), []
-    for name in ("questions", "dead_buttons"):
+    dispatcher = "question_recovery" if "apps.discord_bot.question_recovery" in paths else "questions"
+    for name in (dispatcher, "dead_buttons"):
         source = "apps.discord_bot." + name
         tree = ast.parse((root / paths[source]).read_bytes())
         statements = tree.body
-        if name == "questions":
+        if name == dispatcher:
             rebuild = next(n for n in statements if getattr(n, "name", None) == "rebuild")
             statements = [n for n in statements if isinstance(n, (ast.Import, ast.ImportFrom))] + [rebuild]
         nodes = list(ast.walk(ast.Module(body=statements, type_ignores=[])))

@@ -181,7 +181,7 @@ replaced must match. Recalculate derived amounts at the press and report any dif
 Use the connection yielded by `answering` for every read
 and write that settles the answer. An invalid answer rolls back the write.
 Send the reply after the transaction closes. Supply a data-only reconstruction
-in `rebuild` so a recovered copy answers the same row as the original.
+in `apps/discord_bot/question_recovery.py::rebuild` so a recovered copy answers the same row as the original.
 Use the posting interaction's channel, including for every decision sharing one
 button. A Console form that needs another decision uses `forwarding` to create
 that question and settle the form in one transaction before sending the prompt.

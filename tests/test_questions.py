@@ -27,7 +27,7 @@ EXCEPTIONS = {
     "pulp_creation_views": "TalentsStepView ArchetypePointsView PulpOptionsView ArchetypePointsModal",
     "post_views": "JoinedView",
     "pulp_talent_choice": "_Owned TalentChoiceView TalentChoiceModal ChooseTalentView",
-    "questions": "Offers ReopenForm Pages",
+    "question_recovery": "Offers ReopenForm Pages",
     "review_views": "ReviewFixView ReviewBioModal _Modal",
     "sanity_loss_views": "ResilientModal",
     "sheet_rest_views": "SheetPagesView StoryView WeaponsView RestModal BackstoryModal TextModal LookModal MoneyModal WeaponModal ArmourSheetModal",

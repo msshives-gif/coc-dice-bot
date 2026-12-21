@@ -609,7 +609,7 @@ class SanityButtons:
 
 def reopened_belief(db_path, event_id, lang):
     """A reverted conversion can be offered afresh for the original loss."""
-    from apps.discord_bot.questions import _news
+    from apps.discord_bot.question_recovery import _news
     with get_conn(db_path) as conn:
         row = conn.execute("SELECT q.question_id FROM questions q JOIN campaign_events e "
                            "ON e.belief_source=q.event_id WHERE q.kind='belief.first' AND e.event_id=? "

@@ -3,44 +3,33 @@ local apps.discord_bot.ammo_views -> discord.sheet
 local apps.discord_bot.announcer -> discord.play
 local apps.discord_bot.arrange_views -> discord.recovery
 local apps.discord_bot.belief_views -> discord.keeper
-local apps.discord_bot.belief_views -> discord.recovery
 local apps.discord_bot.campaign_choice_views -> discord.recovery
 local apps.discord_bot.campaign_choice_views -> discord.sheet
 local apps.discord_bot.campaign_cog -> discord.main
 local apps.discord_bot.char_methods -> discord.sheet
 local apps.discord_bot.choices_form -> discord.recovery
-local apps.discord_bot.creation_views -> discord.recovery
 local apps.discord_bot.creation_views -> discord.sheet
 local apps.discord_bot.experience_views -> discord.sheet
 local apps.discord_bot.improvement_views -> discord.sheet
 local apps.discord_bot.keeper_views -> discord.recovery
-local apps.discord_bot.opposed_views -> discord.recovery
-local apps.discord_bot.party_views -> discord.recovery
 local apps.discord_bot.points_views -> discord.recovery
 local apps.discord_bot.post_views -> discord.play
-local apps.discord_bot.post_views -> discord.recovery
 local apps.discord_bot.pulp_cog -> discord.keeper
 local apps.discord_bot.pulp_creation_views -> discord.recovery
 local apps.discord_bot.pulp_creation_views -> discord.sheet
 local apps.discord_bot.pulp_failures -> discord.keeper
-local apps.discord_bot.pulp_failures -> discord.recovery
 local apps.discord_bot.pulp_next -> discord.sheet
-local apps.discord_bot.pulp_psychic -> discord.recovery
-local apps.discord_bot.pulp_run_views -> discord.recovery
 local apps.discord_bot.pulp_talent_choice -> discord.play
 local apps.discord_bot.pulp_talent_choice -> discord.recovery
 local apps.discord_bot.pulp_talent_choice -> discord.sheet
 local apps.discord_bot.pulp_tough_guy -> discord.keeper
-local apps.discord_bot.pulp_tough_guy -> discord.recovery
 local apps.discord_bot.pulp_tough_guy -> discord.sheet
 local apps.discord_bot.review_views -> discord.sheet
-local apps.discord_bot.roll_views -> discord.recovery
 local apps.discord_bot.sanity_day_views -> discord.keeper
 local apps.discord_bot.sanity_day_views -> discord.recovery
 local apps.discord_bot.sheet_pdf_command -> discord.keeper
 local apps.discord_bot.sheet_rest_views -> discord.keeper
 local apps.discord_bot.views -> discord.keeper
-local apps.discord_bot.views -> discord.recovery
 local apps.discord_bot.weapon_list_views -> discord.recovery
 local apps.discord_bot.weapon_pick_views -> discord.sheet
 local apps.discord_bot.wound_views -> discord.keeper
@@ -73,64 +62,39 @@ local cocbot.ui.keeper_text -> rules.play
 local cocbot.ui.quick_adjust_text -> rules.sheet
 local cocbot.weapon_list -> rules.sheet
 top apps.discord_bot.adjust_commands -> apps.discord_bot.dead_buttons ADJUST_CONFIRM_PREFIX=apps.discord_bot.dead_buttons::ADJUST_CONFIRM_PREFIX
-top apps.discord_bot.age_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.age_views -> apps.discord_bot.screen_recovery tag_form=apps.discord_bot.screen_recovery::tag_form
 top apps.discord_bot.age_views -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, OwnedView=apps.discord_bot.views::OwnedView, PANEL_TIMEOUT=apps.discord_bot.views::PANEL_TIMEOUT, reply_error=apps.discord_bot.views::reply_error, service=apps.discord_bot.views::service
 top apps.discord_bot.arrange_views -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, OwnedView=apps.discord_bot.views::OwnedView, refresh_panel=apps.discord_bot.views::refresh_panel, reply_error=apps.discord_bot.views::reply_error, service=apps.discord_bot.views::service
-top apps.discord_bot.belief_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.belief_views -> apps.discord_bot.views OwnedView=apps.discord_bot.views::OwnedView, reply_error=apps.discord_bot.views::reply_error
 top apps.discord_bot.campaign_choice_views -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, OwnedView=apps.discord_bot.views::OwnedView, reply_error=apps.discord_bot.views::reply_error, service=apps.discord_bot.views::service
-top apps.discord_bot.char_methods -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.char_methods -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, OwnedModal=apps.discord_bot.views::OwnedModal, OwnedView=apps.discord_bot.views::OwnedView, refresh_panel=apps.discord_bot.views::refresh_panel, reply_error=apps.discord_bot.views::reply_error, service=apps.discord_bot.views::service
 top apps.discord_bot.choices_form -> apps.discord_bot.views PANEL_TIMEOUT=apps.discord_bot.views::PANEL_TIMEOUT, error_text=apps.discord_bot.views::error_text
-top apps.discord_bot.combat_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
-top apps.discord_bot.creation_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question
 top apps.discord_bot.creation_views -> apps.discord_bot.screen_recovery tag_form=apps.discord_bot.screen_recovery::tag_form, tag_step=apps.discord_bot.screen_recovery::tag_step
 top apps.discord_bot.creation_views -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, OwnedView=apps.discord_bot.views::OwnedView, PANEL_TIMEOUT=apps.discord_bot.views::PANEL_TIMEOUT, error_text=apps.discord_bot.views::error_text, reply_error=apps.discord_bot.views::reply_error
-top apps.discord_bot.experience_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.experience_views -> apps.discord_bot.screen_recovery tag=apps.discord_bot.screen_recovery::tag, tag_form=apps.discord_bot.screen_recovery::tag_form
 top apps.discord_bot.experience_views -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, OwnedModal=apps.discord_bot.views::OwnedModal, reply_error=apps.discord_bot.views::reply_error
-top apps.discord_bot.improvement_views -> apps.discord_bot.questions Decision=apps.discord_bot.questions::Decision, QuestionView=apps.discord_bot.questions::QuestionView
-top apps.discord_bot.keeper_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
-top apps.discord_bot.magic_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.occupation_views -> apps.discord_bot.screen_recovery tag_form=apps.discord_bot.screen_recovery::tag_form
 top apps.discord_bot.occupation_views -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, reply_error=apps.discord_bot.views::reply_error
-top apps.discord_bot.opposed_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView, restoring=apps.discord_bot.questions::restoring
-top apps.discord_bot.party_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.party_views -> apps.discord_bot.screen_recovery tag=apps.discord_bot.screen_recovery::tag, tag_form=apps.discord_bot.screen_recovery::tag_form
 top apps.discord_bot.points_views -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, PANEL_TIMEOUT=apps.discord_bot.views::PANEL_TIMEOUT, error_text=apps.discord_bot.views::error_text, reply_error=apps.discord_bot.views::reply_error
-top apps.discord_bot.psychoanalysis_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question
 top apps.discord_bot.psychoanalysis_views -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, OwnedView=apps.discord_bot.views::OwnedView, reply_error=apps.discord_bot.views::reply_error
-top apps.discord_bot.pulp_amnesia -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.pulp_amnesia -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, reply_error=apps.discord_bot.views::reply_error
 top apps.discord_bot.pulp_cog -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, reply_error=apps.discord_bot.views::reply_error
-top apps.discord_bot.pulp_creation_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.pulp_creation_views -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, OwnedModal=apps.discord_bot.views::OwnedModal, OwnedView=apps.discord_bot.views::OwnedView, reply_error=apps.discord_bot.views::reply_error, service=apps.discord_bot.views::service
-top apps.discord_bot.pulp_failures -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
-top apps.discord_bot.pulp_next -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.pulp_next -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, OwnedView=apps.discord_bot.views::OwnedView, reply_error=apps.discord_bot.views::reply_error
-top apps.discord_bot.pulp_psychic -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.pulp_psychic -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, OwnedView=apps.discord_bot.views::OwnedView, reply_error=apps.discord_bot.views::reply_error
-top apps.discord_bot.pulp_table_next -> apps.discord_bot.questions Decision=apps.discord_bot.questions::Decision, Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView, recover=apps.discord_bot.questions::recover
+top apps.discord_bot.pulp_table_next -> apps.discord_bot.question_recovery recover=apps.discord_bot.question_recovery::recover
 top apps.discord_bot.pulp_table_next -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, PANEL_TIMEOUT=apps.discord_bot.views::PANEL_TIMEOUT, reply_error=apps.discord_bot.views::reply_error
 top apps.discord_bot.pulp_talent_choice -> apps.discord_bot.views PANEL_TIMEOUT=apps.discord_bot.views::PANEL_TIMEOUT, reply_error=apps.discord_bot.views::reply_error
-top apps.discord_bot.pulp_tough_guy -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.pulp_views -> apps.discord_bot.keeper_views ConfirmView=apps.discord_bot.keeper_views::ConfirmView, post_channel=apps.discord_bot.keeper_views::post_channel
-top apps.discord_bot.pulp_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.pulp_views -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, OwnedView=apps.discord_bot.views::OwnedView, reply_error=apps.discord_bot.views::reply_error
 top apps.discord_bot.review_views -> apps.discord_bot.views BioModal=apps.discord_bot.views::BioModal, Ctx=apps.discord_bot.views::Ctx, reply_error=apps.discord_bot.views::reply_error, service=apps.discord_bot.views::service
-top apps.discord_bot.roll_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView, restoring=apps.discord_bot.questions::restoring
-top apps.discord_bot.sanity_day_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.sanity_day_views -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, PANEL_TIMEOUT=apps.discord_bot.views::PANEL_TIMEOUT, reply_error=apps.discord_bot.views::reply_error
 top apps.discord_bot.sanity_loss_views -> apps.discord_bot.keeper_views ConfirmView=apps.discord_bot.keeper_views::ConfirmView
-top apps.discord_bot.sanity_loss_views -> apps.discord_bot.questions Decision=apps.discord_bot.questions::Decision, Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.sanity_loss_views -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, reply_error=apps.discord_bot.views::reply_error
 top apps.discord_bot.sheet_rest_views -> apps.discord_bot.screen_recovery tag=apps.discord_bot.screen_recovery::tag
-top apps.discord_bot.views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.views -> apps.discord_bot.screen_recovery tag=apps.discord_bot.screen_recovery::tag
-top apps.discord_bot.wound_views -> apps.discord_bot.questions Decision=apps.discord_bot.questions::Decision, Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.wound_views -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, PANEL_TIMEOUT=apps.discord_bot.views::PANEL_TIMEOUT, reply_error=apps.discord_bot.views::reply_error
-top apps.discord_bot.zero_hit -> apps.discord_bot.questions QuestionView=apps.discord_bot.questions::QuestionView
 top cocbot.campaigns.questions -> cocbot.campaigns.service CampaignService=cocbot.campaigns.service::CampaignService, KEEPER_ROLES=cocbot.campaigns.service::KEEPER_ROLES
 top cocbot.campaigns.self_help -> cocbot.characters.sheet_rest load=cocbot.characters.sheet_rest::load
 top cocbot.characters.service -> cocbot.campaigns.event_kinds ek=cocbot.campaigns.event_kinds

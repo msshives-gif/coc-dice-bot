@@ -59,7 +59,8 @@ INTENDED = {
     "apps/discord_bot/pulp_talent_choice.py": "creation",
     "apps/discord_bot/pulp_tough_guy.py": "play/combat",
     "apps/discord_bot/pulp_views.py": "play/luck",
-    "apps/discord_bot/questions.py": "recovery",
+    "apps/discord_bot/question_recovery.py": "recovery",
+    "apps/discord_bot/questions.py": "posts",
     "apps/discord_bot/review_views.py": "creation",
     "apps/discord_bot/roll_history.py": "play/rolls",
     "apps/discord_bot/roll_views.py": "play/rolls",
@@ -193,8 +194,6 @@ TO_SPLIT = {
     "apps/discord_bot/pulp_next.py",
     # sanity/insane_talent_views, sanity/bout_views, sanity/table_views
     "apps/discord_bot/pulp_table_next.py",
-    # recovery/rebuild, posts/questions
-    "apps/discord_bot/questions.py",
     # rolls/check_post, rolls/keeper_pick_views, rolls/luck_views
     "apps/discord_bot/roll_views.py",
     # recovery/screens, posts/screen_ids
