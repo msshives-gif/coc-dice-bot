@@ -11,14 +11,14 @@ from typing import Dict, List, Mapping, Optional, Tuple
 
 import discord
 
-from apps.discord_bot.panels import Ctx, reply_error, service
+from apps.discord_bot.posts.panels import Ctx, reply_error, service
 from apps.discord_bot.views import OwnedView, refresh_panel
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, check_current
 from cocbot.i18n import Msg, label, render
 from cocbot.mechanics import arrangement, generation
 from cocbot.mechanics.derived import CHARACTERISTICS
-from apps.discord_bot.screen_tags import tag
+from apps.discord_bot.posts.screen_tags import tag
 
 
 def can_arrange(inv: Investigator) -> bool:

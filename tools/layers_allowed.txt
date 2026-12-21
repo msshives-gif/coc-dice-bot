@@ -1,5 +1,4 @@
 local apps.discord_bot.ammo_views -> discord.sheet
-local apps.discord_bot.announcer -> discord.play
 local apps.discord_bot.belief_views -> discord.keeper
 local apps.discord_bot.campaign_choice_views -> discord.sheet
 local apps.discord_bot.campaign_cog -> discord.main
@@ -7,7 +6,8 @@ local apps.discord_bot.char_methods -> discord.sheet
 local apps.discord_bot.creation_views -> discord.sheet
 local apps.discord_bot.experience_views -> discord.sheet
 local apps.discord_bot.keeper_views -> discord.recovery
-local apps.discord_bot.post_views -> discord.play
+local apps.discord_bot.posts.announcer -> discord.play
+local apps.discord_bot.posts.post_views -> discord.play
 local apps.discord_bot.pulp_cog -> discord.keeper
 local apps.discord_bot.pulp_creation_views -> discord.sheet
 local apps.discord_bot.pulp_failures -> discord.keeper
@@ -49,7 +49,7 @@ local cocbot.ui.creation_text -> rules.sheet
 local cocbot.ui.keeper_text -> rules.play
 local cocbot.ui.quick_adjust_text -> rules.sheet
 local cocbot.weapon_list -> rules.sheet
-top apps.discord_bot.adjust_commands -> apps.discord_bot.dead_buttons ADJUST_CONFIRM_PREFIX=apps.discord_bot.dead_buttons::ADJUST_CONFIRM_PREFIX
+top apps.discord_bot.adjust_commands -> apps.discord_bot.recovery.dead_buttons ADJUST_CONFIRM_PREFIX=apps.discord_bot.recovery.dead_buttons::ADJUST_CONFIRM_PREFIX
 top apps.discord_bot.age_views -> apps.discord_bot.views OwnedView=apps.discord_bot.views::OwnedView
 top apps.discord_bot.arrange_views -> apps.discord_bot.views OwnedView=apps.discord_bot.views::OwnedView, refresh_panel=apps.discord_bot.views::refresh_panel
 top apps.discord_bot.belief_views -> apps.discord_bot.views OwnedView=apps.discord_bot.views::OwnedView
@@ -61,7 +61,7 @@ top apps.discord_bot.psychoanalysis_views -> apps.discord_bot.views OwnedView=ap
 top apps.discord_bot.pulp_creation_views -> apps.discord_bot.views OwnedModal=apps.discord_bot.views::OwnedModal, OwnedView=apps.discord_bot.views::OwnedView
 top apps.discord_bot.pulp_next -> apps.discord_bot.views OwnedView=apps.discord_bot.views::OwnedView
 top apps.discord_bot.pulp_psychic -> apps.discord_bot.views OwnedView=apps.discord_bot.views::OwnedView
-top apps.discord_bot.pulp_table_next -> apps.discord_bot.question_recovery recover=apps.discord_bot.question_recovery::recover
+top apps.discord_bot.pulp_table_next -> apps.discord_bot.recovery.question_recovery recover=apps.discord_bot.recovery.question_recovery::recover
 top apps.discord_bot.pulp_views -> apps.discord_bot.keeper_views ConfirmView=apps.discord_bot.keeper_views::ConfirmView, post_channel=apps.discord_bot.keeper_views::post_channel
 top apps.discord_bot.pulp_views -> apps.discord_bot.views OwnedView=apps.discord_bot.views::OwnedView
 top apps.discord_bot.review_views -> apps.discord_bot.views BioModal=apps.discord_bot.views::BioModal

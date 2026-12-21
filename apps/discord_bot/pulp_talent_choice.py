@@ -16,10 +16,10 @@ from __future__ import annotations
 
 from typing import Awaitable, Callable, List, Optional, Sequence
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.panels import PANEL_TIMEOUT, reply_error, Ctx
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, reply_error, Ctx
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, skill_names
@@ -27,7 +27,7 @@ from cocbot.pulp import data
 from cocbot.pulp.service import PulpService, CHOICE_TEXT_MAX
 from cocbot.specializations import name_options, LABEL_MAX, suggestions
 from cocbot.ui.pulp_text import talent_display
-from apps.discord_bot.screen_tags import tag, tag_form
+from apps.discord_bot.posts.screen_tags import tag, tag_form
 
 OPTIONS_MAX = 25
 Redraw = Optional[Callable[[], Awaitable[None]]]     # the screen that asked for the choice, drawn again after it

@@ -13,7 +13,7 @@ import dataclasses
 import logging
 from typing import Awaitable, Callable, List, Optional
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
 from cocbot import combat_pick as P

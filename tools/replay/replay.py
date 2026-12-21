@@ -10,6 +10,7 @@ import sqlite3
 import sys
 import time
 from collections import Counter
+from importlib import import_module
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -88,11 +89,25 @@ try:
 except ImportError:      # trees from before the test files were renamed
     from tests.test_lane_b16i import _pdf, as_fields
 
-from apps.discord_bot.main import CocBot, register_commands
-from apps.discord_bot.characters_cog import CharacterCog
-from apps.discord_bot.campaign_cog import CampaignCog, KeeperCog
-from apps.discord_bot.pulp_cog import PulpCog
-from apps.discord_bot import dead_buttons
+
+
+def bot_module(stem):
+    """The one Discord module with this file name, wherever this checkout keeps it.
+
+    cross_version runs this script inside older checkouts too, so a bot module is
+    never imported here by its dotted path: packages come and go between releases.
+    """
+    found = sorted((source / "apps" / "discord_bot").rglob(stem + ".py"))
+    if len(found) != 1:
+        sys.exit(f"expected one apps/discord_bot/**/{stem}.py, found {len(found)}")
+    return import_module(".".join(found[0].relative_to(source).with_suffix("").parts))
+
+
+CocBot, register_commands = bot_module("main").CocBot, bot_module("main").register_commands
+CharacterCog = bot_module("characters_cog").CharacterCog
+CampaignCog, KeeperCog = bot_module("campaign_cog").CampaignCog, bot_module("campaign_cog").KeeperCog
+PulpCog = bot_module("pulp_cog").PulpCog
+dead_buttons = bot_module("dead_buttons")
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.sheet_rest import SheetRestService
@@ -1239,7 +1254,7 @@ async def run():
                         # These modules construct fresh generators instead of using the dice singleton.
                         from cocbot.mechanics import generation
                         from cocbot.characters import age
-                        from apps.discord_bot import pulp_creation_views
+                        pulp_creation_views = bot_module("pulp_creation_views")
                         rng = SimpleNamespace(Random=game_dice.current_rng)
                         with patch.object(generation, "random", rng), patch.object(age, "random", rng), \
                                 patch.object(pulp_creation_views, "make_rng", game_dice.current_rng):
@@ -1421,7 +1436,8 @@ class SheetGame(Game):
         if restart_case:
             # Scripts retain the dead messages for clicks. The new client must not
             # find their old views through the process-wide weak dictionaries.
-            from apps.discord_bot import combat_views, pulp_next, roll_views, sanity_day_views
+            combat_views, pulp_next, roll_views, sanity_day_views = map(
+                bot_module, ("combat_views", "pulp_next", "roll_views", "sanity_day_views"))
             self.live.clear()
             for cache in (combat_views._damage_posts, pulp_next._wound_posts,
                           roll_views._public_rolls, sanity_day_views._int_posts):
@@ -2847,7 +2863,7 @@ cuts("twice", r_panel, "development", "copies")
 
 
 async def r_outbox(g, what, route):
-    from apps.discord_bot import announcer
+    announcer = bot_module("announcer")
     if what in ("quiet","mixed"):
         await g.keep("change", g.name[P], "Psychology", "41", quiet=True, reason="Private study")
     if what != "quiet":

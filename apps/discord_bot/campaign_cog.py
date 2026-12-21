@@ -11,14 +11,14 @@ import logging
 import difflib
 import dataclasses
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 from apps.discord_bot.adjust_commands import DESCRIBE as ADJUST_DESCRIBE, investigator_choices, keeper_command
 from apps.discord_bot.keeper_views import announce, ask_confirmation, keeper_mention, render_roster
-from apps.discord_bot.panels import Ctx, reply_error
+from apps.discord_bot.posts.panels import Ctx, reply_error
 from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService, ROLE_ASSISTANT, ROLE_PLAYER
 from cocbot.characters.service import CharacterError, InvestigatorService, NotFound, InvalidState
 from cocbot.db.connection import get_conn
@@ -854,7 +854,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             if closest is None:
                 await reply_error(interaction, e, ctx)
             else:
-                from apps.discord_bot.panels import error_text
+                from apps.discord_bot.posts.panels import error_text
                 await _send(interaction, error_text(e, ctx) + "\n" + closest)
             return
         except CharacterError as e:

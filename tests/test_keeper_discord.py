@@ -150,7 +150,7 @@ class KeeperDiscordTests(unittest.TestCase):
 
     def test_cancel_changes_nothing(self):
         from apps.discord_bot.keeper_views import AdjustModal, render_detail
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         cid = self.setup_campaign()
         _, detail = self.build(lambda: render_detail(Ctx(self.db, KEEPER, GUILD), cid, self.ada_id))
         click = it(KEEPER)
@@ -180,7 +180,7 @@ class KeeperDiscordTests(unittest.TestCase):
 
     def test_revoked_assistant_is_refused_on_the_next_click(self):
         from apps.discord_bot.keeper_views import render_detail
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         cid = self.setup_campaign()
         self.call(self.keeper_cog, "assistant", it(KEEPER), user(ASSIST), True)
         _, detail = self.build(lambda: render_detail(Ctx(self.db, ASSIST, GUILD), cid, self.ada_id))
@@ -219,7 +219,7 @@ class KeeperDiscordTests(unittest.TestCase):
 
     def test_history_revert_with_confirmation(self):
         from apps.discord_bot.keeper_views import render_history
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
         cid = self.setup_campaign()
         with self.conn() as conn:
@@ -239,7 +239,7 @@ class KeeperDiscordTests(unittest.TestCase):
     def test_history_pages_reach_and_revert_every_line(self):
         """History showed the newest 15 lines only, so an older line could be neither seen nor reverted."""
         from apps.discord_bot.keeper_views import render_history
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
         cid = self.setup_campaign()
         with self.conn() as conn:
@@ -269,7 +269,7 @@ class KeeperDiscordTests(unittest.TestCase):
     def test_history_pages_skip_no_line_with_long_reasons(self):
         """A page cut by the message's length while Older stepped by 15 skipped lines."""
         from apps.discord_bot.keeper_views import render_history
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
         cid = self.setup_campaign()
         with self.conn() as conn:
@@ -292,7 +292,7 @@ class KeeperDiscordTests(unittest.TestCase):
 
     def test_conditions_add_and_remove(self):
         from apps.discord_bot.keeper_views import ConditionModal, render_detail
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         cid = self.setup_campaign()
         ctx = Ctx(self.db, KEEPER, GUILD)
         _, detail = self.build(lambda: render_detail(ctx, cid, self.ada_id))
@@ -326,7 +326,7 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn("Ada", approve.response.calls[0][2]["embed"].description)
 
     def test_sheet_in_campaign_channel_shows_campaign_values(self):
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         from apps.discord_bot.views import render_panel
         from cocbot.campaigns.service import CampaignService
         cid = self.setup_campaign()

@@ -14,7 +14,7 @@ from tests.test_keeper_adjust import ALICE, KEEPER, TABLE
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class PartyAwardsTests(rs.KeeperAdjustBase):
     def test_recovered_award_waits_for_the_keepers_choice_in_the_original_channel(self):
-        from apps.discord_bot.question_recovery import recover
+        from apps.discord_bot.recovery.question_recovery import recover
         from cocbot.campaigns.service import CampaignService
         CampaignService(self.reader).link_channel(KEEPER, self.cid, rs.LOUNGE, rs.GUILD)
         panel = self.keeper_cmd("party", play.it(KEEPER, TABLE), "Luck")[2]["view"]

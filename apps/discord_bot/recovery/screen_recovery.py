@@ -5,7 +5,7 @@ import re
 
 import discord
 
-from apps.discord_bot.panels import Ctx, service
+from apps.discord_bot.posts.panels import Ctx, service
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render

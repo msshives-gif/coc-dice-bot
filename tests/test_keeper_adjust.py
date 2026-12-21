@@ -338,7 +338,7 @@ class ParserTests(unittest.TestCase):
 
 class NothingLostTests(KeeperAdjustBase):
     def test_reverted_hit_has_no_recovered_con_roll(self):
-        from apps.discord_bot.question_recovery import recover
+        from apps.discord_bot.recovery.question_recovery import recover
         from cocbot.campaigns.service import CampaignService
         hit = self.adjust(hp="-13")[2]["view"]
         event, = self.q("SELECT event_id FROM campaign_events WHERE field='hp'")
@@ -349,7 +349,7 @@ class NothingLostTests(KeeperAdjustBase):
         self.assertIn("injury was undone", reason)
 
     def test_recovered_wound_roll_uses_the_named_campaign_in_the_post_channel(self):
-        from apps.discord_bot.question_recovery import recover
+        from apps.discord_bot.recovery.question_recovery import recover
         it = self.it(KEEPER, LAMP_CH)
         self.keeper_cmd("adjust", it, "Ada", hp="-13", campaign=str(self.cid))
         custom = it.followup.calls[0][1]["view"].con_button.custom_id
@@ -361,7 +361,7 @@ class NothingLostTests(KeeperAdjustBase):
 
     def test_change_sheet_checks_the_selected_field_before_replacing_it(self):
         from apps.discord_bot.keeper_views import ChangeModal
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         ctx = Ctx(self.db, KEEPER, GUILD, channel_id=TABLE)
         modal = self.arun(self._make(lambda: ChangeModal(ctx, self.cid, self.ada_id, "Ada")))
         self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "CON", "70")
@@ -373,7 +373,7 @@ class NothingLostTests(KeeperAdjustBase):
         self.assertEqual(self.q("SELECT char_con FROM investigators WHERE investigator_id=?", self.ada_id), [(70,)])
 
     def test_second_copy_of_adjust_leads_to_the_first_pending_confirmation(self):
-        from apps.discord_bot.question_recovery import recover
+        from apps.discord_bot.recovery.question_recovery import recover
         original = self.open_form()
         recovered, _ = self.arun(self._make(lambda: recover(self.db, KEEPER, TABLE, "en", custom=original.custom_id)))
         click = self.it(KEEPER, TABLE)
@@ -402,7 +402,7 @@ class NothingLostTests(KeeperAdjustBase):
 
     def open_form(self):
         from apps.discord_bot.keeper_views import render_detail
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         _, detail = self.arun(self._make(lambda: render_detail(Ctx(self.db, KEEPER, GUILD), self.cid, self.ada_id)))
         click = self.it(KEEPER, TABLE)
         self.arun(detail._adjust(click))
@@ -490,7 +490,7 @@ class RecordTests(KeeperAdjustBase):
         """One resource event per changed field under the player; the Keeper's History shows it with the
         player's mention; Revert restores the old value, and is refused when the value changed since."""
         from apps.discord_bot.keeper_views import render_history
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         self.adjust(hp="-3", san="-2", reason="Bite")
         embed, view = self.arun(NothingLostTests._make(
             lambda: render_history(Ctx(self.db, KEEPER, GUILD), self.cid, self.ada_id)))

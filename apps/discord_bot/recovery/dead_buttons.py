@@ -181,7 +181,7 @@ def _opposed_reply(db_path, interaction, custom, lang):
 async def reply(client, interaction) -> None:
     lang = _language(client, interaction)
     why = _why(client, interaction)
-    from apps.discord_bot.question_recovery import recover
+    from apps.discord_bot.recovery.question_recovery import recover
     raw = str((interaction.data or {}).get("custom_id", ""))
     message = interaction.message
     component = interaction.type is discord.InteractionType.component and message is not None
@@ -194,7 +194,7 @@ async def reply(client, interaction) -> None:
                          custom=key)
     pressed_id = raw.split(":")
     if not view and not line and (pressed_id[0] in ("set.luck", "san.resilient") or len(pressed_id) == 1):
-        from apps.discord_bot.screen_recovery import recover_table_control
+        from apps.discord_bot.recovery.screen_recovery import recover_table_control
         if await recover_table_control(client.db_path, interaction, pressed_id, lang):
             return
     if (not view and not line and interaction.type is discord.InteractionType.component
@@ -209,7 +209,7 @@ async def reply(client, interaction) -> None:
             if view:
                 line = render("con1c_recovered", lang) + " " + render("tr3_dead_roll", lang, id=number)
         elif not _roll_number(message):
-            from apps.discord_bot.screen_recovery import legacy_hint
+            from apps.discord_bot.recovery.screen_recovery import legacy_hint
             line = legacy_hint(interaction.message, lang)
             if not private and str(getattr(pressed, "emoji", "")) == "💥" and getattr(message, "content", None):
                 with get_conn(client.db_path) as conn:
@@ -229,7 +229,7 @@ async def reply(client, interaction) -> None:
         view.original_post = message
     controls = {"view": view} if view else {}
     if custom[0] == "screen":
-        from apps.discord_bot.screen_recovery import recover as recover_screen
+        from apps.discord_bot.recovery.screen_recovery import recover as recover_screen
         line, controls = recover_screen(client.db_path, interaction, custom, lang)
         if why == "b16b_dead_form":
             line = render("screen_unsaved", lang) + "\n" + line
@@ -280,12 +280,12 @@ async def reply(client, interaction) -> None:
 
 def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object, display_name: str, lang: str):
     """Add the roller's live options alongside any saved questions or unrolled damage."""
-    from apps.discord_bot.question_recovery import Offers, Pages
+    from apps.discord_bot.recovery.question_recovery import Offers, Pages
     from apps.discord_bot.roll_views import LuckButtonView
     with get_conn(db_path) as conn:
         # Keep only questions from the concealed post itself (e.g. a run).
         if concealed_campaign(conn, roll_id) is not None:
-            from apps.discord_bot.question_recovery import recover
+            from apps.discord_bot.recovery.question_recovery import recover
             from apps.discord_bot.keeper_check import recover_post
             post = recover_post(conn, db_path, user_id, channel_id, roll_id, display_name, lang)
             view, line = recover(db_path, user_id, channel_id, lang, roll=roll_id)
@@ -351,7 +351,7 @@ def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
     Only the roller or a campaign Keeper may retrieve the controls."""
     from apps.discord_bot.combat_views import opposed_damage
     from apps.discord_bot.roll_views import LuckButtonView
-    from apps.discord_bot.question_recovery import recover
+    from apps.discord_bot.recovery.question_recovery import recover
     view, prompt = recover(db_path, user_id, channel_id, lang, roll=roll_id)
     if view:
         return view, prompt

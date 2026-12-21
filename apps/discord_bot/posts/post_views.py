@@ -6,7 +6,7 @@ import logging
 
 import discord
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 from cocbot.pulp.runs import QUIET_SECONDS
 
 log = logging.getLogger(__name__)
@@ -19,7 +19,7 @@ def hold(view, sent) -> None:
     msg = getattr(sent, "resource", sent)
     if view is None or msg is None or not hasattr(msg, "edit") or not hasattr(msg, "id"):
         return
-    from apps.discord_bot.questions import posted
+    from apps.discord_bot.posts.questions import posted
     posted(view, msg)
     if getattr(getattr(msg, "flags", None), "ephemeral", False):
         return
@@ -36,7 +36,7 @@ async def drop_buttons(view) -> None:
     message = getattr(view, "message", None)
     if message is None:
         return
-    from apps.discord_bot.questions import has_open_question
+    from apps.discord_bot.posts.questions import has_open_question
     if has_open_question(view):
         return
     # The fight can outlast Luck, Apply and the other actions on the same post.

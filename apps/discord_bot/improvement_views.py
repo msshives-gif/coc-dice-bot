@@ -9,9 +9,9 @@ from typing import Dict, Optional
 
 import discord
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 
-from apps.discord_bot.questions import Decision, QuestionView
+from apps.discord_bot.posts.questions import Decision, QuestionView
 
 from cocbot import skill_names
 from cocbot.rolls.outcome import outcome
@@ -28,7 +28,7 @@ from cocbot.ui.keeper_text import resource_name
 from cocbot.campaigns.hardened import halved_loss
 from cocbot.campaigns.self_help import self_help, extra_die_for, key_text, marked_key, phase_event, used
 from cocbot.db import repo_investigators as repo
-from apps.discord_bot.panels import reply_error
+from apps.discord_bot.posts.panels import reply_error
 
 log = logging.getLogger(__name__)
 DEVELOPMENT_WINDOW_SECONDS = 12 * 60 * 60       # the phase's message answers for a session's evening
@@ -187,7 +187,7 @@ async def press_tick(view, interaction) -> None:
     await interaction.response.edit_message(content=content, embed=embed, view=new_view)
     if not roll.private:
         changes.claim()
-    from apps.discord_bot.post_views import hold
+    from apps.discord_bot.posts.post_views import hold
     hold(new_view, message)
     view.stop()
     lines = _unheld_lines(view.db_path, roll.id, _lang(view.db_path, interaction))     # a skill the press could not tick
@@ -230,7 +230,7 @@ class OpposedTickView(QuestionView):
         return cb
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
 
@@ -306,7 +306,7 @@ class DevelopmentView(QuestionView):
             self.add_item(b)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     def _press(self, inv_id: int):
@@ -428,7 +428,7 @@ class SelfHelpView(QuestionView):
         return text
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     def _press(self, key: bool, skip: bool, extra_for=None):
@@ -491,7 +491,7 @@ def _with_used(text: str, used, lang: str) -> str:
 async def keeper_development(interaction, ctx, camp) -> None:
     """`/keeper development`: Keeper roles only, in a channel linked to the campaign; public messages with a button per
     active participant (25 to a message)."""
-    from apps.discord_bot.post_views import hold
+    from apps.discord_bot.posts.post_views import hold
     try:
         with get_conn(ctx.db_path) as conn:
             svc = CampaignService(conn)

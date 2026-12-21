@@ -7,11 +7,11 @@ from types import SimpleNamespace
 
 import discord
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 from discord import app_commands
 
-from apps.discord_bot.panels import reply_error, Ctx
-from apps.discord_bot.dead_buttons import ADJUST_CONFIRM_PREFIX
+from apps.discord_bot.posts.panels import reply_error, Ctx
+from apps.discord_bot.recovery.dead_buttons import ADJUST_CONFIRM_PREFIX
 from apps.discord_bot.magic_views import ask_magic
 from cocbot.campaigns.questions import absolute_values
 from cocbot.campaigns.quick_adjust import find_investigator, keeper_adjust, player_adjust, quick_adjust
@@ -561,7 +561,7 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
 
 def post_content(db_path, res, lang, public, actor, key, followed=None, tough=True, assessed=None):
     from apps.discord_bot.pulp_next import con_view, dying_view
-    from apps.discord_bot.post_views import join_views
+    from apps.discord_bot.posts.post_views import join_views
     from apps.discord_bot.sanity_day_views import follow, with_lines
     lines, view, news = followed if followed is not None else follow(
         db_path, actor, res.campaign.id, res.investigator.id, res.san_event, lang, public=public, assessed=assessed)

@@ -186,10 +186,10 @@ A stored question is a decision posted with buttons that must still work after a
 [restart](restart.md)).
 
 - **Kinds:** written by `cocbot/campaigns/questions.py::ask`, reached through
-  `apps/discord_bot/questions.py::Question.ask`. No CHECK: the full list is the set of `kind` arguments to `.ask(`
+  `apps/discord_bot/posts/questions.py::Question.ask`. No CHECK: the full list is the set of `kind` arguments to `.ask(`
   calls, plus three built prefixes: `"campaign." + kind` (`apps/discord_bot/campaign_cog.py`), `"damage." + kind`
   (`apps/discord_bot/combat_views.py`) and `"run." + kind` (`apps/discord_bot/pulp_run_views.py`).
-- **Read:** `apps/discord_bot/question_recovery.py::recover` and `apps/discord_bot/question_recovery.py::rebuild` dispatch on the
+- **Read:** `apps/discord_bot/recovery/question_recovery.py::recover` and `apps/discord_bot/recovery/question_recovery.py::rebuild` dispatch on the
   kind, often with `startswith("con.")`, `"sheet."`, `"keeper."`, `"damage."`, `"fatal"`, `"heal"`, so a renamed
   prefix silently changes the routing. `cocbot/ui/keeper_text.py::waiting_text` renders `"wl_" + kind` with dots
   turned into underscores, unguarded: a kind with no `wl_` key crashes the Keeper Console waiting list while such a
@@ -208,7 +208,7 @@ A stored question is a decision posted with buttons that must still work after a
 - **Dataclass fields:** `rebuild` re-creates these classes with `Cls(**data[...])`, so their field names are stored:
   `cocbot/campaigns/party.py::Row` and `cocbot/campaigns/party.py::Readout`;
   `cocbot/campaigns/sanity_day.py::DayState`, `cocbot/campaigns/sanity_day.py::Insanity` and
-  `cocbot/campaigns/sanity_day.py::News` (in `apps/discord_bot/question_recovery.py::_news`);
+  `cocbot/campaigns/sanity_day.py::News` (in `apps/discord_bot/recovery/question_recovery.py::_news`);
   `cocbot/campaigns/belief.py::Price`; `apps/discord_bot/pulp_tough_guy.py::About`;
   `cocbot/pulp/amnesia.py::Suspension`; `cocbot/campaigns/service.py::Condition`;
   `cocbot/rolls/check_run.py::CheckArgs` with its nested `cocbot/combat_pick.py::Pick`;
@@ -260,38 +260,38 @@ A stored question is a decision posted with buttons that must still work after a
   `auto:<request>` (`cocbot/combat_sets.py::auto_fire_roll`), `shots:<request>` (`cocbot/combat_sets.py::shots_roll`). `cocbot/combat.py` and
   `cocbot/combat_ammo.py` find rows again with `LIKE 'dmg:%'`, `'auto:%'`, `'shots:%'`; a renamed prefix hides old
   rows from those queries.
-- **`sheet_outbox.attack`:** `damage:<damage id>`, passed to `apps/discord_bot/announcer.py::post` and looked up by
-  `apps/discord_bot/announcer.py::earlier_ammo` to keep the first ammunition line when an attack is edited.
+- **`sheet_outbox.attack`:** `damage:<damage id>`, passed to `apps/discord_bot/posts/announcer.py::post` and looked up by
+  `apps/discord_bot/posts/announcer.py::earlier_ammo` to keep the first ammunition line when an attack is edited.
 
 ### Custom-id prefixes on posted buttons
 
-There are no persistent views: after a restart every press reaches `apps/discord_bot/dead_buttons.py::reply`, which
+There are no persistent views: after a restart every press reaches `apps/discord_bot/recovery/dead_buttons.py::reply`, which
 reads the custom id. These formats are parsed, so posts already in Discord need them for as long as they exist:
 
 | Prefix | Made in | Parsed in |
 |---|---|---|
-| `question:<question id>:<suffix>` | `apps/discord_bot/questions.py::Question.tag` | `apps/discord_bot/question_recovery.py::recover` |
-| `roll:<roll id>:<suffix>` | `apps/discord_bot/pulp_next.py::tell_luck_unseen` | `apps/discord_bot/dead_buttons.py::reply` |
-| `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/opposed_views.py::recover_control`, `apps/discord_bot/combat_luck_views.py::side_buttons` | `apps/discord_bot/dead_buttons.py::reply` |
-| `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/combat_views.py::OpposedDamageView.__init__` | `apps/discord_bot/dead_buttons.py::reply` |
-| `fight_back:<contest>:<suffix>` | `apps/discord_bot/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/weapon_pick_views.py::PickSearchModal.__init__` | `apps/discord_bot/dead_buttons.py::reply` (a hint only) |
-| `concealed:<roll id>` | `apps/discord_bot/keeper_check.py::PostConcealedView.__init__` | `apps/discord_bot/dead_buttons.py::reply` |
-| `set.luck:<roll id>` | `apps/discord_bot/combat_luck_views.py::_add_set_luck` | `apps/discord_bot/screen_recovery.py::recover_table_control` |
-| `san.reduce:<roll id>:<event id>` | `apps/discord_bot/sanity_loss_views.py::ReduceView.__init__` | `apps/discord_bot/question_recovery.py::recover` |
-| `san.resilient:<roll id>:<event id>:<suffix>` | `apps/discord_bot/sanity_loss_views.py::ResilientModal.__init__` | `apps/discord_bot/screen_recovery.py::recover_table_control` |
-| `san.talent:<event id>:<roll id or 0>` | `apps/discord_bot/sanity_day_views.py::SanityButtons.__init__` | `apps/discord_bot/question_recovery.py::recover` |
-| `screen:<screen>:<channel id>:<investigator id>:<detail>:<suffix>` | `apps/discord_bot/screen_tags.py::tag`, `apps/discord_bot/screen_tags.py::tag_form`, `apps/discord_bot/screen_tags.py::tag_step` | `apps/discord_bot/screen_recovery.py::recover` |
-| `tr3_adjust:<interaction id>:set` or `:cancel` | `apps/discord_bot/adjust_commands.py::player_command` | `apps/discord_bot/dead_buttons.py::reply` (an expiry reply only) |
+| `question:<question id>:<suffix>` | `apps/discord_bot/posts/questions.py::Question.tag` | `apps/discord_bot/recovery/question_recovery.py::recover` |
+| `roll:<roll id>:<suffix>` | `apps/discord_bot/pulp_next.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
+| `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/opposed_views.py::recover_control`, `apps/discord_bot/combat_luck_views.py::side_buttons` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
+| `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/combat_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
+| `fight_back:<contest>:<suffix>` | `apps/discord_bot/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/weapon_pick_views.py::PickSearchModal.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` (a hint only) |
+| `concealed:<roll id>` | `apps/discord_bot/keeper_check.py::PostConcealedView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
+| `set.luck:<roll id>` | `apps/discord_bot/combat_luck_views.py::_add_set_luck` | `apps/discord_bot/recovery/screen_recovery.py::recover_table_control` |
+| `san.reduce:<roll id>:<event id>` | `apps/discord_bot/sanity_loss_views.py::ReduceView.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
+| `san.resilient:<roll id>:<event id>:<suffix>` | `apps/discord_bot/sanity_loss_views.py::ResilientModal.__init__` | `apps/discord_bot/recovery/screen_recovery.py::recover_table_control` |
+| `san.talent:<event id>:<roll id or 0>` | `apps/discord_bot/sanity_day_views.py::SanityButtons.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
+| `screen:<screen>:<channel id>:<investigator id>:<detail>:<suffix>` | `apps/discord_bot/posts/screen_tags.py::tag`, `apps/discord_bot/posts/screen_tags.py::tag_form`, `apps/discord_bot/posts/screen_tags.py::tag_step` | `apps/discord_bot/recovery/screen_recovery.py::recover` |
+| `tr3_adjust:<interaction id>:set` or `:cancel` | `apps/discord_bot/adjust_commands.py::player_command` | `apps/discord_bot/recovery/dead_buttons.py::reply` (an expiry reply only) |
 
 In a `screen:` id the screen names (`list`, `view`, `edit`, `create`, `delete`, the creation steps, `console`,
 `history`, `keeper_sheet`, `party`, `prompt` and the others passed to `tag`) and the form of `<detail>` are
 stored too: `recover` dispatches on them. Every other component has the random id discord.py gives it.
 `questions.message_id` is used for jump links and to identify the controls of an old post whose buttons carry
-no prefix (`apps/discord_bot/dead_buttons.py::_legacy_id`).
+no prefix (`apps/discord_bot/recovery/dead_buttons.py::_legacy_id`).
 
 ### Posted text read back
 
-`apps/discord_bot/dead_buttons.py::_roll_number` reads the roll number from an embed footer that ends with the
+`apps/discord_bot/recovery/dead_buttons.py::_roll_number` reads the roll number from an embed footer that ends with the
 English or Chinese text of `b16p1_w_roll_no` (`Roll #<id>` / `检定 #<id>`). Rewording that key breaks the hint for
 old posts; it only drives a hint, never permission.
 
@@ -299,8 +299,8 @@ An old post whose buttons carry random ids is recognised by its posted text: the
 (`ks_btn_post`, `b16s_btn_talent`, `rs3_btn_reduce`, `b15l_btn_set_luck`, `po_button`, `luck_button`,
 `b15l_btn_side_luck`, the opposed **Roll damage** label), a menu's placeholder (`b15w_pick_ph`, `b15w_list_ph`),
 and lines of the post or its embed (`po_header`, `rs3_head`, `delete_confirm`, sheet and editor titles and
-footers), in `_legacy_id`, `apps/discord_bot/screen_recovery.py::_old_control`,
-`apps/discord_bot/screen_recovery.py::legacy_hint` and `apps/discord_bot/opposed_views.py::legacy_control`.
+footers), in `_legacy_id`, `apps/discord_bot/recovery/screen_recovery.py::_old_control`,
+`apps/discord_bot/recovery/screen_recovery.py::legacy_hint` and `apps/discord_bot/opposed_views.py::legacy_control`.
 Rewording one of those keys stops the bot recognising posts made before the ids, in every language.
 
 ### Text keys in stored rows

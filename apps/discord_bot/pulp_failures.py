@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import discord
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
@@ -223,7 +223,7 @@ def injury_button(parent, roll, damage):
     button = discord.ui.Button(style=discord.ButtonStyle.danger,
                                label=label(key, parent.lang, 80, damage=damage, hero=roll.investigator_name))
 
-    from apps.discord_bot.questions import Decision
+    from apps.discord_bot.posts.questions import Decision
     with get_conn(parent.db_path) as conn:
         inv = repo.get(conn, roll.investigator_id)
     question = Decision(button).ask(parent.db_path, "apply.injury", "either" if roll.subject_key == "CON" else "keeper",
@@ -279,7 +279,7 @@ def con_view(db_path, hero, damage, lang, preview_id, *, guild=None, channel=Non
     button = discord.ui.Button(label=label("fx17d2_con", lang, 80), style=discord.ButtonStyle.primary)
 
     async def press(interaction):
-        from apps.discord_bot.post_views import hold
+        from apps.discord_bot.posts.post_views import hold
         from apps.discord_bot.roll_views import _reply, roll_embed, roll_view
         user, guild, channel = interaction.user.id, interaction.guild_id, interaction.channel_id
         try:

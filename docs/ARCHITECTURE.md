@@ -173,7 +173,7 @@ maximum changes. Use `cocbot/ui/quick_adjust_text.py` for the hit lines.
 Only `cocbot/campaigns/questions.py` decides whether a stored question can be
 answered and records its disposition (migration 183). Use `QuestionView`,
 `QuestionModal` or a `Decision` for independent controls on a shared post
-in `apps/discord_bot/questions.py`. Register the subject, audience and values
+in `apps/discord_bot/posts/questions.py`. Register the subject, audience and values
 shown with `ask`. Declare `premises` for facts that must hold, `sets` for absolute
 replacements and `amounts` for balances affected by a gain or loss. Pass `typed=(raw, shown)`
 to distinguish sets from signed changes in a mixed adjustment. Only premises and values being
@@ -181,7 +181,7 @@ replaced must match. Recalculate derived amounts at the press and report any dif
 Use the connection yielded by `answering` for every read
 and write that settles the answer. An invalid answer rolls back the write.
 Send the reply after the transaction closes. Supply a data-only reconstruction
-in `apps/discord_bot/question_recovery.py::rebuild` so a recovered copy answers the same row as the original.
+in `apps/discord_bot/recovery/question_recovery.py::rebuild` so a recovered copy answers the same row as the original.
 Use the posting interaction's channel, including for every decision sharing one
 button. A Console form that needs another decision uses `forwarding` to create
 that question and settle the form in one transaction before sending the prompt.
@@ -190,7 +190,7 @@ The final damage application closes the post, including the last share of a blas
 
 ### Announcing finished sheet changes
 
-Only `apps/discord_bot/announcer.py` decides where a sheet change is delivered. Use
+Only `apps/discord_bot/posts/announcer.py` decides where a sheet change is delivered. Use
 its `Tree.command` for free commands, `command` for cog methods, and its `View` and
 `Modal` bases for components and forms. They run the callback inside `run`, including
 the final delivery when it raises. Nested callbacks share the outer interaction.

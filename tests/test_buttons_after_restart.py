@@ -1,4 +1,4 @@
-"""Buttons that died with a restart (apps/discord_bot/dead_buttons.py).
+"""Buttons that died with a restart (apps/discord_bot/recovery/dead_buttons.py).
 
 Presses go in through discord.py's own ConnectionState.parse_interaction_create, as the gateway delivers them; only the
 HTTP calls are replaced by recorders."""
@@ -103,7 +103,7 @@ class DeadButtonTests(unittest.TestCase):
         self.assertEqual(2, len(calls))
 
     def test_keeper_expiry_warning_precedes_console_pointer(self):
-        from apps.discord_bot.dead_buttons import reply
+        from apps.discord_bot.recovery.dead_buttons import reply
         form = play.it(KEEPER, TABLE)
         form.type = discord.InteractionType.modal_submit
         form.data = {"custom_id": "old-form"}
@@ -123,10 +123,10 @@ class DeadButtonTests(unittest.TestCase):
             self.assertIn("/keeper panel", pointer)
 
     def test_concealed_post_survives_restart_but_only_one_copy_can_publish(self):
-        from apps.discord_bot.dead_buttons import reply
+        from apps.discord_bot.recovery.dead_buttons import reply
         from apps.discord_bot.keeper_check import check_command
         from apps.discord_bot.keeper_views import render_roster
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
 
         play.feed(7, 2)
         original = play.it(KEEPER, TABLE)
@@ -170,8 +170,8 @@ class DeadButtonTests(unittest.TestCase):
         rid = self.t.reader.execute("SELECT roll_id FROM combat_damage WHERE damage_id=?", (post.damage_id,)).fetchone()[0]
 
         # An old shooter's picker must not take the Keeper's buttons off the damage post.
-        from apps.discord_bot.dead_buttons import reply
-        from apps.discord_bot.questions import posted
+        from apps.discord_bot.recovery.dead_buttons import reply
+        from apps.discord_bot.posts.questions import posted
         post.set_luck_button.custom_id = "old-picker"
         message = SimpleNamespace(id=861, created_at=utcnow(), embeds=[], edit=mock.AsyncMock(),
                                   components=[discord.ActionRow(row) for row in post.to_components()])
@@ -219,8 +219,8 @@ class DeadButtonTests(unittest.TestCase):
         self.assertIn("Erin", play.text_of(finished))
 
     def test_shooter_recovers_luck_on_the_second_shot_and_updates_the_post_once(self):
-        from apps.discord_bot.dead_buttons import reply
-        from apps.discord_bot.questions import posted
+        from apps.discord_bot.recovery.dead_buttons import reply
+        from apps.discord_bot.posts.questions import posted
         with self.t.conn() as c:
             c.execute("UPDATE investigator_weapons SET attacks='1 (3)' WHERE name='.38 revolver'")
             c.commit()
@@ -251,8 +251,8 @@ class DeadButtonTests(unittest.TestCase):
         self.assertEqual(self.t.values()[3], 39)
 
     def test_expired_editor_reopens_the_named_draft_and_checks_ownership(self):
-        from apps.discord_bot.dead_buttons import reply
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.recovery.dead_buttons import reply
+        from apps.discord_bot.posts.panels import Ctx
         from apps.discord_bot.views import render_panel
         from cocbot.characters.service import InvestigatorService
         with self.t.conn() as c:

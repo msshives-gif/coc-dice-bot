@@ -46,7 +46,7 @@ class KeeperConcealedChecksTests(unittest.TestCase):
         self.assertIn("Psychology", text)
         self.assertIn("60", text)
         from apps.discord_bot.keeper_views import render_detail
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         _, view = render_detail(Ctx(self.db, KEEPER, GUILD), self.camp.id, self.ada_id)   # the panel's Sheet button
         press = it(KEEPER, TABLE)
         self.arun(view._sheet(press))

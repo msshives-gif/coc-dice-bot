@@ -11,19 +11,19 @@ Text follows the player's display language (``Ctx.lang``: en / zh / both).
 """
 from __future__ import annotations
 
-from apps.discord_bot.screen_tags import tag_form, tag_step
+from apps.discord_bot.posts.screen_tags import tag_form, tag_step
 
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.questions import Question
+from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot import creation_standing as standing
-from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, error_text, reply_error
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, error_text, reply_error
 from apps.discord_bot.views import OwnedView
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, UnspentPoints, check_current
@@ -193,7 +193,7 @@ def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
     how to draw its current version again (StepView.redraw)."""
     view.rev = inv.rev if origin is None else origin     # type: ignore[attr-defined]
     if getattr(view, "waiting", None):
-        from apps.discord_bot.questions import Decision
+        from apps.discord_bot.posts.questions import Decision
         target = view if view.waiting is view else Decision(view.waiting)
         target.ask(view.ctx.db_path, "sheet.step", "opener", user=view.ctx.owner_id, investigator=inv.id,
                    channel=view.ctx.channel_id, data=dict(guild=view.ctx.guild_id, rev=view.rev, step=step, state=state))

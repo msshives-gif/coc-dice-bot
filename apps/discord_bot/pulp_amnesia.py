@@ -23,11 +23,11 @@ from contextlib import nullcontext
 
 import discord
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.panels import Ctx, reply_error
+from apps.discord_bot.posts.panels import Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError
 from cocbot.rolls.check_run import CheckArgs, run_check
@@ -100,7 +100,7 @@ class AmnesiaView(QuestionView):
         self.stop()
         message = getattr(interaction, "message", None) or self.message
         if message is not None:
-            from apps.discord_bot.post_views import shown_view
+            from apps.discord_bot.posts.post_views import shown_view
             try:                        # on a joined post the other buttons stay as they are
                 await message.edit(view=shown_view(self))
             except discord.HTTPException:

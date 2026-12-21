@@ -212,7 +212,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
 
     def test_voluntary_belief_waits_for_the_keeper_during_a_bout(self):
         from apps.discord_bot.belief_views import choose
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.sanity_bouts import record_bout
         self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Believer", "no")
         self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "6")

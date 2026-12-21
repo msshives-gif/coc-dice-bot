@@ -5,7 +5,7 @@ import dataclasses
 from io import BytesIO
 from typing import List, Optional
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -13,7 +13,7 @@ from discord.ext import commands
 from apps.discord_bot.campaign_cog import CampaignCog, KeeperCog
 from apps.discord_bot.characters_cog import CharacterCog
 from apps.discord_bot.pulp_cog import PulpCog
-from apps.discord_bot.panels import reply_error, Ctx
+from apps.discord_bot.posts.panels import reply_error, Ctx
 from cocbot.bug_reports import TEXT_LIMIT, issue_link, report
 from cocbot.characters.check_target import (
     NUMERIC_MAX,
@@ -79,10 +79,10 @@ class CocBot(commands.Bot):
         self.b16b_started_at = discord.utils.utcnow()     # posts made before this are a restart's
 
     def dispatch(self, event_name: str, /, *args, **kwargs) -> None:
-        # a press no live view answers is told so (apps/discord_bot/dead_buttons.py); checked here, in
+        # a press no live view answers is told so (apps/discord_bot/recovery/dead_buttons.py); checked here, in
         # the same synchronous call in which discord.py handed the press to its view store
         if event_name == "interaction" and args:
-            from apps.discord_bot.dead_buttons import catch
+            from apps.discord_bot.recovery.dead_buttons import catch
             catch(self, args[0])
         super().dispatch(event_name, *args, **kwargs)
 
@@ -436,7 +436,7 @@ def register_commands(bot: CocBot) -> None:
             kwargs["view"] = view
         if roll.private:
             kwargs["ephemeral"] = True
-        from apps.discord_bot.post_views import hold         # its buttons are removed from it when their time is up
+        from apps.discord_bot.posts.post_views import hold         # its buttons are removed from it when their time is up
         changes = announcer.Receipt()
         if not roll.private:
             changes.attach(embed)
@@ -458,7 +458,7 @@ def register_commands(bot: CocBot) -> None:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
         view = line = None
         if roll is not None:            # a stored attack's Roll damage, attached again
-            from apps.discord_bot.dead_buttons import damage_again
+            from apps.discord_bot.recovery.dead_buttons import damage_again
             view, line = damage_again(bot.db_path, interaction.user.id, roll, getattr(interaction, "channel_id", None),
                                       interaction.user.display_name, lang)
         try:

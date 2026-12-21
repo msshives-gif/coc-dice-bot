@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.panels import Ctx, reply_error, service
+from apps.discord_bot.posts.panels import Ctx, reply_error, service
 from apps.discord_bot.views import OwnedView
 from cocbot import weapon_list as WL
 from cocbot.characters import sheet_rest as sr
@@ -21,7 +21,7 @@ from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, skill_names
-from apps.discord_bot.screen_tags import tag, tag_form
+from apps.discord_bot.posts.screen_tags import tag, tag_form
 
 
 def _name(entry: dict, lang: str) -> str:

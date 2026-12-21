@@ -11,10 +11,10 @@ from typing import Dict
 from weakref import WeakValueDictionary
 from functools import partial
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal, restoring
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal, restoring
 from cocbot.combat_damage import damage_gate
 from apps.discord_bot.combat_views import opposed_damage
 
@@ -87,7 +87,7 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
         return
     view = OpposedView(db_path, roll, interaction.user.display_name, lang)
     from apps.discord_bot.pulp_next import after_augment
-    from apps.discord_bot.post_views import hold
+    from apps.discord_bot.posts.post_views import hold
     hold(view, await interaction.response.send_message(embed=view.embed(roll, started=True), view=view))
     _watch_deletion(interaction, view)
     if args.declare:
@@ -538,7 +538,7 @@ async def _offer_tie_luck(p: OpposedView, interaction: discord.Interaction, out:
                   natural=f"{offer.roll.natural:02d}", luck=offer.luck)
     sent = await interaction.followup.send(content=text[:2000], view=view, wait=True,
                                            allowed_mentions=discord.AllowedMentions.none())
-    from apps.discord_bot.post_views import hold
+    from apps.discord_bot.posts.post_views import hold
     hold(view, sent)
 
 
@@ -587,7 +587,7 @@ class TieLuckView(QuestionView):
                 log.warning("Could not remove the tie Luck button of opposed roll %s", self.first_id)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
 
@@ -648,7 +648,7 @@ class DefenceView(QuestionView):
         return cb
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
 
@@ -660,7 +660,7 @@ class _Holder(QuestionView):
         self.message = None
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
 
@@ -677,7 +677,7 @@ def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None
     b = discord.ui.Button(label=judge_button("fx12b_btn_swap", p.lang, out.first.campaign_id),
                           emoji="🔁", style=discord.ButtonStyle.secondary)
     first_id = out.first.id
-    from apps.discord_bot.questions import Decision
+    from apps.discord_bot.posts.questions import Decision
     question = Decision(b).ask(p.db_path, "swap", "keeper" if out.first.campaign_id else "rollers",
                                campaign=out.first.campaign_id, roll=first_id,
                                data=dict(users=[str(out.first.user_id), str(out.second.user_id)]))
@@ -700,7 +700,7 @@ def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None
         old = getattr(p, "damage_views", {}).pop(first_id, None)
         if old is not None and old is not view:   # the old winner's damage buttons posted below the comparison
             old.stop()
-            from apps.discord_bot.post_views import drop_buttons
+            from apps.discord_bot.posts.post_views import drop_buttons
             await drop_buttons(old)
         message = getattr(interaction, "message", None)
         lead = ""

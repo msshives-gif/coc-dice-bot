@@ -86,7 +86,7 @@ class GroupPickServiceTests(unittest.TestCase):
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class CreationUXDiscordTests(unittest.TestCase):
     def setUp(self):
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         from cocbot.db.bootstrap import bootstrap
         from cocbot.db.connection import get_conn
         self.tmp = tempfile.TemporaryDirectory()
@@ -317,7 +317,7 @@ class CreationUXDiscordTests(unittest.TestCase):
 
     # --- languages -----------------------------------------------------------------------------
     def test_chinese_and_bilingual(self):
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         self.finish_choices()
         self.give_interest({"climb": 20})
         zh = Ctx(self.db, int(ALICE), 1, "zh")

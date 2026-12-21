@@ -24,12 +24,12 @@ from dataclasses import asdict
 import discord
 
 from cocbot.campaigns import event_kinds as ek
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 from apps.discord_bot.pulp_table_next import Target, draw_insane_talent, legacy_award, onset_roll, talent_receipt
 
-from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, reply_error
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import sanity_day as SD, questions
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
@@ -276,7 +276,7 @@ async def spent_controls(message, button):
     view = discord.ui.View.from_message(message)
 
     async def recover(it):
-        from apps.discord_bot.dead_buttons import reply
+        from apps.discord_bot.recovery.dead_buttons import reply
         await reply(it.client, it)
 
     for item in view.children:
@@ -358,14 +358,14 @@ class SanityButtons:
         if int_button and news is not None:
             self.int_button = self._button(label("s2_btn_int", lang, 80, name=name), "🎲", self._int,
                                            discord.ButtonStyle.primary)
-            from apps.discord_bot.questions import Decision
+            from apps.discord_bot.posts.questions import Decision
             Decision(self.int_button).ask(db_path, "int", "either", user=news.user_id, campaign=campaign_id,
                                           investigator=investigator_id, event=news.event_id, data=asdict(news),
                                           existing=saved.get("int"))
         if mythos_event is not None:
             self.mythos_button = self._button(label("s2_btn_mythos", lang, 80), "🐙", self._mythos,
                                               discord.ButtonStyle.secondary)
-            from apps.discord_bot.questions import Decision
+            from apps.discord_bot.posts.questions import Decision
             Decision(self.mythos_button).ask(db_path, "mythos", "keeper", amounts=("san",), campaign=campaign_id,
                                              investigator=investigator_id, event=mythos_event, data=dict(name=name),
                                              existing=saved.get("mythos"))
@@ -374,7 +374,7 @@ class SanityButtons:
                 self.bout_buttons.append(self._button(label(button_code(key), lang, 80), "🌀", self._bout(key),
                                                       discord.ButtonStyle.danger))
         if self.bout_buttons:
-            from apps.discord_bot.questions import Decision
+            from apps.discord_bot.posts.questions import Decision
             Decision(*self.bout_buttons).ask(db_path, "san.bout", "keeper", campaign=campaign_id,
                      investigator=investigator_id, event=self.loss_event, existing=saved.get("san.bout"),
                      data=dict(name=name, insanity=insanity_event, ruleset=ruleset or (news.ruleset if news else None),
@@ -393,7 +393,7 @@ class SanityButtons:
             self.belief_button = self._button(label("fx17c3_firsthand", lang, 80), "📖", self._belief,
                                               discord.ButtonStyle.danger)
 
-            from apps.discord_bot.questions import Decision
+            from apps.discord_bot.posts.questions import Decision
             Decision(self.belief_button).ask(db_path, "belief.first", "either", amounts=("san",), campaign=campaign_id,
                   investigator=investigator_id, user=news.user_id, event=news.event_id,
                   data=dict(news=asdict(news), private=private_loss), existing=saved.get("belief.first"))
@@ -439,7 +439,7 @@ class SanityButtons:
                 self.belief_button.label = label("tr2_converted", self.lang, 80)
             _int_posts.pop((self.db_path, self.loss_event), None)
         if message is not None and self.host is not None:
-            from apps.discord_bot.post_views import shown_view
+            from apps.discord_bot.posts.post_views import shown_view
             try:
                 changes = {}
                 if self.int_button in buttons:
@@ -471,7 +471,7 @@ class SanityButtons:
     # --- Roll INT ----------------------------------------------------------------------------------------------
     async def _int(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
         from apps.discord_bot.pulp_next import post_check_roll
-        from apps.discord_bot.post_views import hold
+        from apps.discord_bot.posts.post_views import hold
         news = self.news
         # a Keeper or assistant may press it for the player (as the CON buttons), not the player's hero
         keeper = str(interaction.user.id) != str(news.user_id) and self._keeper(interaction)
@@ -553,7 +553,7 @@ class SanityButtons:
     # --- the bout of madness (Pulp) -------------------------------------------------------------------------------
     def _bout(self, key: str):
         async def cb(interaction: discord.Interaction, b: discord.ui.Button) -> None:
-            from apps.discord_bot.post_views import hold
+            from apps.discord_bot.posts.post_views import hold
             from apps.discord_bot.pulp_table_next import Target, table_view
             from apps.discord_bot.pulp_views import rng
             if not self._keeper(interaction):
@@ -600,7 +600,7 @@ class SanityButtons:
             view = table_view(self.db_path, self.lang, target, tr.entry, extras)
             text = "\n".join([text] + am_lines)        # also the line for one with no pulp talents
             if am_view is not None:
-                from apps.discord_bot.post_views import join_views
+                from apps.discord_bot.posts.post_views import join_views
                 view = join_views(view, am_view)
             await announcer.post(interaction, text, view)
             await self._spent(interaction, *self.bout_buttons)
@@ -609,7 +609,7 @@ class SanityButtons:
 
 def reopened_belief(db_path, event_id, lang):
     """A reverted conversion can be offered afresh for the original loss."""
-    from apps.discord_bot.question_recovery import _news
+    from apps.discord_bot.recovery.question_recovery import _news
     with get_conn(db_path) as conn:
         row = conn.execute("SELECT q.question_id FROM questions q JOIN campaign_events e "
                            "ON e.belief_source=q.event_id WHERE q.kind='belief.first' AND e.event_id=? "
@@ -633,7 +633,7 @@ class SanityView(QuestionView):
         buttons.attach(self)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
 
@@ -712,7 +712,7 @@ async def send_parts(first, rest, text: str, view: Optional[discord.ui.View], **
     one message, split at a line end (cocbot.ui.pulp_text.split_message: nothing cut), the buttons on the last, which
     holds them. ``first`` sends the first message, ``rest`` each later one (both: (text, **kw) -> what was sent).
     Returns what the last send returned."""
-    from apps.discord_bot.post_views import hold
+    from apps.discord_bot.posts.post_views import hold
     parts = split_message(text) or [""]
     sent = None
     earlier: list = []
@@ -793,7 +793,7 @@ async def post_int_after(interaction: discord.Interaction, db_path: str, settled
     if settled is None:
         return
     try:
-        from apps.discord_bot.post_views import hold
+        from apps.discord_bot.posts.post_views import hold
         loss, res = settled
         news = news_for(db_path, roll.user_id, roll.campaign_id, roll.investigator_id, loss, lang)
         if news is None:
@@ -808,7 +808,7 @@ async def after_int(db_path: str, interaction: discord.Interaction, roll, lang: 
     """A typed INT check that was read as the loss's INT roll (SD.judge_typed_int, in run_check): its
     reading posted as Roll INT's is, so both end the same way."""
     try:
-        from apps.discord_bot.post_views import hold
+        from apps.discord_bot.posts.post_views import hold
         with get_conn(db_path) as conn:
             got = SD.int_reading(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
         if got is None:
@@ -861,7 +861,7 @@ class RecoveryOffers(QuestionView):
         self.message = None
         for name, mark, removed in rows:
             button = discord.ui.Button(label=label("fx18z_end", ctx.lang, 80, name=name, id=mark.id))
-            from apps.discord_bot.questions import Decision
+            from apps.discord_bot.posts.questions import Decision
             question = Decision(button).ask(ctx.db_path, "recovery", "keeper", campaign=mark.campaign_id,
                                             investigator=mark.investigator_id, channel=ctx.channel_id,
                                             data=dict(period=period, mark=asdict(mark), removed=removed, name=name))
@@ -869,7 +869,7 @@ class RecoveryOffers(QuestionView):
             self.add_item(button)
 
     async def on_timeout(self):
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     def _end(self, ctx, period, mark, removed, question):

@@ -4,7 +4,7 @@ from __future__ import annotations
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
 from cocbot.campaigns import questions as store

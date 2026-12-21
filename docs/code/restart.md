@@ -19,7 +19,7 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   under "A press on a dead control", does nothing after a restart. Pressing one sends the presser a private
   line: "The bot restarted. Keep the original result, don't reroll." plus a hint. The hint is `/rolls roll:<n>`
   when the post carries a roll footer (or a `roll:<n>:` custom id); the command that reopens the screen when
-  the post is an old sheet, editor or delete confirmation (`apps/discord_bot/screen_recovery.py::legacy_hint`);
+  the post is an old sheet, editor or delete confirmation (`apps/discord_bot/recovery/screen_recovery.py::legacy_hint`);
   and otherwise the general line to use `/rolls roll:<number>` or ask the Keeper. A Keeper or assistant of the
   channel's campaign gets no roll hint, only the pointer to **Waiting on you** in `/keeper panel`. The bot
   takes the buttons off the post (`edit_message(view=None)`) only when the post is private or the pressed
@@ -29,16 +29,16 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   form of a creation step or the sheet editor carries a `screen:` id: the reply says it saved nothing and
   reopens the saved screen.
 - **Buttons that expired without a restart.** These get the same treatment, with "Button expired" instead
-  of "The bot restarted". `apps/discord_bot/dead_buttons.py::_why` tells the two apart by comparing the post's
+  of "The bot restarted". `apps/discord_bot/recovery/dead_buttons.py::_why` tells the two apart by comparing the post's
   time with `CocBot.b16b_started_at`, set when the process starts.
 - **In-memory state.** Module-level registries of live posts, used to edit a post again later:
   `apps/discord_bot/roll_views.py::_public_rolls`, `apps/discord_bot/combat_views.py::_damage_posts`,
   `apps/discord_bot/pulp_next.py::_wound_posts`, `apps/discord_bot/sanity_day_views.py::_int_posts`. After a
   restart a later change cannot redraw those old posts. A view's `message` (set by
-  `apps/discord_bot/post_views.py::hold`) is gone too, so an old post's buttons are not removed when their time
+  `apps/discord_bot/posts/post_views.py::hold`) is gone too, so an old post's buttons are not removed when their time
   would have run out: they stay visible until someone presses one. The creation screens' per-player display
   choices (`apps/discord_bot/creation_views.py::_SHOW_ALL`, `apps/discord_bot/creation_views.py::_MODE`) reset.
-  `apps/discord_bot/announcer.py::_active` (sheet deliveries in progress) is empty again; their rows are still
+  `apps/discord_bot/posts/announcer.py::_active` (sheet deliveries in progress) is empty again; their rows are still
   `pending` in the database and the start-up sweep posts them.
 - **Controls the project accepts as memory-only.** They are listed in `docs/PULP.md` section 7: for example
   the weapon-pick question on a concealed check and the ammunition Reload and shotgun questions. A fight-back
@@ -59,7 +59,7 @@ limits are ages read from the database.
 | Unapplied damage in the Console's waiting list | 2 hours from the question | `cocbot/campaigns/questions.py::keeper_waiting` |
 | Opposed, failed-push and involuntary-Sanity reminders in the waiting list | 30 minutes from the roll | `cocbot/campaigns/questions.py::_roll_reminders` |
 | Weapon pick, Reload and shotgun questions (memory only) | 10 minutes | `apps/discord_bot/weapon_pick_views.py::PICK_WINDOW`, `apps/discord_bot/ammo_views.py::WINDOW` |
-| Private panels and their forms | 15 minutes (a Discord interaction token's life) | `apps/discord_bot/panels.py::PANEL_TIMEOUT` |
+| Private panels and their forms | 15 minutes (a Discord interaction token's life) | `apps/discord_bot/posts/panels.py::PANEL_TIMEOUT` |
 | A development phase's post | 12 hours | `apps/discord_bot/improvement_views.py::DEVELOPMENT_WINDOW_SECONDS` |
 | A stored question left open | 60 days, then marked `stale` with answer `expired` | `cocbot/campaigns/questions.py::expire`, run in `on_ready` |
 | Delivered sheet-change rows | deleted after 30 days; pending rows never | `cocbot/db/sheet_outbox.py::prune` |
@@ -90,35 +90,35 @@ the index `questions_by_channel`). It holds:
 
 The rules side is `cocbot/campaigns/questions.py`, and only it decides whether a question can be answered.
 `cocbot/campaigns/questions.py::ask` is the only `INSERT INTO questions`, and only
-`apps/discord_bot/questions.py::Question.ask` calls it. The Discord question bases live in `apps/discord_bot/questions.py`.
+`apps/discord_bot/posts/questions.py::Question.ask` calls it. The Discord question bases live in `apps/discord_bot/posts/questions.py`.
 
-- `apps/discord_bot/questions.py::Question.ask` stores the row (or, while a copy is being rebuilt, reuses the
+- `apps/discord_bot/posts/questions.py::Question.ask` stores the row (or, while a copy is being rebuilt, reuses the
   existing one) and tags every control's custom id as `question:<question_id>:<suffix>`
-  (`apps/discord_bot/questions.py::Question.tag`). The custom id is what brings a press back to the row.
-- `apps/discord_bot/questions.py::Question.present` sends the control and records its prompt, channel and
-  message. `apps/discord_bot/questions.py::posted` records the message of a view sent another way;
-  `apps/discord_bot/post_views.py::hold` calls it.
-- `apps/discord_bot/questions.py::Question.answering` wraps `cocbot/campaigns/questions.py::answering`: one
+  (`apps/discord_bot/posts/questions.py::Question.tag`). The custom id is what brings a press back to the row.
+- `apps/discord_bot/posts/questions.py::Question.present` sends the control and records its prompt, channel and
+  message. `apps/discord_bot/posts/questions.py::posted` records the message of a view sent another way;
+  `apps/discord_bot/posts/post_views.py::hold` calls it.
+- `apps/discord_bot/posts/questions.py::Question.answering` wraps `cocbot/campaigns/questions.py::answering`: one
   `BEGIN IMMEDIATE` transaction that re-reads the row, checks the audience, the channel and the subject
   (`cocbot/campaigns/questions.py::check`), yields the connection for the writes and marks the row answered.
   The first of two competing copies wins; the second is told "This button has been used already." A subject
   that changed closes the row as `stale` and the presser is told why.
-- `apps/discord_bot/questions.py::Decision` stores one decision for a few controls on a shared post that
+- `apps/discord_bot/posts/questions.py::Decision` stores one decision for a few controls on a shared post that
   carries several decisions.
 
 ### Question kinds
 
 Every kind the code asks, 94 of them. "Asked in" is where `ask` is called with that kind; "Rebuilt as" is what
-`apps/discord_bot/question_recovery.py::rebuild` builds for it. Five prefixes are built at run time, so a search for the
+`apps/discord_bot/recovery/question_recovery.py::rebuild` builds for it. Five prefixes are built at run time, so a search for the
 whole literal misses them: `"campaign." + kind`, `"damage." + kind`, `"run." + kind`, and the pass-through kinds
 of `apps/discord_bot/combat_views.py::damage_form` (`npc`, `bonus`),
 `apps/discord_bot/improvement_views.py::participant_question` (`develop`, `self_help`) and
 `apps/discord_bot/pulp_table_next.py::TableNextView` (`table`, `table.mark`).
 
-A **Resume** in the last column means `rebuild` returns `apps/discord_bot/question_recovery.py::resume`: one Resume
+A **Resume** in the last column means `rebuild` returns `apps/discord_bot/recovery/question_recovery.py::resume`: one Resume
 button that re-checks the row and then calls the named function, which asks the question again under the same
 id. A form is never sent straight back: `recover` wraps it in a **Reopen form** button
-(`apps/discord_bot/question_recovery.py::ReopenForm`), because Discord only opens a form in answer to a press.
+(`apps/discord_bot/recovery/question_recovery.py::ReopenForm`), because Discord only opens a form in answer to a press.
 
 | Kind | What it asks | Audience | Asked in | Rebuilt as |
 |---|---|---|---|---|
@@ -238,16 +238,16 @@ roll itself.
 
 1. `apps/discord_bot/main.py::CocBot.dispatch` sees every `interaction` event. In the same synchronous call
    in which discord.py handed the press to its view store, it calls
-   `apps/discord_bot/dead_buttons.py::catch`.
-2. `apps/discord_bot/dead_buttons.py::answered` repeats discord.py's own lookup (dynamic items, then the
+   `apps/discord_bot/recovery/dead_buttons.py::catch`.
+2. `apps/discord_bot/recovery/dead_buttons.py::answered` repeats discord.py's own lookup (dynamic items, then the
    view stored under the message's id, then under no id; forms by custom id). This reads private
    discord.py 2.7.1 structures. Anything unexpected reads as "cannot tell", and the bot then says nothing.
    Only a definite "no live view takes this" goes on.
-3. `apps/discord_bot/dead_buttons.py::reply` runs as its own task. A post made before these ids existed has
-   random ids (no colon). For the pressed component only, `apps/discord_bot/dead_buttons.py::_legacy_id` maps it
+3. `apps/discord_bot/recovery/dead_buttons.py::reply` runs as its own task. A post made before these ids existed has
+   random ids (no colon). For the pressed component only, `apps/discord_bot/recovery/dead_buttons.py::_legacy_id` maps it
    to the id it would carry now, from its label and the post (the roll footer, a question on that message, the
    printed roll numbers of a comparison), never from who pressed it. `reply` then calls
-   `apps/discord_bot/question_recovery.py::recover` with the id, which recognises three patterns:
+   `apps/discord_bot/recovery/question_recovery.py::recover` with the id, which recognises three patterns:
    - `question:<question_id>:<suffix>`: a stored question, rebuilt as below.
    - `san.reduce:<roll>:<event>`: Reduce with Luck on a posted Sanity loss, rebuilt from the loss record by
      `apps/discord_bot/sanity_loss_views.py::recover_reduction`. The loss itself is the offer; only confirming
@@ -256,7 +256,7 @@ roll itself.
      `apps/discord_bot/sanity_day_views.py::recover_talent` from the `mythos` question of that event.
 4. `reply` reads the other ids itself:
    - `set.luck:<roll>` (the shooter's Spend Luck on a set of shots) and `san.resilient:<roll>:<event>:<suffix>`
-     (the Resilient form of Reduce with Luck) go to `apps/discord_bot/screen_recovery.py::recover_table_control`.
+     (the Resilient form of Reduce with Luck) go to `apps/discord_bot/recovery/screen_recovery.py::recover_table_control`.
      It gives the shooter a private copy of the damage post with Spend Luck
      (`apps/discord_bot/combat_luck_views.py::recover_set_luck`), or Reduce with Luck again. It also knows the
      old random-id Spend Luck, Reduce, insane-talent and Add buttons by their labels.
@@ -279,10 +279,10 @@ roll itself.
 
 ### Screens
 
-`apps/discord_bot/screen_tags.py::tag` puts a `screen:` prefix on the plain controls of a screen, and
-`apps/discord_bot/screen_tags.py::tag_form` on its forms. The id carries navigation only: the screen, the
+`apps/discord_bot/posts/screen_tags.py::tag` puts a `screen:` prefix on the plain controls of a screen, and
+`apps/discord_bot/posts/screen_tags.py::tag_form` on its forms. The id carries navigation only: the screen, the
 channel, the investigator and a detail such as the page, the occupation card or the arrangement being made,
-never an answer or typed text. `apps/discord_bot/screen_recovery.py::recover` draws the screen again from the
+never an answer or typed text. `apps/discord_bot/recovery/screen_recovery.py::recover` draws the screen again from the
 database for the presser: a draft at its creation step, the editor, a sheet page, the list, the Console roster
 or one participant, History, a Keeper's view of a sheet. The reply names the command that reopens it, and for a
 form says that what was typed must be entered again. A press from another channel is told to reopen the screen
@@ -291,9 +291,9 @@ run. A dead `sheet.*` question whose screen is gone gets the command that resume
 
 ### Rebuilding a stored question
 
-`apps/discord_bot/question_recovery.py::recover` loads the row, checks the audience and the channel with
+`apps/discord_bot/recovery/question_recovery.py::recover` loads the row, checks the audience and the channel with
 `cocbot/campaigns/questions.py::allowed`, checks the subject with
-`cocbot/campaigns/questions.py::check_subject`, and calls `apps/discord_bot/question_recovery.py::rebuild`.
+`cocbot/campaigns/questions.py::check_subject`, and calls `apps/discord_bot/recovery/question_recovery.py::rebuild`.
 
 The contract that makes a copy answer the original row: `recover` sets the context variable `_restoring` to
 the row, and `rebuild` calls the same constructor the original post used, with arguments made from the
@@ -306,10 +306,10 @@ So the constructor must be callable from stored data alone: no Discord objects, 
 that only the original command knew. A parent view built only to give a child its context asks with a
 different kind, and `Question.ask` leaves it untagged.
 
-A few kinds are re-asked through a Resume button instead (`apps/discord_bot/question_recovery.py::resume`), when the
+A few kinds are re-asked through a Resume button instead (`apps/discord_bot/recovery/question_recovery.py::resume`), when the
 original flow is a function that sends its own prompt rather than a view class. Several open questions at
-once (from `/rolls`) are put on one post by `apps/discord_bot/question_recovery.py::Offers`, or paged one at a time by
-`apps/discord_bot/question_recovery.py::Pages` when they would need more than Discord's five rows.
+once (from `/rolls`) are put on one post by `apps/discord_bot/recovery/question_recovery.py::Offers`, or paged one at a time by
+`apps/discord_bot/recovery/question_recovery.py::Pages` when they would need more than Discord's five rows.
 
 Some `recover` rules are specific to one kind, and a new kind may need one: an answered `keeper.adjust` that
 forwarded to a further question (its answer is `next:<id>`) recovers that further question; a `keeper.change`
@@ -320,7 +320,7 @@ offered.
 ### `/rolls roll:N`
 
 `/rolls` is registered in `apps/discord_bot/main.py::register_commands`. With a roll number it calls
-`apps/discord_bot/dead_buttons.py::damage_again` and shows the roll's detail privately with whatever controls
+`apps/discord_bot/recovery/dead_buttons.py::damage_again` and shows the roll's detail privately with whatever controls
 come back. The reply is private; a control pressed from it posts as the original would have. Controls come
 back only in the roll's own channel, and only to someone allowed to press them: the roller, a Keeper of the
 campaign, or a question's own audience. Only the roller sees the roll's detail embed. Anyone else who gets
@@ -372,10 +372,10 @@ panel. `cocbot/campaigns/questions.py::WaitingQuestion.player_roll` puts player 
 ### The sheet outbox
 
 Sheet changes are recorded in `sheet_outbox` in the same transaction as the change (migration 185,
-`cocbot/db/sheet_outbox.py`) and posted with the interaction's reply by `apps/discord_bot/announcer.py::run`.
+`cocbot/db/sheet_outbox.py`) and posted with the interaction's reply by `apps/discord_bot/posts/announcer.py::run`.
 [Writes](writes.md) covers how rows are written. For a restart what matters is that a change whose post never
 went out stays `pending`. `apps/discord_bot/main.py::CocBot.on_ready` first marks open questions older than 60
-days stale (`cocbot/campaigns/questions.py::expire`), then runs `apps/discord_bot/announcer.py::sweep`. The
+days stale (`cocbot/campaigns/questions.py::expire`), then runs `apps/discord_bot/posts/announcer.py::sweep`. The
 sweep deletes delivered rows older than 30 days (`cocbot/db/sheet_outbox.py::prune`) and posts every pending
 batch to its channel with a late label. Each later interaction, except `/report`, also sweeps the pending rows
 of its own channel. A crash between Discord accepting a message and the row being marked delivered can repeat
@@ -395,11 +395,11 @@ id names. A new id of that sort needs its branch in `reply` and a row in [stored
 
 **How to make it one:**
 
-1. Base the class on `apps/discord_bot/questions.py::QuestionView` or
-   `apps/discord_bot/questions.py::QuestionModal` (or mix in `apps/discord_bot/questions.py::Question`). For
-   one decision among several on a shared post, wrap its buttons in `apps/discord_bot/questions.py::Decision`.
+1. Base the class on `apps/discord_bot/posts/questions.py::QuestionView` or
+   `apps/discord_bot/posts/questions.py::QuestionModal` (or mix in `apps/discord_bot/posts/questions.py::Question`). For
+   one decision among several on a shared post, wrap its buttons in `apps/discord_bot/posts/questions.py::Decision`.
 2. After the controls are added, call `self.ask(db_path, "<kind>", "<audience>", data=..., ...)`
-   (`apps/discord_bot/questions.py::Question.ask`).
+   (`apps/discord_bot/posts/questions.py::Question.ask`).
    - The kind is new and is stored for good: see [stored names](stored-names.md).
    - Pick the audience from `cocbot/campaigns/questions.py::allowed`.
    - Put in `data` everything `rebuild` needs, as plain JSON. A dataclass stored with `asdict` is read back
@@ -409,13 +409,13 @@ id names. A new id of that sort needs its branch in `reply` and a row in [stored
    - Pass `premises`, `sets`, `amounts` or `typed` for values the answer depends on (`docs/ARCHITECTURE.md`,
      "Questions awaiting an answer").
    - Pass `tx=` when the question must be created inside the caller's transaction.
-3. Send it with `apps/discord_bot/questions.py::Question.present`, or make sure
-   `apps/discord_bot/questions.py::posted` (or `apps/discord_bot/post_views.py::hold`) records the message. The
+3. Send it with `apps/discord_bot/posts/questions.py::Question.present`, or make sure
+   `apps/discord_bot/posts/questions.py::posted` (or `apps/discord_bot/posts/post_views.py::hold`) records the message. The
    channel is recorded at `ask`, and a press from any other channel is refused.
 4. In each callback, do every read and write that settles the answer on the connection from
-   `with self.answering(interaction, answer) as tx:` (`apps/discord_bot/questions.py::Question.answering`),
+   `with self.answering(interaction, answer) as tx:` (`apps/discord_bot/posts/questions.py::Question.answering`),
    and send the reply after the block. Optional checks go in `validate_press(tx, q)`.
-5. Add a branch to `apps/discord_bot/question_recovery.py::rebuild` that calls the same constructor from `q`'s
+5. Add a branch to `apps/discord_bot/recovery/question_recovery.py::rebuild` that calls the same constructor from `q`'s
    snapshot and ids, and returns None when the subject no longer allows the offer. A Discord-free check that
    belongs to the kind goes in `cocbot/campaigns/questions.py::check`.
 6. If the audience is `keeper`, `either` or `member`, add the text key `wl_<kind with _ for .>` in English and
@@ -444,12 +444,12 @@ break: a wrong rebuild fails quietly, because the presser just sees a dead butto
 
   It has no list of kinds, so a new kind is not added to a table there. It gets a test method of its own,
   here or in its feature's test file, that makes the question live through the real command or press, kills
-  the view, presses the old custom id through `apps/discord_bot/dead_buttons.py::reply` (or the gateway path
+  the view, presses the old custom id through `apps/discord_bot/recovery/dead_buttons.py::reply` (or the gateway path
   `ConnectionState.parse_interaction_create`, as the first test does), presses the recovered control, and
   checks that the write happened once and that a second copy is refused. Working examples of the "kill the
   view" step: the new `CocBot` in this file's `setUp`, `restart` and `dead` in `tests/test_opposed_rolls.py`,
   `restart` in `tests/test_sanity_bout_triggers.py` (which stops the view and records its message with
-  `posted`). Calling `apps/discord_bot/question_recovery.py::recover` directly with `custom=` or `roll=` is the
+  `posted`). Calling `apps/discord_bot/recovery/question_recovery.py::recover` directly with `custom=` or `roll=` is the
   shorter form many feature tests use.
 - `tests/test_questions.py` fails when a new view or form class is neither a question nor a reviewed
   exception.

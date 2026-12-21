@@ -4,8 +4,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from functools import partial
 
-from apps.discord_bot import announcer
-from apps.discord_bot.questions import QuestionView, _restoring
+from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts.questions import QuestionView, _restoring
 import discord
 
 from cocbot.campaigns import questions as store
@@ -33,7 +33,7 @@ from cocbot.combat_pick import Pick
 from cocbot.campaigns.sanity_loss import stored
 from cocbot.pulp.roll_talents import Choice
 from cocbot.pulp.psychic import AlreadyPaid, pending_gate
-from apps.discord_bot.panels import Ctx
+from apps.discord_bot.posts.panels import Ctx
 
 
 class ReopenForm(announcer.View):
@@ -269,7 +269,7 @@ def _news(saved):
 
 def resume(db, q, lang, callback):
     """Ask again through the original presenter with its original question id."""
-    from apps.discord_bot.panels import reply_error
+    from apps.discord_bot.posts.panels import reply_error
     from cocbot.characters.service import InvalidState
     from cocbot.i18n import Msg
     view = QuestionView(timeout=900)

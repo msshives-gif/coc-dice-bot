@@ -54,7 +54,7 @@ def test_sheet_writes_have_triggers():
 
 def test_finished_editor_saves_and_refreshes_inside_and_outside_a_campaign():
     pytest.importorskip("discord")
-    from apps.discord_bot.panels import Ctx
+    from apps.discord_bot.posts.panels import Ctx
     from apps.discord_bot.views import SkillModal, render_panel
     from tests.fakes import set_input
     from tests.test_pulp_discord_play import GUILD, masks
@@ -83,7 +83,7 @@ def test_finished_editor_saves_and_refreshes_inside_and_outside_a_campaign():
 
 def test_all_interactions_and_recovery():
     discord = pytest.importorskip("discord")
-    from apps.discord_bot import announcer
+    from apps.discord_bot.posts import announcer
     from apps.discord_bot.main import CocBot, CharacterCog, CampaignCog, KeeperCog, PulpCog, register_commands
 
     async def exercise(path, iid):

@@ -6,9 +6,9 @@ from functools import partial
 import discord
 
 from cocbot.campaigns import event_kinds as ek
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.panels import reply_error
+from apps.discord_bot.posts.panels import reply_error
 from apps.discord_bot.views import OwnedView
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.sanity_bouts import typed_loss_bout

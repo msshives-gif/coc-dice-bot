@@ -24,10 +24,10 @@ import logging
 from dataclasses import dataclass, asdict
 from typing import Awaitable, Callable, List, Optional
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
 from cocbot import combat_apply as CA, combat as C
 from cocbot.characters.service import CharacterError
@@ -36,7 +36,7 @@ from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import tough_guy as TG, data
 from cocbot.preferences import get_language
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
-from apps.discord_bot.panels import Ctx
+from apps.discord_bot.posts.panels import Ctx
 
 log = logging.getLogger(__name__)
 
@@ -144,7 +144,7 @@ class ToughGuyButtons:
             now = offer(conn, self.about, iid)
         if now is None:
             return
-        from apps.discord_bot.questions import Decision
+        from apps.discord_bot.posts.questions import Decision
         with get_conn(self.db_path) as conn:
             svc = CampaignService(conn)
             participant = svc._participant(self.about.campaign_id, iid)
@@ -403,11 +403,11 @@ class ToughGuyView(QuestionView):
         self.tough.place(self)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     async def _changed(self, message, send) -> None:
-        from apps.discord_bot.post_views import shown_view
+        from apps.discord_bot.posts.post_views import shown_view
         host = shown_view(self)
         self.tough.place(host)
         if message is not None:

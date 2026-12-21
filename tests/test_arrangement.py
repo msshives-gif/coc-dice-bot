@@ -299,7 +299,7 @@ class DiscordTests(unittest.TestCase):
         return self.loop.run_until_complete(coro)
 
     def ctx(self, lang="en", user=ALICE):
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         return Ctx(self.db, user, GUILD, lang)
 
     def service(self):

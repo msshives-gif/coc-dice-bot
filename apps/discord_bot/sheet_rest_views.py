@@ -6,14 +6,14 @@ Nothing here changes HP, MP, Sanity or Luck, so a participant edits all of it fr
 """
 from __future__ import annotations
 
-from apps.discord_bot.screen_tags import tag
+from apps.discord_bot.posts.screen_tags import tag
 
 from typing import Callable, Dict, List, Optional, Tuple
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, reply_error, service
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, service
 from apps.discord_bot.views import OwnedModal, OwnedView, render_panel
 from cocbot.characters import sheet_rest as sr
 from cocbot.characters.models import STATUS_DRAFT, Investigator
@@ -170,12 +170,12 @@ class SheetPagesView(announcer.View):
         return getattr(self.loader, "db_path", None)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     def _go(self, page: str):
         async def go(interaction: discord.Interaction) -> None:
-            from apps.discord_bot.post_views import hold
+            from apps.discord_bot.posts.post_views import hold
             try:
                 embed = self.loader(page)
             except CharacterError as e:

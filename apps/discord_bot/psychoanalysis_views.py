@@ -5,10 +5,10 @@ from typing import Optional
 
 import discord
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 from apps.discord_bot.pulp_next import _redraw_roll, _same_hero, _say, ctx_for
-from apps.discord_bot.questions import Question
-from apps.discord_bot.panels import Ctx, reply_error
+from apps.discord_bot.posts.questions import Question
+from apps.discord_bot.posts.panels import Ctx, reply_error
 from apps.discord_bot.views import OwnedView
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn

@@ -504,7 +504,7 @@ class PulpDiscordTests(unittest.TestCase):
 
     def test_keeper_console_detail_shows_archetype_and_talents(self):
         from apps.discord_bot.keeper_views import render_detail
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         cid = self.campaign()
         self.give("keen_vision")
         embed, _ = render_detail(Ctx(self.db, KEEPER, GUILD), cid, self.ada_id)

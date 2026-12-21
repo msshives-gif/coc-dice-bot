@@ -12,27 +12,27 @@ The bot builds its command tree in `apps/discord_bot/main.py::CocBot.setup_hook`
 `apps/discord_bot/adjust_commands.py::register_adjust`, which adds the top-level `/adjust`. Nothing else adds
 commands. The bot registers no context-menu commands.
 
-Every command goes through the wrapper in `apps/discord_bot/announcer.py`:
+Every command goes through the wrapper in `apps/discord_bot/posts/announcer.py`:
 
-- `CocBot` is built with `tree_cls=announcer.Tree`. `apps/discord_bot/announcer.py::Tree.command` replaces
+- `CocBot` is built with `tree_cls=announcer.Tree`. `apps/discord_bot/posts/announcer.py::Tree.command` replaces
   `@tree.command` for the free commands.
 - In a cog, a subcommand is declared with `@announcer.command(...)`
-  (`apps/discord_bot/announcer.py::command`), not `app_commands.command`.
-- Both wrap the callback with `apps/discord_bot/announcer.py::_entry`, which runs it through
-  `apps/discord_bot/announcer.py::run`. `run` opens a sheet-outbox request
+  (`apps/discord_bot/posts/announcer.py::command`), not `app_commands.command`.
+- Both wrap the callback with `apps/discord_bot/posts/announcer.py::_entry`, which runs it through
+  `apps/discord_bot/posts/announcer.py::run`. `run` opens a sheet-outbox request
   (`cocbot/db/sheet_outbox.py::request`) around the callback, so every sheet change written during the
   command is recorded under that interaction. When the callback returns, `run` posts those changes and then
-  sweeps the channel's older undelivered ones (`apps/discord_bot/announcer.py::sweep`). See [writes](writes.md).
-- `apps/discord_bot/announcer.py::Tree.add_command` refuses, with a `TypeError` at start-up, any command whose
+  sweeps the channel's older undelivered ones (`apps/discord_bot/posts/announcer.py::sweep`). See [writes](writes.md).
+- `apps/discord_bot/posts/announcer.py::Tree.add_command` refuses, with a `TypeError` at start-up, any command whose
   callback was not wrapped this way. A plain `@app_commands.command` in a cog therefore stops the bot from starting.
 - `/report` uses `announce=False` so a report about a stuck announcement never resends it in public.
   Its private reply can carry a [shareable context file](../ARCHITECTURE.md#the-shareable-file).
 
-Buttons and forms get the same wrapper through `apps/discord_bot/announcer.py::View` and
-`apps/discord_bot/announcer.py::Modal`.
+Buttons and forms get the same wrapper through `apps/discord_bot/posts/announcer.py::View` and
+`apps/discord_bot/posts/announcer.py::Modal`.
 
 All command errors that escape a callback reach one handler, the `tree.error` function at the end of
-`apps/discord_bot/main.py::register_commands`, which calls `apps/discord_bot/panels.py::reply_error`.
+`apps/discord_bot/main.py::register_commands`, which calls `apps/discord_bot/posts/panels.py::reply_error`.
 
 `tests/test_command_limits.py` builds this tree offline (the four cogs, then `register_commands`) and checks every
 name and description against Discord's upload limits.
@@ -57,7 +57,7 @@ the others.
 
 "Restart" says whether the command's own reply carries a control that is a stored question, and of which kind
 (the `kind` passed to `ask`). A stored question is rebuilt after a restart; a plain view's buttons die with the
-process and a press is answered by `apps/discord_bot/dead_buttons.py`. The screens of `/character` and of the
+process and a press is answered by `apps/discord_bot/recovery/dead_buttons.py`. The screens of `/character` and of the
 Console are not stored either, but their controls carry a `screen:` id, so a dead press draws the screen again
 from the database. How all of this works: [restart](restart.md).
 Kinds are stored names: [stored names](stored-names.md). Later posts (a follow-up after a roll, a wound) carry
@@ -160,9 +160,9 @@ except `/report`, whose function is `report_bug`) and, for `/adjust`,
 | /report | inner `report_bug` | `cocbot/bug_reports.py::report`, `cocbot/report_context.py::share_text` | `tests/test_bug_reports.py` | No |
 | /roll | inner `roll` | `apps/discord_bot/main.py::roll_terms`, `cocbot/rolls/expression.py::parse`, `cocbot/rolls/expression.py::roll` | `tests/test_roll_terms.py` | No |
 | /check | inner `check`, then inner `plain_check` | `cocbot/rolls/check_run.py::run_check`, `cocbot/campaigns/checks.py::plan_check`, `cocbot/pulp/roll_talents.py::RollTalentService.check` | `tests/test_roll_discord.py` (37 test files call `/check`) | See below |
-| /rolls | inner `rolls` | `apps/discord_bot/roll_history.py::recent_embed`, `apps/discord_bot/roll_history.py::detail_embed`, `apps/discord_bot/dead_buttons.py::damage_again` | `tests/test_roll_discord.py` | It is a restart route itself: `roll:N` attaches the roll's stored questions and live Luck and Push again |
+| /rolls | inner `rolls` | `apps/discord_bot/roll_history.py::recent_embed`, `apps/discord_bot/roll_history.py::detail_embed`, `apps/discord_bot/recovery/dead_buttons.py::damage_again` | `tests/test_roll_discord.py` | It is a restart route itself: `roll:N` attaches the roll's stored questions and live Luck and Push again |
 | /language | inner `language` | `cocbot/preferences.py::set_language` | `tests/test_discord_layer.py` | No |
-| /adjust | inner `adjust` in `register_adjust` | `apps/discord_bot/adjust_commands.py::player_command`, `cocbot/campaigns/quick_adjust.py::player_adjust`, `cocbot/campaigns/adjust_parse.py::parse_adjust` | `tests/test_keeper_adjust.py` | Only when it asks before writing: `typed.zero` or `typed.resist`, `bout`, `magic`, and `personal` outside a campaign (`apps/discord_bot/zero_hit.py::personal_offer`). The confirmation before lowering a value uses `apps/discord_bot/dead_buttons.py::ADJUST_CONFIRM_PREFIX` for `tr3_adjust:<interaction>:set` and `:cancel`. After a restart either button reports expiry |
+| /adjust | inner `adjust` in `register_adjust` | `apps/discord_bot/adjust_commands.py::player_command`, `cocbot/campaigns/quick_adjust.py::player_adjust`, `cocbot/campaigns/adjust_parse.py::parse_adjust` | `tests/test_keeper_adjust.py` | Only when it asks before writing: `typed.zero` or `typed.resist`, `bout`, `magic`, and `personal` outside a campaign (`apps/discord_bot/zero_hit.py::personal_offer`). The confirmation before lowering a value uses `apps/discord_bot/recovery/dead_buttons.py::ADJUST_CONFIRM_PREFIX` for `tr3_adjust:<interaction>:set` and `:cancel`. After a restart either button reports expiry |
 
 `/check` has several routes, chosen in the inner `go` function:
 

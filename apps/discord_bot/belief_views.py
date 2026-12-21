@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import discord
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.panels import reply_error
+from apps.discord_bot.posts.panels import reply_error
 from apps.discord_bot.views import OwnedView
 from cocbot.campaigns import belief
 from cocbot.characters.service import CharacterError, InvalidState
@@ -55,7 +55,7 @@ async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, priv
         await reply_error(interaction, exc, ctx)
         return False
     if isinstance(result, belief.PendingLuck):
-        from apps.discord_bot.questions import Decision
+        from apps.discord_bot.posts.questions import Decision
         view = OwnedView(ctx)
         button = discord.ui.Button(label=label("fx18q_convert", ctx.lang, 80), style=discord.ButtonStyle.danger)
 

@@ -21,13 +21,13 @@ from dataclasses import asdict
 
 from cocbot.campaigns import event_kinds as ek
 from cocbot.campaigns.event_kinds import PULP_HEAL as HEAL_EVENT, FIRST_AID_FATAL as FATAL_EVENT
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.post_views import drop_buttons, hold, join_views, shown_view
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.post_views import drop_buttons, hold, join_views, shown_view
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.panels import Ctx, reply_error, PANEL_TIMEOUT
+from apps.discord_bot.posts.panels import Ctx, reply_error, PANEL_TIMEOUT
 from apps.discord_bot.views import OwnedView
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
@@ -61,7 +61,7 @@ from cocbot.campaigns import wounds
 from cocbot.pulp.judged import medicine_point, first_aid_before, PSYCHIC
 from cocbot.pulp.states_std import healing, con_failed as major_failure
 from cocbot.ui.quick_adjust_text import result_text
-from apps.discord_bot.post_gate import refused     # an ended campaign, a hero gone
+from apps.discord_bot.posts.post_gate import refused     # an ended campaign, a hero gone
 from cocbot.ui.keeper_text import mention
 from cocbot.campaigns.hits import plan
 from cocbot.pulp.psychic import stored

@@ -11,7 +11,7 @@ import logging
 from functools import partial
 from typing import Optional
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
 from cocbot.characters.service import CharacterError, InvalidState, StaleScreen
@@ -21,7 +21,7 @@ from cocbot.combat_ammo import EmptyGun, ShortGun
 from cocbot import combat as C, combat_ammo as A
 from cocbot.characters import sheet_rest as sr
 from cocbot.pulp.one_tx import one_tx
-from apps.discord_bot.screen_tags import tag, tag_form
+from apps.discord_bot.posts.screen_tags import tag, tag_form
 
 log = logging.getLogger(__name__)
 

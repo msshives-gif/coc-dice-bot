@@ -14,14 +14,14 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
 from apps.discord_bot.creation_views import (
     EMBED_ROOM, PANEL_FIELDS, R, StepView, _base_embed, _carry, _receipt_names, _with_pending,
     creation, set_show_all_skills, show_all_skills, submit_batch,
 )
-from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, error_text, reply_error
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, error_text, reply_error
 from cocbot import specializations as specs
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.characters.service import CharacterError, InvalidState, ValidationError
@@ -39,7 +39,7 @@ from cocbot.characters import experience as xp
 from cocbot.pulp import quick_skills, quick_skills as _qs
 from cocbot.characters.experience import ExperienceService, PackageRejected
 from cocbot.campaigns import modern      # modern-only skills not offered (switch off)
-from apps.discord_bot.screen_tags import tag, tag_form
+from apps.discord_bot.posts.screen_tags import tag, tag_form
 
 BOTH = "both"                       # /character allocate: occupation and interest points in one batch
 BOX_MAX = 4000                      # Discord's longest text box

@@ -13,12 +13,12 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.creation_views import (
     R, StepView, _base_embed, creation, points_field_label, signed_in_set,
 )
-from apps.discord_bot.panels import Ctx, reply_error, service
+from apps.discord_bot.posts.panels import Ctx, reply_error, service
 from apps.discord_bot.views import OwnedModal, OwnedView
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, check_current
@@ -42,7 +42,7 @@ from cocbot.campaigns.creation import (talents_in_force, talents_bound, creation
                                        low_hp_in_force,       # the campaign decides it, not this switch
                                        hp_in_force)       # one reading with the PDF and Finish
 from cocbot import specializations as specs
-from apps.discord_bot.screen_tags import tag_form, tag
+from apps.discord_bot.posts.screen_tags import tag_form, tag
 
 CONTENT_LIMIT = 2000           # Discord message content
 FIELD_LIMIT = 1024             # embed field value

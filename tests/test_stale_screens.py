@@ -606,7 +606,7 @@ class ScreenTests(spec_tests.ScreenTests):
         a = self.hero(occupation=None)
         self.svc().finalize(OWNER, a)
         channel = 5001
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         ctx = Ctx(self.db, OWNER, spec_tests.GUILD, "en", channel)
         _, editor = self.build(lambda: self.V.render_panel(ctx, a))
         self.assertFalse(editor.resources_button.disabled)
@@ -811,7 +811,7 @@ class ScreenTests(spec_tests.ScreenTests):
         a = self.fixture("pulp") if ruleset == "pulp" else self.hero(occupation=None)
         self.svc().finalize(OWNER, a)
         channel = 5001
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         ctx = Ctx(self.db, OWNER, spec_tests.GUILD, "en", channel)
         _, editor = self.build(lambda: self.V.render_panel(ctx, a))
         self.assertFalse(editor.resources_button.disabled)

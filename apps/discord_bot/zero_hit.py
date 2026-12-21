@@ -3,8 +3,8 @@ import json
 
 import discord
 
-from apps.discord_bot import announcer
-from apps.discord_bot.questions import QuestionView
+from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot.campaigns.hits import zero_stamp as stamp, plan
 from cocbot.campaigns.service import CampaignService

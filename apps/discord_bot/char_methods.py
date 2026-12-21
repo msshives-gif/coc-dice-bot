@@ -11,9 +11,9 @@ from typing import Dict, List, Optional
 
 import discord
 
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.panels import Ctx, reply_error, service
+from apps.discord_bot.posts.panels import Ctx, reply_error, service
 from apps.discord_bot.views import OwnedModal, OwnedView, refresh_panel
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError, check_current

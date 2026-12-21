@@ -109,7 +109,7 @@ class PackageScreenNamingTests(unittest.TestCase):
         import tempfile
         from apps.discord_bot import experience_views as xv
         from apps.discord_bot.creation_views import render_step
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         from cocbot.db.connection import get_conn
         from cocbot.occupations.service import load_package_points
         from tests.fakes import fake_interaction, set_input

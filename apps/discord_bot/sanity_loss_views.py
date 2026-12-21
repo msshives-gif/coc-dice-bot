@@ -11,15 +11,15 @@ from dataclasses import asdict
 from typing import Optional
 
 from cocbot.campaigns import event_kinds as ek
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.questions import Decision, Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Decision, Question, QuestionView, QuestionModal
 from apps.discord_bot.sanity_day_views import SanityButtons, onset_event, original_post, send_parts
 from apps.discord_bot.pulp_table_next import talent_receipt
 
 from apps.discord_bot.keeper_views import ConfirmView
-from apps.discord_bot.panels import Ctx, reply_error
+from apps.discord_bot.posts.panels import Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import sanity_loss as SL
 from cocbot.campaigns import questions, sanity_day as SD
@@ -187,7 +187,7 @@ class SanityLossModal(QuestionModal):
             try:                                    # the roll's message loses its "Sanity loss" button
                 view = self.refresh()
                 await self.roll_message.edit(view=view)
-                from apps.discord_bot.post_views import hold
+                from apps.discord_bot.posts.post_views import hold
                 hold(view, self.roll_message)
             except discord.HTTPException:           # pragma: no cover - message gone
                 log.warning("Could not update the roll message after its Sanity loss")
@@ -474,7 +474,7 @@ class ReduceView(QuestionView):
 
     async def on_timeout(self) -> None:
         """The Sanity buttons it may carry (and its own, expired too) leave the post when time is up."""
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     async def _press(self, interaction: discord.Interaction) -> None:

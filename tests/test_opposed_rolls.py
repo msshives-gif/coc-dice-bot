@@ -77,7 +77,7 @@ class OpposedRollsTests(unittest.TestCase):
 
     def dead(self, uid, item, message=None):
         import discord
-        from apps.discord_bot.dead_buttons import reply
+        from apps.discord_bot.recovery.dead_buttons import reply
         press = it(uid, message=message)
         press.type = (discord.InteractionType.modal_submit if isinstance(item, discord.ui.Modal)
                       else discord.InteractionType.component)
@@ -123,7 +123,7 @@ class OpposedRollsTests(unittest.TestCase):
 
     def test_restart_after_luck_turns_a_dodge_into_a_hit(self):
         from discord.utils import utcnow
-        from apps.discord_bot.questions import posted
+        from apps.discord_bot.posts.questions import posted
         from cocbot.characters.service import InvestigatorService
         from cocbot.characters.sheet_rest import SheetRestService
         from tests import test_pulp_discord_play as play
@@ -157,7 +157,7 @@ class OpposedRollsTests(unittest.TestCase):
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, Mock
         import discord
-        from apps.discord_bot.questions import posted
+        from apps.discord_bot.posts.questions import posted
         from cocbot.characters.service import InvestigatorService
         with self.conn() as conn:
             svc = InvestigatorService(conn)

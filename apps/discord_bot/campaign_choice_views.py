@@ -12,7 +12,7 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.panels import Ctx, reply_error, service
+from apps.discord_bot.posts.panels import Ctx, reply_error, service
 from apps.discord_bot.views import OwnedView
 from cocbot.campaigns.creation import (CreationCampaign, choosable_campaigns, creation_rules,
                                        low_hp_in_force)      # from the start
@@ -23,7 +23,7 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import skill_cap_msg
-from apps.discord_bot.screen_tags import tag
+from apps.discord_bot.posts.screen_tags import tag
 
 NO_CAMPAIGN = "none"
 OPTIONS_MAX = 25               # Discord select-menu limit: "No campaign" and 24 campaigns

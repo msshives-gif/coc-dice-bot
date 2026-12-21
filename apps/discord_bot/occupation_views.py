@@ -9,17 +9,17 @@ looked at (an id or a name, as /character occupation gives it), ``pending`` a cu
 """
 from __future__ import annotations
 
-from apps.discord_bot.screen_tags import tag_form
+from apps.discord_bot.posts.screen_tags import tag_form
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
 from apps.discord_bot.creation_views import (
     PANEL_TIMEOUT, R, StepView, _base_embed, creation,
 )
-from apps.discord_bot.panels import Ctx, reply_error
+from apps.discord_bot.posts.panels import Ctx, reply_error
 from cocbot.characters.service import CharacterError, InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg, label, occupation_name, render, CATALOG
 from cocbot.occupations import catalogue

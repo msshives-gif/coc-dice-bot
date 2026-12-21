@@ -16,19 +16,19 @@ question per prompted player so the same group can finish after a restart.
 """
 from __future__ import annotations
 
-from apps.discord_bot.screen_tags import tag, tag_form
+from apps.discord_bot.posts.screen_tags import tag, tag_form
 
 import logging
 from types import SimpleNamespace
 from typing import Dict, List, Optional, Tuple
 from dataclasses import asdict
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, reply_error, error_text
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, error_text
 from apps.discord_bot.views import OwnedView
 from cocbot.campaigns import questions as store, sanity_loss as SL
 from cocbot.campaigns.party import Award, Readout, Row, readout, parse_award, award
@@ -526,7 +526,7 @@ class PromptView(QuestionView):
             tag(self, "prompt")
 
     def prepare(self, channel, saved, award=None):
-        from apps.discord_bot.questions import Decision
+        from apps.discord_bot.posts.questions import Decision
         group = None
         if saved:
             for uid, q in saved.items():
@@ -571,7 +571,7 @@ class PromptView(QuestionView):
                 del self.rolled[uid]
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     def text(self) -> str:

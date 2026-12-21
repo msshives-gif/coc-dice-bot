@@ -10,7 +10,7 @@ from typing import Callable, List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.panels import reply_error, service
+from apps.discord_bot.posts.panels import reply_error, service
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn

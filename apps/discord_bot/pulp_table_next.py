@@ -24,13 +24,13 @@ from typing import List, Optional, Sequence, Tuple
 from contextlib import nullcontext
 
 from cocbot.campaigns import event_kinds as ek
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.questions import Decision, Question, QuestionView, QuestionModal
-from apps.discord_bot.question_recovery import recover
+from apps.discord_bot.posts.questions import Decision, Question, QuestionView, QuestionModal
+from apps.discord_bot.recovery.question_recovery import recover
 
-from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, reply_error
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import questions, sanity_day, standing, hits, sanity_day as SD
 from cocbot.campaigns.concealed import concealed_campaign
@@ -466,7 +466,7 @@ class TableNextView(QuestionView):
         return bool(self.children)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     def _button(self, text: str, emoji: str, cb, style) -> discord.ui.Button:
@@ -530,7 +530,7 @@ class TableNextView(QuestionView):
         """Ask before writing the table result. Keep the original Keeper as actor."""
         from apps.discord_bot.pulp_failures import HitChoice
         from apps.discord_bot.zero_hit import ZeroChoice, stamp
-        from apps.discord_bot.post_views import join_views
+        from apps.discord_bot.posts.post_views import join_views
         from apps.discord_bot.sanity_day_views import send_parts
         cid, iid, actor = self.target.campaign_id, self.target.inv.id, interaction.user.id
         views = []
@@ -608,7 +608,7 @@ class TableNextView(QuestionView):
                 ephemeral=True)
             return
         self.used.add(id(b))  # all questions on this result share its one Apply
-        from apps.discord_bot.post_views import join_views
+        from apps.discord_bot.posts.post_views import join_views
         from apps.discord_bot.sanity_day_views import send_parts
         first = interaction.response.send_message
         if question:
@@ -695,7 +695,7 @@ class TableNextView(QuestionView):
                     log.warning("Could not disable a rolled phobia's button")
             add.callback = press  # type: ignore[assignment]
             view.add_item(add)
-        from apps.discord_bot.post_views import hold
+        from apps.discord_bot.posts.post_views import hold
         await announcer.post(interaction, text, view)
         await self._done(interaction, b)
 
@@ -1069,7 +1069,7 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         lines.append(result_text(res, lang))
     lines[1:1] = am_lines
     if am_view is not None:
-        from apps.discord_bot.post_views import join_views
+        from apps.discord_bot.posts.post_views import join_views
         view = join_views(view, am_view)
     from apps.discord_bot.sanity_day_views import send_post       # a long post goes on in more messages
     await announcer.post(interaction, "\n".join(lines), view)

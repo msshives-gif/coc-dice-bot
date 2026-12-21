@@ -12,12 +12,12 @@ from typing import List, Optional
 
 import discord
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 
 from apps.discord_bot.pulp_next import _redraw_roll, _say, ctx_for
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.panels import Ctx, reply_error
+from apps.discord_bot.posts.panels import Ctx, reply_error
 from apps.discord_bot.views import OwnedView
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError, InvalidState
@@ -336,7 +336,7 @@ async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False,
     from apps.discord_bot.pulp_failures import HitChoice
     user = interaction.user.id
     view = None
-    from apps.discord_bot.questions import restoring
+    from apps.discord_bot.posts.questions import restoring
     resumed = restoring("psychic.hit")
     with get_conn(db) as conn, (question.answering(interaction, answer)
                                 if question and not resumed else one_tx(conn)) as tx:
@@ -401,7 +401,7 @@ class PsychicConView(Question, OwnedView):
                  amounts=({"mp": inv.mp, "hp": inv.hp} if p.hp_part else {"mp": inv.mp}) if inv else None)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     async def _settled(self, interaction: discord.Interaction, payment) -> None:

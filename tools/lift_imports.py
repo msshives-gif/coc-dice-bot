@@ -246,8 +246,8 @@ class Plan:
                           for m, t in index.trees.items()}
         self.rows = {(e["source"], e["line"], e["target"]): e for e in analyse(index)["edges"]}
         # cold_start.resolve_views inspects *all* top-level imports here.
-        self.restart = {v for e in index.edges if e.source == "apps.discord_bot.dead_buttons"
-                        or (e.source == "apps.discord_bot.question_recovery" and
+        self.restart = {v for e in index.edges if e.source == "apps.discord_bot.recovery.dead_buttons"
+                        or (e.source == "apps.discord_bot.recovery.question_recovery" and
                             (not e.scope or e.scope.split(".")[0] == "rebuild")) for v in e.names.values()}
 
     def unstable(self, origin):
@@ -292,7 +292,7 @@ class Plan:
             keep("side effect", target)
         elif extra := self.earlier.get(target, set()) - self.earlier[mod]:
             keep("earlier side effect", ", ".join(sorted(extra)))
-        if mod == "apps.discord_bot.question_recovery" and origin not in self.restart:
+        if mod == "apps.discord_bot.recovery.question_recovery" and origin not in self.restart:
             keep("restart inventory", origin)
         if problem := self.unstable(origin):
             keep(*problem)

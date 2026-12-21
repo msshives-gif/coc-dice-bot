@@ -324,7 +324,7 @@ class DiscordTests(unittest.TestCase):
         return get_conn(self.db)
 
     def ctx(self, lang="en", user=D_ALICE, guild=D_GUILD, channel=LOUNGE):
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         return Ctx(self.db, user, guild, lang, channel)
 
     def campaign(self, name, channel=None, guild=D_GUILD, **rules):

@@ -6019,7 +6019,7 @@ CATALOG: Dict[str, tuple] = {
     "fx17b_list_uses": ("Uses are tracked once you add {weapon} to the sheet.", "将 {weapon} 加入角色卡后会记录剩余使用次数。"),
     "fx16a_added_more": ("It holds 0 of {size} rounds: this attack fired {fired}, more than it holds, so the magazine was changed during it (the bot does not track reloads of a gun from the list).",
         "其中有 0/{size} 发：这次攻击射出了 {fired} 发，多于弹匣容量，说明中途换过弹匣（机器人不记录来自武器列表的枪的装填）。"),
-    # --- buttons that died with a restart; apps/discord_bot/dead_buttons.py -----------
+    # --- buttons that died with a restart; apps/discord_bot/recovery/dead_buttons.py -----------
     "b16b_dead_restarted": ("The bot restarted. Keep the original result, don’t reroll.",
         "机器人已重启。保留原结果，请勿重掷。"),
     "b16b_dead_expired": ("Button expired. Keep the original result, don’t reroll.",

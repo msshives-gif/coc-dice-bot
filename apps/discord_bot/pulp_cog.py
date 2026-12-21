@@ -11,14 +11,14 @@ from __future__ import annotations
 from typing import List, Optional
 
 from cocbot.campaigns import event_kinds as ek
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 from apps.discord_bot.pulp_views import rng, start_spend
 from apps.discord_bot.pulp_table_next import draw_insane_talent
-from apps.discord_bot.panels import Ctx, reply_error
+from apps.discord_bot.posts.panels import Ctx, reply_error
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -92,7 +92,7 @@ async def send_parts(interaction: discord.Interaction, text: str, public: bool =
     """The whole text, in as many messages as it needs: the first answers the command, the rest follow, with the
     same visibility. ``parts``: the messages already split. ``view``: buttons on the last message,
     which the view holds (to remove them when it times out). ``allowed_mentions``: on every message, when given."""
-    from apps.discord_bot.post_views import hold
+    from apps.discord_bot.posts.post_views import hold
     changes = announcer.Receipt(interaction)
     if public and changes.text:
         await announcer.post(interaction, text, view, receipt=changes)
@@ -424,7 +424,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                     return
                 text = "\n".join([text] + am_lines)
                 if am_view is not None:
-                    from apps.discord_bot.post_views import join_views
+                    from apps.discord_bot.posts.post_views import join_views
                     view = join_views(view, am_view)
         await self._send(interaction, text, public=True, parts=parts, view=view)
 

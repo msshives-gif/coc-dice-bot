@@ -56,7 +56,7 @@ if __name__ == "__main__" and sys.argv[1:2] != ["--worker"]:
 # Only in the worker. Replay isolates imports, disables dotenv and installs
 # the clock before importing the checkout's fixtures or bot modules.
 from replay import replay as D
-from apps.discord_bot import announcer
+announcer = D.bot_module("announcer")
 from cocbot.db.bootstrap import bootstrap
 
 P, E, K = D.P, D.E, D.K

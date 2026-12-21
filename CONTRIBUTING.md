@@ -179,7 +179,7 @@ These apply to new code. Existing names are not renamed wholesale.
   or patched name, or avoid a binding conflict. Add a short comment saying why unless
   `tools/imports.py` reports the cycle.
 - **`cocbot` never imports `apps` or `discord`.** `tests/test_layers.py` checks this boundary.
-- **Forms.** A form field is added with `apps/discord_bot/announcer.py::Modal.add_text`. A one-line hint
+- **Forms.** A form field is added with `apps/discord_bot/posts/announcer.py::Modal.add_text`. A one-line hint
   under a field is its `description=`, from a `hint_` text key; Discord shows it only on a form whose
   `LABELS` is true.
 - **Buttons.** A button that must still work after a restart is a stored question, or carries an id that
@@ -189,7 +189,7 @@ These apply to new code. Existing names are not renamed wholesale.
   `cocbot/campaigns/hits.py::apply`, a roll's result only through `cocbot/rolls/service.py`.
   Magic points, Sanity, Luck and conditions have several writers today; a new write follows the
   nearest one in kind and does not add another route.
-- **Commands.** Register a command through `apps/discord_bot/announcer.py` (its `Tree.command`
+- **Commands.** Register a command through `apps/discord_bot/posts/announcer.py` (its `Tree.command`
   or `command`), so that sheet changes it makes are delivered:
   [docs/code/commands.md](docs/code/commands.md).
 - **Schema changes** go in a new migration, 101 and up ([AGENTS.md](AGENTS.md), "Migrations").

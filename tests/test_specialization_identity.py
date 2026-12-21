@@ -327,7 +327,7 @@ class SpecializationIdentityScreenTests(spec_tests.ScreenTests):
     # the Keeper's detail screen shows the stored creation notes
     def test_keeper_detail_shows_the_creation_notes_in_the_keepers_language(self):
         from apps.discord_bot.keeper_views import render_detail
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
         from cocbot.i18n import Msg, encode_msgs
         from tests.test_pulp_discord_creation import check_embed_limits

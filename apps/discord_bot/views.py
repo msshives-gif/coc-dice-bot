@@ -7,7 +7,7 @@ owner, even though panels are sent ephemerally.
 """
 from __future__ import annotations
 
-from apps.discord_bot.screen_tags import tag
+from apps.discord_bot.posts.screen_tags import tag
 
 import logging
 import dataclasses
@@ -15,11 +15,11 @@ from contextlib import nullcontext
 from dataclasses import replace
 from typing import Dict, Optional, Tuple
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, reply_error, service
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, service
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import (CharacterError, InvestigatorService, StaleScreen, check_current, guild_scope,
@@ -503,12 +503,12 @@ class EditorView(Question, OwnedView):
             return
         self._build(ctx, inv, confirm, draft)
         if confirm == "finish":
-            from apps.discord_bot.questions import Decision
+            from apps.discord_bot.posts.questions import Decision
             Decision(self.finish_button).ask(ctx.db_path, "sheet.finish", "opener", user=ctx.owner_id,
                 investigator=inv.id, channel=ctx.channel_id, data=dict(guild=ctx.guild_id, rev=inv.rev,
                 confirm=confirm, in_campaign=in_campaign))
         if self.roll_button in self.children:
-            from apps.discord_bot.questions import Decision
+            from apps.discord_bot.posts.questions import Decision
             Decision(self.roll_button).ask(ctx.db_path, "sheet.roll", "opener", user=ctx.owner_id, investigator=inv.id,
                                            channel=ctx.channel_id, data=dict(guild=ctx.guild_id, rev=inv.rev,
                                            confirm=confirm, in_campaign=in_campaign))
@@ -950,7 +950,7 @@ class JoinOfferView(Question, OwnedView):
         for camp in campaigns:
             b = discord.ui.Button(label=label("un_btn_join", ctx.lang, 80, campaign=camp.name),
                                   style=discord.ButtonStyle.primary, emoji="🎲")
-            from apps.discord_bot.questions import Decision
+            from apps.discord_bot.posts.questions import Decision
             question = Decision(b).ask(ctx.db_path, "join.offer", "opener", user=ctx.owner_id, investigator=investigator_id,
                                        channel=ctx.channel_id, data=dict(campaign=camp.id, guild=ctx.guild_id))
             b.callback = self._joiner(camp.id, question)  # type: ignore[assignment]

@@ -26,12 +26,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 import discord
 
 from apps.discord_bot import creation_standing as standing
 from apps.discord_bot.creation_views import StepView, _base_embed, choice_slots, creation
-from apps.discord_bot.panels import PANEL_TIMEOUT, error_text
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, error_text
 from cocbot import specializations as specs
 from cocbot.characters.service import CharacterError
 from cocbot.i18n import Msg, label, render, skill_names
@@ -39,7 +39,7 @@ from cocbot.occupations.rules import choice_count, named_slot, slot_picks, weapo
 from cocbot.occupations.service import ChoicesChanged, CreationService, load_picks, load_points
 from cocbot.ui.creation_text import choices_text, occupation_label, skill_total_label, slot_text
 from cocbot.ui.skill_picker import OTHER_GROUP, group_label, group_of
-from apps.discord_bot.screen_tags import tag_form
+from apps.discord_bot.posts.screen_tags import tag_form
 
 FORM_PARTS = 5          # top-level parts of one form
 RADIO_MIN, RADIO_MAX = 2, 10

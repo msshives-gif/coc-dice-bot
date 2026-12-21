@@ -15,11 +15,11 @@ import re
 
 import discord
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, reply_error
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error
 from apps.discord_bot.views import OwnedView
 from cocbot.campaigns.adjust_parse import parse_adjust
 from cocbot.campaigns.quick_adjust import refuse_if_changed, keeper_adjust
@@ -53,7 +53,7 @@ from cocbot.pulp.insane_failures import reopened_roll
 from cocbot.campaigns.carried import names as mark_names
 from cocbot.pulp.tough_guy import revert_note       # Tough Guy's points come back
 from cocbot.pulp.states import dying_added
-from apps.discord_bot.screen_tags import tag
+from apps.discord_bot.posts.screen_tags import tag
 
 ROSTER_COLOR = discord.Color.dark_purple()
 
@@ -560,7 +560,7 @@ class DetailView(OwnedView):
 
 
 def restore_console(conn, ctx, q):
-    from apps.discord_bot.question_recovery import resume
+    from apps.discord_bot.recovery.question_recovery import resume
     from apps.discord_bot.sanity_loss_views import TypedLoss, BoutQuestionView
     data = q["snapshot"]["data"]
     cid, iid, db = q["campaign_id"], q["investigator_id"], ctx.db_path
@@ -641,7 +641,7 @@ class AdjustModal(KeeperModal):
                  seen=getattr(self, "seen", None)))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.question_recovery import recover
+        from apps.discord_bot.recovery.question_recovery import recover
         with get_conn(self.ctx.db_path) as conn:
             parent = store.get(conn, self.question_id)
         if parent["status"] != "open":
@@ -968,21 +968,21 @@ class HistoryView(OwnedView):
             from apps.discord_bot.pulp_next import dying_view
             view = dying_view(self.ctx.db_path, states, self.ctx.lang, f"rv:{event_id}")
             if battered:
-                from apps.discord_bot.post_views import join_views
+                from apps.discord_bot.posts.post_views import join_views
                 post += "\n" + t(self.ctx, "fx18p_battered")
                 view = join_views(view, battered)
             if reopened is not None:
                 from apps.discord_bot.roll_views import roll_view
                 post += "\n" + t(self.ctx, "fx17x_reopened", id=reopened.id)
-                from apps.discord_bot.post_views import join_views
+                from apps.discord_bot.posts.post_views import join_views
                 view = join_views(view, roll_view(self.ctx.db_path, reopened, reopened.investigator_name, self.ctx.lang))
             if svc.last_belief_restored:
-                from apps.discord_bot.post_views import join_views
+                from apps.discord_bot.posts.post_views import join_views
                 from apps.discord_bot.sanity_day_views import reopened_belief
                 view = join_views(view, reopened_belief(self.ctx.db_path, event_id, self.ctx.lang))
             if svc.last_fatal_roll:
                 from apps.discord_bot.pulp_next import reopened_choice
-                from apps.discord_bot.post_views import join_views
+                from apps.discord_bot.posts.post_views import join_views
                 choice = reopened_choice(self.ctx, svc.last_fatal_roll, ev.investigator_id)
                 if choice:
                     post += "\n" + t(self.ctx, "fx17w_reopened", name=self.names[ev.investigator_id],
@@ -992,7 +992,7 @@ class HistoryView(OwnedView):
             bout_lines, bout_view = revert_bouts(self.ctx.db_path, withdrawn, self.ctx.lang)
             post += "".join("\n" + line for line in bout_lines)
             if bout_view is not None:
-                from apps.discord_bot.post_views import join_views
+                from apps.discord_bot.posts.post_views import join_views
                 view = join_views(view, bout_view)
             return t(self.ctx, "kp_reverted"), (self.campaign_id, post, view)
         prompt = t(self.ctx, "kp_confirm_revert", line=self.lines.get(str(event_id), f"#{event_id}"))

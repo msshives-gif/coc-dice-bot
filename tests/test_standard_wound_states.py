@@ -236,7 +236,7 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
                          [("ignore", "3"), ("kill", "7")])
 
     def test_personal_ruling_cannot_follow_bob_to_another_injury(self):
-        from apps.discord_bot.question_recovery import recover
+        from apps.discord_bot.recovery.question_recovery import recover
         from cocbot.campaigns.service import CampaignService
         svc = CampaignService(self.reader)
         self.hit("-12")
@@ -347,7 +347,7 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
         pick.select._values = [str(self.bob_id)]
         choice = press(pick.select).followup.calls[0][1]["view"]
         press(old.die, KEEPER)
-        from apps.discord_bot.question_recovery import recover
+        from apps.discord_bot.recovery.question_recovery import recover
         recovered, _ = recover(self.db, KEEPER, LAMP_CH, "en", roll=choice.pick.roll_id)
         self.assertIn("Bob", recovered.die.label)
         self.assertFalse(any("Cy" in (item.label or "") for item in recovered.children))
@@ -364,7 +364,7 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
         press(choice.other, KEEPER)
         self.assertFalse(self.q("SELECT 1 FROM campaign_events WHERE kind='first_aid_spared'"))
         from apps.discord_bot.pulp_next import reopened_choice
-        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.posts.panels import Ctx
         fresh = reopened_choice(Ctx(self.db, KEEPER, None, "en", LAMP_CH), choice.pick.roll_id, self.bob_id)
         press(fresh.other, KEEPER)
         self.assertTrue(self.q("SELECT 1 FROM campaign_events WHERE kind='first_aid_spared'"))

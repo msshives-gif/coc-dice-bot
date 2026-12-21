@@ -22,13 +22,13 @@ from types import SimpleNamespace
 
 import discord
 
-from apps.discord_bot import announcer
+from apps.discord_bot.posts import announcer
 from apps.discord_bot.damage_text import (
     _blast_lines, _damage_weapon, _fire_range, _target_hits,
     _weapon_label, damage_text, jam_line, per_lang, throw_range_line,
 )
 
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
 from cocbot import combat as C
 from cocbot import weapon_list as WL
@@ -627,7 +627,7 @@ class DamageView(QuestionView):
             self.add_item(self.tick_button)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     def _damage(self) -> Optional[C.Damage]:
@@ -780,7 +780,7 @@ async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: s
     laid over the messages in order; parts past them go out with ``send`` (text, **kw) as further messages, the
     buttons moving to the last; a shorter text leaves its spare first messages saying the post goes on below.
     Returns (the message holding the buttons now, the messages before it)."""
-    from apps.discord_bot.post_views import hold
+    from apps.discord_bot.posts.post_views import hold
     from apps.discord_bot.sanity_day_views import _editable
     held = [*earlier, message]
     parts = split_message(text) or [""]
@@ -1168,7 +1168,7 @@ def applied_post(db_path: str, a: Applied, lang: str, key: str):
     big hit's Roll CON only while nobody has fallen and no later hit has come since). With several hits, a hit's own
     line pointing to a button below is left out and the buttons on the post are said once, at the end."""
     from apps.discord_bot.pulp_next import con_view, dying_view
-    from apps.discord_bot.post_views import join_views
+    from apps.discord_bot.posts.post_views import join_views
     written = [r for r in a.rows if r[4] is not None]
     states = [c for r in written for c in r[4].states]
     with get_conn(db_path) as conn:
@@ -1299,7 +1299,7 @@ class OpposedDamageView(QuestionView):
         self.damage_buttons[0].custom_id = f"opposed_damage:{roll.id}:{self.damage_buttons[0].custom_id}"
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.post_views import drop_buttons
+        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
 
