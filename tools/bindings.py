@@ -5,9 +5,13 @@ imports. Count module bindings separately from lexical uses so definition-time
 rewrites can reject repeated bindings. Type parameters have their own scope.
 
 For a lifted import, check both trees for a single stable origin and for
-shadowing in the function or its enclosing functions. Scan literal patch
-targets and writes through module aliases in application and support code.
-Computed patch targets and dynamic changes to globals still need review.
+shadowing in the function or its enclosing functions. A remaining local
+binding blocks a lift. The lifter and checker share module resolution and
+the reading of patches in application and support code, including root
+conftest.py. Follow dotted targets up to the module that owns the slot.
+Review unresolved and indirect writes by hand. Neither tool proves safe
+start-up order or availability of indirect optional packages. Run
+tools/cold_start.py after every lift.
 
 moved.py may drop a declared removal's own __all__ entry. Remaining entries
 must still resolve in order. A ~ docstring declaration needs an actual edit,
@@ -21,60 +25,151 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.util import resolve_name
 
-from imports import FUNCTIONS, catches_import_error, defined, edges, files, targets
+from imports import (FUNCTIONS, catches_import_error, defined, dependencies, edges, files,
+                     graph, late_import, reachable, targets)
 
 
-def attribute_writes(root, index):
-    """Inventory writes, keeping all possible module aliases in a file.
+def report_unresolved(sites):
+    if sites:
+        print("Writes this tool cannot follow: check by hand")
+        print(*sorted(sites), sep="\n")
 
-    A patch string is absolute. For object arguments follow the imported
-    prefix (including a package's re-export of a module), not just its
-    spelling. Record the slot actually written, not a re-export's source.
-    """
-    paths = files(root, ("apps", "cocbot", "scripts", "tools", "tests"))
-    writes = defaultdict(list)
-    for mod, path in paths.items():
-        tree = index.trees.get(mod) or ast.parse((root / path).read_bytes(), path)
-        aliases = defaultdict(set)
-        for node in ast.walk(tree):
+
+def literal(node):
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+
+
+class WriteScan:
+    """Keep all possible import aliases in a file, including simple assignments."""
+    def __init__(self, index, paths, mod, tree, writes, unresolved):
+        self.index, self.paths, self.mod = index, paths, mod
+        self.writes, self.unresolved = writes, unresolved
+        self.aliases = defaultdict(set)
+        self.assigned = defaultdict(list)
+        nodes = list(ast.walk(tree))
+        for node in nodes:
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 for edge in edges(node, mod, paths):
                     for name, origin in edge.names.items():
-                        aliases[name].add(index.resolve(origin).replace("::", "."))
+                        self.aliases[name].add(index.resolve(origin).replace("::", "."))
+            elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value:
+                for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
+                    if isinstance(target, ast.Name):
+                        self.assigned[target.id].append(node.value)
+        for node in nodes:
+            if isinstance(node, ast.Call):
+                self.call(node)
+            elif isinstance(node, (ast.Attribute, ast.Subscript)) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                if isinstance(node, ast.Subscript):
+                    modules = self.namespace(node.value)
+                    if modules is not None:
+                        self.record(node, modules, literal(node.slice))
+                else:
+                    modules = self.objects(node.value)
+                    if modules or self.dynamic_module(node.value):
+                        self.record(node, modules, node.attr)
 
-        def record(module, attr):
-            writes[module + "::" + attr].append(f"{path}:{node.lineno}")
+    def member(self, base, name):
+        child = base + "." + name
+        if child in self.paths:
+            return child
+        return self.index.resolve(base + "::" + name).replace("::", ".")
 
-        def objects(expr):
-            if isinstance(expr, ast.Name):
-                yield from aliases.get(expr.id, (expr.id,))
-            elif isinstance(expr, ast.Attribute):
-                for base in objects(expr.value):
-                    child = base + "." + expr.attr
-                    if child in paths:
-                        yield child
-                    else:
-                        yield index.resolve(base + "::" + expr.attr).replace("::", ".")
+    def absolute(self, dotted):
+        # Follow aliases only as far as the owner. Patching pkg.x writes
+        # pkg's own slot even when pkg imports x from another module.
+        base, *parts = dotted.split(".")
+        for part in parts:
+            base = self.member(base, part)
+        return base
 
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
-                for obj in objects(node.value):
-                    record(obj, node.attr)
-            if not isinstance(node, ast.Call) or not isinstance(node.func, (ast.Name, ast.Attribute)):
-                continue
-            names = list(objects(node.func))
-            kw = {k.arg: k.value for k in node.keywords}
-            obj = node.args[0] if node.args else kw.get("target")
-            if isinstance(obj, ast.Constant) and isinstance(obj.value, str):
-                if any(n.split(".")[-1] in ("patch", "setattr", "delattr") for n in names):
-                    module, _, attr = obj.value.rpartition(".")
-                    record(module, attr)
-            elif any(n.endswith("patch.object") or n.split(".")[-1] in ("setattr", "delattr")
-                     for n in names):
+    def objects(self, expr, seen=frozenset()):
+        if isinstance(expr, ast.Name) and expr.id not in seen:
+            result = self.aliases[expr.id].copy()
+            for value in self.assigned[expr.id]:
+                result.update(self.objects(value, seen | {expr.id}))
+            return result
+        if isinstance(expr, ast.Attribute):
+            return {self.member(base, expr.attr) for base in self.objects(expr.value, seen)}
+        if isinstance(expr, ast.Call) and "importlib.import_module" in self.objects(expr.func, seen):
+            kw = {k.arg: k.value for k in expr.keywords}
+            name = literal(expr.args[0] if expr.args else kw.get("name"))
+            package = literal(expr.args[1] if len(expr.args) > 1 else kw.get("package"))
+            if name:
+                try:
+                    return {resolve_name(name, package)}
+                except ImportError:
+                    pass  # relative name without a known package
+        return set()
+
+    def dynamic_module(self, expr):
+        if isinstance(expr, ast.Name):
+            return any(isinstance(v, ast.Call) and "importlib.import_module" in self.objects(v.func)
+                       for v in self.assigned[expr.id])
+        return isinstance(expr, ast.Call) and "importlib.import_module" in self.objects(expr.func)
+
+    def namespace(self, expr):
+        if isinstance(expr, ast.Attribute) and expr.attr == "__dict__":
+            return self.objects(expr.value)
+        if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name):
+            if expr.func.id == "globals":
+                return {self.mod}
+            if expr.func.id == "vars" and expr.args:
+                return self.objects(expr.args[0])
+        if (target := literal(expr)) and target.endswith(".__dict__"):
+            return {self.absolute(target.removesuffix(".__dict__"))}
+
+    def record(self, node, modules, name):
+        site = f"{self.paths[self.mod]}:{node.lineno}"
+        if not modules or not name:
+            self.unresolved.add(site)
+            return
+        for module in modules:
+            self.writes[module + "::" + name].append(site)
+
+    def call(self, node):
+        if not isinstance(node.func, (ast.Name, ast.Attribute)):
+            return
+        simple = node.func.id if isinstance(node.func, ast.Name) else node.func.attr
+        names = self.objects(node.func) | {simple}
+        kw = {k.arg: k.value for k in node.keywords}
+        obj = node.args[0] if node.args else kw.get("target", kw.get("in_dict"))
+        if "importlib.reload" in names:
+            self.record(node, (), None)  # no individual slot is known
+        elif any(n.endswith("patch.dict") for n in names):
+            modules = self.namespace(obj)
+            if modules is None:
+                return  # an ordinary mapping, e.g. os.environ
+            values = node.args[1] if len(node.args) > 1 else kw.get("values")
+            if isinstance(values, ast.Dict):
+                for key in values.keys:
+                    self.record(node, modules, literal(key))
+            elif values is not None:
+                self.record(node, (), None)
+            clear = node.args[2] if len(node.args) > 2 else kw.get("clear")
+            if clear and not (isinstance(clear, ast.Constant) and clear.value is False):
+                self.record(node, (), None)
+            for name in kw.keys() - {"in_dict", "values", "clear"}:
+                self.record(node, modules, name)
+        elif any(n.endswith("patch.object") or n.split(".")[-1] in ("patch", "setattr", "delattr")
+                 for n in names):
+            if dotted := literal(obj):
+                module, _, attr = dotted.rpartition(".")
+                self.record(node, {self.absolute(module)} if module else set(), attr)
+            else:
                 attr = node.args[1] if len(node.args) > 1 else kw.get("attribute", kw.get("name"))
-                if isinstance(attr, ast.Constant) and isinstance(attr.value, str):
-                    for module in objects(obj):
-                        record(module, attr.value)
+                self.record(node, self.objects(obj), literal(attr))
+
+
+def attribute_writes(root, index, unresolved):
+    paths = files(root, ("apps", "cocbot", "scripts", "tools", "tests"))
+    if (root / "conftest.py").is_file():
+        paths["conftest"] = "conftest.py"
+    writes = defaultdict(list)
+    for mod, path in paths.items():
+        tree = index.trees.get(mod) or ast.parse((root / path).read_bytes(), path)
+        WriteScan(index, paths, mod, tree, writes, unresolved)
     return writes
 
 
@@ -167,10 +262,18 @@ class LiftScope(Locals):
     def visit_comprehension(self, node):
         self.generic_visit(node)
 
+    def visit_Lambda(self, node):
+        for default in node.args.defaults + node.args.kw_defaults:
+            if default:
+                self.visit(default)
+
     def visit_FunctionDef(self, node):
         self.bind(node.name)
         for value in ast.iter_child_nodes(node):
             if isinstance(value, ast.arguments):
+                for arg in ast.iter_child_nodes(value):
+                    if isinstance(arg, ast.arg) and arg.annotation:
+                        self.visit(arg.annotation)
                 for default in value.defaults + value.kw_defaults:
                     if default:
                         self.visit(default)
@@ -182,11 +285,14 @@ class LiftScope(Locals):
 
 class LiftProof:
     """Check the actual module slots and lexical scopes in one checkout."""
-    def __init__(self, root, index):
+    def __init__(self, root, index, unresolved):
         self.index = index
-        self.writes = attribute_writes(root, index)
+        self.writes = attribute_writes(root, index, unresolved)
         self.scopes = {}
         self.top = defaultdict(dict)
+        self.imports = {}
+        self.graph = graph(index)
+        self.reach = reachable(self.graph)
         self.globals = defaultdict(set)
         for mod, tree in index.trees.items():
             for node in ast.walk(tree):
@@ -196,6 +302,8 @@ class LiftProof:
                 if isinstance(stmt, (ast.Import, ast.ImportFrom)):
                     for edge in edges(stmt, mod, index.paths):
                         self.top[mod].update(edge.names)
+                        for name in edge.names:
+                            self.imports[mod, name] = stmt, edge.target
                 elif (isinstance(stmt, (*FUNCTIONS, ast.ClassDef, ast.Assign))
                       or isinstance(stmt, ast.AnnAssign) and stmt.value is not None):
                     for name in defined(stmt):
@@ -222,6 +330,8 @@ class LiftProof:
 
     def check(self, mod, parents, name, origin, required):
         resolved = self.index.resolve(origin)
+        if required and self.scope(mod, parents[-1]).all[name]:
+            return f"remaining local binding in {parents[-1].name}"
         if not self.stable(origin):
             return f"unstable origin {origin}"
         for node in parents:
@@ -236,6 +346,16 @@ class LiftProof:
             if (len(bindings) != 1 or not bindings[0] or name not in self.top[mod]
                     or self.index.resolve(bindings[0]) != resolved or not self.stable(slot)):
                 return f"expected one top-level import of {resolved}"
+        if required:
+            stmt, _ = self.imports[mod, name]
+            if late_import(self.index.trees[mod], parents[0], stmt):
+                return "module import may run after the function"
+
+    def cycle(self, mod, name, previous):
+        _, target = self.imports[mod, name]
+        for dep in dependencies(mod, target, self.index.paths):
+            if dep not in previous and (dep == mod or mod in self.reach.get(dep, ())):
+                return f"top-level import cycle through {dep}"
 
 
 class ModuleBindings(Locals):

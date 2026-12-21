@@ -24,6 +24,16 @@ A lifted import removes a name from a function, including a redundant
 import or part of a statement. Require the same stable origin at module
 level and no other binding in the function or enclosing functions. The
 summary counts name sites per file. --json saves all accepted lifts.
+All imports of one local name must leave its function together. Match
+partial removals by suite and position or report ambiguity. Reject lifts
+out of try and type guards, direct third-party lifts outside Discord,
+late module bindings and new top-level cycles including package imports.
+
+This checker examines both trees without using the lifter's decisions.
+They share module resolution, the import graph, guard and ordering helpers
+and the reading of patches. Check indirect writes by hand. Neither proves
+safe start-up order or availability of indirect optional dependencies.
+Run tools/cold_start.py after every lift.
 
 Check AFTER's project imports (even unused and local ones) and module
 attribute uses against module bindings and submodules.
@@ -80,8 +90,8 @@ import sys
 import time
 import tokenize
 
-from bindings import Classes, LiftProof, command_callback, references
-from imports import DEFINITIONS, Index, defined, edges, module_name
+from bindings import Classes, LiftProof, command_callback, references, report_unresolved
+from imports import DEFINITIONS, TRIES, Index, defined, edges, module_name, type_test
 
 FOLDERS = ("apps", "cocbot", "scripts")
 
@@ -661,54 +671,86 @@ def imports_report(before, after, moves):
 
 
 def local_imports(index):
-    """Group name sites by lexical owner, keeping guarded occurrences distinct."""
+    """Locate each import between non-import statements in a particular suite."""
     scopes = {}
     sites = defaultdict(list)
 
-    def walk(mod, parent, scope, functions, guarded=False):
-        for child in ast.iter_child_nodes(parent):
-            guard = guarded or isinstance(parent, (ast.Try, ast.TryStar))
-            if isinstance(parent, ast.If) and child in parent.body:
-                guard |= ast.unparse(parent.test) in ("TYPE_CHECKING", "typing.TYPE_CHECKING")
-            if isinstance(child, DEFINITIONS):
-                key = (scope + "." + child.name).strip(".")
-                owners = functions if isinstance(child, ast.ClassDef) else (*functions, child)
-                scopes[mod + "::" + key] = owners
-                walk(mod, child, key, owners, guard)
-            elif isinstance(child, (ast.Import, ast.ImportFrom)):
-                if functions and scope.split(".")[-1] == functions[-1].name:
-                    for e in edges(child, mod, index.paths):
-                        for name, origin in e.names.items():
-                            sites[mod + "::" + scope, name, origin, e.target, guard].append(child)
-            elif isinstance(child, (ast.stmt, ast.ExceptHandler, ast.match_case)):
-                walk(mod, child, scope, functions, guard)
+    def walk(parent, scope, functions, path=(), guarded=""):
+        for field, suite in ast.iter_fields(parent):
+            if not isinstance(suite, list):
+                continue
+            guard = "try" if isinstance(parent, TRIES) else guarded
+            if isinstance(parent, ast.If) and field == "body" and type_test(parent.test, aliases):
+                guard = "TYPE_CHECKING"
+            position = 0
+            for child in suite:
+                place = path + ((field, position),)
+                if isinstance(child, (ast.Import, ast.ImportFrom)):
+                    if (functions and scope.split(".")[-1] == functions[-1].name) or (not scope and guard):
+                        for e in edges(child, mod, index.paths):
+                            for name, origin in e.names.items():
+                                key = mod + "::" + scope, name, origin, e.target, guard
+                                sites[key].append((place, child))
+                    continue
+                if isinstance(child, DEFINITIONS):
+                    key = (scope + "." + child.name).strip(".")
+                    owners = functions if isinstance(child, ast.ClassDef) else (*functions, child)
+                    scopes[mod + "::" + key] = owners
+                    walk(child, key, owners, (), guard)
+                elif isinstance(child, (ast.stmt, ast.ExceptHandler, ast.match_case)):
+                    walk(child, scope, functions, place, guard)
+                position += 1
 
     for mod, tree in index.trees.items():
-        walk(mod, tree, "", ())
+        aliases = index.type_aliases[mod]
+        scopes[mod + "::"] = ()
+        walk(tree, "", ())
     return scopes, sites
+
+
+def removed_sites(old, new):
+    """Don't guess which copy survived if two imports share a landmark."""
+    if len(old) <= len(new):
+        return []
+    counts = Counter(place for place, _ in old)
+    kept = Counter(place for place, _ in new)
+    if any(counts[place] != count for place, count in kept.items()):
+        return None
+    return [node for place, node in old if place not in kept]
 
 
 def lifted_imports(args, before, after, moves, gone, problems):
     old, local = local_imports(before)
     new, remaining = local_imports(after)
     lifted = []
-    left = right = None
+    unresolved = set()
+    left = LiftProof(args.before, before, unresolved)
+    right = LiftProof(args.after, after, unresolved)
+    report_unresolved(unresolved)
     for (scope, name, origin, target, guard), nodes in local.items():
         dest = destination(scope, moves)
         if dest not in new or any(scope == k or scope.startswith(k + ".") for k in gone):
             continue  # definition changes are checked separately
         expected = destination(origin, moves)
-        count = len(remaining[dest, name, expected, destination(target, moves), guard])
-        if count >= len(nodes):
+        removed = removed_sites(nodes, remaining[dest, name, expected, destination(target, moves), guard])
+        where = label(scope, before).removesuffix("::")
+        if removed is None:
+            lines = ", ".join(str(n.lineno) for _, n in nodes)
+            problems.append(f"{where} ambiguous partial removal of {name} at lines {lines}")
             continue
         src, _, function = scope.partition("::")
         dst = dest.partition("::")[0]
-        if left is None:
-            left, right = LiftProof(args.before, before), LiftProof(args.after, after)
-        for node in nodes[count:]:
-            problem = ("guarded import" if guard else
-                       left.check(src, old[scope], name, origin, False) or
-                       right.check(dst, new[dest], name, expected, True))
+        for node in removed:
+            if guard:
+                problem = f"import left {guard} guard"
+            elif not new[dest]:
+                problem = "missing destination function"
+            elif target.partition(".")[0] not in sys.stdlib_module_names | {"apps", "cocbot", "discord"}:
+                problem = f"third-party import {target}"
+            else:
+                problem = (left.check(src, old[scope], name, origin, False) or
+                           right.check(dst, new[dest], name, expected, True) or
+                           right.cycle(dst, name, left.graph[src]))
             if not problem and destination(before.resolve(origin), moves) != after.resolve(expected):
                 problem = "origin changed"
             if not problem and isinstance(node, ast.Import) and not any(
@@ -716,7 +758,7 @@ def lifted_imports(args, before, after, moves, gone, problems):
                     for stmt in after.trees[dst].body) and target != expected:
                 problem = f"missing submodule import {target}"
             if problem:
-                problems.append(f"lifted import {label(scope, before)}:{node.lineno} {name}: {problem}")
+                problems.append(f"lifted import {where}:{node.lineno} {name}: {problem}")
             else:
                 lifted.append(dict(file=before.paths[src], function=function, line=node.lineno,
                                    name=name, origin=origin, resolved=before.resolve(origin)))
@@ -749,6 +791,8 @@ def main():
     if args.json:
         args.json.write_text(json.dumps(lifted, indent=2) + "\n", encoding="utf-8")
     print(f"Lifted imports: {len(lifted)}")
+    if lifted:
+        print("Run tools/cold_start.py: this check does not prove the modules still import in every order.")
     for path, count in sorted(Counter(item["file"] for item in lifted).items()):
         print(f"{path}: {count}")
     for title, entries in (("Imports", imports), ("Imports unexplained by manifest", unexplained),

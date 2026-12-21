@@ -99,10 +99,16 @@ sequences. Use `--out .replay/upgrade.json` to inspect the replies and final sta
 
 - `python tools/imports.py DIR --json graph.json` lists imports by name, cycles and conflicts to inspect before lifting an import.
 - `python tools/lift_imports.py DIR --json plan.json` explains each local import by name. Add `--apply` to move the safe names.
+  - A name leaves a function only if every local binding of it goes. The tool also keeps imports
+    to preserve restart lookups, keep a comment with its import or avoid leaving a suite empty.
 - `python tools/moved.py BEFORE AFTER MANIFEST` checks definitions and name bindings against the declared moves.
   - For a lifted import, the same name must resolve to the same stable object at the top of the file.
-    The checker verifies the origin, patches and enclosing scopes independently. Use `--json lifts.json`
-    for the full list, including redundant imports removed. Omit the manifest for lifts alone.
+    The checker examines both trees. It shares module resolution and the reading of patches with
+    the lifter. Use `--json lifts.json` for accepted lifts, including redundant imports removed.
+    Omit the manifest for lifts alone.
+  - Run `python tools/cold_start.py DIR` after every lift. The checker rejects direct third-party
+    lifts outside Discord. It cannot prove safe start-up order, availability of indirect optional
+    dependencies or absence of indirect writes. Check the reported write sites by hand.
   - In AFTER, project imports (even unused or local ones) and module attribute uses must resolve to existing modules or bindings.
   - When a definition enters or leaves a module, it may switch between `Alias.name` and `name` if both resolve to that module's own unshadowed definition. Check each listed rewrite.
   - At definition time, including defaults, decorators, annotations and class bodies, the bare name must be bound exactly once.

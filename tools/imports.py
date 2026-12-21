@@ -3,7 +3,8 @@
 Inventory apps and cocbot. Without FILE the edge list goes to stdout. Each
 edge groups names from one statement by target module. A package import
 of a submodule goes to that submodule. Origins are module or module::name,
-following repository re-exports. The graph includes explicit imports only.
+following repository re-exports. Importing a child from outside its package
+also runs the package initializer.
 
 The table counts local project edges by *module* (Repeat first, then a
 top-level return path, then a return path needing local imports, then Clear).
@@ -15,7 +16,8 @@ then redundancy, direct/joint cycles and liftability. See conflicts and cycle
 even where more than one applies. These are candidates for inspection.
 Control flow, timing, star imports, dynamic loading and external cycles need
 review. Class-body imports run at definition time and have their own namespace.
-Imports guarded by TYPE_CHECKING are recorded but omitted from runtime graphs.
+Simple TYPE_CHECKING guards and conjunctions that require them are omitted
+from runtime graphs. More general tests may still run.
 """
 import argparse
 import ast
@@ -89,6 +91,47 @@ def catches_import_error(node):
     return any(matches(h.type) for h in node.handlers)
 
 
+def type_aliases(tree):
+    return {"TYPE_CHECKING"} | {
+        a.asname for n in ast.walk(tree)
+        if isinstance(n, ast.ImportFrom) and n.module == "typing" and not n.level
+        for a in n.names if a.name == "TYPE_CHECKING" and a.asname}
+
+
+def type_test(test, aliases):
+    return any(isinstance(n, ast.Name) and n.id in aliases or
+               isinstance(n, ast.Attribute) and n.attr == "TYPE_CHECKING" for n in ast.walk(test))
+
+
+def type_only_test(test, aliases):
+    if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And):
+        return any(type_only_test(value, aliases) for value in test.values)
+    return (isinstance(test, ast.Name) and test.id in aliases or
+            isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING")
+
+
+def late_import(tree, owner, binding):
+    """Could initialization call this function before the import?
+
+    Plain function bodies don't run on definition. Treat other intervening
+    statements (including a containing class) conservatively.
+    """
+    for stmt in tree.body:
+        if stmt is binding:
+            return False
+        if stmt.end_lineno < owner.lineno:
+            continue
+        if stmt is owner and isinstance(stmt, FUNCTIONS) and not stmt.decorator_list:
+            continue
+        if isinstance(stmt, FUNCTIONS) and not (
+                stmt.decorator_list or stmt.args.defaults or any(stmt.args.kw_defaults)
+                or stmt.returns or any(a.annotation for a in ast.iter_child_nodes(stmt.args)
+                                       if isinstance(a, ast.arg))):
+            continue
+        return True
+    return True
+
+
 def edges(node, source, paths, scope="", local=False):
     grouped = defaultdict(dict)
     if isinstance(node, ast.Import):
@@ -120,6 +163,7 @@ class Index:
         self.bindings = defaultdict(dict)
         self.edges = []
         self.defs = defaultdict(set)
+        self.type_aliases = {}
         for source, path in self.paths.items():
             text = (root / path).read_bytes()
             if include and not include(text):
@@ -129,11 +173,12 @@ class Index:
             self.scan(tree, source)
 
     def scan(self, parent, source, scope="", local=False, type_only=False, guarded=False):
+        if isinstance(parent, ast.Module):
+            self.type_aliases[source] = type_aliases(parent)
         protected = catches_import_error(parent)
+        type_guard = isinstance(parent, ast.If) and type_only_test(parent.test, self.type_aliases[source])
         for node in ast.iter_child_nodes(parent):
-            checked = type_only or (isinstance(parent, ast.If) and isinstance(parent.test, (ast.Name, ast.Attribute))
-                                    and node in parent.body
-                                    and ast.unparse(parent.test) in ("TYPE_CHECKING", "typing.TYPE_CHECKING"))
+            checked = type_only or (type_guard and node in parent.body)
             optional = guarded or (protected and (node in parent.body or node in parent.handlers))
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 for edge in edges(node, source, self.paths, scope, local):
@@ -191,15 +236,28 @@ def boundary(edge):
     return edge.source.split(".")[0] == "cocbot" and edge.target.split(".")[0] in ("apps", "discord")
 
 
+def dependencies(source, target, paths):
+    yield target
+    while "." in target:
+        target = target.rpartition(".")[0]
+        if source == target or source.startswith(target + "."):
+            break  # already initializing or initialized when source runs
+        if target in paths:
+            yield target
+
+
+def graph(index, *, local=False):
+    result = {m: set() for m in index.paths}
+    for e in index.edges:
+        if not e.type_only and (local or not e.local) and e.target in result:
+            result[e.source].update(dependencies(e.source, e.target, index.paths))
+    return result
+
+
 def analyse(index):
-    top = {m: set() for m in index.paths}
-    full = {m: set() for m in index.paths}
+    top, full = graph(index), graph(index, local=True)
     candidates = defaultdict(set)
     for e in index.edges:
-        if not e.type_only and e.target in full:
-            full[e.source].add(e.target)
-            if not e.local:
-                top[e.source].add(e.target)
         if not e.scope or e.local:
             for key, origin in e.names.items():
                 candidates[e.source, key].add(index.resolve(origin))
@@ -218,8 +276,9 @@ def analyse(index):
         conflicts = sorted(k for k in origins if k in index.defs[src]
                            or len(candidates[src, k]) > 1 or k == "*")
         coverage = "all" if len(same) == len(origins) else "some" if same else "none"
-        cycle = ("direct" if src == dst or src in direct.get(dst, ()) else
-                 "joint" if src in all_paths.get(dst, ()) else None)
+        deps = set(dependencies(src, dst, index.paths))
+        cycle = ("direct" if src in deps or any(src in direct.get(d, ()) for d in deps) else
+                 "joint" if any(src in all_paths.get(d, ()) for d in deps) else None)
         verdict = ("guarded" if e.guarded else "conflict" if conflicts else "redundant" if coverage == "all"
                    else cycle or "liftable")
         row.update(coverage=coverage, conflicts=conflicts, cycle=cycle, verdict=verdict)

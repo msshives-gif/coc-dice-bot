@@ -5,13 +5,37 @@ so a split line has both a removed and a kept entry. "Lifted" needs a
 new module binding (possibly shared by many sites), "redundant" already
 has one. The JSON includes the original statement and every refusal.
 
-Use imports.py's graph, then check lexical writes, re-exports, patches,
-definition-time effects and the restart lookup inventory. The effect
-allowlist is for this repository. Review new initializers, computed patch
-targets, dynamic imports and reflection manually. No application code runs.
-Re-index the proposed files in memory until no local names move. Edits
-preserve line endings and existing import order. Check with moved.py,
-cold_start.py and the replay before landing.
+Move a local name as a whole within its function. Keep imports needed for
+restart references, comments that would lose their import or suites that
+would be empty. An existing module import must precede possible calls.
+Re-index in memory until no local names move. Preserve line endings and
+existing import order. No application code runs.
+
+Check the result with moved.py. The tools share module resolution, the
+import graph, guard and ordering helpers and the interpretation of patches.
+Check reported writes by hand. Run tools/cold_start.py after every lift
+and the replay before landing.
+
+Not checked
+    A conditional import might not run before use. A fallback can change.
+    A package attribute can hide a physical submodule.
+    A star import can overwrite a binding.
+    The checker omits class-body imports from its function inventory.
+    A nested nonlocal can lose its enclosing binding. The checker only parses the code.
+    Two aliases bound to one name in a statement can collapse in the graph.
+    Repeated definitions with the same qualified name can share a checker entry.
+    Metaclasses can register classes at creation.
+    __init_subclass__ can register subclasses or wrap their methods.
+    A local callable can have the spelling of an allowed constructor.
+    Imported aliases can hide environment lookups.
+    The else arm of a main guard can run at import time.
+    A project import can require an optional package indirectly.
+    A conditional dependency may appear reachable without ever loading.
+    Reachability does not establish initialization order or safe start-up.
+    Reflection, dynamic imports and indirect writes can escape both tools.
+    A moved comment can lose context even when it stays on the same import.
+    Existing top-level imports can already hold stale copies of patched values.
+    Eager imports can add start-up work. The effect allowlist is repository-specific.
 """
 import argparse
 import ast
@@ -20,8 +44,9 @@ import json
 from pathlib import Path
 import sys
 
-from bindings import attribute_writes
-from imports import DEFINITIONS, FUNCTIONS, TRIES, Index, analyse, defined, edges, reachable
+from bindings import attribute_writes, report_unresolved
+from imports import (DEFINITIONS, FUNCTIONS, TRIES, Index, analyse, defined, edges,
+                     late_import, reachable, type_test)
 
 IMPORTS = (ast.Import, ast.ImportFrom)
 PROJECT = {"apps", "cocbot"}
@@ -125,12 +150,16 @@ class Scope(ast.NodeVisitor):
         self.writes = Counter()
         self.imports = defaultdict(list)
         self.direct = set()
+        self.top_imports = {}
         if isinstance(owner, FUNCTIONS):
             self.visit(owner.args)
             self.writes.update(p.name for p in owner.type_params)
         for stmt in owner.body:
             if isinstance(stmt, IMPORTS):
-                self.direct.update(imported(stmt, a, mod, index)[0] for a in stmt.names)
+                for alias in stmt.names:
+                    name = imported(stmt, alias, mod, index)[0]
+                    self.direct.add(name)
+                    self.top_imports[name] = stmt
             elif isinstance(stmt, (*DEFINITIONS, ast.Assign, ast.AnnAssign)):
                 if not isinstance(stmt, ast.AnnAssign) or stmt.value is not None:
                     self.direct.update(defined(stmt))
@@ -145,7 +174,9 @@ class Scope(ast.NodeVisitor):
 
     def visit_FunctionDef(self, node):
         self.writes[node.name] += 1
-        for expr in (*node.decorator_list, *node.args.defaults, *node.args.kw_defaults):
+        annotations = [a.annotation for a in ast.iter_child_nodes(node.args) if isinstance(a, ast.arg)]
+        for expr in (*node.decorator_list, *node.args.defaults, *node.args.kw_defaults,
+                     *annotations, node.returns):
             if expr:
                 self.visit(expr)
 
@@ -186,30 +217,28 @@ class Scope(ast.NodeVisitor):
     visit_ImportFrom = visit_Import
 
 
-def sites(parent, stack=(), blocked=""):
+def sites(parent, aliases, stack=(), blocked=""):
     for child in ast.iter_child_nodes(parent):
         guard = blocked
         if isinstance(parent, TRIES):
             guard = "try"
-        if isinstance(parent, ast.If) and child in parent.body and any(
-                isinstance(n, ast.Name) and n.id == "TYPE_CHECKING" or
-                isinstance(n, ast.Attribute) and n.attr == "TYPE_CHECKING" for n in ast.walk(parent.test)):
+        if isinstance(parent, ast.If) and child in parent.body and type_test(parent.test, aliases):
             guard = "TYPE_CHECKING"
         if isinstance(child, IMPORTS):
             if stack or guard == "TYPE_CHECKING":
                 reason = "class body" if stack and isinstance(stack[-1], ast.ClassDef) else guard
                 yield child, stack, reason
         elif isinstance(child, DEFINITIONS):
-            yield from sites(child, (*stack, child), guard)
+            yield from sites(child, aliases, (*stack, child), guard)
         elif isinstance(child, (ast.stmt, ast.match_case, ast.ExceptHandler)):
-            yield from sites(child, stack, guard)
+            yield from sites(child, aliases, stack, guard)
 
 
 class Plan:
-    def __init__(self, root, index):
+    def __init__(self, root, index, unresolved):
         self.index = index
         self.effects, self.earlier = timing(index)
-        self.patches = attribute_writes(root, index)
+        self.patches = attribute_writes(root, index, unresolved)
         self.module = {m: Scope(index, m, t) for m, t in index.trees.items()}
         self.globals = {m: {name for n in ast.walk(t) if isinstance(n, ast.Global) for name in n.names}
                         for m, t in index.trees.items()}
@@ -269,6 +298,9 @@ class Plan:
             keep(*problem)
         if same and (problem := self.unstable(scope.imports[name][0])):
             keep(*problem)
+        if same and stack and name in scope.top_imports and late_import(
+                self.index.trees[mod], stack[0], scope.top_imports[name]):
+            keep("late module import", name)
         if name in self.nonlocals[mod]:
             keep("nonlocal reference", name)
         if isinstance(stmt, ast.Import) and not alias.asname and "." in target:
@@ -299,6 +331,27 @@ def refuse(items, reason):
         if item["decision"] != "kept":
             item.update(decision="kept", reason=reason)
             item["reasons"][reason] = ""
+
+
+def keep_groups(candidates, groups):
+    """A refusal can strand a comment, which can in turn strand another name."""
+    seen = set()
+    for items, comment in candidates.values():
+        fresh = {i["name"] for i in items if i["decision"] == "lifted"} - seen
+        if comment and not fresh:
+            refuse(items, "duplicate comment")
+        seen.update(fresh)
+    while True:
+        for items in groups.values():
+            if any(i["decision"] == "kept" for i in items):
+                refuse(items, "remaining local import")
+        split = [items for items, comment in candidates.values() if comment
+                 and any(i["decision"] == "kept" for i in items)
+                 and any(i["decision"] != "kept" for i in items)]
+        if not split:
+            return
+        for items in split:
+            refuse(items, "split comment")
 
 
 def prefix(stmt):
@@ -383,7 +436,8 @@ def rewrite(plan, mod, raw, report):
         block.append(stmt)
     existing = {prefix(n): n for n in block if isinstance(n, ast.ImportFrom)}
     candidates = {}
-    for stmt, stack, guard in sorted(sites(tree), key=lambda x: x[0].lineno):
+    groups = defaultdict(list)
+    for stmt, stack, guard in sorted(sites(tree, plan.index.type_aliases[mod]), key=lambda x: x[0].lineno):
         items = [plan.decide(mod, stmt, a, stack, guard, scopes) for a in stmt.names]
         segment = lines[stmt.lineno - 1:stmt.end_lineno]
         tail = segment[-1].encode()[stmt.end_col_offset:].decode()
@@ -393,6 +447,8 @@ def rewrite(plan, mod, raw, report):
         if tail.strip() and any(i["decision"] == "kept" for i in items):
             refuse(items, "split comment")
         for item in items:
+            if stack and isinstance(stack[-1], FUNCTIONS):
+                groups[stack[-1], item["name"]].append(item)
             item.update(file=plan.index.paths[mod], function=".".join(n.name for n in stack),
                         line=stmt.lineno, statement="\n".join(segment).lstrip())
             top = existing.get(prefix(stmt))
@@ -410,6 +466,7 @@ def rewrite(plan, mod, raw, report):
                 if all(i["decision"] != "kept" for s in body for i in candidates[s][0]):
                     refuse(candidates[body[-1]][0], "empty suite")
 
+    keep_groups(candidates, groups)
     changes = {}
     additions = defaultdict(list)
     seen = set()
@@ -418,9 +475,6 @@ def rewrite(plan, mod, raw, report):
         if not up:
             continue
         fresh = [(a, i) for a, i in up if i["decision"] == "lifted" and i["name"] not in seen]
-        if comment and not fresh:
-            refuse(items, "duplicate comment")
-            continue
         for a, i in fresh:
             seen.add(i["name"])
             note = comment if a is fresh[-1][0] else ""
@@ -491,8 +545,9 @@ def fixed_point(root):
     originals = {mod: (root / path).read_bytes() for mod, path in index.paths.items()}
     pending = originals.copy()
     report = []
+    unresolved = set()
     while True:
-        plan = Plan(root, index)
+        plan = Plan(root, index, unresolved)
         current = []
         changed = []
         for mod, path in index.paths.items():
@@ -520,6 +575,7 @@ def fixed_point(root):
         for mod, tree in index.trees.items():
             index.scan(tree, mod)
     updates = {root / index.paths[m]: data for m, data in pending.items() if data != originals[m]}
+    report_unresolved(unresolved)
     return plan.effects, report, updates
 
 
