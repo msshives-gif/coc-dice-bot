@@ -316,6 +316,9 @@ def recover_talent(conn, db_path, user, channel, lang, event, roll):
             return None, None
     if talent_receipt(conn, event):
         return None, render("nb_used", lang)
+    # A post made before draws were stored: the talent may already have been rolled and added.
+    if held := legacy_award(conn, event):
+        return None, render("talent_already_held", lang, key=held)
     cid, iid = q["campaign_id"], q["investigator_id"]
     try:
         require_insane_offer(conn, cid, iid, channel, event)
