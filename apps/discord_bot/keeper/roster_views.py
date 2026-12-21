@@ -8,7 +8,7 @@ import discord
 from apps.discord_bot.posts import replies
 from apps.discord_bot.keeper.console_history import render_history
 from apps.discord_bot.keeper.keeper_views import ask_confirmation, render_detail
-from apps.discord_bot.posts.console_panels import ROSTER_COLOR, _with_waiting, campaigns, show, t
+from apps.discord_bot.posts.console_panels import ROSTER_COLOR, with_waiting, campaigns, show, t
 from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
 from apps.discord_bot.posts.post_views import announce
 from apps.discord_bot.posts.questions import Question
@@ -29,7 +29,7 @@ def render_roster(ctx: Ctx, campaign_id: int, start: int = 0) -> Tuple[discord.E
         waiting = keeper_waiting(svc.conn, campaign_id, keeper=ctx.owner_id)
     screen = roster_screen(camp.name, entries, len(pending), version, rules, member.role, ctx.lang,
                            ended=camp.status != "active")
-    return _with_waiting(screen, RosterView(ctx, campaign_id, entries, pending), waiting, start,
+    return with_waiting(screen, RosterView(ctx, campaign_id, entries, pending), waiting, start,
                          lambda offset: render_roster(ctx, campaign_id, offset))
 
 

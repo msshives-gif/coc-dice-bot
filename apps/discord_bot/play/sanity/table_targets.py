@@ -46,7 +46,7 @@ def require_insane_offer(conn, campaign_id, iid, channel_id, event_id) -> None:
         raise InvalidState(Msg("fx17c_talent_gone"))
 
 
-def _suspends(db_path: str, target: Target) -> bool:
+def amnesia_applies(db_path: str, target: Target) -> bool:
     """A bout's Amnesia sets the bot's own condition (its own buttons) for this target."""
     with get_conn(db_path) as conn:
         return applies(conn, target.campaign_id, target.inv)
@@ -59,7 +59,7 @@ def no_pulp_talents(db_path: str, target: Optional[Target]) -> bool:
         return False
     if target.campaign_id is None:
         return not getattr(target.inv, "is_pulp", False)
-    return not _suspends(db_path, target)
+    return not amnesia_applies(db_path, target)
 
 
 def _is_named(inv: Investigator, text: str) -> bool:
@@ -109,18 +109,18 @@ def target_choices(db_path: str, interaction: discord.Interaction, current: str)
     return [(i.name[:100], str(i.id)) for i in invs if not cur or cur in i.name.casefold()][:25]
 
 
-def _plays(db_path: str, investigator_id: int) -> bool:
+def in_campaign(db_path: str, investigator_id: int) -> bool:
     with get_conn(db_path) as conn:
         return playing_campaign(conn, investigator_id) is not None
 
 
-def _linked(db_path: str, campaign_id: int, channel_id: object) -> bool:
+def channel_linked(db_path: str, campaign_id: int, channel_id: object) -> bool:
     """The channel is still one of the campaign's (as the Sanity-loss button decides it)."""
     with get_conn(db_path) as conn:
         here = CampaignService(conn).campaign_for_channel(channel_id)
     return here is not None and here.id == campaign_id
 
 
-def _is_keeper(db_path: str, campaign_id: int, user_id: object) -> bool:
+def is_keeper(db_path: str, campaign_id: int, user_id: object) -> bool:
     with get_conn(db_path) as conn:
         return CampaignService(conn).role_of(campaign_id, user_id) in KEEPER_ROLES

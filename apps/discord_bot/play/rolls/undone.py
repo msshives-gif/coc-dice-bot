@@ -5,7 +5,7 @@ import logging
 
 import discord
 
-from apps.discord_bot.play.wounds.pulp_next import DyingView
+from apps.discord_bot.play.wounds.wound_followups import DyingView
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import Ctx
 
@@ -22,13 +22,13 @@ from cocbot.rulesets import PULP
 log = logging.getLogger(__name__)
 
 
-def _undone_code(kind: str) -> str:
+def undone_code(kind: str) -> str:
     return "b14l_undone_psychic" if kind == PSYCHIC else f"sw_w_undone_{kind}"
 
 
 def undone_text(u, lang: str) -> str:
     """The public line for a judged failure undone (cocbot.pulp.judged.Undone)."""
-    text = render(_undone_code(u.kind), lang, name=u.name, how=render(f"sw_w_how_{u.how}", lang))
+    text = render(undone_code(u.kind), lang, name=u.name, how=render(f"sw_w_how_{u.how}", lang))
     if u.partial:
         text += "\n" + render("sw_w_undo_partial", lang, name=u.name)
     return text

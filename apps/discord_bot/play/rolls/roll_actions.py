@@ -17,11 +17,11 @@ from cocbot.rulesets import PULP
 log = logging.getLogger(__name__)
 
 
-def _done(conn, key: str) -> bool:
+def pulp_action_recorded(conn, key: str) -> bool:
     return conn.execute("SELECT 1 FROM pulp_events WHERE request_id=?", (key,)).fetchone() is not None
 
 
-def _ours(conn, roll, sides: bool = False) -> bool:
+def hero_owns_roll(conn, roll, sides: bool = False) -> bool:
     """A Pulp hero's own roll whose Luck is the hero's (not a Keeper's or an outsider's roll in a campaign channel, nor
     a campaign participant's roll outside the campaign's channels, where its numbers cannot change). ``sides``:
     a side of an opposed roll counts too."""
@@ -30,7 +30,7 @@ def _ours(conn, roll, sides: bool = False) -> bool:
             and not (roll.luck_scope == "personal" and playing_campaign(conn, roll.investigator_id)))
 
 
-def _same_hero(db_path: str, interaction: discord.Interaction, roll) -> Optional[str]:
+def hero_refusal(db_path: str, interaction: discord.Interaction, roll) -> Optional[str]:
     """None when the presser is the roller and still acts here with the roll's investigator, else the refusal code."""
     if roll is None or str(interaction.user.id) != str(roll.user_id):
         return "nb_not_yours"
@@ -43,7 +43,7 @@ def _same_hero(db_path: str, interaction: discord.Interaction, roll) -> Optional
     return None if hero.inv.id == roll.investigator_id else "nb_other_hero"
 
 
-async def _redraw_roll(parent, message) -> None:
+async def redraw_roll(parent, message) -> None:
     """The roll's message drawn again (its line and buttons as they now stand)."""
     if message is None:
         return

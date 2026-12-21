@@ -19,7 +19,7 @@ import discord
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.questions import QuestionView, QuestionModal
 from apps.discord_bot.posts.post_gate import gate
-from apps.discord_bot.play.rolls.check_post import _talents, campaign_name, roll_embed
+from apps.discord_bot.play.rolls.check_post import roll_talents, campaign_name, roll_embed
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.service import CampaignService
@@ -53,7 +53,7 @@ log = logging.getLogger(__name__)
 
 # Discord owns a live view. After restart there may be no editable original,
 # even though the roll itself is public.
-_public_rolls = WeakValueDictionary()
+public_rolls = WeakValueDictionary()
 
 
 def public_post(db_path, roll, message=None):
@@ -61,7 +61,7 @@ def public_post(db_path, roll, message=None):
         return None
     if message is not None and not getattr(getattr(message, "flags", None), "ephemeral", False):
         return message
-    live = _public_rolls.get((db_path, roll.id))
+    live = public_rolls.get((db_path, roll.id))
     return live.message if live else None
 
 
@@ -89,13 +89,13 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         damage = damage_choices(conn, roll)
         if damage and damage_rolled(conn, roll.id):
             damage = []
-        from apps.discord_bot.play.combat.pulp_run_views import controls
+        from apps.discord_bot.play.combat.fight_controls import controls
         run_buttons = controls(conn, roll, db_path, lang)
         n_damage = len(damage) + (3 if run_buttons else 0)
         injury = damage_due(conn, roll)
         casting = (casting_failure(roll) and roll.campaign_id is not None and roll.investigator_id is not None
                    and not roll.private and not recovery)
-        eligible, display = _talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(fatal)
+        eligible, display = roll_talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(fatal)
                                      + int(bool(psychic)) + int(tick) + int(treat) + int(psyf or failed_therapy)
                                      + n_damage + bool(injury) + int(casting))
         if eligible and on_a_post(conn, roll):      # its Luck is spent from the post it is in
@@ -103,7 +103,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         sanity = can_offer(conn, roll)          # a participant's Sanity check, its loss not yet entered
         recorded = sanity and standing_loss(conn, roll.id) is not None
         shock = roll.subject_key == "INT" and int_record(conn, roll) is not None
-        from apps.discord_bot.play.sanity.bout_views import offer_bout
+        from apps.discord_bot.play.sanity.bout_roll import offer_bout
         bout = offer_bout(conn, roll)           # a declared insane talent failed, a bout due
         pow_check = available(conn, roll)
     if recovery:
@@ -270,8 +270,8 @@ class LuckButtonView(QuestionView):
             self.fatal_button.callback = self._next("fatal")  # type: ignore[assignment]
             self.add_item(self.fatal_button)
         self.bout_buttons = []
-        if bout:                    # the Keeper rolls the bout (apps/discord_bot/play/sanity/bout_views.py)
-            from apps.discord_bot.play.sanity.bout_views import BOUT_TABLES
+        if bout:                    # the Keeper rolls the bout (apps/discord_bot/play/sanity/bout_roll.py)
+            from apps.discord_bot.play.sanity.bout_roll import BOUT_TABLES
             for key in BOUT_TABLES:
                 b = discord.ui.Button(label=label(f"nt_btn_{key}", lang, 80), emoji="🌀",
                                       style=discord.ButtonStyle.danger)
@@ -284,7 +284,7 @@ class LuckButtonView(QuestionView):
                                  roll=roll.id, campaign=roll.campaign_id, investigator=roll.investigator_id)
         self.damage_buttons = []
         if injury:
-            from apps.discord_bot.play.sanity.pulp_failures import injury_button
+            from apps.discord_bot.play.sanity.insane_talent_effects import injury_button
             self.add_item(injury_button(self, roll, injury))
         if damage:                  # Roll damage, the weapon picked (apps/discord_bot/play/combat/damage_views.py)
             from apps.discord_bot.play.combat.damage_views import add_damage_buttons
@@ -304,7 +304,7 @@ class LuckButtonView(QuestionView):
 
     def _bout(self, key: str):
         async def cb(interaction: discord.Interaction) -> None:
-            from apps.discord_bot.play.sanity.bout_views import press_bout
+            from apps.discord_bot.play.sanity.bout_roll import press_bout
             await press_bout(self, interaction, replies.language(self.db_path, interaction), key)
         return cb
 

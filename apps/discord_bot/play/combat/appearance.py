@@ -23,20 +23,20 @@ async def ask_appearance(db_path, interaction, args, lang, pending: KeeperPicks,
                                 channel_id=interaction.channel_id, request_id=interaction.id)
     with get_conn(db_path) as conn:
         revise(conn, view.question_id, appearance=modal.parent.roll_id if modal else None)
-    view.resume = partial(_resume, modal)
+    view.resume = partial(resume_appearance, modal)
     await interaction.response.send_message(text, view=view)
     view.sent()
 
 
-def _resume(modal, view, interaction, declare):
+def resume_appearance(modal, view, interaction, declare):
     """Return the post to send once the transaction commits and the question closes."""
-    from apps.discord_bot.play.rolls.opposed_views import _plan
+    from apps.discord_bot.play.rolls.opposed_views import opposed_check_plan
     from apps.discord_bot.play.rolls.keeper_pick_views import post_request_roll
     db, lang, uid = view.db_path, view.lang, interaction.user.id
     guild, channel = view.guild_id, view.channel_id
     args = replace(view.args, declare=declare)
     with get_conn(db) as conn, one_tx(conn) as tx:
-        plan = _plan(uid, guild, channel, args.target_or_skill, lang)(tx)
+        plan = opposed_check_plan(uid, guild, channel, args.target_or_skill, lang)(tx)
         verify_request(tx, plan, (view.campaign_id, view.investigator_id), view.picked_by_id if declare else None)
         if args.bullets or args.shots > 1:
             roll = auto_fire_roll if args.bullets else shots_roll

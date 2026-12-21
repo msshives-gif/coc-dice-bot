@@ -8,7 +8,7 @@ One submission saves every group in it through the same service call the one-gro
 the last one has gone through (_Held). A change that would return occupation points writes nothing at first: the
 step shows what would be returned, with Confirm and Cancel.
 
-What a form cannot hold stays on the one-group panel (choices_views._choices_panel), reached from a button named
+What a form cannot hold stays on the one-group panel (choices_views.choices_panel), reached from a button named
 for the group: "any N skills", a list longer than a select menu holds, and the naming of a family ticked in a list
 (Science, Firearms: the naming screen opens after the form is sent). The panels also stay reachable from "One group
 at a time", for a Discord app that does not draw the newer form parts.
@@ -29,8 +29,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.creation import creation_standing as standing
-from apps.discord_bot.creation.creation_views import StepView, _base_embed, creation
+from apps.discord_bot.creation import creation_display as standing
+from apps.discord_bot.creation.creation_views import StepView, base_embed, creation
 from apps.discord_bot.creation.choices_views import choice_slots
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from cocbot import specializations as specs
@@ -205,7 +205,7 @@ def choices_step(r, cf_draft: Draft = (), cf_refunds: Sequence[Tuple[str, int]] 
     awaiting Confirm), shown in the form again; cf_refunds: what Confirm would return."""
     occ = r.svc.occupation_of(r.inv)
     p = plan(r)
-    e = _base_embed(r, "choices", "cf_footer") if p.parts else _base_embed(r, "choices")
+    e = base_embed(r, "choices", "cf_footer") if p.parts else base_embed(r, "choices")
     if not p.slots:
         e.description = "\n".join((standing.balance(r), "", r.t("choices_none", occ=occupation_label(occ, r.lang))))
         return e, ChoicesFormView(r, p, (), (), ())

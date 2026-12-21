@@ -107,7 +107,7 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
                                                                                               discord.ui.View]:
     """Embed + view for a creation step (default: where the player left off). ``rev`` in the state: the revision
     the screen's unsaved values came from (see UNSAVED); the screen sends it, not the stored one."""
-    from apps.discord_bot.creation.allocation_views import _allocation_step
+    from apps.discord_bot.creation.allocation_views import allocation_step
     origin = state.pop("rev", None)
     with creation(ctx) as (inv_svc, svc):
         inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
@@ -119,7 +119,7 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
                 step = pulp.pulp_next_step(svc, inv)
             if step == "characteristics":
                 raise InvalidState(Msg("pc_chars_next"))
-            r = _with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
+            r = with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
                               state.get("named_specs"))
             if step in pulp.PULP_STEPS:
                 embed, view = pulp.PULP_STEPS[step](r, **state)
@@ -134,11 +134,11 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
         occ = svc.occupation_of(inv)
         if occ is None and step not in ("occupation", "age"):     # the Age step comes before one
             step, state, origin = "occupation", {}, None    # another step's state means nothing here
-        r = _with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
+        r = with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
                           state.get("named_specs"))
         from apps.discord_bot.creation.age_views import age_step
         builder = {"age": age_step, "occupation": _occupation_step, "choices": _choices_step,
-                   "allocation": _allocation_step, "review": _review_step}[step]
+                   "allocation": allocation_step, "review": _review_step}[step]
         embed, view = builder(r, **state)
         if inv.is_pulp:
             pulp.apply_pulp_nav(view, step)
@@ -192,7 +192,7 @@ def pending_name(conn, lang: str, family: str, text: str) -> str:
     return specs.spec_name(conn, family, text, lang)
 
 
-def _with_pending(r: R, named_specs: Optional[Pending]) -> R:
+def with_pending(r: R, named_specs: Optional[Pending]) -> R:
     """Add the names of specializations named on a screen and not saved yet (docs/PULP.md "Specializations":
     nothing is written until the pick or the points that use one are saved)."""
     r.names.update(specs.own_language_names(r.svc.conn, r.inv, r.lang))     # Language (Own) with its name
@@ -216,10 +216,10 @@ def resume_in_editor(inv: Investigator) -> bool:
     return bool(inv.missing_characteristics) and not needs_archetype(inv)
 
 
-def _base_embed(r: R, step: str, footer_code: str = "footer_saves") -> discord.Embed:
+def base_embed(r: R, step: str, footer_code: str = "footer_saves") -> discord.Embed:
     """Default to navigation alone. Many steps carry unsaved input between screens."""
     from apps.discord_bot.creation.campaign_choice_views import header_line
-    from apps.discord_bot.creation.creation_standing import step_heading
+    from apps.discord_bot.creation.creation_display import step_heading
     age_on = r.inv.is_pulp or age_rules.campaign_allows(r.svc.conn, r.inv)      # also once done
     # Show the step number and the total.
     e = discord.Embed(title=f"{r.inv.name} — {step_heading(step, r.lang, r.inv.is_pulp, age_on)}"[:256],
@@ -315,9 +315,9 @@ PANEL_STATE = ("group", "draft", "pos", "naming", "category", "query", "page", "
 def _choices_step(r: R, **state) -> Tuple[discord.Embed, discord.ui.View]:
     """The Choices step: every group in one form (apps/discord_bot/creation/choices_form.py); a group's own panel when the
     state names one."""
-    from apps.discord_bot.creation.choices_views import _choices_panel
+    from apps.discord_bot.creation.choices_views import choices_panel
     if any(k in state for k in PANEL_STATE):
-        return _choices_panel(r, **state)
+        return choices_panel(r, **state)
     from apps.discord_bot.creation.choices_form import choices_step
     return choices_step(r, **state)
 

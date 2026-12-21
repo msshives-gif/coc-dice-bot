@@ -108,7 +108,7 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
         carried = sheet_line(svc.conn, inv.id, lang)
         if carried is not None:
             embed.add_field(name=carried[0], value=carried[1], inline=False)
-    from apps.discord_bot.sheet.sheet_rest_views import add_main_parts
+    from apps.discord_bot.sheet.sheet_pages import add_main_parts
     # Include money, weapons, fellow investigators and portrait.
     return add_main_parts(svc.conn, embed, shown, lang)
 

@@ -32,8 +32,8 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   of "The bot restarted". `apps/discord_bot/recovery/dead_buttons.py::_why` tells the two apart by comparing the post's
   time with `CocBot.b16b_started_at`, set when the process starts.
 - **In-memory state.** Module-level registries of live posts, used to edit a post again later:
-  `apps/discord_bot/play/rolls/roll_views.py::_public_rolls`, `apps/discord_bot/play/combat/combat_views.py::_damage_posts`,
-  `apps/discord_bot/play/wounds/pulp_next.py::_wound_posts`, `apps/discord_bot/play/sanity/sanity_day_views.py::_int_posts`. After a
+  `apps/discord_bot/play/rolls/roll_views.py::public_rolls`, `apps/discord_bot/play/combat/combat_views.py::damage_posts`,
+  `apps/discord_bot/play/wounds/wound_followups.py::wound_posts`, `apps/discord_bot/play/sanity/sanity_day_views.py::int_posts`. After a
   restart a later change cannot redraw those old posts. A view's `message` (set by
   `apps/discord_bot/posts/post_views.py::hold`) is gone too, so an old post's buttons are not removed when their time
   would have run out: they stay visible until someone presses one. The creation screens' per-player display
@@ -124,7 +124,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 |---|---|---|---|---|
 | `sheet.step` | a creation screen waiting on a choice | opener | `apps/discord_bot/creation/creation_views.py::_drawn` | `apps/discord_bot/creation/creation_views.py::render_step` |
 | `sheet.ruleset` | switch a draft between 7e and Pulp | opener | `apps/discord_bot/creation/pulp_creation_views.py::RulesetView` | the same class |
-| `sheet.method` | save, edit or go back on a characteristics method's preview | opener | `apps/discord_bot/creation/char_methods.py::MethodPreview` | the same class |
+| `sheet.method` | save, edit or go back on a characteristics method's preview | opener | `apps/discord_bot/creation/characteristic_methods.py::MethodPreview` | the same class |
 | `sheet.undo_age` | undo the applied age band, or keep the age | opener | `apps/discord_bot/creation/age_views.py::AgeChangeView` | the same class |
 | `sheet.characteristics` | the characteristics form | opener | `apps/discord_bot/sheet/editor_views.py::CharacteristicsModal` | the same form |
 | `sheet.skill` | the skill form | opener | `apps/discord_bot/sheet/editor_views.py::SkillModal` | the same form |
@@ -145,7 +145,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `personal.luck` | confirm a hero's own Luck recovery | opener | `apps/discord_bot/play/luck/pulp_cog.py::confirm_recovery` | Resume, `apps/discord_bot/play/luck/pulp_cog.py::confirm_recovery` |
 | `typed.zero` | the ruling for a typed hit at 0 HP | keeper | `apps/discord_bot/keeper/adjust_commands.py::hit_choice` | `apps/discord_bot/keeper/adjust_commands.py::restore_adjustment` |
 | `typed.resist` | Insane Constitution before a typed hit | either | `apps/discord_bot/keeper/adjust_commands.py::hit_choice` | `apps/discord_bot/keeper/adjust_commands.py::restore_adjustment` |
-| `magic` | confirm a magic-point shortfall before a typed adjustment | opener_keeper or opener | `apps/discord_bot/keeper/magic_views.py::MagicChoice` | the same class |
+| `magic` | confirm a magic-point shortfall before a typed adjustment | opener_keeper or opener | `apps/discord_bot/keeper/magic_point_shortfall.py::MagicChoice` | the same class |
 | `personal` | the ruling for a hit at 0 HP outside a campaign | opener | `apps/discord_bot/play/wounds/zero_hit.py::personal_offer` | `apps/discord_bot/play/wounds/zero_hit.py::ZeroChoice` |
 | `undo` | undo a personal hit at 0 HP | opener | `apps/discord_bot/play/wounds/zero_hit.py::PersonalUndo` | the same class |
 | `luck` | which difficulty to buy with Luck | opener | `apps/discord_bot/play/rolls/luck_views.py::LuckConfirmView` | the same class |
@@ -175,29 +175,29 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `damage.resist` | Insane Constitution before an applied hit | either | `apps/discord_bot/play/combat/apply_views.py::pending_choice` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` |
 | `tough` | Tough Guy: pay for or apply a soak | either | `apps/discord_bot/play/combat/pulp_tough_guy.py::ToughGuyButtons` | `apps/discord_bot/play/combat/pulp_tough_guy.py::ToughGuyView` |
 | `receipt` | enter the damage a Tough Guy receipt reduces | opener | `apps/discord_bot/play/combat/soak_views.py::SoakView` | the same class |
-| `wound` | Insane Constitution before a personal wound | either | `apps/discord_bot/play/sanity/pulp_failures.py::wound_choice` | the same function |
-| `preview` | the private wound preview's CON check | either | `apps/discord_bot/play/sanity/pulp_failures.py::con_view` | the same function |
-| `injury` | Insane Constitution before a roll's injury | either | `apps/discord_bot/play/sanity/pulp_failures.py::injury_choice` | the same function |
-| `apply.injury` | apply the injury a failed roll caused | either on a CON roll, else keeper | `apps/discord_bot/play/sanity/pulp_failures.py::injury_button` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
-| `con.wound` | roll CON after an applied Pulp wound | either | `apps/discord_bot/play/wounds/pulp_next.py::WoundNextView` | the same class |
-| `conscious` | stay conscious with Luck | opener | `apps/discord_bot/play/wounds/pulp_next.py::ConsciousView` | the same class |
+| `wound` | Insane Constitution before a personal wound | either | `apps/discord_bot/play/sanity/insane_talent_effects.py::wound_choice` | the same function |
+| `preview` | the private wound preview's CON check | either | `apps/discord_bot/play/sanity/insane_talent_effects.py::con_view` | the same function |
+| `injury` | Insane Constitution before a roll's injury | either | `apps/discord_bot/play/sanity/insane_talent_effects.py::injury_choice` | the same function |
+| `apply.injury` | apply the injury a failed roll caused | either on a CON roll, else keeper | `apps/discord_bot/play/sanity/insane_talent_effects.py::injury_button` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
+| `con.wound` | roll CON after an applied Pulp wound | either | `apps/discord_bot/play/wounds/wound_followups.py::WoundNextView` | the same class |
+| `conscious` | stay conscious with Luck | opener | `apps/discord_bot/play/wounds/wound_followups.py::ConsciousView` | the same class |
 | `round` | stay conscious for the next round | either | `apps/discord_bot/play/luck/pulp_views.py::NextRoundView` | the same class |
-| `con.dying` | roll CON while dying, or avoid death | either | `apps/discord_bot/play/wounds/pulp_next.py::DyingView` | the same class |
-| `san.roll` | roll Sanity after avoiding death | opener | `apps/discord_bot/play/wounds/pulp_next.py::SanityRollView` | the same class |
+| `con.dying` | roll CON while dying, or avoid death | either | `apps/discord_bot/play/wounds/wound_followups.py::DyingView` | the same class |
+| `san.roll` | roll Sanity after avoiding death | opener | `apps/discord_bot/play/wounds/wound_followups.py::SanityRollView` | the same class |
 | `con.major` | roll CON for a Major Wound (7e) | either | `apps/discord_bot/play/wounds/wound_views.py::MajorConView` | the same class |
 | `con.standard` | roll CON while dying (7e) | either | `apps/discord_bot/play/wounds/wound_views.py::StdDyingView` | the same class |
 | `con.hourly` | the hourly CON roll when stabilised | either | `apps/discord_bot/play/wounds/wound_views.py::StabilisedView` | the same class |
 | `heal` | whom a First Aid or Medicine roll heals | opener | `apps/discord_bot/play/wounds/heal_views.py::HealPickView` | the same class |
-| `heal.again` | heal the same injuries a second time anyway | opener | `apps/discord_bot/play/wounds/heal_views.py::_AgainView` | the same class |
+| `heal.again` | heal the same injuries a second time anyway | opener | `apps/discord_bot/play/wounds/heal_views.py::HealAgainView` | the same class |
 | `wake` | the Keeper's Wakes up on a heal's post | keeper | `apps/discord_bot/play/wounds/wake_views.py::WakeView` | the same class |
 | `fatal.pick` | which patient a fatal First Aid outcome concerns | opener | `apps/discord_bot/play/wounds/fatal_first_aid.py::FatalPickView` | the same class |
 | `fatal.rule` | the Keeper's ruling on that outcome | keeper | `apps/discord_bot/play/wounds/fatal_first_aid.py::FatalChoiceView` | the same class |
 | `rest` | a day's rest for the campaign | keeper | `apps/discord_bot/play/wounds/wound_views.py::RestDayView` | the same class |
 | `week` | a week's recovery roll | either on the post, opener for the dice menu | `apps/discord_bot/play/wounds/wound_views.py::RecoveryView`, `apps/discord_bot/play/wounds/wound_views.py::RecoveryDiceView` | `apps/discord_bot/play/wounds/wound_views.py::RecoveryDiceView` in both cases |
 | `therapy` | the patient of a Psychoanalysis roll | opener | `apps/discord_bot/play/sanity/psychoanalysis_views.py::PatientPickView` | the same class |
-| `therapy.month` | treat anyway inside the month | opener | `apps/discord_bot/play/sanity/psychoanalysis_views.py::_TreatAgainView` | the same class |
-| `run.verdict` | the Keeper's verdict on a talent run's roll | keeper | `apps/discord_bot/play/combat/pulp_run_views.py::controls` | `apps/discord_bot/play/combat/pulp_run_views.py::controls` |
-| `run.end` | end a talent run | either | `apps/discord_bot/play/combat/pulp_run_views.py::controls` | `apps/discord_bot/play/combat/pulp_run_views.py::controls` |
+| `therapy.month` | treat anyway inside the month | opener | `apps/discord_bot/play/sanity/psychoanalysis_views.py::TreatAgainView` | the same class |
+| `run.verdict` | the Keeper's verdict on a talent run's roll | keeper | `apps/discord_bot/play/combat/fight_controls.py::controls` | `apps/discord_bot/play/combat/fight_controls.py::controls` |
+| `run.end` | end a talent run | either | `apps/discord_bot/play/combat/fight_controls.py::controls` | `apps/discord_bot/play/combat/fight_controls.py::controls` |
 | `int` | roll INT for temporary insanity | either | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityView` |
 | `mythos` | the Mythos caused this loss | keeper | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityView` |
 | `san.bout` | the Keeper rolls the bout of madness | keeper | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityView` |
@@ -268,7 +268,7 @@ roll itself.
      (`apps/discord_bot/play/combat/combat_luck_views.py::recover_set_luck`), or Reduce with Luck again. It also knows the
      old random-id Spend Luck, Reduce, insane-talent and Add buttons by their labels.
    - `concealed:<roll>`: **Post it** on a Keeper's concealed check not yet posted, rebuilt for the Keeper who
-     rolled it, in the original channel, by `apps/discord_bot/keeper/keeper_check.py::recover_post`. Two copies pressed
+     rolled it, in the original channel, by `apps/discord_bot/keeper/keeper_sheet_and_check.py::recover_post`. Two copies pressed
      together publish once.
    - `against:<roll>:<suffix>`, `opposed_luck:<roll>:<suffix>` and `opposed_damage:<roll>:<suffix>` on an opposed
      roll: `apps/discord_bot/play/rolls/opposed_views.py::recover_control` gives the presser a private copy of only the
@@ -303,10 +303,10 @@ For archived investigators the owner gets `/character restore` with the investig
 `cocbot/campaigns/questions.py::allowed`, checks the subject with
 `cocbot/campaigns/questions.py::check_subject`, and calls `apps/discord_bot/recovery/question_recovery.py::rebuild`.
 
-The contract that makes a copy answer the original row: `recover` sets the context variable `_restoring` to
+The contract that makes a copy answer the original row: `recover` sets the context variable `restoring_question` to
 the row, and `rebuild` calls the same constructor the original post used, with arguments made from the
 snapshot and the row's ids only. When that constructor calls `self.ask(...)` with the same kind,
-`Question.ask` finds the row in `_restoring`, inserts nothing, takes the stored `data` and the stored
+`Question.ask` finds the row in `restoring_question`, inserts nothing, takes the stored `data` and the stored
 `question_id`, and tags the controls with it. Any number of copies can exist; the first answer closes the
 row for all of them.
 

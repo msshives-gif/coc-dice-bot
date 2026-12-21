@@ -9,6 +9,7 @@ from discord.ext import commands
 
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx
+from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService, NotFound
@@ -19,7 +20,7 @@ from cocbot.i18n import Msg
 CAMPAIGN_DESC = "Campaign (defaults to this channel's campaign)"
 
 
-def _ctx(db_path: str, interaction: discord.Interaction) -> Ctx:
+def campaign_command_context(db_path: str, interaction: discord.Interaction) -> Ctx:
     lang = replies.language(db_path, interaction)
     return Ctx(db_path=db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
                channel_id=getattr(interaction, "channel_id", None))
@@ -52,14 +53,21 @@ def resolve_campaign(svc: CampaignService, user_id: object, channel_id: Optional
     raise NotFound(Msg("kp_choose_campaign"))
 
 
-class _Base(commands.GroupCog):
+def resolve_keeper_target(conn, interaction: discord.Interaction, investigator: str, campaign: Optional[str]):
+    svc = CampaignService(conn)
+    camp = resolve_campaign(svc, interaction.user.id, getattr(interaction, "channel_id", None), campaign,
+                            KEEPER_ROLES)
+    return camp, find_investigator(svc, interaction.user.id, camp.id, investigator)
+
+
+class CampaignCogBase(commands.GroupCog):
     def __init__(self, bot: commands.Bot, db_path: str) -> None:
         self.bot = bot
         self.db_path = db_path
         super().__init__()
 
     def ctx(self, interaction: discord.Interaction) -> Ctx:
-        return _ctx(self.db_path, interaction)
+        return campaign_command_context(self.db_path, interaction)
 
     async def _campaign_choices(self, interaction: discord.Interaction, current: str, roles: Sequence[str]):
         with get_conn(self.db_path) as conn:

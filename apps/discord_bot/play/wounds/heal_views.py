@@ -5,8 +5,8 @@ import logging
 
 import discord
 
-from apps.discord_bot.play.rolls.roll_actions import _done, _ours, _redraw_roll, _same_hero
-from apps.discord_bot.play.wounds.pulp_next import SanityRollView, dying_view
+from apps.discord_bot.play.rolls.roll_actions import pulp_action_recorded, hero_owns_roll, redraw_roll, hero_refusal
+from apps.discord_bot.play.wounds.wound_followups import SanityRollView, dying_view
 from apps.discord_bot.play.wounds.wake_views import wake_view
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView
@@ -56,7 +56,7 @@ def heal_key(roll_id: int) -> str:
 
 
 def heal_done(conn, roll_id: int) -> bool:
-    return _done(conn, heal_key(roll_id)) or conn.execute(
+    return pulp_action_recorded(conn, heal_key(roll_id)) or conn.execute(
         "SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (HEAL_EVENT, int(roll_id))).fetchone() is not None
 
 
@@ -74,7 +74,7 @@ def heal_roll(roll):
 
 def offer_heal(conn, roll) -> bool:
     roll = heal_roll(roll)
-    if roll is None or not ((_ours(conn, roll) or _std_campaign_roll(roll)) and roll.subject_kind == "skill"
+    if roll is None or not ((hero_owns_roll(conn, roll) or _std_campaign_roll(roll)) and roll.subject_kind == "skill"
             and roll.subject_key in HEAL_SKILLS and outcome(roll).passed and not heal_done(conn, roll.id)):
         return False
     return roll.luck_scope != "campaign" or bool(heal_candidates(conn, roll))
@@ -127,7 +127,7 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
     from apps.discord_bot.play.luck.pulp_views import rng
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
-    why = _same_hero(parent.db_path, interaction, roll)
+    why = hero_refusal(parent.db_path, interaction, roll)
     if why is not None:
         await replies.private(interaction, f"⚠️ {render(why, lang)}")
         return
@@ -167,7 +167,7 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
         with parent.heal_button.question.answering(interaction, "heal") as conn:
             current = heal_roll(RollService(conn)._get(roll.id))
             if (not current or current.state_version != roll.state_version or not outcome(current).passed
-                    or _same_hero(parent.db_path, interaction, current)):
+                    or hero_refusal(parent.db_path, interaction, current)):
                 raise InvalidState(Msg("roll_changed"))
             res = PulpService(conn).heal(interaction.user.id, roll.subject_key, rng(), extreme=extreme,
                                          guild_id=interaction.guild_id,
@@ -184,7 +184,7 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
         return
     from apps.discord_bot.play.luck.pulp_cog import send_result
     await send_result(interaction, text, public=res.campaign_id is not None)
-    await _redraw_roll(parent, getattr(interaction, "message", None))
+    await redraw_roll(parent, getattr(interaction, "message", None))
 
 
 def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_id: int, rng):
@@ -316,7 +316,7 @@ class HealPickView(Question, OwnedView):
                 await interaction.response.edit_message(
                     content=render("cs_s_medicine_again" if std_med else "sw_w_first_aid_again", self.lang, name=name,
                                    id=before[0], healer=before[1]),
-                    view=_AgainView(self, int(values[0])))
+                    view=HealAgainView(self, int(values[0])))
                 return
         self.used = True
         await self._give(interaction, int(values[0]))
@@ -376,10 +376,10 @@ class HealPickView(Question, OwnedView):
         except discord.HTTPException:
             log.warning("Could not post the healing of roll %s", self.roll_id)
             await replies.private(interaction, f"{render('pp_post_failed', self.lang)}\n{text}")
-        await _redraw_roll(self.parent, self.roll_message)
+        await redraw_roll(self.parent, self.roll_message)
 
 
-class _AgainView(Question, OwnedView):
+class HealAgainView(Question, OwnedView):
     """A second First Aid on the same injuries: "Heal anyway" or Cancel, for the roller."""
 
     def __init__(self, pick: "HealPickView", target_id: int):

@@ -31,7 +31,7 @@ from cocbot.campaigns.creation import plan_creation, NO_CAMPAIGN_OPTION, choosab
 from cocbot.rolls.improvement import set_tick
 from cocbot.skill_names import skill_name
 from cocbot.occupations import catalogue
-from apps.discord_bot.sheet.sheet_rest_views import SheetPagesView, player_loader
+from apps.discord_bot.sheet.sheet_pages import SheetPagesView, player_loader
 from apps.discord_bot.posts.post_views import hold
 from apps.discord_bot.sheet.sheet_pdf_command import player_pdf
 from apps.discord_bot.sheet.sheet_import_command import import_command

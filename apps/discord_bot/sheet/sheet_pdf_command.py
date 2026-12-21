@@ -21,7 +21,7 @@ from cocbot.specializations import names_for
 from cocbot.rolls.improvement import ticked
 from cocbot.campaigns.service import CampaignService
 from apps.discord_bot.campaigns.campaign_context import campaign_context_for
-from apps.discord_bot.campaigns.keeper_target import _ctx, _resolve
+from apps.discord_bot.campaigns.campaign_context import campaign_command_context, resolve_keeper_target
 
 log = logging.getLogger(__name__)
 NOTE_LIST_MAX = 12          # skills or weapons named in one line before "and N more"
@@ -162,10 +162,10 @@ async def player_pdf(cog, interaction: discord.Interaction, investigator: Option
 async def keeper_pdf(db_path: str, interaction: discord.Interaction, investigator: str,
                      campaign: Optional[str]) -> None:
     """`/keeper pdf`: a participant's sheet, for whoever `/keeper sheet` lets see it (CampaignService.entry decides)."""
-    ctx = _ctx(db_path, interaction)
+    ctx = campaign_command_context(db_path, interaction)
 
     def load(conn):
-        camp, iid = _resolve(conn, interaction, investigator, campaign)
+        camp, iid = resolve_keeper_target(conn, interaction, investigator, campaign)
         shown = CampaignService(conn).entry(interaction.user.id, camp.id, iid).investigator
         return shown, list(ticked(conn, iid))
     await send_pdf(interaction, db_path, ctx.lang, load, ctx, keeper=True)

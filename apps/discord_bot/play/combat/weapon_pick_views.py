@@ -100,7 +100,7 @@ def _pin_of(plan) -> tuple:
     return (None if camp is None else int(camp.id)), (None if inv is None else int(inv.id))
 
 
-def _latest_roll(db_path: str, user_id: object) -> int:
+def latest_roll_id(db_path: str, user_id: object) -> int:
     with get_conn(db_path) as conn:
         r = conn.execute("SELECT max(roll_id) FROM rolls WHERE user_id=?", (str(user_id),)).fetchone()
     return int(r[0] or 0)
@@ -110,7 +110,7 @@ async def picking(db_path: str, interaction, args, lang: str, go: Go, *, contest
     """go(interaction, args) makes and posts the roll; a weapon-skill roll with no weapon picked or named raises
     PickNeeded there (nothing rolled), and the question is asked first, go running again with the pick.
     Returns the question when one was asked (a party prompt holds it), else None."""
-    before = _latest_roll(db_path, interaction.user.id)
+    before = latest_roll_id(db_path, interaction.user.id)
     try:
         await go(interaction, args)
     except PickNeeded as need:
@@ -121,16 +121,16 @@ async def picking(db_path: str, interaction, args, lang: str, go: Go, *, contest
     return None
 
 
-def _name(entry: dict, lang: str) -> str:
+def weapon_name(entry: dict, lang: str) -> str:
     return entry["zh"] if lang == "zh" else entry["en"]
 
 
-def _option(entry: dict, lang: str, ruleset: Optional[str] = None) -> discord.SelectOption:
+def weapon_option(entry: dict, lang: str, ruleset: Optional[str] = None) -> discord.SelectOption:
     v = WL.values(entry, ruleset)                       # the viewer's book's values, as the card shows them
     desc = f"{v['damage']} · {v['range']} · {v['attacks']}"
     if entry.get("rare"):
         desc += " · " + render("sw_d_card_rare", lang)
-    return discord.SelectOption(label=_name(entry, lang)[:100], value=entry["id"], description=desc[:100])
+    return discord.SelectOption(label=weapon_name(entry, lang)[:100], value=entry["id"], description=desc[:100])
 
 
 def _skill_name(conn, key: str, lang: str) -> str:
@@ -215,7 +215,7 @@ class PickView(announcer.View):
                 self.add_item(more)
             if found:
                 self.list_select = discord.ui.Select(placeholder=label("b15w_list_ph", lang, 150), row=0,
-                                                     options=[_option(w, lang, self.ruleset) for w in found])
+                                                     options=[weapon_option(w, lang, self.ruleset) for w in found])
                 self.list_select.callback = self._listed  # type: ignore[assignment]
                 self.add_item(self.list_select)
             self.search_button = discord.ui.Button(label=label("sw_d_btn_search", lang, 80), emoji="🔎", row=1,
@@ -309,7 +309,7 @@ class PickView(announcer.View):
         self.used = True
         self.stop()
         proxy = PickedInteraction(interaction, self.original, self.lang)
-        before = _latest_roll(self.db_path, interaction.user.id)    # the roll this answer makes
+        before = latest_roll_id(self.db_path, interaction.user.id)    # the roll this answer makes
         await self.go(proxy, dataclasses.replace(self.args, pick=pick))
         await offer_add(self.db_path, proxy, before, self.lang)
 

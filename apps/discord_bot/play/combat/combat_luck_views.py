@@ -72,7 +72,7 @@ def fumble_button(view: discord.ui.View, db_path: str, roll, lang: str, text: st
     roll_id = roll.id
 
     async def cb(interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.rolls.roll_actions import _same_hero
+        from apps.discord_bot.play.rolls.roll_actions import hero_refusal
         from apps.discord_bot.posts.once_views import ctx_for
         from apps.discord_bot.play.combat.fumbles import fumble_chain_key
         from apps.discord_bot.play.luck.pulp_views import start_spend
@@ -81,7 +81,7 @@ def fumble_button(view: discord.ui.View, db_path: str, roll, lang: str, text: st
             now = RollService(conn)._get(roll_id)
             key = fumble_chain_key(conn, roll_id)
             limit = special_refusal(conn, now) if now is not None else None
-        why = _same_hero(db_path, interaction, now)
+        why = hero_refusal(db_path, interaction, now)
         if why is None and limit is not None:           # the limits ordinary Luck has
             why = limit
         if why is not None:
@@ -132,8 +132,8 @@ def side_buttons(view: Optional[discord.ui.View], p, out) -> Optional[discord.ui
     if not luck and not fumbles:
         return view
     if view is None:
-        from apps.discord_bot.play.rolls.opposed_views import _Holder
-        view = _Holder()
+        from apps.discord_bot.play.rolls.opposed_views import ComparisonView
+        view = ComparisonView()
     first_id = out.first.id
     for roll in luck:
         b = discord.ui.Button(label=label("b15l_btn_side_luck", p.lang, 80, name=roll.investigator_name or "?"),

@@ -15,7 +15,7 @@ import discord
 from apps.discord_bot.play.wounds.adjust_post import post_content
 from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.console_panels import _with_waiting, campaigns, show, t
+from apps.discord_bot.posts.console_panels import with_waiting, campaigns, show, t
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView, ConfirmView, btn
 from apps.discord_bot.posts.post_views import announce
 from apps.discord_bot.posts.questions import QuestionModal
@@ -50,7 +50,7 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int =
         day = f"{day}\n{used}" if used else day
         waiting = keeper_waiting(svc.conn, campaign_id, investigator_id, keeper=ctx.owner_id)
     screen = detail_screen(entry, recent, ctx.lang, notes, skills, day)
-    return _with_waiting(screen, DetailView(ctx, campaign_id, entry), waiting, start,
+    return with_waiting(screen, DetailView(ctx, campaign_id, entry), waiting, start,
                          lambda offset: render_detail(ctx, campaign_id, investigator_id, offset))
 
 
@@ -154,7 +154,7 @@ class DetailView(OwnedView):
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
-        from apps.discord_bot.sheet.sheet_rest_views import SheetPagesView, keeper_loader
+        from apps.discord_bot.sheet.sheet_pages import SheetPagesView, keeper_loader
         view = SheetPagesView(interaction.user.id, self.ctx.lang, keeper_loader(
             self.ctx.db_path, interaction.user.id, self.campaign_id, self.investigator_id, self.ctx.lang))
         await interaction.response.send_message(t(self.ctx, "ks_sheet_private"), embed=embed, view=view,
@@ -270,7 +270,7 @@ class AdjustModal(KeeperModal):
                 losses = self._relative(raw, values, current)
                 changes = svc.preview_adjust(actor, self.campaign_id, self.investigator_id, values)
                 if "mp" in losses:
-                    from apps.discord_bot.keeper.magic_views import ask_magic
+                    from apps.discord_bot.keeper.magic_point_shortfall import ask_magic
                     inv = svc.entry(actor, self.campaign_id, self.investigator_id).investigator
                     if await ask_magic(interaction, self.ctx, self.campaign_id, inv, raw, reason,
                                        keeper=True, console=True):
@@ -286,9 +286,9 @@ class AdjustModal(KeeperModal):
                 bout = open_bout(svc.conn, self.campaign_id, self.investigator_id) if any(
                     c.field == "san" and c.old is not None and c.new < c.old for c in changes) else None
                 if "hp" in values:
-                    from apps.discord_bot.keeper.adjust_commands import _typed_hit
+                    from apps.discord_bot.keeper.adjust_commands import typed_hit
                     inv = svc.entry(actor, self.campaign_id, self.investigator_id).investigator
-                    if await _typed_hit(self.ctx, interaction, self.campaign_id, inv, raw, reason,
+                    if await typed_hit(self.ctx, interaction, self.campaign_id, inv, raw, reason,
                                         keeper=True, console=True, bout=bout):
                         return
                 if bout is not None:
@@ -381,11 +381,11 @@ class AdjustModal(KeeperModal):
                       asked=f"-{zero}")
 
     def _write(self, tx, raw, reason, expected):
-        from apps.discord_bot.keeper.adjust_commands import _assess
+        from apps.discord_bot.keeper.adjust_commands import assess_sanity_loss
         actor = self.ctx.owner_id
         result = keeper_adjust(tx, actor, self.campaign_id, self.investigator_id, raw, reason,
                                expected=absolute_values(raw, expected))
-        return _assess(tx, actor, result, self.ctx.lang)
+        return assess_sanity_loss(tx, actor, result, self.ctx.lang)
 
     def _post(self, result, news, key):
         return post_content(self.ctx.db_path, result, self.ctx.lang, True, self.ctx.owner_id,

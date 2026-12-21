@@ -9,7 +9,7 @@ import discord
 
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.questions import QuestionView, QuestionModal
-from apps.discord_bot.play.combat.damage_text import _blast_lines, _damage_weapon, damage_text, per_lang
+from apps.discord_bot.play.combat.damage_text import blast_lines, damage_weapon, damage_text, per_lang
 from cocbot import combat as C
 from cocbot.combat_apply import Applied, free_reverted
 from cocbot.combat_damage import _investigator
@@ -80,11 +80,11 @@ def damage_message_id(conn, damage_id, channel):
 
 # History can edit a live post without changing the damage or freeing its hit.
 # Only Apply frees reverted hits. Keep their names on the view across that step.
-_damage_posts = WeakValueDictionary()
+damage_posts = WeakValueDictionary()
 
 
 async def show_revert(db_path, event_id):
-    view = _damage_posts.get((db_path, event_id))
+    view = damage_posts.get((db_path, event_id))
     if view and view.message and not view.is_finished():
         await view.redraw(view.message, history=True)
 
@@ -115,7 +115,7 @@ class DamageView(QuestionView):
             from apps.discord_bot.play.combat.pulp_tough_guy import About, ToughGuyButtons
             d = self._damage()
             if d:
-                damage_question(self, self, d, "post", prompt=_blast_lines(d, lang)[0]
+                damage_question(self, self, d, "post", prompt=blast_lines(d, lang)[0]
                                 if d.detail.get("blast_yards") else None)
             if recovery:
                 return
@@ -196,8 +196,8 @@ class DamageView(QuestionView):
             await replies.private(interaction, render("cb_apply_pick", plang), view=view)
 
     async def _tick(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.rolls.improvement_views import _tick
-        roll = await _tick(self.db_path, interaction, self.tick_roll, self.tick_button.question)
+        from apps.discord_bot.play.rolls.improvement_views import apply_tick
+        roll = await apply_tick(self.db_path, interaction, self.tick_roll, self.tick_button.question)
         if roll is None:
             return
         plang = replies.language(self.db_path, interaction)
@@ -212,7 +212,7 @@ class DamageView(QuestionView):
         self.reverted.update(reverted)
         for event, *_ in (d.detail.get("tough") or {}).values():
             if event is not None:
-                _damage_posts[self.db_path, event] = self
+                damage_posts[self.db_path, event] = self
         return d
 
     def public_message(self, interaction):
@@ -372,7 +372,7 @@ def applied_post(db_path: str, a: Applied, lang: str, key: str):
     set, and the buttons of the states held after the last hit only (a Dying a later Dead replaced brings none; a
     big hit's Roll CON only while nobody has fallen and no later hit has come since). With several hits, a hit's own
     line pointing to a button below is left out and the buttons on the post are said once, at the end."""
-    from apps.discord_bot.play.wounds.pulp_next import con_view, dying_view
+    from apps.discord_bot.play.wounds.wound_followups import con_view, dying_view
     from apps.discord_bot.posts.post_views import join_views
     written = [r for r in a.rows if r[4] is not None]
     states = [c for r in written for c in r[4].states]
@@ -433,7 +433,7 @@ def _applied_lines(a: "Applied", lang: str, kept=(), tail: Optional[str] = None,
     d = a.damage
     many = len(a.rows) > 1
     head = render("cb_applied_head" if many else "cb_applied_head_one", lang,
-                  weapon=_damage_weapon(d, lang), name=a.name, hits=len(a.rows))
+                  weapon=damage_weapon(d, lang), name=a.name, hits=len(a.rows))
     lines = [head]
     protection = format_hit(lang, source="attack", name=a.name, armour=d.armour, own=a.own)
     if protection.armour:

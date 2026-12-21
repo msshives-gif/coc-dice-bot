@@ -17,7 +17,7 @@ from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.creation.creation_views import (
-    PANEL_TIMEOUT, R, StepView, _base_embed, creation,
+    PANEL_TIMEOUT, R, StepView, base_embed, creation,
 )
 from apps.discord_bot.posts.panels import Ctx
 from cocbot.characters.service import CharacterError, InvalidState, NotFound, ValidationError
@@ -26,7 +26,7 @@ from cocbot.occupations import catalogue
 from cocbot.occupations.catalogue import Occupation, SlotDef
 from cocbot.occupations.rules import alternative_stats, named_slot, occupation_budget, weapon_families
 from cocbot.occupations.service import load_picks, load_points, creation_bases
-from apps.discord_bot.creation.creation_standing import balance, once
+from apps.discord_bot.creation.creation_display import balance, once
 from cocbot.ui.creation_text import occupation_detail, occupation_label, slot_extras, slot_text
 from cocbot.pulp import data as pulp_data, quick_skills
 from cocbot.characters.sheet_rest import money_for, skill_values
@@ -279,7 +279,7 @@ def _balance(r: R) -> Optional[str]:
 
 def occupation_card(r: R, occ: Occupation, back: dict, pending: Optional[tuple] = None
                     ) -> Tuple[discord.Embed, discord.ui.View]:
-    e = _base_embed(r, "occupation", "ou_footer")
+    e = base_embed(r, "occupation", "ou_footer")
     name = occupation_label(occ, r.lang) if not pending else pending[1]
     current = bool(occ.id) and occ.id == r.inv.occupation_id
     held = r.svc.occupation_of(r.inv)
@@ -345,7 +345,7 @@ def occupation_step(r: R, way: Optional[str] = None, query: str = "", browse: Op
             raise NotFound(Msg("no_occupation_match", ref=repr(str(card))))
         return occupation_card(r, occ, back)
 
-    e = _base_embed(r, "occupation", "ou_footer")
+    e = base_embed(r, "occupation", "ou_footer")
     held = r.svc.occupation_of(r.inv)
     lines = []
     if held:

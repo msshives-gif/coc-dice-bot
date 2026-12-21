@@ -11,7 +11,7 @@ from apps.discord_bot.posts.questions import QuestionView
 from apps.discord_bot.play.combat.combat_views import (
     DAMAGE_WINDOW, ArmourModal, DamageView, applied_post, damage_message_id, damage_question,
 )
-from apps.discord_bot.play.combat.damage_text import _target_hits, damage_text
+from apps.discord_bot.play.combat.damage_text import target_hits, damage_text
 from cocbot import combat as C
 from cocbot.combat_apply import BLAST_RINGS, PendingHit, ZeroHits, apply_damage, menu_expect
 from cocbot.characters.service import CharacterError, InvalidState
@@ -90,7 +90,7 @@ def restore_damage(conn, db_path, q, lang):
     if kind == "ring":
         return BlastPickView(picker, d, iid)
     if kind == "auto":
-        groups = _target_hits(d, _hits_left(d))
+        groups = target_hits(d, _hits_left(d))
         return AutoTargetPickView(picker, d, iid, groups) if groups else None
     if kind == "hits":
         left = [n for n in _hits_left(d) if n in data["left"]]
@@ -160,7 +160,7 @@ class ApplyPickView(QuestionView):
             if self.expect != menu_expect(d):
                 await _menu_again(self, interaction, iid, render("fx15l_hits_changed", self.lang))
                 return
-            groups = _target_hits(d, _hits_left(d))
+            groups = target_hits(d, _hits_left(d))
             if not groups:
                 await replies.private(interaction, render("fx13c_hits_taken", self.lang))
                 return
@@ -187,7 +187,7 @@ def _hits_left(d: C.Damage) -> List[int]:
 
 
 def pending_choice(parent, lang, request, pending, ring):
-    from apps.discord_bot.play.sanity.pulp_failures import HitChoice
+    from apps.discord_bot.play.sanity.insane_talent_effects import HitChoice
     investigator_id = pending.inv.id
     def write(tx, inv, reduce, hit=pending):
         try:

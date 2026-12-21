@@ -127,7 +127,7 @@ class SkillSearchModal(announcer.Modal):
         await self.parent.on_error(interaction, error, None)
 
 
-def _picker_status(r: R, pp: PickerPage) -> str:
+def picker_status(r: R, pp: PickerPage) -> str:
     if pp.mode == "search":
         return r.t("picker_results", query=pp.query, n=pp.total) if pp.total else \
             r.t("picker_no_results", query=pp.query)

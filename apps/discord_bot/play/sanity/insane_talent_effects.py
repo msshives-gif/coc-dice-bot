@@ -100,7 +100,7 @@ class HitChoice(QuestionView):
 
 async def personal_post(db_path, interaction, iid, name, result, lang, note="", source="wound"):
     from apps.discord_bot.play.luck.pulp_cog import send_result
-    from apps.discord_bot.play.wounds.pulp_next import WoundNextView
+    from apps.discord_bot.play.wounds.wound_followups import WoundNextView
     from apps.discord_bot.posts.once_views import ctx_for
     wound, hp = result
     view = None
@@ -197,7 +197,7 @@ def opposed_cost(conn, roll, lang):
 
 
 def injury_choice(parent, live, actor, request, damage, inv, tx, message):
-    from apps.discord_bot.play.rolls.roll_actions import _redraw_roll
+    from apps.discord_bot.play.rolls.roll_actions import redraw_roll
     cid = live.campaign_id
     def write(db, target, reduce):
         return F.apply(db, live.id, actor, request, expected=damage, reduce=reduce)
@@ -207,7 +207,7 @@ def injury_choice(parent, live, actor, request, damage, inv, tx, message):
             await it.response.send_message(note + "\n" + render("fx18p_zero", parent.lang))
         else:
             await post_result(parent.db_path, it, result, parent.lang, said=note, first_hit=True)
-        await _redraw_roll(parent, message)
+        await redraw_roll(parent, message)
 
     choice = HitChoice(parent.db_path, parent.lang, inv, cid, request, write, post)
     choice.ask(parent.db_path, "injury", "either", user=inv.owner_user_id, campaign=cid,
@@ -231,7 +231,7 @@ def injury_button(parent, roll, damage):
                                     data=dict(damage=damage))
 
     async def press(interaction):
-        from apps.discord_bot.play.rolls.roll_actions import _redraw_roll
+        from apps.discord_bot.play.rolls.roll_actions import redraw_roll
         actor = interaction.user.id
         choice = None
         try:
@@ -261,7 +261,7 @@ def injury_button(parent, roll, damage):
                                 res, parent.lang)
         else:
             await post_result(parent.db_path, interaction, res, parent.lang, first_hit=True)
-        await _redraw_roll(parent, interaction.message)
+        await redraw_roll(parent, interaction.message)
     button.callback = press
     return button
 

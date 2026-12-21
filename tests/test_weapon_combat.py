@@ -417,7 +417,7 @@ class CombatTests(rs.KeeperAdjustBase):
     def test_a_weapon_from_the_list_fills_every_field(self):
         """Weapons were typed by hand; the list writes the book's values (Pulp Cthulhu p. 258: .38 automatic
         1D10, 15 yards, 1 (3), 6, 99, impales; p. 256: a crossbow adds no damage bonus, kept when renamed)."""
-        from apps.discord_bot.sheet.sheet_rest_views import render_weapons
+        from apps.discord_bot.sheet.sheet_pages import render_weapons
         from apps.discord_bot.posts.panels import Ctx
         from cocbot import weapon_list as WL
         from cocbot.characters.service import InvestigatorService
@@ -768,7 +768,7 @@ class CombatTests(rs.KeeperAdjustBase):
         """A gun edited while the weapon question was open fired with its old values and took
         a round from the edited row; a weapon form opened before a shot put the count back; a talent replacing a
         malfunction (no round) with a hit fired a free shot."""
-        from apps.discord_bot.sheet.sheet_rest_views import WeaponModal
+        from apps.discord_bot.sheet.sheet_pages import WeaponModal
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.characters.sheet_rest import load_weapons
         with self.conn() as c:

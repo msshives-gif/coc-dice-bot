@@ -18,7 +18,7 @@ from apps.discord_bot.posts.questions import Question, QuestionView, QuestionMod
 from cocbot.combat_damage import damage_gate
 from apps.discord_bot.play.combat.damage_views import opposed_damage
 
-from apps.discord_bot.play.rolls.roll_views import _public_rolls
+from apps.discord_bot.play.rolls.roll_views import public_rolls
 from apps.discord_bot.play.rolls.check_post import roll_embed
 from cocbot import combat
 from cocbot.campaigns.standing import may_roll_damage, refusal, roll_campaign
@@ -47,7 +47,7 @@ from cocbot.pulp.one_tx import one_tx
 log = logging.getLogger(__name__)
 
 
-def _plan(user_id, guild_id, channel_id, raw: str, lang: str):
+def opposed_check_plan(user_id, guild_id, channel_id, raw: str, lang: str):
     """The plan /check makes for this person here (their own investigator, or a typed number)."""
     def make(conn):
         return specialization_title(conn, plan_check(conn, user_id, guild_id, channel_id, raw), lang)
@@ -63,7 +63,7 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
     channel_id = getattr(interaction, "channel_id", None)
     try:
         with get_conn(db_path) as conn:
-            plan = _plan(interaction.user.id, interaction.guild_id, channel_id, args.target_or_skill, lang)(conn)
+            plan = opposed_check_plan(interaction.user.id, interaction.guild_id, channel_id, args.target_or_skill, lang)(conn)
             from cocbot.rolls.opposed import refuse_shot
             refuse_shot(conn, plan)             # before the weapon question, nothing rolled
             if plan.target.kind == "numeric" and (args.weapon or args.pick):
@@ -115,10 +115,10 @@ class OpposedView(QuestionView):
         if recovery:  # Do not register fresh talent questions just to resume one control.
             return
         if not roll.opposed_by and roll.opposed_of == roll.id:
-            _public_rolls["opposed", db_path, roll.id] = self
+            public_rolls["opposed", db_path, roll.id] = self
         with get_conn(db_path) as conn:             # the starter's Luck, before the answer too
             luck = roll.investigator_id is not None and RollService(conn)._status(roll).eligible
-            from apps.discord_bot.play.combat.pulp_run_views import controls
+            from apps.discord_bot.play.combat.fight_controls import controls
             draw = controls(conn, roll, db_path, lang, self)
             if draw:
                 draw(self)
@@ -146,7 +146,7 @@ class OpposedView(QuestionView):
         if self.luck_button and not roll.opposed_by:
             lines.append(render("tr3_opp_luck" if started else "tr1_luck_damage", self.lang))
         if roll.subject_kind == "characteristic" and roll.campaign_id and not outcome(roll).passed:
-            from apps.discord_bot.play.sanity.bout_views import offer_bout
+            from apps.discord_bot.play.sanity.bout_roll import offer_bout
             with get_conn(self.db_path) as conn:
                 if damage_due(conn, roll) or offer_bout(conn, roll):
                     lines.append(render("fx18p_opposed_cost", self.lang, id=roll.id))
@@ -165,7 +165,7 @@ class OpposedView(QuestionView):
             from apps.discord_bot.play.wounds.pulp_psychic import psychic_warnings
             after += psychic_warnings(conn, out.second, lang)
             from apps.discord_bot.play.rolls.improvement_views import missed_ticks
-            from apps.discord_bot.play.sanity.pulp_failures import opposed_cost
+            from apps.discord_bot.play.sanity.insane_talent_effects import opposed_cost
             for side in (out.first, out.second):
                 after.extend(opposed_cost(conn, side, lang))
                 after.extend(f"{side.investigator_name or side.subject_label} · {why}"
@@ -319,7 +319,7 @@ def recover_control(conn, db_path, roll, user, channel, lang, *, action=None, me
         except CharacterError:
             return None
         return opposed_damage(conn, db_path, out, lang)[1]
-    live = _public_rolls.get(("opposed", db_path, roll.opposed_of))
+    live = public_rolls.get(("opposed", db_path, roll.opposed_of))
     if live is not None:
         if action is None and roll.user_id == str(user) and not live.is_finished():
             return None  # Spend from the starter or comparison while its buttons are live.
@@ -335,7 +335,7 @@ def recover_control(conn, db_path, roll, user, channel, lang, *, action=None, me
     out = answered(svc, roll.opposed_of)
     if out and out.by == "firearm":
         return None
-    view = _Holder()
+    view = ComparisonView()
     button = discord.ui.Button(label=label("luck_button", lang, 80), emoji="🍀")
     button.custom_id = f"opposed_luck:{roll.id}:{button.custom_id}"
     after = recovered_after(svc, db_path, roll, lang, message)
@@ -389,7 +389,7 @@ class OpposedModal(announcer.Modal):
         channel_id = getattr(interaction, "channel_id", None)
         try:
             with get_conn(p.db_path) as conn:
-                plan = _plan(interaction.user.id, interaction.guild_id, channel_id, args.target_or_skill, lang)
+                plan = opposed_check_plan(interaction.user.id, interaction.guild_id, channel_id, args.target_or_skill, lang)
                 pick = args.pick
                 if pick is None:
                     try:
@@ -499,15 +499,15 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
         text += "\n" + render("tr1_luck_damage" if out.combat else "tr1_luck", p.lang)
     if tick is not None:
         tick.text = split_message(text)[-1]  # Tick edits only the message holding its button.
-    from apps.discord_bot.play.combat.pulp_run_views import controls
+    from apps.discord_bot.play.combat.fight_controls import controls
     with get_conn(p.db_path) as conn:
         for side in (out.first, out.second):
             draw = controls(conn, side, p.db_path, p.lang, p)
             if draw:
-                view = view or _Holder()
+                view = view or ComparisonView()
                 draw(view)
     if out.assumed == "started":                # a Keeper can say the other side attacked, once
-        view = view if view is not None else _Holder()
+        view = view if view is not None else ComparisonView()
         add_swap_button(view, p, out)
     await _comparison_parts(interaction, send, text, view)
     if below:
@@ -522,9 +522,9 @@ def _shown(p: OpposedView, out: Opposed, view) -> None:
     from apps.discord_bot.play.combat.combat_luck_views import shown_sig
     key = ("opposed", p.db_path, out.first.id)
     if getattr(view, "side_luck_buttons", None) and getattr(view, "message", None) is not None:
-        _public_rolls[key] = view
+        public_rolls[key] = view
     else:
-        _public_rolls.pop(key, None)
+        public_rolls.pop(key, None)
     p.__dict__.setdefault("shown", {})[out.first.id] = shown_sig(out)
 
 
@@ -651,7 +651,7 @@ class DefenceView(QuestionView):
         await drop_buttons(self)
 
 
-class _Holder(QuestionView):
+class ComparisonView(QuestionView):
     """A view for the swap button alone (a comparison message with no tick and no damage buttons)."""
 
     def __init__(self):

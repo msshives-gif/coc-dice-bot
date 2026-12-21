@@ -17,7 +17,7 @@ from apps.discord_bot.campaigns.campaign_context import campaign_context_for
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation, needs_archetype
+from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation, needs_archetype
 from apps.discord_bot.creation.point_forms import points_field_label, signed_in_set
 from apps.discord_bot.posts.panels import Ctx, service, OwnedModal, OwnedView
 from cocbot.characters.models import STATUS_DRAFT, Investigator
@@ -37,7 +37,7 @@ from cocbot.rulesets import COC7E, PULP
 from cocbot.ui.creation_text import ALLOC_PAGE, archetype_result_text, parse_points
 from cocbot.ui.pulp_text import data_lang, talent_display
 from cocbot.ui.sheet_text import hp_rule_text
-from apps.discord_bot.creation.creation_standing import each, joined
+from apps.discord_bot.creation.creation_display import each, joined
 from cocbot.campaigns.creation import (talents_in_force, talents_bound, creation_rules,
                                        low_hp_in_force,
                                        hp_in_force)
@@ -161,10 +161,10 @@ def archetype_step(r: R, preview: Optional[str] = None, reroll: Sequence[str] = 
     """``reroll`` and ``previous_core`` come from ``PulpService.set_archetype``: the
     characteristics the core-only re-roll would roll, and the old core when the core moved. The re-roll
     and keep choices are offered while the stored ``core_pending`` flag is set."""
-    e = _base_embed(r, "archetype", "tr3_arch_footer")
+    e = base_embed(r, "archetype", "tr3_arch_footer")
     inv = r.inv
     current = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
-    from apps.discord_bot.creation import creation_standing as standing
+    from apps.discord_bot.creation import creation_display as standing
     lines = [r.t("pc_arch_intro", formula=generation.CORE_FORMULA), ""]
     if r.svc.occupation_of(inv) is not None:          # the balance block, once there are budgets
         lines[:0] = [standing.balance(r), ""]
@@ -376,8 +376,8 @@ def _tables() -> List[Tuple[str, int]]:
 
 
 def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
-    from apps.discord_bot.creation import creation_standing as standing
-    e = _base_embed(r, "talents", "tr3_talent_footer")
+    from apps.discord_bot.creation import creation_display as standing
+    e = base_embed(r, "talents", "tr3_talent_footer")
     inv = r.inv
     arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
     n = talents_number(inv, r.svc.conn)
@@ -523,7 +523,7 @@ class TalentsStepView(StepView):
         talents already chosen stay."""
         lang = self.ctx.lang
         if self.open == 0:
-            from apps.discord_bot.creation.creation_standing import counted
+            from apps.discord_bot.creation.creation_display import counted
             await self.show(interaction, "talents", content=render(counted("pc_random_none", self.n), lang, n=self.n))
             return
         rolled = random_talents(self.open, make_rng(), exclude=self.held)
@@ -564,10 +564,10 @@ def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mo
     for key, family, _, *base in named_specs:             # named, not saved yet: the base given, else the family's
         bases.setdefault(key, base[0] if base else bases.get(family))
     rows = {row.key: row for row in check.rows}
-    e = _base_embed(r, "allocation")
+    e = base_embed(r, "allocation")
     # the forms here follow the mode too
     how = r.t("alloc_how_set" if mode == MODE_SET else "alloc_how_add") + " " + r.t("alloc_how_together")
-    from apps.discord_bot.creation.creation_standing import balance, once
+    from apps.discord_bot.creation.creation_display import balance, once
     e.description = _clip(balance(r, check) + "\n\n" + once("pc_ap_intro", r.lang, name=arch.name)
                           + "\n" + how, 4096)
     lines = []
@@ -645,12 +645,12 @@ class ArchetypePointsView(StepView):
     async def submit(self, interaction: discord.Interaction, proposals: Dict[str, Optional[int]],
                      parse_errors: List[Msg]) -> None:
         lang = self.ctx.lang
-        from apps.discord_bot.creation.point_forms import _carry, _receipt_names
+        from apps.discord_bot.creation.point_forms import carry_specializations, skill_receipt_names
         with creation(self.ctx) as (_, svc):
             # the page's specializations, and their names, read before the save: it may remove a definition
             # (its last use), which a later save on the screen makes again
-            carry = _carry(svc.conn, [*self.keys, *self.named, *proposals], self.named_specs)
-            names, nbl = _receipt_names(svc.conn, lang, carry)
+            carry = carry_specializations(svc.conn, [*self.keys, *self.named, *proposals], self.named_specs)
+            names, nbl = skill_receipt_names(svc.conn, lang, carry)
             names = {**self.names, **names}
             # only the names given points are defined by this save; the others stay named on the screen
             named_specs = tuple(p for p in carry if p[0] in proposals)

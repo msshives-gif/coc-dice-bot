@@ -136,7 +136,7 @@ def _unheld_lines(db_path: str, roll_id: int, lang: str) -> list:
                 for k, why in imp.unheld(conn, roll)]
 
 
-async def _tick(db_path: str, interaction, roll_id: int, question):
+async def apply_tick(db_path: str, interaction, roll_id: int, question):
     """The press itself: the roll when the tick was set now; None when the presser was answered privately."""
     lang = replies.language(db_path, interaction)
     try:
@@ -162,7 +162,7 @@ async def press_tick(view, interaction) -> None:
     """The Tick button on a roll's message (LuckButtonView): the message is redrawn with its line and without it."""
     from apps.discord_bot.play.rolls.check_post import roll_embed
     from apps.discord_bot.play.rolls.roll_views import roll_view
-    roll = await _tick(view.db_path, interaction, view.roll_id, view.tick_button.question)
+    roll = await apply_tick(view.db_path, interaction, view.roll_id, view.tick_button.question)
     if roll is None:
         return
     with get_conn(view.db_path) as conn:
@@ -201,7 +201,7 @@ class OpposedTickView(QuestionView):
 
     def _press(self, roll_id: int):
         async def cb(interaction) -> None:
-            roll = await _tick(self.db_path, interaction, roll_id, self.buttons[roll_id].question)
+            roll = await apply_tick(self.db_path, interaction, roll_id, self.buttons[roll_id].question)
             if roll is None:
                 return
             self.remove_item(self.buttons.pop(roll_id))

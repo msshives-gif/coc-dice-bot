@@ -7,7 +7,7 @@ from typing import Optional, Sequence
 import discord
 
 from apps.discord_bot.posts import announcer
-from apps.discord_bot.play.rolls.check_embed import CheckEmbedInput, build_check_embed_old, _BAND_LABELS, _WORDS
+from apps.discord_bot.play.rolls.check_embed import CheckEmbedInput, build_check_embed_old, BAND_LABELS, CHECK_WORDS
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import rules_note
@@ -57,7 +57,7 @@ def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[st
     return render(code, lang, name=roll.investigator_name or display_name, campaign=camp.name)
 
 
-def _talents(conn, roll: Roll, push: int = 0):
+def roll_talents(conn, roll: Roll, push: int = 0):
     """(Luck eligible now, the roll's TalentDisplay): the talent rows of its chain and the parts that get a
     button. roll_embed and roll_view both ask here, so the lines and the buttons agree. ``push``
     keeps places for the Push and next-step buttons (a count)."""
@@ -75,7 +75,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
     with get_conn(db_path) as conn:
         name = campaign_name(conn, roll)
         outside = outsider_line(conn, roll, display_name, lang)
-        _, display = _talents(conn, roll)
+        _, display = roll_talents(conn, roll)
         from apps.discord_bot.play.rolls.after_roll import result_lines as next_lines
         steps = next_lines(conn, roll, lang)                  # a next step taken on the roll
         from apps.discord_bot.play.rolls.after_roll import consequence_title
@@ -100,7 +100,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         if psy and outcome(psy).passed:
             steps.append(render("fx18z_psy", lang))
         reminder = trigger_line(conn, lang, roll) if show_conditions else ""
-        from apps.discord_bot.play.sanity.pulp_failures import result_line
+        from apps.discord_bot.play.sanity.insane_talent_effects import result_line
         failure = result_line(conn, roll, lang) if display.rows else None
     if not buttons:
         display = dataclasses.replace(display, buttons=(), overflow=frozenset())
@@ -159,12 +159,12 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
 
 
 def check_words(lang: str):
-    """The roll embed's words in the viewer's language (cocbot.ui.check_embed_old._WORDS); None for
+    """The roll embed's words in the viewer's language (apps.discord_bot.play.rolls.check_embed.CHECK_WORDS); None for
     English, which is upstream's own text."""
     if lang == "en":
         return None
-    words = {k: render(f"b16p1_w_{k}", lang) for k in _WORDS}
-    words.update({band: render(f"b16p1_band_{level.name}", lang) for level, band in _BAND_LABELS.items()})
+    words = {k: render(f"b16p1_w_{k}", lang) for k in CHECK_WORDS}
+    words.update({band: render(f"b16p1_band_{level.name}", lang) for level, band in BAND_LABELS.items()})
     return words
 
 

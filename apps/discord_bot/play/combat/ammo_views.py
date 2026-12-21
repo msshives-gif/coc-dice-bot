@@ -178,8 +178,8 @@ class SizeModal(announcer.Modal):
 # --- a shotgun's two shots: one target or two ------------------------------------------------------------------
 
 async def ask_targets(db_path: str, interaction, args, lang: str) -> None:
-    from apps.discord_bot.play.combat.weapon_pick_views import _latest_roll, pinned
-    view = TargetView(db_path, interaction, args, lang, _latest_roll(db_path, interaction.user.id))
+    from apps.discord_bot.play.combat.weapon_pick_views import latest_roll_id, pinned
+    view = TargetView(db_path, interaction, args, lang, latest_roll_id(db_path, interaction.user.id))
     view.pin = pinned(db_path, interaction.user.id, interaction, args.target_or_skill)
     await replies.private(interaction, render("b15a_targets_ask", lang), view)
 
@@ -222,13 +222,13 @@ class TargetView(announcer.View):
         self.used = True
         self.stop()
         from apps.discord_bot.play.combat.shot_sets import several_shots
-        from apps.discord_bot.play.combat.weapon_pick_views import PickedInteraction, _latest_roll, offer_add, pinned
+        from apps.discord_bot.play.combat.weapon_pick_views import PickedInteraction, latest_roll_id, offer_add, pinned
         if self.pin is not None and pinned(self.db_path, self.owner, self.original, self.args.target_or_skill) != self.pin:
             await interaction.response.edit_message(       # changed since asked: nothing rolled
                 content=f"⚠️ {render('b16c1_ask_gone', self.lang)}", view=None)
             return
         proxy = PickedInteraction(interaction, self.original, self.lang)
-        before = _latest_roll(self.db_path, interaction.user.id)    # the shots this press makes
+        before = latest_roll_id(self.db_path, interaction.user.id)    # the shots this press makes
         await several_shots(self.db_path, proxy, dataclasses.replace(self.args, same_target=same), self.lang)
         await offer_add(self.db_path, proxy, before, self.lang)
 

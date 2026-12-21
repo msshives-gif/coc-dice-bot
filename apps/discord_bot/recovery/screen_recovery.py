@@ -139,7 +139,7 @@ STEPS = ("age", "occupation", "choices", "allocation", "review", "archetype", "t
 
 
 def _sheet(ctx, screen, iid, detail):
-    from apps.discord_bot.sheet import sheet_rest_views as rest, editor_views as views
+    from apps.discord_bot.sheet import sheet_pages as rest, editor_views as views
     if screen == "list":
         return render_collection(ctx, show_archived=detail == "archived")
     if screen == "view":
@@ -204,7 +204,7 @@ def recover(db, interaction, parts, lang):
     try:
         if screen in ("console", "history", "keeper_sheet"):
             from apps.discord_bot.keeper import keeper_views as keeper
-            from apps.discord_bot.sheet import sheet_rest_views as rest
+            from apps.discord_bot.sheet import sheet_pages as rest
             cid = int(detail)
             if screen == "history":
                 embed, view = render_history(ctx, cid, iid or None)

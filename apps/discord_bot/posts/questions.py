@@ -10,12 +10,12 @@ import discord
 from cocbot.campaigns import questions as store
 from cocbot.db.connection import get_conn, using_connection
 
-_restoring = ContextVar("restoring_question", default=None)
+restoring_question = ContextVar("restoring_question", default=None)
 _parent = ContextVar("parent_question", default=None)
 
 
 def restoring(kind):
-    row = _restoring.get()
+    row = restoring_question.get()
     return row if row and row["kind"] == kind else None
 
 
@@ -34,7 +34,7 @@ class Question:
     def ask(self, db_path, kind, audience, *, data=None, prompt=None, premises=None,
             sets=None, amounts=None, typed=None, tx=None, existing=None, **ids):
         self.question_db = db_path
-        replay = existing or _restoring.get()
+        replay = existing or restoring_question.get()
         self.roll_subject = None
         if kind.startswith("con.") or kind == "int":
             if ids.get("campaign") and ids.get("investigator"):

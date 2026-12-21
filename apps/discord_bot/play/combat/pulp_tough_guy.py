@@ -294,7 +294,7 @@ class ToughGuyButtons:
         async def then(result) -> None:
             done = box.get("done")
             if done is not None and done[1] is not None:
-                from apps.discord_bot.play.wounds.pulp_next import cancel_replaced_con
+                from apps.discord_bot.play.wounds.wound_followups import cancel_replaced_con
                 await cancel_replaced_con(self.db_path, box["old"])
                 if self.about.damage_id is None:
                     await self._posted(interaction, iid, done, lang)
@@ -321,7 +321,7 @@ class ToughGuyButtons:
             await replies.private(interaction, render("b15t_held", lang, name=name, left=done[0].left))
             await self._redraw(interaction)
             return
-        from apps.discord_bot.play.wounds.pulp_next import cancel_replaced_con
+        from apps.discord_bot.play.wounds.wound_followups import cancel_replaced_con
         await cancel_replaced_con(self.db_path, old)
         await self._posted(interaction, iid, done, lang)
 

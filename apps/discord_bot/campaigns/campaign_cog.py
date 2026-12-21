@@ -7,7 +7,7 @@ import discord
 from discord import app_commands
 
 from apps.discord_bot.campaigns.campaign_confirmations import confirm_leave
-from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, _Base, resolve_campaign
+from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, CampaignCogBase, resolve_campaign
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.announcer import keeper_mention
 from apps.discord_bot.posts.post_views import announce
@@ -52,7 +52,7 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
     return text, post
 
 
-def _leaving(svc: CampaignService, user_id: object, channel_id: Optional[object], ref: Optional[str]) -> Campaign:
+def campaign_to_leave(svc: CampaignService, user_id: object, channel_id: Optional[object], ref: Optional[str]) -> Campaign:
     """The campaign `/campaign leave` would leave, refused in a player's words before any
     confirmation: the campaign named, else this channel's (when the user is a member of it), else the only one the
     user is in. The service's own refusals (an ended campaign, the primary Keeper) are asked first too."""
@@ -88,7 +88,7 @@ _CREATE_RULESETS = [app_commands.Choice(name="Standard Call of Cthulhu 7e", valu
                     app_commands.Choice(name="Pulp Cthulhu", value="pulp")]
 
 
-class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: create, join, leave"):
+class CampaignCog(CampaignCogBase, group_name="campaign", group_description="Campaigns: create, join, leave"):
     @announcer.command(name="create", description="Create a campaign; you become its Keeper")
     @app_commands.describe(name="Campaign name", link_channel="Link this channel to the campaign (default: yes)",
                            ruleset="Standard 7e or Pulp Cthulhu (default: the bot's default; /keeper rules changes it)")
@@ -186,11 +186,11 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
         ctx = self.ctx(interaction)
         try:
             with get_conn(self.db_path) as conn:
-                camp = _leaving(CampaignService(conn), interaction.user.id, ctx.channel_id, campaign)
+                camp = campaign_to_leave(CampaignService(conn), interaction.user.id, ctx.channel_id, campaign)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
 
         await confirm_leave(interaction, ctx, camp)
 
-    leave.autocomplete("campaign")(_Base.any_campaigns)
+    leave.autocomplete("campaign")(CampaignCogBase.any_campaigns)

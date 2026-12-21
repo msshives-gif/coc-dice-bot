@@ -7,9 +7,9 @@ import discord
 from discord import app_commands
 
 from apps.discord_bot.campaigns.campaign_confirmations import confirm_end, confirm_remove
-from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, _Base, resolve_campaign
+from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, CampaignCogBase, resolve_campaign
 from apps.discord_bot.keeper.adjust_commands import DESCRIBE as ADJUST_DESCRIBE, investigator_choices, keeper_command
-from apps.discord_bot.keeper.change_options import _closest_what, change_choices
+from apps.discord_bot.keeper.change_options import closest_change_name, change_choices
 from apps.discord_bot.keeper.keeper_views import ask_confirmation, change_ruling
 from apps.discord_bot.keeper.roster_views import render_roster
 from apps.discord_bot.keeper.rule_options import (
@@ -36,7 +36,7 @@ from apps.discord_bot.play.sanity.sanity_day_views import day_command
 from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
 from apps.discord_bot.play.rolls.improvement_views import keeper_development
 from apps.discord_bot.play.wounds.wound_views import rest_command, recovery_command
-from apps.discord_bot.keeper.keeper_check import sheet_command, check_command
+from apps.discord_bot.keeper.keeper_sheet_and_check import sheet_command, check_command
 from apps.discord_bot.keeper.party_views import party_command
 from apps.discord_bot.sheet.sheet_pdf_command import keeper_pdf
 from apps.discord_bot.posts.announcer import post_channel
@@ -48,7 +48,7 @@ CHECK_DIFFICULTIES = [app_commands.Choice(name="Regular", value="regular"),     
                       app_commands.Choice(name="Extreme", value="extreme")]
 
 
-class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console for campaigns you run"):
+class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper Console for campaigns you run"):
     def _resolve(self, interaction: discord.Interaction, campaign: Optional[str], roles=KEEPER_ROLES) -> Campaign:
         with get_conn(self.db_path) as conn:
             return resolve_campaign(CampaignService(conn), interaction.user.id,
@@ -328,7 +328,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     async def _adjust_investigators(self, interaction: discord.Interaction, current: str):
         return await investigator_choices(self.db_path, interaction, current)
 
-    # the bodies are apps.discord_bot.keeper.keeper_check
+    # the bodies are apps.discord_bot.keeper.keeper_sheet_and_check
     @announcer.command(name="low_hp", description="Pulp: apply or remove low-pulp hit points for one finished hero (posted here)")
     @app_commands.describe(investigator="Investigator in the campaign",
                            on="Yes: (CON+SIZ)/10 hit points (Pulp Cthulhu p. 42); no: the usual (CON+SIZ)/5",
@@ -408,7 +408,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 text = change_ruling(conn, res, ctx.lang)
                 here = svc.campaign_for_channel(ctx.channel_id)
         except NotFound as e:
-            closest = _closest_what(self.db_path, e, ctx.lang)
+            closest = closest_change_name(self.db_path, e, ctx.lang)
             if closest is None:
                 await replies.reply_error(interaction, e, ctx.db_path)
             else:
@@ -470,10 +470,10 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     party.autocomplete("what")(_party_what)
 
     for _cmd in (panel, invite, remove, luck_recovery, development, adjust, sheet, check, pdf, change, low_hp):
-        _cmd.autocomplete("campaign")(_Base.keeper_campaigns)
+        _cmd.autocomplete("campaign")(CampaignCogBase.keeper_campaigns)
     for _cmd in (assistant, channel, rename, end):
-        _cmd.autocomplete("campaign")(_Base.primary_campaigns)
-    rules.autocomplete("campaign")(_Base.keeper_campaigns)
+        _cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)
+    rules.autocomplete("campaign")(CampaignCogBase.keeper_campaigns)
     del _cmd
 
 

@@ -12,10 +12,10 @@ from cocbot.mechanics.checks import RAW_RULES, CheckRules, SuccessLevel, success
 
 def _success_band(roll: int, target: int, rules: CheckRules = RAW_RULES) -> str:
     """Display label for a roll. Delegates to the single rules implementation."""
-    return _BAND_LABELS[success_level(roll, target, rules)]
+    return BAND_LABELS[success_level(roll, target, rules)]
 
 
-_BAND_LABELS = {
+BAND_LABELS = {
     SuccessLevel.CRITICAL: "CRITICAL SUCCESS",
     SuccessLevel.EXTREME: "EXTREME SUCCESS",
     SuccessLevel.HARD: "HARD SUCCESS",
@@ -86,23 +86,23 @@ class CheckEmbedInput:
     level_override: Optional[SuccessLevel] = None   # Luck-adjusted level (the rolled number stays shown)
     extra_lines: Sequence[str] = ()                 # required difficulty, Luck spent
     roll_id: Optional[int] = None
-    # fork: the words in the viewer's language (keys of _WORDS); None: English, as upstream
+    # fork: the words in the viewer's language (keys of CHECK_WORDS); None: English, as upstream
     words: Optional[Mapping[str, str]] = None
     combined_lines: Sequence[str] = ()    # shared dice and both readings replace the single-target display
     effective: Optional[str] = None       # after Luck, keep the original dice in the breakdown
 
 
-_WORDS = {"target": "Target", "hard": "Hard", "extreme": "Extreme", "base": "Base", "mod": "Mod", "bonus": "Bonus",
+CHECK_WORDS = {"target": "Target", "hard": "Hard", "extreme": "Extreme", "base": "Base", "mod": "Mod", "bonus": "Bonus",
           "penalty": "Penalty", "dice": "Dice", "pushed": "Pushed", "luck_spent": "Luck Spent", "luck_now": "Luck Now",
           "notes": "Notes", "check_by": "Check by {actor}", "roll_no": "Roll #{id}"}
 
 
 def build_check_embed_old(inp: CheckEmbedInput) -> discord.Embed:
-    band = (_BAND_LABELS[inp.level_override] if inp.level_override is not None
+    band = (BAND_LABELS[inp.level_override] if inp.level_override is not None
             else _success_band(inp.rolled, inp.skill_value, inp.rules))
     emoji = _emoji_for_band(band)
     color = _color_for_band(band)
-    w = {**_WORDS, **(inp.words or {})}
+    w = {**CHECK_WORDS, **(inp.words or {})}
     shown_band = w.get(band, band)
 
     extreme = inp.skill_value // 5

@@ -11,7 +11,7 @@ which, privately), in the open, as the investigator's own roll (followup_checks.
 Keeper-pressed CON roll: the post names the Keeper; Luck and Push stay the player's); it counts as that player's roll. A
 Sanity loss set on the prompt is entered for each such roll by the Sanity loss form's own writer
 (apps.discord_bot.play.sanity.sanity_loss_views.SanityLossModal.enter) with the prompting Keeper as its actor. "Roll it hidden" is the
-Keeper's concealed check (apps.discord_bot.keeper.keeper_check.check_command). Prompts with a loss or award keep one
+Keeper's concealed check (apps.discord_bot.keeper.keeper_sheet_and_check.check_command). Prompts with a loss or award keep one
 question per prompted player so the same group can finish after a restart.
 """
 from __future__ import annotations
@@ -435,7 +435,7 @@ class ReadoutView(OwnedView):
 
     async def _hidden(self, interaction: discord.Interaction) -> None:
         """The concealed check (`/keeper check`) for one picked participant, with the prompt's options."""
-        from apps.discord_bot.keeper.keeper_check import check_command
+        from apps.discord_bot.keeper.keeper_sheet_and_check import check_command
         if not await self._gate(interaction):
             return
         if len(self.picked) != 1:

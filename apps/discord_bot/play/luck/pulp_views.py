@@ -62,7 +62,7 @@ async def post_public(interaction: discord.Interaction, text: str, view: Optiona
     return True
 
 
-def _close(view: discord.ui.View) -> None:
+def close_confirmation(view: discord.ui.View) -> None:
     """A confirmation is answered once; its buttons are disabled and the view stops listening."""
     for item in view.children:
         if hasattr(item, "disabled"):
@@ -89,7 +89,7 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
     view: ConfirmView
 
     async def confirm(it: discord.Interaction) -> None:
-        _close(view)
+        close_confirmation(view)
         try:
             with view.answering(it, "confirm") as conn:
                 if details and details.get("source") and "parent" in details["source"]:
@@ -143,7 +143,7 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
             await then(result)
 
     async def cancel(it: discord.Interaction) -> None:
-        _close(view)
+        close_confirmation(view)
         await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
 
     view = ConfirmView(ctx, confirm, cancel)
@@ -331,13 +331,13 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
             if latest_is_loss(conn, hero.ctx.campaign.id, hero.inv.id):
                 prompt += "\n\n" + render("b15t_tg_applied", ctx.lang)
     if kind == "avoid_death":       # a Sanity roll follows; the post carries "Roll Sanity"
-        from apps.discord_bot.play.wounds.pulp_next import SanityRollView
+        from apps.discord_bot.play.wounds.wound_followups import SanityRollView
         outcome = lambda res, archive=False: f"{outcome_text(res, ctx.lang, camp, held, archive=archive)}\n{render('nb_cheat_death_san', ctx.lang)}"  # noqa: E731
 
         async def poster(it: discord.Interaction, text: str) -> bool:
             return await post_public(it, text, view=SanityRollView(ctx, (hero.inv.id, hero.inv.name)))
     if kind == "scratch" and hero.ctx is not None:     # (pp. 61, 66-67): back from dying, a Sanity roll
-        from apps.discord_bot.play.wounds.pulp_next import SanityRollView
+        from apps.discord_bot.play.wounds.wound_followups import SanityRollView
         saved: dict = {}
 
         def outcome(res, archive=False) -> str:          # noqa: F811 - the scratch's outcome, with the near-death Sanity roll
@@ -377,7 +377,7 @@ class NextRoundView(Question, OwnedView):
 
     def __init__(self, ctx: Ctx, result, parent_key: str):
         super().__init__(ctx)
-        # the hero this is for, read again at the press and at Confirm (pulp_next.conscious_gone_in)
+        # the hero this is for, read again at the press and at Confirm (wound_followups.conscious_gone_in)
         self.hero = (getattr(result, "campaign_id", None), getattr(result, "investigator_id", None),
                      getattr(result, "investigator_name", None) or "?")
         self.next_round = int(result.round_number) + 1
@@ -426,14 +426,14 @@ class NextRoundView(Question, OwnedView):
         except CharacterError as exc:
             await replies.reply_error(interaction, exc, self.ctx.db_path)
             return
-        _close(self)
+        close_confirmation(self)
         await announcer.post(interaction, text)
         await self._drop(getattr(interaction, "message", None))
 
     def _fall_text(self, actor_id) -> str:
         """Put the lifted mark back (cocbot.pulp.conscious.fall) and say what happened; a mark an
         earlier press already put back is said so."""
-        from apps.discord_bot.play.wounds.pulp_next import write_states
+        from apps.discord_bot.play.wounds.wound_followups import write_states
         cid, iid, name = self.hero
         with get_conn(self.ctx.db_path) as conn:
             again = already_back(conn, cid, iid)
@@ -451,7 +451,7 @@ class NextRoundView(Question, OwnedView):
                 log.warning("Could not remove the next-round buttons")
 
     def _still(self, conn):
-        from apps.discord_bot.play.wounds.pulp_next import conscious_gone_in
+        from apps.discord_bot.play.wounds.wound_followups import conscious_gone_in
         return conscious_gone_in(conn, *self.hero)
 
     async def _next(self, interaction: discord.Interaction) -> None:
@@ -481,13 +481,13 @@ class NextRoundView(Question, OwnedView):
             except CharacterError as exc:
                 await replies.reply_error(interaction, exc, self.ctx.db_path)
                 return
-            _close(self)
+            close_confirmation(self)
             await interaction.response.send_message(text, allowed_mentions=discord.AllowedMentions.none())
             await self._drop(getattr(interaction, "message", None))
             return
 
         async def paid(_res) -> None:   # only a round paid closes this post (Cancel leaves it)
-            _close(self)
+            close_confirmation(self)
             await self._drop(self.message)
         await start_spend(interaction, self.ctx, "stay_conscious", round_number=self.next_round,
                           request_key=self.request_key, still=still, then=paid, source=dict(parent=self.question_id, lift=lifted))

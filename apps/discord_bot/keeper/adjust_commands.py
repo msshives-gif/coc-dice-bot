@@ -8,11 +8,11 @@ from types import SimpleNamespace
 import discord
 
 from apps.discord_bot.posts import replies
-from apps.discord_bot.play.wounds.adjust_post import _post
+from apps.discord_bot.play.wounds.adjust_post import post_adjustment
 from discord import app_commands
 
 from apps.discord_bot.posts.panels import Ctx
-from apps.discord_bot.keeper.magic_views import ask_magic
+from apps.discord_bot.keeper.magic_point_shortfall import ask_magic
 from cocbot.campaigns.questions import absolute_values
 from cocbot.campaigns.quick_adjust import find_investigator, keeper_adjust, player_adjust, quick_adjust
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_value
@@ -36,7 +36,7 @@ DESCRIBE["reason"] = render("tr3_reason", "both")
 
 
 def _ctx(db_path: str, interaction: discord.Interaction):
-    from apps.discord_bot.campaigns.campaign_context import _ctx as campaign_ctx
+    from apps.discord_bot.campaigns.campaign_context import campaign_command_context as campaign_ctx
     return campaign_ctx(db_path, interaction)
 
 
@@ -55,7 +55,7 @@ def _pending_details(lang, short, targets, reason):
 def hit_choice(conn, ctx, interaction, cid, inv, raw, write, post, *, private=False, short=0, reason=None,
                bout=None, origin=None):
     """Keep the whole typed entry behind the hit decision, including any other fields."""
-    from apps.discord_bot.play.sanity.pulp_failures import HitChoice
+    from apps.discord_bot.play.sanity.insane_talent_effects import HitChoice
     from apps.discord_bot.play.wounds.zero_hit import ZeroChoice, stamp
     hits, damage, cost = typed_questions(conn, cid, inv, raw, short)
     if not (hits or damage or cost):
@@ -71,7 +71,7 @@ def hit_choice(conn, ctx, interaction, cid, inv, raw, write, post, *, private=Fa
         if not bout and typed_loss_bout(tx, cid, inv.id, raw.get("san")):
             raise InvalidState(Msg("con1c_bout"))
         if hits:
-            from apps.discord_bot.keeper.magic_views import shortfall
+            from apps.discord_bot.keeper.magic_point_shortfall import shortfall
             current = shortfall(raw, live) if short else 0
             now = typed_questions(tx, cid, live, raw, current)[0]
             if len(now) != len(hits) or (view.projected and live.hp == 0):
@@ -105,7 +105,7 @@ def hit_choice(conn, ctx, interaction, cid, inv, raw, write, post, *, private=Fa
     return view, text + "\n" + fields
 
 
-async def _typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, quiet=False, console=False, bout=None):
+async def typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, quiet=False, console=False, bout=None):
     actor = interaction.user.id
     with get_conn(ctx.db_path) as conn:
         public = not quiet
@@ -115,14 +115,14 @@ async def _typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, q
                       player_adjust(tx, actor, ctx.channel_id, values, reason, **options))
             if result.investigator.id != inv.id or result.campaign.id != cid:
                 raise InvalidState(Msg("pulp_changed"))
-            return _assess(tx, actor, result, ctx.lang)
+            return assess_sanity_loss(tx, actor, result, ctx.lang)
 
         async def post(it, out, note):
             result, news = out
             if not result.changes:
                 await it.response.send_message(note + "\n" + render("fx18p_zero", ctx.lang), ephemeral=not public)
                 return
-            await _post(ctx.db_path, it, result, ctx.lang, public, actor=actor, assessed=news, said=note or None,
+            await post_adjustment(ctx.db_path, it, result, ctx.lang, public, actor=actor, assessed=news, said=note or None,
                         console=console)
 
         origin = dict(keeper=keeper, quiet=quiet, console=console)
@@ -135,7 +135,7 @@ async def _typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, q
         return False
     if bout:
         # A mixed Keeper form uses the same question and the same stale-form checks.
-        await _ask_bout(ctx.db_path, interaction, ctx, cid, inv.id, inv.owner_user_id, inv.name, bout, raw,
+        await ask_adjustment_bout(ctx.db_path, interaction, ctx, cid, inv.id, inv.owner_user_id, inv.name, bout, raw,
                         lambda tx, over, v=raw, **kw: write(tx, _without_san(v, over), **kw), post,
                         public=False, private_hit=not public, reason=reason, origin=origin)
         return True
@@ -237,7 +237,7 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
                 if now is None or now.campaign.id != cid or now.investigator.id != iid:
                     raise InvalidState(Msg("fx14l_bout_moved", name=here.investigator.name))
                 return now.campaign, now.investigator
-            return _assess(conn, user, quick_adjust(conn, user, resolve, values, reason, **options), ctx.lang)
+            return assess_sanity_loss(conn, user, quick_adjust(conn, user, resolve, values, reason, **options), ctx.lang)
 
         async def post(it: discord.Interaction, out, said: str) -> None:
             res, followed = out if out is not None else (None, None)
@@ -246,14 +246,14 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
             elif not res.changes:
                 await _said(it, f"{said}\n{render('qa_nothing', ctx.lang)}", public=False)
             else:
-                await _post(db_path, it, res, ctx.lang, public=res.posted or bool(res.states), actor=user, said=said,
+                await post_adjustment(db_path, it, res, ctx.lang, public=res.posted or bool(res.states), actor=user, said=said,
                             followed=followed)
-        await _ask_bout(db_path, interaction, ctx, cid, iid, user, here.investigator.name, found, raw, write, post,
+        await ask_adjustment_bout(db_path, interaction, ctx, cid, iid, user, here.investigator.name, found, raw, write, post,
                         public=True, reason=reason, origin=dict(keeper=False, quiet=False),
                         ready=_ready(db_path, ctx.lang, user, lambda res: res.posted or bool(res.states)))
         return
     try:
-        if here and hp and await _typed_hit(ctx, interaction, here.campaign.id, here.investigator, raw, reason):
+        if here and hp and await typed_hit(ctx, interaction, here.campaign.id, here.investigator, raw, reason):
             return
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
@@ -267,7 +267,7 @@ async def _player_write(db_path: str, interaction: discord.Interaction, ctx, use
     try:
         with get_conn(db_path) as db, one_tx(db) as conn:
             res = player_adjust(conn, user, channel, raw, reason, expected=expected)
-            _, news = _assess(conn, user, res, ctx.lang)
+            _, news = assess_sanity_loss(conn, user, res, ctx.lang)
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
@@ -275,7 +275,7 @@ async def _player_write(db_path: str, interaction: discord.Interaction, ctx, use
         await replies.private(interaction, render("qa_nothing", ctx.lang))
         return
     # a change fully stopped at a bound writes nothing; the result is shown to the caller only
-    await _post(db_path, interaction, res, ctx.lang, public=res.posted or bool(res.states), actor=user,
+    await post_adjustment(db_path, interaction, res, ctx.lang, public=res.posted or bool(res.states), actor=user,
                 said=said, assessed=news)      # a hit at 0, both rulesets
 
 
@@ -301,7 +301,7 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
             entry = svc.entry(interaction.user.id, camp.id, iid) if found is not None else None
             if hp and not found:
                 inv = svc.entry(interaction.user.id, camp.id, iid).investigator
-                if await _typed_hit(ctx, interaction, camp.id, inv, raw, reason, keeper=True, quiet=quiet):
+                if await typed_hit(ctx, interaction, camp.id, inv, raw, reason, keeper=True, quiet=quiet):
                     return
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
@@ -314,7 +314,7 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
             values = _without_san(values_raw, with_san)
             if values is None:
                 return None
-            return _assess(conn, keeper, keeper_adjust(conn, keeper, camp.id, iid, values, reason, quiet, **options), ctx.lang)
+            return assess_sanity_loss(conn, keeper, keeper_adjust(conn, keeper, camp.id, iid, values, reason, quiet, **options), ctx.lang)
 
         async def post(it: discord.Interaction, out, said: str) -> None:
             res, followed = out if out is not None else (None, None)
@@ -323,9 +323,9 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
             elif not res.changes:
                 await _said(it, f"{said}\n{render('qa_nothing', ctx.lang)}", public=False)
             else:
-                await _post(db_path, it, res, ctx.lang, public=public and (res.posted or bool(res.states)),
+                await post_adjustment(db_path, it, res, ctx.lang, public=public and (res.posted or bool(res.states)),
                             actor=keeper, said=said, followed=followed)
-        await _ask_bout(db_path, interaction, ctx, camp.id, iid, entry.participant.user_id, entry.investigator.name,
+        await ask_adjustment_bout(db_path, interaction, ctx, camp.id, iid, entry.participant.user_id, entry.investigator.name,
                         found, raw, write, post, public=False, private_hit=not public, reason=reason, origin=dict(keeper=True, quiet=quiet),
                         ready=_ready(db_path, ctx.lang, keeper, lambda res: public and (res.posted or bool(res.states))))
         return
@@ -339,7 +339,7 @@ async def _keeper_write(db_path: str, interaction: discord.Interaction, ctx, kee
     try:
         with get_conn(db_path) as db, one_tx(db) as conn:
             res = keeper_adjust(conn, keeper, campaign_id, iid, raw, reason, quiet, expected=expected)
-            _, news = _assess(conn, keeper, res, ctx.lang)
+            _, news = assess_sanity_loss(conn, keeper, res, ctx.lang)
             here = CampaignService(conn).campaign_for_channel(channel)
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
@@ -351,7 +351,7 @@ async def _keeper_write(db_path: str, interaction: discord.Interaction, ctx, kee
               and (res.posted or bool(res.states)))           # a hit at 0 that set a state, both rulesets
     if public and (not here or here.id != campaign_id):
         await replies.private(interaction, render("kp_applied", ctx.lang))
-    await _post(db_path, interaction, res, ctx.lang, public=public, actor=keeper, said=said, assessed=news)
+    await post_adjustment(db_path, interaction, res, ctx.lang, public=public, actor=keeper, said=said, assessed=news)
 
 
 def _without_san(raw, with_san: bool):
@@ -371,7 +371,7 @@ async def _said(interaction: discord.Interaction, text: str, public: bool) -> No
         log.warning("Could not say the bout question's answer")
 
 
-def _assess(conn, actor, res, lang):
+def assess_sanity_loss(conn, actor, res, lang):
     """Include the day's consequences in the same write as the typed loss."""
     return res, assess(conn, actor, res.campaign.id, res.investigator.id, res.san_event, lang)
 
@@ -391,7 +391,7 @@ def _ready(db_path: str, lang: str, actor: object, public_of):
     return ready
 
 
-async def _ask_bout(db_path: str, interaction: discord.Interaction, ctx, campaign_id: int, investigator_id: int,
+async def ask_adjustment_bout(db_path: str, interaction: discord.Interaction, ctx, campaign_id: int, investigator_id: int,
                     player_id: object, name: str, found, raw, write, post, public: bool, ready=None,
                     private_hit=False, short=0, reason=None, origin=None) -> None:
     """Hold the whole typed entry until the Keeper answers about this bout."""
@@ -453,7 +453,7 @@ def _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, f
             with question.answering(it, "over" if over else "still") as db:
                 entry.recheck(db, actor)
                 target = CampaignService(db).entry(actor, campaign_id, investigator_id).investigator
-                from apps.discord_bot.keeper.magic_views import shortfall
+                from apps.discord_bot.keeper.magic_point_shortfall import shortfall
                 current = shortfall(raw, target) if short else 0
                 offer = hit_choice(db, ctx, interaction, campaign_id, target, _without_san(raw, over),
                                    enter, announce, private=private_hit, short=current, reason=reason, bout=found,
@@ -476,7 +476,7 @@ def _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, f
 
 
 def restore_adjustment(conn, db, q, lang):
-    from apps.discord_bot.keeper.magic_views import MagicChoice
+    from apps.discord_bot.keeper.magic_point_shortfall import MagicChoice
     from apps.discord_bot.play.sanity.sanity_loss_views import TypedLoss, BoutQuestionView
     cid, iid = q["campaign_id"], q["investigator_id"]
     data = q["snapshot"]["data"]
@@ -506,7 +506,7 @@ def restore_adjustment(conn, db, q, lang):
                   if origin.get("keeper") else player_adjust(tx, actor, ctx.channel_id, values, reason, **options))
         if result.investigator.id != iid or result.campaign.id != cid:
             raise InvalidState(Msg("pulp_changed"))
-        return _assess(tx, actor, result, lang)
+        return assess_sanity_loss(tx, actor, result, lang)
 
     async def post(it, out, note):
         if out is None:
@@ -516,7 +516,7 @@ def restore_adjustment(conn, db, q, lang):
         if magic:
             public, console = out[2], magic.console
             note = magic.payment_note(out, origin["pay"], note)
-        await _post(db, it, result, lang, public, actor=actor, assessed=news, said=note, console=console)
+        await post_adjustment(db, it, result, lang, public, actor=actor, assessed=news, said=note, console=console)
 
     if q["kind"] == "bout":
         entry = TypedLoss(db, lang, data["name"], write, post, campaign_id=cid, investigator_id=iid,

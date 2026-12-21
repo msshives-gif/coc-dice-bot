@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from apps.discord_bot.play.combat.damage_text import _fire_range, jam_line, per_lang, throw_range_line
+from apps.discord_bot.play.combat.damage_text import fire_range, jam_line, per_lang, throw_range_line
 from cocbot import combat as C
 from cocbot import weapon_list as WL
 from cocbot.combat_damage import _heavy_hitter_paid, _investigator, _pick, damage_choices
@@ -33,7 +33,7 @@ def _range_line(conn, roll, lang: str) -> Optional[str]:
         return throw_range_line(band, (inv.characteristics or {}).get("STR") if inv is not None else None,
                                 inv.name if inv is not None else "?", lang, weapon=C.thrown_weapon(pick))
     shot = pick is not None and C.spreading_shot(pick.skill or roll.subject_key, pick.damage)
-    return _fire_range(band, shot, pick and pick.name, pick and pick.range, bool(pick and pick.long_weapon), lang)
+    return fire_range(band, shot, pick and pick.name, pick and pick.range, bool(pick and pick.long_weapon), lang)
 
 
 def weapon_line(conn, roll, lang: str) -> Optional[str]:

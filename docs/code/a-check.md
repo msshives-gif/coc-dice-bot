@@ -79,11 +79,11 @@ it replaces, then `settle_change` runs. The old roll row is never changed.
   `cocbot/rolls/opposed.py::answer`, one transaction again. Luck on either side goes through the same
   `LuckConfirmView`, with an `after` callback that redraws the opposed post. Luck spent to break a tie is
   written by `cocbot/rolls/opposed.py::spend_tie_luck` itself, not by `RollService.spend_luck`.
-- **Keeper's concealed check.** `/keeper check` reaches `apps/discord_bot/keeper/keeper_check.py::check_command` and
+- **Keeper's concealed check.** `/keeper check` reaches `apps/discord_bot/keeper/keeper_sheet_and_check.py::check_command` and
   `cocbot/campaigns/concealed.py::concealed_check`. That function opens its own `BEGIN IMMEDIATE`, builds the
   `CheckPlan` itself (no `plan_check`), rolls through `RollTalentService.roll_auto` with no Luck scope, and
   logs a `concealed_roll` History event in the same transaction. The post is private and its
-  `apps/discord_bot/keeper/keeper_check.py::PostConcealedView` holds no stored question.
+  `apps/discord_bot/keeper/keeper_sheet_and_check.py::PostConcealedView` holds no stored question.
 - **A Keeper's pick of a talent effect.** The roller's press on the request from step 8 runs
   `apps/discord_bot/play/rolls/keeper_pick_views.py::KeeperPickView._roll_body`, which calls `run_check` inside the `talent`
   question's `answering` transaction, with the pick and the original interaction id.

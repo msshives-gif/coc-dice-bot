@@ -498,7 +498,7 @@ class ReduceView(QuestionView):
     async def prompt(self, interaction: discord.Interaction, rec: SL.SanityLoss, lang: str, resilient: int,
                      message, halve: bool = True) -> None:
         """The private confirmation, worded as /pulp sanity's; Confirm reduces and edits the posted loss."""
-        from apps.discord_bot.play.luck.pulp_views import _close
+        from apps.discord_bot.play.luck.pulp_views import close_confirmation
         ctx = _ctx(self.db_path, interaction, lang)
         guild, channel = interaction.guild_id, getattr(interaction, "channel_id", None)
         try:
@@ -516,7 +516,7 @@ class ReduceView(QuestionView):
         view: ConfirmView
 
         async def confirm(it: discord.Interaction) -> None:
-            _close(view)
+            close_confirmation(view)
             try:
                 with view.answering(it, "reduce") as conn:
                     current = SL.stored(conn, self.roll_id)
@@ -571,7 +571,7 @@ class ReduceView(QuestionView):
             changes.claim()
 
         async def cancel(it: discord.Interaction) -> None:
-            _close(view)
+            close_confirmation(view)
             await it.response.edit_message(content=render("kp_cancelled", lang), embed=None, view=None)
 
         view = ConfirmView(ctx, confirm, cancel)

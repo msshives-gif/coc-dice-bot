@@ -14,7 +14,7 @@ import discord
 
 from apps.discord_bot.posts import announcer, replies
 
-from apps.discord_bot.play.rolls.roll_actions import _redraw_roll
+from apps.discord_bot.play.rolls.roll_actions import redraw_roll
 from apps.discord_bot.posts.once_views import ctx_for
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
@@ -121,7 +121,7 @@ async def _psychic_pay(parent, interaction: discord.Interaction, lang: str, amou
     else:
         from apps.discord_bot.play.wounds.pulp_psychic import _send
         await _send(interaction, payment_text(p, lang), bool(roll.private))
-    await _redraw_roll(parent, parent_message(parent, interaction))
+    await redraw_roll(parent, parent_message(parent, interaction))
 
 
 async def _already(parent, interaction: discord.Interaction, p, lang: str) -> None:
@@ -330,7 +330,7 @@ def _wound(conn, s, user_id, guild_id, channel_id, lang: str):
 async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False, question=None, answer="pay", line=None):
     """Collect a contingent answer before rolling. Never commit the cost check,
     a push, a replacement or a Luck spend while its HP payment is unresolved."""
-    from apps.discord_bot.play.sanity.pulp_failures import HitChoice
+    from apps.discord_bot.play.sanity.insane_talent_effects import HitChoice
     user = interaction.user.id
     view = None
     from apps.discord_bot.posts.questions import restoring
@@ -448,7 +448,7 @@ class PsychicConView(Question, OwnedView):
             nxt = _hit_view(db, interaction, lang, s, hit, f"ps:{self.roll_id}")
             await _send(interaction, payment_text(s.payment, lang, hp_max=_hp_max(db, s.payment)) + extra + ("\n" + note if note else ""),
                         bool(roll.private), nxt)
-            await _redraw_roll(self.parent, self.roll_message)
+            await redraw_roll(self.parent, self.roll_message)
 
         try:
             await with_cost(db, interaction, lang, self.roll_id, write, post, question=self)
@@ -466,9 +466,9 @@ class PsychicConView(Question, OwnedView):
 
 def _hit_view(db: str, interaction: discord.Interaction, lang: str, s, hit, key: str):
     """A failed CON offers Luck to stay conscious. A successful one may cause a wound."""
-    from apps.discord_bot.play.wounds.pulp_next import WoundNextView, dying_view
+    from apps.discord_bot.play.wounds.wound_followups import WoundNextView, dying_view
     if s.payment.con == FAILED:
-        from apps.discord_bot.play.wounds.pulp_next import ConsciousView
+        from apps.discord_bot.play.wounds.wound_followups import ConsciousView
         p = s.payment
         view = ConsciousView(ctx_for(db, interaction, lang), f"nb_conscious:{key}", p.campaign_id,
                              p.investigator_id, p.investigator_name)

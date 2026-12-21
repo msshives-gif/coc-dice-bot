@@ -25,7 +25,7 @@ from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 from cocbot.ui.keeper_text import mention
-from apps.discord_bot.campaigns.keeper_target import _ctx, _resolve
+from apps.discord_bot.campaigns.campaign_context import campaign_command_context, resolve_keeper_target
 from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
 from cocbot.pulp.states import DYING, STABILISED, held
 from cocbot.ui.roll_text import improvement_line
@@ -39,15 +39,15 @@ log = logging.getLogger(__name__)
 
 async def sheet_command(db_path: str, interaction: discord.Interaction, investigator: str,
                         campaign: Optional[str]) -> None:
-    ctx = _ctx(db_path, interaction)
+    ctx = campaign_command_context(db_path, interaction)
     try:
         with get_conn(db_path) as conn:
-            camp, iid = _resolve(conn, interaction, investigator, campaign)
+            camp, iid = resolve_keeper_target(conn, interaction, investigator, campaign)
             embed = keeper_sheet_embed(conn, interaction.user.id, camp.id, iid, ctx.lang)
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
-    from apps.discord_bot.sheet.sheet_rest_views import SheetPagesView, keeper_loader
+    from apps.discord_bot.sheet.sheet_pages import SheetPagesView, keeper_loader
     view = SheetPagesView(interaction.user.id, ctx.lang, keeper_loader(db_path, interaction.user.id, camp.id, iid,
                                                                       ctx.lang))
     await interaction.response.send_message(render("ks_sheet_private", ctx.lang), embed=embed, view=view,
@@ -88,14 +88,14 @@ def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: o
 
 async def check_command(db_path: str, interaction: discord.Interaction, investigator: str, subject: str,
                         difficulty: str, bonus: int, penalty: int, campaign: Optional[str]) -> None:
-    ctx = _ctx(db_path, interaction)
+    ctx = campaign_command_context(db_path, interaction)
     from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
     if max(abs(bonus or 0), abs(penalty or 0)) > MAX_BONUS_PENALTY_DICE:
         await replies.private(interaction, render("fx18w_dice", ctx.lang))
         return
     try:
         with get_conn(db_path) as conn:
-            camp, iid = _resolve(conn, interaction, investigator, campaign)
+            camp, iid = resolve_keeper_target(conn, interaction, investigator, campaign)
             roll = concealed_check(conn, interaction.user.id, camp.id, iid, subject,
                                    dice_requested=bool(bonus or penalty),
                                    bonus_penalty=int(bonus or 0) - int(penalty or 0), difficulty=difficulty,
@@ -148,7 +148,7 @@ class PostConcealedView(announcer.View):
         self.add_item(self.post_button)
         if publication_only:
             return  # /rolls recovers the stored decisions separately.
-        from apps.discord_bot.play.combat.pulp_run_views import controls
+        from apps.discord_bot.play.combat.fight_controls import controls
         from apps.discord_bot.play.rolls.improvement_views import pow_button
         with get_conn(db_path) as conn:
             roll = RollService(conn)._get(roll_id)
@@ -167,7 +167,7 @@ class PostConcealedView(announcer.View):
         """Send first; the reveal is recorded and the button removed only once the post went out. A post that
         fails records nothing, keeps the button and says so once."""
         from apps.discord_bot.posts.announcer import post_channel
-        ctx = _ctx(self.db_path, interaction)
+        ctx = campaign_command_context(self.db_path, interaction)
         try:
             with get_conn(self.db_path) as conn:
                 roll = post_concealed(conn, interaction.user.id, self.roll_id, record=False)
@@ -182,7 +182,7 @@ class PostConcealedView(announcer.View):
         embed = _embed(self.db_path, roll, self.keeper_name, self.lang, "ks_posted_line", interaction.user.id)
         here = getattr(interaction, "channel_id", None)
         target = post_channel(self.db_path, self.campaign_id, here)
-        from apps.discord_bot.play.combat.pulp_run_views import controls
+        from apps.discord_bot.play.combat.fight_controls import controls
         with get_conn(self.db_path) as conn:
             draw = controls(conn, roll, self.db_path, ctx.lang)
             pow_check = available(conn, roll)

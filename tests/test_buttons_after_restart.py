@@ -131,7 +131,7 @@ class DeadButtonTests(unittest.TestCase):
 
     def test_concealed_post_survives_restart_but_only_one_copy_can_publish(self):
         from apps.discord_bot.recovery.dead_buttons import reply
-        from apps.discord_bot.keeper.keeper_check import check_command
+        from apps.discord_bot.keeper.keeper_sheet_and_check import check_command
         from apps.discord_bot.keeper.roster_views import render_roster
         from apps.discord_bot.posts.panels import Ctx
 

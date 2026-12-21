@@ -26,7 +26,7 @@ def ctx_for(db_path: str, interaction: discord.Interaction, lang: str) -> Ctx:
                channel_id=getattr(interaction, "channel_id", None))
 
 
-class _OnceView(Question, OwnedView):
+class OnceView(Question, OwnedView):
     """The owner's buttons on a posted result; the first press of any of them that acts closes them all. A refused
     press uses nothing up. ``about``: (investigator id, name) the result was about; a press while the owner acts
     with another investigator is refused."""

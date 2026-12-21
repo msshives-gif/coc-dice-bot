@@ -26,9 +26,9 @@ from apps.discord_bot.posts import announcer, replies
 
 from apps.discord_bot.posts.questions import Decision, Question, QuestionView, QuestionModal
 
-from apps.discord_bot.posts.once_views import _OnceView, post_followup
+from apps.discord_bot.posts.once_views import OnceView, post_followup
 from apps.discord_bot.play.rolls.followup_checks import con_roll_for, post_check_roll
-from apps.discord_bot.play.wounds.pulp_next import drop_stale
+from apps.discord_bot.play.wounds.wound_followups import drop_stale
 from apps.discord_bot.posts.post_views import hold
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from cocbot.rolls.outcome import outcome
@@ -72,7 +72,7 @@ def _held(db_path: str, campaign_id: int, investigator_id: int):
 def std_view(db_path: str, changes, lang: str, key: str):
     """The buttons a 7e change calls for (None: none), for that investigator's player: Roll CON (dying) for one just
     marked dying, Roll CON (hourly) for one just stabilised, Roll CON for a Major Wound that left them conscious above
-    0 (pulp_next.dying_view hands every 7e change here)."""
+    0 (wound_followups.dying_view hands every 7e change here)."""
     dying = S.dying_added(changes)
     if dying is not None and dying.user_id:
         return StdDyingView(_ctx_for(db_path, dying.user_id, lang), dying.campaign_id, dying.investigator_id,
@@ -97,9 +97,9 @@ def std_view(db_path: str, changes, lang: str, key: str):
 
 def conscious_view(db_path: str, user_id, campaign_id: int, investigator_id: int, name: str, key: str, lang: str):
     """(Keeper Rulebook p. 125): in a standard 7e campaign with Luck spending on, a failed Major Wound CON roll
-    or being knocked out at 0 carries Stay conscious (Luck) for that player, as in Pulp (pulp_next.ConsciousView).
+    or being knocked out at 0 carries Stay conscious (Luck) for that player, as in Pulp (wound_followups.ConsciousView).
     None while the campaign's Luck spending is off."""
-    from apps.discord_bot.play.wounds.pulp_next import ConsciousView
+    from apps.discord_bot.play.wounds.wound_followups import ConsciousView
     with get_conn(db_path) as conn:
         if not CampaignService(conn).channel_rules(campaign_id)[1].luck_spending:
             return None
@@ -118,7 +118,7 @@ def con_due(h) -> bool:
     return S.MAJOR_WOUND in h and not ({S.UNCONSCIOUS_CON, S.UNCONSCIOUS_ZERO, S.DYING, S.DEAD, S.STABILISED} & set(h))
 
 
-class MajorConView(_OnceView):
+class MajorConView(OnceView):
     """A Major Wound above 0: "Roll CON" for that player; a failure marks Unconscious (keyed to the hit). Each press
     reads the states again: no roll once it is no longer due."""
 
@@ -246,7 +246,7 @@ async def hourly_roll(interaction: discord.Interaction, db_path: str, lang: str,
     await post_followup(interaction, text, nxt)
 
 
-class StdDyingView(_OnceView):
+class StdDyingView(OnceView):
     """A dying 7e investigator: "Roll CON (dying)" for that player (no Avoid death: that is Pulp's). Each press reads
     the states again."""
 
@@ -265,7 +265,7 @@ class StdDyingView(_OnceView):
 
 
 async def std_dying_con(view, interaction: discord.Interaction) -> bool:
-    """A standard 7e dying roll pressed on a view (its ctx, campaign_id, investigator_id, name, key; a _OnceView, so a
+    """A standard 7e dying roll pressed on a view (its ctx, campaign_id, investigator_id, name, key; a OnceView, so a
     Keeper may press it for the player): StdDyingView's button, and a Pulp dying post's Roll CON once
     the campaign plays standard 7e, which a plain /check CON is read as too (after_check). False: refused, said."""
     if S.DYING not in _held(view.ctx.db_path, view.campaign_id, view.investigator_id):
@@ -281,7 +281,7 @@ async def std_dying_con(view, interaction: discord.Interaction) -> bool:
     return True
 
 
-class StabilisedView(_OnceView):
+class StabilisedView(OnceView):
     """A stabilised investigator: "Roll CON (hourly)" for that player. Each press reads the states again."""
 
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str, key: str):
@@ -429,8 +429,8 @@ class RestDayView(QuestionView):
 async def rest_command(db_path: str, interaction: discord.Interaction) -> None:
     """/keeper rest: in a campaign channel, a Keeper gives the latest game day's rest (as the button on /keeper day's
     post does, once per day)."""
-    from apps.discord_bot.campaigns.campaign_context import _ctx
-    ctx = _ctx(db_path, interaction)
+    from apps.discord_bot.campaigns.campaign_context import campaign_command_context
+    ctx = campaign_command_context(db_path, interaction)
     with get_conn(db_path) as conn:
         camp = CampaignService(conn).campaign_for_channel(getattr(interaction, "channel_id", None))
     if camp is None:
@@ -659,8 +659,8 @@ async def _post_recovery(db_path: str, first, rest, keeper_id: object, lang: str
 async def recovery_command(db_path: str, interaction: discord.Interaction) -> None:
     """/keeper recovery: in a campaign channel, a Keeper posts the week's recovery rolls there. Posted again within
     twelve hours, it names the last post (when, by whom) and asks "Post it again" first."""
-    from apps.discord_bot.campaigns.campaign_context import _ctx
-    ctx = _ctx(db_path, interaction)
+    from apps.discord_bot.campaigns.campaign_context import campaign_command_context
+    ctx = campaign_command_context(db_path, interaction)
     channel = getattr(interaction, "channel_id", None)
     try:
         with get_conn(db_path) as conn:
@@ -682,11 +682,11 @@ async def recovery_command(db_path: str, interaction: discord.Interaction) -> No
             await replies.reply_error(interaction, e, ctx.db_path)
         return
     from apps.discord_bot.posts.panels import ConfirmView
-    from apps.discord_bot.play.luck.pulp_views import _close
+    from apps.discord_bot.play.luck.pulp_views import close_confirmation
     view: ConfirmView
 
     async def again(it: discord.Interaction) -> None:
-        _close(view)
+        close_confirmation(view)
         try:
             await it.response.edit_message(content=render("pp_posted", ctx.lang), embed=None, view=None)
             await _post_recovery(db_path, it.followup.send, it.followup.send, it.user.id, ctx.lang, camp)
@@ -694,7 +694,7 @@ async def recovery_command(db_path: str, interaction: discord.Interaction) -> No
             await replies.reply_error(it, e, db_path)
 
     async def cancel(it: discord.Interaction) -> None:
-        _close(view)
+        close_confirmation(view)
         await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
 
     view = ConfirmView(ctx, again, cancel)

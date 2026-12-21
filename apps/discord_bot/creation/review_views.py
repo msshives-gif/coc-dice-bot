@@ -14,7 +14,7 @@ from typing import List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.posts import replies
-from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation, creation_finished_text, finish_copy_line, render_step
+from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation, creation_finished_text, finish_copy_line, render_step
 from apps.discord_bot.creation.choices_views import choice_slots
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.questions import Question
@@ -27,7 +27,7 @@ from cocbot.i18n import label, localize, render, Msg, skill_names, localized_nam
 from cocbot.occupations.rules import choice_count, named_slot
 from cocbot.occupations.service import ChoicesChanged, all_skill_keys, load_picks, skill_bases
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
-from apps.discord_bot.creation.creation_standing import EMBED_ROOM, PANEL_FIELDS, balance, fit
+from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, balance, fit
 from cocbot.ui.creation_text import (occupation_label,
                                      occupation_title)
 from cocbot.pulp import data as pulp_data
@@ -496,7 +496,7 @@ def review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, "ReviewFixV
     check = r.svc.check_for(r.inv)
     manual = r.svc.unreconciled(r.inv)
     f = findings(r, check)
-    e = _base_embed(r, "review")
+    e = base_embed(r, "review")
     fields = []
     if manual:
         bases = skill_bases(r.svc.conn, r.inv)
@@ -587,10 +587,10 @@ class ReviewFixView(ReviewStepView):
         elif kind == "gear":
             await interaction.response.send_modal(review_gear_modal(self.ctx, self._fresh()))
         elif kind == "page":
-            from apps.discord_bot.sheet.sheet_rest_views import open_story
+            from apps.discord_bot.sheet.sheet_pages import open_story
             await open_story(interaction, self.ctx, self.investigator_id, where[1])
         elif kind == "weapons":
-            from apps.discord_bot.sheet.sheet_rest_views import render_weapons
+            from apps.discord_bot.sheet.sheet_pages import render_weapons
             embed, view = render_weapons(self.ctx, self.investigator_id)
             await interaction.response.edit_message(content=None, embed=embed, view=view)
         elif kind == "choice":
@@ -636,7 +636,7 @@ class ReviewFixView(ReviewStepView):
 
 def review_gear_modal(ctx: Ctx, inv):
     """The gear form (TextModal) opened from Review, drawing Review again after saving."""
-    from apps.discord_bot.sheet.sheet_rest_views import TextModal
+    from apps.discord_bot.sheet.sheet_pages import TextModal
 
     class _Modal(TextModal):
         def redraw(self):

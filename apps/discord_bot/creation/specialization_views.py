@@ -16,7 +16,7 @@ from cocbot.i18n import Msg, label, skill_names
 from cocbot.occupations.rules import MODE_SET
 from cocbot.ui.creation_text import skill_total_label
 
-def _merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str, str, str]],
+def merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str, str, str]],
                    keep: Sequence[str]) -> Pending:
     """The specializations named and not saved yet that are still used by ``keep`` (the draft), newest last, one per key."""
     out = {p[0]: tuple(p) for p in (*old, *new)}
@@ -34,7 +34,7 @@ def _merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str,
 def spec_options(r: R, family: str) -> List[Tuple[str, str, str]]:
     """(name, description, label) for the naming menu, at most 25; the label is what the player would
     roll first and the base beside it ("French 41 (base 1)"), or the name when the base is not known."""
-    from apps.discord_bot.creation.creation_standing import skill_values
+    from apps.discord_bot.creation.creation_display import skill_values
     mine = set(specs.held(r.svc.conn, r.inv.id))
     suggested = {specs.key_for(family, s) for s in specs.suggestions(family)}
     value = skill_values(r)

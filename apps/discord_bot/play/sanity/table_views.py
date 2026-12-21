@@ -9,7 +9,7 @@ import discord
 
 from apps.discord_bot.play.sanity.table_changes import PendingBout, apply_changes
 from apps.discord_bot.play.sanity.table_targets import (
-    Target, _is_keeper, _linked, _plays, _suspends, no_pulp_talents, require_insane_offer,
+    Target, is_keeper, channel_linked, in_campaign, amnesia_applies, no_pulp_talents, require_insane_offer,
 )
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
@@ -87,13 +87,13 @@ class TableNextView(QuestionView):
                     self.insanity_at_roll = TE.bout_condition(conn, target.campaign_id, target.inv.id,
                                                               target.insanity_event, target.repeat_loss)
         # a participant's numbers change only in the campaign's channels: elsewhere nothing is offered for it
-        elsewhere = target.campaign_id is None and _plays(db_path, target.inv.id)
+        elsewhere = target.campaign_id is None and in_campaign(db_path, target.inv.id)
         if self.changes and not elsewhere:
             code = "tr2_keeper_apply" if target.campaign_id else "nt_btn_apply"
             self.apply_button = self._button(label(code, lang, 80, name=target.name, fit_field="name"), "📝",
                                              self._apply, discord.ButtonStyle.danger)
         # The bot sets amnesia itself when it suspends talents.
-        amnesia = any(is_amnesia(k, entry) for k in _BOUTS) and _suspends(db_path, target)
+        amnesia = any(is_amnesia(k, entry) for k in _BOUTS) and amnesia_applies(db_path, target)
         if entry.condition is not None and target.campaign_id is not None and not amnesia:
             self.condition_button = self._button(label("nt_btn_condition", lang, 80), "📌", self._condition,
                                                  discord.ButtonStyle.secondary)
@@ -160,11 +160,11 @@ class TableNextView(QuestionView):
 
     # --- who may press --------------------------------------------------------------------------------------------
     async def _keeper_only(self, interaction: discord.Interaction) -> bool:
-        if not (self.target.campaign_id is not None and _is_keeper(self.db_path, self.target.campaign_id,
+        if not (self.target.campaign_id is not None and is_keeper(self.db_path, self.target.campaign_id,
                                                                    interaction.user.id)):
             await replies.private(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
             return False
-        if not _linked(self.db_path, self.target.campaign_id, getattr(interaction, "channel_id", None)):
+        if not channel_linked(self.db_path, self.target.campaign_id, getattr(interaction, "channel_id", None)):
             await replies.private(interaction, f"⚠️ {render('nt_unlinked', self.lang)}")
             return False
         return True
@@ -173,7 +173,7 @@ class TableNextView(QuestionView):
         if str(interaction.user.id) != str(self.target.inv.owner_user_id):
             await replies.private(interaction, f"⚠️ {render('nt_owner_only', self.lang, name=self.target.name)}")
             return False
-        if self.target.campaign_id is None and _plays(self.db_path, self.target.inv.id):
+        if self.target.campaign_id is None and in_campaign(self.db_path, self.target.inv.id):
             await replies.private(interaction, f"⚠️ {render('nt_in_campaign', self.lang, name=self.target.name)}")
             return False
         return True
@@ -187,7 +187,7 @@ class TableNextView(QuestionView):
 
     def hit_offer(self, interaction, button, damage):
         """Ask before writing the table result. Keep the original Keeper as actor."""
-        from apps.discord_bot.play.sanity.pulp_failures import HitChoice
+        from apps.discord_bot.play.sanity.insane_talent_effects import HitChoice
         from apps.discord_bot.play.wounds.zero_hit import ZeroChoice, stamp
         from apps.discord_bot.posts.post_views import join_views
         cid, iid, actor = self.target.campaign_id, self.target.inv.id, interaction.user.id

@@ -6,10 +6,10 @@ import logging
 import discord
 
 from apps.discord_bot.play.combat.fumbles import fumble_chain_key
-from apps.discord_bot.play.rolls.roll_actions import _done
-from apps.discord_bot.play.rolls.undone import _undone_code
+from apps.discord_bot.play.rolls.roll_actions import pulp_action_recorded
+from apps.discord_bot.play.rolls.undone import undone_code
 from apps.discord_bot.play.wounds.fatal_first_aid import fatal_lines
-from apps.discord_bot.play.wounds.pulp_next import ConsciousView, dying_followup
+from apps.discord_bot.play.wounds.wound_followups import ConsciousView, dying_followup
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.post_views import hold
 
@@ -55,7 +55,7 @@ def consequence_title(conn, roll, lang):
 
 def result_lines(conn, roll, lang: str):
     """Lines the roll's message adds once a next step was taken on it."""
-    out = [render("nb_fumble_ignored", lang)] if _done(conn, fumble_chain_key(conn, roll.id)) else []
+    out = [render("nb_fumble_ignored", lang)] if pulp_action_recorded(conn, fumble_chain_key(conn, roll.id)) else []
     keys = held_keys(conn, roll.campaign_id, roll.investigator_id)       # informs; never refuses
     if roll.subject_key in ("SAN", "INT"):
         keys = tuple(k for k in keys if k != MAJOR_WOUND)
@@ -106,7 +106,7 @@ def judged_lines(conn, roll, lang: str):
     if j is None:
         return None
     if j.undone_how is not None and (rid == roll.id or j.undone_by == roll.id):
-        out = [render(_undone_code(j.kind), lang, name=name, how=render(f"sw_w_how_{j.undone_how}", lang))]
+        out = [render(undone_code(j.kind), lang, name=name, how=render(f"sw_w_how_{j.undone_how}", lang))]
         if j.partial:
             out.append(render("sw_w_undo_partial", lang, name=name))
         return out

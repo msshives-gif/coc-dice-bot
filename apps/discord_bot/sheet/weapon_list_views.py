@@ -11,7 +11,7 @@ from typing import List, Optional, Tuple
 from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.play.combat.weapon_pick_views import _name, _option
+from apps.discord_bot.play.combat.weapon_pick_views import weapon_name, weapon_option
 from apps.discord_bot.posts.panels import Ctx, service, OwnedView
 from cocbot import weapon_list as WL
 from cocbot.characters import sheet_rest as sr
@@ -45,7 +45,7 @@ def card_text(conn, entry: dict, ruleset: Optional[str], lang: str) -> str:
     v = WL.values(entry, ruleset)
     era = render("fx17b2_modern_era", lang) if v["era"] == "modern" else v["era"]
     other = v["en"] if lang == "zh" else v["zh"]
-    lines = [render("sw_d_card_head", lang, name=_name(v, lang), other=other, kind=render(f"sw_d_kind_{v['kind']}", lang),
+    lines = [render("sw_d_card_head", lang, name=weapon_name(v, lang), other=other, kind=render(f"sw_d_kind_{v['kind']}", lang),
                     skill=skill_names(conn, lang).get(v["skill"], v["skill"])),
              render("sw_d_card_fields", lang, damage=v["damage"], range=v["range"], attacks=v["attacks"],
                     ammo=v["ammo"] or "—", malf=v["malfunction"] if v["malfunction"] is not None else "—"),
@@ -140,7 +140,7 @@ class WeaponListView(OwnedView):
         if found:
             self.weapon_select = discord.ui.Select(
                 placeholder=label("sw_d_pick_weapon", lang, 150), row=1,
-                options=[_option(w, lang, inv.ruleset) for w in found[:WL.RESULTS_MAX]])
+                options=[weapon_option(w, lang, inv.ruleset) for w in found[:WL.RESULTS_MAX]])
             for o in self.weapon_select.options:
                 o.default = o.value == picked
             self.weapon_select.callback = self._weapon  # type: ignore[assignment]
@@ -178,7 +178,7 @@ class WeaponListView(OwnedView):
         await interaction.response.send_modal(SearchModal(self))
 
     async def _add(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.sheet_rest_views import render_weapons
+        from apps.discord_bot.sheet.sheet_pages import render_weapons
         entry = WL.get(self.picked) if self.picked else None
         if entry is None:
             await replies.private(interaction, render("sw_d_list_gone", self.ctx.lang))
@@ -201,7 +201,7 @@ class WeaponListView(OwnedView):
         await interaction.response.edit_message(content=text, embed=embed, view=view)
 
     async def _back(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.sheet_rest_views import render_weapons
+        from apps.discord_bot.sheet.sheet_pages import render_weapons
         embed, view = render_weapons(self.ctx, self.inv.id)
         await interaction.response.edit_message(content=None, embed=embed, view=view)
 

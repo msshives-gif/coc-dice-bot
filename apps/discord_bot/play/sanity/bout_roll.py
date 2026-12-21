@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import discord
 
-from apps.discord_bot.play.sanity.table_targets import Target, _linked, no_pulp_talents
+from apps.discord_bot.play.sanity.table_targets import Target, channel_linked, no_pulp_talents
 from apps.discord_bot.play.sanity.table_views import table_view
 from apps.discord_bot.posts import announcer, replies
 
@@ -35,7 +35,7 @@ def offer_bout(conn, roll) -> bool:
 async def press_bout(parent, interaction: discord.Interaction, lang: str, table_key: str) -> None:
     """A Keeper of the roll's campaign rolls the bout on `table_key` about the roll's investigator and applies the
     talent's fixed Sanity loss through the campaign's writer, with a history line keyed to the roll; once per roll."""
-    from apps.discord_bot.play.rolls.roll_actions import _redraw_roll
+    from apps.discord_bot.play.rolls.roll_actions import redraw_roll
     from apps.discord_bot.play.luck.pulp_views import rng
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
@@ -46,7 +46,7 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     if not keeper:
         await replies.private(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
         return
-    if not _linked(parent.db_path, roll.campaign_id, roll.channel_id):
+    if not channel_linked(parent.db_path, roll.campaign_id, roll.channel_id):
         await replies.private(interaction, f"⚠️ {render('rs3_unlinked', lang)}")
         return
     if changed:
@@ -124,4 +124,4 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         from apps.discord_bot.posts.post_views import join_views
         view = join_views(view, am_view)
     await announcer.post(interaction, "\n".join(lines), view)
-    await _redraw_roll(parent, getattr(interaction, "message", None))
+    await redraw_roll(parent, getattr(interaction, "message", None))

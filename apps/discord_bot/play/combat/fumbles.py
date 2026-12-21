@@ -4,7 +4,7 @@ from __future__ import annotations
 import discord
 
 from apps.discord_bot.posts import replies
-from apps.discord_bot.play.rolls.roll_actions import _done, _ours, _redraw_roll, _same_hero
+from apps.discord_bot.play.rolls.roll_actions import pulp_action_recorded, hero_owns_roll, redraw_roll, hero_refusal
 from apps.discord_bot.posts.once_views import ctx_for
 
 from cocbot.campaigns.standing import pulp_changed
@@ -47,9 +47,9 @@ def fumble_cost(roll) -> int:
 
 def offer_fumble(conn, roll) -> bool:
     """Ignore a weapon fumble or malfunction on a single roll, opposed side or member of a set."""
-    return (_ours(conn, roll, sides=True) and fumble_cost(roll) > 0 and _melee_or_firearm(conn, roll)
+    return (hero_owns_roll(conn, roll, sides=True) and fumble_cost(roll) > 0 and _melee_or_firearm(conn, roll)
             and (outcome(roll).fumble or outcome(roll).malfunction is not None)
-            and not _done(conn, fumble_chain_key(conn, roll.id)))
+            and not pulp_action_recorded(conn, fumble_chain_key(conn, roll.id)))
 
 
 async def press_fumble(parent, interaction: discord.Interaction, lang: str) -> None:
@@ -62,14 +62,14 @@ async def press_fumble(parent, interaction: discord.Interaction, lang: str) -> N
     if changed:
         await replies.private(interaction, render("fx17c_talent_rules", lang))
         return
-    why = _same_hero(parent.db_path, interaction, roll)
+    why = hero_refusal(parent.db_path, interaction, roll)
     if why is not None:
         await replies.private(interaction, f"⚠️ {render(why, lang)}")
         return
     message = getattr(interaction, "message", None)
 
     async def then(_result) -> None:
-        await _redraw_roll(parent, message)
+        await redraw_roll(parent, message)
     with get_conn(parent.db_path) as conn:
         key = fumble_chain_key(conn, roll.id)
     await start_spend(interaction, ctx_for(parent.db_path, interaction, lang), "ignore_fumble",

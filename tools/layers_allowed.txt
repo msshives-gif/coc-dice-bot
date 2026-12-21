@@ -1,6 +1,6 @@
 local apps.discord_bot.creation.arrange_views -> discord.sheet
 local apps.discord_bot.creation.campaign_choice_views -> discord.sheet
-local apps.discord_bot.creation.char_methods -> discord.sheet
+local apps.discord_bot.creation.characteristic_methods -> discord.sheet
 local apps.discord_bot.creation.creation_views -> discord.sheet
 local apps.discord_bot.creation.experience_views -> discord.sheet
 local apps.discord_bot.creation.pulp_creation_views -> discord.sheet

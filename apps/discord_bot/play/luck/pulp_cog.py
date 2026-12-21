@@ -107,7 +107,7 @@ async def send_result(interaction: discord.Interaction, text: str, public: bool 
 
 async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, hero, damage: int,
                       note: Optional[str] = None, *, reserve=None, off=0, question=None) -> bool:
-    from apps.discord_bot.play.sanity.pulp_failures import personal_post, write_wound
+    from apps.discord_bot.play.sanity.insane_talent_effects import personal_post, write_wound
     try:
         with get_conn(db_path) as conn, (question.answering(interaction, (damage, off))
                                          if question else one_tx(conn)) as tx:
@@ -310,7 +310,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             return
         if not apply or damage == 0 or ask:
             w = R.wound_outcome(hp_max, hp, damage)
-            from apps.discord_bot.play.sanity.pulp_failures import con_view, wound_choice
+            from apps.discord_bot.play.sanity.insane_talent_effects import con_view, wound_choice
             text = wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents)
             if apply and damage:
                 view = wound_choice(self.db_path, ctx.lang, hero, damage, interaction)
@@ -542,11 +542,11 @@ __all__: List[str] = ["PulpCog", "TABLE_CHOICES", "TOPIC_CHOICES"]
 
 async def confirm_recovery(interaction, ctx, inv, last, request):
     from apps.discord_bot.posts.panels import ConfirmView
-    from apps.discord_bot.play.luck.pulp_views import _close
+    from apps.discord_bot.play.luck.pulp_views import close_confirmation
     view: ConfirmView
 
     async def again(it: discord.Interaction) -> None:
-        _close(view)
+        close_confirmation(view)
         try:
             # the prompt's key is the command's id: a second press replays it; bound to the hero it named
             with view.answering(it, "recover") as tx:
@@ -565,7 +565,7 @@ async def confirm_recovery(interaction, ctx, inv, last, request):
             await it.followup.send(part, ephemeral=True)
 
     async def cancel(it: discord.Interaction) -> None:
-        _close(view)
+        close_confirmation(view)
         await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
 
     view = ConfirmView(ctx, again, cancel)

@@ -61,7 +61,7 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
     """Write the changes and return the text to post. In a campaign: current values through `keeper_adjust` (the
     actor must be one of its Keepers; logged in its history), POW through the sheet's writer and a history line.
     Outside one: the actor must own the investigator; the sheet's writers. Raises the writers' refusals.
-    ``views`` gets the views the post carries: a dying hero's buttons (pulp_next.dying_view) and a Sanity loss's
+    ``views`` gets the views the post carries: a dying hero's buttons (wound_followups.dying_view) and a Sanity loss's
     (sanity_day_views.follow), when there are any."""
     lines: List[str] = []
     typed(reason)  # the public table entry, including when a later choice settles it
@@ -204,7 +204,7 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
             if res.reason and not any(c.applied for c in res.changes) and not announcer.Receipt().text:
                 lines.append(f"_{escape_markdown(res.reason)}_")
             if views is not None:
-                from apps.discord_bot.play.wounds.pulp_next import con_view, dying_view
+                from apps.discord_bot.play.wounds.wound_followups import con_view, dying_view
                 key = f"nt:{res.hp_event_id}"
                 views.extend(v for v in (None if halving else dying_view(db_path, res.states, lang, key),
                                       None if halving else con_view(db_path, target.campaign_id, inv.id,

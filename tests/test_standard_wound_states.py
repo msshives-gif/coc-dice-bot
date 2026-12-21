@@ -121,7 +121,7 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvalidState
         from cocbot.pulp.states_std import healing, stabilised_failed
-        from apps.discord_bot.play.wounds.pulp_next import write_states
+        from apps.discord_bot.play.wounds.wound_followups import write_states
         self.fresh(12)
         self.hit("-12")
         pending = self.hit("-13")[2]["view"]

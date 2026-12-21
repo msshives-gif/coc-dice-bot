@@ -13,7 +13,7 @@ from cocbot.rulesets import PULP
 from cocbot.ui.quick_adjust_text import result_text, armour_note
 
 
-async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, public: bool,
+async def post_adjustment(db_path: str, interaction: discord.Interaction, res, lang: str, public: bool,
                 actor: Optional[object] = None, said: Optional[str] = None, followed=None,
                 tough: bool = True, console: bool = False, assessed=None) -> None:
     actor = interaction.user.id if actor is None else actor
@@ -29,7 +29,7 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
 
 
 def post_content(db_path, res, lang, public, actor, key, followed=None, tough=True, assessed=None):
-    from apps.discord_bot.play.wounds.pulp_next import con_view, dying_view
+    from apps.discord_bot.play.wounds.wound_followups import con_view, dying_view
     from apps.discord_bot.posts.post_views import join_views
     from apps.discord_bot.play.sanity.sanity_day_views import follow, with_lines
     lines, view, news = followed if followed is not None else follow(
@@ -74,4 +74,4 @@ def post_content(db_path, res, lang, public, actor, key, followed=None, tough=Tr
 async def post_result(db_path: str, interaction: discord.Interaction, res, lang: str, said: Optional[str] = None,
                       *, first_hit: bool = False) -> None:
     """Only the first application of a hit offers Tough Guy. Reductions keep the original controls."""
-    await _post(db_path, interaction, res, lang, public=True, said=said, tough=first_hit)
+    await post_adjustment(db_path, interaction, res, lang, public=True, said=said, tough=first_hit)

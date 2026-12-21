@@ -9,7 +9,7 @@ from apps.discord_bot.posts import replies
 from cocbot.campaigns import event_kinds as ek
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.play.wounds.adjust_post import _post
+from apps.discord_bot.play.wounds.adjust_post import post_adjustment
 from apps.discord_bot.posts.panels import OwnedView
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.sanity_bouts import typed_loss_bout
@@ -145,7 +145,7 @@ class MagicChoice(Question, OwnedView):
         return result, news, public, cost, short
 
     async def _choose(self, interaction, pay):
-        from apps.discord_bot.keeper.adjust_commands import _ask_bout, hit_choice
+        from apps.discord_bot.keeper.adjust_commands import ask_adjustment_bout, hit_choice
         ctx = self.ctx
         if not await self.interaction_check(interaction):
             return
@@ -155,7 +155,7 @@ class MagicChoice(Question, OwnedView):
 
         async def post(it, out, said):
             result, news, public = out[:3]
-            await _post(ctx.db_path, it, result, ctx.lang, public, actor=ctx.owner_id, assessed=news,
+            await post_adjustment(ctx.db_path, it, result, ctx.lang, public, actor=ctx.owner_id, assessed=news,
                         said=self.payment_note(out, pay, said), console=self.console, tough=not pay or bool(result.prior_hp))
 
         write = partial(self._write, pay=pay)
@@ -179,7 +179,7 @@ class MagicChoice(Question, OwnedView):
         self.used = True
         self.stop()
         if bout:
-            await _ask_bout(ctx.db_path, interaction, ctx, self.cid, self.iid, inv.owner_user_id, inv.name, bout,
+            await ask_adjustment_bout(ctx.db_path, interaction, ctx, self.cid, self.iid, inv.owner_user_id, inv.name, bout,
                             self.raw, write, post,
                             public=not self.keeper, private_hit=private, short=current,
                             reason=self.reason, origin=dict(magic=self.args, pay=pay))

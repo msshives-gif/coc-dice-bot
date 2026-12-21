@@ -6,9 +6,9 @@ from typing import Optional
 
 import discord
 
-from apps.discord_bot.play.rolls.roll_actions import _redraw_roll
+from apps.discord_bot.play.rolls.roll_actions import redraw_roll
 from apps.discord_bot.play.wounds.heal_views import HEAL_SKILLS, heal_roll
-from apps.discord_bot.play.wounds.pulp_next import dying_view
+from apps.discord_bot.play.wounds.wound_followups import dying_view
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.once_views import post_followup
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT, OwnedView
@@ -230,7 +230,7 @@ class FatalPickView(Question, OwnedView):
             receipt = announcer.Receipt(message=getattr(interaction, "message", None))
             await interaction.response.edit_message(content=receipt.with_text(text), view=view, allowed_mentions=discord.AllowedMentions.none())
             receipt.claim()
-        await _redraw_roll(self.parent, self.roll_message)
+        await redraw_roll(self.parent, self.roll_message)
         return True
 
 

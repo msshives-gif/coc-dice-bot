@@ -156,7 +156,7 @@ class SoakView(Question, OwnedView):
         note = render("tg_note", lang, name=hero.inv.name, damage=damage, off=absorbed, taken=preview.damage)
         self.used = True
         if preview.question == "resist":
-            from apps.discord_bot.play.sanity.pulp_failures import wound_choice
+            from apps.discord_bot.play.sanity.insane_talent_effects import wound_choice
             try:
                 with self.answering(interaction, (damage, off)):
                     view = wound_choice(ctx.db_path, lang, hero, damage, interaction, reserve=reserve, lead=note, off=off,

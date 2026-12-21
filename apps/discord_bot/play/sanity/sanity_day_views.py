@@ -54,7 +54,7 @@ from cocbot.campaigns.self_help import phase_event
 log = logging.getLogger(__name__)
 
 # A typed INT check can settle a live loss post too. Discord owns the views' lifetimes.
-_int_posts = WeakValueDictionary()
+int_posts = WeakValueDictionary()
 
 
 async def _close_int_posts(db_path, loss, interaction, pressed=None):
@@ -64,7 +64,7 @@ async def _close_int_posts(db_path, loss, interaction, pressed=None):
     if pressed:
         await pressed._spent(interaction, pressed.int_button)
     for event in {first, last}:
-        live = _int_posts.get((db_path, event))
+        live = int_posts.get((db_path, event))
         if live and getattr(live.host, "message", None) and not live.host.is_finished():
             await live._spent(interaction, live.int_button, message=live.host.message, combined=event != last)
 
@@ -414,7 +414,7 @@ class SanityButtons:
     def attach(self, view: discord.ui.View) -> discord.ui.View:
         self.host = view
         if self.int_button:
-            _int_posts[self.db_path, self.loss_event] = self
+            int_posts[self.db_path, self.loss_event] = self
         for b in self.items:
             view.add_item(b)
         return view
@@ -432,7 +432,7 @@ class SanityButtons:
                 reduce.disabled = True
             if combined and self.belief_button:
                 self.belief_button.label = label("tr2_converted", self.lang, 80)
-            _int_posts.pop((self.db_path, self.loss_event), None)
+            int_posts.pop((self.db_path, self.loss_event), None)
         if message is not None and self.host is not None:
             from apps.discord_bot.posts.post_views import shown_view
             try:
@@ -599,7 +599,7 @@ class SanityButtons:
         return cb
 
 
-def _news(saved):
+def restore_sanity_news(saved):
     values = dict(saved)
     values["state"] = day.DayState(**values["state"])
     values["set_now"] = tuple(day.Insanity(**m) for m in values["set_now"])
@@ -618,7 +618,7 @@ def reopened_belief(db_path, event_id, lang):
         if not row:
             return None
         saved = get(conn, row[0])["snapshot"]["data"]
-    news = _news(saved["news"])
+    news = restore_sanity_news(saved["news"])
     return SanityView(SanityButtons(db_path, lang, news.campaign_id, news.investigator_id, news.name, news=news,
                                     belief=True, private_loss=saved["private"]))
 
@@ -915,8 +915,8 @@ def day_text(conn, campaign_id: int, keeper_id: object, number: int, rows, lang:
 
 async def day_command(db_path: str, interaction: discord.Interaction) -> None:
     """/keeper day: in a campaign channel, a Keeper or assistant begins a new game day, posted there."""
-    from apps.discord_bot.campaigns.campaign_context import _ctx
-    ctx = _ctx(db_path, interaction)
+    from apps.discord_bot.campaigns.campaign_context import campaign_command_context
+    ctx = campaign_command_context(db_path, interaction)
     channel = getattr(interaction, "channel_id", None)
     try:
         with get_conn(db_path) as conn:

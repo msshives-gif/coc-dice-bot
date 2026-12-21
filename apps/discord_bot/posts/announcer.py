@@ -156,7 +156,7 @@ async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=No
             receipt.claim(attack=attack)
 
 
-async def _deliver(path, rows, *, it=None, channel=None, late=False):
+async def deliver(path, rows, *, it=None, channel=None, late=False):
     with get_conn(path) as conn:
         rendered = list(_lines(conn, rows, it=it, late=late))
     # Keep a delivery boundary at each message so a later failure doesn't replay earlier heroes.
@@ -216,7 +216,7 @@ async def sweep(path, *, it=None, bot=None):
         try:
             cid = int(batch[0]["channel_id"])
             target = None if it else bot.get_channel(cid) or await bot.fetch_channel(cid)
-            await _deliver(path, batch, it=it, channel=target, late=True)
+            await deliver(path, batch, it=it, channel=target, late=True)
         except Exception:
             log.warning("Could not deliver delayed sheet changes", exc_info=True)
         finally:
@@ -341,7 +341,7 @@ async def run(it, callback, *args, announce=True, **kwargs):
                         rows = conn.execute("SELECT * FROM sheet_outbox WHERE interaction_id=? "
                                             "AND delivery='pending' ORDER BY id", (req.key,)).fetchall()
                     if rows:
-                        await _deliver(req.path, rows, it=it)
+                        await deliver(req.path, rows, it=it)
                     await sweep(req.path, it=it)
             except Exception:
                 log.exception("Sheet delivery failed. Keeping pending rows for retry")

@@ -144,7 +144,7 @@ class HistoryView(OwnedView):
             from apps.discord_bot.play.sanity.sanity_day_views import withdrawn_lines
             post += "".join("\n" + line for line in withdrawn_lines(withdrawn, self.ctx.lang)) + permanent
             # a mark put back carries its buttons (Roll CON (dying), Roll CON (hourly))
-            from apps.discord_bot.play.wounds.pulp_next import dying_view
+            from apps.discord_bot.play.wounds.wound_followups import dying_view
             view = dying_view(self.ctx.db_path, states, self.ctx.lang, f"rv:{event_id}")
             if battered:
                 from apps.discord_bot.posts.post_views import join_views

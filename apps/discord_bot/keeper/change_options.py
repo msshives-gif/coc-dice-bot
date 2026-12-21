@@ -94,7 +94,7 @@ def change_choices(db_path: str, interaction: discord.Interaction, current: str)
     return out[:25]
 
 
-def _closest_what(db_path: str, err: Exception, lang: str) -> Optional[str]:
+def closest_change_name(db_path: str, err: Exception, lang: str) -> Optional[str]:
     """For /keeper change's "no skill or characteristic" refusal, the closest name (a skill or
     characteristic whose name contains what was typed, else the nearest spelling); None for any other refusal."""
     payload = err.args[0] if err.args else None

@@ -18,7 +18,7 @@ import discord
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation, render_step
+from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation, render_step
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, service, OwnedView
 from cocbot.characters import age as age_rules
 from cocbot.characters.service import AGE_MAX, AGE_MIN, CharacterError, InvalidState, parse_int
@@ -131,7 +131,7 @@ def age_step(r: R, ag_split: Optional[Sequence[Tuple[str, int]]] = None,
     was = age_rules.stale_of(inv)
     if was is not None and s not in (age_rules.APPLIED, age_rules.SKIPPED, age_rules.OFF):
         lines = [localize(Msg("ag_stale_body", was=age_rules.stale_what(was)), r.lang, r.nbl), "", *lines]
-    e = _base_embed(r, "age")
+    e = base_embed(r, "age")
     e.description = "\n".join(lines)[:4096]
     can = band is not None and age_rules.room(band, inv.characteristics) >= band.take
     view = AgeStepView(r.ctx, inv.id, s, band if can else None, split, dict(ag_sent or ()), ag_undo,

@@ -39,7 +39,7 @@ def t(ctx: Ctx, code: str, **kw) -> str:
 
 # --- screens -----------------------------------------------------------------------------
 
-def _with_waiting(screen, view, items, start, rebuild):
+def with_waiting(screen, view, items, start, rebuild):
     tag(view, "console", getattr(view, "investigator_id", 0), view.campaign_id)
     embed = to_embed(screen)
     if not items:

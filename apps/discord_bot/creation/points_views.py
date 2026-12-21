@@ -17,9 +17,9 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, _with_pending, creation
+from apps.discord_bot.creation.creation_views import R, StepView, base_embed, with_pending, creation
 from apps.discord_bot.creation.point_forms import (
-    _carry, _receipt_names, set_show_all_skills, show_all_skills, submit_batch,
+    carry_specializations, skill_receipt_names, set_show_all_skills, show_all_skills, submit_batch,
 )
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from cocbot import specializations as specs
@@ -32,7 +32,7 @@ from cocbot.occupations.service import (
     ArchetypeRejected, BatchRejected, ChoicesChanged, QuickRejected, all_skill_keys, archetype_skill_keys, load_archetype_points,
     load_package_points, load_points, skill_bases, skill_offered,
 )
-from apps.discord_bot.creation.creation_standing import EMBED_ROOM, PANEL_FIELDS, balance, fit
+from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, balance, fit
 from cocbot.occupations import catalogue
 from cocbot.pulp.quick_skills import values_now, method
 from cocbot.characters import experience as xp
@@ -424,7 +424,7 @@ def preview_text(r: R, outcome: Outcome, unread: Sequence[Tuple[int, str, object
 
 
 def _r(ctx: Ctx, svc, inv, pending: Sequence[tuple] = ()) -> R:
-    return _with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
+    return with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
                          tuple(pending))
 
 
@@ -441,11 +441,11 @@ def preview_screen(ctx: Ctx, investigator_id: int, pool: str, *, text: Optional[
             reading = read_box(svc.conn, inv, text or "")
         if outcome is None:
             outcome = evaluate(svc, inv, pool, _proposals(pool, reading.entries), reading.pending)
-        carry = _carry(svc.conn, list(outcome.proposals), outcome.pending)
+        carry = carry_specializations(svc.conn, list(outcome.proposals), outcome.pending)
         r = _r(ctx, svc, inv, carry)
-        _, nbl = _receipt_names(svc.conn, ctx.lang, carry)
+        _, nbl = skill_receipt_names(svc.conn, ctx.lang, carry)
         body, ready = preview_text(r, outcome, reading.unread, nbl, source)
-        e = _base_embed(r, "allocation", "pts_footer_preview")
+        e = base_embed(r, "allocation", "pts_footer_preview")
         head = balance(r, svc.check_for(inv))
         if head:
             head += "\n\n"
@@ -532,7 +532,7 @@ def receipt_names(ctx: Ctx, investigator_id: int, outcome: Outcome) -> Dict[str,
     definition (its last points), and the receipt still names it as it was."""
     with creation(ctx) as (inv_svc, svc):
         inv = inv_svc.get(ctx.owner_id, investigator_id)
-        names, _ = _receipt_names(svc.conn, ctx.lang, _carry(svc.conn, list(outcome.proposals), outcome.pending))
+        names, _ = skill_receipt_names(svc.conn, ctx.lang, carry_specializations(svc.conn, list(outcome.proposals), outcome.pending))
         names.update(specs.own_language_names(svc.conn, inv, ctx.lang))
     return names
 
@@ -676,7 +676,7 @@ def _pack(lines: Sequence[str], limits: Sequence[int], total: int, more: str) ->
 def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
     """The Skill points overview: the balance block, the skills that matter with where their points came from,
     and one box per pool."""
-    e = _base_embed(r, "allocation", "pts_footer_overview")
+    e = base_embed(r, "allocation", "pts_footer_overview")
     pulp = r.inv.is_pulp
     occ = r.svc.occupation_of(r.inv)
     cap = r.svc.creation_cap(r.inv)     # the campaign's cap in force says itself (7e: within 99)

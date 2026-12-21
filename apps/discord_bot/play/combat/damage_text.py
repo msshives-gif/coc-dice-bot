@@ -28,11 +28,11 @@ def per_lang(lang: str, build) -> List[str]:
     return out
 
 
-def _weapon_label(name: str, lang: str) -> str:
+def weapon_label(name: str, lang: str) -> str:
     return name or render("cb_unarmed", lang)
 
 
-def _fire_range(band: str, shot: bool, weapon: Optional[str], base_range: Optional[str],
+def fire_range(band: str, shot: bool, weapon: Optional[str], base_range: Optional[str],
                 long_weapon: bool, lang: str) -> str:
     """The range decision saved at the roll, shared by single shots, volleys and multiple shots."""
     where = render("cb_base_range_one", lang, weapon=weapon, range=base_range) \
@@ -192,11 +192,11 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reve
     return "\n".join(out)
 
 
-def _damage_weapon(d, lang):
-    return render("fx18x_attack", lang) if d.detail.get("typed_attack") else _weapon_label(d.weapon_name, lang)
+def damage_weapon(d, lang):
+    return render("fx18x_attack", lang) if d.detail.get("typed_attack") else weapon_label(d.weapon_name, lang)
 
 
-def _blast_lines(d, lang):
+def blast_lines(d, lang):
     radius, total = d.detail["blast_yards"], d.hits[0]["total"]
     lines = [render("fx18x_rings", lang, near=radius, mid=2 * radius, far=3 * radius,
                     full=total, half=total // 2, quarter=total // 4)]
@@ -212,7 +212,7 @@ def _blast_lines(d, lang):
 
 def _damage_lines(d: C.Damage, lang: str) -> List[str]:
     det = d.detail
-    weapon = _damage_weapon(d, lang)
+    weapon = damage_weapon(d, lang)
     hero = render("b15w_npc", lang) if det.get("npc") else (det.get("hero") or "?")
     lines = [render("cb_damage_head", lang, hero=hero, weapon=weapon, formula=det.get("formula") or "—")]
     if det.get("typed_attack"):
@@ -233,7 +233,7 @@ def _damage_lines(d: C.Damage, lang: str) -> List[str]:
     else:
         lines.append(hit_text(hit, lang) + _armour_tail(hit["total"], d.armour, lang, own=d.campaign_id is not None))
     if det.get("blast_yards"):
-        lines += _blast_lines(d, lang)
+        lines += blast_lines(d, lang)
     if "hh_event" in det:                                # Heavy Hitter's die, paid with Luck
         lines.append(render("sw_d_hh_line", lang, die=det["hh_die"]) if det.get("hh_die") else
                      render("sw_d_hh_no_die", lang))
@@ -360,7 +360,7 @@ def _volley_line(v: dict, lang: str) -> str:
     return f"{head} {roll} {what}"
 
 
-def _target_hits(d: C.Damage, numbers: Sequence[int]) -> dict:
+def target_hits(d: C.Damage, numbers: Sequence[int]) -> dict:
     """Keep the declared target of each volley even if Luck changed its hits or their positions."""
     if d.detail.get("targets", 1) == 1:
         return {1: numbers}  # Older single-target posts may predate volley tags on hits.
@@ -388,14 +388,14 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
     skill = (det.get("skill_names") or {}).get(lang) or det.get("skill") or ""
     multi = det.get("targets", 1) > 1
     lines = [render("fx18a_head" if multi else "cb_auto_head", lang,
-                    hero=det.get("hero") or "?", weapon=_weapon_label(d.weapon_name, lang) if
+                    hero=det.get("hero") or "?", weapon=weapon_label(d.weapon_name, lang) if
                     d.weapon_name else render("cb_no_weapon_name", lang), bullets=det["bullets"],
                     skill=skill, value=det.get("value") or 0, size=det.get("size") or 0)]
     if multi:
         lines.append(render("fx18a_gaps", lang, targets=det["targets"], yards=det["yards"], wasted=det["wasted"]))
     band = det.get("band")
     if band:                    # as an ordinary ranged check's post: the band and the weapon's base range
-        lines.append(_fire_range(band, False, d.weapon_name, det.get("base_range"), det.get("long_weapon", False), lang))
+        lines.append(fire_range(band, False, d.weapon_name, det.get("base_range"), det.get("long_weapon", False), lang))
     if det.get("skill_from"):                            # assault rifle or machine pistol
         lines.append(render("b16d_skill_auto", lang, weapon=d.weapon_name, used=skill,
                             own=(det.get("skill_from_names") or {}).get(lang) or det["skill_from"]))
@@ -419,7 +419,7 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
     else:
         lines.append(render("cb_auto_damage_head", lang, n=len(hits), formula=det.get("used") or ""))
         armours = hit_armours(d)
-        for target, numbers in _target_hits(d, range(1, len(hits) + 1)).items():
+        for target, numbers in target_hits(d, range(1, len(hits) + 1)).items():
             if multi:
                 lines.append(render("fx18a_target", lang, n=target))
             for i in numbers:
@@ -507,7 +507,7 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
                                       weapon=bool(det.get("throw_weapon"))))
         band = None
     if band:
-        lines.append(_fire_range(band, _det_shot(det), d.weapon_name, det.get("base_range"),
+        lines.append(fire_range(band, _det_shot(det), d.weapon_name, det.get("base_range"),
                                  det.get("long_weapon", False), lang))
     if det.get("skill_from"):                            # a machine gun's single shots
         lines.append(render("b16d_skill_single", lang, weapon=d.weapon_name, used=skill,

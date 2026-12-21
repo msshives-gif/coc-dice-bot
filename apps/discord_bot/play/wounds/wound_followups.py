@@ -9,7 +9,7 @@ import discord
 
 from apps.discord_bot.play.rolls.followup_checks import con_roll_for, post_check_roll
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.once_views import _OnceView, ctx_for, post_followup
+from apps.discord_bot.posts.once_views import OnceView, ctx_for, post_followup
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.post_views import shown_view
 
@@ -45,13 +45,13 @@ from cocbot.ui.pulp_text import state_lines
 log = logging.getLogger(__name__)
 
 
-_wound_posts = WeakValueDictionary()
+wound_posts = WeakValueDictionary()
 
 
 async def cancel_replaced_con(db_path, hits):
     """A Tough Guy replacement has its own CON offer if still due."""
     for hit in hits or ():
-        view = _wound_posts.get((db_path, hit.event))
+        view = wound_posts.get((db_path, hit.event))
         host = shown_view(view) if view else None
         if not host or host.is_finished() or not host.message or view.con_button not in host.children or not view._gone():
             continue
@@ -67,7 +67,7 @@ async def cancel_replaced_con(db_path, hits):
             log.warning("Could not disable Roll CON for replaced hit %s", hit.event)
 
 
-class WoundNextView(_OnceView):
+class WoundNextView(OnceView):
     """After an applied /pulp wound that calls for a CON roll: "Roll CON". Staying conscious with
     Luck answers a failed roll (p. 61), so it is offered on the failure's post (ConsciousView), not before the roll."""
 
@@ -78,7 +78,7 @@ class WoundNextView(_OnceView):
         self.keeper_campaign = hit[0] if hit is not None else None
         self.con_button = self.button("nb_btn_con", "🎲", self._con)
         if hit:
-            _wound_posts[ctx.db_path, hit[2]] = self
+            wound_posts[ctx.db_path, hit[2]] = self
         self.ask(ctx.db_path, "con.wound", "either", user=ctx.owner_id, channel=ctx.channel_id,
                  campaign=self.keeper_campaign, investigator=about[0] if about else None, event=hit[2] if hit else None,
                  data=dict(key=key, about=about, hit=hit))
@@ -158,7 +158,7 @@ class WoundNextView(_OnceView):
         return ConsciousView(self.ctx, f"nb_conscious:{self.key}", cid, iid, self._name())
 
 
-class ConsciousView(_OnceView):
+class ConsciousView(OnceView):
     """(p. 61): after a failed CON roll to stay conscious, or being knocked out, "Stay conscious (Luck)"
     for that player: the /pulp conscious action for round 1, keyed so it is charged once. In a campaign it lifts the
     Unconscious mark (cocbot.pulp.conscious); the receipt offers the next round and Falls unconscious."""
@@ -306,7 +306,7 @@ async def dying_followup(interaction, ctx, roll):
     await post_followup(interaction, text, nxt if nxt.children else None)
 
 
-class DyingView(_OnceView):
+class DyingView(OnceView):
     """On the post for a dying hero, for that player: "Roll CON (dying)" (an ordinary CON check: a
     success holds on for the round and posts the button again, a failure marks Dead in place of Dying) and "Avoid
     death (all Luck)" (the /pulp cheat_death action, offered when the hero has the Luck for it and the campaign
@@ -440,7 +440,7 @@ def con_view(db_path: str, campaign_id: Optional[int], investigator_id: Optional
     return WoundNextView(ctx, key, (inv.id, inv.name), (campaign_id, investigator_id, int(hit)))
 
 
-class SanityRollView(_OnceView):
+class SanityRollView(OnceView):
     """After Avoiding Certain Death, "Roll Sanity" for that player (an ordinary SAN check)."""
 
     def __init__(self, ctx: Ctx, about: Optional[tuple] = None):

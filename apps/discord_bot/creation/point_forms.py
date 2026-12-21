@@ -89,7 +89,7 @@ def points_field_label(lang: str, name: str, total: Optional[int], budget: str, 
     return (shown + tail)[:limit]
 
 
-def _carry(conn, keys: Sequence[str], named_specs: Sequence[Tuple[str, str, str]] = ()) -> Pending:
+def carry_specializations(conn, keys: Sequence[str], named_specs: Sequence[Tuple[str, str, str]] = ()) -> Pending:
     """(key, family, label) of the specializations among ``keys``: defined now, or carried from the screen
     (named, or defined before a save removed them). Read before a save, so that the receipt and the next
     screen still name each one, and a later save on it makes it again."""
@@ -99,7 +99,7 @@ def _carry(conn, keys: Sequence[str], named_specs: Sequence[Tuple[str, str, str]
     return tuple(out.values())
 
 
-def _receipt_names(conn, lang: str, carry: Pending) -> Tuple[Dict[str, str], Dict[str, Dict[str, str]]]:
+def skill_receipt_names(conn, lang: str, carry: Pending) -> Tuple[Dict[str, str], Dict[str, Dict[str, str]]]:
     """(names in ``lang``, names by language) for a receipt, with the carried specializations named by
     cocbot.specializations.spec_name: call it before the save, which may remove a definition."""
     names, nbl = skill_names(conn, lang), localized_names(conn)
@@ -117,9 +117,9 @@ async def submit_batch(view: StepView, interaction: discord.Interaction,
     ``named_specs``: specializations named for these points, defined by the same save (nothing otherwise).
     Names are read before the save (it may remove a definition), and the next screen carries them."""
     with creation(view.ctx) as (_, svc):
-        carry = _carry(svc.conn, [*proposals, *[p[0] for p in named_specs],
+        carry = carry_specializations(svc.conn, [*proposals, *[p[0] for p in named_specs],
                                   *[k for k in (state.get("selected"), state.get("last")) if k]], named_specs)
-        names, nbl = _receipt_names(svc.conn, view.ctx.lang, carry)
+        names, nbl = skill_receipt_names(svc.conn, view.ctx.lang, carry)
         read = {}                        # after the service call the next screen is read again (its revision too)
         if parse_errors:
             result = BatchResult([], list(parse_errors), (None, None), (0, 0), (0, 0), {})

@@ -448,12 +448,12 @@ class EditorView(Question, OwnedView):
 
     @discord.ui.button(label="Point buy", style=discord.ButtonStyle.secondary, emoji="🧮", row=3)
     async def point_buy_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        from apps.discord_bot.creation.char_methods import MethodModal
+        from apps.discord_bot.creation.characteristic_methods import MethodModal
         await interaction.response.send_modal(MethodModal(self.ctx, self._fresh(), "point_buy"))
 
     @discord.ui.button(label="Quick fire", style=discord.ButtonStyle.secondary, emoji="⚡", row=3)
     async def quick_fire_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        from apps.discord_bot.creation.char_methods import MethodModal
+        from apps.discord_bot.creation.characteristic_methods import MethodModal
         await interaction.response.send_modal(MethodModal(self.ctx, self._fresh(), "quick_fire"))
 
     @discord.ui.button(label="Rearrange", style=discord.ButtonStyle.secondary, emoji="🔀", row=0)
@@ -476,7 +476,7 @@ class EditorView(Question, OwnedView):
 
     @discord.ui.button(label=render("tr3_story_route", "en"), style=discord.ButtonStyle.secondary, emoji="📖", row=3)
     async def story_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        from apps.discord_bot.sheet.sheet_rest_views import open_story
+        from apps.discord_bot.sheet.sheet_pages import open_story
         await open_story(interaction, self.ctx, self.inv.id)
 
     @discord.ui.button(label="Make active", style=discord.ButtonStyle.success, emoji="⭐", row=2)

@@ -6,7 +6,7 @@ from typing import Optional
 import discord
 
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.play.rolls.roll_actions import _redraw_roll, _same_hero
+from apps.discord_bot.play.rolls.roll_actions import redraw_roll, hero_refusal
 from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.panels import Ctx, OwnedView
 from cocbot.characters.service import CharacterError
@@ -60,14 +60,14 @@ async def treat_recorded(parent, interaction, lang, patient_id):
         await replies.reply_error(interaction, exc, parent.db_path)
         return
     await announcer.post(interaction, treat_text(done, lang, parent.db_path))
-    await _redraw_roll(parent, interaction.message)
+    await redraw_roll(parent, interaction.message)
 
 
 async def press_treat(parent, interaction: discord.Interaction, lang: str) -> None:
     """The roller picks whom the Psychoanalysis success treats (privately); the treatment is posted in the channel."""
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
-    why = _same_hero(parent.db_path, interaction, roll)
+    why = hero_refusal(parent.db_path, interaction, roll)
     if why is not None:
         await replies.private(interaction, f"⚠️ {render(why, lang)}")
         return
@@ -185,7 +185,7 @@ class PatientPickView(Question, OwnedView):
             return
         except PA.TreatAgain as e:          # treated less than a game month ago: asked first
             await interaction.response.edit_message(content=localize(e.args[0], self.lang),
-                                                    view=_TreatAgainView(self, patient_id, e.event))
+                                                    view=TreatAgainView(self, patient_id, e.event))
             return
         except CharacterError as e:
             self.used = False
@@ -220,10 +220,10 @@ class PatientPickView(Question, OwnedView):
         except discord.HTTPException:
             log.warning("Could not post the Psychoanalysis result of roll %s", self.roll_id)
             await replies.private(interaction, f"{render('pp_post_failed', self.lang)}\n{text}")
-        await _redraw_roll(self.parent, self.roll_message)
+        await redraw_roll(self.parent, self.roll_message)
 
 
-class _TreatAgainView(Question, OwnedView):
+class TreatAgainView(Question, OwnedView):
     """"Treat anyway" or Cancel, for the roller, after a patient treated less than a game month ago."""
 
     def __init__(self, pick: "PatientPickView", patient_id: int, event: int):

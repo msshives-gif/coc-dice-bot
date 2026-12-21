@@ -15,9 +15,9 @@ import discord
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation, render_step
-from apps.discord_bot.creation.specialization_views import SpecNameView, _merge_pending, spec_lines, spec_options
-from apps.discord_bot.creation.point_forms import _carry, _receipt_names, points_field_label, signed_in_set
+from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation, render_step
+from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
+from apps.discord_bot.creation.point_forms import carry_specializations, skill_receipt_names, points_field_label, signed_in_set
 from apps.discord_bot.posts.panels import Ctx, OwnedModal
 from cocbot import specializations as specs
 from cocbot.characters import experience as xp
@@ -105,8 +105,8 @@ def package_screen(r: R, check, ppage: int = 0, alloc_page: int = 0, mode: str =
                    named_specs: Sequence[Tuple[str, str, str]] = ()) -> Tuple[discord.Embed, "PackageView"]:
     inv = r.inv
     t = xp.taken(r.svc.conn, inv)
-    e = _base_embed(r, "allocation")
-    from apps.discord_bot.creation.creation_standing import balance
+    e = base_embed(r, "allocation")
+    from apps.discord_bot.creation.creation_display import balance
     lines = [balance(r, check), "", r.t("xp_intro"), permission_text(r)]
     keys: List[str] = []
     families: List[str] = []
@@ -282,8 +282,8 @@ class PackageView(Question, StepView):
                      parse_errors: List[Msg]) -> None:
         lang = self.ctx.lang
         with creation(self.ctx) as (_, svc):
-            carry = _carry(svc.conn, [*self.keys, *self.named, *proposals], self.named_specs)
-            names, nbl = _receipt_names(svc.conn, lang, carry)
+            carry = carry_specializations(svc.conn, [*self.keys, *self.named, *proposals], self.named_specs)
+            names, nbl = skill_receipt_names(svc.conn, lang, carry)
             names = {**self.names, **names}
             named_specs = tuple(p for p in carry if p[0] in proposals)
             read = {}
@@ -450,13 +450,13 @@ class PackageSpecView(SpecNameView):
         named = tuple(dict.fromkeys((*self.named_keys, key)))
         name = self.pending_name
         await self.show(interaction, "allocation", screen="package", page=self.alloc_page, mode=self.mode,
-                        named=named, named_specs=_merge_pending(self.named_specs, pend, named), focus=key,
+                        named=named, named_specs=merge_pending(self.named_specs, pend, named), focus=key,
                         content=self.t("pts_named", skill={"en": name, "zh": name}))
 
 
 def naming_screen(r: R, check, family: str, ppage: int, alloc_page: int, mode: str, named, named_specs):
-    from apps.discord_bot.creation.creation_standing import balance
-    e = _base_embed(r, "allocation")
+    from apps.discord_bot.creation.creation_display import balance
+    e = base_embed(r, "allocation")
     e.description = (balance(r, check) + "\n\n" + "\n".join(spec_lines(r, family, "xp_spec_intro")))[:4096]
     return e, PackageSpecView(r.ctx, r.inv.id, family, spec_options(r, family), ppage, alloc_page, mode, named,
                               named_specs)
@@ -467,7 +467,7 @@ class BackstoryReminderModal:
 
     @staticmethod
     def make(ctx: Ctx, inv, form: int):
-        from apps.discord_bot.sheet.sheet_rest_views import BackstoryModal
+        from apps.discord_bot.sheet.sheet_pages import BackstoryModal
 
         class _Modal(BackstoryModal):
             def redraw(self):

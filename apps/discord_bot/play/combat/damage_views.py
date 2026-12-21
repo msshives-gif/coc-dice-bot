@@ -10,7 +10,7 @@ from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.questions import QuestionView, QuestionModal
 from apps.discord_bot.play.combat.combat_result import heavy_hitter_line
 from apps.discord_bot.play.combat.combat_views import DAMAGE_WINDOW, DamageView, luck_on
-from apps.discord_bot.play.combat.damage_text import _weapon_label, damage_text, per_lang
+from apps.discord_bot.play.combat.damage_text import weapon_label, damage_text, per_lang
 from cocbot import combat as C
 from cocbot.combat_damage import NPC_KEY, STRAY_KEY, _check_npc, _number_roll, _pick, damage_choices, roll_damage
 from cocbot.rolls.outcome import outcome
@@ -27,7 +27,7 @@ def add_damage_buttons(view, db_path: str, roll, lang: str, choices: Sequence[Tu
     LuckButtonView, OpposedDamageView). Insane accuracy's stray shot (STRAY_KEY) has its own label."""
     for key, name in list(choices)[:1]:
         title = {STRAY_KEY: "b16t_btn_stray", NPC_KEY: "fx18x_npc_button"}.get(key, "cb_btn_damage")
-        text = label(title, lang, 80, weapon=_weapon_label(name, lang)[:60])
+        text = label(title, lang, 80, weapon=weapon_label(name, lang)[:60])
         if key == NPC_KEY and roll.campaign_id:
             from apps.discord_bot.play.rolls.opposed_views import judge_button
             text = judge_button(title, lang, True)
@@ -163,7 +163,7 @@ def damage_view(db_path: str, d: C.Damage, lang: str, private: bool = False) -> 
     stray = None                # Insane accuracy's missed shot in the set
     run_buttons = None
     if d.detail.get("run") and not d.detail["run"].get("left"):
-        from apps.discord_bot.play.combat.pulp_run_views import controls
+        from apps.discord_bot.play.combat.fight_controls import controls
         with get_conn(db_path) as conn:
             run_buttons = controls(conn, RollService(conn)._get(d.roll_id), db_path, lang)
     if d.detail.get("run") and d.weapon_name:
@@ -186,7 +186,7 @@ def add_stray_button(view, db_path: str, roll_id: int, weapon: str, lang: str) -
     """A set's post: Roll the stray shot's damage, for the missed roll (roll_damage, STRAY_KEY: who may
     press, the miss as it stands now and once only are decided there, at the press)."""
     holder = SimpleNamespace(db_path=db_path, roll_id=int(roll_id), opposed=False)
-    b = discord.ui.Button(label=label("b16t_btn_stray", lang, 80, weapon=_weapon_label(weapon, lang)[:60]),
+    b = discord.ui.Button(label=label("b16t_btn_stray", lang, 80, weapon=weapon_label(weapon, lang)[:60]),
                           emoji="🎯", style=discord.ButtonStyle.danger)
 
     async def cb(interaction: discord.Interaction) -> None:

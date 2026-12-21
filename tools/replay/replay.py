@@ -91,13 +91,30 @@ except ImportError:      # trees from before the test files were renamed
 
 
 
+OLD_STEMS = {"wound_followups": ("pulp_next",)}
+OLD_ATTRIBUTES = {
+    "damage_posts": "_damage_posts",
+    "wound_posts": "_wound_posts",
+    "public_rolls": "_public_rolls",
+    "int_posts": "_int_posts",
+    "deliver": "_deliver",
+}
+
+
+def bot_attribute(module, name):
+    return name if hasattr(module, name) else OLD_ATTRIBUTES[name]
+
+
 def bot_module(stem):
     """The one Discord module with this file name, wherever this checkout keeps it.
 
     cross_version runs this script inside older checkouts too, so a bot module is
     never imported here by its dotted path: packages come and go between releases.
     """
-    found = sorted((source / "apps" / "discord_bot").rglob(stem + ".py"))
+    for candidate in (stem, *OLD_STEMS.get(stem, ())):
+        found = sorted((source / "apps" / "discord_bot").rglob(candidate + ".py"))
+        if found:
+            break
     if len(found) != 1:
         sys.exit(f"expected one apps/discord_bot/**/{stem}.py, found {len(found)}")
     return import_module(".".join(found[0].relative_to(source).with_suffix("").parts))
@@ -1439,12 +1456,12 @@ class SheetGame(Game):
         if restart_case:
             # Scripts retain the dead messages for clicks. The new client must not
             # find their old views through the process-wide weak dictionaries.
-            combat_views, pulp_next, roll_views, sanity_day_views = map(
-                bot_module, ("combat_views", "pulp_next", "roll_views", "sanity_day_views"))
+            combat_views, wound_followups, roll_views, sanity_day_views = map(
+                bot_module, ("combat_views", "wound_followups", "roll_views", "sanity_day_views"))
             self.live.clear()
-            for cache in (combat_views._damage_posts, pulp_next._wound_posts,
-                          roll_views._public_rolls, sanity_day_views._int_posts):
-                cache.clear()
+            for module, name in ((combat_views, "damage_posts"), (wound_followups, "wound_posts"),
+                                 (roll_views, "public_rolls"), (sanity_day_views, "int_posts")):
+                getattr(module, bot_attribute(module, name)).clear()
         self.bot = await offline_bot(uri)
         await self.characters()
         if old is not None:
@@ -2873,7 +2890,7 @@ async def r_outbox(g, what, route):
         # Cut between the committed edit and the first send. Keep the real outbox and acknowledgement.
         async def interrupted(*args, **kwargs):
             pass
-        with patch.object(announcer, "_deliver", interrupted):
+        with patch.object(announcer, bot_attribute(announcer, "deliver"), interrupted):
             await g.cmd("character skill", "Spot Hidden", 73, g.name[P])
             if what == "pair":
                 await g.cmd("character skill", "Psychology", 51, g.name[E], who=E)

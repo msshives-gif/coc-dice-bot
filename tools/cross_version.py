@@ -232,7 +232,7 @@ async def prepare(g, kind):
     if kind == "announcement":
         async def interrupted(*args, **kwargs):
             pass
-        with patch.object(announcer, "_deliver", interrupted):
+        with patch.object(announcer, D.bot_attribute(announcer, "deliver"), interrupted):
             await g.cmd("character skill", "Spot Hidden", 73, g.name[P])
         return D.Posts()
     raise ValueError(kind)

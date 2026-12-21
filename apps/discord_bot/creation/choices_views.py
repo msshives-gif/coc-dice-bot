@@ -6,9 +6,9 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.posts import replies
-from apps.discord_bot.creation.creation_views import Pending, R, StepView, _base_embed, creation
-from apps.discord_bot.creation.skill_picker_views import PickerMixin, _picker_status
-from apps.discord_bot.creation.specialization_views import SpecNameView, _merge_pending, spec_lines, spec_options
+from apps.discord_bot.creation.creation_views import Pending, R, StepView, base_embed, creation
+from apps.discord_bot.creation.skill_picker_views import PickerMixin, picker_status
+from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
 from apps.discord_bot.posts.panels import Ctx
 from cocbot import specializations as specs
 from cocbot.characters.service import CharacterError, InvalidState
@@ -32,7 +32,7 @@ def choice_slots(occ) -> List[int]:
     return [i for i, s in enumerate(occ.slots) if is_choice(s)]
 
 
-def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[str]] = None,
+def choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[str]] = None,
                   category: Optional[str] = None, query: str = "", page: int = 0,
                   pos: Optional[int] = None, naming: Optional[str] = None, named_specs: Pending = (),
                   queue: Sequence[str] = (), before: Optional[Sequence[str]] = None, follow: Sequence = ()
@@ -44,7 +44,7 @@ def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[s
     occ = r.svc.occupation_of(r.inv)
     slots = choice_slots(occ)
     picks = load_picks(r.svc.conn, r.inv.id)
-    e = _base_embed(r, "choices", "footer_choices")     # ticks are not saved as they are made (see above)
+    e = base_embed(r, "choices", "footer_choices")     # ticks are not saved as they are made (see above)
     if not slots:
         e.description = r.t("choices_none", occ=occupation_label(occ, r.lang))
         return e, ChoicesStepView(r.ctx, r.inv.id, [], 0, None, (), (), r.names, {}, 0)
@@ -60,7 +60,7 @@ def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[s
     count = None if weapon_families(slot) else choice_count(slot)
     saved = slot_picks(picks, slot_i)
     draft = tuple(saved if draft is None else draft)
-    named_specs = _merge_pending(named_specs, (), draft)
+    named_specs = merge_pending(named_specs, (), draft)
     if named_slot(slot):                             # Other Language and the like: named, never ticked
         naming = slot.options[0]
     # options: everything this slot allows that no other slot (or a fixed skill) uses, and the
@@ -80,7 +80,7 @@ def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[s
         bases.setdefault(key, base[0] if base else bases.get(family))
     positions = pick_positions(occ)
     done = sum(1 for p in positions if p in picks)
-    from apps.discord_bot.creation import creation_standing as standing
+    from apps.discord_bot.creation import creation_display as standing
     lines = [standing.balance(r), "",       # lines around names that carry both languages: said once
              standing.once("choices_header", r.lang, occ=occupation_label(occ, r.lang), done=done,
                            total=len(positions), left=len(positions) - done), "",
@@ -98,7 +98,7 @@ def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[s
         return e, ChoiceSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), slots, group, draft, saved,
                                  count, back=not named_slot(slot), named_specs=named_specs, queue=queue, refunds=refunds,
                                  before=before, follow=follow)
-    status = _picker_status(r, pp)
+    status = picker_status(r, pp)
     if status:
         lines += ["", status]
     e.description = "\n".join(x for x in lines if x is not None)[:4096]
@@ -224,7 +224,7 @@ class ChoicesStepView(PickerMixin, StepView):
                                                        or "—"), follow, occ, picks)
             return
         slot_i = self.slots[self.group]
-        named_specs = _merge_pending(self.named_specs if named_specs is None else named_specs, (), keys)
+        named_specs = merge_pending(self.named_specs if named_specs is None else named_specs, (), keys)
         expect = None if shown_refunds is None else (self.saved, list(shown_refunds))
         try:
             with creation(self.ctx) as (inv_svc, svc):
@@ -338,7 +338,7 @@ class ChoiceSpecView(SpecNameView):
             else:
                 await replies.reply_error(interaction, InvalidState(Msg("group_too_many", n=self.count)), self.ctx.db_path)
                 return
-        named_specs = _merge_pending(self.named_specs, pend, new)
+        named_specs = merge_pending(self.named_specs, pend, new)
         name = self.pending_name
         content = self.t("spec_named_msg", skill={"en": name, "zh": name})
         if self.queue:               # more family skills were ticked with this one: name the next

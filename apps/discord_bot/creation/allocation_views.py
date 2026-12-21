@@ -5,13 +5,13 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.creation import creation_standing as standing
-from apps.discord_bot.creation.creation_views import Pending, R, StepView, _base_embed, _with_pending, creation
+from apps.discord_bot.creation import creation_display as standing
+from apps.discord_bot.creation.creation_views import Pending, R, StepView, base_embed, with_pending, creation
 from apps.discord_bot.creation.point_forms import (
-    _carry, _receipt_names, point_mode, signed_in_set, skill_value, submit_batch,
+    carry_specializations, skill_receipt_names, point_mode, signed_in_set, skill_value, submit_batch,
 )
-from apps.discord_bot.creation.skill_picker_views import PickerMixin, _picker_status
-from apps.discord_bot.creation.specialization_views import SpecNameView, _merge_pending, spec_lines, spec_options
+from apps.discord_bot.creation.skill_picker_views import PickerMixin, picker_status
+from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from apps.discord_bot.posts.screen_tags import tag_form
@@ -91,13 +91,13 @@ class ArchetypeSpecView(SpecNameView):
         named = tuple(dict.fromkeys((*self.named_keys, key)))
         name = self.pending_name
         await self.show(interaction, "allocation", screen="archetype", page=self.alloc_page, mode=self.mode,
-                        named=named, named_specs=_merge_pending(self.named_specs, pend, named), focus=key,
+                        named=named, named_specs=merge_pending(self.named_specs, pend, named), focus=key,
                         content=self.t("pts_named", skill={"en": name, "zh": name}))
 
 
 # --- step: allocation -----------------------------------------------------------------
 
-def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: bool = False,
+def allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: bool = False,
                      category: Optional[str] = None, query: str = "", ppage: int = 0,
                      screen: str = "overview", selected: Optional[str] = None, last: Optional[str] = None,
                      confirm_remove: bool = False, origin: str = "overview", apage: int = 0,
@@ -115,16 +115,16 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
     if screen == "archetype":                 # Pulp archetype points (docs/PULP.md 1.13)
         from apps.discord_bot.creation.pulp_creation_views import archetype_points_screen
         if naming:
-            from apps.discord_bot.creation.creation_standing import balance
-            e = _base_embed(r, "allocation")
+            from apps.discord_bot.creation.creation_display import balance
+            e = base_embed(r, "allocation")
             e.description = (balance(r, check) + "\n\n" + "\n".join(spec_lines(r, naming, "spec_intro_arch")))[:4096]
             return e, ArchetypeSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), apage, page, mode, named,
                                         named_specs)
         return archetype_points_screen(r, check, apage, page, mode, named=named, focus=focus, named_specs=named_specs)
     left = (check.occupation_remaining, check.interest_remaining)
     if picking and naming:                    # a family's own skill picked for interest points: name it
-        e = _base_embed(r, "allocation")
-        from apps.discord_bot.creation.creation_standing import balance
+        e = base_embed(r, "allocation")
+        from apps.discord_bot.creation.creation_display import balance
         # Include the Credit Rating range in the balance.
         e.description = (balance(r, check) + "\n\n"
                          + "\n".join(spec_lines(r, naming, "spec_intro_interest")))[:4096]
@@ -151,8 +151,8 @@ def _interest_picker_step(r: R, check, mode: str, page: int, category: Optional[
     keys = [k for k in r.names if k != CTHULHU_MYTHOS and k in offered]
     pp = picker_page(keys, build_search_index(r.svc.conn), category, query, ppage)
     points = load_points(r.svc.conn, r.inv.id)
-    e = _base_embed(r, "allocation")
-    status = _picker_status(r, pp)
+    e = base_embed(r, "allocation")
+    status = picker_status(r, pp)
     e.description = (r.t("interest_pick_header") + "\n" + standing.balance(r, check)
                      + (f"\n\n{status}" if status else ""))[:4096]
     extra = {k: f"+{points[k][1]}" for k in pp.keys if points.get(k, (0, 0))[1]}
@@ -257,7 +257,7 @@ def _interest_screen(r: R, check, mode: str, page: int, selected: Optional[str],
     if selected not in by_key:
         selected = None
         confirm_remove = False
-    e = _base_embed(r, "allocation")
+    e = base_embed(r, "allocation")
     e.description = standing.balance(r, check)[:4096]
     bases = skill_bases(r.svc.conn, r.inv)
 
@@ -279,13 +279,13 @@ def _interest_screen(r: R, check, mode: str, page: int, selected: Optional[str],
     e.add_field(name=r.t("alloc_how_field")[:256], value=how[:1024], inline=False)
     points = load_points(r.svc.conn, r.inv.id)
     keys = [row.key for row in rows][:25]
-    carry = _carry(r.svc.conn, [*keys, *[k for k in (selected, last) if k]], named_specs)   # Edit again
+    carry = carry_specializations(r.svc.conn, [*keys, *[k for k in (selected, last) if k]], named_specs)   # Edit again
     # Edit ... again is offered only when pressing it can save: the skill is defined in storage now, or the
     # screen carries its family and label to make it with the save; otherwise the key is not kept either
     if last and last not in {p[0] for p in carry} and r.svc.conn.execute(
             "SELECT 1 FROM skill_defs WHERE key = ?", (last,)).fetchone() is None:
         last = None
-    _with_pending(r, carry)                  # every key it may offer has its display name, never the key itself
+    with_pending(r, carry)                  # every key it may offer has its display name, never the key itself
     return e, InterestScreenView(r.ctx, r.inv.id, keys, selected, last, confirm_remove,
                                  page, mode, r.names, points, (check.occupation_remaining, check.interest_remaining),
                                  named_specs=carry)
@@ -372,9 +372,9 @@ class InterestScreenView(StepView):
         confirmation is shown again with the numbers as they are now."""
         mode = mode or self.mode
         with creation(self.ctx) as (_, svc):
-            carry = _carry(svc.conn, [*proposals, *[k for k in (skill_key, self.selected, self.last) if k]],
+            carry = carry_specializations(svc.conn, [*proposals, *[k for k in (skill_key, self.selected, self.last) if k]],
                            self.named_specs)
-            names, nbl = _receipt_names(svc.conn, self.ctx.lang, carry)     # before the save
+            names, nbl = skill_receipt_names(svc.conn, self.ctx.lang, carry)     # before the save
             read = {}                    # after the service call the next screen is read again (its revision too)
             if parse_errors:
                 result = BatchResult([], list(parse_errors), (None, None), (0, 0), (0, 0), {})

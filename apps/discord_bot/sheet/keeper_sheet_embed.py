@@ -37,6 +37,6 @@ def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id
             embed.add_field(name=field[0], value=field[1], inline=False)
     # Show states beside HP.
     mark_sheet(embed, keys_of(entry.conditions), lang)
-    from apps.discord_bot.sheet.sheet_rest_views import add_main_parts
+    from apps.discord_bot.sheet.sheet_pages import add_main_parts
     # Include money, weapons, fellow investigators and portrait.
     return add_main_parts(conn, embed, shown, lang)
