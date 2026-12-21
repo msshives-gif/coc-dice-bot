@@ -14,6 +14,7 @@ import discord
 
 from apps.discord_bot import announcer
 
+from apps.discord_bot.pulp_next import _redraw_roll, _say, ctx_for
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.views import Ctx, OwnedView, reply_error
@@ -22,8 +23,149 @@ from cocbot.characters.service import CharacterError
 from cocbot.rolls.check_run import CheckArgs, run_check
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render
+from cocbot.rulesets import PULP
 
 log = logging.getLogger(__name__)
+
+
+def psychic_warnings(conn, roll, lang: str):
+    """The same notice on a check's own post and on the answering side of a contest."""
+    from cocbot.pulp.psychic import FAILED, costs, paid
+    from cocbot.pulp.spend_warnings import psychic_untalented
+    out = []
+    if (roll.rules.ruleset == PULP and roll.subject_kind == "skill" and roll.subject_key in costs()
+            and roll.replaced_by is None and outcome(roll).passed):
+        payment = paid(conn, roll)
+        if payment is None or payment.con != FAILED:
+            out.append(render(f"fx18v_{roll.subject_key}", lang))
+    if psychic_untalented(conn, roll):      # informs (the campaign history has it too); refuses nothing
+        from cocbot.pulp.psychic import held_power
+        power = held_power(conn, roll.investigator_id)
+        if power == "":
+            out.append(render("fx18s_unnamed_power", lang, name=roll.investigator_name or "?"))
+        elif power:
+            from cocbot.i18n import fallback_name, skill_names_by_lang
+            by = skill_names_by_lang(conn)
+            named = {k: {c: by[c].get(k) or fallback_name(k) for c in ("en", "zh")} for k in (power, roll.subject_key)}
+            out.append(render("sw_s_psychic_other_campaign" if roll.campaign_id is not None else "sw_s_psychic_other",
+                              lang, name=roll.investigator_name or "?", power=named[power],
+                              what=named[roll.subject_key]))
+        else:
+            out.append(render("wn_psychic_line_campaign" if roll.campaign_id is not None else "wn_psychic_line", lang,
+                              name=roll.investigator_name or "?"))
+    return out
+
+
+def offer_psychic(conn, roll) -> Optional[str]:
+    """What the roll's "Pay the cost" button charges now ("1D6+1", "5", "varies"), or None."""
+    from cocbot.pulp.psychic import offer
+    return offer(conn, roll)
+
+
+def psychic_label(charge: str, lang: str) -> str:
+    from cocbot.pulp.psychic import CON, VARIES
+    if charge == VARIES:
+        return label("np_btn_pay_varies", lang, 80)
+    if charge == CON:                   # the cost waits for its CON roll
+        return label("ps_btn_con", lang, 80)
+    return label("np_btn_pay", lang, 80, cost=charge)
+
+
+def payment_text(p, lang: str, hp_now: Optional[int] = None, hp_max: Optional[int] = None) -> str:
+    """The post: who paid what for which power, the dice, MP old -> new; what is still owed, if any."""
+    from cocbot.pulp.psychic import VARIES
+    if p.expr == VARIES:
+        how = render("np_how_entered", lang)
+    elif p.dice:
+        how = f"{p.expr}: " + " + ".join(str(d) for d in p.dice) + (f" + {p.mod}" if p.mod else "")
+    else:
+        how = render("np_how_push", lang)
+    if p.con:                           # more than the magic points left: the CON roll
+        from apps.discord_bot.pulp_psychic import con_text
+        return con_text(p, how, lang, hp_now, hp_max)
+    lines = [render("np_paid", lang, name=p.investigator_name, skill=p.skill, how=how, cost=p.cost, old=p.old,
+                    new=p.new)]
+    if p.owed:
+        lines.append(render("np_owed", lang, spent=p.spent, owed=p.owed))
+    if p.power_failed:                  # a failed skill roll still costs (p. 83)
+        lines.append(render("ps_power_failed", lang))
+    return "\n".join(lines)
+
+
+async def _psychic_pay(parent, interaction: discord.Interaction, lang: str, amount: object = None, question=None) -> None:
+    from cocbot.pulp.psychic import AlreadyPaid, pay
+    from cocbot.rolls.service import RollService
+    try:
+        with (question.answering(interaction, "pay") if question else get_conn(parent.db_path)) as conn:
+            roll = RollService(conn)._get(parent.roll_id)
+            p = pay(conn, interaction.user.id, interaction.guild_id, getattr(interaction, "channel_id", None),
+                    parent.roll_id, amount, reason=render("np_reason", lang, skill=roll.subject_label if roll else "?",
+                                                          id=parent.roll_id))
+    except AlreadyPaid as e:
+        await _already(parent, interaction, e.payment, lang)
+        return
+    except CharacterError as e:
+        ctx = ctx_for(parent.db_path, interaction, lang)
+        await reply_error(interaction, e, ctx)
+        return
+    if p.pending:                       # more than the magic points left: nothing taken, "Roll CON"
+        from apps.discord_bot.pulp_psychic import show_pending
+        await show_pending(parent, interaction, p, lang, bool(roll.private))
+    else:
+        from apps.discord_bot.pulp_psychic import _send
+        await _send(interaction, payment_text(p, lang), bool(roll.private))
+    await _redraw_roll(parent, parent_message(parent, interaction))
+
+
+async def _already(parent, interaction: discord.Interaction, p, lang: str) -> None:
+    """The cost was paid, or waits for its CON roll: then its post again, with "Roll CON", to the roller."""
+    if p.pending:
+        from apps.discord_bot.pulp_psychic import show_pending
+        await show_pending(parent, interaction, p, lang, True)
+        return
+    await _say(interaction, f"{render('ps_settled' if p.con else 'np_already', lang)}\n{payment_text(p, lang)}")
+
+
+def parent_message(parent, interaction: discord.Interaction):
+    """The roll's message: the one pressed, or, from the amount form, the one its button was on."""
+    return getattr(parent, "psychic_message", None) or getattr(interaction, "message", None)
+
+
+class PsychicAmountModal(QuestionModal):
+    """The amount of a cost that varies (Telekinesis), in one line."""
+
+    def __init__(self, parent, lang: str):
+        from cocbot.pulp.psychic import AMOUNT_MAX
+        super().__init__(title=label("np_modal_title", lang, 45))
+        self.parent, self.lang = parent, lang
+        self.amount = self.add_text(label("np_modal_field", lang, 45, max=AMOUNT_MAX), required=True, max_length=2)
+        from cocbot.rolls.service import RollService
+        with get_conn(parent.db_path) as conn:
+            roll = RollService(conn)._get(parent.roll_id)
+        self.ask(parent.db_path, "psychic.amount", "opener", roll=roll.id, amounts=("mp",), user=roll.user_id,
+                 campaign=roll.campaign_id, investigator=roll.investigator_id)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await _psychic_pay(self.parent, interaction, self.lang, str(self.amount.value), self)
+
+
+async def press_psychic(parent, interaction: discord.Interaction, lang: str) -> None:
+    """The roller pays the power's cost: rolled now, or, for a cost that varies, the amount the form asks."""
+    from cocbot.pulp.psychic import AlreadyPaid, needs_amount
+    try:
+        with get_conn(parent.db_path) as conn:
+            ask = needs_amount(conn, interaction.user.id, parent.roll_id)
+    except AlreadyPaid as e:
+        await _already(parent, interaction, e.payment, lang)
+        return
+    except CharacterError as e:
+        await reply_error(interaction, e, ctx_for(parent.db_path, interaction, lang))
+        return
+    if ask:
+        parent.psychic_message = getattr(interaction, "message", None)
+        await interaction.response.send_modal(PsychicAmountModal(parent, lang))
+        return
+    await _psychic_pay(parent, interaction, lang, question=getattr(parent.psychic_button, "question", None))
 
 
 def zero_outcome_code(maximum: int, loss: int) -> str:
@@ -159,7 +301,6 @@ def _hp_now(conn, p) -> Optional[int]:
 
 async def show_pending(parent, interaction: discord.Interaction, p, lang: str, private: bool) -> None:
     """The post for a cost above the magic points left, with "Roll CON" for the roller."""
-    from apps.discord_bot.pulp_next import parent_message, payment_text
     view = PsychicConView(parent, p, lang, parent_message(parent, interaction))
     with get_conn(parent.db_path) as conn:
         hp = _hp_now(conn, p)
@@ -278,16 +419,15 @@ class PsychicConView(Question, OwnedView):
                  amounts=({"mp": inv.mp, "hp": inv.hp} if p.hp_part else {"mp": inv.mp}) if inv else None)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.pulp_next import drop_buttons
+        from apps.discord_bot.post_views import drop_buttons
         await drop_buttons(self)
 
     async def _settled(self, interaction: discord.Interaction, payment) -> None:
-        from apps.discord_bot.pulp_next import _say, payment_text
         await _say(interaction, f"{render('ps_settled', self.lang)}\n"
                                 f"{payment_text(payment, self.lang, hp_max=_hp_max(self.parent.db_path, payment))}")
 
     async def _con(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.pulp_next import _redraw_roll, _say, ctx_for, payment_text, post_stored_check
+        from apps.discord_bot.pulp_next import post_stored_check
         from cocbot.characters.check_target import CheckTargetError
         from cocbot.i18n import localize
         from cocbot.pulp.psychic import AlreadyPaid, pending_gate, settle
@@ -351,7 +491,7 @@ class PsychicConView(Question, OwnedView):
 
 def _hit_view(db: str, interaction: discord.Interaction, lang: str, s, hit, key: str):
     """A failed CON offers Luck to stay conscious. A successful one may cause a wound."""
-    from apps.discord_bot.pulp_next import WoundNextView, ctx_for, dying_view
+    from apps.discord_bot.pulp_next import WoundNextView, dying_view
     from cocbot.pulp.psychic import FAILED
     if s.payment.con == FAILED:
         from apps.discord_bot.pulp_next import ConsciousView
@@ -377,7 +517,6 @@ async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_ro
     rest of the cost off hit points, cocbot.pulp.psychic.luck_resettle), posted with the hit's lines and buttons.
     s is what luck_resettle wrote, in the Luck spend's own transaction
     (roll_views.LuckConfirmView; a refusal there spends nothing); None: nothing to say."""
-    from apps.discord_bot.pulp_next import payment_text
     if s is None:
         return
     channel = getattr(interaction, "channel_id", None)
@@ -393,4 +532,5 @@ async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_ro
     await _send(interaction, text, bool(getattr(con_roll, "private", False)), nxt)
 
 
-__all__ = ["PsychicConView", "con_text", "cost_line", "detail_line", "post_psychic_luck", "roll_lines", "show_pending"]
+__all__ = ["PsychicAmountModal", "PsychicConView", "con_text", "cost_line", "detail_line", "offer_psychic",
+           "payment_text", "post_psychic_luck", "press_psychic", "psychic_label", "roll_lines", "show_pending"]

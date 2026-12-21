@@ -1,6 +1,6 @@
 """On Discord: the Tick button on a roll, the development phase (`/keeper development`, `/character
 development`) and the text they post. The decisions are in cocbot/rolls/improvement.py. In memory only: when their time
-is up the buttons are removed from a public message (pulp_next.hold / drop_buttons); after a restart they no longer
+is up the buttons are removed from a public message (post_views.hold / drop_buttons); after a restart they no longer
 answer (a tick can then be set by hand with `/character tick`, and `/keeper development` posted again)."""
 from __future__ import annotations
 
@@ -181,7 +181,7 @@ async def press_tick(view, interaction) -> None:
     await interaction.response.edit_message(content=content, embed=embed, view=new_view)
     if not roll.private:
         changes.claim()
-    from apps.discord_bot.pulp_next import hold
+    from apps.discord_bot.post_views import hold
     hold(new_view, message)
     view.stop()
     lines = _unheld_lines(view.db_path, roll.id, _lang(view.db_path, interaction))     # a skill the press could not tick
@@ -195,7 +195,7 @@ class OpposedTickView(QuestionView):
     def __init__(self, db_path: str, rolls, text: str, lang: str):
         super().__init__(timeout=imp.TICK_WINDOW_SECONDS)
         self.db_path, self.text, self.lang = db_path, text, lang
-        self.message = None                 # held by the sender (pulp_next.hold): the buttons go when time is up
+        self.message = None                 # held by the sender (post_views.hold): the buttons go when time is up
         self.buttons: Dict[int, discord.ui.Button] = {}
         for roll in rolls:
             b = tick_button(db_path, roll, lang)
@@ -224,7 +224,7 @@ class OpposedTickView(QuestionView):
         return cb
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.pulp_next import drop_buttons
+        from apps.discord_bot.post_views import drop_buttons
         await drop_buttons(self)
 
 
@@ -285,7 +285,7 @@ def participant_question(question, db, kind, cid, iid, data):
 
 class DevelopmentView(QuestionView):
     """One of the phase's public messages: one button per participant (at most 25), for its player (or a Keeper of
-    the campaign). Its buttons are removed when its time is up (pulp_next.hold, set by the sender)."""
+    the campaign). Its buttons are removed when its time is up (post_views.hold, set by the sender)."""
 
     def __init__(self, db_path: str, campaign_id: int, participants, lang: str):
         super().__init__(timeout=DEVELOPMENT_WINDOW_SECONDS)
@@ -301,7 +301,7 @@ class DevelopmentView(QuestionView):
             self.add_item(b)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.pulp_next import drop_buttons
+        from apps.discord_bot.post_views import drop_buttons
         await drop_buttons(self)
 
     def _press(self, inv_id: int):
@@ -426,7 +426,7 @@ class SelfHelpView(QuestionView):
         return text
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.pulp_next import drop_buttons
+        from apps.discord_bot.post_views import drop_buttons
         await drop_buttons(self)
 
     def _press(self, key: bool, skip: bool, extra_for=None):
@@ -491,7 +491,7 @@ def _with_used(text: str, used, lang: str) -> str:
 async def keeper_development(interaction, ctx, camp) -> None:
     """`/keeper development`: Keeper roles only, in a channel linked to the campaign; public messages with a button per
     active participant (25 to a message)."""
-    from apps.discord_bot.pulp_next import hold
+    from apps.discord_bot.post_views import hold
     from apps.discord_bot.views import reply_error
     from cocbot.campaigns.service import CampaignService
     from cocbot.db import repo_investigators as repo

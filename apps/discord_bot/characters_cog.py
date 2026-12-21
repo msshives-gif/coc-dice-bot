@@ -174,7 +174,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             return
         from apps.discord_bot.sheet_rest_views import SheetPagesView, player_loader     # the sheet's pages
         view = SheetPagesView(interaction.user.id, ctx.lang, player_loader(ctx, inv.id))
-        from apps.discord_bot.pulp_next import hold         # a public sheet loses its page buttons when time is up
+        from apps.discord_bot.post_views import hold         # a public sheet loses its page buttons when time is up
         hold(view, await interaction.response.send_message(embed=embed, view=view, ephemeral=not public))
 
     @announcer.command(name="pdf", description="Get an investigator's sheet as a filled PDF (only you see it)")

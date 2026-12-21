@@ -253,7 +253,7 @@ async def repost(p, interaction: discord.Interaction, out, send, lead: str = "")
         return False
     if old is not None and views.get(out.first.id) is not old:  # the old winner's damage buttons below the old one
         old.stop()
-        from apps.discord_bot.pulp_next import drop_buttons
+        from apps.discord_bot.post_views import drop_buttons
         await drop_buttons(old)
     return True
 
@@ -409,7 +409,7 @@ async def redraw_fresh(view, message, send) -> None:
     """The set's post drawn again as it now stands, with the buttons it now earns (Apply may appear with a first hit;
     a Luck or jam button goes once nothing is left for it)."""
     from apps.discord_bot.combat_views import damage_view
-    from apps.discord_bot.pulp_next import hold
+    from apps.discord_bot.post_views import hold
     with get_conn(view.db_path) as conn:
         d = C.damage_by_id(conn, view.damage_id)
     if d is None or (message is None and not hasattr(view, "original_id")):

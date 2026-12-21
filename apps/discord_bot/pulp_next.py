@@ -7,14 +7,13 @@
   participant's success in its campaign offers it too, with the 7e amounts (First Aid 1, Medicine 1D3) and states.
 * An applied /pulp wound that calls for a CON roll: "Roll CON" (an ordinary check) and "Stay conscious (Luck)".
 * Avoiding Certain Death: "Roll Sanity" (an ordinary check; in a campaign the Keeper's "Sanity loss" button follows).
-* a psychic-skill check of a hero with Psychic Power: "Pay the cost" (cocbot.pulp.psychic), the power's magic
+* a psychic-skill check of a hero with Psychic Power: "Pay the cost" (pulp_psychic, cocbot.pulp.psychic), the power's magic
   points rolled and taken once, posted with MP old -> new; a cost that varies asks for the amount in a one-line form.
 
 Presentation only: every rule and number comes from PulpService and the roll services. Rules: docs/PULP.md.
 """
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import Optional
 from weakref import WeakValueDictionary
@@ -22,6 +21,7 @@ from weakref import WeakValueDictionary
 from apps.discord_bot import announcer
 import discord
 
+from apps.discord_bot.post_views import drop_buttons, hold, join_views, shown_view
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.views import Ctx, OwnedView, reply_error
@@ -192,6 +192,7 @@ def consequence_title(conn, roll, lang):
         rec = int_record(conn, roll)
         if rec and not rec[4]:
             return render("tr2_int_safe", lang, name=roll.investigator_name or "?")
+    from apps.discord_bot.pulp_psychic import offer_psychic     # pulp_psychic imports the roll helpers here
     if roll.rules.ruleset == PULP and offer_psychic(conn, roll):
         return render("tr2_power_wait", lang, title="{title}")
 
@@ -217,7 +218,7 @@ def result_lines(conn, roll, lang: str):
         out.append(render(f"s1_dying_roll_{dying}", lang, name=roll.investigator_name or "?"))
     elif keys and not _std_state_roll(roll, keys):
         out.append(render("s1_roll_line", lang, name=roll.investigator_name or "?", states=names_text(keys, lang)))
-    from apps.discord_bot.pulp_psychic import roll_lines
+    from apps.discord_bot.pulp_psychic import psychic_warnings, roll_lines
     out += roll_lines(conn, roll, lang)     # the cost as it stands (or still owed after a failed roll)
     from cocbot.campaigns.sanity_day import int_record      # the loss's INT roll, said before any Luck
     rec = int_record(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
@@ -236,34 +237,6 @@ def result_lines(conn, roll, lang: str):
     from cocbot.pulp.amnesia import held_at     # rolled while the hero's talents were suspended
     if roll.rules.ruleset == PULP and held_at(conn, roll.investigator_id, roll.created_at) is not None:
         out.append(render("am_roll_line", lang, name=roll.investigator_name or "?"))
-    return out
-
-
-def psychic_warnings(conn, roll, lang: str):
-    """The same notice on a check's own post and on the answering side of a contest."""
-    from cocbot.pulp.psychic import FAILED, costs, paid
-    from cocbot.pulp.spend_warnings import psychic_untalented
-    out = []
-    if (roll.rules.ruleset == PULP and roll.subject_kind == "skill" and roll.subject_key in costs()
-            and roll.replaced_by is None and outcome(roll).passed):
-        payment = paid(conn, roll)
-        if payment is None or payment.con != FAILED:
-            out.append(render(f"fx18v_{roll.subject_key}", lang))
-    if psychic_untalented(conn, roll):      # informs (the campaign history has it too); refuses nothing
-        from cocbot.pulp.psychic import held_power
-        power = held_power(conn, roll.investigator_id)
-        if power == "":
-            out.append(render("fx18s_unnamed_power", lang, name=roll.investigator_name or "?"))
-        elif power:
-            from cocbot.i18n import fallback_name, skill_names_by_lang
-            by = skill_names_by_lang(conn)
-            named = {k: {c: by[c].get(k) or fallback_name(k) for c in ("en", "zh")} for k in (power, roll.subject_key)}
-            out.append(render("sw_s_psychic_other_campaign" if roll.campaign_id is not None else "sw_s_psychic_other",
-                              lang, name=roll.investigator_name or "?", power=named[power],
-                              what=named[roll.subject_key]))
-        else:
-            out.append(render("wn_psychic_line_campaign" if roll.campaign_id is not None else "wn_psychic_line", lang,
-                              name=roll.investigator_name or "?"))
     return out
 
 
@@ -566,42 +539,6 @@ class FatalChoiceView(QuestionView):
             if await self.pick.settle(interaction, self.iid, dies, self):
                 self.stop()
         return press
-
-
-def offer_psychic(conn, roll) -> Optional[str]:
-    """What the roll's "Pay the cost" button charges now ("1D6+1", "5", "varies"), or None."""
-    from cocbot.pulp.psychic import offer
-    return offer(conn, roll)
-
-
-def psychic_label(charge: str, lang: str) -> str:
-    from cocbot.pulp.psychic import CON, VARIES
-    if charge == VARIES:
-        return label("np_btn_pay_varies", lang, 80)
-    if charge == CON:                   # the cost waits for its CON roll
-        return label("ps_btn_con", lang, 80)
-    return label("np_btn_pay", lang, 80, cost=charge)
-
-
-def payment_text(p, lang: str, hp_now: Optional[int] = None, hp_max: Optional[int] = None) -> str:
-    """The post: who paid what for which power, the dice, MP old -> new; what is still owed, if any."""
-    from cocbot.pulp.psychic import VARIES
-    if p.expr == VARIES:
-        how = render("np_how_entered", lang)
-    elif p.dice:
-        how = f"{p.expr}: " + " + ".join(str(d) for d in p.dice) + (f" + {p.mod}" if p.mod else "")
-    else:
-        how = render("np_how_push", lang)
-    if p.con:                           # more than the magic points left: the CON roll
-        from apps.discord_bot.pulp_psychic import con_text
-        return con_text(p, how, lang, hp_now, hp_max)
-    lines = [render("np_paid", lang, name=p.investigator_name, skill=p.skill, how=how, cost=p.cost, old=p.old,
-                    new=p.new)]
-    if p.owed:
-        lines.append(render("np_owed", lang, spent=p.spent, owed=p.owed))
-    if p.power_failed:                  # a failed skill roll still costs (p. 83)
-        lines.append(render("ps_power_failed", lang))
-    return "\n".join(lines)
 
 
 def ctx_for(db_path: str, interaction: discord.Interaction, lang: str) -> Ctx:
@@ -1088,82 +1025,6 @@ class _AgainView(Question, OwnedView):
         await interaction.response.edit_message(content=render("kp_cancelled", self.pick.lang), view=None)
 
 
-async def _psychic_pay(parent, interaction: discord.Interaction, lang: str, amount: object = None, question=None) -> None:
-    from cocbot.pulp.psychic import AlreadyPaid, pay
-    from cocbot.rolls.service import RollService
-    try:
-        with (question.answering(interaction, "pay") if question else get_conn(parent.db_path)) as conn:
-            roll = RollService(conn)._get(parent.roll_id)
-            p = pay(conn, interaction.user.id, interaction.guild_id, getattr(interaction, "channel_id", None),
-                    parent.roll_id, amount, reason=render("np_reason", lang, skill=roll.subject_label if roll else "?",
-                                                          id=parent.roll_id))
-    except AlreadyPaid as e:
-        await _already(parent, interaction, e.payment, lang)
-        return
-    except CharacterError as e:
-        ctx = ctx_for(parent.db_path, interaction, lang)
-        await reply_error(interaction, e, ctx)
-        return
-    if p.pending:                       # more than the magic points left: nothing taken, "Roll CON"
-        from apps.discord_bot.pulp_psychic import show_pending
-        await show_pending(parent, interaction, p, lang, bool(roll.private))
-    else:
-        from apps.discord_bot.pulp_psychic import _send
-        await _send(interaction, payment_text(p, lang), bool(roll.private))
-    await _redraw_roll(parent, parent_message(parent, interaction))
-
-
-async def _already(parent, interaction: discord.Interaction, p, lang: str) -> None:
-    """The cost was paid, or waits for its CON roll: then its post again, with "Roll CON", to the roller."""
-    if p.pending:
-        from apps.discord_bot.pulp_psychic import show_pending
-        await show_pending(parent, interaction, p, lang, True)
-        return
-    await _say(interaction, f"{render('ps_settled' if p.con else 'np_already', lang)}\n{payment_text(p, lang)}")
-
-
-def parent_message(parent, interaction: discord.Interaction):
-    """The roll's message: the one pressed, or, from the amount form, the one its button was on."""
-    return getattr(parent, "psychic_message", None) or getattr(interaction, "message", None)
-
-
-class PsychicAmountModal(QuestionModal):
-    """The amount of a cost that varies (Telekinesis), in one line."""
-
-    def __init__(self, parent, lang: str):
-        from cocbot.pulp.psychic import AMOUNT_MAX
-        super().__init__(title=label("np_modal_title", lang, 45))
-        self.parent, self.lang = parent, lang
-        self.amount = self.add_text(label("np_modal_field", lang, 45, max=AMOUNT_MAX), required=True, max_length=2)
-        from cocbot.rolls.service import RollService
-        with get_conn(parent.db_path) as conn:
-            roll = RollService(conn)._get(parent.roll_id)
-        self.ask(parent.db_path, "psychic.amount", "opener", roll=roll.id, amounts=("mp",), user=roll.user_id,
-                 campaign=roll.campaign_id, investigator=roll.investigator_id)
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        await _psychic_pay(self.parent, interaction, self.lang, str(self.amount.value), self)
-
-
-async def press_psychic(parent, interaction: discord.Interaction, lang: str) -> None:
-    """The roller pays the power's cost: rolled now, or, for a cost that varies, the amount the form asks."""
-    from cocbot.pulp.psychic import AlreadyPaid, needs_amount
-    try:
-        with get_conn(parent.db_path) as conn:
-            ask = needs_amount(conn, interaction.user.id, parent.roll_id)
-    except AlreadyPaid as e:
-        await _already(parent, interaction, e.payment, lang)
-        return
-    except CharacterError as e:
-        await reply_error(interaction, e, ctx_for(parent.db_path, interaction, lang))
-        return
-    if ask:
-        parent.psychic_message = getattr(interaction, "message", None)
-        await interaction.response.send_modal(PsychicAmountModal(parent, lang))
-        return
-    await _psychic_pay(parent, interaction, lang, question=getattr(parent.psychic_button, "question", None))
-
-
 async def post_check(interaction: discord.Interaction, db_path: str, subject: str, lang: str) -> bool:
     """An ordinary /check of ``subject`` for the presser, posted as /check posts it (with its usual buttons). False:
     refused, nothing rolled."""
@@ -1219,132 +1080,6 @@ async def post_stored_check(interaction, db_path, roll, lang, bare_line=None, *,
         kwargs["ephemeral"] = True
     hold(view, await interaction.response.send_message(**kwargs))
     return roll
-
-
-def hold(view, sent) -> None:
-    """Keep the posted message on its view (``view.message``), so the buttons can be removed when the view times out.
-    ``sent``: what sending returned (a message, or an interaction callback holding one); a private message is not
-    held (it cannot be edited once its interaction has expired)."""
-    msg = getattr(sent, "resource", sent)
-    if view is None or msg is None or not hasattr(msg, "edit") or not hasattr(msg, "id"):
-        return
-    from apps.discord_bot.questions import posted
-    posted(view, msg)
-    if getattr(getattr(msg, "flags", None), "ephemeral", False):
-        return
-    channel = getattr(msg, "channel", None)
-    partial = getattr(channel, "get_partial_message", None)      # edited with the bot's own token, at any time
-    view.message = partial(msg.id) if partial is not None else msg
-    from apps.discord_bot.roll_views import LuckButtonView, _public_rolls
-    if isinstance(view, LuckButtonView) and not view.private:
-        _public_rolls[view.db_path, view.roll_id] = view
-
-
-async def drop_buttons(view) -> None:
-    """A next-step view timed out: its buttons are removed from the message it holds, if any."""
-    message = getattr(view, "message", None)
-    if message is None:
-        return
-    from apps.discord_bot.questions import has_open_question
-    if has_open_question(view):
-        return
-    # The fight can outlast Luck, Apply and the other actions on the same post.
-    keep = None
-    if getattr(view, "run_buttons", None):
-        from cocbot.pulp.runs import QUIET_SECONDS
-        if view.timeout and view.timeout < QUIET_SECONDS:
-            keep = announcer.View(timeout=QUIET_SECONDS - view.timeout)
-            for button in view.run_buttons:
-                view.remove_item(button)
-                keep.add_item(button)
-    try:
-        await message.edit(view=keep)
-    except discord.HTTPException:
-        log.warning("Could not remove expired next-step buttons")
-
-
-def shown_view(view):
-    """The view a message shows for ``view``: the JoinedView it is part of, else itself (a press that
-    disables its own buttons redraws the message with this, so the other part's buttons stay)."""
-    return getattr(view, "joined", None) or view
-
-
-class JoinedView(announcer.View):
-    """Two views' buttons on one message (a change that marks a hero dying and loses Sanity at once). Each
-    button keeps its own view's interaction_check (run before its callback), callback and on_error, and a press that
-    closes its own view redraws the message with this whole view (shown_view). Each part keeps its own life:
-    a part whose timeout is shorter than the post's loses its buttons when its own time is up (counted from the
-    post, not from the last press), and a part that lives until a restart (timeout None) keeps the post's buttons
-    alive that long. Each part's buttons go on a row of their own, in the order given."""
-
-    def __init__(self, parts):
-        timeouts = [p.timeout for p in parts if p.timeout is not None]
-        forever = any(p.timeout is None for p in parts)
-        super().__init__(timeout=None if forever or not timeouts else max(timeouts))
-        self.message = None
-        self.parts = tuple(parts)
-        self._part_of = {}
-        for n, part in enumerate(self.parts):
-            part.joined = self
-            for item in list(part.children):
-                if item.row is None:
-                    item.row = n                # each part on its own row (the first part first)
-                self._part_of[id(item)] = part
-                inner = item.callback
-
-                async def run(interaction: discord.Interaction, _part=part, _inner=inner) -> None:
-                    if await _part.interaction_check(interaction):
-                        await _inner(interaction)
-                item.callback = run  # type: ignore[assignment]
-                self.add_item(item)
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:                    # built outside the event loop: the post's own timeout only
-            loop = None
-        for part in self.parts:
-            if loop is not None and part.timeout is not None and part.timeout != self.timeout:
-                loop.call_later(part.timeout, lambda p=part: asyncio.ensure_future(self.expire(p)))
-
-    async def expire(self, part) -> None:
-        """One part's time is up: its buttons leave the post, the others' stay (none left: the post has none)."""
-        if self.is_finished():
-            return
-        mine = [i for i in self.children if self._part_of.get(id(i)) is part]
-        if not mine:
-            return
-        for item in mine:
-            self.remove_item(item)
-        if not self.children:
-            self.stop()
-        if self.message is not None:
-            try:
-                await self.message.edit(view=self if self.children else None)
-            except discord.HTTPException:
-                log.warning("Could not remove a joined post's expired buttons")
-
-    async def on_error(self, interaction: discord.Interaction, error: Exception, item) -> None:  # type: ignore[override]
-        part = self._part_of.get(id(item))
-        if part is not None:
-            await part.on_error(interaction, error, item)
-        else:
-            await super().on_error(interaction, error, item)
-
-    async def on_timeout(self) -> None:
-        await drop_buttons(self)
-
-
-def join_views(*views):
-    """One view for one post from the views given (None ones left out): None when there is none, the view
-    itself when there is one, else a JoinedView of them, in the order given. Raises ValueError when their buttons
-    cannot fit one message (25 items, five rows): never one view silently in place of the other."""
-    parts = [v for v in views if v is not None]
-    if not parts:
-        return None
-    if len(parts) == 1:
-        return parts[0]
-    if sum(len(p.children) for p in parts) > 25:
-        raise ValueError("the joined buttons do not fit one message")
-    return JoinedView(parts)
 
 
 class _OnceView(Question, OwnedView):
@@ -2288,6 +2023,6 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
         log.warning("Could not tell the player the Luck correction was not posted")
 
 
-__all__ = ["DyingView", "JoinedView", "PsychicAmountModal", "SanityRollView", "WoundNextView", "con_view", "dying_view", "join_views", "reason_gone", "reason_gone_in", "shown_view", "write_states", "fumble_cost", "offer_fumble", "offer_heal",
-           "offer_psychic", "payment_text", "post_check", "press_fumble", "press_heal", "press_psychic",
-           "psychic_label", "result_lines", "tell_luck_unseen"]
+__all__ = ["DyingView", "SanityRollView", "WoundNextView", "con_view", "dying_view", "reason_gone", "reason_gone_in", "write_states", "fumble_cost", "offer_fumble", "offer_heal",
+           "post_check", "press_fumble", "press_heal",
+           "result_lines", "tell_luck_unseen"]

@@ -25,7 +25,7 @@ EXCEPTIONS = {
     "points_views": "PointsPreviewView PointsBoxModal AllocationStepView",
     "pulp_cog": "UnderstandingView",
     "pulp_creation_views": "TalentsStepView ArchetypePointsView PulpOptionsView ArchetypePointsModal",
-    "pulp_next": "JoinedView",
+    "post_views": "JoinedView",
     "pulp_talent_choice": "_Owned TalentChoiceView TalentChoiceModal ChooseTalentView",
     "questions": "Offers ReopenForm Pages",
     "review_views": "ReviewFixView ReviewBioModal _Modal",

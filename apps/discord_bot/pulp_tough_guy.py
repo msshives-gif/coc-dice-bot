@@ -399,7 +399,7 @@ class ToughGuyButtons:
 
 
 class ToughGuyView(QuestionView):
-    """A typed hit's Tough Guy buttons (joined with the post's other buttons by pulp_next.join_views)."""
+    """A typed hit's Tough Guy buttons (joined with the post's other buttons by post_views.join_views)."""
 
     def __init__(self, db_path: str, lang: str, about: About):
         from apps.discord_bot.combat_views import DAMAGE_WINDOW
@@ -409,11 +409,11 @@ class ToughGuyView(QuestionView):
         self.tough.place(self)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.pulp_next import drop_buttons
+        from apps.discord_bot.post_views import drop_buttons
         await drop_buttons(self)
 
     async def _changed(self, message, send) -> None:
-        from apps.discord_bot.pulp_next import shown_view
+        from apps.discord_bot.post_views import shown_view
         host = shown_view(self)
         self.tough.place(host)
         if message is not None:

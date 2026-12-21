@@ -578,7 +578,8 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
 
 
 def post_content(db_path, res, lang, public, actor, key, followed=None, tough=True, assessed=None):
-    from apps.discord_bot.pulp_next import con_view, dying_view, join_views
+    from apps.discord_bot.pulp_next import con_view, dying_view
+    from apps.discord_bot.post_views import join_views
     from apps.discord_bot.sanity_day_views import follow, with_lines
     lines, view, news = followed if followed is not None else follow(
         db_path, actor, res.campaign.id, res.investigator.id, res.san_event, lang, public=public, assessed=assessed)

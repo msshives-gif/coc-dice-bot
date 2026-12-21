@@ -442,7 +442,7 @@ def register_commands(bot: CocBot) -> None:
             kwargs["view"] = view
         if roll.private:
             kwargs["ephemeral"] = True
-        from apps.discord_bot.pulp_next import hold         # its buttons are removed from it when their time is up
+        from apps.discord_bot.post_views import hold         # its buttons are removed from it when their time is up
         changes = announcer.Receipt()
         if not roll.private:
             changes.attach(embed)

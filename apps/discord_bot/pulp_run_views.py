@@ -87,7 +87,7 @@ def controls(conn, roll, db_path, lang, opposed=None):
                             await interaction.response.send_message(line, embed=original.embed(now, started=True),
                                                                     view=original)
                     else:
-                        from apps.discord_bot.pulp_next import hold
+                        from apps.discord_bot.post_views import hold
                         fresh = roll_view(db_path, now, view.display_name, lang)
                         sent = await interaction.response.send_message(
                             line, embed=roll_embed(db_path, now, view.display_name, lang), view=fresh)
@@ -105,7 +105,7 @@ def controls(conn, roll, db_path, lang, opposed=None):
                     await redraw_fresh(view, interaction.message, interaction.followup.send)
                 else:
                     name = view.display_name
-                    from apps.discord_bot.pulp_next import hold
+                    from apps.discord_bot.post_views import hold
                     fresh = roll_view(db_path, now, name, lang)
                     hold(fresh, getattr(interaction, "message", None))
                     await interaction.response.edit_message(content=line, embed=roll_embed(db_path, now, name, lang),

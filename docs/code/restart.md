@@ -35,7 +35,7 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   `apps/discord_bot/roll_views.py::_public_rolls`, `apps/discord_bot/combat_views.py::_damage_posts`,
   `apps/discord_bot/pulp_next.py::_wound_posts`, `apps/discord_bot/sanity_day_views.py::_int_posts`. After a
   restart a later change cannot redraw those old posts. A view's `message` (set by
-  `apps/discord_bot/pulp_next.py::hold`) is gone too, so an old post's buttons are not removed when their time
+  `apps/discord_bot/post_views.py::hold`) is gone too, so an old post's buttons are not removed when their time
   would have run out: they stay visible until someone presses one. The creation screens' per-player display
   choices (`apps/discord_bot/creation_views.py::_SHOW_ALL`, `apps/discord_bot/creation_views.py::_MODE`) reset.
   `apps/discord_bot/announcer.py::_active` (sheet deliveries in progress) is empty again; their rows are still
@@ -97,7 +97,7 @@ The rules side is `cocbot/campaigns/questions.py`, and only it decides whether a
   (`apps/discord_bot/questions.py::Question.tag`). The custom id is what brings a press back to the row.
 - `apps/discord_bot/questions.py::Question.present` sends the control and records its prompt, channel and
   message. `apps/discord_bot/questions.py::posted` records the message of a view sent another way;
-  `apps/discord_bot/pulp_next.py::hold` calls it.
+  `apps/discord_bot/post_views.py::hold` calls it.
 - `apps/discord_bot/questions.py::Question.answering` wraps `cocbot/campaigns/questions.py::answering`: one
   `BEGIN IMMEDIATE` transaction that re-reads the row, checks the audience, the channel and the subject
   (`cocbot/campaigns/questions.py::check`), yields the connection for the writes and marks the row answered.
@@ -157,7 +157,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `roll.bout` | the Keeper rolls the bout a roll calls for | keeper | `apps/discord_bot/roll_views.py::LuckButtonView` | `apps/discord_bot/roll_views.py::LuckButtonView` |
 | `therapy.recorded` | treat a patient with a Psychoanalysis roll | opener | `apps/discord_bot/roll_views.py::roll_view` | `apps/discord_bot/roll_views.py::roll_view` |
 | `talent` | the Keeper picks a declared talent part's effect before the roll | either | `apps/discord_bot/roll_views.py::KeeperPickView` | the same class |
-| `psychic.amount` | the amount of a varying psychic cost | opener | `apps/discord_bot/pulp_next.py::PsychicAmountModal` | the same form |
+| `psychic.amount` | the amount of a varying psychic cost | opener | `apps/discord_bot/pulp_psychic.py::PsychicAmountModal` | the same form |
 | `psychic` | roll CON for a cost above the magic points left | opener | `apps/discord_bot/pulp_psychic.py::PsychicConView` | the same class |
 | `psychic.hit` | settle the hit-point part of a psychic cost first | opener | `apps/discord_bot/pulp_psychic.py::with_cost` | Resume, re-running the parent question's own callback |
 | `tie` | spend Luck to win an opposed tie | opener | `apps/discord_bot/opposed_views.py::TieLuckView` | the same class |
@@ -410,7 +410,7 @@ id names. A new id of that sort needs its branch in `reply` and a row in [stored
      "Questions awaiting an answer").
    - Pass `tx=` when the question must be created inside the caller's transaction.
 3. Send it with `apps/discord_bot/questions.py::Question.present`, or make sure
-   `apps/discord_bot/questions.py::posted` (or `apps/discord_bot/pulp_next.py::hold`) records the message. The
+   `apps/discord_bot/questions.py::posted` (or `apps/discord_bot/post_views.py::hold`) records the message. The
    channel is recorded at `ask`, and a press from any other channel is refused.
 4. In each callback, do every read and write that settles the answer on the connection from
    `with self.answering(interaction, answer) as tx:` (`apps/discord_bot/questions.py::Question.answering`),

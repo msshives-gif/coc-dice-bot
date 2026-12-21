@@ -143,7 +143,7 @@ class SheetPagesView(announcer.View):
     def __init__(self, viewer_id: object, lang: str, loader: Loader, page: str = "sheet"):
         super().__init__(timeout=PANEL_TIMEOUT)
         self.viewer_id, self.lang, self.loader, self.page = viewer_id, lang, loader, page
-        self.message = None         # a public sheet (pulp_next.hold): the page buttons go when their time is up
+        self.message = None         # a public sheet (post_views.hold): the page buttons go when their time is up
         for key, code, emoji in PAGES:
             b = discord.ui.Button(label=label(code, lang, LABEL_MAX), emoji=emoji, disabled=key == page,
                                   style=discord.ButtonStyle.primary if key == page else discord.ButtonStyle.secondary)
@@ -170,12 +170,12 @@ class SheetPagesView(announcer.View):
         return getattr(self.loader, "db_path", None)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.pulp_next import drop_buttons
+        from apps.discord_bot.post_views import drop_buttons
         await drop_buttons(self)
 
     def _go(self, page: str):
         async def go(interaction: discord.Interaction) -> None:
-            from apps.discord_bot.pulp_next import hold
+            from apps.discord_bot.post_views import hold
             try:
                 embed = self.loader(page)
             except CharacterError as e:

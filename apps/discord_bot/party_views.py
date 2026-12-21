@@ -573,7 +573,7 @@ class PromptView(QuestionView):
                 del self.rolled[uid]
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.pulp_next import drop_buttons
+        from apps.discord_bot.post_views import drop_buttons
         await drop_buttons(self)
 
     def text(self) -> str:

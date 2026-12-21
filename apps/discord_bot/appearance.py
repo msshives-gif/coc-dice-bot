@@ -54,7 +54,7 @@ def _resume(modal, view, interaction, declare):
 
 async def _post_start(db, interaction, first, lang):
     from apps.discord_bot.opposed_views import OpposedView
-    from apps.discord_bot.pulp_next import hold
+    from apps.discord_bot.post_views import hold
     from apps.discord_bot.roll_views import post_request_roll
     view = OpposedView(db, first, interaction.user.display_name, lang)
     hold(view, await post_request_roll(interaction, lang, None, view, embed=view.embed(first, started=True)))

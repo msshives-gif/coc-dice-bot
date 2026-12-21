@@ -972,20 +972,21 @@ class HistoryView(OwnedView):
             from apps.discord_bot.pulp_next import dying_view
             view = dying_view(self.ctx.db_path, states, self.ctx.lang, f"rv:{event_id}")
             if battered:
-                from apps.discord_bot.pulp_next import join_views
+                from apps.discord_bot.post_views import join_views
                 post += "\n" + t(self.ctx, "fx18p_battered")
                 view = join_views(view, battered)
             if reopened is not None:
                 from apps.discord_bot.roll_views import roll_view
                 post += "\n" + t(self.ctx, "fx17x_reopened", id=reopened.id)
-                from apps.discord_bot.pulp_next import join_views
+                from apps.discord_bot.post_views import join_views
                 view = join_views(view, roll_view(self.ctx.db_path, reopened, reopened.investigator_name, self.ctx.lang))
             if svc.last_belief_restored:
-                from apps.discord_bot.pulp_next import join_views
+                from apps.discord_bot.post_views import join_views
                 from apps.discord_bot.sanity_day_views import reopened_belief
                 view = join_views(view, reopened_belief(self.ctx.db_path, event_id, self.ctx.lang))
             if svc.last_fatal_roll:
-                from apps.discord_bot.pulp_next import reopened_choice, join_views
+                from apps.discord_bot.pulp_next import reopened_choice
+                from apps.discord_bot.post_views import join_views
                 choice = reopened_choice(self.ctx, svc.last_fatal_roll, ev.investigator_id)
                 if choice:
                     post += "\n" + t(self.ctx, "fx17w_reopened", name=self.names[ev.investigator_id],
@@ -995,7 +996,7 @@ class HistoryView(OwnedView):
             bout_lines, bout_view = revert_bouts(self.ctx.db_path, withdrawn, self.ctx.lang)
             post += "".join("\n" + line for line in bout_lines)
             if bout_view is not None:
-                from apps.discord_bot.pulp_next import join_views
+                from apps.discord_bot.post_views import join_views
                 view = join_views(view, bout_view)
             return t(self.ctx, "kp_reverted"), (self.campaign_id, post, view)
         prompt = t(self.ctx, "kp_confirm_revert", line=self.lines.get(str(event_id), f"#{event_id}"))

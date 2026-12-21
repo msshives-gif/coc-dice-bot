@@ -12,7 +12,7 @@ indefinite or permanent insanity when the loss brings it (set by the bot), and t
 * a loss while the participant holds an insanity the bot set says another bout follows (Keeper Rulebook
   pp. 156-158) and, in a Pulp campaign on a public post, carries the bout buttons, once per loss.
 
-Buttons are held in memory and removed from a public message when their time is up (pulp_next.hold/drop_buttons).
+Buttons are held in memory and removed from a public message when their time is up (post_views.hold/drop_buttons).
 """
 from __future__ import annotations
 
@@ -439,7 +439,7 @@ class SanityButtons:
                 self.belief_button.label = label("tr2_converted", self.lang, 80)
             _int_posts.pop((self.db_path, self.loss_event), None)
         if message is not None and self.host is not None:
-            from apps.discord_bot.pulp_next import shown_view
+            from apps.discord_bot.post_views import shown_view
             try:
                 changes = {}
                 if self.int_button in buttons:
@@ -470,7 +470,8 @@ class SanityButtons:
 
     # --- Roll INT ----------------------------------------------------------------------------------------------
     async def _int(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
-        from apps.discord_bot.pulp_next import hold, post_check_roll
+        from apps.discord_bot.pulp_next import post_check_roll
+        from apps.discord_bot.post_views import hold
         news = self.news
         # a Keeper or assistant may press it for the player (as the CON buttons), not the player's hero
         keeper = str(interaction.user.id) != str(news.user_id) and self._keeper(interaction)
@@ -552,7 +553,7 @@ class SanityButtons:
     # --- the bout of madness (Pulp) -------------------------------------------------------------------------------
     def _bout(self, key: str):
         async def cb(interaction: discord.Interaction, b: discord.ui.Button) -> None:
-            from apps.discord_bot.pulp_next import hold
+            from apps.discord_bot.post_views import hold
             from apps.discord_bot.pulp_table_next import Target, table_view
             from apps.discord_bot.pulp_views import rng
             from cocbot.pulp import rules as R
@@ -605,7 +606,7 @@ class SanityButtons:
             view = table_view(self.db_path, self.lang, target, tr.entry, extras)
             text = "\n".join([text] + am_lines)        # also the line for one with no pulp talents
             if am_view is not None:
-                from apps.discord_bot.pulp_next import join_views
+                from apps.discord_bot.post_views import join_views
                 view = join_views(view, am_view)
             await announcer.post(interaction, text, view)
             await self._spent(interaction, *self.bout_buttons)
@@ -639,7 +640,7 @@ class SanityView(QuestionView):
         buttons.attach(self)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.pulp_next import drop_buttons
+        from apps.discord_bot.post_views import drop_buttons
         await drop_buttons(self)
 
 
@@ -718,7 +719,7 @@ async def send_parts(first, rest, text: str, view: Optional[discord.ui.View], **
     one message, split at a line end (cocbot.ui.pulp_text.split_message: nothing cut), the buttons on the last, which
     holds them. ``first`` sends the first message, ``rest`` each later one (both: (text, **kw) -> what was sent).
     Returns what the last send returned."""
-    from apps.discord_bot.pulp_next import hold
+    from apps.discord_bot.post_views import hold
     from cocbot.ui.pulp_text import split_message
     parts = split_message(text) or [""]
     sent = None
@@ -803,7 +804,7 @@ async def post_int_after(interaction: discord.Interaction, db_path: str, settled
     if settled is None:
         return
     try:
-        from apps.discord_bot.pulp_next import hold
+        from apps.discord_bot.post_views import hold
         loss, res = settled
         news = news_for(db_path, roll.user_id, roll.campaign_id, roll.investigator_id, loss, lang)
         if news is None:
@@ -818,7 +819,7 @@ async def after_int(db_path: str, interaction: discord.Interaction, roll, lang: 
     """A typed INT check that was read as the loss's INT roll (SD.judge_typed_int, in run_check): its
     reading posted as Roll INT's is, so both end the same way."""
     try:
-        from apps.discord_bot.pulp_next import hold
+        from apps.discord_bot.post_views import hold
         with get_conn(db_path) as conn:
             got = SD.int_reading(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
         if got is None:
@@ -881,7 +882,7 @@ class RecoveryOffers(QuestionView):
             self.add_item(button)
 
     async def on_timeout(self):
-        from apps.discord_bot.pulp_next import drop_buttons
+        from apps.discord_bot.post_views import drop_buttons
         await drop_buttons(self)
 
     def _end(self, ctx, period, mark, removed, question):

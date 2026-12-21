@@ -871,7 +871,7 @@ def rebuild(conn, db_path, q, lang):
         if kind == "psychic.pay":
             return rolls.LuckButtonView(db_path, roll, name, lang, luck=False, psychic=data["charge"])
         if kind == "psychic.amount":
-            from apps.discord_bot.pulp_next import PsychicAmountModal
+            from apps.discord_bot.pulp_psychic import PsychicAmountModal
             return PsychicAmountModal(parent, lang)
         if kind in ("tick", "apply.injury", "roll.bout"):
             if kind == "tick":

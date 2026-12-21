@@ -283,7 +283,7 @@ def con_view(db_path, hero, damage, lang, preview_id, *, guild=None, channel=Non
     button = discord.ui.Button(label=label("fx17d2_con", lang, 80), style=discord.ButtonStyle.primary)
 
     async def press(interaction):
-        from apps.discord_bot.pulp_next import hold
+        from apps.discord_bot.post_views import hold
         from apps.discord_bot.roll_views import _reply, roll_embed, roll_view
         user, guild, channel = interaction.user.id, interaction.guild_id, interaction.channel_id
         try:

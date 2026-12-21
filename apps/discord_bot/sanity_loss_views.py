@@ -183,7 +183,7 @@ class SanityLossModal(QuestionModal):
             try:                                    # the roll's message loses its "Sanity loss" button
                 view = self.refresh()
                 await self.roll_message.edit(view=view)
-                from apps.discord_bot.pulp_next import hold
+                from apps.discord_bot.post_views import hold
                 hold(view, self.roll_message)
             except discord.HTTPException:           # pragma: no cover - message gone
                 log.warning("Could not update the roll message after its Sanity loss")
@@ -485,7 +485,7 @@ class ReduceView(QuestionView):
 
     async def on_timeout(self) -> None:
         """The Sanity buttons it may carry (and its own, expired too) leave the post when time is up."""
-        from apps.discord_bot.pulp_next import drop_buttons
+        from apps.discord_bot.post_views import drop_buttons
         await drop_buttons(self)
 
     async def _press(self, interaction: discord.Interaction) -> None:

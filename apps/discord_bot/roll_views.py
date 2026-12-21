@@ -225,7 +225,8 @@ def check_words(lang: str):
 def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recovery=False) -> Optional["LuckButtonView"]:
     """The view for a roll message: the Luck button when Luck can be spent, and one button per talent part that
     can be applied to the roll now; None when there is neither."""
-    from apps.discord_bot.pulp_next import fumble_cost, offer_fumble, offer_heal, offer_psychic
+    from apps.discord_bot.pulp_next import fumble_cost, offer_fumble, offer_heal
+    from apps.discord_bot.pulp_psychic import offer_psychic
     from apps.discord_bot.psychoanalysis_views import offer_psy_fumble, offer_treat
     from cocbot.campaigns.sanity_loss import can_offer, standing_loss
     from cocbot.rolls.push import can_push
@@ -350,7 +351,7 @@ class LuckButtonView(QuestionView):
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
         self.private = roll.private
-        self.message = None         # the public message it is on (pulp_next.hold): its buttons go when time is up
+        self.message = None         # the public message it is on (post_views.hold): its buttons go when time is up
         self.luck_button: Optional[discord.ui.Button] = None
         self.push_button: Optional[discord.ui.Button] = None
         if push:                    # the roller pushes a failed check (PushModal)
@@ -407,8 +408,8 @@ class LuckButtonView(QuestionView):
                         roll=roll.id, investigator=inv.id, amounts={"hp": inv.hp},
                         data=dict(version=roll.state_version))
         self.psychic_button: Optional[discord.ui.Button] = None
-        if psychic:                 # the power's magic-point cost (apps/discord_bot/pulp_next.py)
-            from apps.discord_bot.pulp_next import psychic_label
+        if psychic:                 # the power's magic-point cost (apps/discord_bot/pulp_psychic.py)
+            from apps.discord_bot.pulp_psychic import psychic_label
             self.psychic_button = discord.ui.Button(label=psychic_label(psychic, lang), emoji="🔮",
                                                     style=discord.ButtonStyle.primary)
             self.psychic_button.callback = self._next("psychic")  # type: ignore[assignment]
@@ -474,7 +475,7 @@ class LuckButtonView(QuestionView):
         gate(self, db_path, lambda: about)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.pulp_next import drop_buttons
+        from apps.discord_bot.post_views import drop_buttons
         await drop_buttons(self)
 
     async def _tick(self, interaction: discord.Interaction) -> None:
@@ -490,7 +491,8 @@ class LuckButtonView(QuestionView):
 
     def _next(self, which: str):
         async def cb(interaction: discord.Interaction) -> None:
-            from apps.discord_bot.pulp_next import press_fumble, press_heal, press_psychic
+            from apps.discord_bot.pulp_next import press_fumble, press_heal
+            from apps.discord_bot.pulp_psychic import press_psychic
             from apps.discord_bot.psychoanalysis_views import press_psy_fumble, press_treat
             from apps.discord_bot.pulp_next import press_fatal
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
@@ -568,7 +570,8 @@ class LuckButtonView(QuestionView):
                                                         allowed_mentions=discord.AllowedMentions.none())
                 if not new.private:
                     changes.claim(attack=f"roll:{new.id}")
-                from apps.discord_bot.pulp_next import hold, post_undone
+                from apps.discord_bot.pulp_next import post_undone
+                from apps.discord_bot.post_views import hold
                 hold(view, message)
                 self.stop()
                 await post_undone(interaction, self.db_path, undone, lang, private=bool(new.private))
@@ -683,7 +686,7 @@ class PushModal(QuestionModal):
                 kwargs["view"] = view
             if new.private:
                 kwargs["ephemeral"] = True
-            from apps.discord_bot.pulp_next import hold
+            from apps.discord_bot.post_views import hold
             changes = announcer.Receipt()
             if not new.private:
                 changes.attach(kwargs["embed"])
@@ -871,7 +874,7 @@ class LuckConfirmView(QuestionView):
                         await self.public_message.edit(content=None, embed=embed, view=view,
                                                        allowed_mentions=discord.AllowedMentions.none())
                         changes.claim()
-                        from apps.discord_bot.pulp_next import hold
+                        from apps.discord_bot.post_views import hold
                         hold(view, self.public_message)
                         return
                     except discord.HTTPException:
@@ -1269,7 +1272,7 @@ class KeeperPickView(QuestionView):
                 raise RuntimeError("the roll press stored no roll")
             embed = roll_embed(self.db_path, roll, self.display_name, self.lang)
             view = roll_view(self.db_path, roll, self.display_name, self.lang)
-            from apps.discord_bot.pulp_next import hold
+            from apps.discord_bot.post_views import hold
             hold(view, await post_request_roll(interaction, self.lang, None, embed=embed, view=view))
             from apps.discord_bot.pulp_next import after_read          # a roll the bot read
             await after_read(self.db_path, interaction, roll, self.lang)

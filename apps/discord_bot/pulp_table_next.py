@@ -470,7 +470,7 @@ class TableNextView(QuestionView):
         return bool(self.children)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.pulp_next import drop_buttons
+        from apps.discord_bot.post_views import drop_buttons
         await drop_buttons(self)
 
     def _button(self, text: str, emoji: str, cb, style) -> discord.ui.Button:
@@ -534,7 +534,7 @@ class TableNextView(QuestionView):
         """Ask before writing the table result. Keep the original Keeper as actor."""
         from apps.discord_bot.pulp_failures import HitChoice
         from apps.discord_bot.zero_hit import ZeroChoice, stamp
-        from apps.discord_bot.pulp_next import join_views
+        from apps.discord_bot.post_views import join_views
         from apps.discord_bot.sanity_day_views import send_parts
         from cocbot.campaigns.hits import plan
         from cocbot.db import repo_investigators as repo
@@ -615,7 +615,7 @@ class TableNextView(QuestionView):
                 ephemeral=True)
             return
         self.used.add(id(b))  # all questions on this result share its one Apply
-        from apps.discord_bot.pulp_next import join_views
+        from apps.discord_bot.post_views import join_views
         from apps.discord_bot.sanity_day_views import send_parts
         first = interaction.response.send_message
         if question:
@@ -706,7 +706,7 @@ class TableNextView(QuestionView):
                     log.warning("Could not disable a rolled phobia's button")
             add.callback = press  # type: ignore[assignment]
             view.add_item(add)
-        from apps.discord_bot.pulp_next import hold
+        from apps.discord_bot.post_views import hold
         await announcer.post(interaction, text, view)
         await self._done(interaction, b)
 
@@ -1098,7 +1098,7 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         lines.append(result_text(res, lang))
     lines[1:1] = am_lines
     if am_view is not None:
-        from apps.discord_bot.pulp_next import join_views
+        from apps.discord_bot.post_views import join_views
         view = join_views(view, am_view)
     from apps.discord_bot.sanity_day_views import send_post       # a long post goes on in more messages
     await announcer.post(interaction, "\n".join(lines), view)
