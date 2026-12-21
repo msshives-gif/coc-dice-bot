@@ -10,13 +10,15 @@ from apps.discord_bot.campaigns.campaign_confirmations import confirm_end, confi
 from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, _Base, _send, resolve_campaign
 from apps.discord_bot.keeper.adjust_commands import DESCRIBE as ADJUST_DESCRIBE, investigator_choices, keeper_command
 from apps.discord_bot.keeper.change_options import _closest_what, change_choices
-from apps.discord_bot.keeper.keeper_views import announce, ask_confirmation, render_roster, change_ruling
+from apps.discord_bot.keeper.keeper_views import ask_confirmation, change_ruling
+from apps.discord_bot.keeper.roster_views import render_roster
 from apps.discord_bot.keeper.rule_options import (
     FUMBLE_CHOICES, FUMBLE_COST_CHOICES, IMPROVEMENT_CHOICES, LUCK_CAP_CHOICES,
     PULP_ONLY_RULES, RULESET_CHOICES, TALENT_PICK_CHOICES, rules_changes,
 )
 from apps.discord_bot.posts import announcer
 from apps.discord_bot.posts.panels import reply_error
+from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.creation import heroes_over_talents
 from cocbot.campaigns.keeper_sheet import keeper_change
 from cocbot.campaigns.lifecycle import rename as rename_campaign, check_end

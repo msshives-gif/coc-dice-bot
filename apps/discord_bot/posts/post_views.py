@@ -1,15 +1,48 @@
-"""Keep buttons on a post, combine views and remove expired buttons."""
+"""Post campaign announcements, combine views and remove expired buttons."""
 from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Optional
 
 import discord
 
 from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts.announcer import post_channel
+from cocbot.i18n import render
 from cocbot.pulp.runs import QUIET_SECONDS
 
 log = logging.getLogger(__name__)
+
+
+# --- public lines in the campaign's channel ----------------------------------------
+
+async def announce(interaction: discord.Interaction, db_path: str, campaign_id: int, text: str, lang: str,
+                   view: Optional[discord.ui.View] = None) -> bool:
+    """Post one public line in the campaign's channel after the action has answered. The action
+    stands whatever happens here: when the line cannot be posted (no channel, no permission, the channel gone), the
+    person who acted is told privately that the other side was not notified. Returns whether it was posted."""
+    here = getattr(interaction, "channel_id", None)
+    target = post_channel(db_path, campaign_id, here)
+    try:
+        if target is None:
+            raise LookupError("no linked channel")
+        # a dying hero's or a Sanity loss's buttons, on the last message of a long post (send_parts)
+        from apps.discord_bot.play.sanity.sanity_day_views import send_parts
+        if here is not None and str(here) == target:
+            await announcer.post(interaction, text, view, signed=True)
+        else:
+            client = interaction.client
+            channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
+            await send_parts(channel.send, channel.send, text, view)
+        return True
+    except Exception:                                   # noqa: BLE001 - any failure: the action stands; say so
+        logging.getLogger(__name__).info("campaign %s: public line not posted", campaign_id, exc_info=True)
+    try:
+        await interaction.followup.send(render("un_not_notified", lang), ephemeral=True)
+    except Exception:                                   # noqa: BLE001
+        logging.getLogger(__name__).warning("campaign %s: could not tell the actor either", campaign_id)
+    return False
 
 
 def hold(view, sent) -> None:

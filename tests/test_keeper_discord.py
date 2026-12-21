@@ -220,7 +220,7 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn("⚠️", args[0])
 
     def test_history_revert_with_confirmation(self):
-        from apps.discord_bot.keeper.keeper_views import render_history
+        from apps.discord_bot.keeper.console_history import render_history
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
         cid = self.setup_campaign()
@@ -240,7 +240,7 @@ class KeeperDiscordTests(unittest.TestCase):
 
     def test_history_pages_reach_and_revert_every_line(self):
         """History showed the newest 15 lines only, so an older line could be neither seen nor reverted."""
-        from apps.discord_bot.keeper.keeper_views import render_history
+        from apps.discord_bot.keeper.console_history import render_history
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
         cid = self.setup_campaign()
@@ -270,7 +270,7 @@ class KeeperDiscordTests(unittest.TestCase):
 
     def test_history_pages_skip_no_line_with_long_reasons(self):
         """A page cut by the message's length while Older stepped by 15 skipped lines."""
-        from apps.discord_bot.keeper.keeper_views import render_history
+        from apps.discord_bot.keeper.console_history import render_history
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
         cid = self.setup_campaign()

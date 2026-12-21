@@ -121,8 +121,6 @@ INTENDED = {
 }
 
 TO_SPLIT = {
-    # keeper/console_views (the confirm screen went to posts/panels)
-    "apps/discord_bot/keeper/keeper_views.py",
     # rolls/check_command, main
     "apps/discord_bot/main.py",
     # sanity/insane_talent_views, sanity/bout_views, sanity/table_views

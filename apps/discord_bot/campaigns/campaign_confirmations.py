@@ -7,6 +7,8 @@ from typing import Optional
 import discord
 
 from apps.discord_bot.posts.panels import Ctx, reply_error
+from apps.discord_bot.posts.announcer import keeper_mention
+from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.carried import leave_line     # the marks it carries
 from cocbot.campaigns.lifecycle import end as end_campaign, closing
 from cocbot.campaigns.service import CampaignService
@@ -50,7 +52,6 @@ async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: s
     from apps.discord_bot.posts.panels import ConfirmView
 
     async def confirm(it: discord.Interaction) -> None:
-        from apps.discord_bot.keeper.keeper_views import announce
         try:
             with view.answering(it, kind):
                 text = action()
@@ -74,7 +75,6 @@ async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: s
 
 async def confirm_leave(interaction, ctx, camp):
     def action():
-        from apps.discord_bot.keeper.keeper_views import keeper_mention
         with get_conn(ctx.db_path) as conn:
             svc = CampaignService(conn)
             p = svc._active_participant_of_user(camp.id, interaction.user.id)

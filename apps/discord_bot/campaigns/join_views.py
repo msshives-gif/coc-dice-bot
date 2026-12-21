@@ -7,6 +7,7 @@ import discord
 
 from apps.discord_bot.posts.panels import Ctx, OwnedView, reply_error
 from apps.discord_bot.posts.questions import Question
+from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError, InvestigatorService, playing_campaign
@@ -47,7 +48,6 @@ class JoinOfferView(Question, OwnedView):
     def _joiner(self, campaign_id: int, question):
         async def join(interaction: discord.Interaction) -> None:
             from apps.discord_bot.campaigns.campaign_cog import join_action
-            from apps.discord_bot.keeper.keeper_views import announce
             try:
                 with question.answering(interaction, campaign_id) as conn:
                     text, post = join_action(conn, self.ctx.owner_id, campaign_id, self.investigator_id,

@@ -489,7 +489,7 @@ class RecordTests(KeeperAdjustBase):
     def test_history_and_revert_through_the_panel(self):
         """One resource event per changed field under the player; the Keeper's History shows it with the
         player's mention; Revert restores the old value, and is refused when the value changed since."""
-        from apps.discord_bot.keeper.keeper_views import render_history
+        from apps.discord_bot.keeper.console_history import render_history
         from apps.discord_bot.posts.panels import Ctx
         self.adjust(hp="-3", san="-2", reason="Bite")
         embed, view = self.arun(NothingLostTests._make(

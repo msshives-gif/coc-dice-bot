@@ -452,7 +452,7 @@ class DiscordTests(unittest.TestCase):
         self.assertIn("electronics", offered(7002, "Electronics"))
 
     def test_keeper_rules_info_and_roster_show_the_cap(self):
-        from apps.discord_bot.keeper.keeper_views import render_roster
+        from apps.discord_bot.keeper.roster_views import render_roster
         cid = self.campaign("Night", 7001)
         it = interaction(D_KEEPER, channel=7001)
         self.arun(self.keeper.rules.callback(self.keeper, it))

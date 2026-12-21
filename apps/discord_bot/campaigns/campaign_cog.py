@@ -10,6 +10,8 @@ from apps.discord_bot.campaigns.campaign_confirmations import confirm_leave
 from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, _Base, _send, resolve_campaign
 from apps.discord_bot.posts import announcer
 from apps.discord_bot.posts.panels import reply_error
+from apps.discord_bot.posts.announcer import keeper_mention
+from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.service import ROLE_KEEPER, Campaign, CampaignService, ROLE_ASSISTANT, ROLE_PLAYER
 from cocbot.characters.service import CharacterError, InvestigatorService, NotFound, InvalidState
 from cocbot.db.connection import get_conn
@@ -23,7 +25,6 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
     """What `/campaign join` does with one investigator (also the Join button at Finish): joins or
     sends the request, as the campaign is set up; returns the reply and the public line for the campaign's channel
     naming the Keeper. The service's refusals are raised."""
-    from apps.discord_bot.keeper.keeper_views import keeper_mention
     svc = CampaignService(conn)
     inv = InvestigatorService(conn).get(user_id, investigator_id)
     before = svc._member(campaign_id, user_id)          # a request this one replaces
@@ -151,7 +152,6 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
     @announcer.command(name="join", description="Join a campaign with one of your ready investigators")
     @app_commands.describe(investigator="Your investigator (name or #id)", campaign=CAMPAIGN_DESC)
     async def join(self, interaction: discord.Interaction, investigator: str, campaign: Optional[str] = None) -> None:
-        from apps.discord_bot.keeper.keeper_views import announce
         ctx = self.ctx(interaction)
         try:
             with get_conn(self.db_path) as conn:

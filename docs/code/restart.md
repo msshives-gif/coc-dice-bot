@@ -132,8 +132,8 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `sheet.finish` | the sheet editor's second press of Finish | opener | `apps/discord_bot/sheet/editor_views.py::EditorView` | `apps/discord_bot/sheet/editor_views.py::EditorView` |
 | `sheet.roll` | the sheet editor's Roll button | opener | `apps/discord_bot/sheet/editor_views.py::EditorView` | `apps/discord_bot/sheet/editor_views.py::EditorView` |
 | `join.offer` | join a campaign with this investigator | opener | `apps/discord_bot/campaigns/join_views.py::JoinOfferView` | the same class |
-| `join` | the Keeper approves or refuses a join request | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::RequestView` | the same class |
-| `console` | a Console confirmation before its write | opener_keeper, or opener outside a campaign | `apps/discord_bot/keeper/keeper_views.py::ask_confirmation` | `apps/discord_bot/keeper/keeper_views.py::restore_console` |
+| `join` | the Keeper approves or refuses a join request | opener_keeper | `apps/discord_bot/keeper/roster_views.py::RequestView` | the same class |
+| `console` | a Console confirmation before its write | opener_keeper, or opener outside a campaign | `apps/discord_bot/keeper/keeper_views.py::ask_confirmation` | `apps/discord_bot/recovery/console_recovery.py::restore_console` |
 | `keeper.adjust` | the Console's Adjust form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::AdjustModal` | the same form |
 | `keeper.change` | the Console's Change sheet form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::ChangeModal` | the same form, once it has been seen |
 | `keeper.condition` | the Console's Condition form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::ConditionModal` | the same form |
@@ -221,7 +221,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 adjustment, a Console form, a Pulp Luck spend, a table result, a Psychoanalysis treatment and becoming a
 believer, and `rebuild` tells them apart by which key the snapshot's `data` has, tested in this order:
 `typed` (`apps/discord_bot/keeper/adjust_commands.py::restore_adjustment`), `console`
-(`apps/discord_bot/keeper/keeper_views.py::restore_console`), `belief` (built in `rebuild`), `spend`
+(`apps/discord_bot/recovery/console_recovery.py::restore_console`), `belief` (built in `rebuild`), `spend`
 (`apps/discord_bot/play/luck/pulp_views.py::restore_sanity_bout`), `table`
 (`apps/discord_bot/play/sanity/pulp_table_next.py::restore_table`), `loss` (the loss form under a new `BoutQuestionView`),
 `therapy` (a `PatientPickView` under one). A new origin needs its own key and its own branch, placed so that
@@ -351,7 +351,7 @@ posted (`recover_post`), and its own questions (step 1), nothing else.
 ### The Keeper Console's waiting list
 
 `cocbot/campaigns/questions.py::keeper_waiting` builds **Waiting on you** in `/keeper panel` and on one
-investigator's page (`apps/discord_bot/keeper/keeper_views.py::render_roster`,
+investigator's page (`apps/discord_bot/keeper/roster_views.py::render_roster`,
 `apps/discord_bot/keeper/keeper_views.py::render_detail`), so a Keeper can find what is open after a restart without
 pressing anything. It reads the database only and never rebuilds a view. It lists:
 

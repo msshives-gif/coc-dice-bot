@@ -4,6 +4,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from functools import partial
 
+from apps.discord_bot.keeper.roster_views import RequestView
 from apps.discord_bot.posts import announcer
 from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
 from apps.discord_bot.play.combat.soak_views import SoakView
@@ -347,7 +348,7 @@ def rebuild(conn, db_path, q, lang):
         from apps.discord_bot.keeper.adjust_commands import restore_adjustment
         return restore_adjustment(conn, db_path, q, lang)
     if kind == "console" or kind == "bout" and data and "console" in data:
-        from apps.discord_bot.keeper.keeper_views import restore_console
+        from apps.discord_bot.recovery.console_recovery import restore_console
         if kind == "bout":
             ctx = Ctx(db_path, data["actor"], data["guild"], lang, data["channel"])
         return restore_console(conn, ctx, q)
@@ -378,7 +379,7 @@ def rebuild(conn, db_path, q, lang):
     if kind.startswith("keeper.") or kind == "join":
         from apps.discord_bot.keeper import keeper_views as keeper
         if kind == "join":
-            return keeper.RequestView(ctx, cid, data["user"], iid)
+            return RequestView(ctx, cid, data["user"], iid)
         if kind == "keeper.adjust":
             return keeper.AdjustModal(ctx, cid, CampaignService(conn).entry(ctx.owner_id, cid, iid))
         if kind == "keeper.condition":

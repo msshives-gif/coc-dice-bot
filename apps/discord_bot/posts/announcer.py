@@ -114,6 +114,13 @@ def post_channel(db_path: str, campaign_id: int, here: Optional[object]) -> Opti
     return str(here) if here is not None and str(here) in linked else linked[0]
 
 
+def keeper_mention(conn, campaign_id: int) -> str:
+    """The primary Keeper's mention ('' when the campaign has none)."""
+    r = conn.execute("SELECT user_id FROM campaign_members WHERE campaign_id=? AND role='keeper' AND status='active'",
+                     (int(campaign_id),)).fetchone()
+    return mention(r[0]) if r else ""
+
+
 def _sender(it):
     return it.followup.send if it.response.is_done() else it.response.send_message
 

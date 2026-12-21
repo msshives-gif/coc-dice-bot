@@ -1,6 +1,3 @@
-local apps.discord_bot.campaigns.campaign_cog -> discord.keeper
-local apps.discord_bot.campaigns.campaign_confirmations -> discord.keeper
-local apps.discord_bot.campaigns.join_views -> discord.keeper
 local apps.discord_bot.creation.arrange_views -> discord.sheet
 local apps.discord_bot.creation.campaign_choice_views -> discord.sheet
 local apps.discord_bot.creation.char_methods -> discord.sheet
@@ -14,7 +11,6 @@ local apps.discord_bot.play.combat.ammo_views -> discord.sheet
 local apps.discord_bot.play.combat.pulp_tough_guy -> discord.keeper
 local apps.discord_bot.play.combat.weapon_pick_views -> discord.sheet
 local apps.discord_bot.play.luck.pulp_cog -> discord.keeper
-local apps.discord_bot.play.sanity.belief_views -> discord.keeper
 local apps.discord_bot.play.sanity.pulp_failures -> discord.keeper
 local apps.discord_bot.play.sanity.pulp_table_next -> discord.recovery
 local apps.discord_bot.play.sanity.sanity_day_views -> discord.recovery

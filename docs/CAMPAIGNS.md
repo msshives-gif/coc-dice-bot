@@ -248,7 +248,11 @@ Keeper Rulebook p. 169 (Pulp Cthulhu's development phase points there too); `coc
 | The party readout and roll prompts (batch 15 R) | `cocbot/campaigns/party.py`, `apps/discord_bot/keeper/party_views.py` |
 | Commands | `apps/discord_bot/campaigns/campaign_cog.py` (`/campaign`), `apps/discord_bot/keeper/keeper_cog.py` (`/keeper`) |
 | Campaign selection and confirmations | `apps/discord_bot/campaigns/campaign_context.py`, `apps/discord_bot/campaigns/campaign_confirmations.py` |
-| Console views | `apps/discord_bot/keeper/keeper_views.py` |
+| Roster and join requests | `apps/discord_bot/keeper/roster_views.py` |
+| Investigator detail and forms | `apps/discord_bot/keeper/keeper_views.py` |
+| History and revert | `apps/discord_bot/keeper/console_history.py` |
+| Shared Console panels and restart | `apps/discord_bot/posts/console_panels.py`, `apps/discord_bot/recovery/console_recovery.py` |
+| Campaign announcements | `apps/discord_bot/posts/post_views.py::announce`, `apps/discord_bot/posts/announcer.py::keeper_mention` |
 | A Keeper's sheet change, self-help, rename and end (sweep K) | `cocbot/campaigns/keeper_sheet.py`, `cocbot/campaigns/self_help.py`, `cocbot/campaigns/lifecycle.py` |
 
 ## 8. Out of scope (later milestones)

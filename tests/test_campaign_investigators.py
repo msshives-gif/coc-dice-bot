@@ -344,7 +344,7 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         self.assertNotIn("is not in", kw["embed"].description)
 
     def test_request_approve_leave_each_post_a_line(self):
-        from apps.discord_bot.keeper.keeper_views import render_request
+        from apps.discord_bot.keeper.roster_views import render_request
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
         cid = self.campaign(pulp=False)
@@ -412,7 +412,7 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
 
 
     def test_history_revert_keeps_the_original_visibility(self):
-        from apps.discord_bot.keeper.keeper_views import render_history
+        from apps.discord_bot.keeper.console_history import render_history
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.quick_adjust import keeper_adjust
         cid = self.campaign()

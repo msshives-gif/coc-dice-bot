@@ -8,6 +8,7 @@ from apps.discord_bot.posts import announcer
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.posts.panels import reply_error, OwnedView
+from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns import belief
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
@@ -34,7 +35,6 @@ def _line(price, lang, prompt=False):
 async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, private_loss=False,
                   pending=None, question=None, over=None, luck=None, decision=None):
     from apps.discord_bot.play.sanity.sanity_day_views import follow, send_post
-    from apps.discord_bot.keeper.keeper_views import announce
     from apps.discord_bot.posts.announcer import post_channel
     try:
         actor = ctx.owner_id

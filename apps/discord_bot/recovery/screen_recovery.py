@@ -5,6 +5,8 @@ import re
 
 import discord
 
+from apps.discord_bot.keeper.console_history import render_history
+from apps.discord_bot.keeper.roster_views import render_roster
 from apps.discord_bot.posts.panels import Ctx, service
 from apps.discord_bot.sheet.collection_views import render_collection
 from cocbot.characters.service import CharacterError
@@ -203,14 +205,14 @@ def recover(db, interaction, parts, lang):
             from apps.discord_bot.sheet import sheet_rest_views as rest
             cid = int(detail)
             if screen == "history":
-                embed, view = keeper.render_history(ctx, cid, iid or None)
+                embed, view = render_history(ctx, cid, iid or None)
             elif screen == "keeper_sheet":
                 loader = rest.keeper_loader(db, user, cid, iid, lang)
                 embed, view = loader("sheet"), rest.SheetPagesView(user, lang, loader)
             elif iid:
                 embed, view = keeper.render_detail(ctx, cid, iid)
             else:
-                embed, view = keeper.render_roster(ctx, cid)
+                embed, view = render_roster(ctx, cid)
             code = "screen_keeper_sheet" if screen == "keeper_sheet" else "screen_console"
         else:
             embed, view = _sheet(ctx, screen, iid, detail)
