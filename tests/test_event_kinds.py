@@ -1,11 +1,13 @@
 """History through migration 195. Rendered bodies captured from release 45d1c8b."""
+import ast
 import sqlite3
 import tempfile
 import unittest
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
+from cocbot.campaigns.event_kinds import PULP_LUCK
 from cocbot.campaigns.service import CampaignService
 from cocbot.db.connection import connect
 from cocbot.db.migrate import discover, migrate
@@ -84,19 +86,57 @@ CASES = (
 MIGRATION = "195_event_kinds.py"
 
 
-def upgrade_event(conn, campaign, investigator, kind, **values):
-    """Give a feature's disposable fixture a pre-195 receipt, then run the real upgrade.
+def test_luck_actions_have_history_kinds():
+    # _run forwards kind to _apply, which forwards it to pulp_change_in_tx.
+    # Group recovery calls _apply directly. Combat refunds Luck directly.
+    root = Path(__file__).resolve().parents[1] / "cocbot"
+    positions = {"_run": 3, "_apply": 2, "pulp_change_in_tx": 3}
+    for path in (root / "pulp/service.py", root / "combat.py"):
+        actions = set()
+        for call in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
+            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
+                continue
+            method = call.func.attr
+            if method not in positions:
+                continue
+            arg = call.args[positions[method]]
+            if method != "_run" and isinstance(arg, ast.Name) and arg.id == "kind":
+                continue
+            actions.add(ast.literal_eval(arg))
+        actions.discard("heal")  # Its plan leaves luck_after equal to luck.
+        assert actions, path
+        for action in actions:
+            assert action in PULP_LUCK
+            assert PULP_LUCK[action] == "pulp_" + action
 
-    Migration 195 changes no schema, so the fresh_db fixture can use the same
-    tables. Leave any current names in place to exercise a mixed database.
-    """
-    old = next(old for old, new, *_ in CASES if new == kind)
+
+@contextmanager
+def upgrade_writes(conn, *kinds):
+    """Let the real writers create their receipts, substituting only the pre-195 History names."""
+    previous = {new: old for old, new, *_ in CASES if new in kinds}
+    log = CampaignService._log
+    written = []
+
+    def old_log(service, campaign_id, actor_id, kind, *args, **kwargs):
+        event = log(service, campaign_id, actor_id, previous.get(kind, kind), *args, **kwargs)
+        if kind in previous:
+            written.append(event)
+        return event
+
+    # 195 changes no schema. A fresh_db fixture can use the same tables.
     with conn:
         conn.execute("DELETE FROM schema_migrations WHERE version=195")
-        event = CampaignService(conn)._log(campaign, 7, old, investigator, **values)
+    with patch.object(CampaignService, "_log", old_log):
+        yield
+    lookup = "SELECT kind FROM campaign_events WHERE event_id=?"
+    assert [conn.execute(lookup, (event,)).fetchone()[0] for event in written] == [previous[k] for k in kinds]
     applied = migrate(conn)
     assert applied == [MIGRATION]
-    return event
+
+
+def upgrade_event(conn, campaign, investigator, kind, **values):
+    with upgrade_writes(conn, kind), conn:
+        return CampaignService(conn)._log(campaign, 7, kind, investigator, **values)
 
 
 def tables(conn):
@@ -173,15 +213,21 @@ class HistoryUpgradeTests(unittest.TestCase):
         self.assertEqual(migrate(db), [])
 
     def test_failure_after_first_update_rolls_back_guard_and_rows(self):
+        self.check_failed_upgrade("""BEFORE UPDATE ON campaign_events
+            WHEN OLD.kind='b3_sheet_char' AND EXISTS
+              (SELECT 1 FROM campaign_events WHERE kind='sheet_skill')""")
+
+    def test_failure_in_ledger_insert_rolls_back_finished_upgrade(self):
+        self.check_failed_upgrade("BEFORE INSERT ON schema_migrations WHEN NEW.version=195")
+
+    def check_failed_upgrade(self, interrupt):
         path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "upgrade.sqlite"
         with closing(connect(path)) as db:
             self.previous_db().backup(db)
             svc = CampaignService(db)
             svc._log(1, 7, "b3_sheet_skill")
             svc._log(1, 7, "b3_sheet_char")
-            db.execute("""CREATE TRIGGER interrupt BEFORE UPDATE ON campaign_events
-                          WHEN OLD.kind='b3_sheet_char' AND EXISTS
-                            (SELECT 1 FROM campaign_events WHERE kind='sheet_skill')
+            db.execute(f"""CREATE TRIGGER interrupt {interrupt}
                           BEGIN SELECT RAISE(ABORT, 'partial upgrade'); END""")
             db.commit()
             with self.assertRaisesRegex(sqlite3.IntegrityError, "partial upgrade"):
@@ -195,6 +241,7 @@ class HistoryUpgradeTests(unittest.TestCase):
             self.check_guards(db)
             db.execute("DROP TRIGGER interrupt")
             self.assertEqual(migrate(db), [MIGRATION])
+            self.assertEqual(db.execute("SELECT name FROM schema_migrations WHERE version=195").fetchone()[0], MIGRATION)
             self.assertEqual(kinds(), ["sheet_skill", "sheet_characteristic"])
             self.check_guards(db)
 

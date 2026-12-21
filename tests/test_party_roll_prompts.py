@@ -3,11 +3,13 @@
 Masks (Pulp) at TABLE with Ada (Alice) and Erin; Erin is marked Dying. Expected values by hand from the dice fed in.
 """
 import unittest
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
+from tests.test_event_kinds import upgrade_writes
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, ERIN, KEEPER, TABLE
 
@@ -116,20 +118,24 @@ class PartyPromptTests(rs.KeeperAdjustBase):
     def test_group_luck_01_improves_only_the_roller_once_even_after_revert(self):
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvestigatorService
-        p = play.it(KEEPER, TABLE)
-        self.arun(self.readout("Luck")._group(p))
-        roll = self.press(p.response.calls[0][2]["view"], ALICE, 1, 0)
-        button = roll.response.calls[0][2]["view"].pow_button
         inv = InvestigatorService(self.reader)
         inv.set_characteristics(ALICE, self.ada_id, {"POW": 99})
-        play.feed(96, 6)
-        self.arun(button.callback(play.it(KEEPER, TABLE)))
-        ada = inv.get(ALICE, self.ada_id)
-        self.assertEqual((ada.characteristics["POW"], ada.derived().mp_max), (105, 21))
         svc = CampaignService(self.reader)
-        svc.revert(KEEPER, self.cid, svc.history(KEEPER, self.cid, self.ada_id)[0].id)
-        self.arun(button.callback(play.it(ALICE, TABLE)))
-        self.assertEqual(inv.get(ALICE, self.ada_id).characteristics["POW"], 99)
+        for writes in (nullcontext(), upgrade_writes(self.reader, "luck_pow_gain")):
+            p = play.it(KEEPER, TABLE)
+            self.arun(self.readout("Luck")._group(p))
+            roll = self.press(p.response.calls[0][2]["view"], ALICE, 1, 0)
+            button = roll.response.calls[0][2]["view"].pow_button
+            play.feed(96, 6)
+            with writes:
+                self.arun(button.callback(play.it(KEEPER, TABLE)))
+            ada = inv.get(ALICE, self.ada_id)
+            self.assertEqual((ada.characteristics["POW"], ada.derived().mp_max), (105, 21))
+            back = svc.revert(KEEPER, self.cid, svc.history(KEEPER, self.cid, self.ada_id)[0].id)
+            self.assertEqual((back.old_value, back.new_value), ("105", "99"))
+            self.arun(button.callback(play.it(ALICE, TABLE)))
+            ada = inv.get(ALICE, self.ada_id)
+            self.assertEqual((ada.characteristics["POW"], ada.derived().mp_max), (99, 19))
 
     def test_a_group_luck_roll_is_made_by_whoever_has_the_lowest_luck_at_the_press(self):
         # (Keeper Rulebook p. 90): Erin is left out (Dying), so Ada alone is the group at the post; once

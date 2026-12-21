@@ -66,16 +66,38 @@ Read the service's log from the restart on. In order:
 
 Then try one command in a channel where it is harmless, for example `/rolls`.
 
-## Rollback
+If migration 195 refuses a History guard, startup stops with one of these messages.
 
-Migration 195 changes stored History rows. To roll it back, restore the pre-restart backup from step 6.
+```text
+RuntimeError: 195: missing or unrecognised campaign_events guard trg_campaign_events_no_edit
+RuntimeError: 195: missing or unrecognised campaign_events guard trg_campaign_events_no_delete
+```
+
+Migration 195 changed nothing and recorded no entry in `schema_migrations`. With the service
+stopped, inspect the stored trigger definitions in SQLite.
+
+```sql
+SELECT name, sql FROM main.sqlite_master
+WHERE type = 'trigger' AND tbl_name = 'campaign_events'
+  AND name IN ('trg_campaign_events_no_edit', 'trg_campaign_events_no_delete');
+```
+
+An absent row means the guard is missing. Even a spacing difference can cause refusal.
+Restore the named guard exactly as defined in `data/sql/013_campaigns.sql` before restarting.
+Deleting it leaves History unprotected and startup will still fail.
+
+## Rollback
 
 - **Code only.** Make a commit that reverts the change, push it (with approval), pull on the
   server and restart. Do not reset the server's clone to an older commit: the next
   `git pull --ff-only` would then have to carry it forward again, and the clone no longer says
   which code is running.
-- **A migration ran.** Old code does not undo a migration. It starts on the newer schema without
-  complaint, because the runner only applies versions it has not recorded. That is safe when the
-  migration only added things. If it changed or moved data, or added triggers that call functions
-  the old code does not register, restore the backup from step 6, and accept that everything
-  written since the backup is lost. Say so to the table.
+- **A migration ran.** Old code leaves applied migrations in place. If the release changed or
+  moved stored rows (including History in migration 195), or added triggers that call functions
+  the old code does not register, roll back the database and code together.
+
+  1. Stop the service.
+  2. Restore the pre-restart backup from step 6 together with the previous code recorded for it.
+  3. Start the service only when both are in place. Starting the current code against the
+     restored backup immediately applies the migration again.
+  4. Tell the table that everything written after the backup is lost.

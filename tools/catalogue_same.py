@@ -8,7 +8,7 @@ may also remain with identical text. Many-to-one requires equal pairs.
 
 For the stored-value constructions in docs/code/text-keys.md require the old
 lookup as well, including guarded families. This conservatively protects
-whole prefixes. Only exact aliases covered by History migration 195 may
+whole prefixes. Only exact aliases covered by History migration 195 in AFTER may
 retire those lookups. Keep the list in step with new builders. Does not infer
 reachable rows, inspect arbitrary serialized Msg codes or test rendering.
 Exit 0 equal, 1 different, 2 unreadable input. Use trusted trees.
@@ -26,9 +26,12 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--child"]:
 
 from offline import child, isolate
 
+# Both generations are stored lookups even if AFTER omits a migration or a pair.
+OLD_DIRECT = set("""fx18z_story fx18z_key fx18w_understanding fx18v_pow fx18q_treated
+fx17c2_died fx17c2_spared""".split())
 DIRECT = set("""sheet_story sheet_key_connection understanding_used luck_pow_gain
 psychoanalysis_luck first_aid_died first_aid_spared""".split())
-STORED = DIRECT | {"fx18w_kill", "fx18w_ignore"}
+STORED = OLD_DIRECT | DIRECT | {"fx18w_kill", "fx18w_ignore"}
 PREFIXES = tuple("""ev_ b1_box_ s1_ev_dying_ s1_dying_roll_ s1_state_ s3_state_ s2_cond_
 fx18y_ wl_ con1d_ res_ sw_k_kc_f_ lvl_ diff_ fx18v_ sw_w_how_ sw_w_undone_
 sw_w_failed_ sw_w_held_ rules_fumble_ tk_rules_pick_ kp_role_ rep_ fx13c_off_
@@ -51,7 +54,7 @@ def freeze(value):
     raise ValueError(f"unsupported data type {kind}")
 
 
-def snapshot():
+def snapshot(side):
     isolate()
     from cocbot import i18n
     from types import ModuleType
@@ -67,11 +70,12 @@ def snapshot():
     for key, pair in i18n.CATALOG.items():
         if not isinstance(pair, tuple) or len(pair) != 2 or not all(isinstance(v, str) for v in pair):
             raise ValueError(f"invalid language pair for {key}")
-    print(json.dumps([i18n.CATALOG, data]))
+    migrated = dict(migrated_lookups()) if side == "after" else {}
+    print(json.dumps([i18n.CATALOG, data, migrated]))
 
 
-def load(root):
-    result = child(__file__, root, "snapshot")
+def load(root, side):
+    result = child(__file__, root, side)
     if result.returncode:
         raise ValueError(result.stderr)
     return json.loads(result.stdout)
@@ -91,18 +95,20 @@ def read_aliases(path):
 
 
 def migrated_lookups():
-    # Use the frozen migration beside this tool, independently of the supplied aliases.
-    path = Path(__file__).resolve().parents[1] / "data/sql/195_event_kinds.py"
+    # The isolated AFTER interpreter runs in the checkout under comparison.
+    path = Path.cwd() / "data/sql/195_event_kinds.py"
+    if not path.is_file():
+        return
     for old, new in runpy.run_path(str(path))["KINDS"]:
-        if new != "keeper_talent":  # reuses the talent add/remove text
-            prefix = "" if new in DIRECT else "ev_"
-            yield prefix + old, prefix + new
+        if old in OLD_DIRECT and new in DIRECT:
+            yield old, new
+        elif old not in OLD_DIRECT and new not in DIRECT and new != "keeper_talent":
+            yield "ev_" + old, "ev_" + new
 
 
 def differences(before, after, aliases):
-    migrated = dict(migrated_lookups())
-    old, old_data = before
-    new, new_data = after
+    old, old_data, _ = before
+    new, new_data, migrated = after
     for key in sorted(old_data.keys() | new_data.keys()):
         if old_data.get(key) != new_data.get(key):
             yield f"changed data {key}"
@@ -120,7 +126,7 @@ def differences(before, after, aliases):
             for lang, left, right in zip(("en", "zh"), pair, new[target]):
                 if left != right:
                     yield f"changed {target} {lang}"
-        stored = key in STORED or key in migrated or key.startswith(PREFIXES)
+        stored = key in STORED or key.startswith(PREFIXES)
         if key != target and stored and migrated.get(key) != target and new.get(key) != pair:
             yield f"stored lookup changed or missing {key}"
     for key in sorted(new.keys() - expected.keys()):
@@ -136,7 +142,7 @@ def main():
     args = parser.parse_args()
     start = time.perf_counter()
     try:
-        before, after = load(args.before), load(args.after)
+        before, after = load(args.before, "before"), load(args.after, "after")
         problems = list(differences(before, after, read_aliases(args.aliases)))
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
@@ -148,6 +154,6 @@ def main():
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--child"]:
-        snapshot()
+        snapshot(sys.argv[2])
     else:
         sys.exit(main())
