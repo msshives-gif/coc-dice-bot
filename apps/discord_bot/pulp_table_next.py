@@ -426,7 +426,7 @@ class TableNextView(QuestionView):
         elsewhere = target.campaign_id is None and _plays(db_path, target.inv.id)
         if self.changes and not elsewhere:
             code = "tr2_keeper_apply" if target.campaign_id else "nt_btn_apply"
-            self.apply_button = self._button(label(code, lang, 80, name=target.name), "📝",
+            self.apply_button = self._button(label(code, lang, 80, name=target.name, fit_field="name"), "📝",
                                              self._apply, discord.ButtonStyle.danger)
         from cocbot.pulp.amnesia import BOUT_TABLES as _BOUTS, is_amnesia     # the bot sets its own
         amnesia = any(is_amnesia(k, entry) for k in _BOUTS) and _suspends(db_path, target)

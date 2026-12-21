@@ -73,7 +73,7 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.values()[2], 41)
         self.assertEqual(self.events(last), [(str(KEEPER), "resource", "san", "45", "41")])
         # the button stays on the roll, so that a reverted loss can be entered again
-        self.assertEqual([c.label for c in roll_msg.edits[-1]["view"].children], ["Sanity loss recorded (Keeper)"])
+        self.assertEqual([c.label for c in roll_msg.edits[-1]["view"].children], ["Re-enter SAN loss after revert (Keeper)"])
         # a second press, and the old form sent again, apply nothing
         again = self.press(view)
         self.assertTrue(again.response.calls[0][2].get("ephemeral"))

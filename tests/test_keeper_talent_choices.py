@@ -15,8 +15,9 @@ CAROL = 444444444444444444          # an assistant Keeper of the campaign
 DAVE = 555555555555555555           # the Keeper of ANOTHER campaign
 ELSEWHERE = 700000000000000077      # that campaign's channel
 # a participant's /check hidden:true in the campaign's channel
-KV_REFUSED = ("⚠️ Ask the Keeper to link a private channel for you both to **Masks** with "
-              "`/keeper channel link:True`. Roll there without `hidden`. Nothing rolled here.")
+KV_REFUSED = ("⚠️ Nothing rolled. Ask the Keeper to link a private channel for you both to **Masks** with "
+              "`/keeper channel link:True`. Roll there without `hidden`. "
+              "Outside campaign channels, no Keeper visibility, campaign Luck or Push.")
 
 
 SKILLS = {"Intimidate": 50, "Stealth": 50, "Mechanical Repair": 50, "Spot Hidden": 50, "Handgun": 50}

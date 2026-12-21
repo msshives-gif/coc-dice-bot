@@ -131,6 +131,7 @@ class ToughGuyButtons:
             if item in host.children:
                 host.remove_item(item)
         self.items = []
+        self.target_label = None
         with get_conn(self.db_path) as conn:
             who = [self.fixed] if self.fixed is not None else heroes(conn, self.about)
             if not who:
@@ -153,18 +154,28 @@ class ToughGuyButtons:
         action, drawn, left = now
         question = Decision()
         if action == "pay":
-            self._add(host, label("b15t_btn_pay", self.lang, 80, cost=_cost(key or "tough_guy")),
+            cost = _cost(key or "tough_guy")
+            named = label("sfb_tough_target", self.lang, 80, cost=cost, name=inv.name)
+            self._add(host, label("b15t_btn_pay", self.lang, 80, cost=cost),
                       discord.ButtonStyle.primary, lambda i: self._press(i, "pay", drawn, question))
         else:
+            named = label("sfb_tough_apply", self.lang, 80, left=left, name=inv.name)
             self._add(host, label("b15t_btn_apply", self.lang, 80, left=left), discord.ButtonStyle.primary,
                       lambda i: self._press(i, "apply", drawn, question))
             self._add(host, label("b15t_btn_end", self.lang, 80), discord.ButtonStyle.secondary,
                       lambda i: self._press(i, "end", drawn, question))
 
+        self.target_label = iid, named, self.items[0].label
         question.children = tuple(self.items)
         question.ask(self.db_path, "tough", "either", campaign=self.about.campaign_id, investigator=iid,
                      user=participant.user_id, damage=self.about.damage_id,
                      data=dict(about=asdict(self.about), action=action, payment=drawn, left=left))
+
+    def show_target(self, damage) -> None:
+        """History can change the displayed target without replacing the live controls."""
+        if self.target_label:
+            iid, named, generic = self.target_label
+            self.items[0].label = named if iid in TG.applied_heroes(damage) else generic
 
     def _add(self, host, text: str, style, callback) -> None:
         b = discord.ui.Button(label=text, emoji="🛡️" if not self.items else None, style=style, row=self.row)

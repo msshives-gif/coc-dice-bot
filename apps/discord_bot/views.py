@@ -752,7 +752,7 @@ class EditorView(Question, OwnedView):
             return
         await interaction.response.send_modal(ResourcesModal(self.ctx, self._fresh()))
 
-    @discord.ui.button(label="Story & gear", style=discord.ButtonStyle.secondary, emoji="📖", row=3)
+    @discord.ui.button(label=render("tr3_story_route", "en"), style=discord.ButtonStyle.secondary, emoji="📖", row=3)
     async def story_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         from apps.discord_bot.sheet_rest_views import open_story
         await open_story(interaction, self.ctx, self.inv.id)

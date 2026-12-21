@@ -128,10 +128,10 @@ ready outside the test checkout. Leave any already installed copies in place.
    with readable buttons. K sees no draft or change announcement.
 6. [ ] Press **Roll**, confirm if asked, then **Finish unchecked**. Look for the filled values,
    a completion message and the disappearance of the finish button.
-7. [ ] Run `/character list`, select **Ada** and press **Story & gear**. From Backstory, turn to
-   **Story & gear** and open **My story**. Paste nearly 1,500 characters ending in **END** and
+7. [ ] Run `/character list`, select **Ada** and press **Backstory**. From Backstory, turn to
+   **Story, gear, weapons** and open **My story**. Paste nearly 1,500 characters ending in **END** and
    save. The editor updates.
-8. [ ] Run `/character view investigator:Ada public:True`. Turn to **Story & gear** and back to
+8. [ ] Run `/character view investigator:Ada public:True`. Turn to **Story, gear, weapons** and back to
    **Sheet**. Check the last paragraph and **END**, the sheet footer and the buttons. No failed edit
    or length error should appear. K sees the page changes.
 9. [ ] Run `/character pdf investigator:Ada` before installing sheets. Expect a private message

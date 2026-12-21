@@ -67,7 +67,7 @@ def con_text(p, how: str, lang: str, hp_now: Optional[int] = None, hp_max: Optio
     return "\n".join(lines)
 
 
-def cost_line(p, lang: str) -> str:
+def cost_line(p, lang: str, *, posted=False) -> str:
     """One line for the roll's message and its /rolls detail: what the cost took (or that it waits for CON)."""
     from cocbot.pulp.psychic import CLOSED, PASSED, PENDING
     if p.con == CLOSED:
@@ -83,6 +83,9 @@ def cost_line(p, lang: str) -> str:
         return render(code, lang, cost=p.cost, mp=p.spent, old=p.old, new=p.new, hp=p.hp_part,
                       hp_old=p.hp_old, hp_new=p.hp_new, con=p.con_roll)
     if p.con:
+        # A later Luck spend or push can replace the failure. Only /rolls reads the live settlement.
+        if posted:
+            return render("sfb_cost_result", lang, cost=p.cost, name=p.investigator_name, con=p.con_roll)
         return render("ps_line_failed", lang, cost=p.cost, con=p.con_roll, name=p.investigator_name, old=p.old,
                       new=p.new)
     if p.owed:
@@ -96,7 +99,7 @@ def roll_lines(conn, roll, lang: str) -> List[str]:
     from cocbot.pulp.psychic import offer, power_failed, stored
     p = stored(conn, roll.id)
     if p is not None:
-        return [cost_line(p, lang)]
+        return [cost_line(p, lang, posted=True)]
     if offer(conn, roll) and power_failed(conn, roll.id):
         return [render("ps_line_owed", lang)]
     return []
@@ -324,7 +327,7 @@ class PsychicConView(Question, OwnedView):
             message = self.message or getattr(interaction, "message", None)
             if message is not None:
                 try:
-                    await message.edit(content=cost_line(s.payment, self.lang), view=self)
+                    await message.edit(content=cost_line(s.payment, self.lang, posted=True), view=self)
                 except discord.HTTPException:
                     log.warning("Could not disable Roll CON")
             nxt = _hit_view(db, interaction, lang, s, hit, f"ps:{self.roll_id}")

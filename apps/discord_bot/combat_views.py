@@ -704,7 +704,24 @@ def _armour_tail(total: int, armour: Optional[int], lang: str, own: bool = False
     return " " + render("cb_through_own" if own else "cb_through", lang, armour=armour, left=C.through(total, armour))
 
 
-def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reverted=(), tick=False) -> str:
+def _tough_line(d, hits, name, lang):
+    """Use each target's own hits and blast share. The receipt includes any sheet armour or resistance."""
+    applied = d.detail.get("applied_hits") or {}
+    total = armour = before = off = 0
+    for key, receipt in hits:
+        claim = applied.get(key)
+        raw = (d.hits[0]["total"] // claim[3] if d.detail.get("blast_yards")
+               else d.hits[int(key) - 1]["total"])
+        total += raw
+        armour += raw - C.through(raw, claim[2] if claim else d.armour)
+        before += receipt[1]
+        off += receipt[2]
+    code = "sfb_armour" if total - before == armour else "sfb_defences"
+    step = render(code, lang, n=total - before) if total != before else ""
+    return render("tr1_settled", lang, name=name, total=total, armour=step, off=off, amount=before - off)
+
+
+def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reverted=()) -> str:
     """The damage post (one weapon's hit, or automatic fire's summary). luck: False when the post
     carries no Spend Luck button (luck_on), so no line sends anyone to one."""
     receipts = d.detail.get("tough") or {}
@@ -727,9 +744,8 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reve
         if not luck:
             foot = (render("b15l_auto_foot", l), render("b15l_shots_foot", l))
             out = [x for x in out if x not in foot]
-        if tick:
-            out.insert(0, render("tr1_tick", l, name=d.detail.get("hero") or "?"))
-        if d.investigator_id and d.hits and not d.detail.get("npc"):
+        if (d.investigator_id and d.hits and not d.detail.get("npc")
+                and not d.applied_to and not d.detail.get("applied_hits")):
             out.append(render("tr1_foe", l))
         marks = [render("tr1_reverted", l, name=name) for name in reverted]
         if d.applied_to and not d.detail.get("applied_hits"):
@@ -737,10 +753,9 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reve
         if marks:
             out.append("_" + " · ".join(marks) + "_")
         for iid, name in names.items():
-            hits = [v for v in receipts.values() if v[3] == iid]
-            off = sum(v[2] for v in hits)
-            if off:
-                out.insert(0, render("tr1_settled", l, name=name, amount=sum(v[1] for v in hits) - off, off=off))
+            hits = [(k, v) for k, v in receipts.items() if v[3] == iid]
+            if any(v[2] for _, v in hits):
+                out.insert(0, _tough_line(d, hits, name, l))
         return out
     out = per_lang(lang, lines)
     if db_path and d.detail.get("volleys"):
@@ -1598,7 +1613,7 @@ async def _post_set(db_path, interaction, dmg, plan, new, lang):
         await _say(interaction, f"{render('cb_replayed', lang)}\n{damage_text(dmg, lang, db_path=db_path, luck=False)}")
         return
     view = damage_view(db_path, dmg, lang, plan.private)
-    text = damage_text(dmg, lang, db_path=db_path, luck=luck_on(view), tick=bool(view and view.tick_button))
+    text = damage_text(dmg, lang, db_path=db_path, luck=luck_on(view))
     if plan.private:
         await send_post(interaction, text, view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
     else:
@@ -1916,6 +1931,7 @@ class DamageView(QuestionView):
                 self.tough = ToughGuyButtons(db_path, lang, About(d.campaign_id, damage_id=damage_id), self.redraw,
                                              row=1)
                 self.tough.place(self)
+                self.tough.show_target(d)
         if tick_roll is not None:
             from apps.discord_bot.improvement_views import tick_button
             from cocbot.rolls.service import RollService
@@ -2041,8 +2057,10 @@ class DamageView(QuestionView):
             with get_conn(self.db_path) as conn:
                 ammo = announcer.earlier_ammo(conn, f"damage:{d.id}")
                 d = self._display_damage(d, conn)
+            if self.tough is not None:
+                self.tough.show_target(d)
             body = damage_text(d, self.lang, db_path=self.db_path, luck=luck_on(self),
-                               reverted=self.reverted.values(), tick=self.tick_button in self.children)
+                               reverted=self.reverted.values())
             if history:
                 # A private Console interaction must never move the post to a different channel.
                 send = getattr(getattr(message, "channel", None), "send", None)

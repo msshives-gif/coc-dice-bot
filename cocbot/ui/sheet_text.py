@@ -73,7 +73,9 @@ def _talent_lines(inv: Investigator, lang: str) -> List[str]:
         modes = {p.mode for p in parts}
         marks = "".join(tag_mark(m) for m in ("auto", "manual") if m in modes)
         marks = f" {marks}" if marks else ""
-        if any(p.declare or p.apply for p in parts):
+        if key == "rapid_fire":
+            marks = " " + render("sfb_rapid", lang)
+        elif any(p.declare or p.apply for p in parts):
             marks += " " + render("tr3_declare", lang, talent=key)
         t = pulp_data.talent(key)
         if t is not None:       # with its choice ("Psychic Power: Telekinesis"), or that it is not made yet

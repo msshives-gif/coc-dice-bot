@@ -163,7 +163,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertIsNone(modal.message.edits[-1]["view"])
         from apps.discord_bot.combat_views import luck_on       # the Luck line only with its button
         self.assertEqual("\n".join(shown), "**Ada** · Tommy gun Ammo 100 → 70\n" +
-                         damage_text(view._damage(), "en", luck=luck_on(view), tick=True))
+                         damage_text(view._damage(), "en", luck=luck_on(view)))
 
     def test_beady_eye_cancels_the_third_penalty_before_the_limit(self):
         play.PulpDiscordTests.give(self, "beady_eye")

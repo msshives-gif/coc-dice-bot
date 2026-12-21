@@ -84,7 +84,7 @@ class CombinedRollTests(rs.KeeperAdjustBase):
     def test_each_skill_earns_its_own_tick_and_luck_takes_both_back(self):
         from cocbot.rolls.service import RollService
         kw = self.roll(BOB, LAMP_CH, 20, also="Psychology")
-        self.assertEqual(kw["view"].tick_button.label, "Tick Spot Hidden + Psychology")
+        self.assertEqual(kw["view"].tick_button.label, "Tick Spot Hidden + Psychology (yours)")
         self.arun(kw["view"].tick_button.callback(play.it(BOB, LAMP_CH, message=FakeMessage())))
         ticks = "SELECT skill_key FROM investigator_ticks WHERE roll_id=1 ORDER BY skill_key"
         self.assertEqual(self.q(ticks), [("psychology",), ("spot_hidden",)])

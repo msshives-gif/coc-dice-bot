@@ -874,8 +874,6 @@ def day_text(conn, campaign_id: int, keeper_id: object, number: int, rows, lang:
                             max="—" if r.maximum is None else r.maximum, at=at))
     if not rows:
         lines.append(render("s2_day_empty", lang))
-    if since is None:
-        lines.insert(0, render("s3_day_rest_line", lang))
     return "\n".join(lines)
 
 

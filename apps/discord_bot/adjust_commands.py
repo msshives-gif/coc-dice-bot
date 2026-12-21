@@ -147,7 +147,7 @@ async def _typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, q
 
 
 async def player_command(db_path: str, interaction: discord.Interaction, hp: Optional[str], mp: Optional[str],
-                         san: Optional[str], luck: Optional[str], reason: Optional[str], *, confirmed=None) -> None:
+                         san: Optional[str], luck: Optional[str], reason: Optional[str], *, confirmed=None) -> Optional[str]:
     from cocbot.campaigns.hits import seen
     from cocbot.ui.keeper_text import parse_adjust, resource_name
     ctx = _ctx(db_path, interaction)
@@ -159,43 +159,57 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
         if here is not None:
             from cocbot.campaigns.sanity_bouts import typed_loss_bout
             found = typed_loss_bout(conn, here.campaign.id, here.investigator.id, san)
-    expected = absolute_values(raw, seen(here.investigator, raw)) if here else {}
+    current = seen(here.investigator, raw) if here else {}
+    expected = absolute_values(raw, current)
     snapshot = (here.campaign.id, here.investigator.id, expected) if here else None
     if confirmed is not None and snapshot != confirmed:
-        await _say(interaction, render("pulp_changed", ctx.lang))
-        return
+        return "sfb_set_stale"  # The button replaces its own prompt with this refusal.
     if expected and confirmed is None:
         try:
-            targets = parse_adjust(raw, seen(here.investigator, raw))
+            targets = parse_adjust(raw, current)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
         if any(old is not None and targets[k] < old for k, old in expected.items()):
             from apps.discord_bot.keeper_views import ConfirmView
 
+            closed = "tr3_adjust_expired"
+
             async def cancel(it):
+                nonlocal closed
                 if view.is_finished():
-                    return await _say(it, render("pulp_changed", ctx.lang))
+                    return await _say(it, render(closed, ctx.lang))
+                closed = "kp_cancelled"
                 view.stop()
-                await it.response.edit_message(content=render("kp_cancelled", ctx.lang), view=None)
+                await it.response.edit_message(content=render(closed, ctx.lang), view=None)
 
             async def accept(it):
+                nonlocal closed
                 if view.is_finished():
-                    return await _say(it, render("pulp_changed", ctx.lang))
+                    return await _say(it, render(closed, ctx.lang))
+                closed = "sfb_already_set"
                 view.stop()
-                await player_command(db_path, it, **raw, reason=reason, confirmed=snapshot)
-                if it.message is not None:
+                refusal = await player_command(db_path, it, **raw, reason=reason, confirmed=snapshot)
+                if refusal:
+                    closed = refusal
+                    await it.response.edit_message(content=render(closed, ctx.lang), view=None)
+                elif it.message is not None:
                     await interaction.edit_original_response(content=render("tr3_set_requested", ctx.lang), view=None)
 
             view = ConfirmView(ctx, accept, cancel)
             view.confirm_button.custom_id = f"tr3_adjust:{interaction.id}:set"
             view.cancel_button.custom_id = f"tr3_adjust:{interaction.id}:cancel"
             view.confirm_button.label = label("tr3_set", ctx.lang, 80)
-            lines = [render("tr3_set_prompt", ctx.lang, field=resource_name(k, ctx.lang), new=targets[k], old=old)
-                     for k, old in expected.items()]
-            lines.extend(f"{resource_name(k, ctx.lang)} {v}" for k, v in raw.items() if k in targets and k not in expected)
-            amount = next(iter(targets.values())) if len(targets) == 1 else 2
-            lines.append(render("tr3_spend", ctx.lang, n=amount or 2))
+            lines = []
+            for k, target in targets.items():
+                field = resource_name(k, ctx.lang)
+                if k not in expected:
+                    lines.append(f"{field} {target - current[k]:+d}")
+                    continue
+                old = expected[k]
+                lines.append(render("tr3_set_prompt", ctx.lang, field=field, new=target, old=old))
+                if old is not None and 0 < target < old:
+                    lines.append(render("tr3_spend", ctx.lang, field=field, n=target))
             await interaction.response.send_message("\n".join(lines), ephemeral=True, view=view)
             return
     if not here and hp:

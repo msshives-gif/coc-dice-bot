@@ -105,14 +105,10 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
     from cocbot.ui.pulp_text import roll_talent_lines
     from cocbot.ui.roll_text import actor_name
     from cocbot.rolls.combined import shown_numbers
-    from cocbot.rolls.improvement import offer as offer_tick
-    from cocbot.combat_luck import on_a_post
     with get_conn(db_path) as conn:
         name = campaign_name(conn, roll)
         outside = outsider_line(conn, roll, display_name, lang)
-        luck, display = _talents(conn, roll)
-        single = buttons and not on_a_post(conn, roll)
-        tick = single and offer_tick(conn, roll)
+        _, display = _talents(conn, roll)
         from apps.discord_bot.pulp_next import result_lines as next_lines
         steps = next_lines(conn, roll, lang)                  # a next step taken on the roll
         from apps.discord_bot.pulp_next import consequence_title
@@ -130,12 +126,6 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         result = outcome(roll)
         if not result.malfunction:
             steps += combat
-        if single and luck:
-            from apps.discord_bot.pulp_next import offer_heal
-            from apps.discord_bot.combat_views import damage_choices
-            key = ("tr1_luck_heal" if offer_heal(conn, roll) else
-                   "tr1_luck_damage" if damage_choices(conn, roll) else "tr1_luck")
-            steps.append(render(key, lang))
         from cocbot.pulp.augment import lines as augment_lines
         steps = steps + augment_lines(conn, roll, lang)       # an augmented use, compared twice
         from cocbot.rolls.combined import dice_line, lines as combined_lines, title as combined_title
@@ -204,12 +194,6 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
     if roll.opposed_by:
         embed.title = label("po_answered_line", lang, 256, id=roll.opposed_by, skill=roll.subject_label)
         embed.color = discord.Color.light_grey()
-    elif tick:
-        hint = render("tr1_tick", lang, name=roll.investigator_name or display_name)
-        if len(embed.title) + len(hint) + 3 <= 256:
-            embed.title += " · " + hint
-        else:
-            embed.description = hint + "\n" + embed.description
     return embed
 
 
@@ -361,7 +345,10 @@ class LuckButtonView(QuestionView):
             self.push_button.callback = self._push  # type: ignore[assignment]
             self.add_item(self.push_button)
         if luck:
-            self.luck_button = discord.ui.Button(label=label("luck_button", lang, 80), emoji="🍀",
+            # The deadline leaves with the offer, even when a restart strips only the controls.
+            code = ("tr1_luck_heal" if heal else "sfb_luck_hit" if damage else
+                    "sfb_luck_retry" if not outcome(roll).passed else "luck_button")
+            self.luck_button = discord.ui.Button(label=label(code, lang, 80), emoji="🍀",
                                                  style=discord.ButtonStyle.secondary)
             self.luck_button.callback = self._open  # type: ignore[assignment]
             self.add_item(self.luck_button)
@@ -1199,7 +1186,7 @@ class KeeperPickView(QuestionView):
         self.args, self.talent_key, self.part_id, self.effects = args, talent_key, part_id, tuple(effects)
         self.resume = None  # opposed sides and sets have their own roll and post
         self.skill, self.typed = skill, typed
-        self.who = f"{hero} · {display_name}" if hero else display_name
+        self.who = f"{hero} · {display_name}" if hero and hero != display_name else display_name
         self.pick: Optional[str] = None
         self.picked_by = ""
         self.picked_by_id: Optional[object] = None

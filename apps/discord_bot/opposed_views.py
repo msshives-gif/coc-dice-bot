@@ -113,10 +113,9 @@ class OpposedView(QuestionView):
                         side_after(self, self.roll_id, getattr(interaction, "message", None)))
 
     def embed(self, roll: Roll, started: bool = False) -> discord.Embed:
-        lines = [render("po_started", self.lang),
-                 render("b15l_opp_line" if self.allow_declare else "tr3_opp_luck", self.lang)] if started else []
+        lines = [render("po_started", self.lang)] if started else []
         if self.luck_button and not roll.opposed_by:
-            lines.append(render("tr1_luck_damage", self.lang))
+            lines.append(render("tr3_opp_luck" if started else "tr1_luck_damage", self.lang))
         if roll.subject_kind == "characteristic" and roll.campaign_id and not outcome(roll).passed:
             from cocbot.pulp.insane_failures import damage_due
             from apps.discord_bot.pulp_table_next import offer_bout
@@ -320,7 +319,6 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
         text += "\n" + render("tr1_luck_damage" if out.combat else "tr1_luck", p.lang)
     if tick is not None:
         from cocbot.ui.pulp_text import split_message
-        text = "\n".join([*tick.hints.values(), text])
         tick.text = split_message(text)[-1]  # Tick edits only the message holding its button.
     from apps.discord_bot.pulp_run_views import controls
     with get_conn(p.db_path) as conn:

@@ -758,7 +758,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
 
     # the body is apps.discord_bot.adjust_commands (the one writer: cocbot.campaigns.quick_adjust)
     @announcer.command(name="adjust", description="Change an investigator's HP, MP, SAN or Luck (posted in its channel)")
-    @app_commands.describe(investigator="Investigator in the campaign", quiet="Show the change only to you",
+    @app_commands.describe(investigator="Investigator in the campaign", quiet=render("sfb_quiet", "both"),
                            campaign=CAMPAIGN_DESC, **ADJUST_DESCRIBE)
     async def adjust(self, interaction: discord.Interaction, investigator: str, hp: Optional[str] = None,
                      mp: Optional[str] = None, san: Optional[str] = None, luck: Optional[str] = None,
@@ -845,7 +845,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @announcer.command(name="change", description=render("fx18z_cmd", "en"))
     @app_commands.describe(investigator="Investigator in the campaign", what=render("fx18z_what", "en"),
                            value=render("fx18z_value", "en"), reason="Why (kept in the campaign history)",
-                           quiet="Show the change only to you", campaign=CAMPAIGN_DESC)
+                           quiet=render("sfb_quiet", "both"), campaign=CAMPAIGN_DESC)
     async def change(self, interaction: discord.Interaction, investigator: str, what: str, value: str,
                      reason: Optional[str] = None, quiet: bool = False, campaign: Optional[str] = None) -> None:
         from apps.discord_bot.keeper_views import change_ruling

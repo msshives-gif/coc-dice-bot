@@ -48,8 +48,22 @@ CATALOG: Dict[str, tuple] = {
         "完成时已核验职业和技能点数。"),
     "tr3_unchecked": ("Finished unchecked. Occupation and skill points were not verified.",
         "未经核验即完成。职业和技能点数未核验。"),
-    "tr3_story_route": ("Backstory & weapons",
-        "背景与武器"),
+    "sfb_quiet": ("Only you see it. Otherwise the change posts in the channel.",
+        "仅自己可见。否则会在频道公布改动。"),
+    "sfb_already_set": ("You already pressed Set. This press changed nothing.",
+        "你已按过设置，本次点击未作更改。"),
+    "sfb_set_stale": ("The sheet or value changed. Nothing set. Run `/adjust` again.",
+        "角色卡或数值已变动，未设置。请重新运行 `/adjust`。"),
+    "sfb_rapid": ("🤖 Automatic with `/check shots:2` or more", "🤖 用 `/check shots:2` 或更多发时自动生效"),
+    "sfb_armour": (" − armour {n}", " − 护甲 {n}"),
+    "sfb_defences": (" − armour and other reductions {n}", " − 护甲及其他减伤 {n}"),
+    "sfb_tough_target": ("Tough Guy ({cost} Luck) · {name}", "硬汉（{cost} 点幸运）· {name}"),
+    "sfb_tough_apply": ("Apply Tough Guy ({left} left) · {name}", "使用硬汉（剩 {left}）· {name}"),
+    "sfb_san_short": ("🍀 {name} can’t afford to halve this loss.", "🍀 {name} 的幸运不足，无法将这次损失减半。"),
+    "sfb_cost_result": ("🔮 {name} · Cost {cost} · See the latest payment for CON roll #{con}.",
+        "🔮 {name} · 消耗 {cost} · 以体质检定 #{con} 的最新结算为准。"),
+    "tr3_story_route": ("Backstory",
+        "背景故事"),
     "tr3_pdf_belief": ("PDF omitted belief. Current sheet — {state}.",
         "PDF 未注明信仰。当前角色卡为{state}。"),
     "tr3_believer": ("Mythos believer · tomes can cost SAN",
@@ -72,12 +86,10 @@ CATALOG: Dict[str, tuple] = {
         "确认前仅预览 · 用 /character edit 继续"),
     "tr3_talent_footer": ("Talent picks save immediately · Resume with /character edit",
         "天赋选择立即保存 · 用 /character edit 继续"),
-    "tr3_opp_luck": ("Each player can spend Luck on their own roll until damage is rolled. Use this post first, then the comparison.",
-        "双方玩家可在掷伤害前为自己的检定消耗幸运，先用本帖，之后用对抗结果帖。"),
+    "tr3_opp_luck": ("Each player can spend Luck on their own roll here or in the comparison.",
+        "可以在此帖或对抗结果帖中为自己的检定花费幸运。"),
     "tr3_luck_no_check": ("Spending any Luck on this roll forfeits its improvement check, even if the dice alone succeeded (Keeper Rulebook p. 99).",
         "这次检定只要消耗幸运，即使原骰成功也无法获得成长标记（守秘人规则书第 99 页）。"),
-    "tr3_phase": ("Keeper, you may end indefinite insanity at development (Keeper Rulebook p. 164).",
-        "守秘人，可在成长阶段结束不定性疯狂（守秘人规则书第 164 页）。"),
     "tr3_adjust_desc": ("{field} · 7 sets · +2 or -3 changes",
         "{field} · 7 设为 · +2 或 -3 增减"),
     "tr3_reason": ("Reason (logged, up to 200 characters)",
@@ -86,10 +98,10 @@ CATALOG: Dict[str, tuple] = {
         "设为"),
     "tr3_set_prompt": ("Set {field} to **{new}**? Currently {old}.",
         "将{field}设为 **{new}**？当前为 {old}。"),
-    "tr3_spend": ("To spend {n}, cancel and type `-{n}`.",
-        "如要扣除 {n}，请取消后输入 `-{n}`。"),
-    "tr3_set_requested": ("Set requested. See the reply for the result.",
-        "已提交设置，请查看回复。"),
+    "tr3_spend": ("To spend {n} {field}, cancel and enter `-{n}` for {field}.",
+        "若要扣除 {n} 点{field}，请取消后在{field}栏输入 `-{n}`。"),
+    "tr3_set_requested": ("Set selected. See the reply for the result.",
+        "已选择设置，结果见回复。"),
     "wl_dead": ("See **Waiting on you** in `/keeper panel` for open questions and roll numbers.",
                 "请在 `/keeper panel` 的**等你处理**中查看待处理事项和检定编号。"),
     "wl_title": ("Waiting on you ({n})", "等你处理（{n}）"),
@@ -556,8 +568,6 @@ CATALOG: Dict[str, tuple] = {
     "roll_rolled_level": ("Rolled: **{level}**", "掷出：**{level}**"),
     "roll_luck_line": ("🍀 Luck spent: {cost} — {natural} → **{effective}** ({level})",
                        "🍀 消耗幸运：{cost} — {natural} → **{effective}**（{level}）"),
-    "tr1_tick": ("{name}, press Tick for improvement",
-                 "{name}，请按成长标记"),
     "tr1_heal_tick": ("📈 {name}, press Tick on roll #{id} for improvement.",
                       "📈 {name}，请在检定 #{id} 上按成长标记。"),
     "tr1_wound_replaced": ("🛡️ {name} · Tough Guy replaced this wound. See the updated hit.",
@@ -568,8 +578,9 @@ CATALOG: Dict[str, tuple] = {
                         "说明再次尝试的做法。"),
     "tr1_luck": ("🍀 Luck closes in 30 min or on your next roll.",
                  "🍀 幸运限 30 分钟内、你下次掷骰前使用。"),
-    "tr1_luck_heal": ("🍀 Luck closes in 30 min, on your next roll or when this heal is applied.",
-                      "🍀 幸运限 30 分钟内、你下次掷骰或结算本次治疗前使用。"),
+    "sfb_luck_retry": ("Spend Luck · 30 min or until your next roll", "消耗幸运 · 30 分钟内且在下次掷骰前"),
+    "sfb_luck_hit": ("Spend Luck · before damage, next roll or 30 min", "消耗幸运 · 30 分钟内且在掷伤害或下次掷骰前"),
+    "tr1_luck_heal": ("Spend Luck · before healing, next roll or 30 min", "消耗幸运 · 30 分钟内且在治疗或下次掷骰前"),
     "tr1_luck_damage": ("🍀 Luck closes in 30 min, on your next roll or when damage is rolled.",
                         "🍀 幸运限 30 分钟内、你下次掷骰或掷伤害前使用。"),
     "tr1_keeper": ("Keeper",
@@ -2223,8 +2234,8 @@ CATALOG: Dict[str, tuple] = {
     "tk_redraw_failed": ("The request could not be updated, so it is closed: nothing was rolled. Start a new `/check` if needed.",
         "请求无法更新，因此已结束：未进行掷骰。如有需要请重新使用 `/check`。"),
     # --- the Keeper sees every roll in a campaign's channels (docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels") ---
-    "kv_hidden_refused": ("Ask the Keeper to link a private channel for you both to **{campaign}** with `/keeper channel link:True`. Roll there without `hidden`. Nothing rolled here.",
-        "请守秘人用 `/keeper channel link:True` 将你们两人的私人频道关联到 **{campaign}**。在那里掷骰时省略 `hidden`。此处未掷骰。"),
+    "kv_hidden_refused": ("Nothing rolled. Ask the Keeper to link a private channel for you both to **{campaign}** with `/keeper channel link:True`. Roll there without `hidden`. Outside campaign channels, no Keeper visibility, campaign Luck or Push.",
+        "未掷骰。请守秘人用 `/keeper channel link:True` 将你们的私人频道关联到 **{campaign}**，在那里掷骰时省略 `hidden`。团外频道的检定守秘人看不到，也不能用团内幸运或孤注一掷。"),
     "kv_rules_private_retired": ("Private rolls are no longer a campaign setting: the Keeper sees every roll in the "
                                  "campaign's channels. For rolls the table should not see, give each player a private "
                                  "channel with you and link it with `/keeper channel link:True`.",
@@ -2313,8 +2324,8 @@ CATALOG: Dict[str, tuple] = {
                     "success/failure, like `0/1D6`. At most 10 dice of up to 100 sides on each side.",
                     "请以数字或骰子填写损失，例如 `3`、`1D6` 或 `1D4+1`；也可按剧本写法“成功/失败”填写，例如 `0/1D6`。"
                     "每一边最多 10 颗骰子，每颗最多 100 面。"),
-    "rs3_head": ("🧠 **{name}** ({campaign}): Sanity loss for roll #{roll}, {result}.",
-                 "🧠 **{name}**（{campaign}）：第 #{roll} 次检定的理智损失，{result}。"),
+    "rs3_head": ("🧠 **{name}** ({campaign}) · SAN loss #{roll} ({result})",
+        "🧠 **{name}**（{campaign}）· 理智损失 #{roll}（{result}）"),
     "rs3_result_success": ("a success", "成功"),
     "rs3_result_failure": ("a failure", "失败"),
     "rs3_result_fumble": ("a fumble", "大失败"),
@@ -2592,7 +2603,8 @@ CATALOG: Dict[str, tuple] = {
     "b3_rules_failure": ("improvement ticks on failed skill rolls (house rule)", "技能检定失败时获得成长标记（房规）"),
     "b3_improvement_house": ("not earned — this campaign ticks failed skill rolls (house rule)",
                              "未获得 — 本团在技能检定失败时标记（房规）"),
-    "b3_btn_tick": ("Tick {skill}", "标记 {skill}"),
+    "b3_btn_tick": ("Tick {skill} (yours)",
+        "标记{skill}成长（本人）"),
     "b3_ticked_line": ("📈 **{skill}** is ticked for improvement (rolled in the development phase).",
                        "📈 **{skill}** 已标记成长（在成长阶段掷骰）。"),
     "b3_tick_already": ("{skill} is already ticked.", "{skill} 已经标记过了。"),
@@ -2938,8 +2950,8 @@ CATALOG: Dict[str, tuple] = {
     "lp2_blank_pronouns": ("Pronouns", "代词"),
     "lp2_blank_luck_starting": ("Starting Luck", "初始幸运"),
     "lp2_where_bio": ("{boxes} (`/character edit`, Bio)", "{boxes}（`/character edit`，Bio）"),
-    "lp2_where_look": ("{boxes} (`/character edit` → Backstory & weapons → Story, gear, weapons → Portrait & pronouns)",
-        "{boxes}（`/character edit` → 背景与武器 → 故事、装备与武器 → 肖像与代词）"),
+    "lp2_where_look": ("{boxes} (`/character edit` → Backstory → Story, gear, weapons → Portrait & pronouns)",
+        "{boxes}（`/character edit` → 背景故事 → 故事、装备与武器 → 肖像与代词）"),
     # --- the states a wound leaves (cocbot.pulp.states; docs/PULP.md "States the bot holds") ---------
     "s1_state_dying": ("Dying", "濒死"),
     "s1_state_dead": ("Dead", "死亡"),
@@ -3062,8 +3074,6 @@ CATALOG: Dict[str, tuple] = {
                           "ℹ️ 急救须在受伤后一小时内进行，每次受伤只能一次；再试一次即为孤注一掷（守秘人规则书第 120 页）。机器人不计时：由本桌判断。"),
     "s3_note_medicine": ("ℹ️ Medicine takes at least an hour, and is a Hard roll if not on the day of the injury (Keeper Rulebook p. 120). The bot keeps no clock: the table judges.",
                          "ℹ️ 医学至少需要一小时；若不在受伤当天进行则为困难检定（守秘人规则书第 120 页）。机器人不计时：由本桌判断。"),
-    "s3_day_rest_line": ("🛏️ Keeper, give today’s healing below or use `/keeper rest`.",
-        "🛏️ 守秘人，请点击下方按钮或用 `/keeper rest` 结算今日恢复。"),
     "s3_btn_rest": ("A day's rest (Keeper)",
         "休息一天（守秘人）"),
     "s3_rest_head": ("🛏️ **A day's rest** (day {day}), given by {keeper}:", "🛏️ **休息一天**（第 {day} 天），由 {keeper} 发放："),
@@ -3186,10 +3196,8 @@ CATALOG: Dict[str, tuple] = {
     "s2_mythos_why_later": ("a later insanity the Mythos caused", "之后由神话导致的疯狂"),
     "s2_mythos_post": ("🐙 **The Mythos caused it** ({keeper}). {name} gains {gain} Cthulhu Mythos ({why}). Keeper Rulebook p. 164.", "🐙 **由神话引起**（{keeper}）。{name} 的克苏鲁神话增加 {gain}（{why}）。守秘人规则书第 164 页。"),
     "s2_mythos_san": (" SAN {old} → {new} (no higher than the maximum).", " 理智 {old} → {new}（不超过上限）。"),
-    "s2_day_begin": ("🌅 **Day {day}** begins in {campaign} ({keeper}). Each investigator's Sanity lost today starts "
-                     "again from 0, counted from their Sanity now:",
-                     "🌅 {campaign} 的 **第 {day} 天** 开始了（{keeper}）。每位调查员今日失去的理智重新从 0 计起，"
-                     "以其当前理智为准："),
+    "s2_day_begin": ("🌅 **Day {day}** · {campaign} ({keeper}) · Daily SAN loss reset. Give healing below or use `/keeper rest`.",
+        "🌅 **第 {day} 天** · {campaign}（{keeper}）· 今日理智损失归零。请用下方按钮或 `/keeper rest` 结算恢复。"),
     "s2_day_row": ("• **{name}** ({user}): SAN {san}/{max} · indefinite insanity at {at} lost today",
                    "• **{name}**（{user}）：理智 {san}/{max} · 今日失去 {at} 点即陷入不定期疯狂"),
     "s2_day_row_none": ("• **{name}** ({user}): SAN {san}/{max}", "• **{name}**（{user}）：理智 {san}/{max}"),
@@ -3695,8 +3703,8 @@ CATALOG: Dict[str, tuple] = {
                      "💥 **非玩家角色攻击**（{formula}）"),
     "tr1_reverted": ("Applied to {name} (reverted)",
                      "已结算给 {name}（已撤销）"),
-    "tr1_settled": ("{name} took **{amount}** damage after Tough Guy (−{off}).",
-                    "{name} 使用硬汉（−{off}）后实受 **{amount}** 点伤害。"),
+    "tr1_settled": ("{name} · {total}{armour} − Tough Guy {off} = **{amount}** damage",
+        "{name} · {total}{armour} − 硬汉 {off} = **{amount}** 点伤害"),
     "tr1_paid_hit": ("🛡️ {name} · Tough Guy reduced damage by {off} to **{amount}** ({left} points left).",
                      "🛡️ {name} · 硬汉抵扣 {off}，实受 **{amount}** 点伤害（剩余 {left} 点）。"),
     "tr1_no_con": ("Roll CON cancelled",
@@ -5360,8 +5368,6 @@ CATALOG: Dict[str, tuple] = {
                      "**{weapon}** 不在 **{hero}** 的角色卡上。要添加吗（所有字段按列表填写，之后可编辑）？"),
     "b15w_btn_add": ("Add to the sheet", "添加到角色卡"),
     "b15w_btn_no_add": ("Not now", "暂不"),
-    "b15w_added": ("✅ The **{weapon}** is on **{hero}**'s sheet now (Story, gear, weapons → Weapons).",
-                   "✅ **{weapon}** 已添加到 **{hero}** 的角色卡（“故事、装备与武器”→“武器”）。"),
     "b15w_not_added": ("The **{weapon}** was not added.", "未添加 **{weapon}**。"),
     # --- the party readout and roll prompts -------------------------------------------
     "b15r_need_subject": ("Name a skill or characteristic, Luck or SAN, as `/check` names them: a number is nobody's value.",
@@ -5609,8 +5615,6 @@ CATALOG: Dict[str, tuple] = {
     "b15l_btn_fumble_volley": ("Ignore the fumble of volley {n} ({cost} Luck)", "抵消第 {n} 组连射的大失败（{cost} 幸运）"),
     "b15l_btn_side_luck": ("Spend Luck: {name}", "花费幸运：{name}"),
     "b15l_btn_set_luck": ("Spend Luck on a roll…", "对某次掷骰花费幸运…"),
-    "b15l_opp_line": ("Each player can spend Luck on their own roll in the comparison.",
-                      "双方玩家可在对抗帖中为自己的检定花费幸运。"),
     "b15l_opp_luck": ("🍀 **{name}** spent {cost} Luck on roll #{id}: {natural} → {effective}, now {level}. The comparison, judged again:",
         "🍀 **{name}** 对掷骰 #{id} 花费了 {cost} 点幸运：{natural} → {effective}，现为{level}。重新判定的比较结果："),
     "b15l_row_luck": ("→ {effective} 🍀{cost}", "→ {effective} 🍀{cost}"),
@@ -5859,8 +5863,6 @@ CATALOG: Dict[str, tuple] = {
         "守秘人可在此处理第 {id} 号检定，详情见掷骰者自己的 `/rolls`。"),
     "fx16a_add_there": ("The **{weapon}** is already on **{hero}**'s sheet (Story, gear, weapons → Weapons): nothing was added.",
         "**{weapon}** 已在 **{hero}** 的角色卡上（故事、装备与武器 → 武器）：未重复添加。"),
-    "fx16a_add_there_taken": ("The **{weapon}** is already on **{hero}**'s sheet (Story, gear, weapons → Weapons). This attack used {fired}, leaving {before} → {after}.",
-        "**{weapon}** 已在 **{hero}** 的角色卡上（故事、装备与武器 → 武器）。这次攻击消耗了 {fired}，剩余数量：{before} → {after}。"),
     "fx16a_add_there_empty": ("The **{weapon}** is already on **{hero}**'s sheet (Story, gear, weapons → Weapons): nothing was added. It shows 0 rounds, so the {fired} fired in this attack could not come off it: set its count on the sheet if it was loaded.",
         "**{weapon}** 已在 **{hero}** 的角色卡上（故事、装备与武器 → 武器）：未重复添加。卡上显示 0 发，这次攻击射出的 {fired} 发无从扣除：若它当时有装弹，请在角色卡上修改数量。"),
     "fx17b_added_empty": ("🎯 Insane accuracy ended at roll #{id} when the gun ran out of ammunition.",
@@ -5875,8 +5877,6 @@ CATALOG: Dict[str, tuple] = {
     "fx16a_added_more": ("It holds 0 of {size} rounds: this attack fired {fired}, more than it holds, so the magazine was changed during it (the bot does not track reloads of a gun from the list).",
         "其中有 0/{size} 发：这次攻击射出了 {fired} 发，多于弹匣容量，说明中途换过弹匣（机器人不记录来自武器列表的枪的装填）。"),
     # --- buttons that died with a restart; apps/discord_bot/dead_buttons.py -----------
-    "b16b_dead_taken_off": ("They have been taken off the post, so nobody else is caught by them.",
-        "已从该消息上移除这些按钮，以免他人再按。"),
     "b16b_dead_restarted": ("The bot restarted. Keep the original result, don’t reroll.",
         "机器人已重启。保留原结果，请勿重掷。"),
     "b16b_dead_expired": ("Button expired. Keep the original result, don’t reroll.",
@@ -6901,8 +6901,8 @@ CATALOG: Dict[str, tuple] = {
     "fx18k_point_unknown": ("No weapon selected. One bonus die added. Long or bulky weapons do not qualify (Keeper Rulebook p. 127).",
                             "未选择武器，已加一颗奖励骰。过长或笨重的武器不享受此奖励（守秘人规则书第 127 页）。"),
     "fx18z_old_wound": ("That wound has changed. Use the buttons for the current injury.", "伤势已变化，请使用当前伤势的按钮。"),
-    "tr2_loss_receipt": ("Sanity loss recorded (Keeper)",
-        "理智损失已记录（守秘人）"),
+    "tr2_loss_receipt": ("Re-enter SAN loss after revert (Keeper)",
+        "撤销后重新录入理智损失（守秘人）"),
     "tr2_near_pass": ("🧠 Passed (0/1) · no Sanity lost.",
         "🧠 成功（0/1）· 未损失理智。"),
     "tr2_near_fail": ("Enter Sanity loss 0/1 (Keeper)",
@@ -6927,7 +6927,8 @@ CATALOG: Dict[str, tuple] = {
     "tr2_int_manual": ("Button expired? Keeper, apply the INT result by hand.",
         "按钮失效？守秘人，请手动应用智力检定结果。"),
     "tr2_int_combined": ("🧠 INT rolled for this loss and conversion together.", "🧠 此次损失与转信合并进行的智力检定已完成。"),
-    "tr2_converted": ("Belief recorded (Keeper)", "已记录转信（守秘人）"),
+    "tr2_converted": ("Confirm belief again after revert (Keeper)",
+        "撤销后重新确认转信（守秘人）"),
     "tr2_shock": ("One shock · {first} SAN from the encounter + {extra} for existing Mythos = **{total}**. Any later Mythos gain is separate.",
         "同一次冲击 · 遭遇损失 {first} + 已有神话知识损失 {extra} = **{total}** 点理智。之后增长的神话另计。"),
     "tr2_int_safe": ("🧠 {name} avoids temporary insanity · INT failed",
@@ -7022,11 +7023,19 @@ def render(code: str, lang: str = DEFAULT_LANG, names: Optional[NamesByLang] = N
     return f"{en}\n{zh}"
 
 
-def label(code: str, lang: str, limit: int, names: Optional[NamesByLang] = None, **params: Any) -> str:
-    """Render for a length-limited Discord field; bilingual falls back to English if too long."""
+def label(code: str, lang: str, limit: int, names: Optional[NamesByLang] = None, *,
+          fit_field: Optional[str] = None, **params: Any) -> str:
+    """Fall back to English for long bilingual labels. Shorten a variable field before cutting a suffix."""
     text = render(code, lang, names, **params)
     if len(text) > limit and lang == "both":
-        text = render(code, "en", names, **params)
+        lang = "en"
+        text = render(code, lang, names, **params)
+    if len(text) > limit and fit_field:
+        value = params[fit_field]
+        room = limit - (len(text) - len(value))
+        if room > 0:
+            params[fit_field] = value[:room - 1] + "…"
+            text = render(code, lang, names, **params)
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 

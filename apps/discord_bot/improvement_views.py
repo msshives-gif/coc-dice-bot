@@ -86,7 +86,7 @@ def tick_button(db_path: str, roll: Roll, lang: str, *, cost_pending=False) -> d
     with get_conn(db_path) as conn:
         name = _names(conn, roll, lang)
     code = "tr2_tick_after" if cost_pending else "b3_btn_tick"
-    button = discord.ui.Button(label=label(code, lang, 80, skill=name), emoji="📈",
+    button = discord.ui.Button(label=label(code, lang, 80, skill=name, fit_field="skill"), emoji="📈",
                                style=discord.ButtonStyle.secondary if cost_pending else discord.ButtonStyle.success)
 
     Decision(button).ask(db_path, "tick", "opener", user=roll.user_id, roll=roll.id,
@@ -212,9 +212,7 @@ class OpposedTickView(QuestionView):
         self.db_path, self.text, self.lang = db_path, text, lang
         self.message = None                 # held by the sender (pulp_next.hold): the buttons go when time is up
         self.buttons: Dict[int, discord.ui.Button] = {}
-        self.hints = {}
         for roll in rolls:
-            self.hints[roll.id] = render("tr1_tick", lang, name=roll.investigator_name)
             b = tick_button(db_path, roll, lang)
             b.callback = self._press(roll.id)  # type: ignore[assignment]
             self.buttons[roll.id] = b
@@ -226,7 +224,6 @@ class OpposedTickView(QuestionView):
             if roll is None:
                 return
             self.remove_item(self.buttons.pop(roll_id))
-            self.text = self.text.replace(self.hints.pop(roll_id) + "\n", "", 1)
             changes = announcer.Receipt(message=getattr(interaction, "message", None))
             line = changes.text
             fits = len(self.text) + 1 + len(line) <= 2000

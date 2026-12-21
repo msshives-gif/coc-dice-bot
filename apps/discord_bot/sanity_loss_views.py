@@ -208,6 +208,8 @@ def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creatur
         pulp = CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset == PULP
         reducible = pulp and SL.offers_reduce(conn, rec)        # not after a success
         halve = reducible and rec.failed and SL._halving_on(conn, rec)
+        if halve:
+            luck = CampaignService(conn)._participant(rec.campaign_id, rec.investigator_id).luck
     view = ReduceView(db_path, rec, lang) if reducible else None
     # the day's total, any insanity, and Roll INT for the player (sanity_day_views)
     from apps.discord_bot.sanity_day_views import follow, with_lines
@@ -221,17 +223,22 @@ def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creatur
         from cocbot.campaigns.sanity_day import INDEFINITE
         from cocbot.pulp.rules import halve_sanity_loss
         sb = getattr(view, "sanity_buttons", None)
+        affordable = True
         if halve:
             cost, half = halve_sanity_loss(rec.loss)
             mark = news.insanity(INDEFINITE)
             prevents = (mark and not mark.held and news.state.threshold is not None
                         and news.state.lost - rec.lost + half < news.state.threshold)
-            hint = render("tr2_prevent" if prevents else "tr2_halve", lang, name=news.name, cost=cost, half=half)
+            affordable = (luck or 0) >= cost
+            if not affordable:
+                hint = render("sfb_san_short", lang, name=news.name)
+            else:
+                hint = render("tr2_prevent" if prevents else "tr2_halve", lang, name=news.name, cost=cost, half=half)
         else:
             hint = render("tr2_resilient", lang, name=news.name)
-        if sb and sb.int_button:
+        if affordable and sb and sb.int_button:
             hint += " " + render("s2_int_line_reduce", lang)
-        if sb and sb.belief_button:
+        if affordable and sb and sb.belief_button:
             hint += "\n" + render("fx18q_reduce", lang, name=news.name)
         view.luck_hint = hint
         text = hint + "\n" + text
