@@ -2359,13 +2359,13 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
                 first = zero.chosen.index(zero.hits[0][0])
                 question = zero
                 if first:
-                    from apps.discord_bot.zero_hit import stamp
+                    from cocbot.campaigns.hits import zero_stamp
                     from cocbot.campaigns.service import CampaignService
                     prefix = apply_damage(conn, actor, parent.damage_id, investigator_id, zero.chosen[:first],
                                           zero.expect, split=True)
                     live = CampaignService(conn).entry(actor, zero.cid, investigator_id).investigator
                     question = ZeroHits(live, prefix.damage, zero.chosen[first:], zero.amounts[first:], zero.hits,
-                                        stamp(conn, zero.cid, investigator_id))
+                                        zero_stamp(conn, zero.cid, investigator_id))
             except PendingHit as hit:
                 question = hit
             if question:
@@ -2672,11 +2672,11 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
         rulings[2][:] = [(n, kill and i == 0, keeper) for i, n in enumerate(n for n in pending if n)]
         adjusted_answers = list(rulings[2])
     if offer:
-        from apps.discord_bot.zero_hit import stamp
+        from cocbot.campaigns.hits import zero_stamp
         questions = [(n, r.damage) for n, r in zip(chosen, plans) if r.question == "zero"]
         if questions:
             raise ZeroHits(target, d, chosen, pending, questions,
-                           stamp(conn, d.campaign_id, investigator_id))
+                           zero_stamp(conn, d.campaign_id, investigator_id))
         if any(r.question == "resist" for r in plans):
             raise PendingHit(target, d, chosen, pending)
     from cocbot.pulp.tough_guy import mark
