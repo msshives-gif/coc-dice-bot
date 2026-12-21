@@ -5,7 +5,7 @@ Ada (standard 7e, no campaign, Luck 50): STR 60, SAN 45 (POW), Luck 50. By hand:
 """
 import unittest
 
-from tests.test_discord_layer import HAVE_DISCORD, set_input
+from tests.fakes import HAVE_DISCORD, set_input
 from tests import test_roll_discord as base
 from tests.test_roll_discord import ALICE, BOB, FakeMessage, d100, it
 

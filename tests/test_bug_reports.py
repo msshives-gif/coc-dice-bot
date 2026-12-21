@@ -23,7 +23,7 @@ from cocbot.db.sheet_outbox import request
 from cocbot.pulp.states import con_roll_due
 from cocbot.rolls.service import RollService
 from tests.helpers import fresh_db, old_private_roll, prepared_db
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 from tests.test_pulp_discord_play import ALICE, BOB, GUILD, KEEPER, TABLE, heroes, it, masks
 
 SHA = "0123456789abcdef" * 2 + "deadbeef"

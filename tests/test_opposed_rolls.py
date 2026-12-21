@@ -6,7 +6,7 @@ DEX 70 Regular; 45 on STR 60 Regular.
 """
 import unittest
 
-from tests.test_discord_layer import HAVE_DISCORD, set_input
+from tests.fakes import HAVE_DISCORD, set_input
 from tests import test_roll_discord as base
 from tests.test_roll_discord import ALICE, BOB, FULL, GUILD, KEEPER, LOUNGE, TABLE, FakeMessage, d100, it
 

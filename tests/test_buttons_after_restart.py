@@ -15,7 +15,7 @@ from discord.utils import snowflake_time, time_snowflake, utcnow
 
 from tests import test_pulp_discord_play as play
 from tests import test_weapon_combat as cb          # the module, so its tests are not collected again here
-from tests.test_discord_layer import set_input
+from tests.fakes import set_input
 from tests.test_keeper_adjust import ALICE, CAROL, ERIN, GUILD, KEEPER, TABLE
 
 BOT = {"id": "42", "username": "bot", "discriminator": "0", "avatar": None, "bot": True}
@@ -319,7 +319,7 @@ class DeadButtonTests(unittest.TestCase):
         self.assertFalse(getattr(reopen(TABLE), "heal_button", None))
 
     def test_reopened_push_posts_new_roll_with_heal(self):
-        from tests.test_discord_layer import set_input
+        from tests.fakes import set_input
         self.t.put(iid=self.t.erin_id, hp=10)
         self.t.check("First Aid", 5, 3)
         rid = self.t.reader.execute("SELECT max(roll_id) FROM rolls").fetchone()[0]

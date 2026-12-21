@@ -7,7 +7,7 @@ hand: a Sanity loss of 12 halved costs 24 Luck and leaves 6 (SAN 45 -> 39, the 5
 import unittest
 
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 from tests import test_keeper_adjust as rs
 from tests.test_keeper_adjust import ALICE, KEEPER, TABLE, GUILD
 

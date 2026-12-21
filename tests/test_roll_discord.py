@@ -8,7 +8,7 @@ import unittest
 from types import SimpleNamespace
 
 from tests.helpers import SeqRandom
-from tests.test_discord_layer import HAVE_DISCORD, FakeFollowup, FakeResponse
+from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse
 
 KEEPER, ALICE, BOB = 300000000000000001, 111111111111111111, 222222222222222222
 GUILD, TABLE, LOUNGE = 900000000000000001, 700000000000000001, 700000000000000099

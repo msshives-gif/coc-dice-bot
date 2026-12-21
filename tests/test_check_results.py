@@ -11,7 +11,7 @@ from cocbot.ui.roll_text import detail_fields, recent_line, result_lines
 from tests.helpers import SeqRandom
 import tests.test_keeper_discord as kd
 import tests.test_rolls as tr
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 from tests.test_rolls import ALICE, BOB, GUILD, KEEPER, LOUNGE, TABLE, d100
 
 

@@ -12,7 +12,7 @@ from cocbot.pulp import data as pulp_data
 from cocbot.pulp.service import PulpService
 from cocbot.rolls.improvement import set_tick, ticked
 from tests.helpers import fresh_db
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 
 ALICE = 111
 CHARS = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 70, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}

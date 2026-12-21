@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, ERIN, KEEPER, TABLE
 
@@ -97,7 +97,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         view = self.readout("SAN")
         view.picked = [self.ada_id]
         from apps.discord_bot.party_views import LossModal
-        from tests.test_discord_layer import set_input
+        from tests.fakes import set_input
         modal = LossModal(view)
         set_input(modal.loss, "0/1D4")
         set_input(modal.creature, "ghoul")

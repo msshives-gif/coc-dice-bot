@@ -10,7 +10,7 @@ import unittest
 
 from tests import test_pulp_discord_play as play
 from tests import test_keeper_adjust as rs
-from tests.test_discord_layer import HAVE_DISCORD, set_input
+from tests.fakes import HAVE_DISCORD, set_input
 from tests.test_keeper_adjust import ALICE, CAROL, KEEPER, TABLE
 
 INVOLUNTARY = "Keeper, choose an involuntary action"
@@ -351,7 +351,7 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         writes it (8) on one post with Reduce with Luck live."""
         import asyncio
         from apps.discord_bot.sanity_day_views import SanityButtons
-        from tests.test_discord_layer import FakeResponse
+        from tests.fakes import FakeResponse
         from tests.test_keeper_adjust import CAROL
         call = self.adjust(san="-6")
         play.feed(3, 2, 7)                                       # INT 23 of 80: temporarily insane for 7 hours

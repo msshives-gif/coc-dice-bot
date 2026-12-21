@@ -13,10 +13,15 @@ from collections import Counter
 from types import SimpleNamespace
 from unittest.mock import patch
 
-if len(sys.argv) != 3:
-    sys.exit("usage: python replay.py SOURCE OUTPUT.jsonl")
-source, output = (Path(p).resolve() for p in sys.argv[1:])
-output.parent.mkdir(parents=True, exist_ok=True)
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit("usage: python replay.py SOURCE OUTPUT.jsonl")
+    source, output = (Path(p).resolve() for p in sys.argv[1:])
+    output.parent.mkdir(parents=True, exist_ok=True)
+else:
+    # cross_version starts a dedicated interpreter in each checkout.
+    source = Path.cwd()
+    restart_case = True
 if not all((source / p).is_file() for p in ("tests/helpers.py", "apps/discord_bot/main.py", "cocbot/config.py")):
     sys.exit("expected a bot checkout")
 sys.dont_write_bytecode = True
@@ -67,7 +72,12 @@ try:
     from tests import test_keeper_adjust as rs
 except ImportError:      # trees from before the test files were renamed
     from tests import test_lane_rs as rs
-from tests.test_discord_layer import FakeResponse, FakeFollowup, set_input, as_discord
+try:
+    from tests.fakes import FakeResponse, FakeFollowup, set_input, as_discord
+except ModuleNotFoundError as exc:
+    if exc.name != "tests.fakes":
+        raise
+    from tests.test_discord_layer import FakeResponse, FakeFollowup, set_input, as_discord
 try:
     from tests.test_roll_followups import Message as FakeMessage
 except ImportError:      # trees from before the test files were renamed
@@ -3148,4 +3158,5 @@ for path, mode, target, rules in (
              f"Restart in the {mode} branch at {leaf}.", draft_branch, path, mode, target, std=std)
 
 
-asyncio.run(run())
+if __name__ == "__main__":
+    asyncio.run(run())

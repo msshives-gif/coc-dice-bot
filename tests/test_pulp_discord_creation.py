@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from tests.helpers import SeqRandom
-from tests.test_discord_layer import HAVE_DISCORD, as_discord, fake_interaction, set_input
+from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction, set_input
 
 ALICE, BOB = 111111111111111111, 222222222222222222
 GUILD = 900000000000000001

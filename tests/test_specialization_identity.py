@@ -13,7 +13,7 @@ from tests import test_specializations as spec_tests
 from tests.test_specializations import ALICE, BOB, FULL, GUILD, ANTIQUARIAN_LANGUAGE_SLOT, Base
 
 try:
-    from tests.test_discord_layer import HAVE_DISCORD, fake_interaction, set_input
+    from tests.fakes import HAVE_DISCORD, fake_interaction, set_input
 except ImportError:                                    # pragma: no cover
     HAVE_DISCORD = False
 

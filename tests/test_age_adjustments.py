@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 
 from tests.helpers import SeqRandom
-from tests.test_discord_layer import HAVE_DISCORD, set_input
+from tests.fakes import HAVE_DISCORD, set_input
 from tests import test_pulp_discord_creation as base     # the module, so its tests are not collected here too
 from tests.test_pulp_discord_creation import ALICE, FULL, check_embed_limits, check_view_limits
 

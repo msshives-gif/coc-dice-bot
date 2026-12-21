@@ -65,6 +65,9 @@ One check followed from the command to its buttons and back: [docs/code/a-check.
 
 ## Tests
 
+Import the shared Discord responses, followups, interactions and form helpers from `tests.fakes`.
+They live in `tests/fakes.py`. Keep each fixture's player and channel IDs local to that fixture.
+
 Run `python -m pytest -q` from the project's virtual environment. The suite ends with its wall
 time against a budget (`BUDGET_SECONDS` in `tests/conftest.py`) and its slowest test files.
 Over budget means tests to cut or set-up to share. Tests get a database from
@@ -90,6 +93,12 @@ and what the database holds.
 - Recordings go in the git-ignored `.replay/` folder. Never commit one.
 - A refactoring must leave the recording identical. A behaviour change must explain every
   difference.
+
+Before a release that changes anything a posted control depends on, run
+`python tools/cross_version.py <old dir> <new dir> [--out file]` with the previous release and
+the candidate. It saves posts and databases offline, reopens them in a fresh candidate process,
+and checks decisions and repeated presses against uninterrupted play. Exit 1 names failing
+sequences. Use `--out .replay/upgrade.json` to inspect the replies and final state.
 
 ## Moving code
 

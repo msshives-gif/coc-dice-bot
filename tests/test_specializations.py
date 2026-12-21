@@ -20,7 +20,7 @@ from unittest import mock
 from tests.helpers import fresh_db
 
 try:
-    from tests.test_discord_layer import HAVE_DISCORD, as_discord, fake_interaction, set_input
+    from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction, set_input
     from tests.test_pulp_discord_creation import check_embed_limits
 except ImportError:                                    # pragma: no cover
     HAVE_DISCORD = False

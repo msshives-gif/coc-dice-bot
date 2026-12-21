@@ -13,7 +13,7 @@ Mocked interactions, a real temporary database (tests.test_pulp_discord_play's f
 import unittest
 
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD, set_input
+from tests.fakes import HAVE_DISCORD, set_input
 
 ALICE, BOB, KEEPER, TABLE, LOUNGE, GUILD = play.ALICE, play.BOB, play.KEEPER, play.TABLE, play.LOUNGE, play.GUILD
 CAROL = 444444444444444444          # an assistant Keeper of Masks

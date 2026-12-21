@@ -4,7 +4,7 @@ Psychology is set to 60, so 10 is an Extreme success.
 """
 import unittest
 
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 from tests import test_roll_discord as base
 from tests.test_roll_discord import ALICE, BOB, GUILD, KEEPER, LOUNGE, TABLE, d100, it
 

@@ -6,7 +6,7 @@ temporary database (tests.test_pulp_discord_play's fixtures: Ada, STR 60 + SIZ 6
 import unittest
 
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 
 ALICE, BOB, LOUNGE, GUILD = play.ALICE, play.BOB, play.LOUNGE, play.GUILD
 NOBODY = 555555555555555555         # no investigator at all

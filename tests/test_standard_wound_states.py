@@ -292,7 +292,7 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
     def test_failed_pushed_medicine_needs_the_keepers_ruling(self):
         from cocbot.campaigns.quick_adjust import keeper_adjust
         from cocbot.pulp.states_std import healing
-        from tests.test_discord_layer import set_input
+        from tests.fakes import set_input
         self.dying_patient_and_healer()
         with self.conn() as c, healing("first_aid"):
             keeper_adjust(c, KEEPER, self.lamp, self.bob_id, {"hp": "+1"})

@@ -112,7 +112,7 @@ class PackageScreenNamingTests(unittest.TestCase):
         from apps.discord_bot.views import Ctx
         from cocbot.db.connection import get_conn
         from cocbot.occupations.service import load_package_points
-        from tests.test_discord_layer import fake_interaction, set_input
+        from tests.fakes import fake_interaction, set_input
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.addCleanup(dice.set_rng, dice.current_rng())           # its own dice, whatever a test before left

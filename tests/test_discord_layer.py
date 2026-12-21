@@ -10,80 +10,10 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-try:
-    import discord  # noqa: F401
-    HAVE_DISCORD = True
-except ImportError:  # pragma: no cover
-    HAVE_DISCORD = False
+from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, as_discord, fake_interaction, set_input
 
 ALICE, BOB = 111111111111111111, 222222222222222222
 GUILD = 900000000000000001
-
-
-class FakeResponse:
-    def __init__(self):
-        self.calls = []
-        self._done = False
-
-    def is_done(self):
-        return self._done
-
-    async def _record(self, kind, *args, **kwargs):
-        assert not self._done, "interaction responded to twice"
-        self._done = True
-        self.calls.append((kind, args, kwargs))
-
-    async def send_message(self, *a, **k):
-        await self._record("send_message", *a, **k)
-
-    async def send_modal(self, modal):
-        await self._record("send_modal", modal)
-
-    async def edit_message(self, *a, **k):
-        await self._record("edit_message", *a, **k)
-
-    async def defer(self, *a, **k):
-        await self._record("defer", *a, **k)
-
-
-class FakeFollowup:
-    def __init__(self):
-        self.calls = []
-
-    async def send(self, *a, **k):
-        self.calls.append((a, k))
-
-
-def fake_interaction(user_id, guild_id=GUILD, name="Player"):
-    return SimpleNamespace(
-        user=SimpleNamespace(id=user_id, display_name=name),
-        guild_id=guild_id,
-        response=FakeResponse(),
-        followup=FakeFollowup(),
-    )
-
-
-async def as_discord(callback, interaction, *args):
-    """Run a component's or form's callback as discord.py does for a stale screen: StaleScreen raised by the
-    callback goes to the on_error of the view or form it belongs to (discord.ui.View._scheduled_task and
-    Modal._scheduled_task send every exception there; the shared out-of-date handler is reached that way).
-    Any other exception still reaches the test, as before."""
-    from cocbot.characters.service import StaleScreen
-    try:
-        await callback(interaction, *args)
-    except StaleScreen as e:
-        owner = getattr(callback, "__self__", None) or getattr(callback, "parent", None)   # parent: a @button
-        if isinstance(owner, discord.ui.Modal):
-            await owner.on_error(interaction, e)
-        elif isinstance(owner, discord.ui.View):
-            await owner.on_error(interaction, e, None)
-        else:
-            raise
-
-
-def set_input(text_input, value):
-    # TextInput.value is read-only in discord.py; tests set the backing field.
-    text_input._value = value
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")

@@ -4,7 +4,7 @@ import unittest
 
 from tests import test_pulp_discord_play as play
 from tests import test_talent_roll_options as t4
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 from tests.test_pulp_discord_play import ALICE, choice, it
 
 
@@ -72,7 +72,7 @@ class TalentsStepChoiceTests(_CreationBase):
     """Answering the choice the Talents step asked for leaves that step usable."""
 
     def press(self, callback, *args):
-        from tests.test_discord_layer import as_discord, fake_interaction
+        from tests.fakes import as_discord, fake_interaction
         i = fake_interaction(ALICE)
         i.edits = []
 

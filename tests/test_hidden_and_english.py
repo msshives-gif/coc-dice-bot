@@ -7,7 +7,7 @@ import re
 import tempfile
 import unittest
 
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 from tests.test_roll_discord import ALICE, BOB, FULL, GUILD, KEEPER, LOUNGE, TABLE, d100, it
 
 # CJK punctuation, CJK ideographs and full-width forms, built from code points so this file stays ASCII

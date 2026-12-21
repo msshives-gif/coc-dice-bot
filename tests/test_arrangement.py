@@ -17,7 +17,7 @@ import tempfile
 import unittest
 
 from tests.helpers import SeqRandom, fresh_db
-from tests.test_discord_layer import HAVE_DISCORD, as_discord, fake_interaction
+from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction
 from tests.test_pulp_discord_creation import check_embed_limits, check_view_limits
 
 ALICE, BOB = 111111111111111111, 222222222222222222

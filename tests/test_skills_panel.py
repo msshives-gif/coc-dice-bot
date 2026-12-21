@@ -12,7 +12,7 @@ import os
 import tempfile
 import unittest
 
-from tests.test_discord_layer import HAVE_DISCORD, fake_interaction
+from tests.fakes import HAVE_DISCORD, fake_interaction
 from tests.test_pulp_discord_creation import check_embed_limits, check_view_limits
 
 ALICE, BOB = 111111111111111111, 222222222222222222
@@ -227,7 +227,7 @@ class PanelScreenTests(unittest.TestCase):
         return {k: (ti.label, ti.default, ti.placeholder) for k, (ti, _) in modal.inputs.items()}
 
     def submit(self, modal, entries):
-        from tests.test_discord_layer import set_input
+        from tests.fakes import set_input
         for key, (ti, _) in modal.inputs.items():
             set_input(ti, entries.get(key, ti.default or ""))
         it = fake_interaction(ALICE)
@@ -290,7 +290,7 @@ class PanelScreenTests(unittest.TestCase):
         """+10 in a form that sets points would silently become a total of 10. Each form says so instead."""
         from apps.discord_bot.creation_views import InterestPointsModal, SkillEditModal
         from apps.discord_bot.pulp_creation_views import ArchetypePointsModal
-        from tests.test_discord_layer import set_input
+        from tests.fakes import set_input
         before = self.points()
         from apps.discord_bot.creation_views import signed_in_set
         signs = [chr(0xFF0B) + "10", chr(0xFF0D) + "5", chr(0x2212) + "5", " +10", "-0"]     # full-width and minus too

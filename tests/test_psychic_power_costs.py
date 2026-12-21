@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD, set_input
+from tests.fakes import HAVE_DISCORD, set_input
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, KEEPER, TABLE
 

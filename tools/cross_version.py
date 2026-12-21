@@ -1,0 +1,697 @@
+"""Play across a bot upgrade, offline. See CONTRIBUTING.md.
+
+Each worker imports the same replay driver in a fresh interpreter. Only SQLite
+files and JSON cross the boundary. No Discord objects or callbacks survive.
+"""
+import argparse
+import asyncio
+from collections import Counter
+from contextlib import closing
+import datetime as dt
+import itertools
+import json
+from pathlib import Path
+import re
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+from types import SimpleNamespace
+from unittest.mock import patch
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("old", type=Path)
+    parser.add_argument("new", type=Path)
+    parser.add_argument("--out", type=Path, help="write the full JSON transcript and state for each sequence")
+    args = parser.parse_args()
+    start = time.perf_counter()
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        for mode, tree in (("make", args.old), ("press", args.new)):
+            subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()), "--worker", mode, tmp],
+                           cwd=tree, check=True)
+        results = json.loads((folder / "results.json").read_text(encoding="utf8"))
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf8")
+    failures = 0
+    for name, result in results.items():
+        if result["failures"]:
+            failures += 1
+            for problem in result["failures"]:
+                print(f"FAIL {name}  {problem}")
+    print(f"{len(results)} sequences, {failures} failed, {time.perf_counter()-start:.2f} s")
+    return int(bool(failures))
+
+
+if __name__ == "__main__" and sys.argv[1:2] != ["--worker"]:
+    sys.exit(main())
+
+# Only in the worker. Replay isolates imports, disables dotenv and installs
+# the clock before importing the checkout's fixtures or bot modules.
+from replay import replay as D
+from apps.discord_bot import announcer
+from cocbot.db.bootstrap import bootstrap
+
+P, E, K = D.P, D.E, D.K
+
+
+def sequences():
+    for kind in ("push", "luck", "opposed", "comparison", "defender luck", "keeper pick", "concealed",
+                 "single", "shots", "shooter luck", "wound", "healed", "killing", "sanity", "confirm reduction",
+                 "reduce alone", "insanity", "already drawn", "party", "draft", "editor", "announcement"):
+        if kind != "killing":  # HP at zero needs a Keeper ruling only in standard play.
+            yield kind, False, False
+        if kind not in ("keeper pick", "confirm reduction", "reduce alone", "already drawn"):
+            yield kind, True, False
+    yield "push", False, True
+
+
+class Message(D.Message):
+    def __init__(self, game, private=False):
+        super().__init__(game, private)
+        self.channel = game.channel(game.ch)
+
+    def record(self, kind, args, kw):
+        # A content-only edit leaves the components in place.
+        if "view" in kw:
+            view = kw["view"]
+            self.components = [D.discord.ActionRow(r) for r in view.to_components()] if view else []
+        elif not hasattr(self, "components"):
+            self.components = []
+        self.game.messages[self.id] = self
+        return super().record(kind, args, kw)
+
+    def save(self):
+        return dict(private=self.flags.ephemeral, content=self.content,
+                    embeds=[e.to_dict() for e in self.embeds],
+                    components=[row.to_dict() for row in self.components])
+
+    @classmethod
+    def load(cls, game, mid, data):
+        m = cls(game, data["private"])
+        m.id, m.content = int(mid), data["content"]
+        m.embeds = [D.discord.Embed.from_dict(e) for e in data["embeds"]]
+        m.components = [D.discord.ActionRow(r) for r in data["components"]]
+        m.created_at = D.epoch - dt.timedelta(minutes=1)
+        game.messages[m.id] = m
+        return m
+
+
+interaction = D.play.it
+
+
+class Table(D.SheetGame):
+    def __init__(self, bot, db, fixtures, standard, zh, log):
+        self.messages = {}
+        self.log = log
+        self.targets = {}
+        self.forms = {}
+        super().__init__(bot, db, fixtures, standard, zh, log.append)
+
+    def channel(self, cid):
+        async def send(*args, **kw):
+            return Message(self).record("channel", args, kw)
+
+        return SimpleNamespace(id=cid, get_partial_message=lambda mid: self.messages[int(mid)], send=send)
+
+    def interaction(self, user, channel, *args):
+        i = interaction(user, channel, *args)
+        i.channel = self.channel(channel)
+        return i
+
+    async def characters(self):
+        await super().characters()
+        self.bot.get_channel = self.channel
+
+    def mark(self, posts, key, who=P):
+        """Remember the actual button identity and actor before discarding the view."""
+        if key == "form":
+            item, msg = posts.form()
+            self.forms[item.custom_id] = item.to_dict()
+        else:
+            _, msg, item = posts.get(key)
+        self.targets[key] = (msg.id, item.custom_id, who)
+        return posts
+
+    def state(self):
+        ids = set(self.iid.values())
+        ids.update(r[0] for r in self.db.execute("SELECT investigator_id FROM investigators WHERE owner_user_id=?",
+                                               (str(self.uid(P)),)))
+        return D.snapshot(self.db, ids, self.cid, sheets=True)
+
+
+async def prepare(g, kind):
+    """Stop just before the decision. Return the live posts for the uninterrupted play."""
+    if kind in ("push", "luck"):
+        post = await g.check("Spot Hidden", 75)
+        g.mark(post, "push_button")
+        return g.mark(post, "luck_button")
+    if kind == "opposed":
+        post = await g.check("Spot Hidden", 41, opposed=True)
+        return g.mark(post, "against_button", E)
+    if kind in ("comparison", "defender luck"):
+        post = await D.opposed(g, "Brawl", 34, "Dodge", 21, E, weapon="Club")
+        g.mark(post, "side_luck_buttons.1", E)
+        return g.mark(post, "side_luck_buttons.0")
+    if kind == "keeper pick":
+        post = await D.question(g, "effect", {})
+        g.mark(post, "roll_without_button")
+        g.mark(post, "pick_buttons.easier", K)
+        return g.mark(post, "pick_buttons.bonus_die", K)
+    if kind == "concealed":
+        return g.mark(await g.keep("check", g.name[P], "Spot Hidden", feed=D.dice(27)), "~Post it", K)
+    if kind in ("single", "shots", "shooter luck"):
+        post = await D.attack(g, "single" if kind == "single" else "shots")
+        if kind == "shots":
+            menu = await D.pick(g, post)
+            await g.press(menu, "select", K, ("1",))
+        if kind != "single":
+            g.mark(post, "set_luck_button", E)
+        g.mark(post, "armour_button", K)
+        return g.mark(post, "apply_button", K)
+    if kind in ("wound", "healed"):
+        post = await g.cmd("adjust", hp="-6" if g.standard else "-12")
+        g.mark(post, "con_button")
+        if kind == "healed":
+            await g.cmd("adjust", hp="+6" if g.standard else "+12")
+        return post
+    if kind == "killing":
+        await D.initial(g, "dying")
+        post = await D.attack(g, "single")
+        return g.mark(await D.pick(g, post), "kill", K)
+    if kind in ("sanity", "confirm reduction", "reduce alone"):
+        if kind == "reduce alone":
+            # With no belief question on the post, an older confirmation has no message ID.
+            form = await g.press(await g.check("SAN", 90), "sanity_button", K)
+            post = await g.submit(form, K, (4,), loss="1/1D6", creature="")
+        else:
+            post = await D.loss(g)
+            g.mark(post, "~First-hand", K)
+        if not g.standard:
+            g.mark(post, "reduce_button")
+        if kind != "sanity":
+            confirm = await g.press(post, "reduce_button")
+            g.mark(confirm, "confirm_button")
+            post.views.extend(confirm.views)
+        return post
+    if kind in ("insanity", "already drawn"):
+        await g.cmd("adjust", san="-5")
+        post = await g.check("INT", 30, extra=(4,))
+        g.mark(post, "~real time", K)
+        g.mark(post, "~The Mythos", K)
+        if not g.standard:
+            g.mark(post, "~insane talent", K)
+        if kind == "already drawn":
+            draw = await g.cmd("pulp table", D.play.choice("insane_talents"), g.name[P], feed=(4,))
+            g.mark(draw, "~Add")
+            post.views.extend(draw.views)
+        return post
+    if kind == "party":
+        panel = await g.keep("party", "SAN")
+        await g.submit(await g.press(panel, "loss_button", K), K, loss="1/1D6", creature="")
+        await g.press(panel, "pick", K, (g.iid[P], g.iid[E]))
+        post = await g.press(panel, "picked_button", K)
+        await g.press(post, "roll_button", feed=D.dice(15))
+        return g.mark(post, "roll_button", E)
+    if kind == "draft":
+        page = await g.submit(await D.new_sheet(g, "free"), **D.BIO)
+        if not g.standard:
+            page = await g.press(page, "arch_select", value="beefcake")
+            page = await g.press(page, "core_buttons.0")
+            page = await g.press(page, "pulp_nav", value="sheet")
+        return g.mark(await g.press(page, "chars1_button"), "form")
+    if kind == "editor":
+        return g.mark(await g.press(await g.edit(), "bio_button"), "form")
+    if kind == "announcement":
+        async def interrupted(*args, **kwargs):
+            pass
+        with patch.object(announcer, "_deliver", interrupted):
+            await g.cmd("character skill", "Spot Hidden", 73, g.name[P])
+        return D.Posts()
+    raise ValueError(kind)
+
+
+def answer(line):
+    return " | ".join(message.get("content") or message.get("title") or
+                      " ".join(e.get("title", "") for e in message.get("embeds", []))
+                      for message in line["messages"] if message["kind"] not in ("defer", "edit_message"))
+
+
+def controls(saved):
+    for mid, post in saved["messages"].items():
+        for row in post["components"]:
+            for item in row["components"]:
+                if not item.get("disabled") and "custom_id" in item:
+                    yield int(mid), item
+    for mid, cid, _ in saved["targets"].values():
+        if cid in saved["forms"]:
+            yield mid, saved["forms"][cid]
+
+
+def actor(kind, saved, mid, item):
+    for message, cid, who in saved["targets"].values():
+        if mid == message and cid == item["custom_id"]:
+            return who
+    label = item.get("label", "")
+    if "Keeper" in label or kind == "party" and saved["messages"][str(mid)]["private"]:
+        return K
+    if kind in ("single", "shots", "shooter luck", "comparison", "defender luck"):
+        return E
+    if kind == "killing":
+        if "Roll CON" in label:
+            return P
+        return E if "Handgun" in label or "damage:" in label or "Spend Luck" in label else K
+    return P
+
+
+class Recovery:
+    def __init__(self, game, kind, saved, problems):
+        self.g, self.kind, self.saved, self.problems = game, kind, saved, problems
+        self.items = {(mid, item["custom_id"]): item for mid, item in controls(saved)}
+        self.pressed = set()
+
+    async def press(self, mid, cid, who):
+        g = self.g
+        msg = g.messages[mid]
+        item = self.items[mid, cid]
+        self.pressed.add((mid, cid))
+        form = cid in self.saved["forms"]
+        label = item.get("label") or item.get("placeholder") or item.get("title") or "component"
+
+        async def invoke(i):
+            i.data = {"custom_id": cid}
+            if form:
+                i.type = D.discord.InteractionType.modal_submit
+                i.data["components"] = item["components"]
+            else:
+                i.type = D.discord.InteractionType.component
+                i.data["component_type"] = item["type"]
+                if item.get("options"):
+                    i.data["values"] = [item["options"][0]["value"]]
+            if D.dead_buttons.answered(g.bot, i) is False:
+                await D.dead_buttons.reply(g.bot, i)
+
+        result = await g.act(who, "old " + label, invoke, msg=msg, message=mid, custom_id=cid)
+        if not any(m["kind"] in ("send_message", "followup", "send_modal") and
+                   (m.get("content") or m.get("embeds") or m.get("controls")) for m in g.line["messages"]):
+            self.problems.append(f"{label} on {mid} got no answer")
+        return result
+
+    async def sweep(self, repeat=False, completed=True):
+        for (mid, cid), item in self.items.items():
+            if repeat or (mid, cid) not in self.pressed:
+                try:
+                    who = actor(self.kind, self.saved, mid, item)
+                    page = await self.press(mid, cid, who)
+                    if repeat and completed:
+                        await self.retry(mid, cid, who, page)
+                except Exception as exc:
+                    self.problems.append(f"{mid} {item.get('label', cid)}: {exc!r}")
+
+    async def retry(self, mid, cid, who, page):
+        """A dead press may just give another live copy. Try using it too."""
+        g = self.g
+        for key, (message, custom, _) in self.saved["targets"].items():
+            if (message, custom) != (mid, cid):
+                continue
+            if key == "apply_button" and page.has(key):
+                menu = await g.press(page, key, K)
+                if menu.has("select"):
+                    await g.press(menu, "select", K, g.iid[P])
+            elif key in ("kill", "con_button", "roll_button", "~Post it", "~Add", "~insane talent",
+                         "~real time", "~The Mythos", "confirm_button") and page.has(key):
+                await g.press(page, key, who, feed=(3, 4, 2))
+            elif key == "reduce_button" and page.has(key):
+                ask = await g.press(page, key)
+                if ask.has("confirm_button"):
+                    await g.press(ask, "confirm_button")
+            elif key == "against_button" and page.has(key):
+                form = await g.press(page, key, E)
+                if form.views and isinstance(form.views[0][0], D.discord.ui.Modal):
+                    await g.submit(form, E, D.dice(21), subject="Spot Hidden", dice="0")
+            elif key in ("push_button", "luck_button") and self.kind == key.split("_")[0]:
+                for number in re.findall(r"/rolls roll:(\d+)", answer(g.line)):
+                    page = await g.detail(who, int(number))
+                if key == "push_button" and page.has(key):
+                    await D.push(g, page, 18)
+                if key == "luck_button" and page.has(key):
+                    await D.buy(g, page)
+
+    async def get(self, key, *alternatives):
+        mid, cid, who = self.saved["targets"][key]
+        page = await self.press(mid, cid, who)
+        if key == "form" or any(page.has(k) for k in (key, *alternatives)):
+            return page
+        hint = answer(self.g.line)
+        numbers = re.findall(r"/rolls roll:(\d+)", hint)
+        if "/rolls roll:<number>" in hint:
+            # Older replies leave the number to the reader. In these isolated
+            # scenes all the rolls belong to the same post or contest.
+            numbers.extend(str(r[0]) for r in self.g.db.execute("SELECT roll_id FROM rolls ORDER BY roll_id"))
+        for number in dict.fromkeys(numbers):
+            page = await self.g.detail(who, int(number))
+            if any(page.has(k) for k in (key, *alternatives)):
+                return page
+        if "/keeper panel" in hint:
+            # Waiting on you is a list of links to posts, not a view with callbacks.
+            await self.g.keep("panel")
+            waiting = D.encode(self.g.line["messages"])
+            for number in dict.fromkeys(re.findall(r"/rolls roll:(\d+)", waiting)):
+                page = await self.g.detail(who, int(number))
+                if any(page.has(k) for k in (key, *alternatives)):
+                    return page
+            if f"/{mid})" in waiting:
+                page = await self.press(mid, cid, who)
+        return page
+
+
+async def finish(g, kind, live=None, recovery=None):
+    """Play the same choice live or through the route offered by the new client."""
+    async def get(key, *alternatives):
+        return live if recovery is None else await recovery.get(key, *alternatives)
+
+    if kind == "push":
+        await D.push(g, await get("push_button"), 18)
+    elif kind == "luck":
+        await D.buy(g, await get("luck_button"))
+    elif kind == "opposed":
+        form = await g.press(await get("against_button"), "against_button", E)
+        await g.submit(form, E, D.dice(21), subject="Spot Hidden", dice="0")
+    elif kind in ("comparison", "defender luck"):
+        who, side = (P, "0") if kind == "comparison" else (E, "1")
+        page = await get("side_luck_buttons." + side, "~Spend Luck", "option_buttons.0")
+        if not page.has("option_buttons.0"):
+            key = "~Spend Luck" if recovery else "side_luck_buttons." + side
+            page = await g.press(page, key, who)
+        await g.press(page, "option_buttons.1" if who == P else "option_buttons.0", who)
+    elif kind == "keeper pick":
+        key = "pick_buttons.bonus_die"
+        chosen = await g.press(await get(key), key, K)
+        if recovery:
+            # The Keeper's recovered copy is private. The player needs their own.
+            chosen = await get("roll_without_button", "roll_with_button")
+        await g.press(chosen, "roll_with_button", feed=(5, 4, 2))
+    elif kind == "concealed":
+        first = await get("~Post it")
+        if recovery:
+            other = await g.detail(K, 1)
+            if not first.has("~Post it"):
+                first = other
+            for line in g.log:
+                for message in line["messages"]:
+                    if not message.get("private") and (message.get("embeds") or "27" in (message.get("content") or "")):
+                        recovery.problems.append("concealed result public before Post it: " + answer(line))
+        await g.press(first, "~Post it", K)
+        if recovery and other is not first and other.has("~Post it"):
+            await g.press(other, "~Post it", K)
+    elif kind in ("single", "shots", "shooter luck"):
+        if kind == "shooter luck":
+            page = await get("set_luck_button")
+            menu = await g.press(page, "set_luck_button", E)
+            price = await g.press(menu, "select", E, 2)
+            await g.press(price, "option_buttons.0", E)
+        await D.armour(g, await get("armour_button"), 2)
+        menu = await D.pick(g, await get("apply_button"))
+        if kind != "single" and menu.has("select"):
+            hits = ("2",) if kind == "shots" else ("1", "2")
+            await g.press(menu, "select", K, hits)
+    elif kind in ("wound", "healed"):
+        page = await get("con_button")
+        if kind == "wound" or page.has("con_button"):
+            await g.press(page, "con_button", feed=D.dice(30))
+    elif kind == "killing":
+        await g.press(await get("kill"), "kill", K)
+    elif kind in ("sanity", "confirm reduction", "reduce alone"):
+        if not g.standard:
+            if kind != "sanity":
+                ask = await get("confirm_button", "~Resume")
+                if ask.has("~Resume"):
+                    ask = await g.press(ask, "~Resume")
+            else:
+                ask = await g.press(await get("reduce_button"), "reduce_button")
+            await g.press(ask, "confirm_button")
+        if kind == "reduce alone":
+            return
+        page = await get("~First-hand", "~Convert")
+        if page.has("~First-hand"):
+            page = await g.press(page, "~First-hand", K)
+        if page.has("~Convert"):
+            await g.press(page, "~Convert", K)
+    elif kind in ("insanity", "already drawn"):
+        if not g.standard:
+            if kind == "already drawn" and not recovery:
+                draw = live
+            else:
+                page = await get("~insane talent", "~Add")
+                if page.has("~insane talent"):
+                    draw = await g.press(page, "~insane talent", K, feed=(3,))
+                else:
+                    draw = page
+                if kind == "already drawn" and not draw.has("~Add"):
+                    draw = await get("~Add")
+            await g.press(draw, "~Add")
+        for key in ("~real time", "~The Mythos"):
+            await g.press(await get(key), key, K, feed=(3, 4, 2))
+    elif kind == "party":
+        await g.press(await get("roll_button"), "roll_button", E, feed=D.dice(85)+(4,))
+    elif kind in ("draft", "editor"):
+        form = await get("form")
+        if recovery:
+            key = "chars1_button" if kind == "draft" else "bio_button"
+            if form.has("~Reopen"):
+                form = await g.press(form, "~Reopen")
+            else:
+                if not form.has(key):
+                    form = await g.edit(D.HERO if kind == "draft" else g.name[P])
+                form = await g.press(form, key)
+        if kind == "draft":
+            await g.submit(form, STR="60" if g.standard else "85", CON="55", SIZ="65", DEX="70", APP="50")
+        else:
+            await g.submit(form, **D.edits["bio"][1])
+    elif kind == "announcement":
+        if recovery:
+            await g.restart()
+        else:
+            await g.cmd("character view", g.name[P])
+
+
+def effects(state):
+    """Compare game consequences, ignoring prompt copies, clocks and interaction IDs."""
+    columns = {
+        "investigators": "investigator_id name char_str char_con hp_current mp_current san_current luck believer",
+        "investigator_skills": "investigator_id skill_key value improvement_mark",
+        "investigator_weapons": "investigator_id name ammo",
+        "rolls": "investigator_id natural effective luck_spent opposed_of parent_roll_id bonus_penalty",
+        "roll_talents": "roll_id talent_key effect",
+        "combat_damage": "roll_id armour applied_to",
+        "zero_hit_answers": "investigator_id answers",
+        "investigator_talents": "investigator_id talent_key kind",
+        "campaign_conditions": "investigator_id state_key label removed_by",
+        "campaign_events": "kind investigator_id field",
+        "roll_events": "roll_id kind",
+        "pulp_events": "investigator_id kind",
+        "sheet_outbox": "investigator_id field delivery",
+    }
+    return {table: [[row[col] for col in fields.split()] for _, row in sorted(state.get(table, {}).items())]
+            for table, fields in columns.items()}
+
+
+def verify(g, kind, state, failures):
+    """The live route can also be wrong. Check the scripted outcomes independently."""
+    hero = state["investigators"][str(g.iid[P])]
+    peer = state["investigators"][str(g.iid[E])]
+    rolls = list(state.get("rolls", {}).values())
+    events = [row["kind"] for row in state.get("campaign_events", {}).values()]
+    public = [m for step in g.log for m in step["messages"]
+              if not m.get("private") and m["kind"] in ("send_message", "channel", "followup")]
+
+    def expect(condition, message):
+        if not condition:
+            failures.append(message)
+
+    if kind == "push":
+        expect([r["natural"] for r in rolls] == [75, 18] and rolls[1]["parent_roll_id"] == 1,
+               "expected one push of roll 1")
+    elif kind == "luck":
+        expect(hero["luck"] == 35 and rolls[0]["effective"] == 60, "expected one 15 Luck spend")
+    elif kind == "opposed":
+        expect(len(rolls) == 2 and rolls[1]["opposed_of"] == 1 and rolls[1]["natural"] == 21,
+               "expected one answer to the contest")
+    elif kind in ("comparison", "defender luck"):
+        expected = (28, 50) if kind == "comparison" else (50, 39)
+        expect((hero["luck"], peer["luck"]) == expected, f"expected the two Luck balances {expected}")
+    elif kind == "keeper pick":
+        expect(len(rolls) == 1 and rolls[0]["bonus_penalty"] == 1, "expected one roll with the Keeper's bonus")
+    elif kind == "concealed":
+        expect(events.count("concealed_post") == 1 and sum(bool(m.get("embeds")) for m in public) == 1,
+               "expected a single public result")
+    elif kind in ("single", "shots", "shooter luck"):
+        loss = {"single": 6, "shots": 10, "shooter luck": 8}[kind]
+        expect(hero["hp_current"] == (12 if g.standard else 24) - loss, f"expected {loss} HP lost after armour")
+        expect(peer["luck"] == (39 if kind == "shooter luck" else 50), "wrong shooter Luck balance")
+    elif kind == "wound":
+        expect(len(rolls) == 1 and rolls[0]["natural"] == 30, "expected one CON roll")
+    elif kind == "healed":
+        expect(not rolls, "rolled CON after treatment")
+    elif kind == "killing":
+        expect(len(state.get("zero_hit_answers", {})) == 1 and
+               any(c["state_key"] == "dead" and not c["removed_by"] for c in state["campaign_conditions"].values()),
+               "expected one killing blow and a death mark")
+    elif kind in ("sanity", "confirm reduction"):
+        expect(hero["believer"] and (hero["san_current"], hero["luck"]) == ((37, 50) if g.standard else (39, 42)),
+               "expected one belief conversion and the agreed Sanity loss")
+    elif kind == "reduce alone":
+        expect((hero["san_current"], hero["luck"]) == (43, 42), "expected 8 Luck spent to recover 2 SAN")
+    elif kind in ("insanity", "already drawn"):
+        expect(events.count("sanity_bout") == events.count("sanity_mythos") == 1, "expected one bout and Mythos gain")
+        if not g.standard:
+            expect(events.count("pulp_talent_add") == 1, "expected one insane talent added")
+    elif kind == "party":
+        expect([r["investigator_id"] for r in rolls] == [g.iid[P], g.iid[E]] and peer["san_current"] == 41,
+               "expected one SAN roll per prompted player and 4 lost on the second")
+    elif kind == "draft":
+        expect([r["char_str"] for r in state["investigators"].values() if r["name"] == D.HERO]
+               == [60 if g.standard else 85], "draft characteristics were not saved")
+    elif kind == "editor":
+        expect(hero["name"] == "Robin" and hero["age"] == 34, "biography was not saved")
+    elif kind == "announcement":
+        expect(sum("73" in (m.get("content") or "") for m in public) == 1 and
+               not any(r["delivery"] == "pending" for r in state["sheet_outbox"].values()),
+               "expected one delivery of the skill change and no pending announcement")
+
+
+def check_log(lines, failures):
+    for line in lines:
+        if "something went wrong" in D.encode(line["messages"]).lower():
+            failures.append(f"step {line['step']} {line['action']}: {answer(line)}")
+
+
+def problem(g, exc):
+    return f"{exc!r} after {g.line['action']}: {answer(g.line)}" if g.log else repr(exc)
+
+
+def compare(result, once, end):
+    failures = result["failures"]
+    actual = result["actual"] = effects(end)
+    for table, rows in actual.items():
+        if once[table] != rows:
+            failures.append(f"repeat changed {table}")
+        if "expected" in result and rows != result["expected"][table]:
+            failures.append(f"{table} differ from uninterrupted play")
+
+    # A second draw may be refused at Add, leaving a perfectly ordinary sheet.
+    # Compare the dice consumed as well as the writes.
+    if "expected" in result:
+        remaining = Counter((low, high) for line in result["uninterrupted"] for low, high, _ in line["dice"])
+        for line in result["upgrade"]:
+            for low, high, _ in line["dice"]:
+                remaining[low, high] -= 1
+                if remaining[low, high] < 0 or line["step"] >= result["repeat_from"]:
+                    reply = answer(line).partition("\n")[0]
+                    failures.append(f"extra dice at {line['action']}: {reply}")
+                    break
+
+
+async def make(file, kind, std, zh, result):
+    with D.prepared_db(D.seed, in_memory=True) as (uri, fixtures), closing(D.connect(uri)) as db:
+        g = Table(await D.offline_bot(uri), db, fixtures, std, zh, result["setup"])
+        try:
+            await g.characters()
+            with patch.object(D.play, "it", g.interaction):
+                live = await prepare(g, kind)
+                with closing(D.sqlite_open(file)) as dst:
+                    db.backup(dst)
+                saved = dict(fixtures=fixtures, channel=g.ch, n=g.n, next_id=next(g.ids),
+                             messages={str(mid): m.save() for mid, m in g.messages.items()},
+                             forms=g.forms, targets=g.targets)
+                result["saved"] = saved
+                start = g.state()
+                if kind == "announcement" and not any(r["delivery"] == "pending"
+                                                      for r in start["sheet_outbox"].values()):
+                    raise D.Missing("no pending sheet change")
+                result["initial"] = effects(start)
+                g.log = result["uninterrupted"]
+                g.write = g.log.append
+                await finish(g, kind, live=live)
+                result["expected"] = effects(g.state())
+        finally:
+            await g.bot.close()
+
+
+async def press(file, kind, std, zh, result):
+    saved, failures = result["saved"], result["failures"]
+    with closing(D.connect(str(file))) as db:
+        result["migrations"] = bootstrap(db)
+        g = Table(await D.offline_bot(str(file)), db, saved["fixtures"], std, zh, result["upgrade"])
+        g.ch, g.n = saved["channel"], saved["n"]
+        for mid, data in saved["messages"].items():
+            Message.load(g, mid, data)
+        g.ids = itertools.count(saved["next_id"])
+        recovery = Recovery(g, kind, saved, failures)
+        start = g.state()
+        try:
+            with patch.object(D.play, "it", g.interaction):
+                await g.restart()
+                if kind == "concealed":
+                    if any(m.get("embeds") and not m["private"] for m in saved["messages"].values()):
+                        failures.append("the concealed check was posted publicly before the restart")
+                    for who in (P, E):
+                        await g.cmd("rolls", who=who)
+                        if "Spot Hidden" in D.encode(g.line["messages"]):
+                            failures.append("player saw concealed check in recent rolls")
+                        await g.detail(who, 1)
+                        if any(m.get("embeds") or m.get("controls") or "27" in (m.get("content") or "")
+                               for m in g.line["messages"]):
+                            failures.append("player saw concealed check: " + answer(g.line))
+                if any(who == K for _, _, who in saved["targets"].values()):
+                    await g.keep("panel")
+                completed = False
+                try:
+                    await finish(g, kind, recovery=recovery)
+                    completed = True
+                except Exception as exc:
+                    failures.append(problem(g, exc))
+                    result["traceback"] = traceback.format_exc()
+                await recovery.sweep()
+                once = effects(g.state())
+                result["repeat_from"] = g.n + 1
+                await recovery.sweep(repeat=True, completed=completed)
+                end = g.state()
+                result["final"] = D.delta(start, end)
+                compare(result, once, end)
+                verify(g, kind, end, failures)
+        finally:
+            await g.bot.close()
+
+
+async def worker(mode, folder):
+    index = folder / "results.json"
+    results = {} if mode == "make" else json.loads(index.read_text(encoding="utf8"))
+    with patch.object(sqlite3, "connect", D.timed_db), patch.object(D, "Message", Message):
+        for kind, std, zh in sequences():
+            name = kind + (" 7e" if std else " pulp") + (" zh" if zh else "")
+            result = results.setdefault(name, dict(setup=[], uninterrupted=[], upgrade=[], failures=[]))
+            D.instant = D.epoch
+            D.game_dice.set_rng(D.SeqRandom([]))
+            file = folder / (name + ".db")
+            try:
+                if mode == "make":
+                    await make(file, kind, std, zh, result)
+                elif "saved" in result:
+                    await press(file, kind, std, zh, result)
+            except Exception as exc:
+                result["failures"].append(f"{mode}: {exc!r}")
+                result[mode + "_traceback"] = traceback.format_exc()
+            for stage in (("setup", "uninterrupted") if mode == "make" else ("upgrade",)):
+                check_log(result[stage], result["failures"])
+    index.write_text(json.dumps(results, ensure_ascii=False), encoding="utf8")
+
+
+if __name__ == "__main__":
+    asyncio.run(worker(sys.argv[2], Path(sys.argv[3])))
+

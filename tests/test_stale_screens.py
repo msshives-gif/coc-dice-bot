@@ -216,7 +216,7 @@ class StaleScreensServiceTests(Fixtures, unittest.TestCase):
 
 try:
     from tests import test_specializations as spec_tests
-    from tests.test_discord_layer import HAVE_DISCORD, as_discord, fake_interaction, set_input
+    from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction, set_input
     OWNER = spec_tests.ALICE                           # the screens' player (a Discord user id)
 except ImportError:                                    # pragma: no cover
     HAVE_DISCORD = False

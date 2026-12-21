@@ -10,7 +10,7 @@ from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.ui import pulp_text as T
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 from tests.test_pulp_talent_parts import ALL_TALENTS, LANGS, TAGS
 
 ALICE, BOB, KEEPER, TABLE = play.ALICE, play.BOB, play.KEEPER, play.TABLE

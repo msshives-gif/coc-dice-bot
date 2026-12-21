@@ -11,7 +11,7 @@ import unittest
 
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, BOB, ERIN, KEEPER, LAMP_CH, TABLE
 
@@ -39,7 +39,7 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
 
     def test_a_push_or_luck_that_saves_the_dying_roll_undoes_the_death_only_while_nothing_later_stands(self):
         """A refused hit on a dead hero cannot close Luck or Push. A later HP change can."""
-        from tests.test_discord_layer import set_input
+        from tests.fakes import set_input
         roll_view = self.failed_dying_roll()
         modal = self.press(roll_view.push_button).response.calls[0][1][0]
         set_input(modal.line, "She grits her teeth and holds on")
@@ -309,7 +309,7 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
         use: Push is offered, Luck is priced to 12 (25) and to 10 (27, both), and a push to 38 carries the reminder.
         At SAN 1 an 09 whose post cannot be sent still leaves SAN 0 with permanent insanity set."""
         from cocbot.characters.service import InvestigatorService
-        from tests.test_discord_layer import set_input
+        from tests.fakes import set_input
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Medicine", 60)
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Cthulhu Mythos", 10)

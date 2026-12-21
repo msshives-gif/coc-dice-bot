@@ -10,7 +10,7 @@ import unittest
 from types import SimpleNamespace
 
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD, FakeFollowup
+from tests.fakes import HAVE_DISCORD, FakeFollowup
 from tests.test_pulp_discord_play import ALICE, BOB, GUILD, KEEPER, LOUNGE, TABLE, choice, feed, it, text_of
 
 _HELPERS = ("setUp", "tearDown", "arun", "conn", "inv", "set_res", "give", "pulp_cmd", "keeper_cmd", "confirm",

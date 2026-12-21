@@ -13,7 +13,7 @@ from unittest import mock
 from tests import test_pulp_discord_creation as creation
 from tests import test_pulp_discord_play as play
 from tests.helpers import SeqRandom
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 from tests.test_pulp_discord_play import ALICE, FULL, GUILD, KEEPER, TABLE, it, text_of
 
 CHANGED = "This changed since the prompt"

@@ -14,7 +14,7 @@ from collections import Counter
 from fractions import Fraction
 
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 
 ALICE, BOB, KEEPER = play.ALICE, play.BOB, play.KEEPER
 

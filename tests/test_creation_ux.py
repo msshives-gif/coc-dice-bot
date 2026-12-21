@@ -7,7 +7,7 @@ import unittest
 from cocbot.characters.service import InvestigatorService, ValidationError
 from cocbot.occupations.service import CreationService, load_picks, load_points
 from tests.helpers import fresh_db
-from tests.test_discord_layer import HAVE_DISCORD, fake_interaction, set_input
+from tests.fakes import HAVE_DISCORD, fake_interaction, set_input
 
 ALICE = "111111111111111111"
 FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 70, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}

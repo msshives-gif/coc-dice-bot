@@ -267,7 +267,7 @@ class JoinNoteTests(Base):
 
 # --- the Discord layer: /character create, the screens and their limits --------------------------------------------
 try:
-    from tests.test_discord_layer import HAVE_DISCORD, FakeFollowup, FakeResponse, as_discord, set_input
+    from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, as_discord, set_input
 except ImportError:                                    # pragma: no cover
     HAVE_DISCORD = False
 

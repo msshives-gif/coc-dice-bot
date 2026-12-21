@@ -257,7 +257,7 @@ class CopyTests(unittest.TestCase):
 class JoinAtFinishTests(unittest.TestCase):
     def test_the_join_button_at_finish_joins_the_channels_campaign(self):
         from apps.discord_bot.views import Ctx, JoinOfferView, render_panel
-        from tests.test_discord_layer import fake_interaction
+        from tests.fakes import fake_interaction
         with tempfile.TemporaryDirectory() as tmp:
             db = os.path.join(tmp, "bot.sqlite3")
             conn = fresh_db(db)
@@ -301,7 +301,7 @@ class JoinAtFinishTests(unittest.TestCase):
 # --- membership says what happened; the panel posts ---------------------------------------------------
 
 from tests import test_pulp_discord_play as play            # noqa: E402
-from tests.test_discord_layer import HAVE_DISCORD, set_input  # noqa: E402
+from tests.fakes import HAVE_DISCORD, set_input  # noqa: E402
 
 
 class _Channel:

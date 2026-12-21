@@ -95,7 +95,7 @@ class SkillDevelopmentTests(unittest.TestCase):
 
 
 from tests import test_pulp_discord_play as play       # noqa: E402
-from tests.test_discord_layer import HAVE_DISCORD      # noqa: E402
+from tests.fakes import HAVE_DISCORD      # noqa: E402
 
 
 class _PlayBase(unittest.TestCase):

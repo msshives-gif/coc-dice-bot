@@ -8,7 +8,7 @@ import unittest
 
 from cocbot.i18n import render
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD, FakeFollowup, FakeResponse
+from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse
 
 ALICE, BOB, KEEPER, TABLE, LOUNGE, GUILD = play.ALICE, play.BOB, play.KEEPER, play.TABLE, play.LOUNGE, play.GUILD
 CAROL = 444444444444444444          # an assistant Keeper of the campaign

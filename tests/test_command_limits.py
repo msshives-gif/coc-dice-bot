@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from tests.helpers import fresh_db
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 
 
 def _problems(cmd, path, out):

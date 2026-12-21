@@ -6,7 +6,7 @@ import unittest
 
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, KEEPER, TABLE
 
@@ -42,7 +42,7 @@ class PartyAwardsTests(rs.KeeperAdjustBase):
     def test_luck_awards_stop_at_99_and_a_keeper_can_claim_for_an_absent_player(self):
         self.put(luck=97)
         panel = self.keeper_cmd("party", play.it(KEEPER, TABLE), "Luck")[2]["view"]
-        from tests.test_discord_layer import set_input
+        from tests.fakes import set_input
         click = play.it(KEEPER, TABLE)
         self.arun(panel.award_button.callback(click))
         modal = click.response.calls[0][1][0]

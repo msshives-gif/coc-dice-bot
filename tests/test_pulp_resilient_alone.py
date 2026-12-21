@@ -10,7 +10,7 @@ import unittest
 from cocbot.characters.service import InvalidState
 from cocbot.ui import pulp_text as T
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 from tests.test_pulp_luck_confirmations import ALICE, CH, GUILD, LOUNGE, PulpLuckConfirmationsBase, code
 
 

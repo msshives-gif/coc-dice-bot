@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from tests.test_discord_layer import HAVE_DISCORD, FakeFollowup, FakeResponse, set_input
+from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, set_input
 
 KEEPER, ASSIST, ALICE, BOB, EVE = 300000000000000001, 300000000000000002, 111111111111111111, \
     222222222222222222, 666666666666666666

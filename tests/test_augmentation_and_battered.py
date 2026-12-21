@@ -11,7 +11,7 @@ from tests import test_psychic_power_costs as np
 from tests import test_pulp_table_results as nt
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD, set_input
+from tests.fakes import HAVE_DISCORD, set_input
 from tests.test_keeper_adjust import ALICE, KEEPER, TABLE
 
 

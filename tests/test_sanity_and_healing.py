@@ -9,7 +9,7 @@ Medicine with no hit since is refused that game day, and after `/keeper day` is 
 import unittest
 
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD
 from tests.test_keeper_adjust import ALICE, BOB, ERIN, KEEPER, LAMP_CH, TABLE
 from tests.test_sanity_loss_buttons import Message
 from tests import test_keeper_adjust as rs
