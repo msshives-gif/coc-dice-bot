@@ -163,7 +163,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertIsNone(modal.message.edits[-1]["view"])
         from apps.discord_bot.combat_views import luck_on       # the Luck line only with its button
         self.assertEqual("\n".join(shown), "**Ada** · Tommy gun Ammo 100 → 70\n" +
-                         damage_text(view._damage(), "en", luck=luck_on(view)))
+                         damage_text(view._damage(), "en", luck=luck_on(view), tick=True))
 
     def test_beady_eye_cancels_the_third_penalty_before_the_limit(self):
         play.PulpDiscordTests.give(self, "beady_eye")
@@ -219,7 +219,7 @@ class CombatTests(rs.KeeperAdjustBase):
             c.execute("UPDATE investigator_weapons SET malfunction=96, ammo='1' WHERE name='.38 revolver'")
             c.commit()
         roll = self.check("Handgun", 6, 9, weapon=".38 revolver")                  # 96 on 60, the skill's one weapon: no Luck, tick, damage
-        self.assertIn("**96** is a malfunction for the .38 revolver", play.text_of(roll.response.calls[0]))
+        self.assertIn(".38 revolver malfunction (96 ≥ 96)", play.text_of(roll.response.calls[0]))
         jam = roll.response.calls[0][2]["view"]       # only the Pulp 10 Luck (Pulp Cthulhu p. 61)
         self.assertEqual(jam.children, [jam.fumble_button])
         with self.conn() as c:
@@ -321,7 +321,7 @@ class CombatTests(rs.KeeperAdjustBase):
             return post.response.calls[0][2]["view"]
         view = erin_hits()                                  # 24 -> 19; then Tough Guy on its post: back to 24
         asked = play.it(ALICE, TABLE, message=Message())
-        self.arun(next(b for b in view.children if b.label == "Tough Guy (10 Luck)").callback(asked))
+        self.arun(next(b for b in view.children if b.label == "Tough Guy (10 Luck) · Target with talent").callback(asked))
         self.arun(asked.response.calls[0][2]["view"].confirm_button.callback(play.it(ALICE, TABLE)))
         self.assertEqual(self.q("SELECT hp_current FROM investigators WHERE investigator_id=?", self.ada_id), [(24,)])
         erin_hits(pay=True)                                 # 5 less the paid 5: nothing written
@@ -815,7 +815,7 @@ class CombatTests(rs.KeeperAdjustBase):
         start = self.check("Brawl", 4, 3, opposed=True, weapon="Club")
         reply, _ = OpposedRollsTests.against(self, start.response.calls[0][2]["view"], KEEPER, "45", 4, TABLE)
         judge = play.it(KEEPER, TABLE)
-        self.arun(next(b for b in reply["view"].children if b.label == "Fought back").callback(judge))
+        self.arun(next(b for b in reply["view"].children if b.label == "Fought back (Keeper)").callback(judge))
         winner = judge.response.calls[0][2]["view"]
         again = play.it(rs.CAROL, TABLE)
         self.arun(self.bot.tree.get_command("rolls").callback(again, winner.roll_id))
@@ -886,7 +886,7 @@ class CombatTests(rs.KeeperAdjustBase):
         done = play.it(KEEPER, TABLE)
         self.arun(modal.on_submit(done))
         text = play.text_of(done.response.calls[0])
-        self.assertIn("A non-player character", text)
+        self.assertIn("**NPC**", text)
         self.assertIn("1D8 [5] + DB 1D4 [3] = **8**", text)
         press = play.it(KEEPER, TABLE)
         self.arun(done.response.calls[0][2]["view"].apply_button.callback(press))

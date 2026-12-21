@@ -343,6 +343,7 @@ async def redraw_fresh(view, message, send) -> None:
         fresh.remove_item(fresh.apply_button)
         fresh.apply_button = None
     fresh.earlier_messages = list(getattr(view, "earlier_messages", []))
+    fresh.reverted = dict(view.reverted)
     fresh.drawn_version = version
     # the old buttons go only once the new ones are up: on this post, else on a new one below it
     if await fresh.redraw(message, send):

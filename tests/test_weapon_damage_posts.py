@@ -63,7 +63,7 @@ class WeaponDamagePostsTests(rs.KeeperAdjustBase):
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Chainsaw", 96)
         roll = self.check("Chainsaw", 5, 9, weapon="list:chainsaw")         # 95: its malfunction number
         text = play.text_of(roll.response.calls[0])
-        self.assertIn("malfunction for the Chainsaw", text)
+        self.assertIn("Chainsaw malfunction", text)
         self.assertEqual(roll.response.calls[0][2]["view"].damage_buttons, [])
         roll = self.check("Chainsaw", 9, 9, weapon="list:chainsaw")         # 99: the doubled fumble range
         self.assertIn("Fumble with the Chainsaw", play.text_of(roll.response.calls[0]))

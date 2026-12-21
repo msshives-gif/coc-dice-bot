@@ -89,6 +89,7 @@ class CheckEmbedInput:
     # fork: the words in the viewer's language (keys of _WORDS); None: English, as upstream
     words: Optional[Mapping[str, str]] = None
     combined_lines: Sequence[str] = ()    # shared dice and both readings replace the single-target display
+    effective: Optional[str] = None       # after Luck, keep the original dice in the breakdown
 
 
 _WORDS = {"target": "Target", "hard": "Hard", "extreme": "Extreme", "base": "Base", "mod": "Mod", "bonus": "Bonus",
@@ -112,7 +113,10 @@ def build_check_embed_old(inp: CheckEmbedInput) -> discord.Embed:
 
     # Big “roll vs target” line (old-style readability)
     # Big roll number as its own line
-    desc_lines.append(f"## 🎲 `{inp.rolled:02d}`")
+    if inp.effective:
+        title += f" · {inp.effective}"
+    else:
+        desc_lines.append(f"## 🎲 `{inp.rolled:02d}`")
     desc_lines.append(f"**{w['target']}:** `{inp.skill_value}`")
 
     # Tier thresholds in one tight line

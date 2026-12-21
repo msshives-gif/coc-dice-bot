@@ -282,24 +282,40 @@ class ToughGuyButtons:
         cid, presser = self.about.campaign_id, interaction.user.id
 
         def in_tx(conn, event_id: int) -> None:
+            box["old"] = hits_of(conn, self.about, iid)
             box["done"] = TG.pay_in_tx(conn, presser, cid, iid, event_id, last, player=by_player, **self._where())
+
+        def hit_receipt():
+            done = box.get("done")
+            if not done or done[1] is None or self.about.damage_id is None:
+                return None
+            p, out, taken = done
+            with get_conn(self.db_path) as conn:
+                name = TG._name(conn, iid)
+            line = render("tr1_paid_hit", lang, name=name, off=taken,
+                          amount=sum(h.full - h.off for h, _ in out), left=p.left - taken)
+            return self._damage_receipt(interaction, iid, name, out, line, lang)
 
         async def then(result) -> None:
             done = box.get("done")
             if done is not None and done[1] is not None:
-                await self._posted(interaction, iid, done, lang)
-            else:
-                await self._redraw(interaction)
+                from apps.discord_bot.pulp_next import cancel_replaced_con
+                await cancel_replaced_con(self.db_path, box["old"])
+                if self.about.damage_id is None:
+                    await self._posted(interaction, iid, done, lang)
+                    return
+            await self._redraw(interaction)
         from dataclasses import asdict
         await start_spend(interaction, ctx, "talent_spend", talent_key=key, request_key=request, then=then,
                           restore=restore, source=dict(parent=question.question_id, about=asdict(self.about), last=last, player=player, by_player=by_player),
-                          actor=None if by_player else player, receipt=False, in_tx=in_tx)
+                          actor=None if by_player else player, receipt=False, in_tx=in_tx, hit_receipt=hit_receipt)
 
     async def _draw(self, interaction, iid: int, by_player: bool, drawn: int, lang: str, question) -> None:
         """Apply Tough Guy (N left) for the payment the button was drawn for: held for this post before its
         Apply, or the hit taken again after it; one transaction (TG.draw)."""
         try:
             with question.answering(interaction, "draw") as conn:
+                old = hits_of(conn, self.about, iid)
                 done = TG.draw(conn, interaction.user.id, self.about.campaign_id, iid, player=by_player,
                                payment_event=drawn, **self._where())
                 name = TG._name(conn, iid)
@@ -311,6 +327,8 @@ class ToughGuyButtons:
             await _say(interaction, render("b15t_held", lang, name=name, left=done[0].left))
             await self._redraw(interaction)
             return
+        from apps.discord_bot.pulp_next import cancel_replaced_con
+        await cancel_replaced_con(self.db_path, old)
         await self._posted(interaction, iid, done, lang)
 
     async def _end(self, interaction, iid: int, name: str, drawn: int, lang: str, question) -> None:
@@ -332,7 +350,7 @@ class ToughGuyButtons:
             name = TG._name(conn, iid)
         line = render("b15t_redone", lang, name=name, off=taken, left=p.left - taken)
         if about.damage_id is not None:
-            await self._post_damage(interaction, iid, name, out, line, lang)
+            await self._send(interaction, *self._damage_receipt(interaction, iid, name, out, line, lang))
         else:
             from apps.discord_bot.adjust_commands import post_result
             res = next((r for _, r in out if r is not None), None)
@@ -342,7 +360,7 @@ class ToughGuyButtons:
                 await post_result(self.db_path, interaction, res, lang, said=line)
         await self._redraw(interaction)
 
-    async def _post_damage(self, interaction, iid: int, name: str, out, line: str, lang: str) -> None:
+    def _damage_receipt(self, interaction, iid: int, name: str, out, line: str, lang: str):
         from apps.discord_bot import combat_views as CV
         from cocbot import combat as C
         with get_conn(self.db_path) as conn:
@@ -355,7 +373,9 @@ class ToughGuyButtons:
             rows = [(h.n, d.hits[h.n - 1]["total"], h.full, h.full - h.off, res) for h, res in out]
         a = CV.Applied(d, name, None, rows, self.about.campaign_id, iid)
         text, view = CV.applied_post(self.db_path, a, lang, f"b15t:{interaction.id}")
-        await self._send(interaction, f"{line}\n{text}", view)
+        if view is None and all(not res or not res.states for _, res in out):
+            return line, None
+        return f"{line}\n{text}", view
 
     async def _send(self, interaction, text: str, view) -> None:
         from apps.discord_bot.sanity_day_views import send_parts

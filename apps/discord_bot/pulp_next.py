@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from typing import Optional
+from weakref import WeakValueDictionary
 
 from apps.discord_bot import announcer
 import discord
@@ -721,6 +722,8 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
         await reply_error(interaction, e, ctx_for(parent.db_path, interaction, lang))
         return
     text = heal_text(res, lang)
+    from apps.discord_bot.improvement_views import heal_tick_hint
+    text += heal_tick_hint(parent.db_path, roll.id, lang)
     if res.replayed:
         await _say(interaction, f"{render('pp_replayed', lang)}\n{text}")
         return
@@ -910,6 +913,8 @@ class HealPickView(Question, OwnedView):
                          + ([render(note, self.lang)] if std else [])
                          + ([render("fxcls_med_point_note", self.lang, name=res.investigator.name,
                                     source=day_point)] if day_point is not None else []))
+        from apps.discord_bot.improvement_views import heal_tick_hint
+        text += heal_tick_hint(self.parent.db_path, self.roll_id, self.lang)
         view = dying_view(self.parent.db_path, res.states, self.lang, f"heal:{self.roll_id}") if std else None
         saved = [] if std else dying_removed(res.states)
         if saved:               # (pp. 66-67): back from the edge of death, a Sanity roll (0/1) follows
@@ -1738,6 +1743,28 @@ class SoakView(Question, OwnedView):
                 log.warning("Could not disable Enter the damage")
 
 
+_wound_posts = WeakValueDictionary()
+
+
+async def cancel_replaced_con(db_path, hits):
+    """A Tough Guy replacement has its own CON offer if still due."""
+    for hit in hits or ():
+        view = _wound_posts.get((db_path, hit.event))
+        host = shown_view(view) if view else None
+        if not host or host.is_finished() or not host.message or view.con_button not in host.children or not view._gone():
+            continue
+        view.con_button.disabled = True
+        view.con_button.label = label("tr1_no_con", view.ctx.lang, 80)
+        try:
+            if host is view:
+                await host.message.edit(content=render("tr1_wound_replaced", view.ctx.lang, name=view._name()),
+                                        view=host, allowed_mentions=discord.AllowedMentions.none())
+            else:
+                await host.message.edit(view=host)
+        except discord.HTTPException:
+            log.warning("Could not disable Roll CON for replaced hit %s", hit.event)
+
+
 class WoundNextView(_OnceView):
     """After an applied /pulp wound that calls for a CON roll: "Roll CON". Staying conscious with
     Luck answers a failed roll (p. 61), so it is offered on the failure's post (ConsciousView), not before the roll."""
@@ -1748,6 +1775,8 @@ class WoundNextView(_OnceView):
         self.hit = hit
         self.keeper_campaign = hit[0] if hit is not None else None
         self.con_button = self.button("nb_btn_con", "🎲", self._con)
+        if hit:
+            _wound_posts[ctx.db_path, hit[2]] = self
         self.ask(ctx.db_path, "con.wound", "either", user=ctx.owner_id, channel=ctx.channel_id,
                  campaign=self.keeper_campaign, investigator=about[0] if about else None, event=hit[2] if hit else None,
                  data=dict(key=key, about=about, hit=hit))

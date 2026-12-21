@@ -147,8 +147,8 @@ class RollDiscordTests(unittest.TestCase):
         self.assertEqual(self.luck(), 48)
         edited = public.edits[0]["embed"]
         self.assertIn("62 → **60**", edited.description)
-        self.assertIn("the original roll is kept", edited.description)
-        self.assertIn("SUCCESS", edited.title)
+        self.assertNotIn("## 🎲 `62`", edited.description)
+        self.assertIn("SUCCESS · 60", edited.title)
         self.assertIsNone(public.edits[0]["view"])
 
         # replaying the same interaction charges nothing more; a new press is refused

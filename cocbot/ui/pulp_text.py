@@ -416,6 +416,8 @@ def roll_talent_lines(display, roll, lang: str, bout_done: bool = False, consequ
     for h in display.manual:
         state = ("button" if (h.talent, h.part.id) in buttons
                  else "overflow" if (h.talent, h.part.id) in display.overflow else None)
+        if h.talent == "rapid_fire" and not state:
+            continue  # A single shot has no multiple-shot penalty. Keep any actual die offer.
         due, _, number = consequence(h.part, roll)     # the same decision for a part not declared
         lines.extend(manual_part_lines(h.talent, h.part, lang, failed=due, on_check=True, button=state,
                                        campaign=campaign, offered=buttons.get((h.talent, h.part.id)), can_pay=can_pay,
@@ -998,6 +1000,10 @@ def _list_part_text(part, lang: str, key: Optional[str] = None, campaign: bool =
 def part_list_lines(key: str, lang: str, campaign: bool = False) -> List[str]:
     """A talent's parts as listed (/pulp talents, the talent tables): one line per part, its tag (creation parts with a
     plain marker) first, then its text and the commands where it is used."""
+    # These manual parts have automatic effects for a specific command option.
+    if key in ("rapid_fire", "insane_strength"):
+        code = "tr1_rapid" if key == "rapid_fire" else "tr1_strength"
+        return [render(code, lang, tag=tag("auto"))]
     line_lang = data_lang(lang)
     lines = []
     for p in R.talent_parts(key):

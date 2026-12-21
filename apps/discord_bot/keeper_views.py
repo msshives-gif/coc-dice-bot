@@ -244,6 +244,9 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
                 if "event" in data and not announcer.Receipt().ids:
                     text = t(ctx, "con1d_revert", event=data["event"]) + text
                 await announcer.post(it, text, *post[2:], signed=True)
+                if "event" in data:
+                    from apps.discord_bot.combat_views import show_revert
+                    await show_revert(ctx.db_path, data["event"])
             else:
                 await announce(it, ctx.db_path, post[0], post[1], ctx.lang, *post[2:])
 

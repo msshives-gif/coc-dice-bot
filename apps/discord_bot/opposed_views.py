@@ -112,7 +112,9 @@ class OpposedView(QuestionView):
                         side_after(self, self.roll_id, getattr(interaction, "message", None)))
 
     def embed(self, roll: Roll, started: bool = False) -> discord.Embed:
-        lines = ([render("po_started", self.lang)] if started else []) + [render("b15l_opp_line", self.lang)]
+        lines = [render("po_started", self.lang), render("b15l_opp_line", self.lang)] if started else []
+        if self.luck_button and not roll.opposed_by:
+            lines.append(render("tr1_luck_damage", self.lang))
         if roll.subject_kind == "characteristic" and roll.campaign_id and not outcome(roll).passed:
             from cocbot.pulp.insane_failures import damage_due
             from apps.discord_bot.pulp_table_next import offer_bout
@@ -290,6 +292,8 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
         text += "\n" + render("fx13y_hh_back_failed" if b.get("failed") else "fx13y_hh_back", p.lang, **b)
     if out.by == "ask":
         view = side_buttons(DefenceView(p, out), p, out)
+        if getattr(view, "side_luck_buttons", None):
+            text += "\n" + render("tr1_luck_damage", p.lang)
         await _comparison_parts(interaction, send, text, view)
         _shown(p, out)
         return
@@ -308,10 +312,13 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
     below = damage is not None and tick is not None             # one view a message: the damage goes just below
     if extra and not below:
         text = f"{text}\n{extra}"
+    view = side_buttons(tick if tick is not None else damage, p, out)
+    if getattr(view, "side_luck_buttons", None):
+        text += "\n" + render("tr1_luck_damage" if out.combat else "tr1_luck", p.lang)
     if tick is not None:
         from cocbot.ui.pulp_text import split_message
+        text = "\n".join([*tick.hints.values(), text])
         tick.text = split_message(text)[-1]  # Tick edits only the message holding its button.
-    view = side_buttons(tick if tick is not None else damage, p, out)
     from apps.discord_bot.pulp_run_views import controls
     with get_conn(p.db_path) as conn:
         for side in (out.first, out.second):
@@ -403,6 +410,12 @@ class TieLuckView(QuestionView):
         await drop_buttons(self)
 
 
+def judge_button(key, lang, campaign):
+    if not campaign:
+        return label(key, lang, 80)
+    return label("tr1_keeper_button", lang, 80, action={l: render(key, l) for l in ("en", "zh")})
+
+
 class DefenceView(QuestionView):
     """An attack with Fighting or Throw answered with a typed value: the bot cannot tell whether the
     non-player character dodged or fought back, so a Keeper of the campaign (outside a campaign, either side's
@@ -414,7 +427,8 @@ class DefenceView(QuestionView):
         self.campaign_id = out.first.campaign_id
         self.users = {str(out.first.user_id), str(out.second.user_id)}
         for key, emoji, defence in (("sw_c_btn_dodged", "🌀", "dodge"), ("sw_c_btn_fought", "⚔️", "fight_back")):
-            b = discord.ui.Button(label=label(key, parent.lang, 80), emoji=emoji, style=discord.ButtonStyle.primary)
+            b = discord.ui.Button(label=judge_button(key, parent.lang, self.campaign_id), emoji=emoji,
+                                  style=discord.ButtonStyle.primary)
             b.callback = self._press(defence)  # type: ignore[assignment]
             self.add_item(b)
         self.ask(parent.db_path, "defence", "keeper" if self.campaign_id else "rollers",
@@ -486,7 +500,8 @@ def _may_judge(db_path: str, out: Opposed, user_id) -> bool:
 
 def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None:
     """"The other side attacked" on an attack whose attacker was taken as the side that started."""
-    b = discord.ui.Button(label=label("fx12b_btn_swap", p.lang, 80), emoji="🔁", style=discord.ButtonStyle.secondary)
+    b = discord.ui.Button(label=judge_button("fx12b_btn_swap", p.lang, out.first.campaign_id),
+                          emoji="🔁", style=discord.ButtonStyle.secondary)
     first_id = out.first.id
     from apps.discord_bot.questions import Decision
     question = Decision(b).ask(p.db_path, "swap", "keeper" if out.first.campaign_id else "rollers",
@@ -518,13 +533,7 @@ def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None
         lead = ""
         if message is not None:                 # the old judgement's buttons go: its damage and tick no longer stand
             try:
-                from cocbot.ui.pulp_text import split_message
-                tail = getattr(message, "content", None) or split_message(p.text(out, p.lang))[-1]
-                note = render("fx12b_swap_old", p.lang)
-                if len(tail) + 1 + len(note) <= 2000:
-                    tail += "\n" + note
-                else:
-                    lead = note
+                tail = render("fx12b_swap_old", p.lang)
                 await message.edit(content=tail, view=None, allowed_mentions=discord.AllowedMentions.none())
             except discord.HTTPException:       # pragma: no cover - message gone
                 log.warning("Could not update opposed roll %s after its attacker was swapped", first_id)

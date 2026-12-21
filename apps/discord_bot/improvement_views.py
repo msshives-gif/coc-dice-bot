@@ -131,6 +131,14 @@ def missed_ticks(conn, roll, lang):
     return lines
 
 
+def heal_tick_hint(db_path, roll_id, lang):
+    with get_conn(db_path) as conn:
+        roll = RollService(conn)._get(roll_id)
+        if roll and imp.offer(conn, roll):
+            return "\n" + render("tr1_heal_tick", lang, name=roll.investigator_name, id=roll_id)
+    return ""
+
+
 def tick_line(conn, roll: Roll, lang: str) -> Optional[str]:
     """The roll message's line once its skill is ticked (by this roll or before it), else None."""
     if not imp.shows_ticked(conn, roll):
@@ -203,7 +211,9 @@ class OpposedTickView(QuestionView):
         self.db_path, self.text, self.lang = db_path, text, lang
         self.message = None                 # held by the sender (pulp_next.hold): the buttons go when time is up
         self.buttons: Dict[int, discord.ui.Button] = {}
+        self.hints = {}
         for roll in rolls:
+            self.hints[roll.id] = render("tr1_tick", lang, name=roll.investigator_name)
             b = tick_button(db_path, roll, lang)
             b.callback = self._press(roll.id)  # type: ignore[assignment]
             self.buttons[roll.id] = b
@@ -215,6 +225,7 @@ class OpposedTickView(QuestionView):
             if roll is None:
                 return
             self.remove_item(self.buttons.pop(roll_id))
+            self.text = self.text.replace(self.hints.pop(roll_id) + "\n", "", 1)
             changes = announcer.Receipt(message=getattr(interaction, "message", None))
             line = changes.text
             fits = len(self.text) + 1 + len(line) <= 2000

@@ -103,10 +103,16 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
     after Luck). ``extra_lines`` are shown after the talent lines. ``buttons=False``: a message with no talent
     buttons (the Keeper's concealed check), so no line says to press one."""
     from cocbot.ui.pulp_text import roll_talent_lines
+    from cocbot.ui.roll_text import actor_name
+    from cocbot.rolls.combined import shown_numbers
+    from cocbot.rolls.improvement import offer as offer_tick
+    from cocbot.combat_luck import on_a_post
     with get_conn(db_path) as conn:
         name = campaign_name(conn, roll)
         outside = outsider_line(conn, roll, display_name, lang)
-        _, display = _talents(conn, roll)
+        luck, display = _talents(conn, roll)
+        single = buttons and not on_a_post(conn, roll)
+        tick = single and offer_tick(conn, roll)
         from apps.discord_bot.pulp_next import result_lines as next_lines
         steps = next_lines(conn, roll, lang)                  # a next step taken on the roll
         one_lines = natural_one_lines(roll, lang, conn)
@@ -118,11 +124,19 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
             steps = steps + [ticked]
         from apps.discord_bot.combat_views import result_lines as combat_lines
         ammo = announcer.earlier_ammo(conn, f"roll:{roll.id}") if not roll.private else ""
-        steps = steps + combat_lines(conn, roll, lang)        # the range asked; no weapon for damage
+        combat = combat_lines(conn, roll, lang)
+        result = outcome(roll)
+        if not result.malfunction:
+            steps += combat
+        if single and luck:
+            from apps.discord_bot.pulp_next import offer_heal
+            from apps.discord_bot.combat_views import damage_choices
+            key = ("tr1_luck_heal" if offer_heal(conn, roll) else
+                   "tr1_luck_damage" if damage_choices(conn, roll) else "tr1_luck")
+            steps.append(render(key, lang))
         from cocbot.pulp.augment import lines as augment_lines
         steps = steps + augment_lines(conn, roll, lang)       # an augmented use, compared twice
         from cocbot.rolls.combined import dice_line, lines as combined_lines, title as combined_title
-        result = outcome(roll)
         from apps.discord_bot.improvement_views import missed_ticks
         from cocbot.campaigns.concealed import concealed_campaign
         if buttons or concealed_campaign(conn, roll.id) is None:
@@ -140,7 +154,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
     if outside is not None:              # no campaign label, no Luck footer
         name = None
     talent_lines = roll_talent_lines(display, roll, lang, bout_done=bout, consequence_line=failure)
-    actor = f"{roll.investigator_name} · {display_name}" if roll.investigator_name else display_name
+    actor = actor_name(roll, display_name)
     candidates = roll.dice.get("candidates") if roll.bonus_penalty else None
     inp = CheckEmbedInput(
         actor_name=actor,
@@ -148,6 +162,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         combined_lines=[dice_line(roll, lang), *combined_lines(roll, lang)] if roll.combined else (),
         skill_value=roll.target,
         rolled=roll.natural,
+        effective=shown_numbers(roll) if roll.luck_spent else None,
         bp_dice=abs(roll.bonus_penalty),
         bp_mode="bonus" if roll.bonus_penalty > 0 else "penalty" if roll.bonus_penalty < 0 else None,
         bp_candidates=candidates,
@@ -175,6 +190,17 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
             embed.add_field(name="\u200b", value=reminder, inline=False)
     if ammo and len(embed.description) + len(ammo) + 1 <= 4096 and len(embed) + len(ammo) < 6000:
         embed.description = ammo + "\n" + embed.description
+    if result.malfunction:
+        embed.description = "\n".join([*combat, embed.description])
+    if roll.opposed_by:
+        embed.title = label("po_answered_line", lang, 256, id=roll.opposed_by, skill=roll.subject_label)
+        embed.color = discord.Color.light_grey()
+    elif tick:
+        hint = render("tr1_tick", lang, name=roll.investigator_name or display_name)
+        if len(embed.title) + len(hint) + 3 <= 256:
+            embed.title += " · " + hint
+        else:
+            embed.description = hint + "\n" + embed.description
     return embed
 
 
@@ -596,11 +622,14 @@ class PushModal(QuestionModal):
         from cocbot.rolls.push import PUSH_LINE_MAX
         super().__init__(title=label("push_modal_title", lang, 45, id=parent.roll_id))
         self.parent, self.lang, self.roll_message = parent, lang, roll_message
-        self.line = discord.ui.TextInput(label=label("push_field", lang, 45), style=discord.TextStyle.paragraph,
-                                         required=True, max_length=PUSH_LINE_MAX)
-        self.add_item(self.line)
         with get_conn(parent.db_path) as conn:
             roll = RollService(conn)._get(parent.roll_id)
+        from apps.discord_bot.pulp_next import first_aid_roll
+        field = "tr1_push_aid" if first_aid_roll(roll) is not None else "push_field"
+        self.line = discord.ui.TextInput(label=label(field, lang, 45), style=discord.TextStyle.paragraph,
+                                         placeholder=label("tr1_push_action", lang, 100),
+                                         required=True, max_length=PUSH_LINE_MAX)
+        self.add_item(self.line)
         self.ask(parent.db_path, "push", "opener", roll=roll.id, campaign=roll.campaign_id,
                  user=roll.user_id, investigator=roll.investigator_id, data=dict(version=roll.state_version))
 
@@ -618,8 +647,8 @@ class PushModal(QuestionModal):
         async def post(interaction, written, note):
             out, (undone, int_now, rec, psy, _) = written
             new, first = out.roll, out.first
-            who = f"{new.investigator_name} · {interaction.user.display_name}" if new.investigator_name \
-                else interaction.user.display_name
+            from cocbot.ui.roll_text import actor_name
+            who = actor_name(new, interaction.user.display_name)
             # the player's line once, after the heading in every language shown
             content = f'{render("push_post", p.lang, who=who, id=first.id)} {" ".join(str(line).split())}'
             if note:

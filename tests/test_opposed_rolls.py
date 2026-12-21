@@ -68,7 +68,7 @@ class OpposedRollsTests(unittest.TestCase):
         kw = self.start(ALICE, "Spot Hidden", 10)
         view = kw["view"]
         self.assertIn("Roll against", kw["embed"].description)
-        self.assertIn("Each side's player may spend Luck on their own roll", kw["embed"].description)
+        self.assertIn("Each player can spend Luck on their own roll", kw["embed"].description)
         self.assertFalse(hasattr(view, "push_button"))
         self.assertIsNotNone(view.luck_button)                       # the starter's, before the answer
         own = it(ALICE)
@@ -82,7 +82,7 @@ class OpposedRollsTests(unittest.TestCase):
         self.assertIn("🏆 **Ada · User** wins: Hard success beats Regular success.", text)
         self.assertEqual(self.rows(), [(1, 1), (2, 1)])
         self.assertIsNone(first_msg.edits[-1]["view"])
-        self.assertIn("Answered by roll #2", first_msg.edits[-1]["embed"].description)
+        self.assertIn("See the latest comparison with #2", first_msg.edits[-1]["embed"].title)
         again = it(KEEPER)                                            # a second answer: the stored result
         self.arun(view.against_button.callback(again))
         self.assertIn("already been answered", again.response.calls[0][1][0])
@@ -115,7 +115,7 @@ class OpposedRollsTests(unittest.TestCase):
     def test_a_fumble_against_a_failure_names_each_side_s_level(self):
         view = self.start(ALICE, "Spot Hidden", 100)["view"]           # 100 on 25: a fumble
         text = self.against(view, BOB, "DEX", 80)[0]["content"]        # 80 on 70: a failure
-        outcome = text.splitlines()[-1]
+        outcome = next(line for line in text.splitlines() if "🏆" in line)
         self.assertIn("**Bob · User** wins: Failure and Fumble count alike, and the higher value wins (70 against 25).",
                       outcome)
         self.assertNotIn("both", outcome)
@@ -129,8 +129,8 @@ class OpposedRollsTests(unittest.TestCase):
             svc.join(ALICE, camp.id, self.ada_id)
         view = self.start(ALICE, "STR", 70, TABLE)["view"]
         text = self.against(view, KEEPER, "50", 20, TABLE)[0]["content"]
-        self.assertIn("**User (non-player character)**: Value 50, rolled 20 → **Hard success**", text)
-        self.assertIn("🏆 **User (non-player character)** wins: Hard success beats Failure.", text)
+        self.assertIn("**NPC**: Value 50, rolled 20 → **Hard success**", text)
+        self.assertIn("🏆 **NPC** wins: Hard success beats Failure.", text)
         with self.conn() as c:
             self.assertEqual([tuple(r) for r in c.execute("SELECT campaign_id, opposed_of FROM rolls")],
                              [(camp.id, 1), (camp.id, 1)])
@@ -185,9 +185,7 @@ class OpposedRollsTests(unittest.TestCase):
         def run(subject, first, second):
             reply, _ = self.against(self.start(ALICE, "Brawl", first, weapon="Club")["view"], BOB, subject, second)
             view = reply.get("view")
-            outcome = [x for x in reply["content"].splitlines()
-                       if not x.startswith("_Assumed") and "Improvement check" not in x][-1]
-            return outcome, getattr(view, "damage_buttons", None)
+            return reply["content"], getattr(view, "damage_buttons", None)
         # 42 on Brawl 60 against 28 on Dodge 35: both Regular, the dodge wins; no damage
         line, buttons = run("Dodge", 42, 28)
         self.assertIn("**Bob · User** dodges", line)
@@ -230,7 +228,7 @@ class OpposedRollsTests(unittest.TestCase):
             self.assertEqual(c.execute("SELECT count(*) FROM rolls").fetchone()[0], 1)    # the Brawl start only
         # 42 on Brawl 60 against 20 on Brawl 25: both Regular; Ada assumed the attacker, then Bob
         reply, _ = self.against(self.start(ALICE, "Brawl", 42, weapon="Club")["view"], BOB, "Brawl", 20)
-        self.assertIn("Assumed: **Ada · User** attacks", reply["content"])
+        self.assertIn("Either roller, if **Ada · User** was defending", reply["content"])
         swap, ada_damage = reply["view"].swap_button, self.submitted.followup.calls[0][1]["view"].damage_buttons[0]
         (tick,) = reply["view"].buttons.values()                       # Tick keeps the swap
         ticked = it(ALICE, LOUNGE)
@@ -243,7 +241,7 @@ class OpposedRollsTests(unittest.TestCase):
         self.arun(swap.callback(press))
         text = press.response.calls[0][2]["content"]
         self.assertIn("🏆 **Bob · User** hits", text)
-        self.assertIn("the other side attacked: **Bob · User** attacks", text)
+        self.assertIn("Attacker corrected to **Bob · User**", text)
         self.assertIsNone(press.message.edits[-1]["view"])             # the old judgement's buttons are gone
         late = it(ALICE, LOUNGE)                                       # a press already on its way
         self.arun(ada_damage.callback(late))

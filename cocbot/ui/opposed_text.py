@@ -7,14 +7,14 @@ from cocbot.rolls.outcome import outcome
 from cocbot.i18n import render
 from cocbot.rolls.opposed import Opposed
 from cocbot.rolls.service import Roll
-from cocbot.ui.roll_text import dodge_lines, level_name
+from cocbot.ui.roll_text import actor_name, dodge_lines, level_name
 
 
 def who(roll: Roll, display_name: str, lang: str) -> str:
-    """"Ada · alice" for an investigator; "alice (non-player character)" for a typed value."""
+    """Name the investigator and any distinct player, or the NPC for a typed value."""
     if roll.investigator_name:
-        return f"{roll.investigator_name} · {display_name}"
-    return render("po_npc", lang, name=display_name)
+        return actor_name(roll, display_name)
+    return render("po_npc", lang)
 
 
 def _dice(roll: Roll, lang: str) -> str:
@@ -55,12 +55,13 @@ def _comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence
         lines.append(render("fx17b2_dodge_wait", lang))
         return "\n".join(lines)
     if out.combat is not None:                  # an attack, judged by the book's tie rules
-        lines.append(_attack_line(out, label, lang))
+        lines.insert(0, _attack_line(out, label, lang))
         if out.possible_escape:
             lines.append(render("b16c2_escape_failed", lang, who=label[out.first.id], attacker=label[out.second.id]))
         if out.assumed:                         # who attacks, when the bot took it without being told
             attacker = out.first if out.attacker_id == out.first.id else out.second
-            lines.append(render(f"fx12b_assumed_{out.assumed}", lang, attacker=label[attacker.id]))
+            lines.insert(1, render(f"fx12b_assumed_{out.assumed}", lang, attacker=label[attacker.id],
+                                   judge=render("tr1_keeper" if out.first.campaign_id else "tr1_rollers", lang)))
         return "\n".join(lines)
     if out.winner is None:
         a, b = _level(out.first, lang), _level(out.second, lang)
@@ -92,7 +93,8 @@ def _attack_line(out: Opposed, label: Dict[int, str], lang: str) -> str:
     kw = dict(attacker=label[attacker.id], defender=label[defender.id],
               alevel=_level(attacker, lang), dlevel=_level(defender, lang))
     if out.by == "ask":
-        return render("sw_c_opp_ask", lang, **kw)
+        return render("sw_c_opp_ask", lang, judge=render("tr1_keeper" if out.first.campaign_id else "tr1_rollers", lang),
+                      **kw)
     if out.by == "firearm":         # a firearm attack is not an opposed roll (Keeper Rulebook p. 113)
         line = render("fx12b_opp_firearm", lang, **kw)
         if defender.subject_kind == "skill" and defender.subject_key == "dodge":

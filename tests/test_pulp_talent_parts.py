@@ -145,6 +145,10 @@ class TagInvariantTests(unittest.TestCase):
             marks = (render("pp_tag_auto", dl), render("pp_tag_manual", dl), render("pp_tag_creation", dl))
             for key in inv.talents:
                 for p in R.talent_parts(key):
+                    if key == "insane_strength":
+                        line = next(l for l in text.split("\n") if "`/check declare:insane_strength`" in l)
+                        self.assertTrue(line.startswith(marks[0]), line)
+                        continue
                     line = next(l for l in text.split("\n") if p.text in l)
                     self.assertTrue(line.startswith(marks[data.PART_MODES.index(p.mode)]), line)
                     for c in R.part_commands(p):
@@ -153,7 +157,7 @@ class TagInvariantTests(unittest.TestCase):
         self.assertIn("🤖 Auto: The bot takes the 10 Luck and records the spend. · uses `/pulp talent_luck`", en)
         self.assertIn("Creation: Knows one Lore specialization", en)
         self.assertIn("· uses `/pulp sanity`", en)
-        self.assertIn("If the roll fails: The Keeper chooses what goes wrong", en)
+        self.assertIn("On failure the Keeper chooses breakage or injury", en)
 
     def test_sheet_marks_each_talents_tags(self):
         from cocbot.ui.sheet_text import _talent_lines

@@ -47,6 +47,11 @@ class SurfaceWalkTests(unittest.TestCase):
         marks = (render("pp_tag_auto", dl), render("pp_tag_manual", dl), render("pp_tag_creation", dl))
         lines = text.split("\n")
         for p in R.talent_parts(key):
+            if key in ("rapid_fire", "insane_strength"):
+                command = "/check shots:" if key == "rapid_fire" else "/check declare:insane_strength"
+                self.assertTrue(any(l.startswith(marks[0]) and command in l for l in lines),
+                                (where, lang, key, text))
+                continue
             self.assertTrue(any(p.text in l and l.startswith(marks[data.PART_MODES.index(p.mode)]) for l in lines),
                             (where, lang, p.id, text))
 

@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import replace
+from weakref import WeakValueDictionary
 from typing import List, Optional, Sequence, Tuple
 
 import discord
@@ -213,12 +215,25 @@ def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
     from cocbot.combat_ammo import lines as ammo_lines  # the round taken at the roll
     out += ammo_lines(conn, roll, lang)
     choices = damage_choices(conn, roll)
+    if choices and C.range_of(conn, roll.id) is None:
+        pick = _pick(conn, roll)
+        if pick and C.spreading_shot(pick.skill or roll.subject_key, pick.damage):
+            out.append(render("tr1_shot_band", lang))
     malf = outcome(roll).malfunction
     saw = chainsaw_line(conn, roll, lang)
     if malf is not None:                                 # a malfunction, said once on the roll
         pick = _pick(conn, roll)
         key = "fx17z_dud" if pick and pick.skill in (C.THROW_SKILL, "demolitions") else "sw_c_malf_roll"
-        out.append(render(key, lang, natural=f"{roll.natural:02d}", weapon=malf[0], number=malf[1]))
+        line = render(key, lang, natural=f"{roll.natural:02d}", weapon=malf[0], number=malf[1])
+        if pick and C.family(conn, pick.skill or roll.subject_key) == C.FIREARM:
+            # The pick is a snapshot. A later reload must not change this receipt.
+            ammo = C.plain_ammo(pick.ammo) if pick.source == "sheet" else None
+            if ammo is not None:
+                line += " " + render("tr1_malf_ammo_one" if ammo == 1 else "tr1_malf_ammo", lang, ammo=ammo)
+            from apps.discord_bot.pulp_next import offer_fumble
+            if offer_fumble(conn, roll):
+                out.append(render("tr1_malf_luck", lang))
+        out.insert(0, line)
         clear = jam_line(C.family(conn, pick.skill or roll.subject_key) if pick is not None else None,
                          pick.name if pick is not None else "", lang)
         if clear:                                        # what clearing it takes
@@ -293,7 +308,11 @@ def add_damage_buttons(view, db_path: str, roll, lang: str, choices: Sequence[Tu
     LuckButtonView, OpposedDamageView). Insane accuracy's stray shot (STRAY_KEY) has its own label."""
     for key, name in list(choices)[:1]:
         title = {STRAY_KEY: "b16t_btn_stray", NPC_KEY: "fx18x_npc_button"}.get(key, "cb_btn_damage")
-        b = discord.ui.Button(label=label(title, lang, 80, weapon=_weapon_label(name, lang)[:60]),
+        text = label(title, lang, 80, weapon=_weapon_label(name, lang)[:60])
+        if key == NPC_KEY and roll.campaign_id:
+            from apps.discord_bot.opposed_views import judge_button
+            text = judge_button(title, lang, True)
+        b = discord.ui.Button(label=text,
                               emoji="🎯" if key == STRAY_KEY else "💥", style=discord.ButtonStyle.danger)
         b.callback = _press(view, key)  # type: ignore[assignment]
         view.add_item(b)
@@ -685,9 +704,18 @@ def _armour_tail(total: int, armour: Optional[int], lang: str, own: bool = False
     return " " + render("cb_through_own" if own else "cb_through", lang, armour=armour, left=C.through(total, armour))
 
 
-def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None) -> str:
+def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reverted=(), tick=False) -> str:
     """The damage post (one weapon's hit, or automatic fire's summary). luck: False when the post
     carries no Spend Luck button (luck_on), so no line sends anyone to one."""
+    receipts = d.detail.get("tough") or {}
+    names = {}
+    if db_path and (receipts or d.applied_to):
+        with get_conn(db_path) as conn:
+            ids = {v[3] for v in receipts.values()}
+            if d.applied_to:
+                ids.add(d.applied_to)
+            names = {iid: _name_of_conn(conn, iid) for iid in ids}
+
     def lines(l: str) -> List[str]:
         out = (_auto_lines if d.detail.get("auto") else _shots_lines if d.detail.get("shots") else _damage_lines)(d, l)
         if d.detail.get("weapon_skill") and d.weapon_name:
@@ -699,7 +727,21 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None) -> s
         if not luck:
             foot = (render("b15l_auto_foot", l), render("b15l_shots_foot", l))
             out = [x for x in out if x not in foot]
-        return out + _tough_lines(d.detail, l)
+        if tick:
+            out.insert(0, render("tr1_tick", l, name=d.detail.get("hero") or "?"))
+        if d.investigator_id and d.hits and not d.detail.get("npc"):
+            out.append(render("tr1_foe", l))
+        marks = [render("tr1_reverted", l, name=name) for name in reverted]
+        if d.applied_to and not d.detail.get("applied_hits"):
+            marks.append(render("cb_applied_mark", l, name=names.get(d.applied_to, f"#{d.applied_to}")))
+        if marks:
+            out.append("_" + " · ".join(marks) + "_")
+        for iid, name in names.items():
+            hits = [v for v in receipts.values() if v[3] == iid]
+            off = sum(v[2] for v in hits)
+            if off:
+                out.insert(0, render("tr1_settled", l, name=name, amount=sum(v[1] for v in hits) - off, off=off))
+        return out
     out = per_lang(lang, lines)
     if db_path and d.detail.get("volleys"):
         from apps.discord_bot.improvement_views import missed_ticks
@@ -725,12 +767,6 @@ def luck_on(view) -> bool:
     """The damage post's view carries the Spend Luck button of a set of shots or volleys."""
     b = getattr(view, "set_luck_button", None)
     return view is not None and b is not None and b in view.children
-
-
-def _tough_lines(det: dict, lang: str) -> List[str]:
-    """What Tough Guy took off the hits applied from this post, said on the post."""
-    off = sum(int(v[2]) for v in (det.get("tough") or {}).values())
-    return [render("b15t_post_line", lang, off=off)] if off else []
 
 
 def _damage_weapon(d, lang):
@@ -761,6 +797,8 @@ def _damage_lines(d: C.Damage, lang: str) -> List[str]:
     weapon = _damage_weapon(d, lang)
     hero = render("b15w_npc", lang) if det.get("npc") else (det.get("hero") or "?")
     lines = [render("cb_damage_head", lang, hero=hero, weapon=weapon, formula=det.get("formula") or "—")]
+    if det.get("typed_attack"):
+        lines[0] = render("tr1_npc_head", lang, formula=det["formula"])
     if det.get("npc") and not det.get("typed_attack"):   # the damage bonus the Keeper typed
         lines.append(render("b15w_npc_db", lang, db=det.get("npc_db") or "—"))
     if det.get("unreadable"):
@@ -772,7 +810,10 @@ def _damage_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("cb_extreme_impale", lang))
     elif hit["kind"] == C.MAXIMUM:
         lines.append(render("cb_extreme_blunt", lang))
-    lines.append(hit_text(hit, lang) + _armour_tail(hit["total"], d.armour, lang, own=d.campaign_id is not None))
+    if d.applied_to and any(v[2] for v in det.get("tough", {}).values()):
+        lines.append(hit_text(hit, lang).replace("**", ""))
+    else:
+        lines.append(hit_text(hit, lang) + _armour_tail(hit["total"], d.armour, lang, own=d.campaign_id is not None))
     if det.get("blast_yards"):
         lines += _blast_lines(d, lang)
     if "hh_event" in det:                                # Heavy Hitter's die, paid with Luck
@@ -791,8 +832,6 @@ def _damage_lines(d: C.Damage, lang: str) -> List[str]:
                             sum=hit_text(det["brutal"], lang)))
     lines += _notes(det, lang)
     lines += _ammo_lines(det, d.weapon_name, lang)
-    if d.applied_to is not None:
-        lines.append(render("cb_applied_mark", lang))
     return lines
 
 
@@ -972,7 +1011,7 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
                 line = render("cb_bullet", lang, n=i, tag=tag, sum=hit_text(h, lang))
                 line += _armour_tail(h["total"], armours[i - 1], lang)
                 who = (det.get("applied_hits") or {}).get(str(i))
-                if multi and who:
+                if who:
                     line += " · " + render("fx18a_received", lang, name=who[1])
                 lines.append(line)
             total = sum(hits[i - 1]["total"] for i in numbers)
@@ -995,8 +1034,6 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("b15a_list_no_count", lang, weapon=d.weapon_name))
 
     lines.append(render("b15l_auto_foot", lang))
-    if d.applied_to is not None:
-        lines.append(render("cb_applied_mark", lang))
     return lines
 
 
@@ -1338,8 +1375,6 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
 
     lines.append(render("b15l_shots_foot", lang))       # Luck on each shot, from the button
     lines += _applied_hit_lines(det, lang)
-    if d.applied_to is not None:
-        lines.append(render("cb_applied_mark", lang))
     return lines
 
 
@@ -1565,7 +1600,7 @@ async def _post_set(db_path, interaction, dmg, plan, new, lang):
         await _say(interaction, f"{render('cb_replayed', lang)}\n{damage_text(dmg, lang, db_path=db_path, luck=False)}")
         return
     view = damage_view(db_path, dmg, lang, plan.private)
-    text = damage_text(dmg, lang, db_path=db_path, luck=luck_on(view))
+    text = damage_text(dmg, lang, db_path=db_path, luck=luck_on(view), tick=bool(view and view.tick_button))
     if plan.private:
         await send_post(interaction, text, view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
     else:
@@ -1677,10 +1712,10 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, bonus
             await again(interaction)
         return
     if not new:
-        await _say(interaction, f"{render('cb_already', lang)}\n{damage_text(dmg, lang, luck=False)}")
+        await _say(interaction, f"{render('cb_already', lang)}\n{damage_text(dmg, lang, luck=False, db_path=parent.db_path)}")
         return
     view = damage_view(parent.db_path, dmg, lang, private)
-    text = damage_text(dmg, lang, luck=luck_on(view))
+    text = damage_text(dmg, lang, luck=luck_on(view), db_path=parent.db_path)
     kw = {"allowed_mentions": discord.AllowedMentions.none()}
     await send_parts(interaction.response.send_message, interaction.followup.send, text, view, ephemeral=private, **kw)
 
@@ -1837,6 +1872,17 @@ def menu_data(d, people, **kwargs):
     return dict(people=people, hits=d.hits, version=d.detail.get("luck_version"), **kwargs)
 
 
+# History can edit a live post without changing the damage or freeing its hit.
+# Only Apply frees reverted hits. Keep their names on the view across that step.
+_damage_posts = WeakValueDictionary()
+
+
+async def show_revert(db_path, event_id):
+    view = _damage_posts.get((db_path, event_id))
+    if view and view.message and not view.is_finished():
+        await view.redraw(view.message, history=True)
+
+
 class DamageView(QuestionView):
     """The damage post's buttons: anyone sees them; each press decides who may act."""
 
@@ -1847,6 +1893,7 @@ class DamageView(QuestionView):
         self.tick_roll = tick_roll
         self.message = None
         self.earlier_messages: list = []
+        self.reverted = {}
         self.armour_button = self.apply_button = self.tick_button = None
         if keeper:
             self.armour_button = discord.ui.Button(label=label("cb_btn_armour", lang, 80), emoji="🛡️",
@@ -1955,7 +2002,29 @@ class DamageView(QuestionView):
         self.remove_item(self.tick_button)
         await self.redraw(getattr(interaction, "message", None), interaction.followup.send)
 
-    async def redraw(self, message, send=None) -> bool:
+    def _display_damage(self, d, conn):
+        from cocbot.pulp.tough_guy import _standing
+        receipts = dict(d.detail.get("tough") or {})
+        applied = dict(d.detail.get("applied_hits") or {})
+        for key, (event, _, _, iid, *_) in list(receipts.items()):
+            if event is None:
+                continue
+            if _standing(conn, event):
+                _damage_posts[self.db_path, event] = self
+                continue
+            if event not in self.reverted:
+                self.reverted[event] = _name_of_conn(conn, iid)
+            receipts.pop(key)
+            applied.pop(key, None)
+        if len(receipts) == len(d.detail.get("tough") or {}):
+            return d
+        # A whole volley may now have just some of its hits standing.
+        if d.applied_to and not d.detail.get("applied_hits"):
+            for key, (_, _, _, iid, *_) in receipts.items():
+                applied[key] = [iid, _name_of_conn(conn, iid), d.armour]
+        return replace(d, applied_to=None, detail=dict(d.detail, tough=receipts, applied_hits=applied))
+
+    async def redraw(self, message, send=None, *, history=False) -> bool:
         """The post drawn again (armour typed, damage applied, a button gone) through redraw_post: every line kept,
         the parts past the messages it has sent as further messages with ``send`` (the buttons on the last)."""
         if message is None:
@@ -1967,18 +2036,25 @@ class DamageView(QuestionView):
         d = self._damage()
         if d is None:
             return False
-        if self.tough is not None:          # the buttons follow what is open now
+        if self.tough is not None and not history:  # a History edit only updates the text
             self.tough.place(self)
         try:
-            changes = announcer.Receipt(fields={"luck", "tick"}, message=message)
-            body = damage_text(d, self.lang, db_path=self.db_path, luck=luck_on(self))
+            changes = None if history else announcer.Receipt(fields={"luck", "tick"}, message=message)
             with get_conn(self.db_path) as conn:
                 ammo = announcer.earlier_ammo(conn, f"damage:{d.id}")
+                d = self._display_damage(d, conn)
+            body = damage_text(d, self.lang, db_path=self.db_path, luck=luck_on(self),
+                               reverted=self.reverted.values(), tick=self.tick_button in self.children)
+            if history:
+                # A private Console interaction must never move the post to a different channel.
+                send = getattr(getattr(message, "channel", None), "send", None)
+            text = "\n".join(filter(None, (ammo, body)))
             self.message, self.earlier_messages = await redraw_post(
-                message, self.earlier_messages, changes.with_text("\n".join(filter(None, (ammo, body)))),
+                message, self.earlier_messages, changes.with_text(text) if changes else text,
                 self if self.children else None, send,
                 self.lang)
-            changes.claim()
+            if changes:
+                changes.claim()
         except discord.HTTPException:
             log.warning("Could not redraw damage post %s", self.damage_id)
             return False
@@ -2796,6 +2872,8 @@ def opposed_damage(conn, db_path: str, out, lang: str) -> Tuple[Optional[str], O
         return opposed_damage_line(conn, winner, lang), None
     key = "fx17b_escape_damage" if out.possible_escape else "fx_z_opp_damage"
     line = "\n".join(per_lang(lang, lambda l: [render(key, l, name=winner.investigator_name or render("b15w_npc", l))]))
+    if choices[0][0] == NPC_KEY and not out.possible_escape:
+        line = render("tr1_npc_damage" if winner.campaign_id else "tr1_npc_roller", lang)
     hh = heavy_hitter_line(conn, winner, lang)
     if hh:
         line += "\n" + hh

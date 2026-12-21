@@ -230,7 +230,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
                       halve: bool = True, then: Optional[Callable[[object], Awaitable[None]]] = None,
                       still: Optional[Callable[[object], object]] = None, actor: Optional[object] = None,
                       receipt: bool = True, in_tx: Optional[Callable[[object, int], None]] = None,
-                      source=None, restore=None) -> bool:
+                      source=None, restore=None, hit_receipt=None) -> bool:
     """One Luck action: the private confirmation from ``PulpService.preview`` (refused there when the
     action would be refused), then Confirm runs the action with the prompt's key as request_id
     (``request_key``, by default the id of ``interaction``). False: refused, no prompt shown. ``still`` (Avoid death,
@@ -311,8 +311,19 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
     if soak and not receipt:        # paid on the hit's own post, which takes the points off
         # no "press Enter the damage" step here (the hit's own post does it)
         prompt = confirm_text(plan, ctx.lang, held, manual=False) + "\n\n" + render("b15t_on_post", ctx.lang)
-        outcome = lambda res, archive=False: (f"{outcome_text(res, ctx.lang, camp, held, manual=False, archive=archive)}\n"  # noqa: E731
-                               f"{render('b15t_on_post', ctx.lang)}")
+        hit = {}
+
+        def outcome(res, archive=False):
+            if not archive and hit_receipt:
+                combined = hit_receipt()
+                if combined:
+                    text, hit["view"] = combined
+                    return text
+            return (f"{outcome_text(res, ctx.lang, camp, held, manual=False, archive=archive)}\n"
+                    f"{render('b15t_on_post', ctx.lang)}")
+
+        async def poster(it, text):
+            return await post_public(it, text, view=hit.get("view"))
     if soak and receipt and in_tx is None and hero.ctx is not None:   # one payment open at a time
         from cocbot.characters.service import InvalidState
         from cocbot.i18n import Msg

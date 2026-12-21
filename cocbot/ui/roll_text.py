@@ -45,6 +45,11 @@ def casting_failure(roll):
             and roll.subject_key == "POW" and roll.difficulty == "hard" and not roll.combined)
 
 
+def actor_name(roll, display_name: str) -> str:
+    name = roll.investigator_name
+    return f"{name} · {display_name}" if name and name != display_name else display_name
+
+
 def result_lines(roll: Roll, lang: str) -> List[str]:
     """Lines added under the dice: Luck spent (if any) and whether the required difficulty was met."""
     lines: List[str] = []
@@ -59,8 +64,6 @@ def result_lines(roll: Roll, lang: str) -> List[str]:
     if roll.luck_spent:
         lines.append(render("roll_luck_line", lang, cost=roll.luck_spent, natural=shown_numbers(roll, True),
                             effective=shown_numbers(roll), level=level_name(result.rolled, lang)))
-        lines.append(render("roll_luck_note", lang, natural=shown_numbers(roll, True),
-                            level=level_name(result.natural, lang)))
     if roll.attempt == "pushed":
         lines.append(render("push_pushed_line", lang, id=roll.parent_roll_id))
     if roll.difficulty != "regular" or roll.luck_spent:
@@ -73,8 +76,6 @@ def result_lines(roll: Roll, lang: str) -> List[str]:
             lines.append(render("fx18z_cast", lang))
     if roll.pushed_by:
         lines.append(render("push_first_line", lang, id=roll.pushed_by))
-    if roll.opposed_by:
-        lines.append(render("po_answered_line", lang, id=roll.opposed_by))
     return lines + dodge_lines(roll, lang)
 
 

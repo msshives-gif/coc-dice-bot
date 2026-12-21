@@ -64,6 +64,6 @@ async def _post_set(db, interaction, dmg, plan, new, lang):
     from apps.discord_bot.roll_views import post_request_roll
     from apps.discord_bot.sanity_day_views import send_parts
     view = damage_view(db, dmg, lang, plan.private) if new else None
-    text = damage_text(dmg, lang, luck=new and luck_on(view))
+    text = damage_text(dmg, lang, luck=new and luck_on(view), db_path=db, tick=bool(view and view.tick_button))
     await send_parts(partial(post_request_roll, interaction, lang), interaction.followup.send, text, view,
                      allowed_mentions=discord.AllowedMentions.none())

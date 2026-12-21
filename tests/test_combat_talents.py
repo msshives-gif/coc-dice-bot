@@ -133,7 +133,7 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
         asked = press(first, "Tough Guy (10 Luck)")
         self.arun(asked.response.calls[0][2]["view"].confirm_button.callback(play.it(ALICE, TABLE)))
         self.assertEqual((self.values()[0], self.values()[3]), (24, 40))
-        self.assertIn("applied again with 3 off (2 left", asked.followup.calls[-1][0][0])
+        self.assertIn("reduced this hit by 3 (2 left", asked.followup.calls[-1][0][0])
         second = hit(6)
         press(second, "Apply Tough Guy (2 left)", KEEPER)
         self.assertEqual(self.values()[0], 20)
@@ -185,7 +185,12 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
         self.arun(asked.response.calls[0][2]["view"].confirm_button.callback(play.it(ALICE, TABLE)))
         self.assertEqual((self.values()[0], self.values()[3]), (16, 50))
         big = hit(13)                                                       # 3
+        big.message = Message()
+        con = next(b for b in big.children if b.label == "Roll CON")
+        self.assertFalse(con.disabled)
         pay(big)                                                            # 8
+        self.assertTrue(con.disabled)
+        self.assertIs(big.message.edits[-1]["view"], big)
         self.assertEqual((self.values()[0], self.values()[3]), (8, 40))
         self.assertFalse([b for b in big.children if "Tough Guy" in (b.label or "")])
         first = hit(2)
