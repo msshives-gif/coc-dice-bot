@@ -5,9 +5,11 @@ import logging
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+from cocbot import combat
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
+from cocbot.pulp.states_std import judge_standard_check, judge_standard_dying
 
 log = logging.getLogger(__name__)
 
@@ -170,8 +172,6 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
                                          waiting(conn, plan, args.target_or_skill, args.prompted)):
             difficulty = "regular"
         if args.range:                      # a range band sets the difficulty or adds a bonus die
-            from cocbot.combat import band_dice
-            from cocbot import combat
             if plan.target.kind != "skill" or not combat.ranged(conn, plan.target.key):
                 from cocbot.i18n import Msg
                 raise InvalidState(Msg("cb_range_not_ranged", skill=plan.target.label))
@@ -180,12 +180,10 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
         from cocbot.combat_skill import SINGLE, switched      # a machine gun's single shot: Rifle
         plan = switched(conn, plan, pick, SINGLE, user_id, guild_id, channel_id, lang, args.hidden)
         if args.range:                      # a shotgun's shot keeps its difficulty (the pick's damage)
-            from cocbot.combat import band_dice
-            from cocbot import combat
             shot = pick is not None and combat.spreading_shot(pick.skill or plan.target.key, pick.damage)
-            bonus_penalty, difficulty = band_dice(args.range, bonus_penalty, difficulty, shot, pick=pick,
-                                                  throw=plan.target.key == combat.THROW_SKILL,
-                                                  thrown_weapon=combat.thrown_weapon(pick))
+            bonus_penalty, difficulty = combat.band_dice(args.range, bonus_penalty, difficulty, shot, pick=pick,
+                                                         throw=plan.target.key == combat.THROW_SKILL,
+                                                         thrown_weapon=combat.thrown_weapon(pick))
         if pick is not None:                        # an empty gun is refused before the dice
             from cocbot.combat_ammo import refuse_empty
             inv = plan.target.investigator
@@ -195,16 +193,13 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
             difficulty=difficulty, talents_on=args.talents, declare=declare if declare is not None else args.declare,
             request_id=request_id, keeper_picked=keeper_picked, pick=pick, also=also)
         if args.range and getattr(out, "roll", None) is not None:
-            from cocbot import combat
             combat.record_range(conn, out.roll.id, args.range)
         if judge_hit and getattr(out, "roll", None) is not None:
-            from cocbot.campaigns.service import CampaignService
             judge_hit(CampaignService(conn), out.roll)
         elif judge_dying and getattr(out, "roll", None) is not None:
             from cocbot.pulp.states import judge_con_roll, judge_dying_roll
             if judge_dying_roll(conn, out.roll) is None:    # or the CON roll to stay conscious
                 if out.roll.subject_key == "CON" and out.roll.rules.ruleset != "pulp":
-                    from cocbot.pulp.states_std import judge_standard_check, judge_standard_dying
                     if standard_actor is None:
                         judge_standard_dying(conn, out.roll)
                     else:

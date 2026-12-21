@@ -100,6 +100,9 @@ sequences. Use `--out .replay/upgrade.json` to inspect the replies and final sta
 
 - `python tools/imports.py DIR --json graph.json` lists imports by name, cycles and conflicts to inspect before lifting an import.
 - `python tools/moved.py BEFORE AFTER MANIFEST` checks definitions and name bindings against the declared moves.
+  - When a definition enters or leaves a module, it may switch between `Alias.name` and `name` if both resolve to that module's own unshadowed definition. Check each listed rewrite.
+  - A moved name may leave the source's existing `__all__` or join the destination's. Keep the remaining entries in order.
+  - Use `+ path.py::name` or `- path.py::name` for a new or gone definition or module assignment. Review the printed source and any logger changes.
 - `python tools/catalogue_same.py BEFORE AFTER` compares both languages and the other catalogue data.
 - `python tools/cold_start.py DIR --json commands.json` checks fresh imports and restart lookups and records the offline command tree.
 

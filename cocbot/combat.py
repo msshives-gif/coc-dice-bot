@@ -25,7 +25,6 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
-from cocbot import combat as C
 from cocbot.rolls.outcome import outcome
 from cocbot.mechanics import dice
 
@@ -212,7 +211,7 @@ def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str, shot: bo
     ``throw``, a Throw roll, by its own entry (Keeper Rulebook p. 77; cocbot.combat.throw_band_dice);
     ``thrown_weapon``, a Throw with a weapon, as an attack (p. 108)."""
     if throw:
-        return C.throw_band_dice(band, bonus_penalty, difficulty, weapon=thrown_weapon)
+        return throw_band_dice(band, bonus_penalty, difficulty, weapon=thrown_weapon)
     order = ("regular", "hard", "extreme")
     bp = int(bonus_penalty)
     if shot and band in ("long", "very_long"):

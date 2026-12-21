@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import logging
 from time import monotonic
 from typing import Optional, Sequence, Tuple
 from weakref import WeakValueDictionary
@@ -20,7 +21,7 @@ from apps.discord_bot import announcer
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal, restoring
 
-from cocbot.rolls import check_run
+from cocbot.rolls.check_run import CheckArgs, PickWithdrawn, RequestGone, run_check
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import rules_note
 from cocbot.campaigns.service import CampaignService
@@ -32,6 +33,8 @@ from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, luck_kind_reason
 from cocbot.rolls.service import LuckStatus, Roll, RollService
 from apps.discord_bot.check_embed import CheckEmbedInput, build_check_embed_old
 from cocbot.ui.roll_text import difficulty_name, luck_prompt, result_lines
+
+log = logging.getLogger(__name__)
 
 # Discord owns a live view. After restart there may be no editable original,
 # even though the roll itself is public.
@@ -57,7 +60,7 @@ def _err(err: Exception, lang: str) -> str:
     if isinstance(err, CharacterError):
         payload = err.args[0] if err.args else str(err)
         return f"⚠️ {localize(payload, lang)}"
-    check_run.log.exception("Unhandled error in roll UI", exc_info=err)
+    log.exception("Unhandled error in roll UI", exc_info=err)
     return "⚠️ Something went wrong. Please try again."
 
 
@@ -593,7 +596,7 @@ class LuckButtonView(QuestionView):
                 await _reply(interaction, _err(e, lang))
                 return
             except RollStored:
-                check_run.log.exception("Could not read back the replacement. Transaction rolled back.")
+                log.exception("Could not read back the replacement. Transaction rolled back.")
                 await _reply(interaction, render("pulp_changed", lang))
         return cb
 
@@ -695,7 +698,7 @@ class PushModal(QuestionModal):
                                                  view=first_view)
                     hold(first_view, self.roll_message)
                 except discord.HTTPException:           # pragma: no cover - message gone
-                    check_run.log.warning("Could not update roll %s after it was pushed", first.id)
+                    log.warning("Could not update roll %s after it was pushed", first.id)
             from apps.discord_bot.pulp_next import post_undone
             from apps.discord_bot.pulp_psychic import post_psychic_luck
             from apps.discord_bot.wound_views import post_recovery_luck
@@ -841,7 +844,7 @@ class LuckConfirmView(QuestionView):
                     else:
                         await interaction.response.edit_message(content=done, embed=None, view=None)
                 except discord.HTTPException:       # what was settled stands; pressing again shows it
-                    check_run.log.warning("Could not confirm the Luck spent on roll %s", r.id)
+                    log.warning("Could not confirm the Luck spent on roll %s", r.id)
                 await post_undone(interaction, self.db_path, undone, self.lang, private=private)
                 await post_recovery_luck(interaction, rec, self.lang)          # a week's recovery roll
                 await post_psychic_luck(interaction, self.db_path, psy, r, self.lang)   # a psychic cost's CON
@@ -871,7 +874,7 @@ class LuckConfirmView(QuestionView):
                         hold(view, self.public_message)
                         return
                     except discord.HTTPException:
-                        check_run.log.warning("Could not update public roll message for roll %s", r.id)
+                        log.warning("Could not update public roll message for roll %s", r.id)
                 from apps.discord_bot.pulp_next import tell_luck_unseen
                 from cocbot.ui.roll_text import actor_name
                 await tell_luck_unseen(interaction, r, actor_name(r, self.display_name), self.lang, view)
@@ -967,7 +970,7 @@ async def post_request_roll(interaction, lang, content, view=None, **kw):
     try:
         await interaction.edit_original_response(content=render("pp_posted", lang), view=None)
     except discord.HTTPException:
-        check_run.log.warning("Could not clear the recovered talent controls")
+        log.warning("Could not clear the recovered talent controls")
     return sent
 
 
@@ -988,7 +991,7 @@ class KeeperPickView(QuestionView):
 
     def __init__(self, db_path: str, *, roller: object, display_name: str, hero: str, lang: str,
                  guild_id: Optional[object], channel_id: Optional[object], request_id: object, campaign_id: int,
-                 investigator_id: int, args: check_run.CheckArgs, talent_key: str, part_id: str, effects: Sequence[str],
+                 investigator_id: int, args: CheckArgs, talent_key: str, part_id: str, effects: Sequence[str],
                  skill: str, typed: str = ""):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.roller, self.display_name, self.lang = db_path, str(roller), display_name, lang
@@ -1143,7 +1146,7 @@ class KeeperPickView(QuestionView):
             self._close()
             if not isinstance(e, Exception):
                 raise                                                   # cancelled: nothing more can be said
-            check_run.log.exception("Keeper request: the request could not be updated")
+            log.exception("Keeper request: the request could not be updated")
             await self._failed(interaction, lang, "tk_redraw_failed")
             return False
         self.pick, self.picked_by, self.picked_by_id = pick, picked_by, picked_by_id
@@ -1156,7 +1159,7 @@ class KeeperPickView(QuestionView):
         try:
             await interaction.followup.send(f"⚠️ {render(code, lang)}", ephemeral=True)
         except Exception:
-            check_run.log.exception("Keeper request: could not tell the presser that the press failed")
+            log.exception("Keeper request: could not tell the presser that the press failed")
 
     def _pick(self, effect: str):
         async def cb(interaction: discord.Interaction) -> None:
@@ -1229,7 +1232,7 @@ class KeeperPickView(QuestionView):
                     if self.resume is not None:
                         post = self.resume(self, interaction, declare)
                     else:
-                        _, out = check_run.run_check(self.db_path, interaction.user.id, self.guild_id, self.channel_id, self.args,
+                        _, out = run_check(self.db_path, interaction.user.id, self.guild_id, self.channel_id, self.args,
                                            self.lang, self.request_id, declare=declare, keeper_picked=with_talent,
                                            pin=(self.campaign_id, self.investigator_id),
                                            picker=selection[2] if with_talent else None, tx=tx)
@@ -1242,11 +1245,11 @@ class KeeperPickView(QuestionView):
                 if await self._redraw(interaction, *selection, lang, save=False):
                     await self._refuse(interaction, "tk_pick_changed")
                 return
-            except check_run.RequestGone as e:                                    # closed, nothing rolled
+            except RequestGone as e:                                    # closed, nothing rolled
                 stated = True
                 await self._gone(interaction, e.code, lang)
                 return
-            except check_run.PickWithdrawn:                                       # back to waiting for a Keeper
+            except PickWithdrawn:                                       # back to waiting for a Keeper
                 stated = True
                 if await self._redraw(interaction, None, "", None, lang):
                     await interaction.followup.send(f"⚠️ {render('tk_pick_withdrawn', lang)}", ephemeral=True)
@@ -1273,13 +1276,13 @@ class KeeperPickView(QuestionView):
                 from apps.discord_bot.weapon_pick_views import offer_add
                 await offer_add(self.db_path, interaction, roll.id - 1, lang)
             except Exception:                                           # noqa: BLE001 - the roll is posted
-                check_run.log.warning("Keeper request: the add-to-sheet question failed", exc_info=True)
+                log.warning("Keeper request: the add-to-sheet question failed", exc_info=True)
         except Exception:
             if stated:
                 raise                                                   # open as it stands, nothing written
             # not a stated refusal: a roll may already be stored, so the request closes and stays closed: no later
             # press on it rolls or cancels
-            check_run.log.exception("Keeper request: the roll press failed")
+            log.exception("Keeper request: the roll press failed")
             self._close()
             await self._failed(interaction, lang)
 
@@ -1308,7 +1311,7 @@ class KeeperPickView(QuestionView):
         finally:
             self._leave(before, mine)
 
-def keeper_request(db_path: str, plan, ask, args: check_run.CheckArgs, *, roller: object, display_name: str, lang: str,
+def keeper_request(db_path: str, plan, ask, args: CheckArgs, *, roller: object, display_name: str, lang: str,
                    guild_id: Optional[object], channel_id: Optional[object], request_id: object
                    ) -> Tuple[str, KeeperPickView]:
     """The request message (its text and view) for a /check whose declared part's effect a Keeper

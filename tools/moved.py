@@ -1,12 +1,14 @@
 """python tools/moved.py BEFORE AFTER [MANIFEST]
 
 Check Python under apps, cocbot and scripts without importing it. Use relative
-paths, one move per line (# comments). For example:
+paths, one declaration per line (# comments). For example:
 
     cocbot/a.py::check -> cocbot/b.py::judge
     cocbot/a.py::A.check -> cocbot/b.py::B.check
     apps/a.py -> apps/b.py
     cocbot/data.py::ROOT -> cocbot/io/data.py::ROOT path-checked
+    + cocbot/b.py::log
+    - cocbot/a.py::obsolete
 
 Members follow their class, definitions follow their module. A more specific
 line takes precedence. The empty manifest permits no moves. Compare complete
@@ -15,6 +17,19 @@ moves. Preserve the order of statements left in each scope. Imports are
 reported separately, including unexplained ones for review. Import edits
 alone are permitted if bindings still agree. Exit 0 for a match, 1 for
 differences, 2 for bad inputs.
+
+When a definition enters M, Alias.name may become name if Alias denotes M
+and the bare load resolves to M's own module definition without shadowing.
+The reverse applies on leaving M. Each rewrite is listed. A top-level move
+may drop its source name from an existing literal list or tuple __all__
+and add its destination name to another. Other entries keep their order.
+The existing exception for a class renamed in place still applies.
+
++ and - declare a genuinely new or gone top-level definition or single-name
+assignment. Read the full source printed for each. They do not authorize
+other binding changes. A moved body may use a declared new module logger
+initialized identically with logging.getLogger(__name__) in both modules.
+These uses are listed because the logger name changes.
 
 Moving a use of __file__ across directories requires path-checked on the
 applicable line. It asserts the mover adjusted and verified the path. Only
@@ -38,6 +53,7 @@ import difflib
 from pathlib import Path
 import sys
 import time
+import tokenize
 
 from bindings import Classes, references
 from imports import DEFINITIONS, Index, defined, edges, module_name
@@ -48,10 +64,22 @@ FOLDERS = ("apps", "cocbot", "scripts")
 def read_moves(path):
     moves = {}
     checked = set()
+    added, gone = set(), set()
     if path:
         for line in path.read_text(encoding="utf-8-sig").splitlines():
             line = line.partition("#")[0].strip()
             if not line:
+                continue
+            if line.startswith(("+", "-")):
+                sign, item = line.split(maxsplit=1)
+                file, _, name = item.partition("::")
+                if (sign not in ("+", "-") or not file.endswith(".py")
+                        or not name.isidentifier() or name == "__all__"):
+                    raise ValueError(f"bad manifest entry {line}")
+                key = module_name(file) + "::" + name
+                if key in added or key in gone:
+                    raise ValueError(f"duplicate declaration {line}")
+                (added if sign == "+" else gone).add(key)
                 continue
             words = line.rsplit(None, 1)
             path_checked = words[-1] == "path-checked"
@@ -69,7 +97,9 @@ def read_moves(path):
             moves[old] = new
             if path_checked:
                 checked.add(old)
-    return moves, checked
+    if (added | gone) & (moves.keys() | set(moves.values())):
+        raise ValueError("a moved name cannot also be declared new or gone")
+    return moves, checked, added, gone
 
 
 def move_source(key, moves):
@@ -160,8 +190,18 @@ def uses_of(node, uses, checks):
     return sorted(loads, key=lambda u: (u.node.lineno, u.node.col_offset)), extra
 
 
-def compare_uses(left, right, moves):
+def own_member(qualified, bare, module):
+    """Only the alias prefix may differ, even for a longer attribute chain."""
+    _, dot, member = qualified.spelling.partition(".")
+    return (dot and qualified.root == module and member == bare.spelling
+            and bare.root == module + "::" + member.split(".")[0]
+            and qualified.origin == bare.origin
+            and isinstance(qualified.node.ctx, ast.Load) and isinstance(bare.node.ctx, ast.Load))
+
+
+def compare_uses(left, right, moves, src, dst, loggers):
     problems, replacements = set(), {}
+    rewrites, logger_uses = [], []
     loads, checks = left
     others, current = right
     for name in checks.keys() | current.keys():
@@ -175,11 +215,20 @@ def compare_uses(left, right, moves):
             continue
         if use.spelling == other.spelling:
             if other.origin != expected:
-                problems.add(f"{use.spelling}: {use.origin} -> {other.origin}")
+                change = f"{use.spelling}: {use.origin} -> {other.origin}"
+                if (src != dst and other.root in loggers and use.root in loggers[other.root]
+                        and expected == use.origin):
+                    logger_uses.append(f"line {other.node.lineno} {change}")
+                else:
+                    problems.add(change)
         elif expected != use.origin and other.origin == expected:
             replacements[use.node] = other.node
+        elif (src != dst and expected == use.origin
+              and (own_member(use, other, dst) or own_member(other, use, src))):
+            replacements[use.node] = other.node
+            rewrites.append(f"line {other.node.lineno} {use.spelling} -> {other.spelling} ({expected})")
         # Unmatched or unrelated names remain visible in the syntax diff.
-    return problems, replacements
+    return problems, replacements, rewrites, logger_uses
 
 
 def member_changes(src, dst, old, new, moves):
@@ -267,19 +316,86 @@ def rename_exports(node, names):
                 item.value = names[item.value]
 
 
-def collect(index, skip_docs):
+def export_changes(old, new, leaving, entering):
+    """Cancel only actual departures/arrivals. Compare the rest as usual."""
+    if not all(isinstance(stmt, (ast.Assign, ast.AnnAssign))
+               and isinstance(stmt.value, (ast.List, ast.Tuple)) for stmt in (old, new)):
+        return
+
+    def counts(stmt):
+        return Counter(item.value for item in stmt.value.elts if isinstance(item, ast.Constant))
+
+    before, after = counts(old), counts(new)
+    for stmt, names, a, b, sign in ((old, leaving, before, after, "-"),
+                                    (new, entering, after, before, "+")):
+        for item in list(stmt.value.elts):
+            if (isinstance(item, ast.Constant) and item.value in names
+                    and a[item.value] == 1 and not b[item.value]):
+                stmt.value.elts.remove(item)
+                yield f"{sign} {item.value}"
+
+
+def declarations(root, index, opposite, keys, problems):
+    """Capture source before stripping imports and splitting classes."""
+    declared, report = {}, []
+    for key in sorted(keys):
+        mod, _, name = key.partition("::")
+        tree = index.trees.get(mod)
+        nodes = [n for n in tree.body if name in defined(n)] if tree else []
+        if (len(nodes) != 1 or not isinstance(nodes[0], (*DEFINITIONS, ast.Assign, ast.AnnAssign))
+                or list(defined(nodes[0])) != [name] or name in opposite.defs.get(mod, ())):
+            problems.append(f"expected a unique definition on only one side: {label(key, index)}")
+            continue
+        node = nodes[0]
+        if isinstance(node, ast.Assign) and (len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name)):
+            problems.append(f"expected a single-name assignment: {label(key, index)}")
+            continue
+        declared[key] = node
+        with tokenize.open(root / index.paths[mod]) as source:
+            lines = source.readlines()
+        start = node.lineno
+        if getattr(node, "decorator_list", ()):
+            start = node.decorator_list[0].lineno
+            while start > 1 and not lines[start - 1].startswith("@"):
+                start -= 1  # parentheses can put the expression below the @
+        report.append(f"{label(key, index)}\n" + "".join(lines[start - 1:node.end_lineno]).rstrip("\n"))
+    return declared, report
+
+
+def module_loggers(old, added, left, right):
+    """A declaration permits a new logger, never a general name redirect."""
+    def logger(node, uses):
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)) or not isinstance(node.value, ast.Call):
+            return False
+        call = node.value
+        return (ast.unparse(call) == "logging.getLogger(__name__)"
+                and uses[call.func].origin == "logging::getLogger"
+                and uses[call.args[0]].origin == "builtins::__name__")
+
+    copies = {}
+    for dst, node in added.items():
+        if logger(node, right):
+            signature = ast.dump(node)
+            copies[dst] = {src for src, original in old.items()
+                           if logger(original, left) and ast.dump(original) == signature}
+    return copies
+
+
+def collect(index, skip_docs, declarations):
     nodes = {}
+    skip = set(declarations.values())
     for mod, tree in index.trees.items():
         if mod in skip_docs and ast.get_docstring(tree, clean=False) is not None:
             tree.body.pop(0)
+        tree.body = [node for node in tree.body if node not in skip]
         StripImports().visit(tree)
         nodes.update(parts(tree, mod))
     return nodes
 
 
-def compare(before, after, moves, checked):
+def compare(before, after, moves, checked, added, gone, problems):
     left, right = references(before), references(after)
-    problems, registered = [], []
+    registered, aliases, export_edits, logger_uses = [], [], [], []
     transfers = [(k, v) for k, v in moves.items() if "::" in k and "." in k.split("::")[1]
                  and destination(owner(k), moves) != owner(v)]
     if transfers:
@@ -289,13 +405,17 @@ def compare(before, after, moves, checked):
                 problems.append(f"binding {label(src, before)} -> {label(dst, after)} {change}")
     # Only a genuinely new module may gain a docstring. If the old module
     # already had one, compare it as an ordinary statement.
-    skip_docs = {v.partition("::")[0] for v in moves.values()} - before.paths.keys()
+    sources = {key.partition("::")[0] for key in moves.keys() | gone.keys()}
+    destinations = {key.partition("::")[0] for key in set(moves.values()) | added.keys()}
+    skip_docs = destinations - before.paths.keys()
     for src, dst in moves.items():
         if src in before.trees and ast.get_docstring(before.trees[src], clean=False) is not None:
             skip_docs.discard(dst)
-    old = collect(before, set())
-    new = collect(after, skip_docs)
+    old = collect(before, set(), gone)
+    new = collect(after, skip_docs, added)
+    loggers = module_loggers(old, added, left[0], right[0])
     exports = defaultdict(dict)
+    leaving, entering = defaultdict(set), defaultdict(set)
     for src, dst in moves.items():
         if src not in old and src not in before.paths:
             problems.append(f"missing manifest source {src}")
@@ -304,13 +424,17 @@ def compare(before, after, moves, checked):
         mod, _, name = src.partition("::")
         if (isinstance(old.get(src), ast.ClassDef) and owner(src) == owner(dst) == mod + "::"):
             exports[mod][name] = dst.split("::")[1]
+        target_mod, _, target_name = dst.partition("::")
+        if name and "." not in name and "." not in target_name and mod != target_mod:
+            leaving[mod].add(name)
+            entering[target_mod].add(target_name)
     for m in before.paths:
         if m in after.paths and before.paths[m] != after.paths[m] and moves.get(m) != m:
             problems.append(f"undeclared module move {before.paths[m]} -> {after.paths[m]}")
-        if destination(m, moves) not in after.paths and not any(k.startswith(m + "::") for k in moves):
+        if destination(m, moves) not in after.paths and m not in sources:
             problems.append(f"removed module {before.paths[m]}")
     for m in after.paths:
-        if m not in moves.values() and m not in before.paths and not any(k.startswith(m + "::") for k in moves.values()):
+        if m not in before.paths and m not in destinations:
             problems.append(f"added module {after.paths[m]}")
     matched = set()
     order = defaultdict(list)
@@ -341,13 +465,18 @@ def compare(before, after, moves, checked):
                 paths.visit(other)
             elif paths.paths:
                 problems.append(f"path {where}: {', '.join(paths.paths)} (needs path-checked)")
-        if name == "__all__" and src in exports:
+        if name == "__all__":
             rename_exports(node, exports[src])
-        changed, replacements = compare_uses(uses_of(node, *left), uses_of(other, *right), moves)
+            for change in export_changes(node, other, leaving[src], entering[dst]):
+                export_edits.append(f"{where} {change}")
+        changed, replacements, rewrites, log_changes = compare_uses(
+            uses_of(node, *left), uses_of(other, *right), moves, src, dst, loggers)
+        aliases.extend(f"{where} {rewrite}" for rewrite in rewrites)
+        logger_uses.extend(f"{where} {change}" for change in log_changes)
         for message in sorted(changed):
             problems.append(f"binding {where} {message}")
         rename_definition(node, key, target)
-        if replacements:
+        if replacements and name != "__all__":
             node = ReplaceReferences(replacements).visit(node)
         if ast.dump(node) != ast.dump(other):
             problems.append(f"changed {where}\n{syntax_diff(node, other)}")
@@ -361,7 +490,7 @@ def compare(before, after, moves, checked):
         if expected != actual[group]:
             problems.append(f"order {label(group, after)} " + next(
                 f"{a} -> {b}" for a, b in zip(expected, actual[group]) if a != b))
-    return problems, registered
+    return registered, aliases, export_edits, logger_uses
 
 
 def import_sites(index):
@@ -438,21 +567,30 @@ def main():
     args = parser.parse_args()
     start = time.perf_counter()
     try:
-        moves, checked = read_moves(args.manifest)
+        moves, checked, added, gone = read_moves(args.manifest)
         before, after = Index(args.before, FOLDERS), Index(args.after, FOLDERS)
+        problems = []
+        added, additions = declarations(args.after, after, before, added, problems)
+        gone, removals = declarations(args.before, before, after, gone, problems)
         imports, unexplained = imports_report(before, after, moves)
-        problems, registered = compare(before, after, moves, checked)
+        registered, aliases, exports, loggers = compare(before, after, moves, checked, added, gone, problems)
     except (OSError, SyntaxError, ValueError) as exc:
         parser.error(str(exc))
     for src, dst in moves.items():
         print(f"Declared {label(src, before)} -> {label(dst, after)}")
     for title, entries in (("Imports", imports), ("Imports unexplained by manifest", unexplained),
+                           ("Module alias rewrites", aliases),
+                           ("__all__ departures and arrivals", exports),
+                           ("declared new", additions),
+                           ("declared gone: a reader must agree", removals),
+                           ("Changed module logger uses", loggers),
                            ("registered on import: check that the new module is imported at start-up", registered),
                            ("Differences", problems)):
         if entries:
             print(title)
             print(*entries, sep="\n")
-    print(f"{len(moves)} declared, {len(problems)} differences, {time.perf_counter() - start:.2f}s")
+    count = len(moves) + len(added) + len(gone)
+    print(f"{count} declared, {len(problems)} differences, {time.perf_counter() - start:.2f}s")
     return int(bool(problems))
 
 

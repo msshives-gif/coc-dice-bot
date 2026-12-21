@@ -12,6 +12,8 @@ class Use:
     node: ast.AST
     origin: str
     spelling: str
+    # The module alias or unshadowed module definition at the root of this load.
+    root: str = ""
 
 
 class Locals(ast.NodeVisitor):
@@ -51,6 +53,18 @@ class Locals(ast.NodeVisitor):
             self.names[node.name] = None
         self.generic_visit(node)
 
+    def visit_MatchAs(self, node):
+        if node.name:
+            self.names[node.name] = None
+        self.generic_visit(node)
+
+    visit_MatchStar = visit_MatchAs
+
+    def visit_MatchMapping(self, node):
+        if node.rest:
+            self.names[node.rest] = None
+        self.generic_visit(node)
+
     def visit_Import(self, node):
         for edge in edges(node, self.module, self.index.paths):
             self.names.update(edge.names)
@@ -62,6 +76,11 @@ class References(ast.NodeVisitor):
     def __init__(self, index, module):
         self.index, self.module = index, module
         self.env = {}
+        self.locals = set()
+        # A type-only annotation does not create a value at runtime.
+        self.own = {name for stmt in index.trees[module].body
+                    if not isinstance(stmt, ast.AnnAssign) or stmt.value is not None
+                    for name in defined(stmt)}
         self.closure = index.bindings[module]
         self.uses = {}
         self.checks = defaultdict(list)
@@ -121,13 +140,14 @@ class References(ast.NodeVisitor):
         body = [node.body] if isinstance(node, ast.Lambda) else node.body
         for stmt in body:
             scope.visit(stmt)
-        saved = self.env, self.closure, self.branch
+        saved = self.env, self.closure, self.branch, self.locals
         self.branch = None
+        self.locals = self.locals | (scope.names.keys() - scope.outer)
         self.env = self.closure | {k: v for k, v in scope.names.items() if k not in scope.outer}
         self.closure = self.env
         for stmt in body:
             self.visit(stmt)
-        self.env, self.closure, self.branch = saved
+        self.env, self.closure, self.branch, self.locals = saved
 
     visit_AsyncFunctionDef = visit_Lambda = visit_FunctionDef
 
@@ -142,11 +162,13 @@ class References(ast.NodeVisitor):
         self.env, self.owner = saved
 
     def visit_ListComp(self, node):
-        saved = self.env
-        self.env = saved.copy()
+        saved = self.env, self.closure
+        self.env = self.env.copy()
         for gen in node.generators:
             self.visit(gen.iter)
-            self.env.update(dict.fromkeys(targets(gen.target)))
+            shadow = dict.fromkeys(targets(gen.target))
+            self.env.update(shadow)
+            self.closure = self.closure | shadow
             for test in gen.ifs:
                 self.visit(test)
         if isinstance(node, ast.DictComp):
@@ -154,7 +176,7 @@ class References(ast.NodeVisitor):
             self.visit(node.value)
         else:
             self.visit(node.elt)
-        self.env = saved
+        self.env, self.closure = saved
 
     visit_SetComp = visit_DictComp = visit_GeneratorExp = visit_ListComp
 
@@ -175,7 +197,15 @@ class References(ast.NodeVisitor):
             origin = "builtins::" + node.id
         else:
             origin = "unbound " + node.id
-        self.uses[node] = Use(node, origin, node.id)
+        # A local import can resolve to the same object as a module
+        # definition. It still shadows the bare module name.
+        root = ""
+        if origin in self.index.paths:
+            root = origin
+        elif (node.id not in self.locals and node.id in self.own
+              and self.index.bindings[self.module].get(node.id) == origin == f"{self.module}::{node.id}"):
+            root = origin
+        self.uses[node] = Use(node, origin, node.id, root)
 
     def visit_Attribute(self, node):
         self.visit(node.value)
@@ -190,7 +220,7 @@ class References(ast.NodeVisitor):
         else:
             origin = base.origin + "." + node.attr
         self.uses.pop(node.value, None)
-        self.uses[node] = Use(node, origin, base.spelling + "." + node.attr)
+        self.uses[node] = Use(node, origin, base.spelling + "." + node.attr, base.root)
 
 
 def references(index):

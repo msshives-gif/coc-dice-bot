@@ -26,7 +26,6 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from cocbot.campaigns.service import CampaignService
 from cocbot.i18n import render
 from cocbot.pulp import states as S
-from cocbot.pulp import states_std as S7
 from cocbot.pulp.states import (DEAD, DYING, MAJOR_WOUND, STABILISED, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, Held,
                                 StateChange, held, names_text)
 
@@ -277,7 +276,7 @@ def judge_standard_check(conn, roll, actor_id, lang):
     from cocbot.preferences import get_language
     reason = render("s3_hourly_reason", get_language(conn, actor_id, None))[:200]
     return "hourly", judged.judge(svc, roll, judged.HOURLY, cid, iid,
-                                  lambda: S7.stabilised_failed(svc, cid, iid, actor_id, reason))
+                                  lambda: stabilised_failed(svc, cid, iid, actor_id, reason))
 
 
 def con_failed(svc, campaign_id: int, investigator_id: int, actor_id: object,
