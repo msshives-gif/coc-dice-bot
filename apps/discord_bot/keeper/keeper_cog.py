@@ -10,7 +10,7 @@ from apps.discord_bot.campaigns.campaign_confirmations import confirm_end, confi
 from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, _Base, _send, resolve_campaign
 from apps.discord_bot.keeper.adjust_commands import DESCRIBE as ADJUST_DESCRIBE, investigator_choices, keeper_command
 from apps.discord_bot.keeper.change_options import _closest_what, change_choices
-from apps.discord_bot.keeper.keeper_views import announce, ask_confirmation, render_roster
+from apps.discord_bot.keeper.keeper_views import announce, ask_confirmation, render_roster, change_ruling
 from apps.discord_bot.keeper.rule_options import (
     FUMBLE_CHOICES, FUMBLE_COST_CHOICES, IMPROVEMENT_CHOICES, LUCK_CAP_CHOICES,
     PULP_ONLY_RULES, RULESET_CHOICES, TALENT_PICK_CHOICES, rules_changes,
@@ -32,6 +32,14 @@ from cocbot.pulp.states import unfit_line
 from cocbot.rulesets import PULP, default_ruleset
 from cocbot.ui.keeper_text import mention, rules_summary
 from cocbot.ui.pulp_text import notes_text, ruleset_name
+from apps.discord_bot.play.sanity.sanity_day_views import send_parts, day_command
+from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
+from apps.discord_bot.play.rolls.improvement_views import keeper_development
+from apps.discord_bot.play.wounds.wound_views import rest_command, recovery_command
+from apps.discord_bot.keeper.keeper_check import sheet_command, check_command
+from apps.discord_bot.keeper.party_views import party_command
+from apps.discord_bot.sheet.sheet_pdf_command import keeper_pdf
+from apps.discord_bot.posts.announcer import post_channel
 
 
 CHECK_DIFFICULTIES = [app_commands.Choice(name="Regular", value="regular"),      # as /check's
@@ -266,7 +274,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             text += "".join("\n" + unfit_line(n, hp, keys, ctx.lang) for n, hp, keys in unfit)
         if hardened_now:        # Cthulhu Mythos already above Sanity when the option came on
             text += "\n" + render("b16n_rules_hardened_now", ctx.lang) + "".join(f"\n• {n}" for n in hardened_now)
-        from apps.discord_bot.play.sanity.sanity_day_views import send_parts
         await send_parts(interaction.response.send_message, interaction.followup.send, text, None, ephemeral=True)
         if before is not None and before != current:        # the table hears what changed, in one line
             post = render("sw_k_rules_post", ctx.lang, keeper=mention(interaction.user.id), campaign=camp.name,
@@ -276,7 +283,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @announcer.command(name="luck_recovery", description="Roll Luck recovery for every investigator (Pulp: session start; 7e: after a session)")
     @app_commands.describe(campaign=CAMPAIGN_DESC)
     async def luck_recovery(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
-        from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
         ctx = self.ctx(interaction)
         try:
             camp = self._resolve(interaction, campaign)
@@ -288,7 +294,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @announcer.command(name="development", description="Open the development phase: each player rolls their ticked skills")
     @app_commands.describe(campaign=CAMPAIGN_DESC)
     async def development(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
-        from apps.discord_bot.play.rolls.improvement_views import keeper_development
         ctx = self.ctx(interaction)
         try:
             camp = self._resolve(interaction, campaign)
@@ -299,17 +304,14 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
 
     @announcer.command(name="day", description="Begin a new game day: Sanity lost today starts again (posted here)")
     async def day(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.sanity.sanity_day_views import day_command
         await day_command(self.db_path, interaction)
 
     @announcer.command(name="rest", description="Give the latest game day's rest (natural healing), as the button on /keeper day's post")
     async def rest(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.wounds.wound_views import rest_command
         await rest_command(self.db_path, interaction)
 
     @announcer.command(name="recovery", description="Standard 7e: post the week's recovery rolls for Major Wounds (posted here)")
     async def recovery(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.wounds.wound_views import recovery_command
         await recovery_command(self.db_path, interaction)
 
     # the body is apps.discord_bot.keeper.adjust_commands (the one writer: cocbot.campaigns.quick_adjust)
@@ -352,7 +354,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @announcer.command(name="sheet", description="See a participant's whole sheet (only you see it)")
     @app_commands.describe(investigator="Investigator in the campaign", campaign=CAMPAIGN_DESC)
     async def sheet(self, interaction: discord.Interaction, investigator: str, campaign: Optional[str] = None) -> None:
-        from apps.discord_bot.keeper.keeper_check import sheet_command
         await sheet_command(self.db_path, interaction, investigator, campaign)
 
     @announcer.command(name="check", description="Roll a check for a participant that only you see")
@@ -365,7 +366,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                     bonus: app_commands.Range[int, 0] = 0,
                     penalty: app_commands.Range[int, 0] = 0,
                     campaign: Optional[str] = None) -> None:
-        from apps.discord_bot.keeper.keeper_check import check_command
         await check_command(self.db_path, interaction, investigator, subject,
                             difficulty.value if difficulty else "regular", bonus, penalty, campaign)
 
@@ -373,7 +373,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @announcer.command(name="party", description="The party's numbers for one skill or characteristic, high to low (private), with roll prompts")
     @app_commands.describe(what="Skill or characteristic, Luck or SAN (as /check names them)")
     async def party(self, interaction: discord.Interaction, what: str) -> None:
-        from apps.discord_bot.keeper.party_views import party_command
         await party_command(self.bot, self.db_path, interaction, what)
 
     async def _party_what(self, interaction: discord.Interaction, current: str):
@@ -390,7 +389,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @announcer.command(name="pdf", description="Get a participant's sheet as a filled PDF (only you see it)")
     @app_commands.describe(investigator="Investigator in the campaign", campaign=CAMPAIGN_DESC)
     async def pdf(self, interaction: discord.Interaction, investigator: str, campaign: Optional[str] = None) -> None:
-        from apps.discord_bot.sheet.sheet_pdf_command import keeper_pdf
         await keeper_pdf(self.db_path, interaction, investigator, campaign)
 
     # one skill or characteristic of a participant (cocbot.campaigns.keeper_sheet)
@@ -400,7 +398,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                            quiet=render("sfb_quiet", "both"), campaign=CAMPAIGN_DESC)
     async def change(self, interaction: discord.Interaction, investigator: str, what: str, value: str,
                      reason: Optional[str] = None, quiet: bool = False, campaign: Optional[str] = None) -> None:
-        from apps.discord_bot.keeper.keeper_views import change_ruling
         ctx = self.ctx(interaction)
         try:
             with get_conn(self.db_path) as conn:
@@ -455,7 +452,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @announcer.command(name="end", description="End (archive) a campaign: its investigators are released (asks first)")
     @app_commands.describe(campaign=CAMPAIGN_DESC)
     async def end(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
-        from apps.discord_bot.posts.announcer import post_channel
         ctx = self.ctx(interaction)
         try:
             camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))

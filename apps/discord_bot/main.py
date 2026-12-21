@@ -28,7 +28,7 @@ from cocbot.characters.check_target import (
 from cocbot.campaigns.checks import CheckPlan, plan_check, refuse_hidden_roll, roller_investigator, check_ruleset
 from apps.discord_bot.play.rolls.roll_history import detail_embed, recent_embed
 from apps.discord_bot.play.rolls.keeper_pick_views import keeper_request
-from apps.discord_bot.play.rolls.check_post import roll_embed
+from apps.discord_bot.play.rolls.check_post import roll_embed, difficulty_dropped_line
 from apps.discord_bot.play.rolls.roll_views import roll_view
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import (CharacterError, InvestigatorService,
@@ -57,6 +57,15 @@ from cocbot.campaigns.rules import standalone_profile
 from cocbot.rolls.service import luck_scope
 from cocbot.rulesets import PULP, ENV_DEFAULT, default_ruleset
 from cocbot.ui.pulp_text import declare_choice_label
+from apps.discord_bot.recovery.dead_buttons import catch, damage_again
+from apps.discord_bot.play.combat.weapon_pick_views import picking      # the weapon before the dice
+from apps.discord_bot.play.combat.combat_views import several_shots, auto_fire
+from apps.discord_bot.play.rolls.opposed_views import start_opposed
+from apps.discord_bot.play.wounds.wound_views import after_check
+from apps.discord_bot.posts.post_views import hold         # its buttons are removed from it when their time is up
+from apps.discord_bot.play.rolls.after_roll import (after_read,       # one follow-up
+                                                    after_augment)     # an augmented use's Sanity
+from apps.discord_bot.keeper.adjust_commands import register_adjust
 
 log = logging.getLogger("cocbot")
 
@@ -87,7 +96,6 @@ class CocBot(commands.Bot):
         # a press no live view answers is told so (apps/discord_bot/recovery/dead_buttons.py); checked here, in
         # the same synchronous call in which discord.py handed the press to its view store
         if event_name == "interaction" and args:
-            from apps.discord_bot.recovery.dead_buttons import catch
             catch(self, args[0])
         super().dispatch(event_name, *args, **kwargs)
 
@@ -366,19 +374,14 @@ def register_commands(bot: CocBot) -> None:
                 else "cb_not_opposed"
             await interaction.response.send_message(f"❌ {render(why, lang)}", ephemeral=True)
             return
-        from apps.discord_bot.play.combat.weapon_pick_views import picking      # the weapon before the dice
-
         async def go(interaction, args) -> None:
             if shots and shots > 1:             # several shots in a round, one post as automatic fire
-                from apps.discord_bot.play.combat.combat_views import several_shots
                 await several_shots(bot.db_path, interaction, args, lang)
                 return
             if bullets:                         # automatic fire, its volleys and one summary
-                from apps.discord_bot.play.combat.combat_views import auto_fire
                 await auto_fire(bot.db_path, interaction, args, lang)
                 return
             if opposed:                         # the first side of an opposed roll
-                from apps.discord_bot.play.rolls.opposed_views import start_opposed
                 await start_opposed(bot.db_path, interaction, args)
                 return
             await plain_check(interaction, args)
@@ -430,8 +433,6 @@ def register_commands(bot: CocBot) -> None:
         if stored is not None and not question:
             stored(roll)
 
-        from apps.discord_bot.play.wounds.wound_views import after_check
-        from apps.discord_bot.play.rolls.check_post import difficulty_dropped_line
         judged_now = out.wound
         embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang,
                            extra_lines=difficulty_dropped_line(args, roll, lang))
@@ -441,7 +442,6 @@ def register_commands(bot: CocBot) -> None:
             kwargs["view"] = view
         if roll.private:
             kwargs["ephemeral"] = True
-        from apps.discord_bot.posts.post_views import hold         # its buttons are removed from it when their time is up
         changes = announcer.Receipt()
         if not roll.private:
             changes.attach(embed)
@@ -449,9 +449,7 @@ def register_commands(bot: CocBot) -> None:
         if not roll.private:
             changes.claim(attack=f"roll:{roll.id}")
         await after_check(bot.db_path, interaction, roll, lang, judged_now)
-        from apps.discord_bot.play.rolls.after_roll import after_read       # one follow-up
         await after_read(bot.db_path, interaction, roll, lang)
-        from apps.discord_bot.play.rolls.after_roll import after_augment     # an augmented use's Sanity
         await after_augment(bot.db_path, interaction, roll, lang)
 
     check.extras["plain_check"] = plain_check      # a party prompt's roll (party_views.PromptView)
@@ -463,7 +461,6 @@ def register_commands(bot: CocBot) -> None:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
         view = line = None
         if roll is not None:            # a stored attack's Roll damage, attached again
-            from apps.discord_bot.recovery.dead_buttons import damage_again
             view, line = damage_again(bot.db_path, interaction.user.id, roll, getattr(interaction, "channel_id", None),
                                       interaction.user.display_name, lang)
         try:
@@ -644,7 +641,6 @@ def register_commands(bot: CocBot) -> None:
         # user-facing CharacterErrors are shown as-is, anything else is logged.
         await reply_error(interaction, getattr(error, "original", error))
 
-    from apps.discord_bot.keeper.adjust_commands import register_adjust
     register_adjust(bot)        # /adjust
 
 

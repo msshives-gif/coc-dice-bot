@@ -31,6 +31,13 @@ from cocbot.campaigns.creation import plan_creation, NO_CAMPAIGN_OPTION, choosab
 from cocbot.rolls.improvement import set_tick
 from cocbot.skill_names import skill_name     # as the tick lines
 from cocbot.occupations import catalogue
+from apps.discord_bot.sheet.sheet_rest_views import SheetPagesView, player_loader     # the sheet's pages
+from apps.discord_bot.posts.post_views import hold         # a public sheet loses its page buttons when time is up
+from apps.discord_bot.sheet.sheet_pdf_command import player_pdf
+from apps.discord_bot.sheet.sheet_import_command import import_command
+from apps.discord_bot.play.rolls.improvement_views import run_development
+from apps.discord_bot.creation.creation_views import open_creation, render_step
+from apps.discord_bot.creation.points_views import command_preview
 
 INVESTIGATOR_DESC = "Your investigator (name or pick from the list)"
 
@@ -163,21 +170,17 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx(interaction))
             return
-        from apps.discord_bot.sheet.sheet_rest_views import SheetPagesView, player_loader     # the sheet's pages
         view = SheetPagesView(interaction.user.id, ctx.lang, player_loader(ctx, inv.id))
-        from apps.discord_bot.posts.post_views import hold         # a public sheet loses its page buttons when time is up
         hold(view, await interaction.response.send_message(embed=embed, view=view, ephemeral=not public))
 
     @announcer.command(name="pdf", description="Get an investigator's sheet as a filled PDF (only you see it)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def pdf(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
-        from apps.discord_bot.sheet.sheet_pdf_command import player_pdf
         await player_pdf(self, interaction, investigator)
 
     @announcer.command(name="import", description="Make a new draft from a filled-in sheet PDF (only you see the reply)")
     @app_commands.describe(sheet="The filled-in fillable sheet as a PDF: standard 7e or Pulp Cthulhu, as /character pdf makes")
     async def import_(self, interaction: discord.Interaction, sheet: discord.Attachment) -> None:
-        from apps.discord_bot.sheet.sheet_import_command import import_command
         await import_command(self, interaction, sheet)
 
     @announcer.command(name="edit", description="Open the sheet editor for an investigator")
@@ -299,7 +302,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     @announcer.command(name="development", description="Roll your investigator's ticked skills (outside a campaign)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def development(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
-        from apps.discord_bot.play.rolls.improvement_views import run_development
         ctx = self.ctx(interaction)
         try:
             inv = self._resolve(interaction, investigator)
@@ -376,7 +378,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     @announcer.command(name="creation", description="Open the occupation & skill-point creation steps")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def creation(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
-        from apps.discord_bot.creation.creation_views import open_creation
         ctx = self.ctx(interaction)
         try:
             inv = self._resolve(interaction, investigator)
@@ -390,7 +391,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def occupation(self, interaction: discord.Interaction, occupation: str,
                          investigator: Optional[str] = None) -> None:
-        from apps.discord_bot.creation.creation_views import render_step
         ctx = self.ctx(interaction)
         try:
             inv = self._resolve(interaction, investigator)
@@ -410,7 +410,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                        occupation_points: Optional[app_commands.Range[int, 0, 99]] = None,
                        interest_points: Optional[app_commands.Range[int, 0, 99]] = None,
                        investigator: Optional[str] = None) -> None:
-        from apps.discord_bot.creation.points_views import command_preview
         ctx = self.ctx(interaction)
         if occupation_points is None and interest_points is None:
             await interaction.response.send_message("Give occupation_points and/or interest_points.", ephemeral=True)

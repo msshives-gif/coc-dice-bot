@@ -13,6 +13,7 @@ from cocbot.pulp.runs import history_grade
 from cocbot.pulp.roll_talents import chain_rows
 from cocbot.ui.pulp_text import roll_talent_field
 from cocbot.rolls.improvement import opposed_earns
+from apps.discord_bot.play.wounds.pulp_psychic import detail_line
 
 
 def recent_embed(db_path: str, user_id: int, lang: str) -> discord.Embed:
@@ -54,7 +55,6 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str, *, show_lu
         e.add_field(name=n, value=v or "—", inline=False)
     if talents:
         e.add_field(name=render("rt_field", lang)[:256], value=talents[:1024], inline=False)
-    from apps.discord_bot.play.wounds.pulp_psychic import detail_line
     cost = detail_line(db_path, roll.id, lang)          # what a psychic power's cost took
     if cost:
         e.add_field(name=render("ps_detail_field", lang)[:256], value=cost[:1024], inline=False)
