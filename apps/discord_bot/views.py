@@ -27,7 +27,7 @@ from cocbot.db.repo_skill_defs import skill_display_names
 from cocbot.i18n import Msg, label, render
 from cocbot.mechanics import generation
 from cocbot.mechanics.generation import ROLL_FORMULAS  # noqa: F401  (kept for importers)
-from cocbot.ui.sheet_embed import build_list_embed, build_sheet_embed
+from apps.discord_bot.sheet_embed import build_list_embed, build_sheet_embed
 from cocbot.ui.sheet_text import build_list_page, selection_summary
 
 log = logging.getLogger(__name__)
@@ -124,7 +124,7 @@ def mark_ticks(conn, investigator_id: int, names: Dict[str, str], lang: str) -> 
     """The investigator's ticked skills marked 📈 in ``names`` (the skills list), and the "Improvement ticks"
     field naming every ticked skill with its value now (a skill at its base is not in the list); None: no ticks. The
     player's sheet and the Keeper's draw it the same way."""
-    from apps.discord_bot.improvement_views import skill_name
+    from cocbot.skill_names import skill_name
     from cocbot.i18n import label, render
     from cocbot.rolls.improvement import ticked
     ticks = ticked(conn, investigator_id)

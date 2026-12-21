@@ -51,7 +51,8 @@ def hit_choice(conn, ctx, interaction, cid, inv, raw, write, post, *, private=Fa
     from cocbot.i18n import Msg
     from apps.discord_bot.zero_hit import ZeroChoice, stamp
     from cocbot.campaigns.sanity_bouts import typed_loss_bout
-    from cocbot.ui.keeper_text import parse_adjust, resource_name
+    from cocbot.campaigns.adjust_parse import parse_adjust
+    from cocbot.ui.keeper_text import resource_name
     from cocbot.campaigns.hits import typed_questions
     hits, damage, cost = typed_questions(conn, cid, inv, raw, short)
     if not (hits or damage or cost):
@@ -149,7 +150,8 @@ async def _typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, q
 async def player_command(db_path: str, interaction: discord.Interaction, hp: Optional[str], mp: Optional[str],
                          san: Optional[str], luck: Optional[str], reason: Optional[str], *, confirmed=None) -> Optional[str]:
     from cocbot.campaigns.hits import seen
-    from cocbot.ui.keeper_text import parse_adjust, resource_name
+    from cocbot.campaigns.adjust_parse import parse_adjust
+    from cocbot.ui.keeper_text import resource_name
     ctx = _ctx(db_path, interaction)
     raw = {"hp": hp, "mp": mp, "san": san, "luck": luck}
     user, channel = interaction.user.id, getattr(interaction, "channel_id", None)
@@ -406,7 +408,8 @@ async def _ask_bout(db_path: str, interaction: discord.Interaction, ctx, campaig
                     private_hit=False, short=0, reason=None, origin=None) -> None:
     """Hold the whole typed entry until the Keeper answers about this bout."""
     from apps.discord_bot.sanity_loss_views import TypedLoss, ask_typed_bout
-    from cocbot.ui.keeper_text import parse_adjust, resource_name
+    from cocbot.campaigns.adjust_parse import parse_adjust
+    from cocbot.ui.keeper_text import resource_name
     lang = ctx.lang
     given = {f: v.strip().replace(" ", "") for f, v in raw.items() if (v or "").strip()}
     try:

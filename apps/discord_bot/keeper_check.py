@@ -34,7 +34,7 @@ def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id
     from apps.discord_bot.views import creation_notes_field, made_for_field, mark_ticks, with_own_language
     from cocbot.db.repo_skill_defs import skill_display_names
     from cocbot.specializations import names_for
-    from cocbot.ui.sheet_embed import build_sheet_embed
+    from apps.discord_bot.sheet_embed import build_sheet_embed
     svc = CampaignService(conn)
     entry = svc.entry(actor_id, campaign_id, investigator_id)
     shown = with_own_language(entry.investigator)
@@ -126,7 +126,7 @@ def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: o
 
 async def check_command(db_path: str, interaction: discord.Interaction, investigator: str, subject: str,
                         difficulty: str, bonus: int, penalty: int, campaign: Optional[str]) -> None:
-    from apps.discord_bot.main import specialization_title
+    from cocbot.skill_names import specialization_title
     ctx = _ctx(db_path, interaction)
     from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
     if max(abs(bonus or 0), abs(penalty or 0)) > MAX_BONUS_PENALTY_DICE:

@@ -18,6 +18,7 @@ from apps.discord_bot import announcer
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, reply_error
+from cocbot.campaigns.adjust_parse import parse_adjust
 from cocbot.campaigns.quick_adjust import refuse_if_changed
 from cocbot.campaigns.questions import absolute_values, keeper_waiting
 from cocbot.campaigns.service import RESOURCES, CampaignService, RosterEntry, resource_max, resource_value
@@ -32,7 +33,6 @@ from cocbot.ui.keeper_text import (
     event_line,
     history_text,
     mention,
-    parse_adjust,
     resource_name,
     roster_screen,
     waiting_text,

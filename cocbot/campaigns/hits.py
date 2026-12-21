@@ -146,7 +146,7 @@ def skip_dead_damage(conn, cid, inv, raw):
 
 
 def typed_questions(conn, cid, inv, raw, short):
-    from cocbot.ui.keeper_text import parse_adjust
+    from cocbot.campaigns.adjust_parse import parse_adjust
     if inv.hp is None or skip_dead_damage(conn, cid, inv, raw):
         return [], 0, 0
     target = parse_adjust({"hp": raw.get("hp")}, {"hp": inv.hp}).get("hp", inv.hp)

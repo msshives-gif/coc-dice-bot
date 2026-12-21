@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import Optional
 
+from cocbot.skill_names import skill_name, specialization_title
+
 AUTO, SINGLE = "auto", "single"
 SWITCHES = {("rifle_shotgun", AUTO): "submachine_gun", ("handgun", AUTO): "submachine_gun",
             ("machine_gun", SINGLE): "rifle_shotgun"}
@@ -42,7 +44,6 @@ def switched(conn, plan, pick, mode: str, user_id, guild_id, channel_id, lang: s
                        "WHERE d.key=? AND i.lang='en'", (to,)).fetchone()
     if row is None:
         return plan
-    from apps.discord_bot.main import specialization_title
     from cocbot.campaigns.checks import plan_check
     new = plan_check(conn, user_id, guild_id, channel_id, row[0], hidden=hidden)
     if new.target.key != to or new.target.investigator is None or new.target.investigator.id != plan.target.investigator.id:
@@ -67,5 +68,4 @@ def why_line(conn, roll, lang: str) -> Optional[str]:
 
 
 def _name(conn, key: str, lang: str) -> str:
-    from apps.discord_bot.improvement_views import skill_name
     return skill_name(conn, key, lang)

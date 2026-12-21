@@ -30,7 +30,7 @@ from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg
 from cocbot.campaigns.hits import Receipt
-from cocbot.ui.keeper_text import parse_adjust
+from cocbot.campaigns.adjust_parse import parse_adjust
 
 
 @dataclass(frozen=True)

@@ -155,7 +155,7 @@ def old_private_roll(conn: sqlite3.Connection, user_id: object, guild_id: object
     command's plan, then hidden) and rolled at the service level, as run_check did (``keeper_picked``: the effect
     declared was a Keeper's pick). Returns the CheckOutcome."""
     import dataclasses
-    from apps.discord_bot.main import specialization_title
+    from cocbot.skill_names import specialization_title
     from cocbot.campaigns.checks import plan_check
     from cocbot.pulp.roll_talents import RollTalentService
     plan = dataclasses.replace(plan_check(conn, user_id, guild_id, channel_id, raw), hidden=True)

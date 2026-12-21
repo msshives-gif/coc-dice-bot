@@ -35,7 +35,7 @@ log = logging.getLogger(__name__)
 
 def _plan(user_id, guild_id, channel_id, raw: str, lang: str):
     """The plan /check makes for this person here (their own investigator, or a typed number)."""
-    from apps.discord_bot.main import specialization_title
+    from cocbot.skill_names import specialization_title
     from cocbot.campaigns.checks import plan_check
 
     def make(conn):

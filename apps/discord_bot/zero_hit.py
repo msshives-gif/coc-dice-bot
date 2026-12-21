@@ -12,7 +12,7 @@ from cocbot.characters.service import CharacterError, InvalidState, Investigator
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import states_std
 from cocbot.rulesets import PULP
-from cocbot.ui.keeper_text import parse_adjust
+from cocbot.campaigns.adjust_parse import parse_adjust
 
 
 class ZeroChoice(QuestionView):

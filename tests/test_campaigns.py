@@ -418,7 +418,8 @@ class CampaignCheckTests(Base):
         self.assertEqual(self.svc.entry(KEEPER, self.camp.id, self.ada.id).investigator.hp, 8)
 
     def test_parse_adjust(self):
-        from cocbot.ui.keeper_text import parse_adjust, parse_user_id
+        from cocbot.campaigns.adjust_parse import parse_adjust
+        from cocbot.ui.keeper_text import parse_user_id
         cur = {"hp": 12, "mp": 9, "san": 45, "luck": None}
         self.assertEqual(parse_adjust({"hp": "-3", "mp": "+1", "san": " 40 ", "luck": ""}, cur),
                          {"hp": 9, "mp": 10, "san": 40})

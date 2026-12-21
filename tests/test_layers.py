@@ -4,12 +4,7 @@ from pathlib import Path
 
 from tools.imports import Index, boundary
 
-ALLOWED = Counter([
-    ("cocbot.ui.check_embed_old", "", "discord", "discord", "discord"),
-    ("cocbot.ui.sheet_embed", "", "discord", "discord", "discord"),
-    ("cocbot.combat_skill", "switched", "apps.discord_bot.main", "specialization_title", "specialization_title"),
-    ("cocbot.combat_skill", "_name", "apps.discord_bot.improvement_views", "skill_name", "skill_name"),
-])
+ALLOWED = Counter()
 
 
 def test_cocbot_dependencies():

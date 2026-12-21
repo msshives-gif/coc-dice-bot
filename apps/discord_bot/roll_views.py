@@ -31,7 +31,7 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, luck_kind_reason
 from cocbot.rolls.service import LuckStatus, Roll, RollService
-from cocbot.ui.check_embed_old import CheckEmbedInput, build_check_embed_old
+from apps.discord_bot.check_embed import CheckEmbedInput, build_check_embed_old
 from cocbot.ui.roll_text import detail_fields, difficulty_name, luck_prompt, recent_line, result_lines
 
 log = logging.getLogger(__name__)
@@ -216,7 +216,7 @@ def check_words(lang: str):
     English, which is upstream's own text."""
     if lang == "en":
         return None
-    from cocbot.ui.check_embed_old import _BAND_LABELS, _WORDS
+    from apps.discord_bot.check_embed import _BAND_LABELS, _WORDS
     words = {k: render(f"b16p1_w_{k}", lang) for k in _WORDS}
     words.update({band: render(f"b16p1_band_{level.name}", lang) for level, band in _BAND_LABELS.items()})
     return words
@@ -1039,7 +1039,7 @@ def combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang: str):
     """(the plan to roll, its cocbot.rolls.combined.Combined) for /check also:, refused in words
     (InvalidState) when the two cannot make a combined roll. A psychic power named second is rolled first, so its cost
     is asked as for any roll of it."""
-    from apps.discord_bot.main import specialization_title
+    from cocbot.skill_names import specialization_title
     from cocbot.campaigns.checks import plan_check
     from cocbot.i18n import Msg
     from cocbot.rolls import combined as CR
@@ -1089,7 +1089,7 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
     or assistant of that campaign, else PickWithdrawn. Both before anything is rolled. A weapon-skill
     roll by an investigator with no weapon picked or named raises PickNeeded, rolling nothing."""
     from contextlib import ExitStack, nullcontext
-    from apps.discord_bot.main import specialization_title
+    from cocbot.skill_names import specialization_title
     from cocbot.campaigns.checks import plan_check
     from cocbot.pulp.roll_talents import RollTalentService
     # A button that judges the roll in the same transaction supplies its one_tx connection.

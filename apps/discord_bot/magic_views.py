@@ -14,7 +14,8 @@ from cocbot.campaigns.service import CampaignService, resource_value
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
-from cocbot.ui.keeper_text import parse_adjust, resource_name
+from cocbot.campaigns.adjust_parse import parse_adjust
+from cocbot.ui.keeper_text import resource_name
 
 
 def shortfall(raw, inv):

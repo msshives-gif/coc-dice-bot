@@ -1031,7 +1031,7 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
 def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, request_id: object, *, keeper_picked=False):
     """The volleys of /check bullets as recorded rolls, the damage of every bullet that hit and the ammo taken off, in
     one transaction keyed to the request (a replay returns what it stored). Returns (Damage, plan, new)."""
-    from apps.discord_bot.main import specialization_title
+    from cocbot.skill_names import specialization_title
     from cocbot.campaigns.checks import plan_check
     from cocbot.pulp.roll_talents import RollTalentService
     import dataclasses
@@ -1158,7 +1158,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                 for i in range(n_hit):          # tagged by volley, so Luck re-settles one volley
                     hits.append(dict(C.roll_hit(terms, [], C.IMPALE if i < n_imp else C.NORMAL), volley=v.number))
             volleys_out.append(row)
-        from apps.discord_bot.improvement_views import skill_name
+        from cocbot.skill_names import skill_name
         detail = {"auto": True, "hero": inv.name, "bullets": bullets, "skill": target.label, "value": target.value,
                   "weapon_skill": pick.skill if pick else None,
                   "long_weapon": bool(pick and pick.long_weapon),
@@ -1416,7 +1416,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     the weapon's attacks give one (a number in brackets) and the hero has no Rapid Fire for a handgun; a malfunction
     stops the rest; each hit's damage rolled as a single shot's (its own level, impale, the very-long-range rule); the
     rounds fired off a numeric ammo count. One transaction keyed to the request. Returns (Damage, plan, new)."""
-    from apps.discord_bot.main import specialization_title
+    from cocbot.skill_names import specialization_title
     from cocbot.campaigns.checks import plan_check
     from cocbot.combat_pick import live_weapon
     from cocbot.pulp.roll_talents import RollTalentService
@@ -1533,7 +1533,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                     hit["shot"] = i
                     hits.append(hit)
             rows.append(row)
-        from apps.discord_bot.improvement_views import skill_name
+        from cocbot.skill_names import skill_name
         detail = {"shots": True, "hero": inv.name, "n": n, "skill": target.label, "value": target.value,
                   "weapon_skill": pick.skill,
                   "long_weapon": pick.long_weapon,
@@ -2019,7 +2019,8 @@ class DamageView(QuestionView):
             await interaction.response.send_message(render("cb_apply_pick", plang), ephemeral=True, view=view)
 
     async def _tick(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.improvement_views import _tick, skill_name
+        from apps.discord_bot.improvement_views import _tick
+        from cocbot.skill_names import skill_name
         roll = await _tick(self.db_path, interaction, self.tick_roll, self.tick_button.question)
         if roll is None:
             return

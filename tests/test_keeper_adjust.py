@@ -328,7 +328,7 @@ class ParserTests(unittest.TestCase):
     def test_the_keepers_panel_parser_refuses_non_ascii_digits(self):
         """parse_adjust, repaired once, refuses a digit that is not ASCII instead of crashing or reading it."""
         from cocbot.characters.service import ValidationError
-        from cocbot.ui.keeper_text import parse_adjust
+        from cocbot.campaigns.adjust_parse import parse_adjust
         for typed in ("²", "٣", "３", "+٣", "-²"):
             with self.subTest(typed=typed):
                 with self.assertRaises(ValidationError):

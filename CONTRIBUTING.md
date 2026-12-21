@@ -13,17 +13,12 @@ one running copy, pushing) are in [AGENTS.md](AGENTS.md). Read them; they are no
 ## The two layers
 
 - `cocbot/` holds the rules and the storage: dice, checks, investigators, campaigns, Pulp, the
-  text catalogue, the database. It has no Discord in it, with four exceptions today:
-  `cocbot/ui/check_embed_old.py` and `cocbot/ui/sheet_embed.py` import `discord` to build
-  embeds, and `cocbot/combat_skill.py` imports two naming helpers from the Discord layer inside
-  functions (`apps/discord_bot/main.py::specialization_title` in
-  `cocbot/combat_skill.py::switched`, `apps/discord_bot/improvement_views.py::skill_name` in
-  `cocbot/combat_skill.py::_name`).
-- `apps/discord_bot/` holds what Discord sees: the slash commands, the posts, their buttons and
+  text catalogue, the database. It imports neither `apps` nor `discord`.
+- `apps/discord_bot/` holds what Discord sees: the slash commands, posts, embeds, buttons and
   forms. `apps/discord_bot/main.py` starts the bot (`apps/discord_bot/main.py::CocBot`) and
   registers the free commands; the command groups are cogs.
-- `cocbot/ui/` sits between them: text and layout for posts and screens, without Discord objects
-  (except the two embed files above). Many `cocbot/` feature modules also import from it.
+- `cocbot/ui/` supplies text and layout for posts and screens without Discord objects.
+  Many `cocbot/` feature modules also import from it.
 - `apps/dashboard/` is an unfinished web scaffold. Nothing uses it.
 
 Inside each layer the modules are flat and large, and they import each other freely, mostly
@@ -33,13 +28,13 @@ from inside functions. Do not read the package names as a strict hierarchy.
 
 | Moment | Rules and storage | Discord |
 |---|---|---|
-| Rolling a check | `cocbot/campaigns/checks.py`, `cocbot/characters/check_target.py`, `cocbot/rolls/service.py`, `cocbot/rolls/outcome.py`, `cocbot/pulp/roll_talents.py` | `apps/discord_bot/main.py` (`/check`), `apps/discord_bot/roll_views.py` |
+| Rolling a check | `cocbot/campaigns/checks.py`, `cocbot/characters/check_target.py`, `cocbot/skill_names.py`, `cocbot/rolls/service.py`, `cocbot/rolls/outcome.py`, `cocbot/pulp/roll_talents.py` | `apps/discord_bot/main.py` (`/check`), `apps/discord_bot/roll_views.py`, `apps/discord_bot/check_embed.py` |
 | A fight | `cocbot/combat.py`, `cocbot/combat_pick.py`, `cocbot/combat_ammo.py`, `cocbot/combat_luck.py` | `apps/discord_bot/combat_views.py`, `apps/discord_bot/weapon_pick_views.py` |
 | Wounds and healing | `cocbot/campaigns/hits.py`, `cocbot/campaigns/wounds.py`, `cocbot/pulp/states.py`, `cocbot/pulp/states_std.py` | `apps/discord_bot/wound_views.py`, `apps/discord_bot/zero_hit.py` |
 | Sanity | `cocbot/campaigns/sanity_loss.py`, `cocbot/campaigns/sanity_day.py`, `cocbot/campaigns/sanity_bouts.py` | `apps/discord_bot/sanity_loss_views.py`, `apps/discord_bot/sanity_day_views.py` |
 | Creating an investigator | `cocbot/characters/service.py`, `cocbot/occupations/service.py`, `cocbot/pulp/service.py` | `apps/discord_bot/views.py`, `apps/discord_bot/creation_views.py`, `apps/discord_bot/pulp_creation_views.py`, `apps/discord_bot/points_views.py`, `apps/discord_bot/review_views.py` |
-| The sheet | `cocbot/ui/sheet_text.py`, `cocbot/characters/sheet_rest.py`, `cocbot/export/sheet_pdf.py`, `cocbot/export/sheet_import.py` | `apps/discord_bot/views.py` (the editor), `apps/discord_bot/sheet_rest_views.py`, `apps/discord_bot/sheet_pdf_command.py` |
-| The Keeper Console | `cocbot/campaigns/service.py`, `cocbot/ui/keeper_text.py` | `apps/discord_bot/keeper_views.py`, `apps/discord_bot/keeper_check.py` |
+| The sheet | `cocbot/ui/sheet_text.py`, `cocbot/characters/sheet_rest.py`, `cocbot/export/sheet_pdf.py`, `cocbot/export/sheet_import.py` | `apps/discord_bot/views.py` (the editor), `apps/discord_bot/sheet_embed.py`, `apps/discord_bot/sheet_rest_views.py`, `apps/discord_bot/sheet_pdf_command.py` |
+| The Keeper Console | `cocbot/campaigns/service.py`, `cocbot/campaigns/adjust_parse.py`, `cocbot/ui/keeper_text.py` | `apps/discord_bot/keeper_views.py`, `apps/discord_bot/keeper_check.py` |
 | Campaigns | `cocbot/campaigns/service.py`, `cocbot/campaigns/rules.py` | `apps/discord_bot/campaign_cog.py` (`/campaign` and `/keeper`) |
 | Pulp table actions | `cocbot/pulp/service.py`, `cocbot/pulp/rules.py` | `apps/discord_bot/pulp_cog.py`, `apps/discord_bot/pulp_views.py`, `apps/discord_bot/pulp_next.py` |
 
@@ -123,8 +118,7 @@ These apply to new code. Existing names are not renamed wholesale.
   [docs/code/text-keys.md](docs/code/text-keys.md).
 - **Imports go at the top of the file.** An import inside a function stays only for a real import
   cycle, an optional dependency or deliberate start-up timing, with a short comment saying which.
-- **`cocbot` never imports `apps` or `discord`.** The four exceptions that exist today are named
-  under "The two layers"; do not add a fifth.
+- **`cocbot` never imports `apps` or `discord`.** `tests/test_layers.py` checks this boundary.
 - **Forms.** A form field is added with `apps/discord_bot/announcer.py::Modal.add_text`. A one-line hint
   under a field is its `description=`, from a `hint_` text key; Discord shows it only on a form whose
   `LABELS` is true.

@@ -33,7 +33,7 @@ from cocbot.db.repo_skill_defs import search_skills
 from cocbot.i18n import render
 from cocbot.mechanics.checks import RAW_RULES
 from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
-from cocbot.ui.check_embed_old import CheckEmbedInput
+from apps.discord_bot.check_embed import CheckEmbedInput
 
 log = logging.getLogger("cocbot")
 
@@ -142,18 +142,6 @@ def build_check_input(
         rules=plan.rules.to_check_rules() if plan is not None else RAW_RULES,
         context_note=plan.note if plan is not None else None,
     )
-
-
-def specialization_title(conn, plan: CheckPlan, lang: str) -> CheckPlan:
-    """A specialization's check is titled with its name in the viewer's language, whatever language it
-    was typed in (cocbot.specializations.spec_name)."""
-    import dataclasses
-    from cocbot.specializations import names_for
-    key = plan.target.key
-    name = names_for(conn, [key], lang, investigator=plan.target.investigator).get(key) if key else None
-    if name is None:
-        return plan
-    return dataclasses.replace(plan, target=dataclasses.replace(plan.target, label=name))
 
 
 def _asked(ns) -> tuple:

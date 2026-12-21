@@ -5,7 +5,6 @@ answer (a tick can then be set by hand with `/character tick`, and `/keeper deve
 from __future__ import annotations
 
 import logging
-import re
 from typing import Dict, Optional
 
 import discord
@@ -14,6 +13,7 @@ from apps.discord_bot import announcer
 
 from apps.discord_bot.questions import Decision, QuestionView
 
+from cocbot import skill_names
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError, NotFound
 from cocbot.db.connection import get_conn
@@ -67,21 +67,6 @@ async def _private(interaction, text: str) -> None:
     await _reply(interaction, text)
 
 
-def skill_name(conn, key: str, lang: str) -> str:
-    """The skill's name in the viewer's language (a specialization with its family), without the roll's "(base)"."""
-    from cocbot.db.repo_skill_defs import skill_display_names
-    from cocbot.specializations import names_for
-    out = []
-    for code in (("en", "zh") if lang == "both" else ("zh" if lang == "zh" else "en",)):
-        names = skill_display_names(conn, [key], code)
-        names.update(names_for(conn, [key], code))
-        name = names.get(key, key)
-        if code == "en":                # "Language(Own)" as the sheet's "Language (Own)"
-            name = re.sub(r"(?<=\w)\(", " (", name)
-        out.append(name)
-    return " · ".join(dict.fromkeys(out))
-
-
 def tick_button(db_path: str, roll: Roll, lang: str, *, cost_pending=False) -> discord.ui.Button:
     with get_conn(db_path) as conn:
         name = _names(conn, roll, lang)
@@ -99,14 +84,14 @@ def withdrawn_line(db_path: str, skill_key: str, lang: str) -> str:
     """The line saying the tick this roll had set is taken back (imp.withdraw_unearned)."""
     with get_conn(db_path) as conn:
         # a combined roll's skills come "+"-joined (imp.withdraw_unearned)
-        names = " + ".join(skill_name(conn, k, lang) for k in skill_key.split("+"))
+        names = " + ".join(skill_names.skill_name(conn, k, lang) for k in skill_key.split("+"))
         return render("b3_tick_withdrawn", lang, skill=names)
 
 
 def _names(conn, roll: Roll, lang: str) -> str:
     """The skill (or, on a combined roll, every skill) the roll's Tick sets."""
     keys = imp.tick_keys(conn, roll) or [roll.subject_key or ""]
-    return " + ".join(skill_name(conn, k, lang) for k in keys)
+    return " + ".join(skill_names.skill_name(conn, k, lang) for k in keys)
 
 
 def missed_ticks(conn, roll, lang):
@@ -127,7 +112,7 @@ def missed_ticks(conn, roll, lang):
         elif imp.before_phase(conn, roll):
             lines.append(render("b16p1_tick_before_phase", lang))
     if any(s.subject_kind == "skill" and outcome(s).subjects[0].passed and s.improvement_eligible for s in sides):
-        lines.extend(render("fx16b_tick_unheld", lang, localized_names(conn), skill=skill_name(conn, k, lang), why=why)
+        lines.extend(render("fx16b_tick_unheld", lang, localized_names(conn), skill=skill_names.skill_name(conn, k, lang), why=why)
                      for k, why in imp.unheld(conn, roll))
     return lines
 
@@ -145,14 +130,14 @@ def tick_line(conn, roll: Roll, lang: str) -> Optional[str]:
     if not imp.shows_ticked(conn, roll):
         return None
     keys = [k for k in imp.tick_keys(conn, roll) if imp.is_ticked(conn, roll.investigator_id, k)]
-    return render("b3_ticked_line", lang, skill=" + ".join(skill_name(conn, k, lang) for k in keys))
+    return render("b3_ticked_line", lang, skill=" + ".join(skill_names.skill_name(conn, k, lang) for k in keys))
 
 
 def _unheld_lines(db_path: str, roll_id: int, lang: str) -> list:
     """A line per subject whose own result earned a tick that could not be set, with the reason."""
     with get_conn(db_path) as conn:
         roll = RollService(conn)._get(int(roll_id))
-        return [render("fx16b_tick_unheld", lang, localized_names(conn), skill=skill_name(conn, k, lang), why=why)
+        return [render("fx16b_tick_unheld", lang, localized_names(conn), skill=skill_names.skill_name(conn, k, lang), why=why)
                 for k, why in imp.unheld(conn, roll)]
 
 
@@ -256,7 +241,7 @@ def development_text(conn, dev: imp.Development, lang: str) -> str:
         return render("b3_dev_none", lang, name=inv.name)
     lines = [render("b3_dev_title", lang, name=inv.name)]
     for g in dev.gains:
-        skill = skill_name(conn, g.skill, lang)
+        skill = skill_names.skill_name(conn, g.skill, lang)
         line = (render("b3_dev_line_up", lang, skill=skill, roll=f"{g.roll:02d}", die=g.die, old=g.old, new=g.new)
                 if g.die else render("b3_dev_line_no", lang, skill=skill, roll=f"{g.roll:02d}", old=g.old))
         if g.sanity:
