@@ -14,12 +14,16 @@ paths, one declaration per line (# comments). For example:
 
 Whole-module moves may create empty package initializers on the new path
 and retire empty or docstring-only initializers of vacated packages.
+Review each printed string change. A whole-module declaration can rename
+a dotted module name in a string constant, including an unchanged dotted
+attribute suffix. It does not permit changes to prose or docstrings.
+Only spelling is checked, so inspect coincidental matches such as IDs, keys, logger names and f-string fragments.
 Members follow their class, definitions follow their module. A more specific
 line takes precedence. A member declaration moves a definition in a class
-body. Its callers must still resolve to that definition. For a transfer
-between owners, an unknown receiver such as a.ask() can hide a stale call.
-Reject that spelling even if a different class might be meant. Prefer
-explicit class references. A renamed instance attribute cannot be declared.
+body. Its callers must still resolve to that definition after a transfer
+between owners. Unresolved calls on unrelated receivers with the same
+method name are reported too and must be read by hand.
+A renamed instance attribute cannot be declared.
 The empty manifest permits no moves. Compare complete
 ASTs except imports, source positions and references renamed by declared
 moves. Preserve the order of statements left in each scope. Imports are
@@ -571,6 +575,24 @@ def package_markers(index, other, modules, retiring=False):
             yield mod
 
 
+def module_strings(node, other, modules, where, docstrings):
+    """Normalize only matching string literals. The full AST must still agree."""
+    def strings(tree):
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str):
+                yield n
+
+    for a, b in zip(strings(node), strings(other)):
+        if a in docstrings or a.value == b.value or not all(part.isidentifier() for part in a.value.split(".")):
+            continue
+        prefix = a.value
+        while prefix and prefix not in modules:
+            prefix = prefix.rpartition(".")[0]
+        if prefix and modules[prefix] + a.value[len(prefix):] == b.value:
+            print(f"module string {where}:{a.lineno} {a.value} -> {b.value}")
+            a.value = b.value
+
+
 def compare(before, after, moves, checked, added, gone, docs, problems, right):
     left = references(before)
     registered, aliases, export_edits, logger_uses = [], [], [], []
@@ -583,6 +605,9 @@ def compare(before, after, moves, checked, added, gone, docs, problems, right):
         if src in before.trees and ast.get_docstring(before.trees[src], clean=False) is not None:
             skip_docs.discard(dst)
     doc_edits = docstring_changes(before, after, moves, docs, left[0], right[0], problems)
+    modules = {k: v for k, v in moves.items() if "::" not in k}
+    docstrings = {n.body[0].value for tree in before.trees.values() if modules for n in ast.walk(tree)
+                  if isinstance(n, (ast.Module, *DEFINITIONS)) and ast.get_docstring(n, clean=False) is not None}
     retired = set(package_markers(before, after, moves, retiring=True))
     sources.update(retired)
     destinations.update(package_markers(after, before, moves.values()))
@@ -656,6 +681,8 @@ def compare(before, after, moves, checked, added, gone, docs, problems, right):
         rename_definition(node, key, target)
         if replacements and name != "__all__":
             node = ReplaceReferences(replacements).visit(node)
+        if modules and name != "__all__":
+            module_strings(node, other, modules, where, docstrings)
         if ast.dump(node) != ast.dump(other):
             problems.append(f"changed {where}\n{syntax_diff(node, other)}")
     actual = defaultdict(list)

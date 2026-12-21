@@ -1,4 +1,4 @@
-"""python tools/layers.py DIR [--json FILE] [--check | --write-allowed]
+"""python tools/layers.py DIR [--json FILE] [--check [--manifest FILE] | --write-allowed]
 
 Count imports against the order in packages.py. Explicit imports count
 once per statement and target module, using the module imported, even
@@ -15,6 +15,11 @@ the baseline beside this script. --check exits 1 for new or stale lines.
 Line numbers are for finding imports only. Repeated top-level statements
 count separately. Inside functions an existing pair covers more imports
 to that same package. Review changes to the list before accepting them.
+With a moved.py manifest, match remaining exceptions one for one after
+declared moves. A bound name may follow the declared rename or stay as
+an alias. Both endpoints must keep their packages, including inside functions.
+Use the intended map or the package folder. An unknown old package or an
+arbitrary new alias fails. This comparison leaves the baseline unchanged.
 """
 import argparse
 from collections import Counter
@@ -22,39 +27,45 @@ import json
 from pathlib import Path
 
 from imports import Index
+from moved import destination, read_moves
 from packages import INTENDED, MOMENTS, ORDER
 
 ALLOWED = Path(__file__).with_name("layers_allowed.txt")
 PLAY = {"play/" + m for m in MOMENTS}
 
 
+def package_for(path, *, report_redundant=False):
+    if path.startswith("apps/dashboard/") or path == "apps/__init__.py":
+        return "dashboard"
+    discord = path.startswith("apps/")
+    if discord and not path.startswith("apps/discord_bot/"):
+        raise ValueError(f"unknown app: {path}")
+    side = "discord" if discord else "rules"
+    relative = path.removeprefix("apps/discord_bot/" if discord else "cocbot/")
+    folder, _, rest = relative.partition("/")
+    valid = ORDER if discord else ORDER[:-2]
+    if folder == "catalogue":
+        folder = "i18n"
+    physical = folder if rest and folder in valid else None
+    intended = INTENDED.get(path)
+    if intended and intended.partition("/")[0] == physical:
+        if report_redundant:
+            print(f"redundant map line: {path}")
+        intended = None
+    package = intended or physical
+    if not package or (package not in valid and package not in PLAY):
+        raise ValueError(f"missing or invalid package: {path}")
+    return side + "." + package.partition("/")[0]
+
+
 def package_map(paths):
     packages = {}
     errors = [f"mapped file does not exist: {p}" for p in sorted(INTENDED.keys() - paths.values())]
     for module, path in paths.items():
-        discord = path.startswith("apps/")
-        side = "discord" if discord else "rules"
-        relative = path.removeprefix("apps/discord_bot/" if discord else "cocbot/")
-        folder, _, rest = relative.partition("/")
-        valid = ORDER if discord else ORDER[:-2]
-        if path.startswith("apps/dashboard/") or path == "apps/__init__.py":
-            packages[module] = "dashboard"
-            continue
-        if discord and not path.startswith("apps/discord_bot/"):
-            errors.append(f"unknown app: {path}")
-            continue
-        if folder == "catalogue":
-            folder = "i18n"
-        physical = folder if rest and folder in valid else None
-        intended = INTENDED.get(path)
-        if intended and intended.partition("/")[0] == physical:
-            print(f"redundant map line: {path}")
-            intended = None
-        package = intended or physical
-        if not package or (package not in valid and package not in PLAY):
-            errors.append(f"missing or invalid package: {path}")
-        else:
-            packages[module] = side + "." + package.partition("/")[0]
+        try:
+            packages[module] = package_for(path, report_redundant=True)
+        except ValueError as exc:
+            errors.append(str(exc))
     if errors:
         raise ValueError("\n".join(errors))
     return packages
@@ -113,14 +124,81 @@ def report(result):
     return lines
 
 
+def same_package(old, new):
+    if old == new:
+        return True
+
+    def package(module):
+        # A departed module may no longer have a file or a mapping.
+        stem = module.replace(".", "/")
+        path = stem + "/__init__.py" if stem + "/__init__.py" in INTENDED else stem + ".py"
+        return package_for(path)
+
+    try:
+        return package(old) == package(new)
+    except ValueError:
+        return False
+
+
+def moved_line(old, new, moves):
+    kind, source, arrow, target, *names = old.split()
+    importer = destination(source, moves)
+    head = f"{kind} {importer} {arrow} "
+    if not new.startswith(head) or not same_package(source, importer):
+        return False
+    if kind == "local":
+        return new == head + target
+    actual, _, bindings = new[len(head):].partition(" ")
+    if not same_package(target, actual):
+        return False
+    remaining = Counter(bindings.split(", "))
+    for pair in names:
+        bound, origin = pair.rstrip(",").split("=")
+        moved = destination(origin, moves)
+        # Plain import pkg.sub binds pkg. Other imports name the target
+        # itself or a definition that may move to another module.
+        module = origin.partition("::")[0]
+        expected = moved.partition("::")[0] if module == target else destination(target, moves)
+        if actual != expected:
+            return False
+        binding = f"{bound}={moved}"
+        if not remaining[binding] and bound == origin.replace("::", ".").split(".")[-1]:
+            renamed = moved.replace("::", ".").split(".")[-1]
+            binding = f"{renamed}={moved}"
+        if not remaining[binding]:
+            return False
+        remaining[binding] -= 1
+    return remaining.total() == 0
+
+
+def check(lines, allowed, moves):
+    new, stale = lines - allowed, allowed - lines
+    if moves:
+        for old in sorted(stale.elements()):
+            for line in sorted(new):
+                if new[line] and moved_line(old, line, moves):
+                    print("moved:", line, "(was", old + ")")
+                    new[line] -= 1
+                    stale[old] -= 1
+                    break
+    for line in sorted(new.elements()):
+        print("new:", line)
+    for line in sorted(stale.elements()):
+        print("stale:", line)
+    return int(bool(new.total() or stale.total()))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--json", type=Path)
+    parser.add_argument("--manifest", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write-allowed", action="store_true")
     mode.add_argument("--check", action="store_true")
     args = parser.parse_args()
+    if args.manifest and not args.check:
+        parser.error("--manifest requires --check")
     try:
         result = measure(Index(args.root))
         lines = report(result)
@@ -130,11 +208,7 @@ def main():
             ALLOWED.write_text("".join(s + "\n" for s in sorted(lines.elements())), encoding="utf-8")
         if args.check:
             allowed = Counter(ALLOWED.read_text(encoding="utf-8").splitlines())
-            for line in sorted((lines - allowed).elements()):
-                print("new:", line)
-            for line in sorted((allowed - lines).elements()):
-                print("stale:", line)
-            return int(lines != allowed)
+            return check(lines, allowed, read_moves(args.manifest)[0])
     except (OSError, ValueError, SyntaxError) as exc:
         print(exc)
         return 1

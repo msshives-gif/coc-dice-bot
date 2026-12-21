@@ -75,6 +75,13 @@ code, it names the pages to fix.
 
 When to write a test at all, and when to delete one: [AGENTS.md](AGENTS.md), "Pace and tests".
 
+`tests/test_event_kinds.py::test_luck_actions_have_history_kinds` checks every call under
+`cocbot/` to a method named `_apply` or `_run`, or to `pulp_change_in_tx`, regardless of receiver.
+Pass a string literal from `PULP_LUCK` as the positional or keyword `kind`, including when
+using `partial`. Healing has its own History entry. List calls that forward a checked kind
+in `LUCK_EXEMPTIONS` with the file, enclosing function and reason. Rename unrelated
+methods or list the calls there.
+
 ## The replay
 
 The replay plays about 2,500 scripted table sequences through an offline Discord client with
@@ -87,7 +94,8 @@ and what the database holds.
 - `python tools/replay/diff.py a b` checks the exact recording. Both it and
   `python tools/replay/cmp_tables.py a b` reject missing, duplicate or out-of-order steps
   and scenarios. The latter checks stored state. Repeat `--allow table.column` to permit
-  specific value changes and see their counts. Row additions and removals still fail.
+  specific value changes and see their counts. Unused allowances, wildcards,
+  row additions and removals still fail.
 - Recordings go in the git-ignored `.replay/` folder. Never commit one.
 - A refactoring must leave the recording identical. A behaviour change must explain every
   difference.
@@ -109,11 +117,18 @@ After any change under `tools/`, run `python tools/selfcheck.py`. It checks good
 broken examples, then rechecks earlier moves from Git. Use `--quick` for examples alone.
 
 - `python tools/patch_targets.py DIR` checks module names patched in tests and tools.
-  Inspect dynamic targets and verify that each test exercises the intended lookup.
+  Inspect dynamic and bulk targets and verify that each test exercises the intended lookup.
+  The patched module must read the name as a global. Reading it through another module
+  or importing it inside a function elsewhere does not count. Each line in
+  `tools/patch_targets_allowed.txt` excuses one patch site without a global read.
+  Unused entries fail the check.
 - `python tools/layers.py DIR` measures imports against the intended order in
   `tools/packages.py`. Drop each mapping when the destination folder supplies it.
-  `--check` rejects new and stale exceptions. `--write-allowed` regenerates
-  `tools/layers_allowed.txt`. Review the diff and keep only removals.
+  `--check` rejects new and stale exceptions. Use `--check --manifest MANIFEST`
+  with the same declarations as the move checker to see matching renames as moved.
+  The importer and the target must each stay in their original package.
+  `--write-allowed` regenerates `tools/layers_allowed.txt`. Review the diff and
+  keep only removals and verified moves.
 - `python tools/imports.py DIR --json graph.json` lists imports by name, cycles and conflicts to inspect before lifting an import.
   A top-level cycle exits 1.
 - `python tools/lift_imports.py DIR --json plan.json` explains each local import by name. Add `--apply` to move the safe names.
@@ -133,8 +148,10 @@ broken examples, then rechecks earlier moves from Git. Use `--quick` for example
     catching only project exceptions if another moved name already loads both the old and new
     modules at the top of the respective files. Review each reported site and handler class.
     The other lift checks still apply.
-  - Declare class members only for definitions in the class body. A transfer between owners
-    needs resolvable callers. An instance attribute rename cannot be declared.
+  - Declare class members only for definitions in the class body. After a transfer between
+    classes, every unresolved call is a difference. Read these by hand, including calls on
+    unrelated receivers with the same method name. An instance attribute rename cannot be declared.
+  - Review each printed string constant changed by a whole-module rename.
   - Run `python tools/cold_start.py DIR` after every lift. The checker rejects direct third-party
     lifts outside Discord. It cannot prove safe start-up order, availability of indirect optional
     dependencies or absence of indirect writes. Check the reported write sites by hand.

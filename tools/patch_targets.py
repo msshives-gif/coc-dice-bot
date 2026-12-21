@@ -3,19 +3,20 @@
 Check patches and writes to project modules from tests and tools. A
 module must bind the patched name and read it as a global somewhere in
 that module. A read in a different module does not count. A read alone
-does not prove the test ran it. List external, computed and instance
-targets for inspection. Class members have no module-global read rule.
+does not prove the test ran it. List external, computed, instance,
+patch.dict and patch.multiple targets for inspection. Class members
+have no module-global read rule.
 
 Follow literal patch, patch.object and setattr targets, import aliases
 and simple assignments as in bindings.py. Aliases are collected per
 file, so reusing one name for several modules can be ambiguous.
-Only the file and target pairs in patch_targets_allowed.txt may lack a read
-(a file and a target, no line number: lines shift).
-Exit 1 on a missing module, missing name or unlisted unused patch.
+Each file and target pair in patch_targets_allowed.txt excuses one patch
+without a global read. Exit 1 on a missing module,
+missing name, unlisted suspect patch or unused allowance.
 """
 import argparse
 import ast
-from collections import defaultdict
+from collections import Counter, defaultdict
 from functools import cache
 from pathlib import Path
 import re
@@ -33,6 +34,11 @@ class PatchScan(WriteScan):
         # Also recognize patch.object in snippets where patch is supplied
         # by a fixture instead of imported from unittest.mock.
         if isinstance(node.func, ast.Attribute):
+            if node.func.attr in ("dict", "multiple"):
+                if (ast.unparse(node.func.value).split(".")[-1] == "patch"
+                        or "unittest.mock.patch" in self.objects(node.func.value)):
+                    self.record(node, (), None)
+                return
             if node.func.attr not in ("patch", "object", "setattr"):
                 return
             if node.func.attr == "object" and isinstance(node.func.value, ast.Name) and node.func.value.id == "patch":
@@ -127,20 +133,26 @@ def check(root):
             continue
         tree = ast.parse(source, path)
         PatchScan(targets, targets.paths, mod, tree, writes, unresolved)
-    allowed = {s.partition("#")[0].strip() for s in ALLOWED.read_text(encoding="utf-8").splitlines()}
+    allowed = Counter(key for s in ALLOWED.read_text(encoding="utf-8").splitlines()
+                      if (key := s.partition("#")[0].strip()))
     failed = False
     for site in sorted(unresolved):
-        print(site, "inspect dynamic target")
+        print(site, "inspect dynamic or bulk target")
     for target, sites in sorted(writes.items()):
         module, name = target.split("::")
         result = targets.check(module, name)
-        for site in sites:
+        for site in sorted(sites, key=lambda s: int(s.rsplit(":", 1)[1])):
             key = f"{site} {module}.{name}"
-            if result == "no global read" and f"{site.rsplit(':', 1)[0]} {module}.{name}" in allowed:
+            pair = f"{site.rsplit(':', 1)[0]} {module}.{name}"
+            if result == "no global read" and allowed[pair]:
+                allowed[pair] -= 1
                 print("allowed", key, result)
             else:
                 print(result, key)
                 failed |= result not in ("ok", "inspect")
+    for pair in sorted(allowed.elements()):
+        print("stale:", pair)
+        failed = True
     return int(failed)
 
 

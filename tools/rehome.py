@@ -1,29 +1,35 @@
 """python tools/rehome.py MANIFEST [--apply] [--json FILE]
 
-Run in the checkout to change. Use moved.py whole-file lines only, e.g.
+Run at the checkout root containing both apps/ and cocbot/. Use moved.py whole-file lines only, e.g.
     apps/discord_bot/example.py -> apps/discord_bot/posts/example.py
 Preview by default. JSON gives every source edit at its BEFORE line, including
-imports. Resolve all refusals before writing. Use a clean tree and keep BEFORE
+imports. Inside the checkout only a previous plan may be overwritten.
+Resolve all refusals before writing. Use a clean tree and keep BEFORE
 for the independent checks. No git or application code runs. Exit 2 on refusal.
 
 Move ordinary UTF-8 Python modules within importable trees. Keep local names,
 including re-exports. Resolve relative imports in both locations. Use AST
 positions to splice the original text and compile the result before writing.
 Keep BOMs, line endings, comments and untouched spans. Split mixed imports in
-place, using a semicolon on shared lines. Refuse package initializers, ambiguous
+place, using a semicolon on shared lines. Splitting an import between destinations
+may change layout and which statement carries a trailing comment.
+Refuse package initializers, ambiguous
 package attributes, collisions, script entry points and unrepresentable
 qualified references. All sources absent and all targets present counts as
 already done. A partial move needs inspection. Writes are not transactional.
+Refuse sibling lookups through a root import that may lose a loading side
+effect, including from-imports and aliases. Remove emptied source folders.
 
 Review every reported literal. Rewrite patch targets, import_module and
 getLogger literals, repository maps, structural tests and Markdown code paths.
 Translate existing exceptions only. Historical selfcheck manifests describe
 old Git trees and stay frozen. Check by hand lists remaining full spellings
-in comments, strings and other text. It cannot find arbitrary fragments,
-reflection, shadowing at runtime, implicit star exports or computed commands.
+in comments, strings and other text. Fragments of a dotted path inside strings
+are neither rewritten nor listed. It cannot find reflection, shadowing at
+runtime, implicit star exports or computed commands.
 Review __file__, import effects, implicit logger names and restart dispatch
 by hand. A path-checked suffix asserts your own verification, never ours.
-moved.py checks application syntax independently and can flag literal changes.
+moved.py lists literal module renames for review and flags other literal changes.
 """
 import argparse
 import ast
@@ -64,8 +70,10 @@ def manifest(path):
         old, new = (p.strip() for p in pair)
         for name in (old, new):
             parts = name.removesuffix(".py").split("/")
+            if any(part.lower() in SKIP for part in parts[:-1]):
+                raise ValueError(f"skipped module path {name}")
             if (not name.endswith(".py") or len(parts) < 2 or parts[-1] == "__init__"
-                    or parts[0] in SKIP | {"data", "docs"}
+                    or parts[0].lower() in {"data", "docs"}
                     or any(not s.isidentifier() or keyword.iskeyword(s) for s in parts)):
                 raise ValueError(f"line {number}: invalid module path {name}")
             p = Path(name)
@@ -291,6 +299,24 @@ class Uses(References):
         super().__init__(index, module, repo)
         self.src, self.moves = src, moves
 
+    def check_plain_imports(self, tree):
+        # A plain import binds only the root. Rewriting it can stop loading
+        # a sibling that was available as a side effect of the old import.
+        moved = {edge.target for edge in self.index.edges
+                 if edge.source == self.module and edge.target in self.moves}
+        roots = {m.partition(".")[0] for m in moved}
+        if not roots:
+            return
+        explicit = {a.name for n in tree.body if isinstance(n, ast.Import)
+                    for a in n.names if not a.asname and "." in a.name}
+        explicit.update(moved)
+        for node, use in self.uses.items():
+            if use.root not in roots or not use.spelling.startswith(use.root + "."):
+                continue
+            if any(use.spelling == m or use.spelling.startswith(m + ".") for m in explicit):
+                continue
+            raise ValueError(f"{self.path}:{node.lineno} plain import may stop loading {use.spelling}")
+
     def visit_Attribute(self, node):
         super().visit_Attribute(node)
         use = self.uses.get(node)
@@ -448,6 +474,10 @@ def python_file(src, index, repo, paths, moves, names, retired):
     visitor = Uses(index, mod, repo, src, moves)
     visitor.visit(tree)
     nodes = list(ast.walk(tree))
+    visitor.check_plain_imports(tree)
+    for item in repo.bindings[mod].exports:
+        if mod + "." + item.value in moves or index.bindings[mod].get(item.value) in moves:
+            src.hand.add((src.path, item.lineno, "__all__ " + item.value))
     changes = {n: (new, kind) for n, new, kind in string_calls(nodes, visitor.uses, moves, package, destination)}
     for n, new, kind in mapped_strings(src, tree, paths, moves, retired):
         changes[n] = (new, kind)
@@ -510,6 +540,8 @@ def plan(paths, report, manifest_path, json_path):
     names = pattern([*paths, *moves])
     exclude = {p.resolve() for p in (manifest_path, json_path) if p}
     files = {p: s for p, s in texts() if Path.cwd() / p not in exclude}
+    for path in paths.keys() - files.keys():
+        raise ValueError(f"skipped module path {path}")
     roots = sorted(set(ROOTS) | {p.split("/")[0] for p in paths})
     index = Index(Path("."), roots)
     entry_points(index, paths, names, files)
@@ -585,6 +617,10 @@ def apply(paths, output, report):
             file.write_bytes(data)
     for name in [*paths, *report["remove"]]:
         Path(name).unlink()
+    parents = {folder for path in paths for folder in Path(path).parents[:-1]}
+    for folder in sorted(parents, key=lambda p: -len(p.parts)):
+        if not any(folder.iterdir()):
+            folder.rmdir()
 
 
 def follow_up(path):
@@ -602,6 +638,23 @@ python tools/replay/replay.py . .replay/after.jsonl
 python tools/replay/diff.py .replay/before.jsonl .replay/after.jsonl""")
 
 
+def check_json(path, manifest_path):
+    target = path.resolve()
+    if (target == manifest_path.resolve() or path.suffix.lower() == ".py" or path.is_symlink()
+            or any(p.lower().startswith(".env") or p.lower().endswith(".env") for p in target.parts)):
+        raise ValueError("unsafe JSON output path")
+    if target.is_relative_to(Path.cwd()) and target.exists():
+        try:
+            previous = json.loads(path.read_bytes())
+        except ValueError:
+            previous = None
+        if not (isinstance(previous, dict) and previous.get("scan") == SCAN
+                and isinstance(previous.get("moves"), dict)
+                and all(isinstance(previous.get(k), list) for k in ("ignored", "edits", "hand", "create", "remove"))
+                and all(isinstance(previous.get(k), bool) for k in ("apply", "done"))):
+            raise ValueError(f"not a rehome plan: {path}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
@@ -609,16 +662,14 @@ def main():
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
     try:
-        if (Path.cwd() / "__init__.py").exists() or not any((Path.cwd() / r).is_dir() for r in ROOTS):
+        if Path("__init__.py").exists() or not all(Path(r).is_dir() for r in ("apps", "cocbot")):
             raise ValueError("run in the top folder of the checkout, not inside a package")
         paths, ignored = manifest(args.manifest)
         done = all(not Path(a).exists() and Path(b).is_file() for a, b in paths.items())
         report = dict(moves=paths, ignored=ignored, apply=args.apply, done=done,
                       scan=SCAN, edits=[], hand=[], create=[], remove=[])
-        if args.json and (args.json.resolve() == args.manifest.resolve()
-                          or args.json.suffix.lower() == ".py" or args.json.is_symlink()
-                          or args.json.name.lower().startswith(".env")):
-            raise ValueError("unsafe JSON output path")
+        if args.json:
+            check_json(args.json, args.manifest)
         output = {} if done else plan(paths, report, args.manifest, args.json)
         if args.json:
             args.json.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf8")

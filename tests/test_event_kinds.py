@@ -7,7 +7,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
-from cocbot.campaigns.event_kinds import PULP_LUCK
+from cocbot.campaigns.event_kinds import PULP_HEAL, PULP_LUCK
 from cocbot.campaigns.service import CampaignService
 from cocbot.db.connection import connect
 from cocbot.db.migrate import discover, migrate
@@ -86,31 +86,78 @@ CASES = (
 MIGRATION = "195_event_kinds.py"
 
 
+# File under cocbot, enclosing function, call, kind expression. One entry per call.
+LUCK_EXEMPTIONS = {
+    ("pulp/service.py", "PulpService._run", "self._apply", "kind"),  # Forwards checked action
+    ("pulp/service.py", "PulpService._apply", "self.campaigns.pulp_change_in_tx", "kind"),  # Logs checked action
+}
+
+
+class LuckCalls(ast.NodeVisitor):
+    """Check every call by method name, including unrelated receivers."""
+    def __init__(self, path):
+        self.path = path
+        self.scope = []
+        self.exemptions = LUCK_EXEMPTIONS.copy()
+        self.actions = set()
+
+    def visit_FunctionDef(self, node):
+        self.scope.append(getattr(node, "name", "<lambda>"))
+        self.generic_visit(node)
+        self.scope.pop()
+
+    visit_AsyncFunctionDef = visit_ClassDef = visit_Lambda = visit_FunctionDef
+
+    def visit_Call(self, call):
+        self.generic_visit(call)
+        func, args = call.func, call.args
+        # A partial can supply the kind before the eventual call.
+        if args and (isinstance(func, ast.Name) and func.id == "partial"
+                     or isinstance(func, ast.Attribute) and func.attr == "partial"):
+            func, args = args[0], args[1:]
+        if isinstance(func, ast.Attribute):
+            method = func.attr
+        elif isinstance(func, ast.Name) and func.id == "pulp_change_in_tx":
+            method = func.id
+        else:
+            return
+        if method not in ("_apply", "_run", "pulp_change_in_tx"):
+            return
+        pos = 2 if method == "_apply" else 3
+        kinds = args[pos:pos + 1] + [kw.value for kw in call.keywords if kw.arg == "kind"]
+        arg = kinds[0] if len(kinds) == 1 else None
+        site = (self.path, ".".join(self.scope), ast.unparse(call.func))
+        key = (*site, ast.unparse(arg) if arg else None)
+        if key in self.exemptions:
+            self.exemptions.remove(key)
+            return
+        problem = "expected literal kind"
+        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+            action = arg.value
+            # Healing changes HP only and writes its own History event.
+            healing = site == ("pulp/service.py", "PulpService.heal", "self._run") and action == "heal"
+            history = PULP_HEAL if healing else PULP_LUCK.get(action)
+            if history == "pulp_" + action:
+                self.actions.add(action)
+                return
+            problem = action
+        raise AssertionError(
+            f"{self.path}:{call.lineno} {method}: {problem}. "
+            "Rename the method if it has nothing to do with Luck, or add the call to "
+            "LUCK_EXEMPTIONS in tests/test_event_kinds.py."
+        )
+
+
 def test_luck_actions_have_history_kinds():
-    # _run forwards kind to _apply, which forwards it to pulp_change_in_tx.
-    # Group recovery calls _apply directly. Combat refunds Luck directly.
     root = Path(__file__).resolve().parents[1] / "cocbot"
-    positions = {"_run": 3, "_apply": 2, "pulp_change_in_tx": 3}
     seen = set()
     for path in sorted(root.rglob("*.py")):
-        actions = set()
-        for call in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
-            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
-                continue
-            method = call.func.attr
-            if method not in positions:
-                continue
-            if len(call.args) <= positions[method]:
-                continue
-            arg = call.args[positions[method]]
-            if method != "_run" and isinstance(arg, ast.Name) and arg.id == "kind":
-                continue
-            actions.add(ast.literal_eval(arg))
-        actions.discard("heal")  # Its plan leaves luck_after equal to luck.
-        for action in actions:
-            assert action in PULP_LUCK, (path.name, action)
-            assert PULP_LUCK[action] == "pulp_" + action
-        seen |= actions
+        source = path.read_bytes()
+        if not any(name in source for name in (b"_apply", b"_run", b"pulp_change_in_tx")):
+            continue
+        calls = LuckCalls(path.relative_to(root).as_posix())
+        calls.visit(ast.parse(source, filename=str(path)))
+        seen |= calls.actions
     # Every file is scanned, so a call site added anywhere is checked; the known ones must be found.
     assert {"scratch", "recover_luck", "talent_spend", "hh_back"} <= seen, seen
 

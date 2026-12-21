@@ -1,4 +1,4 @@
-"""A module patch must still reach a global lookup in the patched module."""
+"""A module patch must still reach a lookup of the patched name."""
 from pathlib import Path
 import subprocess
 import sys

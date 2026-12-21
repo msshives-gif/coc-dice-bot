@@ -3,6 +3,7 @@
 Check the sequence and stored state. Exit 1 for a broken or different
 sequence or any unexpected state change, 2 for unreadable input. Repeat
 --allow to permit value changes in existing columns of matching rows.
+Each allowance must match a change. Wildcards are refused.
 Added or removed rows, columns and tables always fail. Non-state fields
 are informational only. Use diff.py to check messages and exact bytes.
 """
@@ -88,6 +89,9 @@ def compare(left, right, allowed):
         print("   ", show(examples[table])[:900])
     for (table, column, old, new), count in sorted(counts.items()):
         print(f"allowed {table}.{column}: {old} -> {new}: {count}")
+    for table, column in sorted(allowed - {(t, c) for t, c, _, _ in counts}):
+        print(f"unused --allow {table}.{column}")
+        failed = True
     return int(failed)
 
 
@@ -99,6 +103,8 @@ def main():
     args = parser.parse_args()
     allowed = set()
     for item in args.allow:
+        if "*" in item:
+            parser.error(f"unsupported wildcard: {item}")
         parts = item.split(".")
         if len(parts) != 2 or not all(parts):
             parser.error("use --allow table.column")
