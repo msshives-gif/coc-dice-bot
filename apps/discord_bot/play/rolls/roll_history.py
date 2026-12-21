@@ -4,7 +4,7 @@ import dataclasses
 
 import discord
 
-from apps.discord_bot.play.rolls.roll_views import campaign_name, outsider_line
+from apps.discord_bot.play.rolls.check_post import campaign_name, outsider_line
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.rolls.service import RollService

@@ -69,7 +69,7 @@ class _Owned(announcer.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
-            from apps.discord_bot.play.rolls.roll_views import _lang      # the presser's language
+            from apps.discord_bot.play.rolls.roll_replies import _lang      # the presser's language
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
             await interaction.response.send_message(render("panel_not_yours", lang), ephemeral=True)
             return False

@@ -167,7 +167,8 @@ def old_private_roll(conn: sqlite3.Connection, user_id: object, guild_id: object
 
 def roll_message(db_path: str, roll, display_name: str = "User", lang: str = "en") -> dict:
     """What /check sends for a stored roll: its embed, its buttons (when it has any) and ephemeral for a private one."""
-    from apps.discord_bot.play.rolls.roll_views import roll_embed, roll_view
+    from apps.discord_bot.play.rolls.check_post import roll_embed
+    from apps.discord_bot.play.rolls.roll_views import roll_view
     kwargs = {"embed": roll_embed(db_path, roll, display_name, lang)}
     view = roll_view(db_path, roll, display_name, lang)
     if view is not None:

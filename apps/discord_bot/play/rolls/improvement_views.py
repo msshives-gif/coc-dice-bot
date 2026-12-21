@@ -66,12 +66,12 @@ def pow_button(db_path, roll_id, lang, private):
 
 
 def _lang(db_path: str, interaction) -> str:
-    from apps.discord_bot.play.rolls.roll_views import _lang as lang_of
+    from apps.discord_bot.play.rolls.roll_replies import _lang as lang_of
     return lang_of(db_path, interaction.user.id, getattr(interaction, "locale", None))
 
 
 async def _private(interaction, text: str) -> None:
-    from apps.discord_bot.play.rolls.roll_views import _reply
+    from apps.discord_bot.play.rolls.roll_replies import _reply
     await _reply(interaction, text)
 
 
@@ -171,7 +171,8 @@ async def _tick(db_path: str, interaction, roll_id: int, question):
 
 async def press_tick(view, interaction) -> None:
     """The Tick button on a roll's message (LuckButtonView): the message is redrawn with its line and without it."""
-    from apps.discord_bot.play.rolls.roll_views import roll_embed, roll_view
+    from apps.discord_bot.play.rolls.check_post import roll_embed
+    from apps.discord_bot.play.rolls.roll_views import roll_view
     roll = await _tick(view.db_path, interaction, view.roll_id, view.tick_button.question)
     if roll is None:
         return

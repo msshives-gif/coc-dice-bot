@@ -41,7 +41,9 @@ def controls(conn, roll, db_path, lang, opposed=None):
             question.children += (b,)
 
             async def callback(interaction):
-                from apps.discord_bot.play.rolls.roll_views import _err, _lang, roll_embed, roll_view
+                from apps.discord_bot.play.rolls.roll_replies import _err, _lang
+                from apps.discord_bot.play.rolls.check_post import roll_embed
+                from apps.discord_bot.play.rolls.roll_views import roll_view
                 actor = interaction.user.id
                 caller = _lang(db_path, actor, getattr(interaction, "locale", None))
                 try:

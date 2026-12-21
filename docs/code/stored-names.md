@@ -171,7 +171,7 @@ Each family says where the name is written, where it is read, one example, and w
 
 - **`roll_events.kind`:** CHECK `IN ('luck_spent')` (`data/sql/014_rolls.sql`). Written by
   `cocbot/rolls/service.py::RollService.spend_luck` and `cocbot/rolls/opposed.py::spend_tie_luck`; read by
-  `apps/discord_bot/play/rolls/roll_views.py::settled_already`. `request_id` is UNIQUE here too.
+  `apps/discord_bot/play/rolls/luck_views.py::settled_already`. `request_id` is UNIQUE here too.
 - **Success levels:** `rolls.natural_level`, `rolls.effective_level`, `roll_events.old_level` and `new_level` hold
   **member names** of `cocbot/mechanics/checks.py::SuccessLevel` (`FUMBLE`, `FAIL`, `SUCCESS`, `HARD`, `EXTREME`,
   `CRITICAL`), written as `.name`. `cocbot/rolls/rules.py::level_from_name` accepts a member name or a value, so the
@@ -214,7 +214,7 @@ A stored question is a decision posted with buttons that must still work after a
   `cocbot/rolls/check_run.py::CheckArgs` with its nested `cocbot/combat_pick.py::Pick`;
   `cocbot/pulp/states.py::Held`; `cocbot/pulp/roll_talents.py::Choice`. A renamed field makes recovery raise
   `TypeError`; a removed one drops data.
-- **Example:** kind `talent`, asked in `apps/discord_bot/play/rolls/roll_views.py::KeeperPickView.__init__` with
+- **Example:** kind `talent`, asked in `apps/discord_bot/play/rolls/keeper_pick_views.py::KeeperPickView.__init__` with
   `asdict(args)` of a `CheckArgs`; its Console line is `wl_talent`.
 
 ### Condition keys

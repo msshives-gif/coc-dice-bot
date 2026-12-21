@@ -120,7 +120,7 @@ def concealed_notes(db_path: str, roll, lang: str) -> list:
 
 def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: object,
            asked: str = "regular") -> discord.Embed:
-    from apps.discord_bot.play.rolls.roll_views import difficulty_dropped_line, roll_embed
+    from apps.discord_bot.play.rolls.check_post import difficulty_dropped_line, roll_embed
     line = render(code, lang, name=roll.investigator_name or "?", keeper=mention(keeper))
     dropped = difficulty_dropped_line(SimpleNamespace(difficulty=asked or "regular"), roll, lang)
     return roll_embed(db_path, roll, keeper_name, lang,

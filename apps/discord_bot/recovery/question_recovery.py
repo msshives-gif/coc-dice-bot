@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from functools import partial
 
 from apps.discord_bot.posts import announcer
+from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
 from apps.discord_bot.posts.questions import QuestionView, _restoring
 import discord
 
@@ -547,7 +548,7 @@ def rebuild(conn, db_path, q, lang):
             return PersonalUndo(view, q["channel_id"], data["seen"])
         return view.ask(db_path, kind, "opener")
     if kind == "talent":
-        from apps.discord_bot.play.rolls.roll_views import KeeperPickView
+        from apps.discord_bot.play.rolls.keeper_pick_views import KeeperPickView
         args = data.pop("args")
         if args.get("pick"):
             args["pick"] = Pick(**args["pick"])
@@ -668,13 +669,13 @@ def rebuild(conn, db_path, q, lang):
             if status.eligible and roll.state_version == data["version"]:
                 if roll.opposed_of and not roll.private:
                     from apps.discord_bot.play.combat.combat_luck_views import recovered_after
-                    return rolls.LuckConfirmView(db_path, status, data["display"], lang,
+                    return LuckConfirmView(db_path, status, data["display"], lang,
                                                  after=recovered_after(svc, db_path, roll, lang))
                 from apps.discord_bot.play.combat.combat_luck_views import recover_set_luck, set_after
                 picker = recover_set_luck(conn, db_path, q["user_id"], q["channel_id"], lang, roll.id)
                 if picker:
-                    return rolls.LuckConfirmView(db_path, status, data["display"], lang, after=set_after(picker))
-                return rolls.LuckConfirmView(db_path, status, data["display"], lang, extra_lines=data["extra"],
+                    return LuckConfirmView(db_path, status, data["display"], lang, after=set_after(picker))
+                return LuckConfirmView(db_path, status, data["display"], lang, extra_lines=data["extra"],
                                              public_message=rolls.public_post(db_path, roll))
             return None
         if kind in ("tie", "defence", "swap"):

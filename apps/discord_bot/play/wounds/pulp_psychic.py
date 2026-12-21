@@ -492,7 +492,7 @@ async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_ro
     """(p. 83): after Luck on a roll, a psychic cost's CON roll it was is settled again from its success (the
     rest of the cost off hit points, cocbot.pulp.psychic.luck_resettle), posted with the hit's lines and buttons.
     s is what luck_resettle wrote, in the Luck spend's own transaction
-    (roll_views.LuckConfirmView; a refusal there spends nothing); None: nothing to say."""
+    (luck_views.LuckConfirmView; a refusal there spends nothing); None: nothing to say."""
     if s is None:
         return
     channel = getattr(interaction, "channel_id", None)

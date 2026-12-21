@@ -54,7 +54,7 @@ class HitChoice(QuestionView):
         await self.choose(interaction, False)
 
     async def choose(self, interaction, resist):
-        from apps.discord_bot.play.rolls.roll_views import _reply
+        from apps.discord_bot.play.rolls.roll_replies import _reply
         notes = []
         try:
             with self.answering(interaction, "resist" if resist else "take") as tx:
@@ -234,7 +234,7 @@ def injury_button(parent, roll, damage):
     async def press(interaction):
         from apps.discord_bot.keeper.adjust_commands import post_result
         from apps.discord_bot.play.wounds.pulp_next import _redraw_roll
-        from apps.discord_bot.play.rolls.roll_views import _err, _reply
+        from apps.discord_bot.play.rolls.roll_replies import _err, _reply
         actor = interaction.user.id
         choice = None
         try:
@@ -280,7 +280,9 @@ def con_view(db_path, hero, damage, lang, preview_id, *, guild=None, channel=Non
 
     async def press(interaction):
         from apps.discord_bot.posts.post_views import hold
-        from apps.discord_bot.play.rolls.roll_views import _reply, roll_embed, roll_view
+        from apps.discord_bot.play.rolls.roll_replies import _reply
+        from apps.discord_bot.play.rolls.check_post import roll_embed
+        from apps.discord_bot.play.rolls.roll_views import roll_view
         user, guild, channel = interaction.user.id, interaction.guild_id, interaction.channel_id
         try:
             with view.answering(interaction, "roll") as tx:

@@ -480,7 +480,7 @@ def _left_line(left_out, lang: str) -> str:
 async def post_recovery_luck(interaction: discord.Interaction, rec, lang: str, pushed: bool = False) -> None:
     """After Luck on a roll, a week's recovery roll it was settles again from its final result (the dice the
     better result earns beyond the first); the public line says what changed. rec is what
-    WD.luck_resettle wrote, in the Luck spend's own transaction (roll_views.LuckConfirmView); None: nothing to say."""
+    WD.luck_resettle wrote, in the Luck spend's own transaction (luck_views.LuckConfirmView); None: nothing to say."""
     if rec is None:
         return
     text = render("b15j_rec_push" if pushed else "b14l_rec_luck", lang, name=rec.name, level=render(f"lvl_{rec.after.name}", lang),
@@ -542,7 +542,8 @@ class RecoveryDiceView(QuestionView):
                   channel_id=getattr(interaction, "channel_id", None))
         # (Keeper Rulebook p. 121): the week's CON roll is the investigator's own CON check, stored and posted
         # with its Luck button (for its player, even when a Keeper pressed); what it heals follows its final result
-        from apps.discord_bot.play.rolls.roll_views import roll_embed, roll_view
+        from apps.discord_bot.play.rolls.check_post import roll_embed
+        from apps.discord_bot.play.rolls.roll_views import roll_view
         try:
             with self.answering(interaction, bp) as conn:
                 WD.check_recovery(conn, interaction.user.id, p.campaign_id, p.post_event, self.investigator_id)

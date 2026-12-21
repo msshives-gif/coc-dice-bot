@@ -302,7 +302,7 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
         roll = svc._get(roll_id)
         if roll and roll.opposed_of:
             from apps.discord_bot.play.rolls.opposed_views import recover_control
-            from apps.discord_bot.play.rolls.roll_views import LuckConfirmView
+            from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
             # An open menu already offers the exact prices. Keep it alongside any Tick.
             if any(isinstance(getattr(item, "question", None), LuckConfirmView)
                    for item in getattr(view, "children", ())):

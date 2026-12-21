@@ -64,7 +64,7 @@ limits are ages read from the database.
 | A stored question left open | 60 days, then marked `stale` with answer `expired` | `cocbot/campaigns/questions.py::expire`, run in `on_ready` |
 | Delivered sheet-change rows | deleted after 30 days; pending rows never | `cocbot/db/sheet_outbox.py::prune` |
 
-The Keeper's talent pick request (`apps/discord_bot/play/rolls/roll_views.py::KeeperPickView`) keeps its own 30-minute
+The Keeper's talent pick request (`apps/discord_bot/play/rolls/keeper_pick_views.py::KeeperPickView`) keeps its own 30-minute
 clock in memory (`posted_at`). When it is rebuilt, `rebuild` moves that clock back by the time since the
 question was asked.
 
@@ -148,7 +148,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `magic` | confirm a magic-point shortfall before a typed adjustment | opener_keeper or opener | `apps/discord_bot/keeper/magic_views.py::MagicChoice` | the same class |
 | `personal` | the ruling for a hit at 0 HP outside a campaign | opener | `apps/discord_bot/play/wounds/zero_hit.py::personal_offer` | `apps/discord_bot/play/wounds/zero_hit.py::ZeroChoice` |
 | `undo` | undo a personal hit at 0 HP | opener | `apps/discord_bot/play/wounds/zero_hit.py::PersonalUndo` | the same class |
-| `luck` | which difficulty to buy with Luck | opener | `apps/discord_bot/play/rolls/roll_views.py::LuckConfirmView` | the same class |
+| `luck` | which difficulty to buy with Luck | opener | `apps/discord_bot/play/rolls/luck_views.py::LuckConfirmView` | the same class |
 | `push` | the line saying how the roll is pushed | opener | `apps/discord_bot/play/rolls/roll_views.py::PushModal` | the same form |
 | `tick` | tick the skill for improvement | opener | `apps/discord_bot/play/rolls/improvement_views.py::tick_button` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
 | `roll.effect` | apply a talent part to the roll | opener | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
@@ -156,7 +156,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `psychic.pay` | pay a psychic power's magic-point cost | opener | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
 | `roll.bout` | the Keeper rolls the bout a roll calls for | keeper | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
 | `therapy.recorded` | treat a patient with a Psychoanalysis roll | opener | `apps/discord_bot/play/rolls/roll_views.py::roll_view` | `apps/discord_bot/play/rolls/roll_views.py::roll_view` |
-| `talent` | the Keeper picks a declared talent part's effect before the roll | either | `apps/discord_bot/play/rolls/roll_views.py::KeeperPickView` | the same class |
+| `talent` | the Keeper picks a declared talent part's effect before the roll | either | `apps/discord_bot/play/rolls/keeper_pick_views.py::KeeperPickView` | the same class |
 | `psychic.amount` | the amount of a varying psychic cost | opener | `apps/discord_bot/play/wounds/pulp_psychic.py::PsychicAmountModal` | the same form |
 | `psychic` | roll CON for a cost above the magic points left | opener | `apps/discord_bot/play/wounds/pulp_psychic.py::PsychicConView` | the same class |
 | `psychic.hit` | settle the hit-point part of a psychic cost first | opener | `apps/discord_bot/play/wounds/pulp_psychic.py::with_cost` | Resume, re-running the parent question's own callback |

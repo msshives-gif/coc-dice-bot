@@ -117,7 +117,8 @@ class RollDiscordTests(unittest.TestCase):
         self.assertNotIn("ephemeral", kw)
 
     def test_spend_luck_on_public_roll(self):
-        from apps.discord_bot.play.rolls.roll_views import LuckButtonView, LuckConfirmView
+        from apps.discord_bot.play.rolls.roll_views import LuckButtonView
+        from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
         kw = self.check(ALICE, "STR", 62)
         view = kw["view"]
         self.assertIsInstance(view, LuckButtonView)

@@ -1,6 +1,6 @@
 """Luck on the rolls that are posted inside another post (docs/ROLLS.md "Luck in combat"): a side of an
 opposed roll (on the starter's post before the answer, then on the comparison), a shot of several in a round and a
-volley of automatic fire (on their one post). The spend is the ordinary one (roll_views.LuckConfirmView: one
+volley of automatic fire (on their one post). The spend is the ordinary one (luck_views.LuckConfirmView: one
 transaction with what follows from it, cocbot/combat_luck.py); here are only the buttons and the redraw of the post
 afterwards. Also the Pulp 10 Luck to ignore a weapon's fumble or a gun's jam (Pulp Cthulhu p. 61) on those posts, the
 offer a single attack's own post already carries (pulp_next.offer_fumble)."""
@@ -14,7 +14,9 @@ from dataclasses import replace
 from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.play.rolls.roll_views import LuckConfirmView, _err, _lang, _reply, campaign_name
+from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
+from apps.discord_bot.play.rolls.roll_replies import _err, _lang, _reply
+from apps.discord_bot.play.rolls.check_post import campaign_name
 from cocbot import combat as C
 from cocbot.campaigns.concealed import concealed_campaign
 from cocbot.campaigns.standing import refusal, roll_campaign
@@ -46,7 +48,7 @@ async def open_luck(interaction: discord.Interaction, db_path: str, roll_id: int
         await _reply(interaction, _err(e, lang))
         return
     if not status.eligible:
-        from apps.discord_bot.play.rolls.roll_views import settled_already
+        from apps.discord_bot.play.rolls.luck_views import settled_already
         settled = settled_already(db_path, roll_id, interaction.user.id, lang) \
             if status.reason == "luck_already_spent" else None
         await _reply(interaction, settled or f"⚠️ {render(status.reason, lang)}")
@@ -363,7 +365,7 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
     message = (view.public_message(interaction) if hasattr(view, "original_id")
                else getattr(interaction, "message", None))
     if not ok or stale:
-        from apps.discord_bot.play.rolls.roll_views import settled_already
+        from apps.discord_bot.play.rolls.luck_views import settled_already
         # Luck already spent on this set: what was settled, and the post drawn again with the
         # buttons that follow from it when Discord did not show it
         settled = next((s for s in (settled_already(view.db_path, rid, interaction.user.id, lang) for rid in spent)

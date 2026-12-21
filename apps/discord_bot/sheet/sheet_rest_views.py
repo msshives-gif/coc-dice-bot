@@ -158,7 +158,7 @@ class SheetPagesView(announcer.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if str(interaction.user.id) != str(self.viewer_id):
-            from apps.discord_bot.play.rolls.roll_views import _lang          # the presser's language, not the viewer's
+            from apps.discord_bot.play.rolls.roll_replies import _lang          # the presser's language, not the viewer's
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None)) \
                 if self.db_path else self.lang
             await interaction.response.send_message(render("panel_not_yours", lang), ephemeral=True)

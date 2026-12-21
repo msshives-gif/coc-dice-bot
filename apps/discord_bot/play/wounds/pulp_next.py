@@ -558,7 +558,8 @@ async def _redraw_roll(parent, message) -> None:
     """The roll's message drawn again (its line and buttons as they now stand)."""
     if message is None:
         return
-    from apps.discord_bot.play.rolls.roll_views import roll_embed, roll_view
+    from apps.discord_bot.play.rolls.check_post import roll_embed
+    from apps.discord_bot.play.rolls.roll_views import roll_view
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
     if roll is None:
@@ -1014,7 +1015,8 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
 
 async def post_stored_check(interaction, db_path, roll, lang, bare_line=None, *, near_death=False):
     """Draw the stored roll after its judgement commits."""
-    from apps.discord_bot.play.rolls.roll_views import roll_embed, roll_view
+    from apps.discord_bot.play.rolls.check_post import roll_embed
+    from apps.discord_bot.play.rolls.roll_views import roll_view
     if near_death and outcome(roll).passed:
         bare_line = render("tr2_near_pass", lang)
     if bare_line is not None:       # a roll posted without Luck or Push, the line saying why
@@ -1162,7 +1164,8 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
     spend Luck on it afterwards (the Keeper never can: the Luck button answers its roller only). Returns the roll (None:
     refused, said). args, another check made the same way (a party prompt's roll for an absent player);
     a weapon-skill roll with no weapon picked raises PickNeeded, rolling nothing (weapon_pick_views.picking asks)."""
-    from apps.discord_bot.play.rolls.roll_views import roll_embed, roll_view
+    from apps.discord_bot.play.rolls.check_post import roll_embed
+    from apps.discord_bot.play.rolls.roll_views import roll_view
     with get_conn(db_path) as conn:
         r = conn.execute("SELECT user_id FROM campaign_investigators WHERE campaign_id=? AND investigator_id=?",
                          (int(campaign_id), int(investigator_id))).fetchone()

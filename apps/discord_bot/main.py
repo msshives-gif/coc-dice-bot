@@ -24,7 +24,9 @@ from cocbot.characters.check_target import (
 )
 from cocbot.campaigns.checks import CheckPlan, plan_check, refuse_hidden_roll, roller_investigator, check_ruleset
 from apps.discord_bot.play.rolls.roll_history import detail_embed, recent_embed
-from apps.discord_bot.play.rolls.roll_views import keeper_request, roll_embed, roll_view
+from apps.discord_bot.play.rolls.keeper_pick_views import keeper_request
+from apps.discord_bot.play.rolls.check_post import roll_embed
+from apps.discord_bot.play.rolls.roll_views import roll_view
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import (CharacterError, InvestigatorService,
                                        playing_campaign)      # its Luck only in its campaign
@@ -426,7 +428,7 @@ def register_commands(bot: CocBot) -> None:
             stored(roll)
 
         from apps.discord_bot.play.wounds.wound_views import after_check
-        from apps.discord_bot.play.rolls.roll_views import difficulty_dropped_line
+        from apps.discord_bot.play.rolls.check_post import difficulty_dropped_line
         judged_now = out.wound
         embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang,
                            extra_lines=difficulty_dropped_line(args, roll, lang))
