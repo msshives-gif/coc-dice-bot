@@ -1125,7 +1125,7 @@ class PulpService:
                        source="wound") -> Tuple[R.WoundOutcome, int]:
         """`/pulp wound` with apply, outside any campaign: the outcome of one hit (worked out on the HP read under
         the lock) and the HP now, lowered by ``damage`` (never below 0). Damage 0 writes nothing. A campaign
-        participant's wound goes through /adjust's writer instead (apps/discord_bot/pulp_cog.py)."""
+        participant's wound goes through /adjust's writer instead (apps/discord_bot/play/luck/pulp_cog.py)."""
         if self.conn.in_transaction:
             self.conn.commit()
         self.conn.execute("BEGIN IMMEDIATE")

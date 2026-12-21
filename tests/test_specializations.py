@@ -358,7 +358,7 @@ class ScreenTests(unittest.TestCase):
         return Ctx(self.db, user, GUILD, lang)
 
     def step(self, inv_id, step=None, lang="en", user=ALICE, **state):
-        from apps.discord_bot.creation_views import render_step
+        from apps.discord_bot.creation.creation_views import render_step
         return self.build(lambda: render_step(self.ctx(lang, user), inv_id, step, **state))
 
     def click(self, callback, *args, user=ALICE):
@@ -393,8 +393,8 @@ class ScreenTests(unittest.TestCase):
 
     # a fixed family group on the Choices step
     def test_choices_names_the_fixed_language_and_saves_it(self):
-        from apps.discord_bot.choices_form import ChoicesFormView
-        from apps.discord_bot.creation_views import ChoiceSpecView
+        from apps.discord_bot.creation.choices_form import ChoicesFormView
+        from apps.discord_bot.creation.creation_views import ChoiceSpecView
         a = self.hero()
         embed, view = self.step(a, "choices", group=1)                    # Antiquarian slot 4: Language (Other)
         self.assertIsInstance(view, ChoiceSpecView)
@@ -417,7 +417,7 @@ class ScreenTests(unittest.TestCase):
 
     # ticking a family in an "any" group, and the refund rule
     def test_ticking_pilot_in_any_group_names_it_and_renaming_waits_when_points_return(self):
-        from apps.discord_bot.creation_views import ChoiceSpecView
+        from apps.discord_bot.creation.creation_views import ChoiceSpecView
         from cocbot.occupations.service import CreationService
         a = self.hero()
         _, view = self.step(a, "choices", group=3, query="pilot")          # slot 7: any one skill
@@ -451,7 +451,7 @@ class ScreenTests(unittest.TestCase):
 
     # the Interest picker
     def test_interest_picker_names_survival_then_points(self):
-        from apps.discord_bot.creation_views import InterestPointsModal, InterestSpecView
+        from apps.discord_bot.creation.creation_views import InterestPointsModal, InterestSpecView
         a = self.hero()
         _, view = self.step(a, "allocation", picking=True, query="survival")
         self.assertIn("survival", view.picker.keys)
@@ -483,8 +483,8 @@ class ScreenTests(unittest.TestCase):
 
     # the archetype points screen
     def test_archetype_screen_adds_a_specialization_and_gives_it_points(self):
-        from apps.discord_bot import pulp_creation_views as P
-        from apps.discord_bot.creation_views import ArchetypeSpecView
+        from apps.discord_bot.creation import pulp_creation_views as P
+        from apps.discord_bot.creation.creation_views import ArchetypeSpecView
         h = self.hero("pulp", "pulp_archaeologist", archetype="adventurer")
         _, ap = self.step(h, "allocation", screen="archetype")
         self.assertEqual([b.label for b in ap.add_buttons],
@@ -516,8 +516,8 @@ class ScreenTests(unittest.TestCase):
 
     # panel, sheet and the /check autocomplete
     def test_held_specialization_on_panel_sheet_and_check_autocomplete(self):
-        from apps.discord_bot import creation_views
-        from apps.discord_bot.views import render_panel
+        from apps.discord_bot.creation import creation_views
+        from apps.discord_bot.sheet.views import render_panel
         from cocbot.occupations.service import CreationService
         from cocbot.specializations import ensure
         a = self.hero()

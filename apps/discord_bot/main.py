@@ -10,9 +10,9 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from apps.discord_bot.campaign_cog import CampaignCog, KeeperCog
-from apps.discord_bot.characters_cog import CharacterCog
-from apps.discord_bot.pulp_cog import PulpCog
+from apps.discord_bot.keeper.campaign_cog import CampaignCog, KeeperCog
+from apps.discord_bot.sheet.characters_cog import CharacterCog
+from apps.discord_bot.play.luck.pulp_cog import PulpCog
 from apps.discord_bot.posts.panels import reply_error, Ctx
 from cocbot.bug_reports import TEXT_LIMIT, issue_link, report
 from cocbot.characters.check_target import (
@@ -23,8 +23,8 @@ from cocbot.characters.check_target import (
     CheckTargetError,
 )
 from cocbot.campaigns.checks import CheckPlan, plan_check, refuse_hidden_roll, roller_investigator, check_ruleset
-from apps.discord_bot.roll_history import detail_embed, recent_embed
-from apps.discord_bot.roll_views import keeper_request, roll_embed, roll_view
+from apps.discord_bot.play.rolls.roll_history import detail_embed, recent_embed
+from apps.discord_bot.play.rolls.roll_views import keeper_request, roll_embed, roll_view
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import (CharacterError, InvestigatorService,
                                        playing_campaign)      # its Luck only in its campaign
@@ -36,7 +36,7 @@ from cocbot.db.repo_skill_defs import search_skills
 from cocbot.i18n import render, skill_names_by_lang, LANG_NAMES
 from cocbot.mechanics.checks import RAW_RULES
 from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
-from apps.discord_bot.check_embed import CheckEmbedInput
+from apps.discord_bot.play.rolls.check_embed import CheckEmbedInput
 from cocbot.campaigns.questions import expire
 from cocbot.preferences import get_language, set_language
 from cocbot.rolls import expression
@@ -361,19 +361,19 @@ def register_commands(bot: CocBot) -> None:
                 else "cb_not_opposed"
             await interaction.response.send_message(f"❌ {render(why, lang)}", ephemeral=True)
             return
-        from apps.discord_bot.weapon_pick_views import picking      # the weapon before the dice
+        from apps.discord_bot.play.combat.weapon_pick_views import picking      # the weapon before the dice
 
         async def go(interaction, args) -> None:
             if shots and shots > 1:             # several shots in a round, one post as automatic fire
-                from apps.discord_bot.combat_views import several_shots
+                from apps.discord_bot.play.combat.combat_views import several_shots
                 await several_shots(bot.db_path, interaction, args, lang)
                 return
             if bullets:                         # automatic fire, its volleys and one summary
-                from apps.discord_bot.combat_views import auto_fire
+                from apps.discord_bot.play.combat.combat_views import auto_fire
                 await auto_fire(bot.db_path, interaction, args, lang)
                 return
             if opposed:                         # the first side of an opposed roll
-                from apps.discord_bot.opposed_views import start_opposed
+                from apps.discord_bot.play.rolls.opposed_views import start_opposed
                 await start_opposed(bot.db_path, interaction, args)
                 return
             await plain_check(interaction, args)
@@ -401,7 +401,7 @@ def register_commands(bot: CocBot) -> None:
             await interaction.response.send_message(f"❌ {localize(e.args[0] if e.args else e, lang)}", ephemeral=True)
             return
         except CharacterError as e:
-            from apps.discord_bot.ammo_views import empty_reply      # an empty gun offers Reload
+            from apps.discord_bot.play.combat.ammo_views import empty_reply      # an empty gun offers Reload
             if await empty_reply(bot.db_path, interaction, e, lang):
                 return
             # every refusal of the declare option follows the viewer's language, as the apply refusals do
@@ -425,8 +425,8 @@ def register_commands(bot: CocBot) -> None:
         if stored is not None and not question:
             stored(roll)
 
-        from apps.discord_bot.wound_views import after_check
-        from apps.discord_bot.roll_views import difficulty_dropped_line
+        from apps.discord_bot.play.wounds.wound_views import after_check
+        from apps.discord_bot.play.rolls.roll_views import difficulty_dropped_line
         judged_now = out.wound
         embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang,
                            extra_lines=difficulty_dropped_line(args, roll, lang))
@@ -444,9 +444,9 @@ def register_commands(bot: CocBot) -> None:
         if not roll.private:
             changes.claim(attack=f"roll:{roll.id}")
         await after_check(bot.db_path, interaction, roll, lang, judged_now)
-        from apps.discord_bot.pulp_next import after_read       # one follow-up
+        from apps.discord_bot.play.wounds.pulp_next import after_read       # one follow-up
         await after_read(bot.db_path, interaction, roll, lang)
-        from apps.discord_bot.pulp_next import after_augment     # an augmented use's Sanity
+        from apps.discord_bot.play.wounds.pulp_next import after_augment     # an augmented use's Sanity
         await after_augment(bot.db_path, interaction, roll, lang)
 
     check.extras["plain_check"] = plain_check      # a party prompt's roll (party_views.PromptView)
@@ -467,11 +467,11 @@ def register_commands(bot: CocBot) -> None:
                                        show_luck=bool(getattr(view, "luck_button", None))))
         except CharacterError as e:
             if view is None and line is None:
-                from apps.discord_bot.combat_views import finished_damage
+                from apps.discord_bot.play.combat.combat_views import finished_damage
                 receipt = finished_damage(bot.db_path, interaction.user.id, getattr(interaction, "channel_id", None),
                                           lang, roll=roll)
                 if receipt:
-                    from apps.discord_bot.sanity_day_views import send_parts
+                    from apps.discord_bot.play.sanity.sanity_day_views import send_parts
                     await send_parts(interaction.response.send_message, interaction.followup.send, receipt, None,
                                      ephemeral=True)
                     return
@@ -639,7 +639,7 @@ def register_commands(bot: CocBot) -> None:
         # user-facing CharacterErrors are shown as-is, anything else is logged.
         await reply_error(interaction, getattr(error, "original", error))
 
-    from apps.discord_bot.adjust_commands import register_adjust
+    from apps.discord_bot.keeper.adjust_commands import register_adjust
     register_adjust(bot)        # /adjust
 
 

@@ -4,7 +4,7 @@ The Keeper Rulebook's (pp. 401-405) and Pulp Cthulhu's (pp. 256-261) weapons, na
 bot's skill key, whether it impales and how much of the damage bonus it adds, and each book's price. A weapon taken from the list is written
 to the sheet with every field filled (cocbot.characters.sheet_rest), its impale yes/no and, when its formula writes no
 damage bonus, its share as the weapon's own settings; every field stays editable. No Discord here:
-apps/discord_bot/weapon_list_views.py draws it.
+apps/discord_bot/sheet/weapon_list_views.py draws it.
 """
 from __future__ import annotations
 

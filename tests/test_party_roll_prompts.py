@@ -1,4 +1,4 @@
-"""The party readout's roll prompts (apps/discord_bot/party_views.py).
+"""The party readout's roll prompts (apps/discord_bot/keeper/party_views.py).
 
 Masks (Pulp) at TABLE with Ada (Alice) and Erin; Erin is marked Dying. Expected values by hand from the dice fed in.
 """
@@ -98,7 +98,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         san = self.q("SELECT san_current FROM investigators WHERE investigator_id=?", self.ada_id)
         view = self.readout("SAN")
         view.picked = [self.ada_id]
-        from apps.discord_bot.party_views import LossModal
+        from apps.discord_bot.keeper.party_views import LossModal
         from tests.fakes import set_input
         modal = LossModal(view)
         set_input(modal.loss, "0/1D4")

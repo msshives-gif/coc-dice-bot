@@ -219,7 +219,7 @@ class TalentRollTests(_Helpers):
 
     # --- automatic effects recorded with the roll; the message reads the rows -----------------------------
     def test_automatic_die_is_recorded_and_the_message_is_built_from_the_rows(self):
-        from apps.discord_bot.roll_views import roll_embed
+        from apps.discord_bot.play.rolls.roll_views import roll_embed
         from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE as MAX
         from cocbot.rolls.service import RollService
         self.skill("Spot Hidden", 60)

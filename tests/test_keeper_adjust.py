@@ -130,7 +130,7 @@ class KeeperAdjustBase(unittest.TestCase):
         return i
 
     def adjust(self, uid=ALICE, channel=TABLE, *, confirm=True, **opts):
-        from apps.discord_bot.keeper_views import ConfirmView
+        from apps.discord_bot.keeper.keeper_views import ConfirmView
         i = self.it(uid, channel)
         self.arun(self.bot.tree.get_command("adjust").callback(i, **opts))
         (call,) = i.response.calls
@@ -210,7 +210,7 @@ class WhoTests(KeeperAdjustBase):
     def test_the_investigator_option(self):
         """A picked value is the investigator's number; a typed one is the number, else one participant's name in
         any letter case; anything else is refused. The autocomplete lists the active participants for Keepers only."""
-        from apps.discord_bot.adjust_commands import investigator_choices
+        from apps.discord_bot.keeper.adjust_commands import investigator_choices
         for typed, whose in ((str(self.ada_id), self.ada_id), ("ADA", self.ada_id), (" erin ", self.erin_id)):
             self.put(hp=24)
             self.put(iid=self.erin_id, hp=24)
@@ -360,7 +360,7 @@ class NothingLostTests(KeeperAdjustBase):
                          [(self.cid, self.ada_id, str(LAMP_CH))])
 
     def test_change_sheet_checks_the_selected_field_before_replacing_it(self):
-        from apps.discord_bot.keeper_views import ChangeModal
+        from apps.discord_bot.keeper.keeper_views import ChangeModal
         from apps.discord_bot.posts.panels import Ctx
         ctx = Ctx(self.db, KEEPER, GUILD, channel_id=TABLE)
         modal = self.arun(self._make(lambda: ChangeModal(ctx, self.cid, self.ada_id, "Ada")))
@@ -401,7 +401,7 @@ class NothingLostTests(KeeperAdjustBase):
         self.assertEqual(self.snapshot(), before)
 
     def open_form(self):
-        from apps.discord_bot.keeper_views import render_detail
+        from apps.discord_bot.keeper.keeper_views import render_detail
         from apps.discord_bot.posts.panels import Ctx
         _, detail = self.arun(self._make(lambda: render_detail(Ctx(self.db, KEEPER, GUILD), self.cid, self.ada_id)))
         click = self.it(KEEPER, TABLE)
@@ -489,7 +489,7 @@ class RecordTests(KeeperAdjustBase):
     def test_history_and_revert_through_the_panel(self):
         """One resource event per changed field under the player; the Keeper's History shows it with the
         player's mention; Revert restores the old value, and is refused when the value changed since."""
-        from apps.discord_bot.keeper_views import render_history
+        from apps.discord_bot.keeper.keeper_views import render_history
         from apps.discord_bot.posts.panels import Ctx
         self.adjust(hp="-3", san="-2", reason="Bite")
         embed, view = self.arun(NothingLostTests._make(

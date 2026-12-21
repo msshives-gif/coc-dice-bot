@@ -67,16 +67,16 @@ async def recover_table_control(db, interaction, parts, lang):
     view = line = None
     with get_conn(db) as conn:
         if action == "san.add":
-            from apps.discord_bot.pulp_table_next import legacy_add
+            from apps.discord_bot.play.sanity.pulp_table_next import legacy_add
             try:
                 view, line = legacy_add(conn, db, interaction, lang)
             except CharacterError as exc:
                 line = localize(exc.args[0], lang)
         elif action == "san.talent":
-            from apps.discord_bot.sanity_day_views import legacy_talent
+            from apps.discord_bot.play.sanity.sanity_day_views import legacy_talent
             view, line = legacy_talent(conn, db, interaction, lang)
         elif action == "set.luck":
-            from apps.discord_bot.combat_luck_views import recover_set_luck
+            from apps.discord_bot.play.combat.combat_luck_views import recover_set_luck
             if old:
                 row = conn.execute("SELECT roll_id FROM questions WHERE message_id=? AND channel_id=? "
                                    "AND kind IN ('damage.post','tick') LIMIT 1", (msg.id, str(channel))).fetchone()
@@ -96,7 +96,7 @@ async def recover_table_control(db, interaction, parts, lang):
             if not view:
                 line = render("shot_luck_closed", lang)
         else:
-            from apps.discord_bot.sanity_loss_views import recover_reduction
+            from apps.discord_bot.play.sanity.sanity_loss_views import recover_reduction
             if old:
                 # Match the translated roll marker, not another number in the hero or campaign name.
                 markers = [render("rs3_head", loc, name="", campaign="", roll="{}", result="").split("· ")[-1]
@@ -136,7 +136,7 @@ STEPS = ("age", "occupation", "choices", "allocation", "review", "archetype", "t
 
 
 def _sheet(ctx, screen, iid, detail):
-    from apps.discord_bot import sheet_rest_views as rest, views
+    from apps.discord_bot.sheet import sheet_rest_views as rest, views
     if screen == "list":
         return views.render_collection(ctx, show_archived=detail == "archived")
     if screen == "view":
@@ -150,24 +150,24 @@ def _sheet(ctx, screen, iid, detail):
     if screen == "weapons":
         return rest.render_weapons(ctx, iid, int(detail) if detail.isdecimal() else None)
     if screen == "catalogue":
-        from apps.discord_bot.weapon_list_views import render_list
+        from apps.discord_bot.sheet.weapon_list_views import render_list
         return render_list(ctx, iid)
     if screen == "options":
-        from apps.discord_bot.pulp_creation_views import render_options
+        from apps.discord_bot.creation.pulp_creation_views import render_options
         return render_options(ctx, iid)
     if inv.status == "draft":
         if screen == "campaign":
-            from apps.discord_bot.campaign_choice_views import render_campaign_choice
+            from apps.discord_bot.creation.campaign_choice_views import render_campaign_choice
             return render_campaign_choice(ctx, iid)
         if screen == "arrange":
-            from apps.discord_bot.arrange_views import render_arrange
+            from apps.discord_bot.creation.arrange_views import render_arrange
             rev, _, values = detail.partition(".")
             if rev == str(inv.rev) and len(values) == 2 * len(CHARACTERISTICS) and values.isdecimal():
                 pending = {key: int(values[i:i+2]) for i, key in zip(range(0, len(values), 2), CHARACTERISTICS)}
                 return render_arrange(ctx, iid, pending, inv.rev)
             return render_arrange(ctx, iid)
         if screen in STEPS:
-            from apps.discord_bot.creation_views import render_step
+            from apps.discord_bot.creation.creation_views import render_step
             state = {}
             if screen == "choices" and detail:
                 group, _, category = detail.partition(".")
@@ -184,7 +184,7 @@ def _sheet(ctx, screen, iid, detail):
 
 
 def recover(db, interaction, parts, lang):
-    from apps.discord_bot import views
+    from apps.discord_bot.sheet import views
     user = interaction.user.id
     channel = getattr(interaction, "channel_id", None)
     ctx = Ctx(db, user, getattr(interaction, "guild_id", None), lang, channel)
@@ -198,7 +198,8 @@ def recover(db, interaction, parts, lang):
         return render("screen_" + screen, lang), {}
     try:
         if screen in ("console", "history", "keeper_sheet"):
-            from apps.discord_bot import keeper_views as keeper, sheet_rest_views as rest
+            from apps.discord_bot.keeper import keeper_views as keeper
+            from apps.discord_bot.sheet import sheet_rest_views as rest
             cid = int(detail)
             if screen == "history":
                 embed, view = keeper.render_history(ctx, cid, iid or None)

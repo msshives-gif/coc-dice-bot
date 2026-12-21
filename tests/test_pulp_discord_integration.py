@@ -56,10 +56,10 @@ def text_of(call):
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class IntegrationTests(unittest.TestCase):
     def setUp(self):
-        from apps.discord_bot.campaign_cog import CampaignCog, KeeperCog
-        from apps.discord_bot.characters_cog import CharacterCog
+        from apps.discord_bot.keeper.campaign_cog import CampaignCog, KeeperCog
+        from apps.discord_bot.sheet.characters_cog import CharacterCog
         from apps.discord_bot.main import CocBot, register_commands
-        from apps.discord_bot.pulp_cog import PulpCog
+        from apps.discord_bot.play.luck.pulp_cog import PulpCog
         from cocbot.db.bootstrap import bootstrap
         from cocbot.db.connection import get_conn
 
@@ -143,7 +143,7 @@ class IntegrationTests(unittest.TestCase):
         return interaction.response.calls[0]
 
     def step(self, iid, step=None, user=ALICE, lang="en", **state):
-        from apps.discord_bot.creation_views import render_step
+        from apps.discord_bot.creation.creation_views import render_step
         return self.build(lambda: render_step(self.ctx(user, lang), iid, step, **state))
 
     def pulp_cmd(self, name, interaction, *args, **kwargs):
@@ -182,7 +182,7 @@ class IntegrationTests(unittest.TestCase):
     def test_moving_the_core_offers_a_core_only_reroll_of_both(self):
         """Adventurer (core DEX or APP) chosen over filled characteristics: DEX flagged; moving the core
         to APP re-rolls APP on (1D6+13)x5 = (2+13)x5 = 75 and the old core DEX on 3D6x5 = 45."""
-        from apps.discord_bot import pulp_creation_views as P
+        from apps.discord_bot.creation import pulp_creation_views as P
         iid = self.hero(select=False)                                 # DEX 50, APP 50, no archetype
         _, view = self.step(iid, "archetype")
         _, _, kw = self.click(view.take, "adventurer", "DEX")
@@ -254,7 +254,7 @@ class IntegrationTests(unittest.TestCase):
     # --- ruleset switch -------------------------------------------------------------------
     def test_confirmation_lists_exactly_what_this_hero_loses(self):
         """The confirmation lists preview_switch_ruleset's codes for this hero; a refusal comes first."""
-        from apps.discord_bot.pulp_creation_views import render_ruleset
+        from apps.discord_bot.creation.pulp_creation_views import render_ruleset
         from cocbot.characters.service import CharacterError, InvestigatorService
         iid = self.hero(archetype="beefcake", talents=("keen_vision", "hardened"), select=False)
         embed, _ = self.build(lambda: render_ruleset(self.ctx(), iid))
@@ -289,7 +289,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertNotIn("Other rulesets allowed", info.response.calls[0][2]["embed"].description)
 
     def test_join_refusal_reads_clearly_and_warnings_reach_player_and_keeper(self):
-        from apps.discord_bot.keeper_views import render_request
+        from apps.discord_bot.keeper.keeper_views import render_request
         cid = self.campaign()
         bob = self.hero(BOB, "Bob", "coc7e", finish=True)
         text = text_of(self.camp_cmd("join", it(BOB, TABLE), str(bob)))
@@ -362,7 +362,7 @@ class IntegrationTests(unittest.TestCase):
     def test_talent_step_uses_the_hero_setting_and_rolls_only_open_talents(self):
         """Setting 3 (docs/PULP.md 1.20): three talents save (the step no longer passes the archetype's 2);
         "Roll randomly" fills the open places and skips talents the hero holds (D4 then D10, 1.8)."""
-        from apps.discord_bot import pulp_creation_views as P
+        from apps.discord_bot.creation import pulp_creation_views as P
         from cocbot.characters.service import InvestigatorService
         from cocbot.pulp.service import PulpService
         iid = self.hero(archetype="beefcake", select=False)
@@ -411,7 +411,7 @@ class IntegrationTests(unittest.TestCase):
 
     # --- a Pulp basic sheet says what was not checked -----------------------------------------
     def test_basic_finish_reads_the_campaign_count_again_at_confirmation(self):
-        from apps.discord_bot.views import render_panel
+        from apps.discord_bot.sheet.views import render_panel
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvalidState
         cid = self.campaign()
@@ -429,7 +429,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(self.inv(iid).status, "draft")
 
     def test_basic_sheet_finish_says_what_is_not_checked(self):
-        from apps.discord_bot.views import render_panel
+        from apps.discord_bot.sheet.views import render_panel
         iid = self.hero(archetype="beefcake", select=False)
         panel = self.build(lambda: render_panel(self.ctx(), iid)[1])
         _, _, kw = self.click(panel.finish_button.callback)
@@ -496,7 +496,7 @@ class IntegrationTests(unittest.TestCase):
                              ).fetchone()
         self.assertEqual(tuple(last), (cid, 10, 12))
         # no healing arithmetic left in apps/
-        from apps.discord_bot import pulp_cog
+        from apps.discord_bot.play.luck import pulp_cog
         heal_src = inspect.getsource(pulp_cog.PulpCog.heal.callback)
         self.assertNotIn("healing(", heal_src)
         self.assertNotIn("min(", heal_src)

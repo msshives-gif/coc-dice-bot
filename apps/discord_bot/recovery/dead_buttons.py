@@ -24,7 +24,7 @@ from typing import Optional, Set
 
 import discord
 
-from apps.discord_bot import opposed_views
+from apps.discord_bot.play.rolls import opposed_views
 from cocbot.rolls.outcome import outcome
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, localize
@@ -202,7 +202,7 @@ async def reply(client, interaction) -> None:
         # Checks sent before Post it had a stable id still have a numbered footer.
         number = custom[1] if len(custom) == 2 and custom[0] == "concealed" else None
         if number and number.isdecimal() and len(number) <= 18:
-            from apps.discord_bot.keeper_check import recover_post
+            from apps.discord_bot.keeper.keeper_check import recover_post
             with get_conn(client.db_path) as conn:
                 view = recover_post(conn, client.db_path, interaction.user.id, interaction.channel_id,
                                     int(number), interaction.user.display_name, lang)
@@ -281,12 +281,12 @@ async def reply(client, interaction) -> None:
 def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object, display_name: str, lang: str):
     """Add the roller's live options alongside any saved questions or unrolled damage."""
     from apps.discord_bot.recovery.question_recovery import Offers, Pages
-    from apps.discord_bot.roll_views import LuckButtonView
+    from apps.discord_bot.play.rolls.roll_views import LuckButtonView
     with get_conn(db_path) as conn:
         # Keep only questions from the concealed post itself (e.g. a run).
         if concealed_campaign(conn, roll_id) is not None:
             from apps.discord_bot.recovery.question_recovery import recover
-            from apps.discord_bot.keeper_check import recover_post
+            from apps.discord_bot.keeper.keeper_check import recover_post
             post = recover_post(conn, db_path, user_id, channel_id, roll_id, display_name, lang)
             view, line = recover(db_path, user_id, channel_id, lang, roll=roll_id)
             if not post or not view:
@@ -301,8 +301,8 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
         svc = RollService(conn)
         roll = svc._get(roll_id)
         if roll and roll.opposed_of:
-            from apps.discord_bot.opposed_views import recover_control
-            from apps.discord_bot.roll_views import LuckConfirmView
+            from apps.discord_bot.play.rolls.opposed_views import recover_control
+            from apps.discord_bot.play.rolls.roll_views import LuckConfirmView
             # An open menu already offers the exact prices. Keep it alongside any Tick.
             if any(isinstance(getattr(item, "question", None), LuckConfirmView)
                    for item in getattr(view, "children", ())):
@@ -322,8 +322,8 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
         luck = svc.luck_status(user_id, roll.id).eligible and not getattr(view, "luck_button", None)
         # A campaign patient is chosen after the roll. There may be no saved
         # question yet, and the roll can still heal after Luck and Push close.
-        from apps.discord_bot.pulp_next import HealPickView, heal_candidates, offer_heal
-        from apps.discord_bot.psychoanalysis_views import PatientPickView, offer_treat
+        from apps.discord_bot.play.wounds.pulp_next import HealPickView, heal_candidates, offer_heal
+        from apps.discord_bot.play.sanity.psychoanalysis_views import PatientPickView, offer_treat
         campaign = roll.luck_scope == "campaign" and not roll.private
         menus = [getattr(item, "question", None) for item in getattr(view, "children", ())]
         heal = campaign and offer_heal(conn, roll)
@@ -349,8 +349,8 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
 def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
     """Recover unrolled damage and outstanding rulings in the original channel.
     Only the roller or a campaign Keeper may retrieve the controls."""
-    from apps.discord_bot.combat_views import opposed_damage
-    from apps.discord_bot.roll_views import LuckButtonView
+    from apps.discord_bot.play.combat.combat_views import opposed_damage
+    from apps.discord_bot.play.rolls.roll_views import LuckButtonView
     from apps.discord_bot.recovery.question_recovery import recover
     view, prompt = recover(db_path, user_id, channel_id, lang, roll=roll_id)
     if view:
@@ -363,7 +363,7 @@ def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
             return None, None
         if (not roll.private and roll.channel_id is not None and str(roll.channel_id) == str(channel_id)
                 and roll.campaign_id is not None and roll.luck_scope == "campaign"):
-            from apps.discord_bot.roll_views import roll_view
+            from apps.discord_bot.play.rolls.roll_views import roll_view
             if not refusal(conn, roll.campaign_id, roll.investigator_id):
                 recovered = roll_view(db_path, roll, roll.investigator_name, lang, recovery=True)
                 if recovered:

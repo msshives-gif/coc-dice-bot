@@ -1542,7 +1542,7 @@ CATALOG: Dict[str, tuple] = {
                           "你没有在本频道的团中游玩，因此 `/pulp wound` 在此处不起作用。在团以外的频道，它会扣除你自己英雄的生命值；"
                           "加上 `apply:False` 则只查询一次伤害的后果。也可用 /campaign join 加入本团。"),
     "pp_btn_next_round": ("Next round ({round}): {cost} Luck", "下一轮（第 {round} 轮）：{cost} 点幸运"),
-    # the next step offered on a result (apps/discord_bot/pulp_next.py)
+    # the next step offered on a result (apps/discord_bot/play/wounds/pulp_next.py)
     "nb_btn_fumble": ("Ignore the fumble ({cost} Luck)", "无视大失败（{cost} 点幸运）"),
     "nb_btn_heal": ("Heal", "治疗"),
     "nb_btn_con": ("Roll CON", "进行体质检定"),
@@ -1621,7 +1621,7 @@ CATALOG: Dict[str, tuple] = {
                      "🔮 已支付消耗：{cost} 点魔法值（魔法值 {old} → {new}）。"),
     "np_line_paid_owed": ("🔮 Cost {cost} magic points: {spent} paid (MP {old} → {new}), **{owed}** still owed.",
                           "🔮 消耗 {cost} 点魔法值：已支付 {spent} 点（魔法值 {old} → {new}），仍欠 **{owed}** 点。"),
-    # Tough Guy: the round's damage, reduced, after the Luck is paid (apps/discord_bot/pulp_next.py)
+    # Tough Guy: the round's damage, reduced, after the Luck is paid (apps/discord_bot/play/wounds/pulp_next.py)
     "tg_btn_damage": ("Enter the damage", "输入伤害"),
     "tg_modal_title": ("Damage this round", "本轮伤害"),
     "tg_field_damage": ("Damage taken this round", "本轮受到的伤害"),
@@ -1639,7 +1639,7 @@ CATALOG: Dict[str, tuple] = {
     "np_modal_field": ("Magic points this use costs (1-{max})", "本次使用消耗的魔法值（1-{max}）"),
     "np_amount_invalid": ("Enter a whole number of magic points from 1 to {max}.", "请输入 1 到 {max} 之间的整数魔法值。"),
     "np_reason": ("{skill}: psychic power's cost (roll #{id})", "{skill}：超能力消耗（检定 #{id}）"),
-    # a psychic power's cost above the magic points left: the CON roll (apps/discord_bot/pulp_psychic.py)
+    # a psychic power's cost above the magic points left: the CON roll (apps/discord_bot/play/wounds/pulp_psychic.py)
     "ps_btn_con": ("Roll CON (psychic cost)", "进行体质检定（超能力消耗）"),
     "ps_head": ("🔮 **{name}** · {skill} ({how}) costs **{cost}** MP. Starting MP **{mp}**.",
         "🔮 **{name}** · {skill}（{how}）需 **{cost}** 点魔法，原有 **{mp}** 点。"),
@@ -1703,7 +1703,7 @@ CATALOG: Dict[str, tuple] = {
                          "{skill}：超能力消耗（检定 #{id}），体质检定成功：其余从生命值扣除"),
     "ps_reason_failed": ("{skill}: psychic power's cost (roll #{id}), CON failed: passed out",
                          "{skill}：超能力消耗（检定 #{id}），体质检定失败：陷入昏迷"),
-    # a /pulp table result carried through (apps/discord_bot/pulp_table_next.py)
+    # a /pulp table result carried through (apps/discord_bot/play/sanity/pulp_table_next.py)
     "nt_about": ("🎯 About **{name}**.", "🎯 对象：**{name}**。"),
     "nt_dice": ("🎲 {dice}: **{what}**", "🎲 {dice}：**{what}**"),
     "nt_unit_rounds": ("{n} rounds", "{n} 轮"),
@@ -2012,7 +2012,7 @@ CATALOG: Dict[str, tuple] = {
                       "📚 **{name}**：{skill} 已清除（恢复为基础值）。"),
     "delete_confirm": ("Permanently delete **{name}** and all their skills? This cannot be undone.",
                        "永久删除 **{name}** 及其全部技能？此操作无法撤销。"),
-    # --- Review lists what stops Finish, with a button to each fix (apps/discord_bot/review_views.py) ---
+    # --- Review lists what stops Finish, with a button to each fix (apps/discord_bot/creation/review_views.py) ---
     "u5_fix_name": ("Name your {skill}", "命名你的{skill}"),
     "u5_fix_pick": ("Pick {n} more in: {what}", "再选 {n} 项：{what}"),
     "u5_slot_of": ("{n} of {options}", "从 {options} 中选 {n}"),
@@ -2946,7 +2946,7 @@ CATALOG: Dict[str, tuple] = {
     "sp_failed": ("Could not fill the sheet: `{file}` may be damaged or a different sheet. The person running the bot can "
                   "check the file (the bot's log has the details).",
                   "无法填写角色卡：`{file}` 可能已损坏或不是这张角色卡。运行机器人的人可检查该文件（详情见机器人的日志）。"),
-    # --- the Occupation step: find, look at the card, take (apps/discord_bot/occupation_views.py) ---------
+    # --- the Occupation step: find, look at the card, take (apps/discord_bot/creation/occupation_views.py) ---------
     "ou_intro": ("Find an occupation: browse by letter, search by name, or make a custom one. Choosing one shows its "
                  "card first; nothing changes until you take it.",
                  "查找职业：按字母浏览、按名称搜索，或自定义一个。选中后先显示职业卡，确认选取前不会更改任何内容。"),
@@ -3007,7 +3007,7 @@ CATALOG: Dict[str, tuple] = {
     "ou_next_choices": ("Next: pick its skills.", "下一步：选择本职技能。"),
     "ou_next_points": ("Next: spend your skill points.", "下一步：分配技能点数。"),
     "ou_next_review": ("Next: check and finish.", "下一步：检查并完成。"),
-    # --- one box per pool of points, a preview before saving (apps/discord_bot/points_views.py) ---
+    # --- one box per pool of points, a preview before saving (apps/discord_bot/creation/points_views.py) ---
     "pts_btn_occupation": ("Type occupation points", "输入职业点数"),
     "pts_btn_interest": ("Type interest points", "输入兴趣点数"),
     "pts_btn_archetype": ("Type archetype points", "输入原型点数"),
@@ -3400,7 +3400,7 @@ CATALOG: Dict[str, tuple] = {
     "ev_sanity_int": ("INT roll {new}", "智力检定 {new}"),
     "ev_sanity_mythos": ("The Mythos caused it: Cthulhu Mythos {old} → {new}", "由神话导致：克苏鲁神话 {old} → {new}"),
     "ev_sanity_mythos_san": ("SAN {old} → {new} (Maximum Sanity fell)", "理智 {old} → {new}（理智上限降低）"),
-    # --- the Choices step as one form (apps/discord_bot/choices_form.py) -----------------------
+    # --- the Choices step as one form (apps/discord_bot/creation/choices_form.py) -----------------------
     "cf_footer": ("Submitting a form saves it · Resume with /character edit",
         "提交表单即保存 · 用 /character edit 继续"),
     "cf_btn_fill": ("Fill in choices", "填写选择"),
@@ -5839,7 +5839,7 @@ CATALOG: Dict[str, tuple] = {
     "b15c_btn_take_clear": ("Take {name} and clear the quick-fire values", "选取{name}并清除速攻数值"),
     "b15c_ou_points": ("A quick-fire hero has no occupation points: the values {array} go to eight of its skills and Credit Rating ({book}).",
                        "速攻英雄没有职业点数：数值 {array} 分给其中八项技能和信用评级（{book}）。"),
-    # --- Tough Guy on the hit's own post; apps/discord_bot/pulp_tough_guy.py ---
+    # --- Tough Guy on the hit's own post; apps/discord_bot/play/combat/pulp_tough_guy.py ---
     "b15t_btn_pay": ("Tough Guy ({cost} Luck) · Target with talent",
                      "硬汉（{cost} 幸运）· 仅限有此天赋的受击者"),
     "b15t_btn_apply": ("Apply Tough Guy ({left} left)", "使用硬汉（剩 {left}）"),

@@ -291,8 +291,8 @@ class DiscordTests(unittest.TestCase):
         self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "coc7e"})
         self.env.start()
         self.addCleanup(self.env.stop)
-        from apps.discord_bot.campaign_cog import CampaignCog, KeeperCog
-        from apps.discord_bot.characters_cog import CharacterCog
+        from apps.discord_bot.keeper.campaign_cog import CampaignCog, KeeperCog
+        from apps.discord_bot.sheet.characters_cog import CharacterCog
         from apps.discord_bot.main import CocBot, register_commands
         from cocbot.db.bootstrap import bootstrap
         from cocbot.db.connection import get_conn
@@ -386,8 +386,8 @@ class DiscordTests(unittest.TestCase):
         return it.response.calls[0]
 
     def test_the_campaign_screen_from_the_editor(self):
-        from apps.discord_bot.campaign_choice_views import CampaignChoiceView
-        from apps.discord_bot.views import EditorView, render_panel
+        from apps.discord_bot.creation.campaign_choice_views import CampaignChoiceView
+        from apps.discord_bot.sheet.views import EditorView, render_panel
         a, b = self.campaign("Alpha", 7001), self.campaign("Beta", 7002, ruleset="pulp")
         i = self.draft(a)
         _, editor = self.build(lambda: render_panel(self.ctx(), i))
@@ -411,7 +411,7 @@ class DiscordTests(unittest.TestCase):
 
     # --- live skill caps on the screens -----------------------------------------------------------------------------
     def test_the_header_line_and_the_help_text_follow_the_keeper_live(self):
-        from apps.discord_bot.creation_views import render_step
+        from apps.discord_bot.creation.creation_views import render_step
         cid = self.campaign("Night", 7001)
         i = self.draft(cid, occupation="government_officials")
         with self.conn() as conn:
@@ -451,7 +451,7 @@ class DiscordTests(unittest.TestCase):
         self.assertIn("electronics", offered(7002, "Electronics"))
 
     def test_keeper_rules_info_and_roster_show_the_cap(self):
-        from apps.discord_bot.keeper_views import render_roster
+        from apps.discord_bot.keeper.keeper_views import render_roster
         cid = self.campaign("Night", 7001)
         it = interaction(D_KEEPER, channel=7001)
         self.arun(self.keeper.rules.callback(self.keeper, it))
@@ -481,7 +481,7 @@ class DiscordTests(unittest.TestCase):
             set_language(conn, user, lang)
 
     def talents_screen(self, i):
-        from apps.discord_bot.creation_views import render_step
+        from apps.discord_bot.creation.creation_views import render_step
         return self.build(lambda: render_step(self.ctx(), i, "talents"))[1]
 
     def review_of(self, i):
@@ -506,7 +506,7 @@ class DiscordTests(unittest.TestCase):
             kind, _, kw = self.click(self.talents_screen(i).save_table, table, [])
             self.assertEqual(kind, "edit_message")
             with self.conn() as conn:
-                from apps.discord_bot.pulp_creation_views import creation_talents
+                from apps.discord_bot.creation.pulp_creation_views import creation_talents
                 self.assertEqual(creation_talents(conn, i), left)
             # over the campaign's number stops Finish, until the number is reached
             warned = "sw_o_talents_over" in codes(self.review_of(i).errors)
@@ -527,7 +527,7 @@ class DiscordTests(unittest.TestCase):
 
     # --- a finished hero is not governed by creation rules ----------------------------------------------------
     def random_talents_text(self):
-        from apps.discord_bot.pulp_cog import PulpCog
+        from apps.discord_bot.play.luck.pulp_cog import PulpCog
         cog = PulpCog(self.bot, self.db)
         it = interaction(D_ALICE)
         self.arun(cog.table.callback(cog, it, SimpleNamespace(value="random_talents", name="random_talents")))
@@ -562,9 +562,9 @@ class DiscordTests(unittest.TestCase):
     # Expected values written by hand.
     # =================================================================================================================
     def test_a_bilingual_line_holds_each_languages_cap_text_once(self):
-        from apps.discord_bot.campaign_choice_views import render_campaign_choice
-        from apps.discord_bot.creation_views import render_step
-        from apps.discord_bot.views import sheet_embed
+        from apps.discord_bot.creation.campaign_choice_views import render_campaign_choice
+        from apps.discord_bot.creation.creation_views import render_step
+        from apps.discord_bot.sheet.views import sheet_embed
         en, zh = "starting skills capped at 80", "起始技能上限 80"
         cid = self.campaign("Alpha", 7001, ruleset="pulp")
         i = self.draft(cid, occupation="government_officials")               # a 7e draft for a Pulp campaign
@@ -590,7 +590,7 @@ class DiscordTests(unittest.TestCase):
 
 
     def test_one_talent_reads_in_the_singular(self):
-        from apps.discord_bot.creation_views import render_step
+        from apps.discord_bot.creation.creation_views import render_step
         cid = self.campaign("Beta", 7001, ruleset="pulp", pulp_talents=1)
         i = self.draft(cid, ruleset="pulp", archetype="adventurer", occupation="pulp_elected_official")
         embed, _ = self.build(lambda: render_step(self.ctx(), i, "talents"))

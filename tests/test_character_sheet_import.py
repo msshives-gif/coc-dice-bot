@@ -243,7 +243,7 @@ class ImportTests(unittest.TestCase):
 
     @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
     def test_pdf_notes_give_the_armour_that_has_no_box(self):
-        from apps.discord_bot.sheet_pdf_command import notes
+        from apps.discord_bot.sheet.sheet_pdf_command import notes
         inv = self.svc.create(ALICE, "Bea", ruleset="coc7e")
         sr.SheetRestService(self.conn).set_armour(ALICE, inv.id, 4)
         text = "\n".join(notes(self.conn, sp.sheet_values(self.conn, inv), None, "both"))

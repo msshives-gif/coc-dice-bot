@@ -32,7 +32,7 @@ class AgeStepTests(unittest.TestCase):
 
     def test_a_52_year_old_splits_previews_and_saves_once(self):
         # Keeper Rulebook p. 32, 50-59: 10 off STR/CON/DEX split by the player, APP -10, 3 EDU checks, MOV -2
-        from apps.discord_bot.review_views import resume
+        from apps.discord_bot.creation.review_views import resume
         inv_id = self.draft(52)
         step, state, _ = resume(self.ctx(), inv_id)
         self.assertEqual(step, "age")                            # before the occupation: its points come from EDU
@@ -66,7 +66,7 @@ class AgeStepTests(unittest.TestCase):
         self.assertIn("Age 52: −10 from STR/CON/DEX, APP −10, 3 EDU checks: applied", embed.description)
 
     def test_applied_once_and_an_age_change_to_another_band_asks_then_undoes(self):
-        from apps.discord_bot.views import BioModal
+        from apps.discord_bot.sheet.views import BioModal
         from cocbot.characters.service import InvalidState, InvestigatorService
         inv_id = self.draft(35)
         with self.svc() as conn:

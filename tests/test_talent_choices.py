@@ -83,7 +83,7 @@ class TalentsStepChoiceTests(_CreationBase):
         return i
 
     def test_answer_a_choice_then_pick_another_talent(self):
-        from apps.discord_bot import pulp_creation_views as P
+        from apps.discord_bot.creation import pulp_creation_views as P
         inv_id = self.pulp_hero()
         _, view = self.step(inv_id, "talents")
         picked = self.press(view.save_table, "combat", ["fast_load"])

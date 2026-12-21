@@ -56,7 +56,7 @@ class CheckArgs:
 
 class PickNeeded(Exception):
     """A weapon-skill roll whose weapon is not picked yet: nothing is rolled; the caller asks
-    (apps/discord_bot/weapon_pick_views.py) and comes back with CheckArgs.pick set."""
+    (apps/discord_bot/play/combat/weapon_pick_views.py) and comes back with CheckArgs.pick set."""
 
     def __init__(self, plan):
         super().__init__("pick needed")

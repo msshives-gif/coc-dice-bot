@@ -35,7 +35,7 @@ class SanityAndHealingTests(rs.KeeperAdjustBase):
 
     def test_a_late_reduction_sees_self_help_taking_sanity_to_zero(self):
         """A later lowering of any line kind (here self-help's) stops the reduction."""
-        from apps.discord_bot.improvement_views import self_help_view
+        from apps.discord_bot.play.rolls.improvement_views import self_help_view
         from cocbot.campaigns.sanity_used import development_phase
         self.put(san=3, luck=50)
         first = self.loss(80, "2")
@@ -113,7 +113,7 @@ class SanityAndHealingTests(rs.KeeperAdjustBase):
         self.assertEqual(self.values()[0], 16)  # 10 + 4 treatment + 2 rest
 
     def test_keeper_can_award_a_second_die_for_recovery_with_the_key_connection(self):
-        from apps.discord_bot.improvement_views import self_help_view
+        from apps.discord_bot.play.rolls.improvement_views import self_help_view
         from cocbot.campaigns.sanity_used import development_phase
         self.kadjust(san="-10")
         development_phase(self.reader, KEEPER, self.cid, [self.ada_id])

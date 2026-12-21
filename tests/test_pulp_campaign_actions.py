@@ -55,7 +55,7 @@ class PulpCampaignActionsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.values()[2:], (39, 26))
         self.assertEqual(len(self.events(last)), 2)
         # the Keeper reverts the Sanity part from the panel; the Luck stays spent
-        from apps.discord_bot.keeper_views import render_history
+        from apps.discord_bot.keeper.keeper_views import render_history
         from apps.discord_bot.posts.panels import Ctx
         embed, view = self.arun(rs.NothingLostTests._make(
             lambda: render_history(Ctx(self.db, KEEPER, GUILD), self.cid, self.ada_id)))

@@ -126,7 +126,7 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
     # taken until CON (55) is rolled; a 10 passes: MP 2 -> 0 and the other 4 off HP 24 -> 20, both in the history
     # under the roller; a 90 fails: MP 2 -> 0, HP kept, Ada marked Unconscious.
     def short_cost_then_con(self, con_natural):
-        from apps.discord_bot.pulp_psychic import PsychicConView
+        from apps.discord_bot.play.wounds.pulp_psychic import PsychicConView
         self.put(mp=2, hp=24)
         view = self.check("Divination", 30)
         play.feed(6)

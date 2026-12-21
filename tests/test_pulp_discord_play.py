@@ -78,9 +78,9 @@ def masks(conn, ada_id, pulp=True):
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class PulpDiscordTests(unittest.TestCase):
     def setUp(self, seed=heroes, *, in_memory=False):
-        from apps.discord_bot.campaign_cog import CampaignCog, KeeperCog
+        from apps.discord_bot.keeper.campaign_cog import CampaignCog, KeeperCog
         from apps.discord_bot.main import CocBot, register_commands
-        from apps.discord_bot.pulp_cog import PulpCog
+        from apps.discord_bot.play.luck.pulp_cog import PulpCog
 
         self.enterContext(mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": ""}))
         self.db, ids = self.enterContext(prepared_db(seed, in_memory=in_memory))
@@ -503,7 +503,7 @@ class PulpDiscordTests(unittest.TestCase):
 
 
     def test_keeper_console_detail_shows_archetype_and_talents(self):
-        from apps.discord_bot.keeper_views import render_detail
+        from apps.discord_bot.keeper.keeper_views import render_detail
         from apps.discord_bot.posts.panels import Ctx
         cid = self.campaign()
         self.give("keen_vision")

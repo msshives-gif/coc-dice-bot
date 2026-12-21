@@ -9,7 +9,7 @@ weapon from here: the malfunction number, the chainsaw's doubled fumble, the dam
 
 A pick keeps the weapon's values as they were at the roll (a list weapon's for the roller's ruleset). The ammunition
 count is the one exception: a sheet weapon's count is read from the sheet when a round comes off (as before).
-No Discord here: apps/discord_bot/weapon_pick_views.py asks the question.
+No Discord here: apps/discord_bot/play/combat/weapon_pick_views.py asks the question.
 """
 from __future__ import annotations
 

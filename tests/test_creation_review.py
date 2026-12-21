@@ -34,9 +34,9 @@ class CreationReviewTests(unittest.TestCase):
         return view.fix_buttons[n].callback
 
     def test_each_problem_has_a_button_to_its_screen_and_a_form_comes_back(self):
-        from apps.discord_bot.choices_form import ChoicesFormView
-        from apps.discord_bot.creation_views import AllocationStepView
-        from apps.discord_bot.review_views import ReviewBioModal
+        from apps.discord_bot.creation.choices_form import ChoicesFormView
+        from apps.discord_bot.creation.creation_views import AllocationStepView
+        from apps.discord_bot.creation.review_views import ReviewBioModal
         from cocbot.characters.experience import ExperienceService
         from cocbot.characters.service import InvestigatorService
         inv_id = self.seven(picks=1)
@@ -68,7 +68,7 @@ class CreationReviewTests(unittest.TestCase):
         self.assertFalse(kw["view"].finish_btn.disabled)
 
     def test_creation_opens_on_review_when_only_optional_things_are_left(self):
-        from apps.discord_bot.creation_views import AllocationStepView, ReviewStepView, open_creation
+        from apps.discord_bot.creation.creation_views import AllocationStepView, ReviewStepView, open_creation
         inv_id = self.seven()
         it = fake_interaction(ALICE)
         self.arun(open_creation(it, self.ctx(), inv_id, edit=False))
@@ -88,7 +88,7 @@ class CreationReviewTests(unittest.TestCase):
     def test_a_long_box_shows_every_change_or_cannot_be_saved(self):
         """Save writes every change of a box, so the preview shows every one, or Save is off and the
         preview says to split the box."""
-        from apps.discord_bot.points_views import preview_screen
+        from apps.discord_bot.creation.points_views import preview_screen
         inv_id = self.seven(credit=40)
         for n, lang in ((30, "both"), (120, "en")):
             names = [f"Language (Ancient Dialect No {i:03d})" for i in range(n)]

@@ -60,7 +60,7 @@ class RepeatedHorrorsTests(rs.KeeperAdjustBase):
         self.assertEqual((self.values()[2], self.tally()), (36, [("Deep ones", 8, 8)]))
 
     def test_a_loss_while_insane_offers_the_bout_once(self):
-        from apps.discord_bot.sanity_day_views import buttons_for
+        from apps.discord_bot.play.sanity.sanity_day_views import buttons_for
         from cocbot.campaigns import sanity_day as SD
         call = self.adjust(san="-6")
         play.feed(3, 2, 7)                                       # INT 23 of 80: temporarily insane for 7 hours

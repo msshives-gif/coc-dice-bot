@@ -974,7 +974,7 @@ The paper investigator sheet's other parts are on the bot's sheet too (migration
 
 ### Importing a filled-in sheet
 
-Batch 16, lane I (`/character import`; `cocbot/export/sheet_import.py`, `apps/discord_bot/sheet_import_command.py`,
+Batch 16, lane I (`/character import`; `cocbot/export/sheet_import.py`, `apps/discord_bot/sheet/sheet_import_command.py`,
 migration 133). The player attaches a filled-in copy of one of the two form-fillable sheets the bot fills on export
 (standard 7e or Pulp Cthulhu). The import is the export's field map read backwards (`cocbot/export/sheet_pdf.py`:
 the same fixed lines, named lines, check boxes, backstory boxes and flows), so the two cannot drift.
@@ -1444,7 +1444,7 @@ The Keeper can correct the flag without changing Sanity with `/keeper change`, *
 ### Sanity over a day
 
 Keeper Rulebook pp. 155-156 and 164; the Pulp book uses the same rules. For investigators playing in a campaign, in
-both rulesets. Code: `cocbot/campaigns/sanity_day.py` (the record), `apps/discord_bot/sanity_day_views.py` (the posts
+both rulesets. Code: `cocbot/campaigns/sanity_day.py` (the record), `apps/discord_bot/play/sanity/sanity_day_views.py` (the posts
 and buttons); migration 118.
 
 - **The game day.** A campaign has a current game day. `/keeper day` (a Keeper or assistant, in one of the campaign's
@@ -1691,7 +1691,7 @@ Item 3.7 (`cocbot/pulp/psychoanalysis.py`), for a participant's own roll in its 
 
 ### Self-help in the development phase
 
-Sweep K (`cocbot/campaigns/self_help.py`, `apps/discord_bot/improvement_views.py`). Keeper Rulebook p. 169 (pp. 95
+Sweep K (`cocbot/campaigns/self_help.py`, `apps/discord_bot/play/rolls/improvement_views.py`). Keeper Rulebook p. 169 (pp. 95
 and 167 point there) for standard 7e, Pulp Cthulhu p. 69 for Pulp; both rulesets, chosen by the campaign's ruleset.
 
 - **When.** After a participant's skill rolls in `/keeper development` (their button), their post carries

@@ -322,7 +322,7 @@ class CommandTests(_Helpers):
         i = play.it(ALICE)
         self.pulp_cmd("talents", i)
         # Insane understanding has a separate question after the list.
-        from apps.discord_bot.pulp_cog import UnderstandingView
+        from apps.discord_bot.play.luck.pulp_cog import UnderstandingView
         msgs = [i.response.calls[0][1][0]] + [a[0] for a, kw in i.followup.calls
                                              if not isinstance(kw.get("view"), UnderstandingView)]
         self.assertGreater(len(msgs), 2)

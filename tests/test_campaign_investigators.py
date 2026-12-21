@@ -257,7 +257,7 @@ class CopyTests(unittest.TestCase):
 class JoinAtFinishTests(unittest.TestCase):
     def test_the_join_button_at_finish_joins_the_channels_campaign(self):
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.views import JoinOfferView, render_panel
+        from apps.discord_bot.sheet.views import JoinOfferView, render_panel
         from tests.fakes import fake_interaction
         with tempfile.TemporaryDirectory() as tmp:
             db = os.path.join(tmp, "bot.sqlite3")
@@ -343,7 +343,7 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         self.assertNotIn("is not in", kw["embed"].description)
 
     def test_request_approve_leave_each_post_a_line(self):
-        from apps.discord_bot.keeper_views import render_request
+        from apps.discord_bot.keeper.keeper_views import render_request
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
         cid = self.campaign(pulp=False)
@@ -387,7 +387,7 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         self.assertEqual(press.followup.calls[0][0][0], f"**Bob** ({bob}) left **Masks**. {keeper}")
 
     def test_the_panels_adjust_posts(self):
-        from apps.discord_bot.keeper_views import render_detail
+        from apps.discord_bot.keeper.keeper_views import render_detail
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
         cid = self.campaign()
@@ -411,7 +411,7 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
 
 
     def test_history_revert_keeps_the_original_visibility(self):
-        from apps.discord_bot.keeper_views import render_history
+        from apps.discord_bot.keeper.keeper_views import render_history
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.quick_adjust import keeper_adjust
         cid = self.campaign()

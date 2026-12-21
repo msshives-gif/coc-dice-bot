@@ -313,7 +313,7 @@ def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str,
                   notes: Optional[Tuple[str, str]] = None,
                   skills: Optional[Mapping[str, Mapping[str, str]]] = None, day: Optional[str] = None) -> Screen:
     """``notes``: the "Keeper notes (from creation)" field stored when creation was finished from Review
-    (apps.discord_bot.views.creation_notes_field: within the field limits, in the viewer's language)."""
+    (apps.discord_bot.sheet.views.creation_notes_field: within the field limits, in the viewer's language)."""
     inv = entry.investigator
     resources = []
     for field in RESOURCES:

@@ -1,5 +1,5 @@
 """The skills panel of the creation screens (cocbot.ui.skills_panel; Skill points and Review steps in
-apps/discord_bot/creation_views.py): one alphabetical list of skills, as on a paper sheet.
+apps/discord_bot/creation/creation_views.py): one alphabetical list of skills, as on a paper sheet.
 
 Expected lines are written out by hand from the layout the owner chose: a mark (`»` occupation skill
 on the current form, `•` other occupation skill), the name in 18 columns, the present value in 4, then
@@ -143,7 +143,7 @@ class PanelScreenTests(unittest.TestCase):
         return Ctx(self.db, user, GUILD, lang)
 
     def step(self, inv_id=None, user=ALICE, lang="en", step="allocation", **state):
-        from apps.discord_bot.creation_views import render_step
+        from apps.discord_bot.creation.creation_views import render_step
 
         async def make():
             return render_step(self.ctx(user, lang), inv_id or self.hero, step, **state)
@@ -212,7 +212,7 @@ class PanelScreenTests(unittest.TestCase):
         embed, view = self.step(self.plain, BOB)
         self.assertEqual(view.all_button.label, "Show all skills")
         self.assertNotIn("Accounting", embed.description)
-        from apps.discord_bot import creation_views
+        from apps.discord_bot.creation import creation_views
         creation_views.set_show_all_skills(self.ctx(BOB), True)
         embed, view = self.step(self.plain, BOB)
         self.assertIn("Accounting **5** · base 5", embed.description)
@@ -243,7 +243,7 @@ class PanelScreenTests(unittest.TestCase):
     def test_form_fields_show_the_skill_value_and_that_budgets_points(self):
         """A one-skill form shows the skill's value with every pool's points (Climb: 20 + 10 + 30 archetype);
         a field label's long name gives way, the numbers stay."""
-        from apps.discord_bot.creation_views import SkillEditModal, points_field_label
+        from apps.discord_bot.creation.creation_views import SkillEditModal, points_field_label
         _, view = self.step()
         self.assertEqual(SkillEditModal(view, "climb", False).title, "Climb 60 (base 20)")     # 20 + 10 + 30 archetype
         long = points_field_label("en", "Operate Heavy Machinery (Experimental)", 100, "occupation", 99)
@@ -254,7 +254,7 @@ class PanelScreenTests(unittest.TestCase):
     def test_archetype_form_follows_the_mode(self):
         """Climb holds 30 archetype points. In add mode +10 makes 40 (it used to be read as a new total of
         10); in set mode 10 makes 10."""
-        from apps.discord_bot.pulp_creation_views import ArchetypePointsModal
+        from apps.discord_bot.creation.pulp_creation_views import ArchetypePointsModal
         from cocbot.occupations.rules import MODE_ADD, MODE_SET
         embed, view = self.step(screen="archetype", mode=MODE_ADD)
         self.assertIn("The forms add or remove points.", embed.description)
@@ -288,11 +288,11 @@ class PanelScreenTests(unittest.TestCase):
 
     def test_a_signed_number_is_refused_while_the_forms_set_points(self):
         """+10 in a form that sets points would silently become a total of 10. Each form says so instead."""
-        from apps.discord_bot.creation_views import InterestPointsModal, SkillEditModal
-        from apps.discord_bot.pulp_creation_views import ArchetypePointsModal
+        from apps.discord_bot.creation.creation_views import InterestPointsModal, SkillEditModal
+        from apps.discord_bot.creation.pulp_creation_views import ArchetypePointsModal
         from tests.fakes import set_input
         before = self.points()
-        from apps.discord_bot.creation_views import signed_in_set
+        from apps.discord_bot.creation.creation_views import signed_in_set
         signs = [chr(0xFF0B) + "10", chr(0xFF0D) + "5", chr(0x2212) + "5", " +10", "-0"]     # full-width and minus too
         self.assertTrue(all(signed_in_set(s, "set") for s in signs))
         self.assertFalse(any(signed_in_set(s, "set") for s in ("", "0", " 10 ", "1 0")))

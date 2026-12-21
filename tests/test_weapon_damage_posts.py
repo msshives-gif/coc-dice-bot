@@ -1,4 +1,4 @@
-"""Damage posts and weapon rules (apps/discord_bot/damage_text.py, apps/discord_bot/combat_views.py, cocbot/combat.py).
+"""Damage posts and weapon rules (apps/discord_bot/play/combat/damage_text.py, apps/discord_bot/play/combat/combat_views.py, cocbot/combat.py).
 
 Three behaviours later work is likely to break: a Keeper finishing a participant's roll, a reverted hit freed on
 its post, a chainsaw judged at its malfunction number below its doubled fumble range (in an

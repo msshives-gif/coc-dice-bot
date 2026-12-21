@@ -232,8 +232,8 @@ class ScreenTests(spec_tests.ScreenTests):
 
     def setUp(self):
         super().setUp()
-        from apps.discord_bot import views
-        from apps.discord_bot.characters_cog import CharacterCog
+        from apps.discord_bot.sheet import views
+        from apps.discord_bot.sheet.characters_cog import CharacterCog
         self.V = views
         self.conns = []
         self.cog = CharacterCog(self.bot, self.db)
@@ -293,7 +293,7 @@ class ScreenTests(spec_tests.ScreenTests):
 
 
     def homebrew(self, a):
-        from apps.discord_bot.occupation_views import HomebrewModal
+        from apps.discord_bot.creation.occupation_views import HomebrewModal
         view = self.step(a, "occupation")[1]
         modal = self.build(lambda: HomebrewModal(view))
         set_input(modal.name_input, "Glassblower")
@@ -307,11 +307,11 @@ class ScreenTests(spec_tests.ScreenTests):
 
 
     def options(self, a):
-        from apps.discord_bot.pulp_creation_views import render_options
+        from apps.discord_bot.creation.pulp_creation_views import render_options
         return self.build(lambda: render_options(self.ctx(), a))[1]
 
     def ruleset(self, a):
-        from apps.discord_bot.pulp_creation_views import render_ruleset
+        from apps.discord_bot.creation.pulp_creation_views import render_ruleset
         return self.build(lambda: render_ruleset(self.ctx(), a))[1]
 
 
@@ -350,7 +350,7 @@ class ScreenTests(spec_tests.ScreenTests):
             conn.commit()
             return a
         if kind == "finishable":
-            from apps.discord_bot.creation_views import choice_slots
+            from apps.discord_bot.creation.creation_views import choice_slots
             from cocbot import specializations as specs
             from cocbot.occupations.rules import choice_count
             a = self.hero(occupation="accountant")
@@ -427,7 +427,7 @@ class ScreenTests(spec_tests.ScreenTests):
     def test_finish_confirmation_after_a_ruleset_switch_elsewhere_finishes_nothing(self):
         """Review's finish confirmation in one panel, a ruleset switch and new
         characteristics in another; the confirmation used to finish an unchecked sheet that could not be reopened."""
-        from apps.discord_bot.pulp_creation_views import render_ruleset
+        from apps.discord_bot.creation.pulp_creation_views import render_ruleset
         a = self.fixture("finishable")
         _, review = self.step(a, "review")
         _, _, kw = self.click(review._finish)
@@ -509,7 +509,7 @@ class ScreenTests(spec_tests.ScreenTests):
 
     def test_reproduction_b_rearrange_keeps_the_revision_of_its_arrangement(self):
         """STR 65, APP 40, CON 70, DEX 75 rolled."""
-        from apps.discord_bot.arrange_views import render_arrange
+        from apps.discord_bot.creation.arrange_views import render_arrange
         from cocbot.characters.models import CHAR_COLUMNS
         from cocbot.db import repo_investigators as repo
         from cocbot.mechanics import arrangement
@@ -637,7 +637,7 @@ class ScreenTests(spec_tests.ScreenTests):
 
     def test_back_from_naming_abandons_the_whole_tick(self):
         """Doctor, the two-skill group, tick Language and Lore, name Arabic, Back."""
-        from apps.discord_bot.creation_views import ChoicesStepView
+        from apps.discord_bot.creation.creation_views import ChoicesStepView
         a = self.hero(occupation="doctor")
         _, view = self.step(a, "choices", group=1, category="knowledge")
         _, _, kw = self.click(view.picker_selected_many, ["language_foreign", "lore"])
@@ -691,7 +691,7 @@ class ScreenTests(spec_tests.ScreenTests):
             self.assertIsNone(conn.execute("SELECT 1 FROM skill_defs WHERE key = 'language_foreign__french'").fetchone())
 
     def test_homebrew_form_asks_before_clearing_picks(self):
-        from apps.discord_bot.occupation_views import OccupationCardView
+        from apps.discord_bot.creation.occupation_views import OccupationCardView
         a = self.fixture("progress")
         before = self.get(a).occupation_id
         submit = self.homebrew(a)
@@ -731,7 +731,7 @@ class ScreenTests(spec_tests.ScreenTests):
         """Press every edit the screen offers, enter 12, and put the database back as it was: each either saves
         or is answered as out of date, never as an unknown skill; the button and the form name the skill by its
         display name, never its key."""
-        from apps.discord_bot.creation_views import InterestScreenView
+        from apps.discord_bot.creation.creation_views import InterestScreenView
         from cocbot.occupations.rules import MODE_SET
         self.assertIsInstance(view, InterestScreenView)
         for button in self.offered_edits(view):

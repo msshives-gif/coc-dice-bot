@@ -2,7 +2,7 @@
 "Talents in play", "Talents suspended").
 
 The bot holds the suspension as a campaign condition of its own (campaign_conditions.bot_key = KEY, migration 118's
-column; no new schema), set when a bout's result is Amnesia in a campaign (apps/discord_bot/pulp_amnesia.py) and
+column; no new schema), set when a bout's result is Amnesia in a campaign (apps/discord_bot/play/sanity/pulp_amnesia.py) and
 removed by "Talents return" (real-time bout), a successful "Crisis: Luck roll" (summary bout) or by the Keeper as any
 other condition. The label is stored in English ("Talents suspended (7 rounds)" or "Talents suspended (until a
 crisis)") and named in the reader's language from its key (cocbot.pulp.states.condition_name).

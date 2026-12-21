@@ -40,7 +40,7 @@ from cocbot.rulesets import PULP
 MINUTES = LUCK_WINDOW_SECONDS // 60
 _SINCE = f"strftime('%Y-%m-%dT%H:%M:%fZ','now','-{MINUTES} minutes')"
 _AGO = "CAST(ROUND((julianday('now') - julianday({col})) * 1440) AS INTEGER)"
-MELEE, FIREARMS = "combat", "shooting"           # skill_defs categories (as apps/discord_bot/pulp_next.py reads them)
+MELEE, FIREARMS = "combat", "shooting"           # skill_defs categories (as apps/discord_bot/play/wounds/pulp_next.py reads them)
 # a roll the player may not see (a concealed check the Keeper rolled for them, or any private roll) is
 # never looked at here, so no warning or heal note names, numbers or describes it; a concealed check once posted is
 # seen by the table, and counts. Every query of rolls below carries this.

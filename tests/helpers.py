@@ -167,7 +167,7 @@ def old_private_roll(conn: sqlite3.Connection, user_id: object, guild_id: object
 
 def roll_message(db_path: str, roll, display_name: str = "User", lang: str = "en") -> dict:
     """What /check sends for a stored roll: its embed, its buttons (when it has any) and ephemeral for a private one."""
-    from apps.discord_bot.roll_views import roll_embed, roll_view
+    from apps.discord_bot.play.rolls.roll_views import roll_embed, roll_view
     kwargs = {"embed": roll_embed(db_path, roll, display_name, lang)}
     view = roll_view(db_path, roll, display_name, lang)
     if view is not None:
@@ -202,7 +202,7 @@ def posted(run, i, it, value: str = "none"):
     is that private question): it is answered with ``value`` (a select value: "none" is No weapon, confirmed past its
     warning) through interactions made by ``it()``, and the post is that answer's first follow-up. A roll that asks
     nothing: i's own response."""
-    from apps.discord_bot.weapon_pick_views import PickView
+    from apps.discord_bot.play.combat.weapon_pick_views import PickView
     call = i.response.calls[0]
     view = call[2].get("view")
     if not isinstance(view, PickView):
@@ -222,7 +222,7 @@ def as_posted(run, i, it, value: str = "none"):
     """posted(), as an interaction that answered the command itself: its response.calls hold the post, its
     followup.calls what came after it (i itself when nothing was asked)."""
     from types import SimpleNamespace
-    from apps.discord_bot.weapon_pick_views import PickView
+    from apps.discord_bot.play.combat.weapon_pick_views import PickView
     if not i.response.calls or not isinstance(i.response.calls[0][2].get("view"), PickView):
         return i
     call = posted(run, i, it, value)

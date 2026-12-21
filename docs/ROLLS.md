@@ -161,7 +161,7 @@ Triggers make `natural`, `natural_level`, `target`, `difficulty`, dice, subject,
    Any mismatch rolls back everything: no Luck lost, roll unchanged.
 4. The original message is updated to show `62 → 45 (🍀 −17)` and the new level; the natural roll stays visible. When that message cannot be edited (deleted, no permission), a short correction naming the roll and its new result is posted in the channel instead; if that fails too, the player is told privately that the table did not get it.
 
-Other next steps on a result (a Pulp hero's): a fumbled Fighting or Firearms check carries **Ignore the fumble**, a successful First Aid or Medicine check **Heal** (docs/PULP.md 2.4, 2.15; `apps/discord_bot/pulp_next.py`).
+Other next steps on a result (a Pulp hero's): a fumbled Fighting or Firearms check carries **Ignore the fumble**, a successful First Aid or Medicine check **Heal** (docs/PULP.md 2.4, 2.15; `apps/discord_bot/play/wounds/pulp_next.py`).
 
 In either ruleset a natural 01 on Luck offers **Roll POW improvement** or instructions for rolling by hand
 (Keeper Rulebook pp. 179, 419). The player or a Keeper can press once. A 1D100 above current POW or at least
@@ -185,7 +185,7 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
 | Luck deduction on a campaign roll + audit | `CampaignService.spend_luck_in_tx` |
 | Text (no Discord) | `cocbot/ui/roll_text.py` |
 | `/check`, `/rolls` | `apps/discord_bot/main.py` |
-| Luck button and confirmation, `/rolls` embeds | `apps/discord_bot/roll_views.py` |
+| Luck button and confirmation, `/rolls` embeds | `apps/discord_bot/play/rolls/roll_views.py` |
 
 ## 6. Privacy and history
 
@@ -261,7 +261,7 @@ still stabilise a dying patient. In Pulp, use **Heal** on a qualifying Medicine 
 success at the table with `extreme`. Later daily care still needs only a successful Medicine roll for its
 extra point (Keeper Rulebook pp. 65, 69, 120–121, Pulp pp. 37–38, 66–67).
 
-What the bot follows for a standard 7e investigator playing in a campaign (Keeper Rulebook pp. 119-121, checked against the owner's copy; in our words). Code: `cocbot/pulp/states_std.py` (every call of `cocbot/pulp/states.py` in a standard 7e campaign is handed there), `cocbot/campaigns/wounds.py`, `apps/discord_bot/wound_views.py`; the states and the commands: docs/CAMPAIGNS.md section 3 and section 7.
+What the bot follows for a standard 7e investigator playing in a campaign (Keeper Rulebook pp. 119-121, checked against the owner's copy; in our words). Code: `cocbot/pulp/states_std.py` (every call of `cocbot/pulp/states.py` in a standard 7e campaign is handed there), `cocbot/campaigns/wounds.py`, `apps/discord_bot/play/wounds/wound_views.py`; the states and the commands: docs/CAMPAIGNS.md section 3 and section 7.
 
 | Rule | Page | What the bot does |
 |---|---|---|
@@ -292,7 +292,7 @@ Our readings, where the book leaves room:
 A standard 7e investigator's age changes its characteristics at creation (Keeper Rulebook p. 32, checked against the
 owner's copy; in our words). Only the modifiers of the investigator's own band apply, not those of the bands below
 it. Code: `cocbot/characters/age.py` (the table and the arithmetic), `InvestigatorService.apply_age`, `skip_age`,
-`undo_age` and `update_bio`'s age check, `apps/discord_bot/age_views.py` (the step); the record is
+`undo_age` and `update_bio`'s age check, `apps/discord_bot/creation/age_views.py` (the step); the record is
 `investigators.age_band` (migration 120). Pulp heroes do not use the table (docs/PULP.md 1.4).
 
 | Age | Taken off | EDU improvement checks | Other |
@@ -352,7 +352,7 @@ Our readings, where the book leaves room:
 - an age change within the same band changes nothing else; a skip stays recorded when the age changes.
 ## 13. Combat: damage, armour, range and automatic fire (lane CB)
 
-`cocbot/combat.py` holds the rules and `apps/discord_bot/combat_views.py` the buttons. Migration 121 adds an
+`cocbot/combat.py` holds the rules and `apps/discord_bot/play/combat/combat_views.py` the buttons. Migration 121 adds an
 investigator's own armour, a weapon's impale yes/no, the range a check was asked at, and each damage roll.
 
 What decides what:
@@ -361,7 +361,7 @@ What decides what:
   skill (category `shooting`) a firearm, Throw a thrown weapon. Firearms (Bow) takes half the damage bonus like a
   thrown weapon (ours, from the bow's entry in the weapons table).
 - **The weapon, picked before the roll** (batch 15, lane W; `cocbot/combat_pick.py`,
-  `apps/discord_bot/weapon_pick_views.py`): a weapon-skill roll by an investigator (a Fighting or Firearms skill,
+  `apps/discord_bot/play/combat/weapon_pick_views.py`): a weapon-skill roll by an investigator (a Fighting or Firearms skill,
   Bow, Throw, Artillery or Demolitions) asks its roller first, privately, which weapon: the sheet's weapons for
   that skill, **Unarmed** for Brawl, **From the full list…** (the weapons list, below in this section: its weapons
   for that skill, or a search by name; a list weapon for another skill is refused in words naming the skill to roll),
@@ -698,7 +698,7 @@ What decides what:
   Tough Guy reduces only the typed hit and keeps the shortfall damage as resolved.
   If armour or Tough Guy changes the damage while an Insane Constitution question is open, answering it
   uses the current amount for those hits and reports the change.
-- **Tough Guy on the hit's own post** (Pulp Cthulhu p. 24; batch 15, lane T, `apps/discord_bot/pulp_tough_guy.py`): a
+- **Tough Guy on the hit's own post** (Pulp Cthulhu p. 24; batch 15, lane T, `apps/discord_bot/play/combat/pulp_tough_guy.py`): a
   damage post in a campaign, and the public post of a hit typed with `/keeper adjust hp:-N` or `/adjust hp:-N` (a
   quiet one carries none), carry Tough Guy's buttons for a hero holding it with talents in force: **Tough Guy (10
   Luck)** with no payment open; **Apply Tough Guy (N left)** and **End of Tough Guy round** with one open. Pressed

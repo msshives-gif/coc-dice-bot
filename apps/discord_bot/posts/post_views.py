@@ -26,7 +26,7 @@ def hold(view, sent) -> None:
     channel = getattr(msg, "channel", None)
     partial = getattr(channel, "get_partial_message", None)      # edited with the bot's own token, at any time
     view.message = partial(msg.id) if partial is not None else msg
-    from apps.discord_bot.roll_views import LuckButtonView, _public_rolls
+    from apps.discord_bot.play.rolls.roll_views import LuckButtonView, _public_rolls
     if isinstance(view, LuckButtonView) and not view.private:
         _public_rolls[view.db_path, view.roll_id] = view
 

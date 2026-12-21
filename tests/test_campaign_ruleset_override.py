@@ -40,7 +40,7 @@ class CampaignRulesetOverrideTests(unittest.TestCase):
                                       ha.DiscordTests.lang)
 
     def choice(self, ruleset):
-        from apps.discord_bot.characters_cog import app_commands
+        from apps.discord_bot.sheet.characters_cog import app_commands
         return None if ruleset is None else app_commands.Choice(name=CODE[ruleset], value=ruleset)
 
     def hero(self, name):
@@ -90,8 +90,8 @@ class CampaignRulesetOverrideTests(unittest.TestCase):
 
     # --- the campaign gone before the form comes back, after an override --------------------------------
     def test_campaign_gone_after_an_override(self):
-        from apps.discord_bot.pulp_creation_views import render_options
-        from apps.discord_bot.views import render_panel
+        from apps.discord_bot.creation.pulp_creation_views import render_options
+        from apps.discord_bot.sheet.views import render_panel
         n = 0
         for camp_rs, option in (("coc7e", "pulp"), ("pulp", "coc7e")):
             for how in ("archived", "deleted"):

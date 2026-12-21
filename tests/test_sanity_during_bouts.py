@@ -22,7 +22,7 @@ class SanityDuringBoutsTests(rs.KeeperAdjustBase):
 
     def test_no_sanity_gain_while_permanently_insane(self):
         """A typed gain and the development phase's 2D6 write nothing while the mark stands; lifted, gains work."""
-        from apps.discord_bot.improvement_views import development_text
+        from apps.discord_bot.play.rolls.improvement_views import development_text
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvestigatorService
         from cocbot.rolls.improvement import develop, set_tick

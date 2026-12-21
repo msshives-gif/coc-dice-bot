@@ -206,7 +206,7 @@ class SpecializationIdentityScreenTests(spec_tests.ScreenTests):
 
     def setUp(self):
         super().setUp()
-        from apps.discord_bot.characters_cog import CharacterCog
+        from apps.discord_bot.sheet.characters_cog import CharacterCog
         self.cog = CharacterCog(self.bot, self.db)
         self.arun(self.bot.add_cog(self.cog))
 
@@ -251,7 +251,7 @@ class SpecializationIdentityScreenTests(spec_tests.ScreenTests):
 
     # the sheet's Skill form, /character skill and its autocomplete
     def test_sheet_skill_form_and_skill_command_refuse_the_family_and_name_new_ones(self):
-        from apps.discord_bot.views import SkillModal
+        from apps.discord_bot.sheet.views import SkillModal
         from cocbot.characters.service import InvestigatorService, ValidationError
         for ruleset, owner in (("coc7e", ALICE), ("pulp", BOB)):
             inv_id = self.hero(ruleset, occupation=None, archetype="adventurer" if ruleset == "pulp" else None,
@@ -326,7 +326,7 @@ class SpecializationIdentityScreenTests(spec_tests.ScreenTests):
 
     # the Keeper's detail screen shows the stored creation notes
     def test_keeper_detail_shows_the_creation_notes_in_the_keepers_language(self):
-        from apps.discord_bot.keeper_views import render_detail
+        from apps.discord_bot.keeper.keeper_views import render_detail
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
         from cocbot.i18n import Msg, encode_msgs

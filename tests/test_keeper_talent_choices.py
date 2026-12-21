@@ -89,7 +89,7 @@ class KeeperPickTests(_Helpers):
         return i
 
     def request(self, **kw):
-        from apps.discord_bot.roll_views import KeeperPickView
+        from apps.discord_bot.play.rolls.roll_views import KeeperPickView
         i = self.check(**kw)
         kind, args, k = i.response.calls[0]
         self.assertEqual(kind, "send_message")
@@ -335,7 +335,7 @@ class KeeperPickTests(_Helpers):
                  "`/check` starts afresh.")
         clock = [1000.0]
         self.table()
-        with mock.patch("apps.discord_bot.roll_views.monotonic", lambda: clock[0]):
+        with mock.patch("apps.discord_bot.play.rolls.roll_views.monotonic", lambda: clock[0]):
             _, _, view = self.request()
             clock[0] = 1000.0 + 28 * 60                                         # minute 28: a bystander, a pick
             self.assertEqual(self.ephemeral(self.press(view.cancel_button, BOB)),

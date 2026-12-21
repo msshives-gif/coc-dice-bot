@@ -58,13 +58,13 @@ class PushedRollsTests(unittest.TestCase):
         self.arun(modal.on_submit(resend))
         self.assertIn("already been pushed", resend.response.calls[0][1][0])
         self.assertEqual(len(self.rows()), 2)
-        from apps.discord_bot.roll_history import recent_embed
+        from apps.discord_bot.play.rolls.roll_history import recent_embed
         listing = recent_embed(self.db, ALICE, "en").description
         self.assertIn("pushed from #1", listing)
         self.assertIn("pushed as #2", listing)
 
     def test_no_push_on_a_fumble_sanity_luck_success_or_a_roll_that_took_luck(self):
-        from apps.discord_bot.roll_views import roll_view
+        from apps.discord_bot.play.rolls.roll_views import roll_view
         from cocbot.rolls.service import RollService
         for text, natural in (("STR", 100), ("SAN", 80), ("LUCK", 80), ("STR", 10)):
             with self.subTest(text=text, natural=natural):

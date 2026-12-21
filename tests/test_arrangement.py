@@ -1,5 +1,5 @@
 """Rearranging rolled characteristics (cocbot.mechanics.arrangement, InvestigatorService.arrange_characteristics,
-apps/discord_bot/arrange_views.py; docs/PULP.md, "Rearranging rolled characteristics").
+apps/discord_bot/creation/arrange_views.py; docs/PULP.md, "Rearranging rolled characteristics").
 
 The rule is the owner's: the eight rolls may be placed freely, except that a roll made on stronger dice
 may not go to a characteristic rolled on weaker dice in place of a lower roll. Dice, weakest first:
@@ -312,7 +312,7 @@ class DiscordTests(unittest.TestCase):
             return dict(InvestigatorService(conn).get(ALICE, inv_id or self.inv_id).characteristics)
 
     def panel(self, lang="en", inv_id=None):
-        from apps.discord_bot.views import render_panel
+        from apps.discord_bot.sheet.views import render_panel
 
         async def make():
             return render_panel(self.ctx(lang), inv_id or self.inv_id)
@@ -353,7 +353,7 @@ class DiscordTests(unittest.TestCase):
 
 
     def test_screen_shows_the_dice_and_saves_nothing_until_save(self):
-        from apps.discord_bot.arrange_views import ArrangeView
+        from apps.discord_bot.creation.arrange_views import ArrangeView
         kw = self.open()
         view, text = kw["view"], kw["embed"].description
         self.assertIsInstance(view, ArrangeView)

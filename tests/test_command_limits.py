@@ -37,10 +37,10 @@ def _problems(cmd, path, out):
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class CommandLimitTests(unittest.TestCase):
     def test_every_command_fits_discords_upload_limits(self):
-        from apps.discord_bot.campaign_cog import CampaignCog, KeeperCog
-        from apps.discord_bot.characters_cog import CharacterCog
+        from apps.discord_bot.keeper.campaign_cog import CampaignCog, KeeperCog
+        from apps.discord_bot.sheet.characters_cog import CharacterCog
         from apps.discord_bot.main import CocBot, register_commands
-        from apps.discord_bot.pulp_cog import PulpCog
+        from apps.discord_bot.play.luck.pulp_cog import PulpCog
 
         async def build():
             tmp = tempfile.TemporaryDirectory()

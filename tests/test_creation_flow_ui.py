@@ -28,7 +28,7 @@ class CreationFlowUITests(unittest.TestCase):
     def setUp(self):
         self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "coc7e"})
         self.env.start()
-        from apps.discord_bot.characters_cog import CharacterCog
+        from apps.discord_bot.sheet.characters_cog import CharacterCog
         from apps.discord_bot.main import CocBot, register_commands
         from cocbot.db.bootstrap import bootstrap
         from cocbot.db.connection import get_conn
@@ -95,11 +95,11 @@ class CreationFlowUITests(unittest.TestCase):
         return kw
 
     def panel(self, inv_id, lang="en", **kw):
-        from apps.discord_bot.views import render_panel
+        from apps.discord_bot.sheet.views import render_panel
         return self.build(lambda: render_panel(self.ctx(lang, **kw), inv_id))
 
     def step(self, inv_id, step=None, lang="en", **state):
-        from apps.discord_bot.creation_views import render_step
+        from apps.discord_bot.creation.creation_views import render_step
         return self.build(lambda: render_step(self.ctx(lang), inv_id, step, **state))
 
     def seven(self, name="Bram", chars=True, occupation=None, picks=(), credit=None):
@@ -140,8 +140,8 @@ class CreationFlowUITests(unittest.TestCase):
 
     # --- /character create goes into the guided flow ---------------------------------------
     def test_create_pulp_hero_opens_the_archetype_step(self):
-        from apps.discord_bot.pulp_creation_views import ArchetypeStepView
-        from apps.discord_bot.views import EditorView
+        from apps.discord_bot.creation.pulp_creation_views import ArchetypeStepView
+        from apps.discord_bot.sheet.views import EditorView
         kw = self.create("Ada", "pulp")
         view, embed = kw["view"], kw["embed"]
         self.assertIsInstance(view, ArchetypeStepView)                   # not the sheet editor
@@ -161,7 +161,7 @@ class CreationFlowUITests(unittest.TestCase):
 
 
     def test_standard_7e_investigator_still_lands_on_the_sheet_editor(self):
-        from apps.discord_bot.views import EditorView
+        from apps.discord_bot.sheet.views import EditorView
         kw = self.create("Bram", "coc7e")
         self.assertIsInstance(kw["view"], EditorView)
         self.assertIn("Rules: **Call of Cthulhu 7e**", kw["content"])
@@ -174,7 +174,7 @@ class CreationFlowUITests(unittest.TestCase):
         return kw
 
     def test_full_group_without_refund_saves_at_once(self):
-        from apps.discord_bot.creation_views import AllocationStepView
+        from apps.discord_bot.creation.creation_views import AllocationStepView
         from cocbot.occupations.service import load_picks
         inv_id = self.seven(occupation="accountant")
         kw = self.choices(inv_id, "social")

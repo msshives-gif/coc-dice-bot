@@ -66,7 +66,7 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
 
     def setUp(self):
         super().setUp()
-        from apps.discord_bot.characters_cog import CharacterCog
+        from apps.discord_bot.sheet.characters_cog import CharacterCog
         self.cog = CharacterCog(self.bot, self.db)
         self.arun(self.bot.add_cog(self.cog))
 
@@ -112,7 +112,7 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
 
     # Review's "Confirm: finish and lose N points"
     def test_finish_confirmation_applies_only_the_number_it_showed(self):
-        from apps.discord_bot.creation_views import choice_slots
+        from apps.discord_bot.creation.creation_views import choice_slots
         from cocbot import specializations as specs
         from cocbot.characters.service import InvestigatorService
         from cocbot.occupations.rules import choice_count

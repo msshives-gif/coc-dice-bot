@@ -1,0 +1,152 @@
+"""Point buy and quick fire on the characteristics step (cocbot.mechanics.methods; docs/ROLLS.md).
+
+The sheet editor of a draft offers them beside Roll and the typing forms: one form with all eight characteristics
+in one box, then a preview (each value, the points left, what is refused) with Save, Change and Back. Nothing is
+written before Save, and Save writes through InvestigatorService.set_characteristics with the revision the preview
+was drawn from. Presentation only.
+"""
+from __future__ import annotations
+
+from typing import Dict, List, Optional
+
+import discord
+
+from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
+
+from apps.discord_bot.posts.panels import Ctx, reply_error, service
+from apps.discord_bot.sheet.views import OwnedModal, OwnedView, refresh_panel
+from cocbot.characters.models import Investigator
+from cocbot.characters.service import CharacterError, check_current
+from cocbot.i18n import label, localize, render
+from cocbot.mechanics import methods as M
+from cocbot.mechanics.derived import CHARACTERISTICS
+from cocbot.mechanics.generation import formulas
+
+LABEL_MAX = 20
+
+
+def method_name(method: str, lang: str) -> str:
+    return render("sw_p_m_name_pb" if method == M.POINT_BUY else "sw_p_m_name_qf", lang)
+
+
+def judge(inv: Investigator, method: str, text: str):
+    """(values, refusals, notes, points left or None)."""
+    values, errors = M.parse(text)
+    notes: List = []
+    left: Optional[int] = None
+    if method == M.QUICK_FIRE and inv.is_pulp and not inv.core_characteristic:
+        return values, M.quick_fire(values, inv.ruleset, None), notes, left       # the archetype first
+    if not errors:
+        if method == M.POINT_BUY:
+            errors, notes, left = M.point_buy(values)
+        else:
+            errors = M.quick_fire(values, inv.ruleset, inv.core_characteristic if inv.is_pulp else None)
+    return values, errors, notes, left
+
+
+class MethodModal(OwnedModal):
+    def __init__(self, ctx: Ctx, inv: Investigator, method: str, text: Optional[str] = None):
+        lang = ctx.lang
+        title = (label("sw_p_m_title_pb", lang, 45, total=M.POINT_BUY_TOTAL) if method == M.POINT_BUY
+                 else label("sw_p_m_title_qf", lang, 45))
+        super().__init__(ctx, title, inv.id, rev=inv.rev)
+        self.method, self.inv = method, inv
+        array = ", ".join(map(str, M.quick_fire_array(inv.ruleset)))
+        if method == M.POINT_BUY:
+            ph = label("sw_p_m_ph_pb", lang, 100, total=M.POINT_BUY_TOTAL, lo=M.POINT_BUY_MIN, hi=M.POINT_BUY_MAX)
+        elif inv.is_pulp:
+            ph = label("sw_p_m_ph_qf_pulp", lang, 100, core=inv.core_characteristic or "?", array=array)
+        else:
+            ph = label("sw_p_m_ph_qf", lang, 100, array=array)
+        start = text if text is not None else M.starting_text(method, inv.ruleset, inv.core_characteristic,
+                                                               inv.characteristics)
+        self.box = self.add_text(label("sw_p_m_label", lang, 45), required=True, default=start[:200], max_length=200,
+                                 placeholder=ph, style=discord.TextStyle.paragraph,
+                                 description=label("hint_point_buy_characteristics", lang, 100)
+                                 if method == M.POINT_BUY else None)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        self.compare_first()
+        await show_preview(interaction, self.ctx, self.investigator_id, self.method, self.box.value or "", self.rev)
+
+
+def preview_embed(inv: Investigator, method: str, values: Dict[str, int], errors, notes, left, lang: str):
+    lines = [f"**{k}** {values[k]}" + (f"  ({render('pc_core_tag', lang)})" if inv.is_pulp and k == inv.core_characteristic else "")
+             for k in CHARACTERISTICS if k in values]
+    lines.append("")
+    if method == M.POINT_BUY and values and (left is None or left >= 0):
+        spent = sum(values.values())
+        lines.append(render("sw_p_m_left" if left else "sw_p_m_full", lang, spent=spent, total=M.POINT_BUY_TOTAL,
+                            left=M.POINT_BUY_TOTAL - spent if left is None else left))
+    elif method == M.QUICK_FIRE and not errors:
+        lines.append(render("sw_p_m_qf_ok", lang))
+    if errors:
+        lines.append(render("sw_p_m_refused", lang))
+        lines += [f"• {localize(e, lang)}" for e in errors]
+    lines += [f"• {localize(n, lang)}" for n in notes]
+    lines.append(render("sw_p_m_luck", lang, dice=formulas(inv.ruleset)["LUCK"]))
+    return discord.Embed(title=render("sw_p_m_preview_title", lang, name=inv.name, method=method_name(method, lang))[:256],
+                         description="\n".join(lines)[:4096], color=discord.Color.dark_teal())
+
+
+async def show_preview(interaction: discord.Interaction, ctx: Ctx, investigator_id: int, method: str, text: str,
+                       rev: Optional[int]) -> None:
+    with service(ctx) as svc:
+        inv = svc.get(ctx.owner_id, investigator_id)
+    values, errors, notes, left = judge(inv, method, text)
+    embed = preview_embed(inv, method, values, errors, notes, left, ctx.lang)
+    view = MethodPreview(ctx, inv, method, text, values, ok=not errors, left=left, rev=rev)
+    await interaction.response.edit_message(content=None, embed=embed, view=view)
+
+
+class MethodPreview(Question, OwnedView):
+    def __init__(self, ctx: Ctx, inv: Investigator, method: str, text: str, values: Dict[str, int], ok: bool,
+                 left: Optional[int], rev: Optional[int]):
+        super().__init__(ctx)
+        self.inv, self.method, self.text, self.values, self.left = inv, method, text, values, left
+        self.rev = rev
+        lang = ctx.lang
+        for code, style, cb, disabled in (("sw_p_btn_m_save", discord.ButtonStyle.success, self._save, not ok),
+                                           ("sw_p_btn_m_edit", discord.ButtonStyle.primary, self._edit, False),
+                                           ("sw_p_btn_m_back", discord.ButtonStyle.secondary, self._back, False)):
+            b = discord.ui.Button(label=label(code, lang, 80), style=style, disabled=disabled)
+            b.callback = cb  # type: ignore[assignment]
+            self.add_item(b)
+            if code == "sw_p_btn_m_save":
+                self.save_button = b
+        self.ask(ctx.db_path, "sheet.method", "opener", user=ctx.owner_id, investigator=inv.id,
+                 channel=ctx.channel_id, data=dict(guild=ctx.guild_id, method=method, text=text, values=values,
+                 ok=ok, left=left, rev=rev))
+
+    def redraw(self):
+        from apps.discord_bot.sheet.views import render_panel
+        return render_panel(self.ctx, self.inv.id)
+
+    async def _save(self, interaction: discord.Interaction) -> None:
+        try:
+            with self.answering(interaction, "save"), service(self.ctx) as svc:
+                check_current(svc.conn, self.inv.id, self.rev)
+                svc.set_characteristics(self.ctx.owner_id, self.inv.id, {k: str(v) for k, v in self.values.items()},
+                                        expect_rev=self.rev)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        lang = self.ctx.lang
+        content = (render("sw_p_m_saved_left", lang, left=self.left, total=M.POINT_BUY_TOTAL) if self.left
+                   else render("sw_p_m_saved", lang, method=method_name(self.method, lang)))
+        if not svc.sheet_changed:
+            content = render("sheet_unchanged", lang)
+        await refresh_panel(interaction, self.ctx, self.inv.id, content=content)
+
+    async def _edit(self, interaction: discord.Interaction) -> None:
+        with service(self.ctx) as svc:
+            fresh = svc.get(self.ctx.owner_id, self.inv.id)
+        modal = MethodModal(self.ctx, fresh, self.method, self.text)
+        modal.rev = self.rev
+        await interaction.response.send_modal(modal)
+
+    async def _back(self, interaction: discord.Interaction) -> None:
+        await refresh_panel(interaction, self.ctx, self.inv.id)
+
+
+__all__ = ["MethodModal", "MethodPreview", "judge", "show_preview"]

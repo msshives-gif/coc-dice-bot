@@ -108,7 +108,7 @@ def _sender(it):
 
 async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=None, signed=False):
     """Attach the change to a ruling or button. Plain changes can wait for finish()."""
-    from apps.discord_bot.sanity_day_views import send_parts
+    from apps.discord_bot.play.sanity.sanity_day_views import send_parts
     # A post with its own first line (a hit applied, a heal, a ruling) says what was done. A bare change is signed,
     # and so is a post from the Keeper's private panels (signed=True), where nothing else names the Keeper.
     receipt = receipt or Receipt(it if signed or not text.strip() else None)

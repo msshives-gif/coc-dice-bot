@@ -28,16 +28,16 @@ Existing exceptions are listed in `tools/layers_allowed.txt`.
 
 | Moment | Rules and storage | Discord |
 |---|---|---|
-| Rolling a check | `cocbot/rolls/check_run.py`, `cocbot/campaigns/checks.py`, `cocbot/characters/check_target.py`, `cocbot/skill_names.py`, `cocbot/rolls/service.py`, `cocbot/rolls/outcome.py`, `cocbot/pulp/roll_talents.py` | `apps/discord_bot/main.py` (`/check`), `apps/discord_bot/roll_views.py`, `apps/discord_bot/check_embed.py` |
-| Roll history | `cocbot/rolls/service.py`, `cocbot/ui/roll_text.py` | `apps/discord_bot/main.py` (`/rolls`), `apps/discord_bot/roll_history.py` |
-| A fight | `cocbot/combat.py`, `cocbot/combat_damage.py`, `cocbot/combat_apply.py`, `cocbot/combat_sets.py`, `cocbot/combat_pick.py`, `cocbot/combat_ammo.py`, `cocbot/combat_luck.py` | `apps/discord_bot/combat_views.py`, `apps/discord_bot/damage_text.py`, `apps/discord_bot/weapon_pick_views.py` |
-| Wounds and healing | `cocbot/campaigns/hits.py`, `cocbot/campaigns/wounds.py`, `cocbot/pulp/states.py`, `cocbot/pulp/states_std.py` | `apps/discord_bot/wound_views.py`, `apps/discord_bot/zero_hit.py` |
-| Sanity | `cocbot/campaigns/sanity_loss.py`, `cocbot/campaigns/sanity_day.py`, `cocbot/campaigns/sanity_bouts.py` | `apps/discord_bot/sanity_loss_views.py`, `apps/discord_bot/sanity_day_views.py` |
-| Creating an investigator | `cocbot/characters/service.py`, `cocbot/occupations/service.py`, `cocbot/pulp/service.py` | `apps/discord_bot/views.py`, `apps/discord_bot/creation_views.py`, `apps/discord_bot/pulp_creation_views.py`, `apps/discord_bot/points_views.py`, `apps/discord_bot/review_views.py` |
-| The sheet | `cocbot/ui/sheet_text.py`, `cocbot/characters/sheet_rest.py`, `cocbot/export/sheet_pdf.py`, `cocbot/export/sheet_import.py` | `apps/discord_bot/views.py` (the editor), `apps/discord_bot/sheet_embed.py`, `apps/discord_bot/sheet_rest_views.py`, `apps/discord_bot/sheet_pdf_command.py` |
-| The Keeper Console | `cocbot/campaigns/service.py`, `cocbot/campaigns/adjust_parse.py`, `cocbot/ui/keeper_text.py` | `apps/discord_bot/keeper_views.py`, `apps/discord_bot/keeper_check.py` |
-| Campaigns | `cocbot/campaigns/service.py`, `cocbot/campaigns/rules.py` | `apps/discord_bot/campaign_cog.py` (`/campaign` and `/keeper`) |
-| Pulp table actions | `cocbot/pulp/service.py`, `cocbot/pulp/rules.py` | `apps/discord_bot/pulp_cog.py`, `apps/discord_bot/pulp_views.py`, `apps/discord_bot/pulp_next.py` |
+| Rolling a check | `cocbot/rolls/check_run.py`, `cocbot/campaigns/checks.py`, `cocbot/characters/check_target.py`, `cocbot/skill_names.py`, `cocbot/rolls/service.py`, `cocbot/rolls/outcome.py`, `cocbot/pulp/roll_talents.py` | `apps/discord_bot/main.py` (`/check`), `apps/discord_bot/play/rolls/roll_views.py`, `apps/discord_bot/play/rolls/check_embed.py` |
+| Roll history | `cocbot/rolls/service.py`, `cocbot/ui/roll_text.py` | `apps/discord_bot/main.py` (`/rolls`), `apps/discord_bot/play/rolls/roll_history.py` |
+| A fight | `cocbot/combat.py`, `cocbot/combat_damage.py`, `cocbot/combat_apply.py`, `cocbot/combat_sets.py`, `cocbot/combat_pick.py`, `cocbot/combat_ammo.py`, `cocbot/combat_luck.py` | `apps/discord_bot/play/combat/combat_views.py`, `apps/discord_bot/play/combat/damage_text.py`, `apps/discord_bot/play/combat/weapon_pick_views.py` |
+| Wounds and healing | `cocbot/campaigns/hits.py`, `cocbot/campaigns/wounds.py`, `cocbot/pulp/states.py`, `cocbot/pulp/states_std.py` | `apps/discord_bot/play/wounds/wound_views.py`, `apps/discord_bot/play/wounds/zero_hit.py` |
+| Sanity | `cocbot/campaigns/sanity_loss.py`, `cocbot/campaigns/sanity_day.py`, `cocbot/campaigns/sanity_bouts.py` | `apps/discord_bot/play/sanity/sanity_loss_views.py`, `apps/discord_bot/play/sanity/sanity_day_views.py` |
+| Creating an investigator | `cocbot/characters/service.py`, `cocbot/occupations/service.py`, `cocbot/pulp/service.py` | `apps/discord_bot/sheet/views.py`, `apps/discord_bot/creation/creation_views.py`, `apps/discord_bot/creation/pulp_creation_views.py`, `apps/discord_bot/creation/points_views.py`, `apps/discord_bot/creation/review_views.py` |
+| The sheet | `cocbot/ui/sheet_text.py`, `cocbot/characters/sheet_rest.py`, `cocbot/export/sheet_pdf.py`, `cocbot/export/sheet_import.py` | `apps/discord_bot/sheet/views.py` (the editor), `apps/discord_bot/sheet/sheet_embed.py`, `apps/discord_bot/sheet/sheet_rest_views.py`, `apps/discord_bot/sheet/sheet_pdf_command.py` |
+| The Keeper Console | `cocbot/campaigns/service.py`, `cocbot/campaigns/adjust_parse.py`, `cocbot/ui/keeper_text.py` | `apps/discord_bot/keeper/keeper_views.py`, `apps/discord_bot/keeper/keeper_check.py` |
+| Campaigns | `cocbot/campaigns/service.py`, `cocbot/campaigns/rules.py` | `apps/discord_bot/keeper/campaign_cog.py` (`/campaign` and `/keeper`) |
+| Pulp table actions | `cocbot/pulp/service.py`, `cocbot/pulp/rules.py` | `apps/discord_bot/play/luck/pulp_cog.py`, `apps/discord_bot/play/luck/pulp_views.py`, `apps/discord_bot/play/wounds/pulp_next.py` |
 
 Every command, its handler and its service: [docs/code/commands.md](docs/code/commands.md).
 One check followed from the command to its buttons and back: [docs/code/a-check.md](docs/code/a-check.md).

@@ -59,9 +59,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             if (len(parts) == 3 and parts[0] in ("san.reduce", "san.talent")
                     and all(p.isdecimal() and len(p) <= 18 for p in parts[1:])):
                 if parts[0] == "san.reduce":
-                    from apps.discord_bot.sanity_loss_views import recover_reduction
+                    from apps.discord_bot.play.sanity.sanity_loss_views import recover_reduction
                     return recover_reduction(conn, db_path, user, channel, lang, int(parts[1]), int(parts[2]))
-                from apps.discord_bot.sanity_day_views import recover_talent
+                from apps.discord_bot.play.sanity.sanity_day_views import recover_talent
                 return recover_talent(conn, db_path, user, channel, lang, int(parts[1]), int(parts[2]))
             if len(parts) != 3 or parts[0] != "question" or not parts[1].isdecimal() or len(parts[1]) > 18:
                 return None, None
@@ -148,7 +148,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             finally:
                 _restoring.reset(token)
             if custom and view is None and q["kind"].startswith("damage."):
-                from apps.discord_bot.combat_views import finished_damage
+                from apps.discord_bot.play.combat.combat_views import finished_damage
                 return None, finished_damage(db_path, user, channel, lang, question=q)
             if sheet_hint and not view:
                 return None, sheet_hint
@@ -169,20 +169,20 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 found.append((view, prompt))
         if roll and found and any(getattr(v, "question_kind", None) in ("fatal.pick", "fatal.rule", "therapy.month", "run.end", "tick")
                                   for v, _ in found):
-            from apps.discord_bot.roll_views import roll_view
+            from apps.discord_bot.play.rolls.roll_views import roll_view
             r = RollService(conn)._get(roll)
             if r and not r.private and str(r.channel_id) == str(channel):
                 root = roll_view(db_path, r, r.investigator_name, lang, recovery=True)
                 if root and not getattr(root, "run_buttons", None):
                     found.append((root, None))
                 elif not roll_is_damaged(conn, r, user):
-                    from apps.discord_bot.roll_views import LuckButtonView
+                    from apps.discord_bot.play.rolls.roll_views import LuckButtonView
                     choices = damage_choices(conn, r, False)
                     if choices:
                         found.append((LuckButtonView(db_path, r, r.investigator_name, lang, luck=False,
                                                      damage=choices), None))
         if roll and found:
-            from apps.discord_bot.combat_views import opposed_damage
+            from apps.discord_bot.play.combat.combat_views import opposed_damage
             from cocbot.combat import damage_rolled
             service = RollService(conn)
             current = service._get(roll)
@@ -194,12 +194,12 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                     if controls:
                         found.append((controls, line))
         if roll and not any(getattr(v, "question_kind", None) == "luck" for v, _ in found):
-            from apps.discord_bot.combat_luck_views import recover_set_luck
+            from apps.discord_bot.play.combat.combat_luck_views import recover_set_luck
             picker = recover_set_luck(conn, db_path, user, channel, lang, roll)
             if picker:
                 found.append((picker, None))
         if roll and not found:
-            from apps.discord_bot.sanity_loss_views import recover_reduction
+            from apps.discord_bot.play.sanity.sanity_loss_views import recover_reduction
             return recover_reduction(conn, db_path, user, channel, lang, roll)
         if len(found) == 1:
             return found[0]
@@ -322,7 +322,7 @@ def rebuild(conn, db_path, q, lang):
             callback = parent._con
         return resume(db_path, q, lang, callback)
     if kind == "party":
-        from apps.discord_bot.party_views import PromptView, AwardPromptView
+        from apps.discord_bot.keeper.party_views import PromptView, AwardPromptView
         ro = Readout(**dict(data["readout"], rows=tuple(Row(**r) for r in data["readout"]["rows"])))
         saved = {r["user_id"]: r for r in store.party_group(conn, q)}
         rows = [r for r in ro.rows if r.user_id in saved and
@@ -334,33 +334,33 @@ def rebuild(conn, db_path, q, lang):
         return PromptView(None, db_path, ro, data["keeper"], rows, data["difficulty"], data["bp"], data["loss"],
                           False, [], [], lang, data["creature"], saved=saved)
     if kind == "join.offer":
-        from apps.discord_bot.views import JoinOfferView
+        from apps.discord_bot.sheet.views import JoinOfferView
         camp = CampaignService(conn)._campaign(data["campaign"])
         return JoinOfferView(ctx, iid, [camp]) if camp else None
     if kind in ("typed.zero", "typed.resist") or kind == "bout" and data and "typed" in data:
-        from apps.discord_bot.adjust_commands import restore_adjustment
+        from apps.discord_bot.keeper.adjust_commands import restore_adjustment
         return restore_adjustment(conn, db_path, q, lang)
     if kind == "console" or kind == "bout" and data and "console" in data:
-        from apps.discord_bot.keeper_views import restore_console
+        from apps.discord_bot.keeper.keeper_views import restore_console
         if kind == "bout":
             ctx = Ctx(db_path, data["actor"], data["guild"], lang, data["channel"])
         return restore_console(conn, ctx, q)
     if kind.startswith("sheet."):
-        from apps.discord_bot import views
+        from apps.discord_bot.sheet import views
         inv = repo.get(conn, iid)
         if not inv or inv.rev != data["rev"]:
             return None
         if kind == "sheet.step":
-            from apps.discord_bot.creation_views import render_step
+            from apps.discord_bot.creation.creation_views import render_step
             return render_step(ctx, iid, data["step"], rev=data["rev"], **data["state"])[1]
         if kind == "sheet.ruleset":
-            from apps.discord_bot.pulp_creation_views import RulesetView
+            from apps.discord_bot.creation.pulp_creation_views import RulesetView
             return RulesetView(ctx, inv, data["target"])
         if kind == "sheet.method":
-            from apps.discord_bot.char_methods import MethodPreview
+            from apps.discord_bot.creation.char_methods import MethodPreview
             return MethodPreview(ctx, inv, **{k: v for k, v in data.items() if k != "guild"})
         if kind == "sheet.undo_age":
-            from apps.discord_bot.age_views import AgeChangeView
+            from apps.discord_bot.creation.age_views import AgeChangeView
             return AgeChangeView(ctx, iid, inv.rev, data["bio"], lambda: views.render_panel(ctx, iid))
         if kind == "sheet.skill":
             return views.SkillModal(ctx, inv)
@@ -370,7 +370,7 @@ def rebuild(conn, db_path, q, lang):
             return views.CharacteristicsModal(ctx, inv, tuple(data["keys"]))
         return views.EditorView(ctx, inv, data["confirm"], data["in_campaign"])
     if kind.startswith("keeper.") or kind == "join":
-        from apps.discord_bot import keeper_views as keeper
+        from apps.discord_bot.keeper import keeper_views as keeper
         if kind == "join":
             return keeper.RequestView(ctx, cid, data["user"], iid)
         if kind == "keeper.adjust":
@@ -383,18 +383,18 @@ def rebuild(conn, db_path, q, lang):
         form.seen = data["seen"]
         return form
     if kind in ("develop", "self_help"):
-        from apps.discord_bot.improvement_views import DevelopmentView, SelfHelpView
+        from apps.discord_bot.play.rolls.improvement_views import DevelopmentView, SelfHelpView
         if kind == "develop":
             return DevelopmentView(db_path, cid, [(iid, data["name"])], lang)
         return SelfHelpView(db_path, cid, iid, lang, **data)
     if kind == "san.add":
-        from apps.discord_bot.pulp_table_next import restore_insane_talent
+        from apps.discord_bot.play.sanity.pulp_table_next import restore_insane_talent
         return restore_insane_talent(conn, db_path, lang, q)
     if kind == "mythos":
-        from apps.discord_bot.sanity_day_views import SanityView, SanityButtons
+        from apps.discord_bot.play.sanity.sanity_day_views import SanityView, SanityButtons
         return SanityView(SanityButtons(db_path, lang, cid, iid, data["name"], mythos_event=q["event_id"]))
     if kind in ("int", "san.bout", "belief.first"):
-        from apps.discord_bot.sanity_day_views import SanityButtons, SanityView
+        from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, SanityView
         if kind == "san.bout":
             news = SimpleNamespace(again=True) if data["repeat"] else None
             return SanityView(SanityButtons(db_path, lang, cid, iid, data["name"], bouts=True, news=news,
@@ -405,8 +405,8 @@ def rebuild(conn, db_path, q, lang):
         return SanityView(SanityButtons(db_path, lang, cid, iid, news.name, news=news, int_button=kind == "int",
                                         belief=kind == "belief.first", private_loss=data.get("private", False)))
     if kind == "belief.luck" or (kind == "bout" and data and "belief" in data):
-        from apps.discord_bot.belief_views import convert
-        from apps.discord_bot.sanity_loss_views import BoutQuestionView
+        from apps.discord_bot.play.sanity.belief_views import convert
+        from apps.discord_bot.play.sanity.sanity_loss_views import BoutQuestionView
         news = _news(data["news"]) if data["news"] else None
         if kind == "belief.luck":
             result = PendingLuck(Price(**data["price"]), data["source"])
@@ -427,19 +427,19 @@ def rebuild(conn, db_path, q, lang):
                           luck=PendingLuck(price, data["luck"]) if data["luck"] else None)
         return BoutQuestionView(ctx, cid, q["bout_id"], price.name, answer=answer, details=data)
     if kind in ("conscious", "san.roll", "receipt", "round"):
-        from apps.discord_bot import pulp_next as follow
+        from apps.discord_bot.play.wounds import pulp_next as follow
         if kind == "conscious":
             return follow.ConsciousView(ctx, data["key"], cid, iid, data["name"])
         if kind == "san.roll":
             return follow.SanityRollView(ctx, data["about"])
         if kind == "receipt":
             return follow.SoakView(ctx, data["allowance"], data["key"], data["event_id"])
-        from apps.discord_bot.pulp_views import NextRoundView
+        from apps.discord_bot.play.luck.pulp_views import NextRoundView
         result = SimpleNamespace(campaign_id=cid, investigator_id=iid, investigator_name=data["name"],
                                  round_number=data["number"]-1, next_round_cost=data["cost"])
         return NextRoundView(ctx, result, data["key"])
     if kind == "tough":
-        from apps.discord_bot.pulp_tough_guy import About, ToughGuyView, offer
+        from apps.discord_bot.play.combat.pulp_tough_guy import About, ToughGuyView, offer
         about = About(**data["about"])
         current = offer(conn, about, iid)
         if current != (data["action"], data["payment"], data["left"]):
@@ -447,14 +447,14 @@ def rebuild(conn, db_path, q, lang):
         view = ToughGuyView(db_path, lang, about)
         return view if view.children else None
     if kind == "personal.luck":
-        from apps.discord_bot.pulp_cog import confirm_recovery
+        from apps.discord_bot.play.luck.pulp_cog import confirm_recovery
         last = PulpService(conn).last_recovery(investigator_id=iid)
         inv = repo.get(conn, iid)
         if inv and last:
             return resume(db_path, q, lang, lambda it: confirm_recovery(it, ctx, inv, last, data["request"]))
         return None
     if kind in ("campaign.leave", "campaign.remove", "campaign.end"):
-        from apps.discord_bot import campaign_cog as camps
+        from apps.discord_bot.keeper import campaign_cog as camps
         camp = CampaignService(conn)._campaign(cid)
         if kind == "campaign.leave":
             callback = lambda it: camps.confirm_leave(it, ctx, camp)
@@ -466,14 +466,14 @@ def rebuild(conn, db_path, q, lang):
             callback = lambda it: camps.confirm_end(it, ctx, camp, names)
         return resume(db_path, q, lang, callback)
     if kind == "campaign.luck":
-        from apps.discord_bot.pulp_views import keeper_luck_recovery
+        from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
         camp = CampaignService(conn)._campaign(cid)
         return resume(db_path, q, lang, lambda it: keeper_luck_recovery(it, ctx, camp, data["request"]))
     if kind == "bout" and data and "spend" in data:
-        from apps.discord_bot.pulp_views import restore_sanity_bout
+        from apps.discord_bot.play.luck.pulp_views import restore_sanity_bout
         return restore_sanity_bout(conn, db_path, q, lang)
     if kind == "spend":
-        from apps.discord_bot.pulp_views import start_spend
+        from apps.discord_bot.play.luck.pulp_views import start_spend
         args = {k: v for k, v in data.items() if k not in ("expect", "request", "guild", "at_zero")}
         source = data["source"] or {}
         if "parent" in source:
@@ -500,7 +500,7 @@ def rebuild(conn, db_path, q, lang):
         return resume(db_path, q, lang, lambda it: start_spend(it, ctx, **args, request_key=data["request"],
                                                               restore=data["expect"]))
     if kind in ("wake", "rest", "week", "recovery", "amnesia") or kind.startswith("con."):
-        from apps.discord_bot import pulp_next as next_views, wound_views as wounds
+        from apps.discord_bot.play.wounds import pulp_next as next_views, wound_views as wounds
         if kind == "wake":
             return next_views.WakeView(db_path, lang, cid, iid, data["name"], q["condition_id"], data["since"])
         if kind == "rest":
@@ -509,11 +509,11 @@ def rebuild(conn, db_path, q, lang):
             parent = wounds.RecoveryView(db_path, lang, cid, q["event_id"], [])
             return wounds.RecoveryDiceView(parent, iid, int(q["user_id"]))
         if kind == "amnesia":
-            from apps.discord_bot.pulp_amnesia import AmnesiaView
+            from apps.discord_bot.play.sanity.pulp_amnesia import AmnesiaView
             return AmnesiaView(db_path, lang, Suspension(**data["mark"]), data["name"], q["user_id"])
         ctx = Ctx(db_path, int(q["user_id"] or 0), None, lang, q["channel_id"])
         if kind == "recovery":
-            from apps.discord_bot.sanity_day_views import RecoveryOffers
+            from apps.discord_bot.play.sanity.sanity_day_views import RecoveryOffers
             return RecoveryOffers(ctx, data["period"], [(data["name"], Condition(**data["mark"]), data["removed"])])
         if kind == "con.wound":
             return next_views.WoundNextView(ctx, data["key"], data["about"], data["hit"])
@@ -523,20 +523,20 @@ def rebuild(conn, db_path, q, lang):
                "con.hourly": wounds.StabilisedView}[kind]
         return cls(ctx, cid, iid, data["name"], data["key"])
     if kind in ("personal", "undo", "wound", "preview"):
-        from apps.discord_bot.zero_hit import ZeroChoice, PersonalUndo
+        from apps.discord_bot.play.wounds.zero_hit import ZeroChoice, PersonalUndo
         inv = repo.get(conn, iid)
         if not inv:
             return None
         if kind in ("wound", "preview"):
-            from apps.discord_bot.pulp_failures import wound_choice
+            from apps.discord_bot.play.sanity.pulp_failures import wound_choice
             here = SimpleNamespace(id=data["request"], guild_id=data.get("guild"), channel_id=q["channel_id"])
             hero = PulpService(conn).acting_hero(q["user_id"], here.guild_id, here.channel_id)
             if hero.inv.id != iid:
                 return None
             if kind == "preview":
-                from apps.discord_bot.pulp_failures import con_view
+                from apps.discord_bot.play.sanity.pulp_failures import con_view
                 return con_view(db_path, hero, data["damage"], lang, data["request"])
-            from apps.discord_bot.pulp_next import reserve_payment
+            from apps.discord_bot.play.wounds.pulp_next import reserve_payment
             def reserve(tx, hit):
                 reserve_payment(tx, cid, iid, q["user_id"], data["payment"], data["absorbed"], hit)
             return wound_choice(db_path, lang, hero, data["damage"], here,
@@ -547,7 +547,7 @@ def rebuild(conn, db_path, q, lang):
             return PersonalUndo(view, q["channel_id"], data["seen"])
         return view.ask(db_path, kind, "opener")
     if kind == "talent":
-        from apps.discord_bot.roll_views import KeeperPickView
+        from apps.discord_bot.play.rolls.roll_views import KeeperPickView
         args = data.pop("args")
         if args.get("pick"):
             args["pick"] = Pick(**args["pick"])
@@ -557,8 +557,8 @@ def rebuild(conn, db_path, q, lang):
         elapsed = conn.execute("SELECT (julianday('now')-julianday(?))*86400", (q["asked_at"],)).fetchone()[0]
         view.posted_at -= max(0, elapsed or 0)
         if appearance is not False:
-            from apps.discord_bot.appearance import _resume
-            from apps.discord_bot.opposed_views import OpposedView, OpposedModal
+            from apps.discord_bot.play.combat.appearance import _resume
+            from apps.discord_bot.play.rolls.opposed_views import OpposedView, OpposedModal
             modal = None
             if appearance:
                 first = RollService(conn)._get(appearance)
@@ -573,14 +573,14 @@ def rebuild(conn, db_path, q, lang):
             q["snapshot"]["prompt"] = view.content()
         return view
     if kind == "magic":
-        from apps.discord_bot.magic_views import MagicChoice
+        from apps.discord_bot.keeper.magic_views import MagicChoice
         svc = CampaignService(conn)
         p = svc._participant(q["campaign_id"], q["investigator_id"])
         if p and p.status == "active":
             ctx = Ctx(db_path, int(q["user_id"]), data["guild"], data["lang"], data["channel"])
             return MagicChoice(ctx, q["campaign_id"], svc._view(p), **data["args"])
     if kind == "table.hit":
-        from apps.discord_bot.pulp_table_next import restore_table
+        from apps.discord_bot.play.sanity.pulp_table_next import restore_table
         prior = store.get(conn, data["parent"])
         if not prior or prior["status"] != "open":
             return None
@@ -600,21 +600,21 @@ def rebuild(conn, db_path, q, lang):
             view.seen = data["stamp"]
         return view
     if kind in ("table", "table.mark") or (kind == "bout" and data and "table" in data):
-        from apps.discord_bot.pulp_table_next import restore_table
+        from apps.discord_bot.play.sanity.pulp_table_next import restore_table
         return restore_table(conn, db_path, lang, q)
     if kind == "belief":
-        from apps.discord_bot.belief_views import ConfirmBelief
+        from apps.discord_bot.play.sanity.belief_views import ConfirmBelief
         ctx = Ctx(db_path, int(q["user_id"]), data["guild"], lang, q["channel_id"])
         return ConfirmBelief(ctx, iid, Price(**data["price"]))
     if kind == "reduce":
-        from apps.discord_bot.sanity_loss_views import ReduceView, loss_message_id
+        from apps.discord_bot.play.sanity.sanity_loss_views import ReduceView, loss_message_id
         rec = stored(conn, q["roll_id"])
         if rec and rec.event_id == q["event_id"]:
             view = ReduceView(db_path, rec, lang)
             view.sanity_post_id = q["message_id"] or loss_message_id(conn, rec, q["channel_id"])
             return resume(db_path, q, lang, lambda it: view.prompt(it, rec, lang, data["resilient"], None, data["halve"]))
     if kind == "loss" or (kind == "bout" and data and "loss" in data):
-        from apps.discord_bot.sanity_loss_views import SanityLossModal, BoutQuestionView
+        from apps.discord_bot.play.sanity.sanity_loss_views import SanityLossModal, BoutQuestionView
         form = SanityLossModal(db_path, q["roll_id"], data["name"], lang, known=data.get("known", ()),
                                spared=data.get("spared"))
         if kind == "loss":
@@ -623,8 +623,8 @@ def rebuild(conn, db_path, q, lang):
         return BoutQuestionView(form, cid, q["bout_id"], data["name"])
     if kind in ("therapy", "therapy.month", "fatal.pick", "fatal.rule", "heal", "heal.again") or (
             kind == "bout" and data and "therapy" in data):
-        from apps.discord_bot import pulp_next as follow
-        from apps.discord_bot.roll_views import LuckButtonView
+        from apps.discord_bot.play.wounds import pulp_next as follow
+        from apps.discord_bot.play.rolls.roll_views import LuckButtonView
         roll = RollService(conn)._get(q["roll_id"])
         if not roll:
             return None
@@ -643,21 +643,21 @@ def rebuild(conn, db_path, q, lang):
             pick = follow.HealPickView(parent, roll, people, lang)
             pick.people = {int(i): hp for i, hp in data.items()}
             return pick if kind == "heal" else follow._AgainView(pick, iid)
-        from apps.discord_bot.psychoanalysis_views import PatientPickView, _TreatAgainView, offer_treat
+        from apps.discord_bot.play.sanity.psychoanalysis_views import PatientPickView, _TreatAgainView, offer_treat
         details = data.get("therapy", data)
         if details["what"] == "treat" and not offer_treat(conn, roll):
             return None
         options = [discord.SelectOption(label=n, value=v) for n, v in details["options"]]
         pick = PatientPickView(parent, roll, options, lang, details["what"], owner=details["owner"])
         if kind == "bout":
-            from apps.discord_bot.sanity_loss_views import BoutQuestionView
+            from apps.discord_bot.play.sanity.sanity_loss_views import BoutQuestionView
             async def settle(it, prompt, ended):
                 await pick._do(it, iid, anyway=data["anyway"], question=prompt, over=ended)
             inv = repo.get(conn, iid)
             return BoutQuestionView(pick, cid, q["bout_id"], inv.name, answer=settle) if inv else None
         return pick if kind == "therapy" else _TreatAgainView(pick, iid, data["event"])
     if kind in ("personal.heal", "roll.effect", "injury", "therapy.recorded", "psychic.pay", "tick", "apply.injury", "roll.bout", "psychic.amount", "luck", "psychic", "push", "tie", "defence", "swap", "npc", "bonus", "run.end", "run.verdict"):
-        from apps.discord_bot import roll_views as rolls
+        from apps.discord_bot.play.rolls import roll_views as rolls
         svc = RollService(conn)
         roll = svc._get(q["roll_id"])
         if not roll:
@@ -667,10 +667,10 @@ def rebuild(conn, db_path, q, lang):
             status = svc.luck_status(q["user_id"], roll.id)
             if status.eligible and roll.state_version == data["version"]:
                 if roll.opposed_of and not roll.private:
-                    from apps.discord_bot.combat_luck_views import recovered_after
+                    from apps.discord_bot.play.combat.combat_luck_views import recovered_after
                     return rolls.LuckConfirmView(db_path, status, data["display"], lang,
                                                  after=recovered_after(svc, db_path, roll, lang))
-                from apps.discord_bot.combat_luck_views import recover_set_luck, set_after
+                from apps.discord_bot.play.combat.combat_luck_views import recover_set_luck, set_after
                 picker = recover_set_luck(conn, db_path, q["user_id"], q["channel_id"], lang, roll.id)
                 if picker:
                     return rolls.LuckConfirmView(db_path, status, data["display"], lang, after=set_after(picker))
@@ -678,7 +678,7 @@ def rebuild(conn, db_path, q, lang):
                                              public_message=rolls.public_post(db_path, roll))
             return None
         if kind in ("tie", "defence", "swap"):
-            from apps.discord_bot import opposed_views as opposed
+            from apps.discord_bot.play.rolls import opposed_views as opposed
             out = answered(svc, roll.id)
             if not out:
                 return None
@@ -697,7 +697,7 @@ def rebuild(conn, db_path, q, lang):
         if kind == "roll.effect":
             return rolls.LuckButtonView(db_path, roll, name, lang, luck=False, applies=[Choice(**data["choice"])])
         if kind == "injury":
-            from apps.discord_bot.pulp_failures import injury_choice
+            from apps.discord_bot.play.sanity.pulp_failures import injury_choice
             svc = CampaignService(conn)
             p = svc._participant(cid, iid)
             if p and p.status == "active":
@@ -708,7 +708,7 @@ def rebuild(conn, db_path, q, lang):
         if kind == "psychic.pay":
             return rolls.LuckButtonView(db_path, roll, name, lang, luck=False, psychic=data["charge"])
         if kind == "psychic.amount":
-            from apps.discord_bot.pulp_psychic import PsychicAmountModal
+            from apps.discord_bot.play.wounds.pulp_psychic import PsychicAmountModal
             return PsychicAmountModal(parent, lang)
         if kind in ("tick", "apply.injury", "roll.bout"):
             if kind == "tick":
@@ -718,7 +718,7 @@ def rebuild(conn, db_path, q, lang):
             return rolls.LuckButtonView(db_path, roll, name, lang, luck=False, tick=kind == "tick",
                                         injury=data["damage"] if kind == "apply.injury" else None, bout=kind == "roll.bout")
         if kind == "psychic":
-            from apps.discord_bot.pulp_psychic import PsychicConView
+            from apps.discord_bot.play.wounds.pulp_psychic import PsychicConView
             try:
                 return PsychicConView(parent, pending_gate(conn, q["user_id"], roll.id), lang)
             except AlreadyPaid:
@@ -726,10 +726,10 @@ def rebuild(conn, db_path, q, lang):
         if kind == "push":
             return rolls.PushModal(parent, lang, rolls.public_post(db_path, roll))
         if kind in ("npc", "bonus"):
-            from apps.discord_bot.combat_views import NpcDamageModal, BonusModal
+            from apps.discord_bot.play.combat.combat_views import NpcDamageModal, BonusModal
             parent.opposed = data["opposed"]
             return NpcDamageModal(parent, lang) if kind == "npc" else BonusModal(parent, data["key"], lang)
-        from apps.discord_bot.pulp_run_views import controls
+        from apps.discord_bot.play.combat.pulp_run_views import controls
         draw = controls(conn, roll, db_path, lang)
         if draw:
             parent.recovery = True
@@ -740,6 +740,6 @@ def rebuild(conn, db_path, q, lang):
             return parent if parent.children else None
         return None
     if kind.startswith("damage."):
-        from apps.discord_bot.combat_views import restore_damage
+        from apps.discord_bot.play.combat.combat_views import restore_damage
         return restore_damage(conn, db_path, q, lang)
     return None

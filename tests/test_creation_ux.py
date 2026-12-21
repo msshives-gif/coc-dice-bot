@@ -115,7 +115,7 @@ class CreationUXDiscordTests(unittest.TestCase):
         return self.arun(_make())
 
     def step(self, step, ctx=None, **state):
-        from apps.discord_bot.creation_views import render_step
+        from apps.discord_bot.creation.creation_views import render_step
         return self.build(lambda: render_step(ctx or self.ctx, self.inv_id, step, **state))
 
     def press(self, coro_factory):
@@ -135,7 +135,7 @@ class CreationUXDiscordTests(unittest.TestCase):
 
     # --- grouped choices -------------------------------------------------------------------
     def test_short_list_group_in_one_panel(self):
-        from apps.discord_bot.choices_form import ChoicesFormView
+        from apps.discord_bot.creation.choices_form import ChoicesFormView
         embed, view = self.step("choices", group=0)           # the panel of a group ("One group at a time")
         self.assertFalse(hasattr(view, "category_select"))    # four options: shown directly
         self.assertEqual([o.value for o in view.skill_select.options],
@@ -192,7 +192,7 @@ class CreationUXDiscordTests(unittest.TestCase):
 
     # --- personal interest management --------------------------------------------------------
     def interest_screen(self, **state):
-        from apps.discord_bot.creation_views import InterestScreenView
+        from apps.discord_bot.creation.creation_views import InterestScreenView
         embed, view = self.step("allocation", screen="interest", **state)
         self.assertIsInstance(view, InterestScreenView)
         return embed, view
@@ -202,7 +202,7 @@ class CreationUXDiscordTests(unittest.TestCase):
             CreationService(conn).allocate_batch(int(ALICE), self.inv_id, {k: (None, v) for k, v in values.items()})
 
     def test_interest_screen_lists_selects_edits_and_returns(self):
-        from apps.discord_bot.creation_views import InterestPointsModal, InterestScreenView
+        from apps.discord_bot.creation.creation_views import InterestPointsModal, InterestScreenView
         self.finish_choices()
         self.give_interest({"climb": 20, "occult": 15})
         embed, view = self.interest_screen()
@@ -248,7 +248,7 @@ class CreationUXDiscordTests(unittest.TestCase):
         self.assertEqual(left_after, left_before + 20)
 
     def test_add_skill_from_interest_screen_and_back(self):
-        from apps.discord_bot.creation_views import InterestPickerView, InterestScreenView
+        from apps.discord_bot.creation.creation_views import InterestPickerView, InterestScreenView
         self.finish_choices()
         _, view = self.interest_screen()
         self.assertIn("No personal interest points yet", self.interest_screen()[0].fields[0].value)
@@ -266,7 +266,7 @@ class CreationUXDiscordTests(unittest.TestCase):
         self.assertEqual((kw["view"].selected, kw["view"].keys), ("history", ["history"]))
 
     def test_overview_button_and_bad_input(self):
-        from apps.discord_bot.creation_views import AllocationStepView
+        from apps.discord_bot.creation.creation_views import AllocationStepView
         self.finish_choices()
         self.give_interest({"climb": 20})
         _, view = self.interest_screen(selected="climb")
@@ -279,7 +279,7 @@ class CreationUXDiscordTests(unittest.TestCase):
 
     # --- one-skill edits from the overview -----------------------------------------------------
     def test_edit_one_skill_from_overview(self):
-        from apps.discord_bot.creation_views import AllocationStepView, SkillEditModal
+        from apps.discord_bot.creation.creation_views import AllocationStepView, SkillEditModal
         self.finish_choices()
         self.give_interest({"occult": 15})
         _, view = self.step("allocation")

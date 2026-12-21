@@ -61,7 +61,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "coc7e"})
         self.env.start()
         from apps.discord_bot.main import CocBot, register_commands
-        from apps.discord_bot.characters_cog import CharacterCog
+        from apps.discord_bot.sheet.characters_cog import CharacterCog
         from cocbot.db.bootstrap import bootstrap
         from cocbot.db.connection import get_conn
         self.tmp = tempfile.TemporaryDirectory()
@@ -100,7 +100,7 @@ class PulpDiscordTests(unittest.TestCase):
 
     def create(self, name, ruleset=None, user=ALICE):
         from discord import app_commands
-        from apps.discord_bot.views import BioModal
+        from apps.discord_bot.sheet.views import BioModal
         it = fake_interaction(user)
         choice = None if ruleset is None else app_commands.Choice(name=ruleset, value=ruleset)
         self.arun(self.sub("create").callback(self.cog, it, choice))
@@ -130,7 +130,7 @@ class PulpDiscordTests(unittest.TestCase):
         return it.response.calls[0]
 
     def step(self, inv_id, step=None, lang="en", **state):
-        from apps.discord_bot.creation_views import render_step
+        from apps.discord_bot.creation.creation_views import render_step
         return self.build(lambda: render_step(self.ctx(lang), inv_id, step, **state))
 
     def pulp_hero(self, name="Ada", chars=True, archetype=None, core=None, talents=()):
@@ -151,7 +151,7 @@ class PulpDiscordTests(unittest.TestCase):
     def test_create_with_ruleset_says_which_rules(self):
         """The ruleset option, the default when omitted, and the created message.
         A Pulp hero opens on the Archetype step, a 7e investigator on the sheet editor."""
-        from apps.discord_bot.pulp_creation_views import ArchetypeStepView
+        from apps.discord_bot.creation.pulp_creation_views import ArchetypeStepView
         kw = self.create("Ada", "pulp")
         self.assertIsInstance(kw["view"], ArchetypeStepView)
         self.assertTrue(self.inv(kw["view"].investigator_id).is_pulp)
@@ -171,12 +171,12 @@ class PulpDiscordTests(unittest.TestCase):
         """Create -> archetype -> roll -> talents -> occupation -> choices -> three budgets -> review -> sheet.
         Expected values: docs/PULP.md 1.1-1.3, 1.5, 1.7, 1.8, 1.11, 1.13; archetypes.json (Adventurer:
         DEX or APP, 100 points); talents.json; occupations.json (Pulp Archaeologist: EDU x 4, Credit 10-40)."""
-        from apps.discord_bot import pulp_creation_views as P
-        from apps.discord_bot.creation_views import (
+        from apps.discord_bot.creation import pulp_creation_views as P
+        from apps.discord_bot.creation.creation_views import (
             AllocationStepView, ReviewStepView,
         )
-        from apps.discord_bot.occupation_views import OccupationCardView, OccupationStepView
-        from apps.discord_bot.views import EditorView, render_panel
+        from apps.discord_bot.creation.occupation_views import OccupationCardView, OccupationStepView
+        from apps.discord_bot.sheet.views import EditorView, render_panel
         kw = self.create("Ada", "pulp")
         self.assertIsInstance(kw["view"], P.ArchetypeStepView)      # created on the Archetype step
         inv_id = kw["view"].investigator_id
@@ -314,7 +314,7 @@ class PulpDiscordTests(unittest.TestCase):
     def test_standard_7e_creation_shows_no_pulp_controls(self):
         """A 7e draft gets only the ruleset switch; the
         creation steps, budgets, tables and sheet carry nothing Pulp."""
-        from apps.discord_bot.creation_views import AllocationStepView
+        from apps.discord_bot.creation.creation_views import AllocationStepView
         from cocbot.characters.service import CharacterError
         kw = self.create("Ada", "coc7e")
         panel, inv_id = kw["view"], kw["view"].inv.id
@@ -358,7 +358,7 @@ class PulpDiscordTests(unittest.TestCase):
                 self.step(inv_id, step)
         embed, review = self.step(inv_id, "review")
         self.assertNotIn("Archetype:", embed.description)
-        from apps.discord_bot.views import render_panel
+        from apps.discord_bot.sheet.views import render_panel
         sheet, _ = self.build(lambda: render_panel(self.ctx(), inv_id))
         self.assertNotIn("Pulp", sheet.description)
         self.assertEqual(sheet.footer.text, f"Investigator #{inv_id} · CoC 7e")
@@ -371,13 +371,13 @@ class PulpDiscordTests(unittest.TestCase):
         (HP ÷ 5 against ÷ 10, docs/PULP.md 1.7; Luck dice 3D6x5 / (2D6+6)x5, 1.5) and what the switch
         clears for this hero (preview_switch_ruleset), and the result lists what was cleared. It once showed this hero's HP 12 → 24 and kept
         the characteristics; those values are now cleared, so no HP number is promised."""
-        from apps.discord_bot.pulp_creation_views import RulesetView
+        from apps.discord_bot.creation.pulp_creation_views import RulesetView
         kw = self.create("Ada", "coc7e")
         inv_id = kw["view"].inv.id
         with self.svc() as conn:
             from cocbot.characters.service import InvestigatorService
             InvestigatorService(conn).set_characteristics(ALICE, inv_id, FULL)
-        from apps.discord_bot.views import render_panel
+        from apps.discord_bot.sheet.views import render_panel
         panel = self.build(lambda: render_panel(self.ctx(), inv_id)[1])
         _, _, kw = self.click(panel.rules_button.callback)
         view = kw["view"]
@@ -413,7 +413,7 @@ class PulpDiscordTests(unittest.TestCase):
     def test_archetype_after_rolling_offers_to_reroll_just_the_core(self):
         """Characteristics filled first; choosing the archetype says so and re-rolls
         only the core: die 4 gives (4+13)x5 = 85 (docs/PULP.md 1.3)."""
-        from apps.discord_bot import pulp_creation_views as P
+        from apps.discord_bot.creation import pulp_creation_views as P
         inv_id = self.pulp_hero()                                   # DEX 50, no archetype
         embed, view = self.step(inv_id)                             # resumes at the archetype step
         self.assertIsInstance(view, P.ArchetypeStepView)
@@ -435,7 +435,7 @@ class PulpDiscordTests(unittest.TestCase):
     def test_talent_screen_tables_required_talent_and_random_roll(self):
         """Four tables of ten (docs/PULP.md 1.8), Cold Blooded must take Hardened (1.9), random
         roll D4 then D10: (1,1) Keen Vision, (2,2) Resilient (talents.json), with a confirmation."""
-        from apps.discord_bot import pulp_creation_views as P
+        from apps.discord_bot.creation import pulp_creation_views as P
         inv_id = self.pulp_hero(archetype="cold_blooded")
         embed, view = self.step(inv_id, "talents")
         self.assertEqual(list(view.table_selects), ["physical", "mental", "combat", "miscellaneous"])
@@ -518,7 +518,7 @@ class PulpDiscordTests(unittest.TestCase):
     def test_sheet_with_four_talents_an_insane_talent_and_many_skills_fits(self):
         """A hero holding four talents (docs/PULP.md 1.20 high pulp), an insane talent (3.3) and
         many skills stays inside the embed limits in every language."""
-        from apps.discord_bot.views import render_panel
+        from apps.discord_bot.sheet.views import render_panel
         from cocbot.characters.service import InvestigatorService
         from cocbot.pulp.service import PulpService
         inv_id = self.pulp_hero(archetype="adventurer", core="DEX",

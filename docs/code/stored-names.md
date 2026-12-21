@@ -25,7 +25,7 @@ the code: `cocbot/campaigns/sanity_bouts.py::_pick_codes` maps the old condition
 table entry, because old conditions and History rows still carry it.
 
 What is not stored: class names and module names (no pickles; `Msg.__reduce__` in `cocbot/i18n.py` turns a message
-into plain text). One surprise: `apps/discord_bot/combat_views.py::_button_kind` compares view class names as strings
+into plain text). One surprise: `apps/discord_bot/play/combat/combat_views.py::_button_kind` compares view class names as strings
 (`"MajorConView"`, `"StabilisedView"`, `"DyingView"`, `"StdDyingView"`), so renaming one of those classes silently
 changes which line a damage post closes with.
 
@@ -132,7 +132,7 @@ Each family says where the name is written, where it is read, one example, and w
 - `hp_hit.old_value` `kill` or `ignore` selects `fx18w_kill` / `fx18w_ignore` in `event_line`.
 - `dying_roll.new_value` `held`, `died` or `stale` selects the History line in `event_line`.
 - `judged_roll.new_value` `failed` or `held`; `judged_undone.old_value` is how it was undone (for example `luck`, `push`, `talent`):
-  `apps/discord_bot/pulp_next.py::judged_lines` builds `sw_w_how_<how>`, `sw_w_undone_<kind>` and
+  `apps/discord_bot/play/wounds/pulp_next.py::judged_lines` builds `sw_w_how_<how>`, `sw_w_undone_<kind>` and
   `sw_w_failed_<kind>` / `sw_w_held_<kind>` from them.
 - `sanity_int.new_value` is `#<roll id> success|failure` (written by
   `cocbot/campaigns/sanity_day.py::int_result`); `cocbot/campaigns/sanity_day.py::int_record` finds it again with
@@ -162,8 +162,8 @@ Each family says where the name is written, where it is read, one example, and w
   - `<request>#<investigator id>` for each row of a campaign Luck recovery (`CAMPAIGN_REQUEST_SEP` in
     `cocbot/pulp/service.py`);
   - `hh_back:<event id>` for giving back a Heavy Hitter payment (`HH_BACK_KEY` in `cocbot/combat.py`);
-  - `nb_fumble:<roll id>` and `nb_heal:<roll id>` (`apps/discord_bot/pulp_next.py::fumble_key`,
-    `apps/discord_bot/pulp_next.py::heal_key`); `cocbot/combat.py::_ignored` parses the roll id back out of
+  - `nb_fumble:<roll id>` and `nb_heal:<roll id>` (`apps/discord_bot/play/wounds/pulp_next.py::fumble_key`,
+    `apps/discord_bot/play/wounds/pulp_next.py::heal_key`); `cocbot/combat.py::_ignored` parses the roll id back out of
     `nb_fumble:`.
 - **Example:** kind `heal`, detail `{"heal_kind": "first_aid", ...}`.
 
@@ -171,7 +171,7 @@ Each family says where the name is written, where it is read, one example, and w
 
 - **`roll_events.kind`:** CHECK `IN ('luck_spent')` (`data/sql/014_rolls.sql`). Written by
   `cocbot/rolls/service.py::RollService.spend_luck` and `cocbot/rolls/opposed.py::spend_tie_luck`; read by
-  `apps/discord_bot/roll_views.py::settled_already`. `request_id` is UNIQUE here too.
+  `apps/discord_bot/play/rolls/roll_views.py::settled_already`. `request_id` is UNIQUE here too.
 - **Success levels:** `rolls.natural_level`, `rolls.effective_level`, `roll_events.old_level` and `new_level` hold
   **member names** of `cocbot/mechanics/checks.py::SuccessLevel` (`FUMBLE`, `FAIL`, `SUCCESS`, `HARD`, `EXTREME`,
   `CRITICAL`), written as `.name`. `cocbot/rolls/rules.py::level_from_name` accepts a member name or a value, so the
@@ -187,8 +187,8 @@ A stored question is a decision posted with buttons that must still work after a
 
 - **Kinds:** written by `cocbot/campaigns/questions.py::ask`, reached through
   `apps/discord_bot/posts/questions.py::Question.ask`. No CHECK: the full list is the set of `kind` arguments to `.ask(`
-  calls, plus three built prefixes: `"campaign." + kind` (`apps/discord_bot/campaign_cog.py`), `"damage." + kind`
-  (`apps/discord_bot/combat_views.py`) and `"run." + kind` (`apps/discord_bot/pulp_run_views.py`).
+  calls, plus three built prefixes: `"campaign." + kind` (`apps/discord_bot/keeper/campaign_cog.py`), `"damage." + kind`
+  (`apps/discord_bot/play/combat/combat_views.py`) and `"run." + kind` (`apps/discord_bot/play/combat/pulp_run_views.py`).
 - **Read:** `apps/discord_bot/recovery/question_recovery.py::recover` and `apps/discord_bot/recovery/question_recovery.py::rebuild` dispatch on the
   kind, often with `startswith("con.")`, `"sheet."`, `"keeper."`, `"damage."`, `"fatal"`, `"heal"`, so a renamed
   prefix silently changes the routing. `cocbot/ui/keeper_text.py::waiting_text` renders `"wl_" + kind` with dots
@@ -203,18 +203,18 @@ A stored question is a decision posted with buttons that must still work after a
   `json_extract(snapshot,'$.data.group')` in `cocbot/campaigns/questions.py::party_group`), `data.users`,
   `data.version`, `data.seen`, `data.difficulty` (builds `diff_<difficulty>`), `data.key` and `data.result` of a
   `san.add` (its row is also the record of the one insane-talent draw per insanity:
-  `apps/discord_bot/pulp_table_next.py::talent_receipt`) and `premises.hp`. `prompt` is the
+  `apps/discord_bot/play/sanity/pulp_table_next.py::talent_receipt`) and `premises.hp`. `prompt` is the
   posted text, stored as sent and never re-rendered.
 - **Dataclass fields:** `rebuild` re-creates these classes with `Cls(**data[...])`, so their field names are stored:
   `cocbot/campaigns/party.py::Row` and `cocbot/campaigns/party.py::Readout`;
   `cocbot/campaigns/sanity_day.py::DayState`, `cocbot/campaigns/sanity_day.py::Insanity` and
   `cocbot/campaigns/sanity_day.py::News` (in `apps/discord_bot/recovery/question_recovery.py::_news`);
-  `cocbot/campaigns/belief.py::Price`; `apps/discord_bot/pulp_tough_guy.py::About`;
+  `cocbot/campaigns/belief.py::Price`; `apps/discord_bot/play/combat/pulp_tough_guy.py::About`;
   `cocbot/pulp/amnesia.py::Suspension`; `cocbot/campaigns/service.py::Condition`;
   `cocbot/rolls/check_run.py::CheckArgs` with its nested `cocbot/combat_pick.py::Pick`;
   `cocbot/pulp/states.py::Held`; `cocbot/pulp/roll_talents.py::Choice`. A renamed field makes recovery raise
   `TypeError`; a removed one drops data.
-- **Example:** kind `talent`, asked in `apps/discord_bot/roll_views.py::KeeperPickView.__init__` with
+- **Example:** kind `talent`, asked in `apps/discord_bot/play/rolls/roll_views.py::KeeperPickView.__init__` with
   `asdict(args)` of a `CheckArgs`; its Console line is `wl_talent`.
 
 ### Condition keys
@@ -271,17 +271,17 @@ reads the custom id. These formats are parsed, so posts already in Discord need 
 | Prefix | Made in | Parsed in |
 |---|---|---|
 | `question:<question id>:<suffix>` | `apps/discord_bot/posts/questions.py::Question.tag` | `apps/discord_bot/recovery/question_recovery.py::recover` |
-| `roll:<roll id>:<suffix>` | `apps/discord_bot/pulp_next.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
-| `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/opposed_views.py::recover_control`, `apps/discord_bot/combat_luck_views.py::side_buttons` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
-| `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/combat_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
-| `fight_back:<contest>:<suffix>` | `apps/discord_bot/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/weapon_pick_views.py::PickSearchModal.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` (a hint only) |
-| `concealed:<roll id>` | `apps/discord_bot/keeper_check.py::PostConcealedView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
-| `set.luck:<roll id>` | `apps/discord_bot/combat_luck_views.py::_add_set_luck` | `apps/discord_bot/recovery/screen_recovery.py::recover_table_control` |
-| `san.reduce:<roll id>:<event id>` | `apps/discord_bot/sanity_loss_views.py::ReduceView.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
-| `san.resilient:<roll id>:<event id>:<suffix>` | `apps/discord_bot/sanity_loss_views.py::ResilientModal.__init__` | `apps/discord_bot/recovery/screen_recovery.py::recover_table_control` |
-| `san.talent:<event id>:<roll id or 0>` | `apps/discord_bot/sanity_day_views.py::SanityButtons.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
+| `roll:<roll id>:<suffix>` | `apps/discord_bot/play/wounds/pulp_next.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
+| `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::recover_control`, `apps/discord_bot/play/combat/combat_luck_views.py::side_buttons` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
+| `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/play/combat/combat_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
+| `fight_back:<contest>:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/play/combat/weapon_pick_views.py::PickSearchModal.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` (a hint only) |
+| `concealed:<roll id>` | `apps/discord_bot/keeper/keeper_check.py::PostConcealedView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
+| `set.luck:<roll id>` | `apps/discord_bot/play/combat/combat_luck_views.py::_add_set_luck` | `apps/discord_bot/recovery/screen_recovery.py::recover_table_control` |
+| `san.reduce:<roll id>:<event id>` | `apps/discord_bot/play/sanity/sanity_loss_views.py::ReduceView.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
+| `san.resilient:<roll id>:<event id>:<suffix>` | `apps/discord_bot/play/sanity/sanity_loss_views.py::ResilientModal.__init__` | `apps/discord_bot/recovery/screen_recovery.py::recover_table_control` |
+| `san.talent:<event id>:<roll id or 0>` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
 | `screen:<screen>:<channel id>:<investigator id>:<detail>:<suffix>` | `apps/discord_bot/posts/screen_tags.py::tag`, `apps/discord_bot/posts/screen_tags.py::tag_form`, `apps/discord_bot/posts/screen_tags.py::tag_step` | `apps/discord_bot/recovery/screen_recovery.py::recover` |
-| `tr3_adjust:<interaction id>:set` or `:cancel` | `apps/discord_bot/adjust_commands.py::player_command` | `apps/discord_bot/recovery/dead_buttons.py::reply` (an expiry reply only) |
+| `tr3_adjust:<interaction id>:set` or `:cancel` | `apps/discord_bot/keeper/adjust_commands.py::player_command` | `apps/discord_bot/recovery/dead_buttons.py::reply` (an expiry reply only) |
 
 In a `screen:` id the screen names (`list`, `view`, `edit`, `create`, `delete`, the creation steps, `console`,
 `history`, `keeper_sheet`, `party`, `prompt` and the others passed to `tag`) and the form of `<detail>` are
@@ -300,7 +300,7 @@ An old post whose buttons carry random ids is recognised by its posted text: the
 `b15l_btn_side_luck`, the opposed **Roll damage** label), a menu's placeholder (`b15w_pick_ph`, `b15w_list_ph`),
 and lines of the post or its embed (`po_header`, `rs3_head`, `delete_confirm`, sheet and editor titles and
 footers), in `_legacy_id`, `apps/discord_bot/recovery/screen_recovery.py::_old_control`,
-`apps/discord_bot/recovery/screen_recovery.py::legacy_hint` and `apps/discord_bot/opposed_views.py::legacy_control`.
+`apps/discord_bot/recovery/screen_recovery.py::legacy_hint` and `apps/discord_bot/play/rolls/opposed_views.py::legacy_control`.
 Rewording one of those keys stops the bot recognising posts made before the ids, in every language.
 
 ### Text keys in stored rows
@@ -309,7 +309,7 @@ Rewording one of those keys stops the bot recognising posts made before the ids,
   `[{"msg": key, "params": {...}, "text": English}]`, with nested messages stored the same way and dicts as
   `{"dict": {...}}`; `cocbot/i18n.py::decode_msgs` turns them back into messages. Columns that hold it:
   `investigators.creation_notes` (written at Finish by `cocbot/characters/service.py::InvestigatorService._finalize`
-  and by the sheet import, read by `apps/discord_bot/views.py::creation_notes_field`), the `notes` of
+  and by the sheet import, read by `apps/discord_bot/sheet/views.py::creation_notes_field`), the `notes` of
   `investigators.imported_sheet` (`cocbot/export/sheet_import.py::stored_notes`), and `campaign_events.new_value`
   of `concealed_roll` (`cocbot/campaigns/concealed.py::concealed_check`, read in `event_line`). A key that is gone,
   or a parameter that no longer fits, does not crash: that message falls back to its stored English text, and loses

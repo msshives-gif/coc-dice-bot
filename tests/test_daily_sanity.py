@@ -211,7 +211,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT natural FROM rolls"), [(25,)])
 
     def test_voluntary_belief_waits_for_the_keeper_during_a_bout(self):
-        from apps.discord_bot.belief_views import choose
+        from apps.discord_bot.play.sanity.belief_views import choose
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.sanity_bouts import record_bout
         self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Believer", "no")
@@ -238,7 +238,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
         svc = CampaignService(self.reader)
         svc.revert(KEEPER, self.cid, cost)
         self.assertEqual(self.conditions(), [])
-        from apps.discord_bot.sanity_day_views import reopened_belief
+        from apps.discord_bot.play.sanity.sanity_day_views import reopened_belief
         self.assertIn("used already", play.text_of(self.press(button, KEEPER).response.calls[0]))
         from cocbot.db.sheet_outbox import request
         with request(KEEPER, TABLE, None):
@@ -259,7 +259,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
         button = self.adjust(san="-1")[2]["view"].buttons.belief_button
         source = self.last_event()
         self.assertIn("costs no Sanity", play.text_of(self.press(button, KEEPER).response.calls[0]))
-        from apps.discord_bot.sanity_day_views import reopened_belief
+        from apps.discord_bot.play.sanity.sanity_day_views import reopened_belief
         cost = self.last_event()
         CampaignService(self.reader).revert(KEEPER, self.cid, cost)
         self.assertFalse(self.inv().believer)

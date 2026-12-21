@@ -72,7 +72,7 @@ SLOT_FAMILY = {"language_other": "language_foreign", "art_craft": "art_craft", "
 WEAPON_PARTS = (("damage", "damage"), ("number_of_attacks", "attacks"), ("range", "weapon_range"), ("ammo", "ammo"),
                 ("malfunction", "malfunction"))
 
-# where a note's fix is (apps/discord_bot/review_views.py turns these into buttons)
+# where a note's fix is (apps/discord_bot/creation/review_views.py turns these into buttons)
 GO_ALLOC, GO_CREDIT, GO_OCC, GO_ARCH, GO_TALENTS = "alloc", "credit", "occupation", "archetype", "talents"
 GO_WEAPONS, GO_BIO, GO_STORY, GO_PACKAGE, GO_CHECK = "weapons", "bio", "story", "package", "check"
 GO_CHARS = "chars"                  # the characteristics (Review opens the screen that enters them)

@@ -42,7 +42,7 @@ def d100(*values):
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class RollDiscordTests(unittest.TestCase):
     def setUp(self):
-        from apps.discord_bot.campaign_cog import CampaignCog, KeeperCog
+        from apps.discord_bot.keeper.campaign_cog import CampaignCog, KeeperCog
         from apps.discord_bot.main import CocBot, register_commands
         from cocbot.characters.service import InvestigatorService
         from cocbot.db.bootstrap import bootstrap
@@ -117,7 +117,7 @@ class RollDiscordTests(unittest.TestCase):
         self.assertNotIn("ephemeral", kw)
 
     def test_spend_luck_on_public_roll(self):
-        from apps.discord_bot.roll_views import LuckButtonView, LuckConfirmView
+        from apps.discord_bot.play.rolls.roll_views import LuckButtonView, LuckConfirmView
         kw = self.check(ALICE, "STR", 62)
         view = kw["view"]
         self.assertIsInstance(view, LuckButtonView)
@@ -174,7 +174,7 @@ class RollDiscordTests(unittest.TestCase):
 
     def test_private_campaign_roll_and_cancel(self):
         """An old row: a participant's private roll stored before keeps its private Luck flow."""
-        from apps.discord_bot.roll_views import LuckButtonView
+        from apps.discord_bot.play.rolls.roll_views import LuckButtonView
         from cocbot.campaigns.service import CampaignService
         from tests.helpers import old_private_roll, roll_message
         with self.conn() as c:

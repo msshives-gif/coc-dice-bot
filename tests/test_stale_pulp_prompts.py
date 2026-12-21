@@ -107,7 +107,7 @@ class StalePulpPromptsCreationTests(_Creation):
         self.assertEqual((inv.core_characteristic, bool(inv.core_pending)), ("APP", True))
 
     def random_content(self, lang):
-        from apps.discord_bot import pulp_creation_views as P
+        from apps.discord_bot.creation import pulp_creation_views as P
         from cocbot.characters.service import InvestigatorService
         inv_id = self.pulp_hero(name=f"Ada {lang}")
         with self.svc() as conn:

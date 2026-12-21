@@ -2,7 +2,7 @@
 
 Pure: the entry's own data (data/pulp/tables.json: `dice`, `changes`, `condition`) and the dice rolled for it. The dice an
 entry names are rolled when it comes up, after the table's own die, in the order the data lists them. Who may apply
-what, and the writers, are the Discord layer's (apps/discord_bot/pulp_table_next.py).
+what, and the writers, are the Discord layer's (apps/discord_bot/play/sanity/pulp_table_next.py).
 """
 from __future__ import annotations
 

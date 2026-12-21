@@ -1,4 +1,4 @@
-"""Weapon damage, armour, range and automatic fire (cocbot.combat, cocbot.combat_damage, cocbot.combat_apply, cocbot.combat_sets, apps/discord_bot/combat_views.py).
+"""Weapon damage, armour, range and automatic fire (cocbot.combat, cocbot.combat_damage, cocbot.combat_apply, cocbot.combat_sets, apps/discord_bot/play/combat/combat_views.py).
 
 Expected values are worked out by hand from the dice fed in and the Keeper Rulebook (pp. 103-116, docs/ROLLS.md
 "Combat"): Ada (Pulp, STR 60 + SIZ 65 = 125: damage bonus +1D4) and Erin (Pulp, 24 hit points) in Masks.
@@ -141,7 +141,7 @@ class CombatTests(rs.KeeperAdjustBase):
     def test_a_long_automatic_post_keeps_every_line_after_armour(self):
         # 30 bullets at Submachine Gun 99, every die 1 (01: all hit): one message of under 2,000 characters, which
         # typed armour makes longer than one message holds; the rest goes out as a further message with the buttons
-        from apps.discord_bot.damage_text import damage_text
+        from apps.discord_bot.play.combat.damage_text import damage_text
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Submachine Gun", 99)
@@ -161,7 +161,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertEqual(len(shown), 2)
         self.assertIs(typed.followup.calls[-1][1]["view"], view)
         self.assertIsNone(modal.message.edits[-1]["view"])
-        from apps.discord_bot.combat_views import luck_on       # the Luck line only with its button
+        from apps.discord_bot.play.combat.combat_views import luck_on       # the Luck line only with its button
         self.assertEqual("\n".join(shown), "**Ada** · Tommy gun Ammo 100 → 70\n" +
                          damage_text(view._damage(), "en", luck=luck_on(view)))
 
@@ -391,7 +391,7 @@ class CombatTests(rs.KeeperAdjustBase):
             self.assertIn(f"{dice}D10", play.text_of(hit.response.calls[0]))
 
     def test_minigun_build_reminder_on_card_and_automatic_fire(self):
-        from apps.discord_bot.weapon_list_views import card_text
+        from apps.discord_bot.sheet.weapon_list_views import card_text
         from cocbot import weapon_list as WL
         self.keeper_cmd("rules", play.it(KEEPER, TABLE), modern=True)
         self.assertIn("Build 2", card_text(self.reader, WL.get("minigun"), "pulp", "en"))
@@ -416,7 +416,7 @@ class CombatTests(rs.KeeperAdjustBase):
     def test_a_weapon_from_the_list_fills_every_field(self):
         """Weapons were typed by hand; the list writes the book's values (Pulp Cthulhu p. 258: .38 automatic
         1D10, 15 yards, 1 (3), 6, 99, impales; p. 256: a crossbow adds no damage bonus, kept when renamed)."""
-        from apps.discord_bot.sheet_rest_views import render_weapons
+        from apps.discord_bot.sheet.sheet_rest_views import render_weapons
         from apps.discord_bot.posts.panels import Ctx
         from cocbot import weapon_list as WL
         from cocbot.characters.service import InvestigatorService
@@ -439,7 +439,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.arun(lv.weapon_select.callback(press))
         # the card gives the viewer's book's price (a .45 revolver: $35 in Pulp Cthulhu p. 258, $30 in
         # the Keeper Rulebook p. 402; a chainsaw has no 1920s price, K p. 401)
-        from apps.discord_bot.weapon_list_views import card_text
+        from apps.discord_bot.sheet.weapon_list_views import card_text
         # K p. 404 and P p. 260 give the same alternative but different starting magazines.
         self.assertIn("47/97", card_text(self.reader, WL.get("lewis_1"), "coc7e", "en"))
         self.assertIn("27/97", card_text(self.reader, WL.get("lewis_1"), "pulp", "en"))
@@ -767,7 +767,7 @@ class CombatTests(rs.KeeperAdjustBase):
         """A gun edited while the weapon question was open fired with its old values and took
         a round from the edited row; a weapon form opened before a shot put the count back; a talent replacing a
         malfunction (no round) with a hit fired a free shot."""
-        from apps.discord_bot.sheet_rest_views import WeaponModal
+        from apps.discord_bot.sheet.sheet_rest_views import WeaponModal
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.characters.sheet_rest import load_weapons
         with self.conn() as c:

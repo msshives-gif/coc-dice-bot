@@ -17,10 +17,10 @@ CJK = re.compile("[%s-%s%s-%s%s-%s]" % tuple(chr(c) for c in (0x3000, 0x303F, 0x
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class HiddenAndEnglishTests(unittest.TestCase):
     def setUp(self):
-        from apps.discord_bot.campaign_cog import CampaignCog, KeeperCog
-        from apps.discord_bot.characters_cog import CharacterCog
+        from apps.discord_bot.keeper.campaign_cog import CampaignCog, KeeperCog
+        from apps.discord_bot.sheet.characters_cog import CharacterCog
         from apps.discord_bot.main import CocBot, register_commands
-        from apps.discord_bot.pulp_cog import PulpCog
+        from apps.discord_bot.play.luck.pulp_cog import PulpCog
         from cocbot.characters.service import InvestigatorService
         from cocbot.db.bootstrap import bootstrap
         from cocbot.db.connection import get_conn
@@ -178,10 +178,10 @@ class HiddenAndEnglishTests(unittest.TestCase):
     def test_forms_follow_the_users_language(self):
         """Editor and search forms use the player's language, including fields beyond the first."""
         from types import SimpleNamespace
-        from apps.discord_bot.creation_views import SkillSearchModal
-        from apps.discord_bot.occupation_views import OccupationSearchModal
+        from apps.discord_bot.creation.creation_views import SkillSearchModal
+        from apps.discord_bot.creation.occupation_views import OccupationSearchModal
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.views import BioModal, CharacteristicsModal, ResourcesModal, SkillModal
+        from apps.discord_bot.sheet.views import BioModal, CharacteristicsModal, ResourcesModal, SkillModal
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             inv = InvestigatorService(c).get(ALICE, self.ada_id)

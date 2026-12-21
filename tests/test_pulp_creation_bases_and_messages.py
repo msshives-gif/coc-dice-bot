@@ -78,7 +78,7 @@ class MathematicsBaseTests(unittest.TestCase):
 
 class PulpMessagesTests(unittest.TestCase):
     def test_pulp_finish_message_does_not_mention_age_adjustments(self):
-        from apps.discord_bot.creation_views import creation_finished_text
+        from apps.discord_bot.creation.creation_views import creation_finished_text
         pulp = creation_finished_text("Ada", "en", pulp=True)
         self.assertIn("Pulp heroes take no age adjustments", pulp)
         self.assertNotIn("not automated", pulp)
