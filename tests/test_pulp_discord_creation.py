@@ -424,7 +424,7 @@ class PulpDiscordTests(unittest.TestCase):
         with self.svc() as conn:
             self.assertEqual(load_points(conn, iid)["spot_hidden"], (25, 20))
         self.assertEqual(self.inv(iid).skills["climb"], 30)
-        _, both = submit("Spot Hidden: 30  # total 80")
+        _, both = submit("Spot Hidden: 30  # total 80 ")      # a stray space after the total, as a phone keyboard leaves
         self.assertFalse(both.save_button.disabled)
         self.click(both.save_button.callback)
         self.assertEqual(self.inv(iid).skills["spot_hidden"], 80)

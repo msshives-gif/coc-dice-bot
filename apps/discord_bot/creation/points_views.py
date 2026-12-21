@@ -47,7 +47,7 @@ _SIGN = "+-−"                       # a sign: the number would be a change, wh
 _LINE = re.compile(r"(?P<name>.*?)\s*[:=]?\s*(?P<sign>[" + re.escape(_SIGN) + r"]?)\s*(?P<num>\d+)")
 _BASE = re.compile(r"(?P<name>.*?\S)\s*(?:\bbase|基础)\s*(?P<base>\d+)", re.IGNORECASE)
 _TOTAL_WORDS = "|".join(re.escape(render("points_total", lang)) for lang in ("en", "zh"))
-_TOTAL_SUFFIX = re.compile(r"\s+[#＃]\s*(?:" + _TOTAL_WORDS + r")\s+([0-9０-９]+)$")
+_TOTAL_SUFFIX = re.compile(r"\s+[#＃]\s*(?:" + _TOTAL_WORDS + r")\s+([0-9０-９]+)\s*$")
 
 
 # --- pools ----------------------------------------------------------------------------------------------------
