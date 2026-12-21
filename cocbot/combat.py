@@ -1,6 +1,7 @@
 """Weapon damage, armour, range and automatic fire (Keeper Rulebook pp. 103-116; docs/ROLLS.md "Combat").
 
-No Discord here: the rules and the stored rows. apps/discord_bot/play/combat/combat_views.py draws them.
+No Discord here: the rules and the stored rows. apps/discord_bot/play/combat/combat_result.py supplies the check lines,
+apps/discord_bot/play/combat/damage_views.py builds the damage controls and apps/discord_bot/play/combat/combat_views.py draws the posts.
 
 * What a skill is in combat (family): a Fighting skill (skill category 'combat') is melee, a Firearms skill (category
   'shooting') a firearm, Throw thrown; Firearms (Bow) is ranged with half the damage bonus (ours, from the weapons

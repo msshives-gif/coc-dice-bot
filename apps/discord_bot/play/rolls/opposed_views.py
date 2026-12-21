@@ -16,7 +16,7 @@ import discord
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal, restoring
 from cocbot.combat_damage import damage_gate
-from apps.discord_bot.play.combat.combat_views import opposed_damage
+from apps.discord_bot.play.combat.damage_views import opposed_damage
 
 from apps.discord_bot.posts.replies import _err, _lang, _reply
 from apps.discord_bot.play.rolls.roll_views import _public_rolls
@@ -157,7 +157,7 @@ class OpposedView(QuestionView):
         names.setdefault(out.second.id, f"<@{out.second.user_id}>")
         # the answer's weapon lines, as an attack roll's own post shows them (the weapon, the round
         # taken, a malfunction or a chainsaw's fumble and what it does)
-        from apps.discord_bot.play.combat.combat_views import result_lines
+        from apps.discord_bot.play.combat.combat_result import result_lines
         with get_conn(self.db_path) as conn:
             extra = result_lines(conn, out.second, lang, runs=False)
             after = opposed_lines(conn, out, lang)

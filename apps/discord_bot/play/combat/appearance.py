@@ -62,7 +62,8 @@ async def _post_start(db, interaction, first, lang):
 
 async def _post_set(db, interaction, dmg, plan, new, lang):
     from apps.discord_bot.play.combat.damage_text import damage_text
-    from apps.discord_bot.play.combat.combat_views import damage_view, luck_on
+    from apps.discord_bot.play.combat.damage_views import damage_view
+    from apps.discord_bot.play.combat.combat_views import luck_on
     from apps.discord_bot.play.rolls.keeper_pick_views import post_request_roll
     from apps.discord_bot.play.sanity.sanity_day_views import send_parts
     view = damage_view(db, dmg, lang, plan.private) if new else None

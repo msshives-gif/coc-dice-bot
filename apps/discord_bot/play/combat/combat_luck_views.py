@@ -411,7 +411,7 @@ class _SetPick(announcer.View):
 async def redraw_fresh(view, message, send) -> None:
     """The set's post drawn again as it now stands, with the buttons it now earns (Apply may appear with a first hit;
     a Luck or jam button goes once nothing is left for it)."""
-    from apps.discord_bot.play.combat.combat_views import damage_view
+    from apps.discord_bot.play.combat.damage_views import damage_view
     from apps.discord_bot.posts.post_views import hold
     with get_conn(view.db_path) as conn:
         d = C.damage_by_id(conn, view.damage_id)

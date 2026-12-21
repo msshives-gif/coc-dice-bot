@@ -40,8 +40,8 @@ class CheckArgs:
     hidden: bool = False
     declare: Optional[str] = None
     range: Optional[str] = None             # normal | long | very_long | point_blank (a ranged check)
-    bullets: int = 0                        # automatic fire (apps.discord_bot.play.combat.combat_views.auto_fire)
-    shots: int = 0                          # several shots in a round (combat_views.several_shots)
+    bullets: int = 0                        # automatic fire (apps.discord_bot.play.combat.shot_sets.auto_fire)
+    shots: int = 0                          # several shots in a round (shot_sets.several_shots)
     weapon: Optional[str] = None            # /check weapon:, the weapon named up front
     pick: Optional[object] = None           # the weapon picked (cocbot.combat_pick.Pick)
     same_target: Optional[bool] = None      # a shotgun's two shots at one target (True) or two

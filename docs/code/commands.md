@@ -174,8 +174,8 @@ except `/report`, whose function is `report_bug`) and, for `/adjust`,
   damage buttons are not stored; their custom ids carry the roll number, and
   `apps/discord_bot/play/rolls/opposed_views.py::recover_control` rebuilds them after a restart. Later steps store `defence`,
   `tie` and `swap`.
-- `bullets:` and `shots:` go to `apps/discord_bot/play/combat/combat_views.py::auto_fire` and
-  `apps/discord_bot/play/combat/combat_views.py::several_shots`; their damage controls store `damage.*` kinds. The shooter's
+- `bullets:` and `shots:` go to `apps/discord_bot/play/combat/shot_sets.py::auto_fire` and
+  `apps/discord_bot/play/combat/shot_sets.py::several_shots`; their damage controls store `damage.*` kinds. The shooter's
   Spend Luck on a set of shots carries `set.luck:<roll>` and is rebuilt from the set.
 - A declared talent part whose effect the Keeper picks posts `apps/discord_bot/play/rolls/keeper_pick_views.py::KeeperPickView`
   (`talent`) and rolls nothing yet.

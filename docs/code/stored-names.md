@@ -273,7 +273,7 @@ reads the custom id. These formats are parsed, so posts already in Discord need 
 | `question:<question id>:<suffix>` | `apps/discord_bot/posts/questions.py::Question.tag` | `apps/discord_bot/recovery/question_recovery.py::recover` |
 | `roll:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/undone.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::recover_control`, `apps/discord_bot/play/combat/combat_luck_views.py::side_buttons` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
-| `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/play/combat/combat_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
+| `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/play/combat/damage_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `fight_back:<contest>:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/play/combat/weapon_pick_views.py::PickSearchModal.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` (a hint only) |
 | `concealed:<roll id>` | `apps/discord_bot/keeper/keeper_check.py::PostConcealedView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `set.luck:<roll id>` | `apps/discord_bot/play/combat/combat_luck_views.py::_add_set_luck` | `apps/discord_bot/recovery/screen_recovery.py::recover_table_control` |

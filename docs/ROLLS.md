@@ -356,8 +356,15 @@ Our readings, where the book leaves room:
 - an age change within the same band changes nothing else; a skip stays recorded when the age changes.
 ## 13. Combat: damage, armour, range and automatic fire (lane CB)
 
-`cocbot/combat.py` holds the rules and `apps/discord_bot/play/combat/combat_views.py` the buttons. Migration 121 adds an
-investigator's own armour, a weapon's impale yes/no, the range a check was asked at, and each damage roll.
+`cocbot/combat.py` holds the rules for attacks. The check's weapon and range lines come from
+`apps/discord_bot/play/combat/combat_result.py`. The Roll damage button and forms live in
+`apps/discord_bot/play/combat/damage_views.py`, and several shots and automatic fire start in
+`apps/discord_bot/play/combat/shot_sets.py`. The damage post, Armour form and wound post live in
+`apps/discord_bot/play/combat/combat_views.py`. The Keeper picks targets and hits in
+`apps/discord_bot/play/combat/apply_views.py`.
+
+Migration 121 adds an investigator's own armour, a weapon's impale yes/no, the range a check was asked at,
+and each damage roll.
 
 What decides what:
 

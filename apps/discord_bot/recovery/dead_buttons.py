@@ -349,7 +349,7 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
 def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
     """Recover unrolled damage and outstanding rulings in the original channel.
     Only the roller or a campaign Keeper may retrieve the controls."""
-    from apps.discord_bot.play.combat.combat_views import opposed_damage
+    from apps.discord_bot.play.combat.damage_views import opposed_damage
     from apps.discord_bot.play.rolls.roll_views import LuckButtonView
     from apps.discord_bot.recovery.question_recovery import recover
     view, prompt = recover(db_path, user_id, channel_id, lang, roll=roll_id)

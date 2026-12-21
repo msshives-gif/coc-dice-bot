@@ -111,7 +111,7 @@ The rules side is `cocbot/campaigns/questions.py`, and only it decides whether a
 Every kind the code asks, 94 of them. "Asked in" is where `ask` is called with that kind; "Rebuilt as" is what
 `apps/discord_bot/recovery/question_recovery.py::rebuild` builds for it. Five prefixes are built at run time, so a search for the
 whole literal misses them: `"campaign." + kind`, `"damage." + kind`, `"run." + kind`, and the pass-through kinds
-of `apps/discord_bot/play/combat/combat_views.py::damage_form` (`npc`, `bonus`),
+of `apps/discord_bot/play/combat/damage_views.py::damage_form` (`npc`, `bonus`),
 `apps/discord_bot/play/rolls/improvement_views.py::participant_question` (`develop`, `self_help`) and
 `apps/discord_bot/play/sanity/pulp_table_next.py::TableNextView` (`table`, `table.mark`).
 
@@ -163,16 +163,16 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `tie` | spend Luck to win an opposed tie | opener | `apps/discord_bot/play/rolls/opposed_views.py::TieLuckView` | the same class |
 | `defence` | did the defender dodge or fight back | keeper, or rollers outside a campaign | `apps/discord_bot/play/rolls/opposed_views.py::DefenceView` | the same class |
 | `swap` | the other side was the attacker | keeper, or rollers | `apps/discord_bot/play/rolls/opposed_views.py::add_swap_button` | the same function |
-| `npc` | the dice of a non-player character's damage | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_form` | `apps/discord_bot/play/combat/combat_views.py::NpcDamageModal` |
-| `bonus` | a non-player character's damage bonus | either | `apps/discord_bot/play/combat/combat_views.py::damage_form` | `apps/discord_bot/play/combat/combat_views.py::BonusModal` |
-| `damage.post` | the damage post's Apply | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/combat_views.py::restore_damage` (a `DamageView`) |
-| `damage.armour` | the Armour form on a damage post | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/combat_views.py::restore_damage` (an `ArmourModal`) |
-| `damage.target` | whom the damage is applied to | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/combat_views.py::restore_damage` (an `ApplyPickView`) |
-| `damage.ring` | a blast target's distance | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/combat_views.py::restore_damage` (a `BlastPickView`) |
-| `damage.auto` | the target of an automatic-fire group | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/combat_views.py::restore_damage` (an `AutoTargetPickView`) |
-| `damage.hits` | which hits go to the chosen person | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/combat_views.py::restore_damage` (a `HitPickView`) |
-| `damage.zero` | the ruling for applied hits at 0 HP | keeper | `apps/discord_bot/play/combat/combat_views.py::pending_choice` | `apps/discord_bot/play/combat/combat_views.py::restore_damage` |
-| `damage.resist` | Insane Constitution before an applied hit | either | `apps/discord_bot/play/combat/combat_views.py::pending_choice` | `apps/discord_bot/play/combat/combat_views.py::restore_damage` |
+| `npc` | the dice of a non-player character's damage | keeper | `apps/discord_bot/play/combat/damage_views.py::damage_form` | `apps/discord_bot/play/combat/damage_views.py::NpcDamageModal` |
+| `bonus` | a non-player character's damage bonus | either | `apps/discord_bot/play/combat/damage_views.py::damage_form` | `apps/discord_bot/play/combat/damage_views.py::BonusModal` |
+| `damage.post` | the damage post's Apply | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` (a `DamageView`) |
+| `damage.armour` | the Armour form on a damage post | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` (an `ArmourModal`) |
+| `damage.target` | whom the damage is applied to | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` (an `ApplyPickView`) |
+| `damage.ring` | a blast target's distance | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` (a `BlastPickView`) |
+| `damage.auto` | the target of an automatic-fire group | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` (an `AutoTargetPickView`) |
+| `damage.hits` | which hits go to the chosen person | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` (a `HitPickView`) |
+| `damage.zero` | the ruling for applied hits at 0 HP | keeper | `apps/discord_bot/play/combat/apply_views.py::pending_choice` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` |
+| `damage.resist` | Insane Constitution before an applied hit | either | `apps/discord_bot/play/combat/apply_views.py::pending_choice` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` |
 | `tough` | Tough Guy: pay for or apply a soak | either | `apps/discord_bot/play/combat/pulp_tough_guy.py::ToughGuyButtons` | `apps/discord_bot/play/combat/pulp_tough_guy.py::ToughGuyView` |
 | `receipt` | enter the damage a Tough Guy receipt reduces | opener | `apps/discord_bot/play/combat/soak_views.py::SoakView` | the same class |
 | `wound` | Insane Constitution before a personal wound | either | `apps/discord_bot/play/sanity/pulp_failures.py::wound_choice` | the same function |
@@ -230,7 +230,7 @@ an earlier test does not catch it first.
 Several rebuilds return nothing when the subject has moved on: a sheet question whose sheet revision changed,
 a Tough Guy offer whose payment changed, a roll question whose roll has a newer `state_version`, a damage post
 already applied in full. The presser then gets the plain dead-button reply, except on the `damage.*` questions
-of a split shot, sweep or blast applied in full: there `apps/discord_bot/play/combat/combat_views.py::finished_damage` shows
+of a split shot, sweep or blast applied in full: there `apps/discord_bot/play/combat/apply_views.py::finished_damage` shows
 whoever may answer them the finished receipt, and `/rolls roll:N` does the same for a Keeper who cannot see the
 roll itself.
 

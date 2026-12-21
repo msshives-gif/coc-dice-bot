@@ -1,4 +1,5 @@
-"""Weapon damage, armour, range and automatic fire (cocbot.combat, cocbot.combat_damage, cocbot.combat_apply, cocbot.combat_sets, apps/discord_bot/play/combat/combat_views.py).
+"""Weapon damage, armour, range and automatic fire (cocbot.combat, cocbot.combat_damage, cocbot.combat_apply,
+cocbot.combat_sets and the checks, damage posts and Apply menus in apps/discord_bot/play/combat/).
 
 Expected values are worked out by hand from the dice fed in and the Keeper Rulebook (pp. 103-116, docs/ROLLS.md
 "Combat"): Ada (Pulp, STR 60 + SIZ 65 = 125: damage bonus +1D4) and Erin (Pulp, 24 hit points) in Masks.

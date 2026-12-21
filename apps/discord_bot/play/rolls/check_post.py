@@ -86,7 +86,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         ticked = tick_line(conn, roll, lang)                  # the skill is ticked for improvement
         if ticked:
             steps = steps + [ticked]
-        from apps.discord_bot.play.combat.combat_views import result_lines as combat_lines
+        from apps.discord_bot.play.combat.combat_result import result_lines as combat_lines
         ammo = announcer.earlier_ammo(conn, f"roll:{roll.id}") if not roll.private else ""
         combat = combat_lines(conn, roll, lang)
         result = outcome(roll)

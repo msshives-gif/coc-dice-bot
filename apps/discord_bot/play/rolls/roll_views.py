@@ -288,8 +288,8 @@ class LuckButtonView(QuestionView):
         if injury:
             from apps.discord_bot.play.sanity.pulp_failures import injury_button
             self.add_item(injury_button(self, roll, injury))
-        if damage:                  # Roll damage, the weapon picked (apps/discord_bot/play/combat/combat_views.py)
-            from apps.discord_bot.play.combat.combat_views import add_damage_buttons
+        if damage:                  # Roll damage, the weapon picked (apps/discord_bot/play/combat/damage_views.py)
+            from apps.discord_bot.play.combat.damage_views import add_damage_buttons
             add_damage_buttons(self, db_path, roll, lang, damage)
         # every button here acts only while the roll's campaign is active and its investigator
         # still plays in it (cocbot/campaigns/standing.py)

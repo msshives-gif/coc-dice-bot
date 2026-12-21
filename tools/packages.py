@@ -121,8 +121,6 @@ INTENDED = {
 }
 
 TO_SPLIT = {
-    # combat/apply_views, combat/damage_views
-    "apps/discord_bot/play/combat/combat_views.py",
     # keeper/console_views (the confirm screen went to posts/panels)
     "apps/discord_bot/keeper/keeper_views.py",
     # rolls/check_command, main

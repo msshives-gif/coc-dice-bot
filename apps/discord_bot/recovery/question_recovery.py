@@ -154,7 +154,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             finally:
                 _restoring.reset(token)
             if custom and view is None and q["kind"].startswith("damage."):
-                from apps.discord_bot.play.combat.combat_views import finished_damage
+                from apps.discord_bot.play.combat.apply_views import finished_damage
                 return None, finished_damage(db_path, user, channel, lang, question=q)
             if sheet_hint and not view:
                 return None, sheet_hint
@@ -188,7 +188,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                         found.append((LuckButtonView(db_path, r, r.investigator_name, lang, luck=False,
                                                      damage=choices), None))
         if roll and found:
-            from apps.discord_bot.play.combat.combat_views import opposed_damage
+            from apps.discord_bot.play.combat.damage_views import opposed_damage
             from cocbot.combat import damage_rolled
             service = RollService(conn)
             current = service._get(roll)
@@ -730,7 +730,7 @@ def rebuild(conn, db_path, q, lang):
         if kind == "push":
             return rolls.PushModal(parent, lang, rolls.public_post(db_path, roll))
         if kind in ("npc", "bonus"):
-            from apps.discord_bot.play.combat.combat_views import NpcDamageModal, BonusModal
+            from apps.discord_bot.play.combat.damage_views import NpcDamageModal, BonusModal
             parent.opposed = data["opposed"]
             return NpcDamageModal(parent, lang) if kind == "npc" else BonusModal(parent, data["key"], lang)
         from apps.discord_bot.play.combat.pulp_run_views import controls
@@ -744,6 +744,6 @@ def rebuild(conn, db_path, q, lang):
             return parent if parent.children else None
         return None
     if kind.startswith("damage."):
-        from apps.discord_bot.play.combat.combat_views import restore_damage
+        from apps.discord_bot.play.combat.apply_views import restore_damage
         return restore_damage(conn, db_path, q, lang)
     return None

@@ -59,7 +59,7 @@ from cocbot.rulesets import PULP, ENV_DEFAULT, default_ruleset
 from cocbot.ui.pulp_text import declare_choice_label
 from apps.discord_bot.recovery.dead_buttons import catch, damage_again
 from apps.discord_bot.play.combat.weapon_pick_views import picking      # the weapon before the dice
-from apps.discord_bot.play.combat.combat_views import several_shots, auto_fire
+from apps.discord_bot.play.combat.shot_sets import several_shots, auto_fire
 from apps.discord_bot.play.rolls.opposed_views import start_opposed
 from apps.discord_bot.play.wounds.wound_views import after_check
 from apps.discord_bot.posts.post_views import hold         # its buttons are removed from it when their time is up
@@ -469,7 +469,7 @@ def register_commands(bot: CocBot) -> None:
                                        show_luck=bool(getattr(view, "luck_button", None))))
         except CharacterError as e:
             if view is None and line is None:
-                from apps.discord_bot.play.combat.combat_views import finished_damage
+                from apps.discord_bot.play.combat.apply_views import finished_damage
                 receipt = finished_damage(bot.db_path, interaction.user.id, getattr(interaction, "channel_id", None),
                                           lang, roll=roll)
                 if receipt:

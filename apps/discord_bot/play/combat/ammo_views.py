@@ -231,7 +231,7 @@ class TargetView(announcer.View):
             return
         self.used = True
         self.stop()
-        from apps.discord_bot.play.combat.combat_views import several_shots
+        from apps.discord_bot.play.combat.shot_sets import several_shots
         from apps.discord_bot.play.combat.weapon_pick_views import PickedInteraction, _latest_roll, offer_add, pinned
         if self.pin is not None and pinned(self.db_path, self.owner, self.original, self.args.target_or_skill) != self.pin:
             await interaction.response.edit_message(       # changed since asked: nothing rolled
