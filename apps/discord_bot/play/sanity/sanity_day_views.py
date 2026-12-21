@@ -27,7 +27,7 @@ from cocbot.campaigns import event_kinds as ek
 from apps.discord_bot.posts import announcer
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
-from apps.discord_bot.play.sanity.table_targets import Target
+from apps.discord_bot.play.sanity.table_targets import Target, require_insane_offer, no_pulp_talents
 from apps.discord_bot.play.sanity.insane_talent_views import draw_insane_talent, legacy_award, onset_roll, talent_receipt
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error
@@ -305,7 +305,6 @@ def legacy_talent(conn, db_path, interaction, lang):
 
 def recover_talent(conn, db_path, user, channel, lang, event, roll):
     """The optional roll shares the insanity's audience and channel, independently of the Mythos answer."""
-    from apps.discord_bot.play.sanity.table_targets import require_insane_offer
     row = conn.execute("SELECT question_id FROM questions WHERE kind='mythos' AND event_id=? AND channel_id=?",
                        (event, str(channel))).fetchone()
     if not row:
@@ -561,7 +560,6 @@ class SanityButtons:
                 await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
                 return
             from apps.discord_bot.play.sanity.pulp_amnesia import post as amnesia_post
-            from apps.discord_bot.play.sanity.table_targets import no_pulp_talents
             try:
                 with self.bout_buttons[0].question.answering(interaction, key) as conn:
                     svc = CampaignService(conn)

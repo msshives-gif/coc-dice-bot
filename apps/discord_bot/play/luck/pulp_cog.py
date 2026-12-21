@@ -53,6 +53,7 @@ from cocbot.campaigns.sanity_bouts import is_bout_table, log_bout
 from cocbot.campaigns.standing import require
 from cocbot import weapon_list as WL
 from cocbot.campaigns.modern import weapons_on
+from apps.discord_bot.play.sanity.table_targets import resolve_target, no_pulp_talents, target_choices
 
 TABLE_CHOICES = [
     app_commands.Choice(name="Bout of madness (real time)", value="bout_real_time"),
@@ -364,7 +365,6 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     @app_commands.choices(table=TABLE_CHOICES)
     async def table(self, interaction: discord.Interaction, table: app_commands.Choice[str],
                     investigator: Optional[str] = None) -> None:
-        from apps.discord_bot.play.sanity.table_targets import resolve_target
         from apps.discord_bot.play.sanity.table_views import table_view
         ctx = self.ctx(interaction)
         try:                                        # who the result is about
@@ -405,7 +405,6 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         else:
             tr = R.roll_table(table.value, rng())
             extras = TE.roll_extras(tr, rng())
-            from apps.discord_bot.play.sanity.table_targets import no_pulp_talents
             standard = (no_pulp_talents(self.db_path, target) if target is not None
                         else inv is not None and not inv.is_pulp)
             text = table_text(tr, ctx.lang, campaign=in_campaign, rolled=extras, about=about, standard=standard)
@@ -431,7 +430,6 @@ class PulpCog(commands.GroupCog, group_name="pulp",
 
     @table.autocomplete("investigator")
     async def _table_investigator_choices(self, interaction: discord.Interaction, current: str):
-        from apps.discord_bot.play.sanity.table_targets import target_choices
         return [app_commands.Choice(name=n, value=v) for n, v in target_choices(self.db_path, interaction, current)]
 
     # --- talents (1.8, 2.19, 3.3) ------------------------------------------------------------------------
