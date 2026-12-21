@@ -751,8 +751,6 @@ CATALOG: Dict[str, tuple] = {
                       "大成功 01-{critical} · 大失败 {fumble} · 检定{visibility} · 幸运消耗{luck}"),
     "rules_on": ("on", "开启"),
     "rules_off": ("off", "关闭"),
-    "rules_fumble_raw": ("96–100 if target < 50, otherwise 100",
-                         "目标值低于 50 时为 96–100，否则为 100"),
     "rules_fumble_raw": ("100, or 96–100 for targets below 50",
         "100，目标值低于 50 时为 96–100"),
     "rules_fumble_only_100": ("100 only", "仅 100"),
@@ -5813,28 +5811,8 @@ CATALOG: Dict[str, tuple] = {
     "fx16a_added_more": ("It holds 0 of {size} rounds: this attack fired {fired}, more than it holds, so the magazine was changed during it (the bot does not track reloads of a gun from the list).",
         "其中有 0/{size} 发：这次攻击射出了 {fired} 发，多于弹匣容量，说明中途换过弹匣（机器人不记录来自武器列表的枪的装填）。"),
     # --- buttons that died with a restart; apps/discord_bot/dead_buttons.py -----------
-    "b16b_dead_restarted": ("⌛ The bot has restarted since this post was made, so its buttons no longer work.",
-        "⌛ 这条消息发出后机器人已重启，因此它的按钮已失效。"),
-    "b16b_dead_expired": ("⌛ This post's buttons no longer work: their time is up.",
-        "⌛ 这条消息的按钮已失效：时限已过。"),
-    "b16b_dead_form": ("⌛ This form no longer works: the bot has restarted since it was opened, or its time is up. Nothing in it was saved.",
-        "⌛ 此表单已失效：打开后机器人已重启，或时限已过。其中的内容未被保存。"),
     "b16b_dead_taken_off": ("They have been taken off the post, so nobody else is caught by them.",
         "已从该消息上移除这些按钮，以免他人再按。"),
-    "b16b_dead_by_hand": ("Nothing changed. Never repeat a roll because a button expired. Use the original result.\n"
-                          "• **Belief** — use `/keeper change` for Believer and `/keeper adjust` for any Sanity still owed.\n"
-                          "• In the original channel open `/rolls roll:<number>` for **Roll damage**, Keeper **Apply to…** for remaining blast shares, **Hit/Miss**, fatal choices, injury, treatment records or bouts. Pick the patient again if asked.\n"
-                          "• **Heal**, **Treat** or **Treat anyway** — use `/keeper adjust` for HP or Sanity and `/roll` for dice still due. In standard 7e, adjusting HP alone is not First Aid for a dying patient. Give 1 temporary HP and mark Stabilised and Unconscious in `/keeper panel`. Track these manually. Roll CON hourly until Medicine succeeds. On failure take back that HP, replace Stabilised with Dying and roll CON each round.\n"
-                          "• **Tough Guy** — the Keeper checks History in `/keeper panel`, then uses `/keeper adjust` for any outstanding Luck cost and HP correction. Count each payment and reduction once.\n"
-                          "• **Wakes up** — the Keeper removes Unconscious in `/keeper panel`. Use that panel for other conditions too.",
-        "没有发生变动。按钮失效时切勿重掷，请沿用原结果。\n"
-        "• **信仰**用 `/keeper change` 修改信徒状态，用 `/keeper adjust` 补扣应失的理智。\n"
-        "• 在原频道用 `/rolls roll:<编号>` 找回**掷伤害**、守秘人给剩余目标**应用爆炸伤害**、**命中或未中**、生死裁定、伤害、治疗登记或疯狂发作按钮。按提示重新选择患者。\n"
-        "• **治疗**、**心理分析**或**仍要治疗**时，用 `/keeper adjust` 调整生命值或理智值，用 `/roll` 补掷。标准七版中，仅加生命值不能代替对濒死者的急救。给予1点临时生命值，在 `/keeper panel` 手动标记并追踪已稳定及昏迷。医学成功前每小时检定体质，失败则扣除该点，将已稳定改为濒死，改为每轮检定体质。\n"
-        "• **硬汉（Tough Guy）**由守秘人先在 `/keeper panel` 核对历史，再用 `/keeper adjust` 补扣未付的幸运或修正生命值。费用和减伤各计一次。\n"
-        "• **醒来**时，守秘人在 `/keeper panel` 移除昏迷状态。其他状态也可在这里处理。"),
-    "fx17c_emergency": ("Healers may retry First Aid without pushing if the dying patient survives to the next round (Keeper Rulebook pp. 65, 120–121).",
-        "若患者再次濒死并活到下一轮，治疗者可再次急救，无需孤注一掷（守秘人规则书第 65、120–121 页）。"),
     "b16b_dead_restarted": ("The bot restarted. Keep the original result, don’t reroll.",
         "机器人已重启。保留原结果，请勿重掷。"),
     "b16b_dead_expired": ("Button expired. Keep the original result, don’t reroll.",
@@ -5925,8 +5903,6 @@ CATALOG: Dict[str, tuple] = {
         "稍后在“职业与技能”中选择分配技能点的职业。"),
     "bio_age_example": ("15-89 is typical", "通常为 15-89 岁"),
     "sheet_chars_title": ("Characteristics — {name}", "属性 — {name}"),
-    "sheet_char_roll": ("{stat} (roll {formula})",
-                        "{stat}（掷 {formula}）"),
     "sheet_char_roll": ("{stat} ({formula})",
         "{stat}（{formula}）"),
     "sheet_skill_title": ("Skill — {name}", "技能 — {name}"),
