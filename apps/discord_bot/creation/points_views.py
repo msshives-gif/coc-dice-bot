@@ -112,7 +112,7 @@ def interest_rows(r: R, check) -> list:
 
 
 def box_keys(r: R, check, pool: str) -> List[str]:
-    """The skills a pool's box is filled with, in the order the overview lists them."""
+    """Skills in overview order, including families that can only be shown as comments."""
     if pool == "quick":                 # Hide modern-only skills, but let a player enter a value above a high base.
         gone = set(check.quick.left_out) - set(check.quick.high_bases) if check.quick else set()
         return [row.key for row in occupation_rows(check) if row.key not in gone]
@@ -121,10 +121,8 @@ def box_keys(r: R, check, pool: str) -> List[str]:
     if pool == "interest":
         return [row.key for row in interest_rows(r, check)]
     if pool == "archetype":
-        keys = archetype_skill_keys(r.svc.conn, r.inv)
-    else:
-        keys = xp.allowed_keys(r.svc.conn, r.inv)
-    return [k for k in keys if not specs.is_family(k)]      # a family's own skill takes no points: name one
+        return archetype_skill_keys(r.svc.conn, r.inv)
+    return xp.allowed_keys(r.svc.conn, r.inv)
 
 
 def box_text(r: R, check, pool: str) -> str:
@@ -132,7 +130,16 @@ def box_text(r: R, check, pool: str) -> str:
     lg = _lg(r.lang)
     names = skill_names(r.svc.conn, lg)
     have = pool_points(r.svc.conn, r.inv, pool)
-    lines = [f"{names.get(k, k)}: {have.get(k, 0)}" for k in box_keys(r, check, pool)]
+    keys = box_keys(r, check, pool)
+    lines = [f"{names.get(k, k)}: {have.get(k, 0)}" for k in keys if not specs.is_family(k)]
+    # A family with neither catalogue members nor a held specialization would disappear entirely.
+    if pool in ("archetype", "package"):
+        represented = {specs.family_of(k) for k in keys}
+        for k in keys:
+            if not specs.is_family(k) or k in specs.FIXED_CATEGORY or k in represented:
+                continue
+            kind = render(f"pts_example_{k}", lg)
+            lines.append(render("pts_note_kind", lg, example=specs.spec_name(r.svc.conn, k, kind, lg)))
     if pool == "quick":
         lines.append(render("b15c_note_box", lg, array=quick_skills.method(r.inv).array))
         occ = r.svc.occupation_of(r.inv)
@@ -720,23 +727,28 @@ def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
         e.insert_field_at(n, name=more, value=extra, inline=False)
     editable = occupation_rows(check) + [row for row in interest_rows(r, check) if not row.is_occupation_skill]
     unknown = {k for k, v in skill_bases(r.svc.conn, r.inv).items() if v is None}
+    pools = pools_for(r.inv, check)
+    spent = pulp and check.archetype_remaining == 0 and all(pool_left(check, pool) == 0 for pool in pools)
+    if check.quick and check.quick.spare and check.quick.extra != check.quick.spare:
+        spent = False
     return e, AllocationStepView(
         r.ctx, r.inv.id, r.names, {row.key: (row.base, row.occupation_points, row.interest_points) for row in check.rows},
-        pools_for(r.inv, check), stat_options, [(row.key, row.is_occupation_skill) for row in editable][:25],
+        pools, stat_options, [(row.key, row.is_occupation_skill) for row in editable][:25],
         pulp=pulp, archetype_points={row.key: row.archetype_points for row in check.rows},
         package_points={row.key: row.package_points for row in check.rows}, show_all=full, unknown=unknown,
-        switch=switch)
+        switch=switch, spent=spent)
 
 
 class AllocationStepView(StepView):
     """The Skill points overview. Row 0: one Type ... points box per pool. Row 1: the interest skills, any other
     skill, Show all, archetype points (Pulp), the experience package. Row 2: the formula's characteristic when
-    it offers a choice. Row 3: one skill's form (set mode)."""
+    it offers a choice. Row 3: one skill's form (set mode). Pulp Review fits on row 0 or 1."""
 
     def __init__(self, ctx: Ctx, investigator_id: int, names: dict, values: dict, pools: Sequence[str],
                  stat_options: Optional[list] = None, editable: Optional[List[Tuple[str, bool]]] = None,
                  pulp: bool = False, archetype_points: Optional[dict] = None,
-                 package_points: Optional[dict] = None, show_all: bool = False, unknown=(), switch: bool = False):
+                 package_points: Optional[dict] = None, show_all: bool = False, unknown=(), switch: bool = False,
+                 spent: bool = False):
         super().__init__(ctx, investigator_id, "allocation")
         lang = ctx.lang
         self.names, self.values, self.mode, self.pools = names, values, MODE_SET, tuple(pools)
@@ -748,7 +760,7 @@ class AllocationStepView(StepView):
         self.box_buttons: Dict[str, discord.ui.Button] = {}
         for pool in self.pools:
             b = discord.ui.Button(label=label(pool_code("btn", pool), lang, 80), emoji="📝", row=0,
-                                  style=discord.ButtonStyle.primary if pool in ("occupation", "quick")
+                                  style=discord.ButtonStyle.primary if not spent and pool in ("occupation", "quick")
                                   else discord.ButtonStyle.secondary)
             b.callback = self._open(pool)  # type: ignore[assignment]
             self.box_buttons[pool] = b
@@ -775,7 +787,18 @@ class AllocationStepView(StepView):
         package = discord.ui.Button(label=label("xp_btn", lang, 80), emoji="🎖️", row=1,
                                     style=discord.ButtonStyle.secondary)
         package.callback = self._package  # type: ignore[assignment]
-        self.add_item(package)
+        # Four boxes and the quick-fire switch fill row 0. Keep every box and the formula
+        # select (up to seven choices). The package screen can join the other steps in the menu.
+        full = pulp and switch and len(self.pools) == 4
+        if full:
+            self.extra_nav = package
+        else:
+            self.add_item(package)
+        if pulp:
+            review = discord.ui.Button(label=label("nav_review", lang, 80), emoji="▶️", row=1 if full else 0,
+                                       style=discord.ButtonStyle.primary if spent else discord.ButtonStyle.secondary)
+            review.callback = self._goto("review")  # type: ignore[assignment]
+            self.add_item(review)
         if stat_options:
             sel = discord.ui.Select(placeholder=label("stat_placeholder", lang, 150), row=2, options=[
                 discord.SelectOption(label=text[:100], value=stat, default=default)

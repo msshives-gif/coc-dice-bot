@@ -42,6 +42,8 @@ from cocbot.campaigns.sanity_loss import stored
 from cocbot.pulp.roll_talents import Choice
 from cocbot.pulp.psychic import AlreadyPaid, pending_gate
 from apps.discord_bot.posts.panels import Ctx
+from apps.discord_bot.creation.creation_views import resume_in_editor
+from cocbot.characters.models import STATUS_DRAFT
 
 
 class ReopenForm(announcer.View):
@@ -81,8 +83,8 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 if linked["investigator_id"] and not conn.execute(
                         "SELECT 1 FROM investigators WHERE investigator_id=?", (linked["investigator_id"],)).fetchone():
                     return None, render("screen_sheet_deleted", lang)
-                step = (linked["snapshot"]["data"] or {}).get("step")
-                creation = step in ("age", "occupation", "choices", "allocation", "review")
+                inv = repo.get(conn, linked["investigator_id"]) if linked["kind"] == "sheet.step" else None
+                creation = inv is not None and inv.status == STATUS_DRAFT and not resume_in_editor(inv)
                 code = "screen_resume_creation" if creation else "screen_resume_edit"
                 sheet_hint = render(code, lang, id=linked["investigator_id"])
                 if linked["status"] != "open":

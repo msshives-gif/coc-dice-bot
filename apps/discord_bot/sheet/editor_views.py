@@ -145,8 +145,8 @@ class BioModal(OwnedModal):
             from apps.discord_bot.creation.pulp_creation_views import knacks_text
             with get_conn(self.ctx.db_path) as conn:      # the number of talents THIS draft takes
                 knacks = knacks_text(talents_in_force(conn, inv), self.ctx.lang)
-            return render("pc_created_pulp", self.ctx.lang, name=inv.name, knacks=knacks) + "\n" + rules
-        return render("b16p1_created_draft", self.ctx.lang, name=inv.name) + "\n" + rules
+            return render("pc_created_pulp", self.ctx.lang, name=inv.name, knacks=knacks, id=inv.id) + "\n" + rules
+        return render("b16p1_created_draft", self.ctx.lang, name=inv.name, id=inv.id) + "\n" + rules
 
     def created_screen(self, inv: Investigator) -> Tuple[discord.Embed, discord.ui.View]:
         """A new Pulp hero opens on the first creation step, the archetype (docs/PULP.md 1.1); a standard

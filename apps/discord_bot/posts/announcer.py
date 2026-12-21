@@ -4,6 +4,7 @@ from __future__ import annotations
 import inspect
 import logging
 from functools import wraps
+from time import monotonic
 from typing import Optional
 
 import discord
@@ -221,9 +222,64 @@ async def sweep(path, *, it=None, bot=None):
             _active.discard(key)
 
 
+class _TimedResponse:
+    """Time the initial Discord answer, including a defer, independently of later edits and delivery."""
+
+    def __init__(self, it):
+        self.start = monotonic()
+        self.late = (discord.utils.utcnow() - it.created_at).total_seconds()
+        self.it = it
+        self.response = it.response
+        self.finished = False
+
+    def __getattr__(self, name):
+        method = getattr(self.response, name)
+        if name not in ("send_message", "edit_message", "send_modal", "defer", "autocomplete", "pong"):
+            return method
+
+        async def answer(*args, **kwargs):
+            try:
+                return await method(*args, **kwargs)
+            finally:
+                self.finish()
+        return answer
+
+    def finish(self):
+        try:
+            if self.finished:
+                return
+            self.finished = True
+            elapsed = monotonic() - self.start
+            if self.late > 2 or elapsed > 2:
+                data = getattr(self.it, "data", None) or {}
+                name = (data.get("custom_id") or getattr(getattr(self.it, "command", None), "qualified_name", None)
+                        or data.get("name") or "?")
+                log.warning("Interaction %s %r arrived %.3fs late, answer took %.3fs",
+                            self.it.id, name, self.late, elapsed)
+        except Exception:
+            pass  # Diagnostics must never change the answer or mask its exception.
+
+
+def watch_response(it):
+    """Dispatch precedes checks, live callbacks and dead-button recovery. discord.py 2.7 caches
+    the response in _cs_response. Keep the original object responsible for every operation."""
+    try:
+        if isinstance(it.response, _TimedResponse):
+            return it.response
+        timer = _TimedResponse(it)
+        if isinstance(it, discord.Interaction):
+            it._cs_response = timer
+        else:
+            it.response = timer
+        return timer
+    except Exception:
+        return None
+
+
 async def run(it, callback, *args, announce=True, **kwargs):
     if current.get() is not None:
         return await callback(*args, **kwargs)
+    timer = watch_response(it)
     path = getattr(getattr(it, "client", None), "db_path", None)
     with request(it.user.id, getattr(it, "channel_id", None), getattr(it, "locale", None),
                  getattr(it, "id", None), path) as req:
@@ -243,6 +299,8 @@ async def run(it, callback, *args, announce=True, **kwargs):
                 log.exception("Sheet delivery failed. Keeping pending rows for retry")
             finally:
                 _active.discard(req.key)
+                if timer is not None:
+                    timer.finish()  # A callback that failed before it could reply.
 
 
 def _entry(callback, index, *, announce=True):

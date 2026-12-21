@@ -78,6 +78,7 @@ WHAT: dict[str, str] = {
     "con1b": "absorbed hits and psychic-cost damage lines",
     "con1c": "stored questions refused because something changed since",
     "con1d": "sheet-change posts: field names (`con1d_<field>`), Pulp spends",
+    "creation": "resuming a draft, finishing and Keeper notes",
     "cs": "lanes `cs_c` combat, `cs_k` Keeper, `cs_p` player, `cs_s` Sanity notes",
     "edit": "creation: the edit-one-skill menu",
     "ev": "Keeper History lines (`ev_<kind>`) and details",

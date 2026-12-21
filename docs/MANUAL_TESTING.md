@@ -76,7 +76,7 @@ Use a fresh draft with characteristics entered (account A).
 - [ ] With unspent points the button reads **Finish (N points unspent)…**; the first click asks for confirmation, the second finishes.
 - [ ] During occupation creation, `/character skill` is refused and the editor's **Skill** button is disabled; **Review & finish** opens the Review step.
 - [ ] On a draft with hand-entered skills from before choosing an occupation (e.g. Cthulhu Mythos 30, Listen 60): Review blocks finishing and lists them; **Discard** Cthulhu Mythos (convert is refused), **Convert** Listen (points are spent, value kept); then finishing works.
-- [ ] Close the panel mid-way, run `/character edit` later (or restart the bot): **Occupation & skills** resumes at the right step with everything kept.
+- [ ] Make another investigator active. Follow the original draft's footer with `/character creation` and its investigator number. The first unfinished step opens with saved work intact.
 - [ ] Picking a different occupation after spending points asks for confirmation; interest points survive the change.
 - [ ] After finishing: badge "Created (occupation rules checked)", creation steps disappear, `/character skill` edits work again.
 - [ ] An M1 investigator (no occupation) still finishes with **Finish unchecked** and its message says the occupation rules were not checked.
@@ -555,6 +555,7 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
    - [ ] The reply opens on the Archetype step itself (not the sheet) and says "Rules: **Pulp Cthulhu**"; the step menu's **Sheet** opens the editor, whose first row reads **Archetype**, **Roll**, **Talents**, **Occupation & skills**. (An age of 12 is refused with "between 15 and 90" [1.4].)
 2. Choose **Adventurer** → **Adventurer, core DEX**.
    - [ ] "Adventurer (DEX)" is saved; the next button is **Roll characteristics now**.
+   - [ ] Before rolling, the footer's `/character edit` opens this hero's characteristic controls. After rolling, the footer's `/character creation` opens Talents.
 3. **Roll characteristics now**.
    - [ ] Each value is shown with its dice; DEX says "(1D6+13)×5 (core)" and is 70-95 [1.3]; Luck uses (2D6+6)×5 [1.5].
 4. Back to **Archetype** and choose **Adventurer, core APP**.
@@ -569,6 +570,8 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
 ### 2. Finish the hero (A)
 1. **Next: occupation** → choose a Pulp occupation (e.g. Pulp Archaeologist); make its choices; spend occupation, interest and archetype points (Skill points → Archetype points).
    - [ ] Three budgets are shown; archetype points go only to the archetype's skills [1.13].
+   - [ ] With no Survival specialization, the archetype box gives a commented example. Enter `Survival (Arctic): 20` on its own line, preview and save. Reopen the box and check that the saved skill replaces its hint.
+   - [ ] **Review** works while points remain and turns blue at zero in every pool. After a restart, pressing it restores Skill points. Press the restored **Review** to continue.
 2. **Review** → **Finish**.
    - [ ] The hero is ready. (Optional: a second hero finished with **Finish unchecked** first asks for a second click and says archetype, talents and skill points are not checked [FX15].)
 

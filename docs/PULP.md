@@ -157,6 +157,10 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   Archetype points screen lists the hero's specializations of it and an **Add** button to name
   another; any specialization of a listed family may take archetype points, and keeps them when the
   archetype or core changes to one that still lists the family.
+- **Points boxes.** When an archetype or experience package offers a skill with no named kind
+  to list, a comment gives an example. Type the full name and points on a line without the #.
+  On a Pulp hero's Skill points screen, **Review** turns blue when all pools are spent. With
+  four boxes and the quick-fire switch, the step menu holds the **Experience package** shortcut.
 - **Talents.** Linguist's bonus die applies to every Language specialization; the Lore talent
   unlocks every Lore specialization (item 1.17).
 - **Lore under standard 7e.** A standard 7e investigator may take a Lore specialization; Review

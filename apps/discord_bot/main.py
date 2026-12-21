@@ -47,6 +47,7 @@ class CocBot(commands.Bot):
         # a press no live view answers is told so (apps/discord_bot/recovery/dead_buttons.py); checked here, in
         # the same synchronous call in which discord.py handed the press to its view store
         if event_name == "interaction" and args:
+            announcer.watch_response(args[0])
             catch(self, args[0])
         super().dispatch(event_name, *args, **kwargs)
 

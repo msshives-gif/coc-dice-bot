@@ -24,6 +24,8 @@ Built as a personal passion project to support real tabletop play rather than a 
   forms) for characteristics (enter them, or roll with the standard 3D6×5 / (2D6+6)×5 method), trained
   skills, current HP / MP / SAN / Luck, and finishing; a Pulp hero lands on the first creation step,
   the **Archetype** (the step menu's **Sheet** opens the editor)
+* **/character creation** opens the first unfinished step or **Review**. When characteristics or Luck
+  come next, use **/character edit** to enter or roll them. The footer names the draft to reopen.
 * The editor's buttons are short enough for a phone (this fork): the first row is the creation path in
   order (Pulp: Archetype, Roll, Rearrange, Talents, Occupation & skills), the second row typing values
   by hand (Bio, STR-APP, INT-Luck, Skill, HP·MP·SAN), the third Make active, Rules or Pulp options,
@@ -38,8 +40,8 @@ Built as a personal passion project to support real tabletop play rather than a 
   on a paper sheet (this fork): every occupation skill and every skill holding points, with its present
   value, its base and where the points came from, and the Credit Rating range on that row. **Show all
   skills** adds the untouched skills. The point forms label each field with the skill's value and the
-  points it has from that budget, and all three budgets follow the switch between setting points and
-  adding or removing them
+  points it has from that budget. On a Pulp hero's Skill points screen, **Review** opens the last
+  step and turns blue when every pool is spent.
 * **Specializations** (this fork): Language (Other), Pilot, Survival and Lore are named, as on a paper
   sheet: "Language (French)", "Pilot (Aircraft)". One screen asks for the name wherever it is needed (an
   occupation's Other Language, ticking Pilot in a choice group, the Interest picker, a Pulp archetype's

@@ -9,6 +9,7 @@ last in the last row) and catalogue texts, not from the code under test.
 """
 import asyncio
 import os
+import re
 import tempfile
 import unittest
 from unittest import mock
@@ -165,6 +166,54 @@ class CreationFlowUITests(unittest.TestCase):
         kw = self.create("Bram", "coc7e")
         self.assertIsInstance(kw["view"], EditorView)
         self.assertIn("Rules: **Call of Cthulhu 7e**", kw["content"])
+
+    def test_resume_commands_reopen_the_named_drafts_first_unfinished_step(self):
+        from apps.discord_bot.creation.points_views import preview_screen
+        from apps.discord_bot.sheet.editor_views import EditorView
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.service import CreationService
+        from cocbot.preferences import set_language
+
+        def follow(text, iid, step):
+            match = re.search(r"/character (\w+) investigator:(\d+)", text)
+            self.assertIsNotNone(match, text)
+            cmd, ref = match.groups()
+            it = fake_interaction(ALICE)
+            self.arun(self.cog.app_command.get_command(cmd).callback(self.cog, it, ref))
+            view = it.response.calls[0][2]["view"]
+            if step == "characteristics":
+                self.assertIsInstance(view, EditorView)
+                self.assertEqual(view.inv.id, iid)
+                self.assertIn(view.chars2_button, view.children)  # includes Luck
+            else:
+                self.assertEqual((view.investigator_id, view.drawn[0]), (iid, step))
+
+        self.create("Active", "coc7e")  # bare commands would open this one
+        for lang in ("en", "zh"):
+            with self.conn() as conn:
+                set_language(conn, ALICE, lang)
+            created = self.create("Ada " + lang, "pulp")
+            hero = created["view"].investigator_id
+            follow(created["content"], hero, "archetype")
+            follow(created["embed"].footer.text, hero, "archetype")
+            _, _, taken = self.click(created["view"].take, "adventurer", "DEX")
+            follow(taken["embed"].footer.text, hero, "characteristics")
+            with self.conn() as conn:
+                InvestigatorService(conn).set_characteristics(ALICE, hero, FULL)
+            follow(self.step(hero, "talents", lang)[0].footer.text, hero, "talents")
+
+            seven = self.seven("Bram " + lang)
+            for iid, occ, first in ((seven, "archaeologist", "choices"), (hero, "pulp_archaeologist", "talents")):
+                with self.conn() as conn:
+                    CreationService(conn).set_occupation(ALICE, iid, occ)
+                for screen, state in (("occupation", {}), ("choices", {}), ("choices", {"group": 0}),
+                                      ("allocation", {}), ("review", {})):
+                    follow(self.step(iid, screen, lang, **state)[0].footer.text, iid, first)
+                embed, _ = self.build(lambda: preview_screen(self.ctx(lang), iid, "interest", text="Listen: 5"))
+                follow(embed.footer.text, iid, first)
+            with self.conn() as conn:
+                InvestigatorService(conn).set_characteristics(ALICE, seven, {"LUCK": None})
+            follow(self.step(seven, "review", lang)[0].footer.text, seven, "characteristics")
 
 
     # --- occupation choices save themselves --------------------------------------------------

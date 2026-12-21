@@ -180,6 +180,7 @@ def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
         target.ask(view.ctx.db_path, "sheet.step", "opener", user=view.ctx.owner_id, investigator=inv.id,
                    channel=view.ctx.channel_id, data=dict(guild=view.ctx.guild_id, rev=view.rev, step=step, state=state))
     view.drawn = (step, dict(state))    # type: ignore[attr-defined]
+    view.resume_in_editor = resume_in_editor(inv)  # type: ignore[attr-defined]
     return tag_step(view, inv.id, step, state)
 
 
@@ -206,6 +207,15 @@ def _with_pending(r: R, named_specs: Optional[Pending]) -> R:
     return r
 
 
+def needs_archetype(inv: Investigator) -> bool:
+    return inv.is_pulp and (not inv.archetype_key or not inv.core_characteristic or inv.core_pending)
+
+
+def resume_in_editor(inv: Investigator) -> bool:
+    """Creation can open Archetype before rolling, but characteristics themselves need the editor."""
+    return bool(inv.missing_characteristics) and not needs_archetype(inv)
+
+
 def _base_embed(r: R, step: str, footer_code: str = "footer_saves") -> discord.Embed:
     """A creation step's embed; its footer (``footer_code``: what saving does on this step) always ends with the
     campaign line (a step with its own footer text keeps it too)."""
@@ -214,7 +224,8 @@ def _base_embed(r: R, step: str, footer_code: str = "footer_saves") -> discord.E
     age_on = r.inv.is_pulp or age_rules.campaign_allows(r.svc.conn, r.inv)      # also once done
     e = discord.Embed(title=f"{r.inv.name} — {step_heading(step, r.lang, r.inv.is_pulp, age_on)}"[:256],
                       color=discord.Color.dark_teal())
-    footer = r.t(footer_code)
+    hint = "creation_resume_chars" if resume_in_editor(r.inv) else "creation_resume"
+    footer = r.t(footer_code, resume=Msg(hint, id=r.inv.id))
     made_for = header_line(r.svc.conn, r.inv, r.lang)       # the campaign and its cap, read now
     if made_for:
         footer += "\n" + made_for
@@ -223,6 +234,8 @@ def _base_embed(r: R, step: str, footer_code: str = "footer_saves") -> discord.E
 
 
 class StepView(OwnedView):
+    extra_nav: Optional[discord.ui.Button] = None
+
     def __init__(self, ctx: Ctx, investigator_id: int, step: str):
         super().__init__(ctx, timeout=PANEL_TIMEOUT)
         self.investigator_id = investigator_id

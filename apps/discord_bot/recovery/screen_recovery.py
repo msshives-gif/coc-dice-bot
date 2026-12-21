@@ -218,7 +218,7 @@ def recover(db, interaction, parts, lang):
             embed, view = _sheet(ctx, screen, iid, detail)
             code = {"list": "screen_list", "view": "screen_view"}.get(screen, "screen_edit")
             if screen in STEPS and getattr(view, "drawn", None):
-                code = "screen_creation" if screen not in ("archetype", "talents") else "screen_edit"
+                code = "screen_edit" if view.resume_in_editor else "screen_creation"
             if screen == "arrange" and hasattr(view, "pending"):
                 code = "screen_arrange"
         return render(code, lang, id=iid), {"view": view, "embed": embed}

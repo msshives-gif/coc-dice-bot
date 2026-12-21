@@ -17,7 +17,7 @@ from apps.discord_bot.campaigns.campaign_context import campaign_context_for
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation
+from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation, needs_archetype
 from apps.discord_bot.creation.point_forms import points_field_label, signed_in_set
 from apps.discord_bot.posts.panels import Ctx, service, OwnedModal, OwnedView
 from cocbot.characters.models import STATUS_DRAFT, Investigator
@@ -91,7 +91,7 @@ def knacks_text(n: int, lang: str) -> str:
 def pulp_next_step(svc, inv: Investigator) -> str:
     """Where a Pulp hero resumes, in the book's order (docs/PULP.md 1.1): archetype, characteristics,
     talents, then the occupation steps as for any investigator."""
-    if not inv.archetype_key or not inv.core_characteristic or inv.core_pending:   # decide the core there
+    if needs_archetype(inv):
         return "archetype"
     if inv.missing_characteristics:
         return "characteristics"
@@ -134,10 +134,16 @@ def apply_pulp_nav(view: discord.ui.View, step: str) -> None:
     options = [discord.SelectOption(label=label(NAV_CODES[s], lang, 100), value=s, default=s == step)
                for s in NAV_STEPS]
     options.append(discord.SelectOption(label=label("nav_sheet", lang, 100), value="sheet", emoji="📄"))
+    extra = view.extra_nav
+    if extra is not None:
+        options.append(discord.SelectOption(label=extra.label, value="extra", emoji=extra.emoji))
     sel = discord.ui.Select(placeholder=label("pc_nav_ph", lang, 150), row=4, options=options)
 
     async def cb(interaction: discord.Interaction) -> None:
         target = sel.values[0]
+        if target == "extra" and extra is not None:
+            await extra.callback(interaction)
+            return
         if target == "sheet":
             await view._to_sheet(interaction)
             return

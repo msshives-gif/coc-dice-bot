@@ -71,7 +71,7 @@ class DeadButtonTests(unittest.TestCase):
 
         async def run():
             live = discord.ui.View(timeout=60)
-            button = discord.ui.Button(label="live")
+            button = discord.ui.Button(label="live", custom_id="late-test")
 
             async def answer(interaction):
                 live.stop()                     # leaves the store before its first await, as many views do
@@ -79,6 +79,9 @@ class DeadButtonTests(unittest.TestCase):
             button.callback = answer
             live.add_item(button)
             payload = _press(button.custom_id, 0)
+            # Simulate a late interaction, independent of the post's age. This callback
+            # bypasses announcer.View, so only a working gateway observer can see it.
+            payload["id"] = str(time_snowflake(utcnow() - datetime.timedelta(seconds=5)))
             self.bot._connection.store_view(live, int(payload["message"]["id"]))
             self.bot._connection.parse_interaction_create(payload)
             await asyncio.sleep(0.2)
@@ -91,7 +94,10 @@ class DeadButtonTests(unittest.TestCase):
         with mock.patch.object(discord.InteractionResponse, "edit_message", edit), \
                 mock.patch.object(discord.InteractionResponse, "send_message", send), \
                 mock.patch.object(discord.Webhook, "send", follow):
-            live_calls = self.t.arun(run())
+            with self.assertLogs("apps.discord_bot.posts.announcer", level="WARNING") as timing:
+                live_calls = self.t.arun(run())
+        self.assertEqual(len(timing.records), 1)
+        self.assertIn("late-test", timing.output[0])
         self.assertEqual([("send", "live")], live_calls)                       # one answer, the view's own
         self.assertEqual(("edit", {"view": None}), calls[0])                    # the dead buttons go
         self.assertEqual("followup", calls[1][0])

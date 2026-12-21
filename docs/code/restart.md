@@ -238,7 +238,10 @@ roll itself.
 
 1. `apps/discord_bot/main.py::CocBot.dispatch` sees every `interaction` event. In the same synchronous call
    in which discord.py handed the press to its view store, it calls
-   `apps/discord_bot/recovery/dead_buttons.py::catch`.
+   `apps/discord_bot/recovery/dead_buttons.py::catch`. Before that check,
+   `apps/discord_bot/posts/announcer.py::watch_response` times the first answer, including a defer,
+   through discord.py 2.7's cached response (`_cs_response`). A delay over two seconds on arrival or
+   on the answer logs one warning with both timings and the interaction and control IDs or command name.
 2. `apps/discord_bot/recovery/dead_buttons.py::answered` repeats discord.py's own lookup (dynamic items, then the
    view stored under the message's id, then under no id; forms by custom id). This reads private
    discord.py 2.7.1 structures. Anything unexpected reads as "cannot tell", and the bot then says nothing.

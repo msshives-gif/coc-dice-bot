@@ -252,6 +252,15 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("**Archetype** 0 of 100 · 100 left", desc)
         self.assertIn("for Adventurer's skills only", desc)
         self.assertIn(f"EDU×4 = {inv.characteristics['EDU'] * 4}", desc)        # occupations.json: EDU x 4
+        # The box must offer Survival even before a kind is held. Its commented example
+        # should work as input and leave every other skill alone.
+        _, (box,), _ = self.click(alloc.box_buttons["archetype"].callback)
+        example = re.search(r"^#.*?(Survival \([^)]+\): \d+)", box.box.default, re.M)
+        self.assertIsNotNone(example)
+        set_input(box.box, box.box.default + "\n" + example.group(1))
+        _, _, preview = self.click(box.on_submit)
+        self.assertFalse(preview["view"].save_button.disabled)
+        self.assertEqual([c.key.split("__")[0] for c in preview["view"].outcome.changes], ["survival"])
         # archetype points: only the archetype's skills, three budgets apart (1.13)
         arch_btn = [c for c in alloc.children if getattr(c, "label", "") == "Archetype points"][0]
         _, _, kw = self.click(arch_btn.callback)
@@ -275,7 +284,10 @@ class PulpDiscordTests(unittest.TestCase):
         self.arun(self.sub("allocate").callback(self.cog, it, "credit_rating", 20, None, str(inv_id)))
         _, _, kw = self.click(it.response.calls[0][2]["view"].save_button.callback)     # the preview
         self.assertIn("**Archetype** 100 of 100", kw["content"])
-        embed, review = self.step(inv_id, "review")
+        _, points = self.step(inv_id, "allocation")
+        button = next(b for b in points.children if getattr(b, "label", None) == "Review")
+        _, _, opened = self.click(button.callback)
+        embed, review = opened["embed"], opened["view"]
         self.assertIsInstance(review, ReviewStepView)
         self.assertIn("Archetype: Adventurer (DEX) · Talents: ", embed.description)       # the summary
         self.assertIn("Keen Vision", embed.description.split("\n")[1])
