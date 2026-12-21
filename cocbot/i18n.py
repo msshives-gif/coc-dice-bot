@@ -1542,7 +1542,7 @@ CATALOG: Dict[str, tuple] = {
                           "你没有在本频道的团中游玩，因此 `/pulp wound` 在此处不起作用。在团以外的频道，它会扣除你自己英雄的生命值；"
                           "加上 `apply:False` 则只查询一次伤害的后果。也可用 /campaign join 加入本团。"),
     "pp_btn_next_round": ("Next round ({round}): {cost} Luck", "下一轮（第 {round} 轮）：{cost} 点幸运"),
-    # the next step offered on a result (apps/discord_bot/play/wounds/pulp_next.py)
+    # the next step offered on a result (apps/discord_bot/play/rolls/after_roll.py)
     "nb_btn_fumble": ("Ignore the fumble ({cost} Luck)", "无视大失败（{cost} 点幸运）"),
     "nb_btn_heal": ("Heal", "治疗"),
     "nb_btn_con": ("Roll CON", "进行体质检定"),
@@ -1621,7 +1621,7 @@ CATALOG: Dict[str, tuple] = {
                      "🔮 已支付消耗：{cost} 点魔法值（魔法值 {old} → {new}）。"),
     "np_line_paid_owed": ("🔮 Cost {cost} magic points: {spent} paid (MP {old} → {new}), **{owed}** still owed.",
                           "🔮 消耗 {cost} 点魔法值：已支付 {spent} 点（魔法值 {old} → {new}），仍欠 **{owed}** 点。"),
-    # Tough Guy: the round's damage, reduced, after the Luck is paid (apps/discord_bot/play/wounds/pulp_next.py)
+    # Tough Guy: the round's damage, reduced, after the Luck is paid (apps/discord_bot/play/combat/soak_views.py)
     "tg_btn_damage": ("Enter the damage", "输入伤害"),
     "tg_modal_title": ("Damage this round", "本轮伤害"),
     "tg_field_damage": ("Damage taken this round", "本轮受到的伤害"),

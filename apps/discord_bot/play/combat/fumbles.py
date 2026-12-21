@@ -1,0 +1,75 @@
+"""Offer to spend Luck to ignore a weapon fumble or malfunction."""
+from __future__ import annotations
+
+import discord
+
+from apps.discord_bot.play.rolls.roll_actions import _done, _ours, _redraw_roll, _same_hero
+from apps.discord_bot.posts.once_views import _say, ctx_for
+
+from cocbot.campaigns.standing import pulp_changed
+from cocbot.db.connection import get_conn
+from cocbot.i18n import render
+from cocbot.pulp import rules as R
+from cocbot.pulp.roll_talents import replaces
+from cocbot.rolls.outcome import outcome
+from cocbot.rolls.service import RollService
+
+
+def fumble_key(roll_id: int) -> str:
+    return f"nb_fumble:{roll_id}"
+
+
+def fumble_chain_key(conn, roll_id: int) -> str:
+    """The fumble key of the first roll of the roll's chain of after-roll talent replacements: ignoring the fumble is
+    charged once per chain (a talent applied after the fumble was ignored keeps it ignored)."""
+    rid, seen = int(roll_id), {int(roll_id)}
+    while True:
+        prev = replaces(conn, rid)
+        if prev is None or prev in seen:
+            return fumble_key(rid)
+        seen.add(prev)
+        rid = prev
+
+
+def _melee_or_firearm(conn, roll) -> bool:
+    """A Fighting or Firearms skill (their categories); Dodge is neither."""
+    if roll.subject_kind != "skill" or not roll.subject_key:
+        return False
+    r = conn.execute("SELECT category_key FROM skill_defs WHERE key=?", (roll.subject_key,)).fetchone()
+    return r is not None and r[0] in ("combat", "shooting")
+
+
+def fumble_cost(roll) -> int:
+    """What ignoring this roll's fumble costs where it was rolled (0: not allowed), as the action decides it."""
+    return int(roll.rules.pulp_fumble_cost or 0) if roll.luck_scope == "campaign" else R.FUMBLE_COST
+
+
+def offer_fumble(conn, roll) -> bool:
+    """Ignore a weapon fumble or malfunction on a single roll, opposed side or member of a set."""
+    return (_ours(conn, roll, sides=True) and fumble_cost(roll) > 0 and _melee_or_firearm(conn, roll)
+            and (outcome(roll).fumble or outcome(roll).malfunction is not None)
+            and not _done(conn, fumble_chain_key(conn, roll.id)))
+
+
+async def press_fumble(parent, interaction: discord.Interaction, lang: str) -> None:
+    """The roller's /pulp shrug_fumble for this roll: the usual private confirmation, keyed to the roll so it is
+    charged once; once confirmed the roll's message says the fumble was ignored."""
+    from apps.discord_bot.play.luck.pulp_views import start_spend
+    with get_conn(parent.db_path) as conn:
+        roll = RollService(conn)._get(parent.roll_id)
+        changed = roll and pulp_changed(conn, roll.campaign_id)
+    if changed:
+        await _say(interaction, render("fx17c_talent_rules", lang))
+        return
+    why = _same_hero(parent.db_path, interaction, roll)
+    if why is not None:
+        await _say(interaction, f"⚠️ {render(why, lang)}")
+        return
+    message = getattr(interaction, "message", None)
+
+    async def then(_result) -> None:
+        await _redraw_roll(parent, message)
+    with get_conn(parent.db_path) as conn:
+        key = fumble_chain_key(conn, roll.id)
+    await start_spend(interaction, ctx_for(parent.db_path, interaction, lang), "ignore_fumble",
+                      request_key=key, then=then)

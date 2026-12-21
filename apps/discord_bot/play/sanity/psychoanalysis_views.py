@@ -6,7 +6,8 @@ from typing import Optional
 import discord
 
 from apps.discord_bot.posts import announcer
-from apps.discord_bot.play.wounds.pulp_next import _redraw_roll, _same_hero, _say, ctx_for
+from apps.discord_bot.play.rolls.roll_actions import _redraw_roll, _same_hero
+from apps.discord_bot.posts.once_views import _say, ctx_for
 from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.panels import Ctx, reply_error, OwnedView
 from cocbot.characters.service import CharacterError

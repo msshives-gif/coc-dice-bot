@@ -303,7 +303,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
 
         async def poster(it: discord.Interaction, text: str) -> bool:
             return await post_public(it, text, view=rounds.get("view"))
-    from apps.discord_bot.play.wounds.pulp_next import SoakView, damage_allowance
+    from apps.discord_bot.play.combat.soak_views import SoakView, damage_allowance
     soak = damage_allowance(talent_key) if kind == "talent_spend" else 0
     if soak and receipt:            # Tough Guy: the receipt carries "Enter the damage"
         after = lambda res: SoakView(ctx, soak, key, getattr(res, "event_id", None))  # noqa: E731

@@ -42,7 +42,7 @@ the roll is stored, and `plain_check` answers with the `/rolls` warning.
 | 9 | `apps/discord_bot/play/rolls/check_post.py::roll_embed` | Draws the result from the stored roll and its talent rows with `apps/discord_bot/play/rolls/check_embed.py::build_check_embed_old`. The verdict and level come from `cocbot/rolls/outcome.py::outcome`, which reads the `Context` that `cocbot/rolls/service.py::_roll` loaded with the row | Nothing |
 | 10 | `apps/discord_bot/play/rolls/roll_views.py::roll_view` | Builds `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView`: Push, Spend Luck (when `RollService.luck_status` allows it), one Apply button per free talent part `RollTalentService.refusal` allows, and the next-step buttons | Each Apply button registers a stored question of kind `roll.effect` through `apps/discord_bot/posts/questions.py::Decision`. Each is its own small committed write, made before the post is sent. The Spend Luck button has no stored question of its own |
 | 11 | `plain_check` | `apps/discord_bot/posts/announcer.py::Receipt` reads this interaction's pending `sheet_outbox` rows and appends their lines (here, the Luck the talent cost) to a public roll's embed. Then the post is sent | `apps/discord_bot/posts/post_views.py::hold` calls `apps/discord_bot/posts/questions.py::posted`, which writes the message id onto each open question. `Receipt.claim` marks the outbox rows `claimed` |
-| 12 | `apps/discord_bot/play/wounds/wound_views.py::after_check`, `apps/discord_bot/play/wounds/pulp_next.py::after_read`, `apps/discord_bot/play/wounds/pulp_next.py::after_augment` | Follow-up posts for a roll the bot judged (CON, INT, augmentation) | Nothing for an ordinary skill check |
+| 12 | `apps/discord_bot/play/wounds/wound_views.py::after_check`, `apps/discord_bot/play/rolls/after_roll.py::after_read`, `apps/discord_bot/play/rolls/after_roll.py::after_augment` | Follow-up posts for a roll the bot judged (CON, INT, augmentation) | Nothing for an ordinary skill check |
 | 13 | end of `announcer.run` | Delivers any outbox rows of this interaction still pending (a private roll's sheet change is still announced in the channel), then retries the channel's older pending rows | Delivery state of those rows |
 
 ## Back: the Spend Luck press
@@ -69,7 +69,7 @@ it replaces, then `settle_change` runs. The old roll row is never changed.
   `question.answering(interaction, "roll")`. The roll's own `BEGIN` becomes a savepoint, and the prompt's
   `_stored` callback (counting the roll, entering the loss) writes in the same transaction. Without a
   question, `_stored` runs after the roll has committed. A Keeper's press for a player who has not rolled
-  goes to `apps/discord_bot/play/wounds/pulp_next.py::keeper_con_roll`, which calls `run_check` directly with the
+  goes to `apps/discord_bot/play/rolls/followup_checks.py::keeper_con_roll`, which calls `run_check` directly with the
   player's user id, no request id and the campaign and hero pinned, and posts the roll itself.
 - **Opposed roll.** `/check opposed:true` leaves at `go` for
   `apps/discord_bot/play/rolls/opposed_views.py::start_opposed`. It does not use `run_check`. It plans with the same

@@ -937,7 +937,7 @@ class HistoryView(OwnedView):
                 from apps.discord_bot.play.sanity.sanity_day_views import reopened_belief
                 view = join_views(view, reopened_belief(self.ctx.db_path, event_id, self.ctx.lang))
             if svc.last_fatal_roll:
-                from apps.discord_bot.play.wounds.pulp_next import reopened_choice
+                from apps.discord_bot.play.wounds.fatal_first_aid import reopened_choice
                 from apps.discord_bot.posts.post_views import join_views
                 choice = reopened_choice(self.ctx, svc.last_fatal_roll, ev.investigator_id)
                 if choice:

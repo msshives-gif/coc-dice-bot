@@ -370,7 +370,7 @@ class ApplyOutcome:
 def _auto_die(plan: CheckPlan, net: int, talents_on: bool, conn=None) -> Tuple[int, Tuple[R.HeldPart, ...], bool]:
     """(net dice, the automatic parts on the subject, whether their one bonus die was added): /check's automatic
     talent die, for a Pulp hero within the dice limit. A hero whose talents are suspended gets none (the
-    roll's message says why: apps.discord_bot.play.wounds.pulp_next.result_lines)."""
+    roll's message says why: apps.discord_bot.play.rolls.after_roll.result_lines)."""
     inv = plan.target.investigator
     auto: Tuple[R.HeldPart, ...] = ()
     if inv is not None and plan.rules.ruleset == PULP:

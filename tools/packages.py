@@ -129,8 +129,6 @@ TO_SPLIT = {
     "apps/discord_bot/keeper/keeper_views.py",
     # rolls/check_command, main
     "apps/discord_bot/main.py",
-    # wounds/after_roll, wounds/fatal_first_aid, wounds/heal_views, posts/once_views, wounds/con_rolls, combat/soak_views, rolls/undone, wounds/state_views
-    "apps/discord_bot/play/wounds/pulp_next.py",
     # sanity/insane_talent_views, sanity/bout_views, sanity/table_views
     "apps/discord_bot/play/sanity/pulp_table_next.py",
     # campaigns/game_day, sanity/day

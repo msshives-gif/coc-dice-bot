@@ -161,7 +161,7 @@ Triggers make `natural`, `natural_level`, `target`, `difficulty`, dice, subject,
    Any mismatch rolls back everything: no Luck lost, roll unchanged.
 4. The original message is updated to show `62 → 45 (🍀 −17)` and the new level; the natural roll stays visible. When that message cannot be edited (deleted, no permission), a short correction naming the roll and its new result is posted in the channel instead; if that fails too, the player is told privately that the table did not get it.
 
-Other next steps on a result (a Pulp hero's): a fumbled Fighting or Firearms check carries **Ignore the fumble**, a successful First Aid or Medicine check **Heal** (docs/PULP.md 2.4, 2.15; `apps/discord_bot/play/wounds/pulp_next.py`).
+Other next steps on a result (a Pulp hero's): a fumbled Fighting or Firearms check carries **Ignore the fumble**, a successful First Aid or Medicine check **Heal** (docs/PULP.md 2.4, 2.15; `apps/discord_bot/play/combat/fumbles.py`, `apps/discord_bot/play/wounds/heal_views.py`).
 
 In either ruleset a natural 01 on Luck offers **Roll POW improvement** or instructions for rolling by hand
 (Keeper Rulebook pp. 179, 419). The player or a Keeper can press once. A 1D100 above current POW or at least

@@ -622,7 +622,7 @@ class TableNextView(QuestionView):
     async def _robbed(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
         """The hero's player makes the Luck roll Robbed names (an ordinary Luck check, as Amnesia's crisis roll): a
         success, the Treasured Possession was not taken; a failure, it was (the bot's reading of the roll's sense)."""
-        from apps.discord_bot.play.wounds.pulp_next import post_check_roll
+        from apps.discord_bot.play.rolls.followup_checks import post_check_roll
         if str(interaction.user.id) != str(self.target.inv.owner_user_id):
             await _say(interaction, f"⚠️ {render('b16s_robbed_who', self.lang, name=self.target.name)}")
             return
@@ -982,7 +982,7 @@ def offer_bout(conn, roll) -> bool:
 async def press_bout(parent, interaction: discord.Interaction, lang: str, table_key: str) -> None:
     """A Keeper of the roll's campaign rolls the bout on `table_key` about the roll's investigator and applies the
     talent's fixed Sanity loss through the campaign's writer, with a history line keyed to the roll; once per roll."""
-    from apps.discord_bot.play.wounds.pulp_next import _redraw_roll
+    from apps.discord_bot.play.rolls.roll_actions import _redraw_roll
     from apps.discord_bot.play.luck.pulp_views import rng
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)

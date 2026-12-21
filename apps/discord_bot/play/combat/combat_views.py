@@ -144,7 +144,7 @@ def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
             ammo = C.plain_ammo(pick.ammo) if pick.source == "sheet" else None
             if ammo is not None:
                 line += " " + render("tr1_malf_ammo_one" if ammo == 1 else "tr1_malf_ammo", lang, ammo=ammo)
-            from apps.discord_bot.play.wounds.pulp_next import offer_fumble
+            from apps.discord_bot.play.combat.fumbles import offer_fumble
             if offer_fumble(conn, roll):
                 out.append(render("tr1_malf_luck", lang))
         out.insert(0, line)
@@ -305,7 +305,7 @@ async def _post_set(db_path, interaction, dmg, plan, new, lang):
     else:
         await announcer.post(interaction, text, view, attack=f"damage:{dmg.id}")
     if any(v.get("aug") for v in dmg.detail["volleys"]):
-        from apps.discord_bot.play.wounds.pulp_next import after_augment
+        from apps.discord_bot.play.rolls.after_roll import after_augment
         with get_conn(db_path) as conn:
             first = RollService(conn)._get(dmg.roll_id)
         await after_augment(db_path, interaction, first, lang)

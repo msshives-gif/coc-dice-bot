@@ -100,7 +100,8 @@ class HitChoice(QuestionView):
 
 async def personal_post(db_path, interaction, iid, name, result, lang, note="", source="wound"):
     from apps.discord_bot.play.luck.pulp_cog import send_parts
-    from apps.discord_bot.play.wounds.pulp_next import WoundNextView, ctx_for
+    from apps.discord_bot.play.wounds.pulp_next import WoundNextView
+    from apps.discord_bot.posts.once_views import ctx_for
     wound, hp = result
     view = None
     if wound.outcome == "con_roll" and hp != wound.hp_before:
@@ -198,7 +199,7 @@ def opposed_cost(conn, roll, lang):
 
 def injury_choice(parent, live, actor, request, damage, inv, tx, message):
     from apps.discord_bot.keeper.adjust_commands import post_result
-    from apps.discord_bot.play.wounds.pulp_next import _redraw_roll
+    from apps.discord_bot.play.rolls.roll_actions import _redraw_roll
     cid = live.campaign_id
     def write(db, target, reduce):
         return F.apply(db, live.id, actor, request, expected=damage, reduce=reduce)
@@ -233,7 +234,7 @@ def injury_button(parent, roll, damage):
 
     async def press(interaction):
         from apps.discord_bot.keeper.adjust_commands import post_result
-        from apps.discord_bot.play.wounds.pulp_next import _redraw_roll
+        from apps.discord_bot.play.rolls.roll_actions import _redraw_roll
         actor = interaction.user.id
         choice = None
         try:

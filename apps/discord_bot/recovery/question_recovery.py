@@ -6,6 +6,11 @@ from functools import partial
 
 from apps.discord_bot.posts import announcer
 from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
+from apps.discord_bot.play.combat.soak_views import SoakView
+from apps.discord_bot.play.wounds import pulp_next as follow
+from apps.discord_bot.play.wounds.fatal_first_aid import FatalChoiceView, FatalPickView
+from apps.discord_bot.play.wounds.heal_views import HealPickView, _AgainView, offer_heal
+from apps.discord_bot.play.wounds.wake_views import WakeView
 from apps.discord_bot.posts.questions import QuestionView, _restoring
 import discord
 
@@ -428,13 +433,12 @@ def rebuild(conn, db_path, q, lang):
                           luck=PendingLuck(price, data["luck"]) if data["luck"] else None)
         return BoutQuestionView(ctx, cid, q["bout_id"], price.name, answer=answer, details=data)
     if kind in ("conscious", "san.roll", "receipt", "round"):
-        from apps.discord_bot.play.wounds import pulp_next as follow
         if kind == "conscious":
             return follow.ConsciousView(ctx, data["key"], cid, iid, data["name"])
         if kind == "san.roll":
             return follow.SanityRollView(ctx, data["about"])
         if kind == "receipt":
-            return follow.SoakView(ctx, data["allowance"], data["key"], data["event_id"])
+            return SoakView(ctx, data["allowance"], data["key"], data["event_id"])
         from apps.discord_bot.play.luck.pulp_views import NextRoundView
         result = SimpleNamespace(campaign_id=cid, investigator_id=iid, investigator_name=data["name"],
                                  round_number=data["number"]-1, next_round_cost=data["cost"])
@@ -503,7 +507,7 @@ def rebuild(conn, db_path, q, lang):
     if kind in ("wake", "rest", "week", "recovery", "amnesia") or kind.startswith("con."):
         from apps.discord_bot.play.wounds import pulp_next as next_views, wound_views as wounds
         if kind == "wake":
-            return next_views.WakeView(db_path, lang, cid, iid, data["name"], q["condition_id"], data["since"])
+            return WakeView(db_path, lang, cid, iid, data["name"], q["condition_id"], data["since"])
         if kind == "rest":
             return wounds.RestDayView(db_path, lang, cid, q["event_id"])
         if kind == "week":
@@ -537,7 +541,7 @@ def rebuild(conn, db_path, q, lang):
             if kind == "preview":
                 from apps.discord_bot.play.sanity.pulp_failures import con_view
                 return con_view(db_path, hero, data["damage"], lang, data["request"])
-            from apps.discord_bot.play.wounds.pulp_next import reserve_payment
+            from apps.discord_bot.play.combat.soak_views import reserve_payment
             def reserve(tx, hit):
                 reserve_payment(tx, cid, iid, q["user_id"], data["payment"], data["absorbed"], hit)
             return wound_choice(db_path, lang, hero, data["damage"], here,
@@ -624,7 +628,6 @@ def rebuild(conn, db_path, q, lang):
         return BoutQuestionView(form, cid, q["bout_id"], data["name"])
     if kind in ("therapy", "therapy.month", "fatal.pick", "fatal.rule", "heal", "heal.again") or (
             kind == "bout" and data and "therapy" in data):
-        from apps.discord_bot.play.wounds import pulp_next as follow
         from apps.discord_bot.play.rolls.roll_views import LuckButtonView
         roll = RollService(conn)._get(q["roll_id"])
         if not roll:
@@ -632,18 +635,18 @@ def rebuild(conn, db_path, q, lang):
         parent = LuckButtonView(db_path, roll, roll.investigator_name or "?", lang, luck=False)
         if kind.startswith("fatal"):
             people = {int(i): (n, Held(**mark)) for i, (n, mark) in data["people"].items()}
-            pick = follow.FatalPickView(parent, roll, people, lang, data["user"], None, data["kind"],
+            pick = FatalPickView(parent, roll, people, lang, data["user"], None, data["kind"],
                                         data["direct"], data["reopened"])
-            return pick if kind == "fatal.pick" else follow.FatalChoiceView(pick, iid)
+            return pick if kind == "fatal.pick" else FatalChoiceView(pick, iid)
         if kind.startswith("heal"):
-            if not follow.offer_heal(conn, roll):
+            if not offer_heal(conn, roll):
                 return None
             people = [repo.get(conn, int(i)) for i in data]
             if not all(people):
                 return None
-            pick = follow.HealPickView(parent, roll, people, lang)
+            pick = HealPickView(parent, roll, people, lang)
             pick.people = {int(i): hp for i, hp in data.items()}
-            return pick if kind == "heal" else follow._AgainView(pick, iid)
+            return pick if kind == "heal" else _AgainView(pick, iid)
         from apps.discord_bot.play.sanity.psychoanalysis_views import PatientPickView, _TreatAgainView, offer_treat
         details = data.get("therapy", data)
         if details["what"] == "treat" and not offer_treat(conn, roll):

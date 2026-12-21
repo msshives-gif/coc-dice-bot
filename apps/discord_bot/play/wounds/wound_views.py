@@ -26,7 +26,9 @@ from apps.discord_bot.posts import announcer
 
 from apps.discord_bot.posts.questions import Decision, Question, QuestionView, QuestionModal
 
-from apps.discord_bot.play.wounds.pulp_next import (_OnceView, _say, con_roll_for, drop_stale, post_check_roll, post_followup)
+from apps.discord_bot.posts.once_views import _OnceView, _say, post_followup
+from apps.discord_bot.play.rolls.followup_checks import con_roll_for, post_check_roll
+from apps.discord_bot.play.wounds.pulp_next import drop_stale
 from apps.discord_bot.posts.post_views import hold
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.rolls.outcome import outcome

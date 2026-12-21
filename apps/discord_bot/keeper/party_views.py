@@ -7,7 +7,7 @@ main.plain_check, through the weapon question where there is one, with the promp
 the roll is the player's ordinary /check with all it carries. The roll counts, and the prompt's Sanity loss
 is written, when the roll is written and before anything is posted.
 a Keeper's press makes the roll of a prompted player who has not rolled (several: the Keeper picks
-which, privately), in the open, as the investigator's own roll (pulp_next.keeper_con_roll, the route of a
+which, privately), in the open, as the investigator's own roll (followup_checks.keeper_con_roll, the route of a
 Keeper-pressed CON roll: the post names the Keeper; Luck and Push stay the player's); it counts as that player's roll. A
 Sanity loss set on the prompt is entered for each such roll by the Sanity loss form's own writer
 (apps.discord_bot.play.sanity.sanity_loss_views.SanityLossModal.enter) with the prompting Keeper as its actor. "Roll it hidden" is the
@@ -748,7 +748,7 @@ class PromptView(QuestionView):
     async def _keeper_press(self, interaction: discord.Interaction) -> None:
         """A Keeper's Roll: the roll of the one prompted player who has not rolled (several: a private question which
         one). It is the investigator's own roll, made at the Keeper's press as a Keeper-pressed CON roll is
-        (pulp_next.keeper_con_roll: posted in the open naming the Keeper, Luck and Push the player's), and counts as
+        (followup_checks.keeper_con_roll: posted in the open naming the Keeper, Luck and Push the player's), and counts as
         that player's one roll for the prompt."""
         lang = _lang(self.db_path, interaction)
         self._sync_answers()
@@ -785,7 +785,7 @@ class PromptView(QuestionView):
     async def _keeper_roll(self, interaction, uid: str, prompt, lang: str) -> None:
         """The roll for prompted player uid, at a Keeper's press (a weapon skill: the weapon question goes to that
         Keeper, weapon_pick_views.picking)."""
-        from apps.discord_bot.play.wounds.pulp_next import keeper_con_roll
+        from apps.discord_bot.play.rolls.followup_checks import keeper_con_roll
         from apps.discord_bot.play.combat.weapon_pick_views import picking
         from apps.discord_bot.play.wounds.wound_views import after_check
         row = self.prompted[uid]
@@ -818,7 +818,7 @@ class PromptView(QuestionView):
             if roll is None:
                 return
             await after_check(self.db_path, it, roll, lang, box.get("j"))
-            from apps.discord_bot.play.wounds.pulp_next import after_read      # as the player's own press
+            from apps.discord_bot.play.rolls.after_roll import after_read      # as the player's own press
             await after_read(self.db_path, it, roll, lang)
             await self._redraw(prompt, it.followup.send)
             await self._say_loss(it, notes)

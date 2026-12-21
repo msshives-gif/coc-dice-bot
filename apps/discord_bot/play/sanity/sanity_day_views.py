@@ -470,7 +470,7 @@ class SanityButtons:
 
     # --- Roll INT ----------------------------------------------------------------------------------------------
     async def _int(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
-        from apps.discord_bot.play.wounds.pulp_next import post_check_roll
+        from apps.discord_bot.play.rolls.followup_checks import post_check_roll
         from apps.discord_bot.posts.post_views import hold
         news = self.news
         # a Keeper or assistant may press it for the player (as the CON buttons), not the player's hero
@@ -494,7 +494,7 @@ class SanityButtons:
                                            self.lang, keeper)
 
         if keeper:
-            from apps.discord_bot.play.wounds.pulp_next import keeper_con_roll
+            from apps.discord_bot.play.rolls.followup_checks import keeper_con_roll
             roll = await keeper_con_roll(interaction, self.db_path, news.campaign_id, news.investigator_id, self.lang,
                                          judge, args=CheckArgs("INT"), line_code="b16s_keeper_rolled_int", question=b.question)
         else:

@@ -137,7 +137,7 @@ class LuckConfirmView(QuestionView):
                 embed = roll_embed(self.db_path, r, self.display_name, self.lang, self.extra_lines)
                 # the roll redrawn with the next-step buttons its new result earns (Heal, Pay the cost, ...)
                 view = roll_view(self.db_path, r, self.display_name, self.lang)
-                from apps.discord_bot.play.wounds.pulp_next import post_undone
+                from apps.discord_bot.play.rolls.undone import post_undone
                 from apps.discord_bot.play.wounds.pulp_psychic import post_psychic_luck
                 from apps.discord_bot.play.wounds.wound_views import post_recovery_luck
                 private = r.private and self.after is None
@@ -178,7 +178,7 @@ class LuckConfirmView(QuestionView):
                         return
                     except discord.HTTPException:
                         log.warning("Could not update public roll message for roll %s", r.id)
-                from apps.discord_bot.play.wounds.pulp_next import tell_luck_unseen
+                from apps.discord_bot.play.rolls.undone import tell_luck_unseen
                 await tell_luck_unseen(interaction, r, actor_name(r, self.display_name), self.lang, view)
 
             try:

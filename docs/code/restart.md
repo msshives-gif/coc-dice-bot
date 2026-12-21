@@ -174,7 +174,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `damage.zero` | the ruling for applied hits at 0 HP | keeper | `apps/discord_bot/play/combat/combat_views.py::pending_choice` | `apps/discord_bot/play/combat/combat_views.py::restore_damage` |
 | `damage.resist` | Insane Constitution before an applied hit | either | `apps/discord_bot/play/combat/combat_views.py::pending_choice` | `apps/discord_bot/play/combat/combat_views.py::restore_damage` |
 | `tough` | Tough Guy: pay for or apply a soak | either | `apps/discord_bot/play/combat/pulp_tough_guy.py::ToughGuyButtons` | `apps/discord_bot/play/combat/pulp_tough_guy.py::ToughGuyView` |
-| `receipt` | enter the damage a Tough Guy receipt reduces | opener | `apps/discord_bot/play/wounds/pulp_next.py::SoakView` | the same class |
+| `receipt` | enter the damage a Tough Guy receipt reduces | opener | `apps/discord_bot/play/combat/soak_views.py::SoakView` | the same class |
 | `wound` | Insane Constitution before a personal wound | either | `apps/discord_bot/play/sanity/pulp_failures.py::wound_choice` | the same function |
 | `preview` | the private wound preview's CON check | either | `apps/discord_bot/play/sanity/pulp_failures.py::con_view` | the same function |
 | `injury` | Insane Constitution before a roll's injury | either | `apps/discord_bot/play/sanity/pulp_failures.py::injury_choice` | the same function |
@@ -187,11 +187,11 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `con.major` | roll CON for a Major Wound (7e) | either | `apps/discord_bot/play/wounds/wound_views.py::MajorConView` | the same class |
 | `con.standard` | roll CON while dying (7e) | either | `apps/discord_bot/play/wounds/wound_views.py::StdDyingView` | the same class |
 | `con.hourly` | the hourly CON roll when stabilised | either | `apps/discord_bot/play/wounds/wound_views.py::StabilisedView` | the same class |
-| `heal` | whom a First Aid or Medicine roll heals | opener | `apps/discord_bot/play/wounds/pulp_next.py::HealPickView` | the same class |
-| `heal.again` | heal the same injuries a second time anyway | opener | `apps/discord_bot/play/wounds/pulp_next.py::_AgainView` | the same class |
-| `wake` | the Keeper's Wakes up on a heal's post | keeper | `apps/discord_bot/play/wounds/pulp_next.py::WakeView` | the same class |
-| `fatal.pick` | which patient a fatal First Aid outcome concerns | opener | `apps/discord_bot/play/wounds/pulp_next.py::FatalPickView` | the same class |
-| `fatal.rule` | the Keeper's ruling on that outcome | keeper | `apps/discord_bot/play/wounds/pulp_next.py::FatalChoiceView` | the same class |
+| `heal` | whom a First Aid or Medicine roll heals | opener | `apps/discord_bot/play/wounds/heal_views.py::HealPickView` | the same class |
+| `heal.again` | heal the same injuries a second time anyway | opener | `apps/discord_bot/play/wounds/heal_views.py::_AgainView` | the same class |
+| `wake` | the Keeper's Wakes up on a heal's post | keeper | `apps/discord_bot/play/wounds/wake_views.py::WakeView` | the same class |
+| `fatal.pick` | which patient a fatal First Aid outcome concerns | opener | `apps/discord_bot/play/wounds/fatal_first_aid.py::FatalPickView` | the same class |
+| `fatal.rule` | the Keeper's ruling on that outcome | keeper | `apps/discord_bot/play/wounds/fatal_first_aid.py::FatalChoiceView` | the same class |
 | `rest` | a day's rest for the campaign | keeper | `apps/discord_bot/play/wounds/wound_views.py::RestDayView` | the same class |
 | `week` | a week's recovery roll | either on the post, opener for the dice menu | `apps/discord_bot/play/wounds/wound_views.py::RecoveryView`, `apps/discord_bot/play/wounds/wound_views.py::RecoveryDiceView` | `apps/discord_bot/play/wounds/wound_views.py::RecoveryDiceView` in both cases |
 | `therapy` | the patient of a Psychoanalysis roll | opener | `apps/discord_bot/play/sanity/psychoanalysis_views.py::PatientPickView` | the same class |

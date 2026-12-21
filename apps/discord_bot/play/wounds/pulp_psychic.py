@@ -14,7 +14,8 @@ import discord
 
 from apps.discord_bot.posts import announcer
 
-from apps.discord_bot.play.wounds.pulp_next import _redraw_roll, _say, ctx_for
+from apps.discord_bot.play.rolls.roll_actions import _redraw_roll
+from apps.discord_bot.posts.once_views import _say, ctx_for
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.posts.panels import Ctx, reply_error, OwnedView
@@ -408,7 +409,7 @@ class PsychicConView(Question, OwnedView):
                                 f"{payment_text(payment, self.lang, hp_max=_hp_max(self.parent.db_path, payment))}")
 
     async def _con(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.wounds.pulp_next import post_stored_check
+        from apps.discord_bot.play.rolls.followup_checks import post_stored_check
         lang, db = self.lang, self.parent.db_path
         if self.busy:
             await _say(interaction, f"⚠️ {render('nb_used', lang)}")

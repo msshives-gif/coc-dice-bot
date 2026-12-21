@@ -132,7 +132,7 @@ Each family says where the name is written, where it is read, one example, and w
 - `hp_hit.old_value` `kill` or `ignore` selects `fx18w_kill` / `fx18w_ignore` in `event_line`.
 - `dying_roll.new_value` `held`, `died` or `stale` selects the History line in `event_line`.
 - `judged_roll.new_value` `failed` or `held`; `judged_undone.old_value` is how it was undone (for example `luck`, `push`, `talent`):
-  `apps/discord_bot/play/wounds/pulp_next.py::judged_lines` builds `sw_w_how_<how>`, `sw_w_undone_<kind>` and
+  `apps/discord_bot/play/rolls/after_roll.py::judged_lines` builds `sw_w_how_<how>`, `sw_w_undone_<kind>` and
   `sw_w_failed_<kind>` / `sw_w_held_<kind>` from them.
 - `sanity_int.new_value` is `#<roll id> success|failure` (written by
   `cocbot/campaigns/sanity_day.py::int_result`); `cocbot/campaigns/sanity_day.py::int_record` finds it again with
@@ -162,8 +162,8 @@ Each family says where the name is written, where it is read, one example, and w
   - `<request>#<investigator id>` for each row of a campaign Luck recovery (`CAMPAIGN_REQUEST_SEP` in
     `cocbot/pulp/service.py`);
   - `hh_back:<event id>` for giving back a Heavy Hitter payment (`HH_BACK_KEY` in `cocbot/combat.py`);
-  - `nb_fumble:<roll id>` and `nb_heal:<roll id>` (`apps/discord_bot/play/wounds/pulp_next.py::fumble_key`,
-    `apps/discord_bot/play/wounds/pulp_next.py::heal_key`); `cocbot/combat.py::_ignored` parses the roll id back out of
+  - `nb_fumble:<roll id>` and `nb_heal:<roll id>` (`apps/discord_bot/play/combat/fumbles.py::fumble_key`,
+    `apps/discord_bot/play/wounds/heal_views.py::heal_key`); `cocbot/combat.py::_ignored` parses the roll id back out of
     `nb_fumble:`.
 - **Example:** kind `heal`, detail `{"heal_kind": "first_aid", ...}`.
 
@@ -271,7 +271,7 @@ reads the custom id. These formats are parsed, so posts already in Discord need 
 | Prefix | Made in | Parsed in |
 |---|---|---|
 | `question:<question id>:<suffix>` | `apps/discord_bot/posts/questions.py::Question.tag` | `apps/discord_bot/recovery/question_recovery.py::recover` |
-| `roll:<roll id>:<suffix>` | `apps/discord_bot/play/wounds/pulp_next.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
+| `roll:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/undone.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::recover_control`, `apps/discord_bot/play/combat/combat_luck_views.py::side_buttons` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/play/combat/combat_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `fight_back:<contest>:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/play/combat/weapon_pick_views.py::PickSearchModal.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` (a hint only) |

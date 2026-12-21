@@ -125,7 +125,7 @@ class AmnesiaView(QuestionView):
         await self._close(interaction)
 
     async def _crisis(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.wounds.pulp_next import post_check_roll
+        from apps.discord_bot.play.rolls.followup_checks import post_check_roll
         from apps.discord_bot.play.luck.pulp_views import rng
         if str(interaction.user.id) != self.player_id:
             await _say(interaction, f"⚠️ {render('am_crisis_who', self.lang, name=self.name)}")
@@ -144,7 +144,7 @@ class AmnesiaView(QuestionView):
         if hero.inv.id != self.s.investigator_id:
             await _say(interaction, f"⚠️ {render('nb_switched', self.lang, name=self.name)}")
             return
-        from apps.discord_bot.play.wounds.pulp_next import post_stored_check
+        from apps.discord_bot.play.rolls.followup_checks import post_stored_check
         try:
             with self.answering(interaction, "crisis") as conn:
                 _, out = run_check(self.db_path, interaction.user.id, interaction.guild_id, interaction.channel_id,

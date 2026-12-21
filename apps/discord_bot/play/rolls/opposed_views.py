@@ -88,7 +88,7 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
             await _reply(interaction, _err(e, lang))
         return
     view = OpposedView(db_path, roll, interaction.user.display_name, lang)
-    from apps.discord_bot.play.wounds.pulp_next import after_augment
+    from apps.discord_bot.play.rolls.after_roll import after_augment
     from apps.discord_bot.posts.post_views import hold
     hold(view, await interaction.response.send_message(embed=view.embed(roll, started=True), view=view))
     _watch_deletion(interaction, view)
@@ -425,7 +425,7 @@ class OpposedModal(announcer.Modal):
         p.names[out.second.id] = interaction.user.display_name
         await post_outcome(p, interaction, out, send)
         if args.declare:
-            from apps.discord_bot.play.wounds.pulp_next import after_augment
+            from apps.discord_bot.play.rolls.after_roll import after_augment
             await after_augment(p.db_path, interaction, out.second, lang)
         p.stop()
         if self.roll_message is not None:

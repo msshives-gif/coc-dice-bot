@@ -3,7 +3,7 @@ opposed roll (on the starter's post before the answer, then on the comparison), 
 volley of automatic fire (on their one post). The spend is the ordinary one (luck_views.LuckConfirmView: one
 transaction with what follows from it, cocbot/combat_luck.py); here are only the buttons and the redraw of the post
 afterwards. Also the Pulp 10 Luck to ignore a weapon's fumble or a gun's jam (Pulp Cthulhu p. 61) on those posts, the
-offer a single attack's own post already carries (pulp_next.offer_fumble)."""
+offer a single attack's own post already carries (fumbles.offer_fumble)."""
 from __future__ import annotations
 
 import logging
@@ -73,7 +73,9 @@ def fumble_button(view: discord.ui.View, db_path: str, roll, lang: str, text: st
     roll_id = roll.id
 
     async def cb(interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.wounds.pulp_next import _same_hero, ctx_for, fumble_chain_key
+        from apps.discord_bot.play.rolls.roll_actions import _same_hero
+        from apps.discord_bot.posts.once_views import ctx_for
+        from apps.discord_bot.play.combat.fumbles import fumble_chain_key
         from apps.discord_bot.play.luck.pulp_views import start_spend
         plang = _lang(db_path, interaction.user.id, getattr(interaction, "locale", None))
         with get_conn(db_path) as conn:
@@ -102,7 +104,7 @@ def fumble_button(view: discord.ui.View, db_path: str, roll, lang: str, text: st
 
 
 def _fumble_text(conn, roll, lang: str, n: Optional[int] = None, auto: bool = False) -> str:
-    from apps.discord_bot.play.wounds.pulp_next import fumble_cost
+    from apps.discord_bot.play.combat.fumbles import fumble_cost
     jam = outcome(roll).malfunction is not None
     if n is None:
         return label("b15l_btn_jam" if jam else "nb_btn_fumble", lang, 80, cost=fumble_cost(roll))
@@ -116,7 +118,7 @@ def side_buttons(view: Optional[discord.ui.View], p, out) -> Optional[discord.ui
     """On the comparison post: Spend Luck for each side whose roll can take it now, and the Pulp fumble or jam offer for
     a side's fumbled or jammed weapon roll. Returns the view to send (a holder when ``view`` was None and something
     was added)."""
-    from apps.discord_bot.play.wounds.pulp_next import offer_fumble
+    from apps.discord_bot.play.combat.fumbles import offer_fumble
     luck, fumbles = [], []
     if out.by == "firearm":                 # a comparison the bot does not judge takes no Luck
         return view
@@ -278,7 +280,7 @@ async def resync(p, interaction: discord.Interaction, first_id: int) -> None:
 def set_buttons(db_path: str, d, lang: str):
     """For a post of several shots or of automatic fire: a callable adding its buttons to the post's view (Spend Luck on
     a shot or a volley; the Pulp fumble or jam offer per roll), or None when there is nothing to add."""
-    from apps.discord_bot.play.wounds.pulp_next import offer_fumble
+    from apps.discord_bot.play.combat.fumbles import offer_fumble
     rows = [v for v in d.detail.get("volleys") or () if v.get("roll_id") is not None]
     with get_conn(db_path) as conn:
         svc = RollService(conn)

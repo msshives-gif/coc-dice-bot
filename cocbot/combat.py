@@ -1173,7 +1173,7 @@ def _damage(r) -> Damage:
 
 def _ignored(conn: sqlite3.Connection, d: Optional[Damage]) -> Optional[Damage]:
     """(Pulp Cthulhu p. 61): the rolls of a set of shots or volleys whose fumble or jam was ignored
-    with Luck (the spend's request id, apps.discord_bot.play.wounds.pulp_next.fumble_key), read as they stand."""
+    with Luck (the spend's request id, apps.discord_bot.play.combat.fumbles.fumble_key), read as they stand."""
     if d and d.detail.get("blast_yards"):
         receipts = {v[0]: k for k, v in d.detail.get("tough", {}).items() if v[0] is not None}
         if receipts:

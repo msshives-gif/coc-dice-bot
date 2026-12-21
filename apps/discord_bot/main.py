@@ -448,9 +448,9 @@ def register_commands(bot: CocBot) -> None:
         if not roll.private:
             changes.claim(attack=f"roll:{roll.id}")
         await after_check(bot.db_path, interaction, roll, lang, judged_now)
-        from apps.discord_bot.play.wounds.pulp_next import after_read       # one follow-up
+        from apps.discord_bot.play.rolls.after_roll import after_read       # one follow-up
         await after_read(bot.db_path, interaction, roll, lang)
-        from apps.discord_bot.play.wounds.pulp_next import after_augment     # an augmented use's Sanity
+        from apps.discord_bot.play.rolls.after_roll import after_augment     # an augmented use's Sanity
         await after_augment(bot.db_path, interaction, roll, lang)
 
     check.extras["plain_check"] = plain_check      # a party prompt's roll (party_views.PromptView)

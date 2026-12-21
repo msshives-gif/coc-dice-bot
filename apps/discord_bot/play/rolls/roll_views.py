@@ -69,7 +69,8 @@ def public_post(db_path, roll, message=None):
 def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recovery=False) -> Optional["LuckButtonView"]:
     """The view for a roll message: the Luck button when Luck can be spent, and one button per talent part that
     can be applied to the roll now; None when there is neither."""
-    from apps.discord_bot.play.wounds.pulp_next import fumble_cost, offer_fumble, offer_heal
+    from apps.discord_bot.play.combat.fumbles import fumble_cost, offer_fumble
+    from apps.discord_bot.play.wounds.heal_views import offer_heal
     from apps.discord_bot.play.wounds.pulp_psychic import offer_psychic
     from apps.discord_bot.play.sanity.psychoanalysis_views import offer_psy_fumble, offer_treat
     with get_conn(db_path) as conn:
@@ -77,7 +78,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         # the next step on a Pulp hero's fumbled melee/firearms check, or a successful First Aid / Medicine
         fumble = fumble_cost(roll) if offer_fumble(conn, roll) else 0
         heal = offer_heal(conn, roll)
-        from apps.discord_bot.play.wounds.pulp_next import offer_fatal
+        from apps.discord_bot.play.wounds.fatal_first_aid import offer_fatal
         fatal = offer_fatal(conn, roll)               # First Aid or Medicine on a dying patient
         psychic = offer_psychic(conn, roll) or ""     # a psychic power's cost, paid once
         tick = offer_tick(conn, roll)                 # the improvement tick, for the roller
@@ -214,7 +215,7 @@ class LuckButtonView(QuestionView):
             self.add_item(self.sanity_button)
         self.fumble_button: Optional[discord.ui.Button] = None
         self.heal_button: Optional[discord.ui.Button] = None
-        if fumble:                  # /pulp shrug_fumble for this roll (apps/discord_bot/play/wounds/pulp_next.py)
+        if fumble:                  # /pulp shrug_fumble for this roll (apps/discord_bot/play/combat/fumbles.py)
             self.fumble_button = discord.ui.Button(label=label("nb_btn_fumble", lang, 80, cost=fumble), emoji="🍀",
                                                    style=discord.ButtonStyle.primary)
             self.fumble_button.callback = self._next("fumble")  # type: ignore[assignment]
@@ -264,7 +265,7 @@ class LuckButtonView(QuestionView):
             self.add_item(self.psy_fumble_button)
         self.fatal_button: Optional[discord.ui.Button] = None
         if fatal:
-            from apps.discord_bot.play.wounds.pulp_next import first_aid_roll
+            from apps.discord_bot.play.wounds.fatal_first_aid import first_aid_roll
             code = "sw_w_btn_fatal" if roll.rules.ruleset == PULP and first_aid_roll(roll) else "fx17c2_name_patient"
             self.fatal_button = discord.ui.Button(label=label(code, lang, 80), emoji="💀",
                                                   style=discord.ButtonStyle.danger)
@@ -312,10 +313,11 @@ class LuckButtonView(QuestionView):
 
     def _next(self, which: str):
         async def cb(interaction: discord.Interaction) -> None:
-            from apps.discord_bot.play.wounds.pulp_next import press_fumble, press_heal
+            from apps.discord_bot.play.combat.fumbles import press_fumble
+            from apps.discord_bot.play.wounds.heal_views import press_heal
             from apps.discord_bot.play.wounds.pulp_psychic import press_psychic
             from apps.discord_bot.play.sanity.psychoanalysis_views import press_psy_fumble, press_treat
-            from apps.discord_bot.play.wounds.pulp_next import press_fatal
+            from apps.discord_bot.play.wounds.fatal_first_aid import press_fatal
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
             if which == "treat" and self.recorded_patient is not None:
                 from apps.discord_bot.play.sanity.psychoanalysis_views import treat_recorded
@@ -387,7 +389,7 @@ class LuckButtonView(QuestionView):
                                                         allowed_mentions=discord.AllowedMentions.none())
                 if not new.private:
                     changes.claim(attack=f"roll:{new.id}")
-                from apps.discord_bot.play.wounds.pulp_next import post_undone
+                from apps.discord_bot.play.rolls.undone import post_undone
                 from apps.discord_bot.posts.post_views import hold
                 hold(view, message)
                 self.stop()
@@ -469,7 +471,7 @@ class PushModal(QuestionModal):
         self.parent, self.lang, self.roll_message = parent, lang, roll_message
         with get_conn(parent.db_path) as conn:
             roll = RollService(conn)._get(parent.roll_id)
-        from apps.discord_bot.play.wounds.pulp_next import first_aid_roll
+        from apps.discord_bot.play.wounds.fatal_first_aid import first_aid_roll
         field = "tr1_push_aid" if first_aid_roll(roll) is not None else "push_field"
         self.line = self.add_text(label(field, lang, 45), required=True, style=discord.TextStyle.paragraph,
                                   placeholder=label("tr1_push_action", lang, 100), max_length=PUSH_LINE_MAX)
@@ -517,7 +519,7 @@ class PushModal(QuestionModal):
                     hold(first_view, self.roll_message)
                 except discord.HTTPException:           # pragma: no cover - message gone
                     log.warning("Could not update roll %s after it was pushed", first.id)
-            from apps.discord_bot.play.wounds.pulp_next import post_undone
+            from apps.discord_bot.play.rolls.undone import post_undone
             from apps.discord_bot.play.wounds.pulp_psychic import post_psychic_luck
             from apps.discord_bot.play.wounds.wound_views import post_recovery_luck
             await post_undone(interaction, p.db_path, undone, p.lang, private=bool(new.private))

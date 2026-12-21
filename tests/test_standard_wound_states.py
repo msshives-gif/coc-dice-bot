@@ -290,7 +290,7 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
         self.assertEqual([b.label for b in self.hit("-6")[2]["view"].children], ["Roll CON (dying)"])
 
     def test_migrated_fatal_results_close_the_offer_and_survive_a_repeat_press(self):
-        from apps.discord_bot.play.wounds.pulp_next import fatal_lines, offer_fatal
+        from apps.discord_bot.play.wounds.fatal_first_aid import fatal_lines, offer_fatal
         from cocbot.rolls.service import RollService
         from tests.fakes import set_input
         from tests.test_event_kinds import upgrade_event
@@ -363,7 +363,7 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
         self.assertEqual(set(self.states()), {"major_wound", "unconscious_zero", "stabilised"})
         press(choice.other, KEEPER)
         self.assertFalse(self.q("SELECT 1 FROM campaign_events WHERE kind='first_aid_spared'"))
-        from apps.discord_bot.play.wounds.pulp_next import reopened_choice
+        from apps.discord_bot.play.wounds.fatal_first_aid import reopened_choice
         from apps.discord_bot.posts.panels import Ctx
         fresh = reopened_choice(Ctx(self.db, KEEPER, None, "en", LAMP_CH), choice.pick.roll_id, self.bob_id)
         press(fresh.other, KEEPER)

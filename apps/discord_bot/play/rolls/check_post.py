@@ -76,9 +76,9 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         name = campaign_name(conn, roll)
         outside = outsider_line(conn, roll, display_name, lang)
         _, display = _talents(conn, roll)
-        from apps.discord_bot.play.wounds.pulp_next import result_lines as next_lines
+        from apps.discord_bot.play.rolls.after_roll import result_lines as next_lines
         steps = next_lines(conn, roll, lang)                  # a next step taken on the roll
-        from apps.discord_bot.play.wounds.pulp_next import consequence_title
+        from apps.discord_bot.play.rolls.after_roll import consequence_title
         heading = consequence_title(conn, roll, lang)
         one_lines = natural_one_lines(roll, lang, conn)
         bout = roll.campaign_id is not None and bout_done(conn, roll.id)
