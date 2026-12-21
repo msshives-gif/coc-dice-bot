@@ -396,4 +396,4 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
 
 class TargetsNeeded(Exception):
     """A shotgun's two shots, not yet said to go at one target or at two: nothing is rolled; the
-    roller is asked (apps/discord_bot/ammo_views.TargetView) and the shots are made with CheckArgs.same_target set."""
+    roller is asked (apps.discord_bot.play.combat.ammo_views.TargetView) and the shots are made with CheckArgs.same_target set."""

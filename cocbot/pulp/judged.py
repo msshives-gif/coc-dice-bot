@@ -15,7 +15,7 @@ then takes the rest of the cost from hit points, as a success would have.
 
 each of these rolls may be pushed (push_refusal says when not, under the conditions Luck is): a
 successful push takes back what the failure set and applies the success, as Luck does, in the push's one transaction
-(apps/discord_bot/roll_views.PushModal); a failed push stands. Push or Luck, never both on one roll.
+(apps.discord_bot.play.rolls.roll_views.PushModal); a failed push stands. Push or Luck, never both on one roll.
 
 Every writer here runs inside its caller's transaction.
 """

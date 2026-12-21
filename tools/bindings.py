@@ -95,12 +95,14 @@ class WriteScan:
             return result
         if isinstance(expr, ast.Attribute):
             return {self.member(base, expr.attr) for base in self.objects(expr.value, seen)}
-        if (isinstance(expr, ast.Call) and expr.args
+        if (isinstance(expr, ast.Call) and expr.args and self.paths[self.mod].startswith("tools/")
                 and getattr(expr.func, "id", getattr(expr.func, "attr", None)) == "bot_module"):
             # tools/replay/replay.py finds a Discord module by its file name, so that the
-            # same script runs inside older checkouts; resolve it here the same way.
+            # same script runs inside older checkouts; resolve it here the same way (in the
+            # tools only: a function of this name elsewhere is somebody else's).
             stem = literal(expr.args[0])
-            found = {m for m in self.paths if m.startswith("apps.discord_bot.") and m.rpartition(".")[2] == stem}
+            found = {m for m, p in self.paths.items()
+                     if m.startswith("apps.discord_bot.") and p.endswith(f"/{stem}.py")}
             if len(found) == 1:
                 return found
         if isinstance(expr, ast.Call) and "importlib.import_module" in self.objects(expr.func, seen):

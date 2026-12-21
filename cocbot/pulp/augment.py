@@ -104,7 +104,7 @@ def settled(conn, roll_id: int):
 
 
 def settle(conn, roll, actor_id: object):
-    """After an augmented roll is stored (apps/discord_bot/roll_views.run_check): in a campaign, a hero not insane now
+    """After an augmented roll is stored (cocbot.rolls.check_run.run_check): in a campaign, a hero not insane now
     loses 1 Sanity through `/adjust`'s writer (logged, revertible, the day's Sanity read as for any loss); an insane one
     loses none, recorded. Once per roll; a pushed roll is not settled again. Returns the writer's QuickResult when SAN
     was written (its san_event: for the day's Sanity lines), else None."""
