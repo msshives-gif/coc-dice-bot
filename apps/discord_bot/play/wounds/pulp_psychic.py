@@ -17,8 +17,7 @@ from apps.discord_bot.posts import announcer
 from apps.discord_bot.play.wounds.pulp_next import _redraw_roll, _say, ctx_for
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.posts.panels import Ctx, reply_error
-from apps.discord_bot.sheet.views import OwnedView
+from apps.discord_bot.posts.panels import Ctx, reply_error, OwnedView
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs, run_check

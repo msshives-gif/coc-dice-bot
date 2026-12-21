@@ -19,8 +19,7 @@ import discord
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation, render_step
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, service
-from apps.discord_bot.sheet.views import OwnedView
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, service, OwnedView
 from cocbot.characters import age as age_rules
 from cocbot.characters.service import AGE_MAX, AGE_MIN, CharacterError, InvalidState, parse_int
 from cocbot.i18n import Msg, label, localize, render

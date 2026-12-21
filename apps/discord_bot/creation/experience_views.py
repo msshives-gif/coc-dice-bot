@@ -19,8 +19,7 @@ from apps.discord_bot.creation.creation_views import (
     R, SpecNameView, StepView, _base_embed, _carry, _merge_pending, _receipt_names, creation, points_field_label,
     signed_in_set, spec_lines, spec_options,
 )
-from apps.discord_bot.posts.panels import Ctx, reply_error
-from apps.discord_bot.sheet.views import OwnedModal
+from apps.discord_bot.posts.panels import Ctx, reply_error, OwnedModal
 from cocbot import specializations as specs
 from cocbot.characters import experience as xp
 from cocbot.characters.service import CharacterError

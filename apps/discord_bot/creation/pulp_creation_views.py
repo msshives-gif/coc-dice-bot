@@ -18,8 +18,7 @@ from apps.discord_bot.posts.questions import Question, QuestionView, QuestionMod
 from apps.discord_bot.creation.creation_views import (
     R, StepView, _base_embed, creation, points_field_label, signed_in_set,
 )
-from apps.discord_bot.posts.panels import Ctx, reply_error, service
-from apps.discord_bot.sheet.views import OwnedModal, OwnedView
+from apps.discord_bot.posts.panels import Ctx, reply_error, service, OwnedModal, OwnedView
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, check_current
 from cocbot.db import repo_investigators as repo

@@ -21,6 +21,7 @@ EXCEPTIONS = {
     "keeper_views": "RosterView DetailView HistoryView",
     "occupation_views": "OccupationStepView OccupationCardView OccupationSearchModal HomebrewModal",
     "opposed_views": "OpposedModal",
+    "panels": "OwnedView OwnedModal",
     "party_views": "ReadoutView LossModal AwardModal",
     "points_views": "PointsPreviewView PointsBoxModal AllocationStepView",
     "pulp_cog": "UnderstandingView",
@@ -31,7 +32,7 @@ EXCEPTIONS = {
     "review_views": "ReviewFixView ReviewBioModal _Modal",
     "sanity_loss_views": "ResilientModal",
     "sheet_rest_views": "SheetPagesView StoryView WeaponsView RestModal BackstoryModal TextModal LookModal MoneyModal WeaponModal ArmourSheetModal",
-    "views": "OwnedView CollectionView ConfirmDeleteView OwnedModal BioModal",
+    "views": "CollectionView ConfirmDeleteView BioModal",
     "weapon_list_views": "WeaponListView SearchModal",
     "weapon_pick_views": "PickView PickSearchModal AddView",
 }

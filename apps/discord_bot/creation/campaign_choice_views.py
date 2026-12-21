@@ -12,8 +12,7 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.posts.panels import Ctx, reply_error, service
-from apps.discord_bot.sheet.views import OwnedView
+from apps.discord_bot.posts.panels import Ctx, reply_error, service, OwnedView
 from cocbot.campaigns.creation import (CreationCampaign, choosable_campaigns, creation_rules,
                                        low_hp_in_force)      # from the start
 from cocbot.campaigns.service import CampaignService

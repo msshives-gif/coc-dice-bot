@@ -13,8 +13,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, service
-from apps.discord_bot.sheet.views import OwnedModal, OwnedView, render_panel
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, service, OwnedModal, OwnedView
+from apps.discord_bot.sheet.views import render_panel
 from cocbot.characters import sheet_rest as sr
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError

@@ -19,8 +19,7 @@ from apps.discord_bot.posts import announcer
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error
-from apps.discord_bot.sheet.views import OwnedView
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, OwnedView
 from cocbot.campaigns.adjust_parse import parse_adjust
 from cocbot.campaigns.quick_adjust import refuse_if_changed, keeper_adjust
 from cocbot.campaigns.questions import absolute_values, keeper_waiting

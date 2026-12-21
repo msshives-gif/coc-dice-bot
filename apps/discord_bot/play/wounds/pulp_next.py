@@ -27,8 +27,7 @@ import discord
 from apps.discord_bot.posts.post_views import drop_buttons, hold, join_views, shown_view
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.posts.panels import Ctx, reply_error, PANEL_TIMEOUT
-from apps.discord_bot.sheet.views import OwnedView
+from apps.discord_bot.posts.panels import Ctx, reply_error, PANEL_TIMEOUT, OwnedView
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError, InvalidState, playing_campaign, NotFound

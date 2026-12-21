@@ -28,8 +28,7 @@ import discord
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, error_text
-from apps.discord_bot.sheet.views import OwnedView
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, error_text, OwnedView
 from cocbot.campaigns import questions as store, sanity_loss as SL
 from cocbot.campaigns.party import Award, Readout, Row, readout, parse_award, award
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService

@@ -23,8 +23,7 @@ import discord
 from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.creation import creation_standing as standing
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, error_text, reply_error
-from apps.discord_bot.sheet.views import OwnedView
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, error_text, reply_error, OwnedView
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, UnspentPoints, check_current
 from cocbot.db.connection import get_conn

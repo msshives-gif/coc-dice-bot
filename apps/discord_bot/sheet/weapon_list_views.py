@@ -11,8 +11,7 @@ from typing import List, Optional, Tuple
 from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.posts.panels import Ctx, reply_error, service
-from apps.discord_bot.sheet.views import OwnedView
+from apps.discord_bot.posts.panels import Ctx, reply_error, service, OwnedView
 from cocbot import weapon_list as WL
 from cocbot.characters import sheet_rest as sr
 from cocbot.campaigns.modern import modern_on
