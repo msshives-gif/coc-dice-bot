@@ -9,7 +9,8 @@ may also remain with identical text. Many-to-one requires equal pairs.
 For the stored-value constructions in docs/code/text-keys.md require the old
 lookup as well, including guarded families. This conservatively protects
 whole prefixes. Only exact aliases covered by History migration 195 in AFTER may
-retire those lookups. Keep the list in step with new builders. Does not infer
+retire those lookups: the tool reads that migration's mapping, it does not check
+that the migration applies it. Keep the list in step with new builders. Does not infer
 reachable rows, inspect arbitrary serialized Msg codes or test rendering.
 Exit 0 equal, 1 different, 2 unreadable input. Use trusted trees.
 """

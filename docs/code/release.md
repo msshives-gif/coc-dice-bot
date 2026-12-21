@@ -83,8 +83,11 @@ WHERE type = 'trigger' AND tbl_name = 'campaign_events'
 ```
 
 An absent row means the guard is missing. Even a spacing difference can cause refusal.
-Restore the named guard exactly as defined in `data/sql/013_campaigns.sql` before restarting.
-Deleting it leaves History unprotected and startup will still fail.
+Restore the named guard as `data/sql/013_campaigns.sql` defines it before restarting. That file's
+statement is `CREATE TRIGGER IF NOT EXISTS`, which does nothing while a guard of that name exists:
+in ONE transaction, drop the variant and run the statement from the file (with plain line endings;
+a pasted carriage return is stored and refused again). Dropping it without recreating it leaves
+History unprotected, and startup will still fail.
 
 ## Rollback
 
@@ -97,7 +100,8 @@ Deleting it leaves History unprotected and startup will still fail.
   the old code does not register, roll back the database and code together.
 
   1. Stop the service.
-  2. Restore the pre-restart backup from step 6 together with the previous code recorded for it.
+  2. Restore the pre-restart backup from step 6, and put the previous code in place the way
+     "Code only" above says: a commit that reverts the release, pulled while the service is stopped.
   3. Start the service only when both are in place. Starting the current code against the
      restored backup immediately applies the migration again.
   4. Tell the table that everything written after the backup is lost.

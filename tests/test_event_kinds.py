@@ -91,7 +91,8 @@ def test_luck_actions_have_history_kinds():
     # Group recovery calls _apply directly. Combat refunds Luck directly.
     root = Path(__file__).resolve().parents[1] / "cocbot"
     positions = {"_run": 3, "_apply": 2, "pulp_change_in_tx": 3}
-    for path in (root / "pulp/service.py", root / "combat.py"):
+    seen = set()
+    for path in sorted(root.rglob("*.py")):
         actions = set()
         for call in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
             if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
@@ -99,15 +100,19 @@ def test_luck_actions_have_history_kinds():
             method = call.func.attr
             if method not in positions:
                 continue
+            if len(call.args) <= positions[method]:
+                continue
             arg = call.args[positions[method]]
             if method != "_run" and isinstance(arg, ast.Name) and arg.id == "kind":
                 continue
             actions.add(ast.literal_eval(arg))
         actions.discard("heal")  # Its plan leaves luck_after equal to luck.
-        assert actions, path
         for action in actions:
-            assert action in PULP_LUCK
+            assert action in PULP_LUCK, (path.name, action)
             assert PULP_LUCK[action] == "pulp_" + action
+        seen |= actions
+    # Every file is scanned, so a call site added anywhere is checked; the known ones must be found.
+    assert {"scratch", "recover_luck", "talent_spend", "hh_back"} <= seen, seen
 
 
 @contextmanager

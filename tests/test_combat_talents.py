@@ -96,7 +96,7 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
             with self.reader:
                 CampaignService(self.reader)._log(self.cid, KEEPER, "understanding_used", self.ada_id,
                                                   field="talent", old="insane_understanding")
-        with self.assertRaisesRegex(InvalidState, "changed again"):
+        with self.assertRaisesRegex(InvalidState, "The talent or a value it changed has changed again"):
             CampaignService(self.reader).revert(KEEPER, self.cid, award)
         self.assertIn("insane_understanding", self.inv().talents)
 
