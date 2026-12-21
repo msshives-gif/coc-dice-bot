@@ -32,13 +32,8 @@ SKIP_DIRS = ("docs/audit/", "docs/pulp/", "docs/AUDIT.md")
 PREFIXES = ("apps", "cocbot", "tests", "tools", "scripts", "data", "docs")
 
 # Paths the pages name on purpose although they are not in a fresh clone:
-# git-ignored local folders and files, and the replay, which is added to
-# the repository separately.
+# git-ignored local folders and files.
 NOT_YET = frozenset({
-    "tools/replay/",
-    "tools/replay/replay.py",
-    "tools/replay/diff.py",
-    "tools/replay/cmp_tables.py",
     "data/sheets/",
     "data/sheets/standard.pdf",
     "data/sheets/pulp.pdf",
