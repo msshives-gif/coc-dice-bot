@@ -5,6 +5,7 @@ override an old folder, e.g. a play module still under campaigns. The
 four retiring initializers (export, occupations, pulp, ui) stay with
 sheet, creation, play and posts until removed. TO_SPLIT is a reminder
 only. Each whole file follows its largest part by lines of definitions.
+LARGE sets line limits for Discord files that still exceed 700 lines.
 """
 
 ORDER = (

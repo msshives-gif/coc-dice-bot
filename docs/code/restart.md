@@ -196,8 +196,8 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `week` | a week's recovery roll | either on the post, opener for the dice menu | `apps/discord_bot/play/wounds/wound_views.py::RecoveryView`, `apps/discord_bot/play/wounds/wound_views.py::RecoveryDiceView` | `apps/discord_bot/play/wounds/wound_views.py::RecoveryDiceView` in both cases |
 | `therapy` | the patient of a Psychoanalysis roll | opener | `apps/discord_bot/play/sanity/psychoanalysis_views.py::PatientPickView` | the same class |
 | `therapy.month` | treat anyway inside the month | opener | `apps/discord_bot/play/sanity/psychoanalysis_views.py::TreatAgainView` | the same class |
-| `run.verdict` | the Keeper's verdict on a talent run's roll | keeper | `apps/discord_bot/play/combat/fight_controls.py::controls` | `apps/discord_bot/play/combat/fight_controls.py::controls` |
-| `run.end` | end a talent run | either | `apps/discord_bot/play/combat/fight_controls.py::controls` | `apps/discord_bot/play/combat/fight_controls.py::controls` |
+| `run.verdict` | the Keeper's verdict on a talent run's roll | keeper | `apps/discord_bot/play/combat/talent_run_controls.py::controls` | `apps/discord_bot/play/combat/talent_run_controls.py::controls` |
+| `run.end` | end a talent run | either | `apps/discord_bot/play/combat/talent_run_controls.py::controls` | `apps/discord_bot/play/combat/talent_run_controls.py::controls` |
 | `int` | roll INT for temporary insanity | either | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityView` |
 | `mythos` | the Mythos caused this loss | keeper | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityView` |
 | `san.bout` | the Keeper rolls the bout of madness | keeper | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityView` |
@@ -212,7 +212,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `table` | apply a Pulp table result to a hero | keeper, or opener outside a campaign | `apps/discord_bot/play/sanity/table_views.py::TableNextView` | `apps/discord_bot/play/sanity/table_views.py::restore_table` |
 | `table.mark` | add a table result as a condition | keeper or opener | `apps/discord_bot/play/sanity/table_views.py::TableNextView` | `apps/discord_bot/play/sanity/table_views.py::restore_table` |
 | `table.hit` | the hit decision that applying a table result raises | either, keeper or opener | `apps/discord_bot/play/sanity/table_views.py::TableNextView` | `apps/discord_bot/play/sanity/table_views.py::restore_table`, then its hit offer |
-| `san.add` | add the insane talent an insanity offers | opener | `apps/discord_bot/play/sanity/insane_talent_views.py::insane_talent_view` | `apps/discord_bot/play/sanity/insane_talent_views.py::restore_insane_talent` |
+| `san.add` | add the insane talent an insanity offers | opener | `apps/discord_bot/play/sanity/insane_talent_draw.py::insane_talent_view` | `apps/discord_bot/play/sanity/insane_talent_draw.py::restore_insane_talent` |
 | `party` | one prompted player's roll on a party prompt | either | `apps/discord_bot/keeper/party_views.py::PromptView` | `apps/discord_bot/keeper/party_views.py::PromptView` or `apps/discord_bot/keeper/party_views.py::AwardPromptView` |
 | `develop` | roll a participant's improvements | either | `apps/discord_bot/play/rolls/improvement_views.py::DevelopmentView` | the same class |
 | `self_help` | self-help, or skip it, in the development phase | either | `apps/discord_bot/play/rolls/improvement_views.py::SelfHelpView` | the same class |
@@ -268,7 +268,7 @@ roll itself.
      (`apps/discord_bot/play/combat/combat_luck_views.py::recover_set_luck`), or Reduce with Luck again. It also knows the
      old random-id Spend Luck, Reduce, insane-talent and Add buttons by their labels.
    - `concealed:<roll>`: **Post it** on a Keeper's concealed check not yet posted, rebuilt for the Keeper who
-     rolled it, in the original channel, by `apps/discord_bot/keeper/keeper_sheet_and_check.py::recover_post`. Two copies pressed
+     rolled it, in the original channel, by `apps/discord_bot/keeper/sheet_and_check.py::recover_post`. Two copies pressed
      together publish once.
    - `against:<roll>:<suffix>`, `opposed_luck:<roll>:<suffix>` and `opposed_damage:<roll>:<suffix>` on an opposed
      roll: `apps/discord_bot/play/rolls/opposed_views.py::recover_control` gives the presser a private copy of only the

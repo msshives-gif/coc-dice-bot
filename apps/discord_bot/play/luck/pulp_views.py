@@ -18,9 +18,8 @@ import discord
 
 from apps.discord_bot.posts import announcer, replies
 
-from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question
 
-from apps.discord_bot.posts.announcer import post_channel
 from apps.discord_bot.posts.panels import Ctx, OwnedView, ConfirmView
 from cocbot.campaigns.service import Campaign, CampaignService, KEEPER_ROLES
 from cocbot.characters.service import CharacterError, InvalidState
@@ -216,9 +215,6 @@ async def _ask_sanity_bout(player, ctx, pending, run, key, outcome, poster, deta
 
 
 # --- Luck spends (docs/PULP.md 2.2-2.6, talents 1.8) ---------------------------------------------
-
-SPEND_KINDS = ("scratch", "avoid_death", "ignore_fumble", "halve_sanity", "stay_conscious", "talent_spend")
-
 
 async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, loss: int = 0, resilient: int = 0,
                       round_number: int = 0, talent_key: str = "", request_key: Optional[str] = None,
@@ -534,5 +530,5 @@ async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp:
                             confirm_label=None if last is None else label("lk_btn_again", ctx.lang, 80))
 
 
-__all__ = ["NEXT_ROUND_SEP", "NextRoundView", "SPEND_KINDS", "confirm_then_post", "keeper_luck_recovery",
-           "post_public", "rng", "start_spend"]
+__all__ = ["NEXT_ROUND_SEP", "NextRoundView", "confirm_then_post", "keeper_luck_recovery", "post_public", "rng",
+           "start_spend", "close_confirmation", "restore_sanity_bout"]

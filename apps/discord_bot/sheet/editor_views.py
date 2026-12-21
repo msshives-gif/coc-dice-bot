@@ -26,7 +26,6 @@ from cocbot.characters.service import (CharacterError, InvestigatorService, chec
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render, localize, label as _label, render as _render
 from cocbot.mechanics import generation, arrangement
-from cocbot.mechanics.generation import ROLL_FORMULAS  # noqa: F401  (kept for importers)
 from cocbot.campaigns.creation import talents_in_force
 from cocbot.export.sheet_import import finish_warnings, kind_label, warning_lines
 from cocbot.pulp import data
@@ -605,4 +604,5 @@ class EditorView(Question, OwnedView):
         return render_panel(self.ctx, self.inv.id)
 
 
-__all__ = ["BioModal", "ReviewBioModal", "EditorView", "render_panel", "guild_scope"]
+__all__ = ["BioModal", "ReviewBioModal", "EditorView", "render_panel", "guild_scope", "CharacteristicsModal",
+           "ResourcesModal", "SkillModal", "ask_before_roll", "refresh_panel", "show_stale"]

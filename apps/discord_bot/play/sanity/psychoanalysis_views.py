@@ -15,7 +15,6 @@ from cocbot.i18n import label, localize, render
 from cocbot.campaigns.service import resource_max, resource_value, KEEPER_ROLES, CampaignService
 from cocbot.pulp.psychoanalysis import barred, patients, treat_done, fumble_done, offer_failure, MONTH_DAYS, days_kept
 from cocbot.pulp import psychoanalysis as PA
-from cocbot.pulp.one_tx import one_tx
 from cocbot.rolls.service import RollService
 from cocbot.rulesets import PULP as _PULP
 from cocbot.ui.quick_adjust_text import result_text

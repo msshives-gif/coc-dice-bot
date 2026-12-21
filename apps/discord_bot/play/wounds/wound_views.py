@@ -23,10 +23,10 @@ import discord
 from cocbot.campaigns import event_kinds as ek
 from apps.discord_bot.posts import announcer, replies
 
-from apps.discord_bot.posts.questions import Decision, Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Decision, QuestionView
 
 from apps.discord_bot.posts.once_views import OnceView, post_followup
-from apps.discord_bot.play.rolls.followup_checks import con_roll_for, post_check_roll
+from apps.discord_bot.play.rolls.followup_checks import con_roll_for
 from apps.discord_bot.play.wounds.wound_followups import drop_stale
 from apps.discord_bot.posts.post_views import hold
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
@@ -710,6 +710,6 @@ def recent_text(last, campaign: str, lang: str) -> str:
 
 
 __all__ = ["MajorConView", "PER_MESSAGE", "RecoveryDiceView", "RecoveryView", "RestDayView", "StabilisedView",
-           "StdDyingView", "std_dying_con", "after_check", "con_due", "dying_roll", "give_rest", "heal_how", "hit_gone",
-           "hourly_roll", "recent_text", "recovery_command", "recovery_text", "rest_command", "rest_text",
-           "result_text", "std_view"]
+           "StdDyingView", "std_dying_con", "after_check", "con_due", "dying_roll", "give_rest", "heal_how",
+           "hit_gone", "hourly_roll", "recent_text", "recovery_command", "recovery_text", "rest_command",
+           "rest_text", "result_text", "std_view", "pending_view", "post_recovery_luck"]

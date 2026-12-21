@@ -78,11 +78,6 @@ def campaign_to_leave(svc: CampaignService, user_id: object, channel_id: Optiona
     return camp
 
 
-def join_text(conn, user_id: object, campaign_id: int, investigator_id: int, lang: str) -> str:
-    """The reply of join_action alone."""
-    return join_action(conn, user_id, campaign_id, investigator_id, lang)[0]
-
-
 # /campaign create's ruleset (the same two as /keeper rules ruleset:, see keeper/rule_options.py)
 _CREATE_RULESETS = [app_commands.Choice(name="Standard Call of Cthulhu 7e", value="coc7e"),
                     app_commands.Choice(name="Pulp Cthulhu", value="pulp")]

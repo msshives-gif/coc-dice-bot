@@ -94,7 +94,23 @@ except ImportError:      # trees from before the test files were renamed
 
 
 
-OLD_STEMS = {"wound_followups": ("pulp_next",)}
+# Try earlier file names newest first, including names from before a second rename.
+OLD_STEMS = {
+    "bout_roll": ("bout_views",),
+    "campaign_context": ("keeper_target",),
+    "characteristic_methods": ("char_methods",),
+    "creation_display": ("creation_standing",),
+    "editor_views": ("views",),
+    "insane_talent_draw": ("insane_talent_views",),
+    "insane_talent_effects": ("pulp_failures",),
+    "magic_point_shortfall": ("magic_views",),
+    "replies": ("roll_replies", "combat_replies"),
+    "sheet_and_check": ("keeper_sheet_and_check", "keeper_check"),
+    "sheet_pages": ("sheet_rest_views",),
+    "table_views": ("pulp_table_next",),
+    "talent_run_controls": ("fight_controls", "pulp_run_views"),
+    "wound_followups": ("pulp_next",),
+}
 OLD_ATTRIBUTES = {
     "damage_posts": "_damage_posts",
     "wound_posts": "_wound_posts",

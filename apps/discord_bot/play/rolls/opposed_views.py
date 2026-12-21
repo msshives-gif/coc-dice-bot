@@ -14,7 +14,7 @@ from functools import partial
 from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal, restoring
+from apps.discord_bot.posts.questions import QuestionView, restoring
 from cocbot.combat_damage import damage_gate
 from apps.discord_bot.play.combat.damage_views import opposed_damage
 
@@ -42,7 +42,6 @@ from cocbot.campaigns.sanity_bouts import trigger_line
 from cocbot.ui.pulp_text import split_message
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.combat import defence_of
-from cocbot.pulp.one_tx import one_tx
 
 log = logging.getLogger(__name__)
 
@@ -118,7 +117,7 @@ class OpposedView(QuestionView):
             public_rolls["opposed", db_path, roll.id] = self
         with get_conn(db_path) as conn:             # the starter's Luck, before the answer too
             luck = roll.investigator_id is not None and RollService(conn)._status(roll).eligible
-            from apps.discord_bot.play.combat.fight_controls import controls
+            from apps.discord_bot.play.combat.talent_run_controls import controls
             draw = controls(conn, roll, db_path, lang, self)
             if draw:
                 draw(self)
@@ -503,7 +502,7 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
     view = side_buttons(tick if tick is not None else damage, p, out)
     if getattr(view, "side_luck_buttons", None):
         text += "\n" + render("tr1_luck_damage" if out.combat else "tr1_luck", p.lang)
-    from apps.discord_bot.play.combat.fight_controls import controls
+    from apps.discord_bot.play.combat.talent_run_controls import controls
     with get_conn(p.db_path) as conn:
         for side in (out.first, out.second):
             draw = controls(conn, side, p.db_path, p.lang, p)
@@ -720,4 +719,5 @@ def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None
 
 
 __all__ = ["add_swap_button", "DefenceView", "OpposedModal", "OpposedView", "post_outcome", "start_opposed",
-           "TieLuckView"]
+           "TieLuckView", "ComparisonView", "judge_button", "legacy_control", "legacy_damage_hint",
+           "legacy_weapon_hint", "opposed_check_plan", "recover_control"]

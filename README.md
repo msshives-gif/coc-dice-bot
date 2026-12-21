@@ -204,10 +204,9 @@ rolls it on request, or only shows a reminder, is listed in [docs/PULP.md](docs/
 
 Two changes outside Pulp. `/check` and `/roll` take `hidden:True`, which shows the result only to the person
 rolling; a campaign player's `/check` or `/roll` in the campaign's channels cannot be hidden (it is refused: the Keeper
-sees a participant's rolls there). And
-the text Discord fixes when commands are registered (command and option descriptions, the choices of
-an option) is in English only. Use `/language` for creation steps, skill lists and text from
-the catalogue. Sheet text, the investigator list and the sheet editor's buttons stay in English.
+sees a participant's rolls there). Command and option descriptions, fixed choices and some buttons stay English.
+`/language` selects text from the text catalogue (`cocbot/i18n.py`) for creation, skills, many `/check` lines and
+sheet details such as Pulp, belief, specialisations and the campaign note.
 Searching by a Chinese name still works.
 
 Set `COC_DEFAULT_RULESET=pulp` to make new investigators and campaigns start as Pulp;
@@ -405,7 +404,7 @@ They are written for Pulp Cthulhu and say where standard 7e differs.
 /character creation                 occupation → choices → skill points → review (resumable)
 /character occupation occupation:医生   choose an occupation (autocomplete, EN/中文)
 /character allocate skill:Law occupation_points:40   spend creation points on one skill (previewed before saving)
-/language language:Chinese          creation steps, skill lists and catalogue text (English / Chinese / both)
+/language language:Chinese          text catalogue, including parts of the sheet (English / Chinese / both)
 /character copy Ada name:Ada two      a separate copy (default name "Ada (copy)"); Finish also keeps "Ada (as created)" archived
 /character edit | archive | restore | delete
 ```

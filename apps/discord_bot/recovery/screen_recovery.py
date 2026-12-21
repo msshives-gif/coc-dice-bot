@@ -71,7 +71,7 @@ async def recover_table_control(db, interaction, parts, lang):
     view = line = None
     with get_conn(db) as conn:
         if action == "san.add":
-            from apps.discord_bot.play.sanity.insane_talent_views import legacy_add
+            from apps.discord_bot.play.sanity.insane_talent_draw import legacy_add
             try:
                 view, line = legacy_add(conn, db, interaction, lang)
             except CharacterError as exc:

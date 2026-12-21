@@ -5,7 +5,7 @@ import discord
 
 from apps.discord_bot.posts import announcer, replies
 
-from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.posts.panels import OwnedView
 from apps.discord_bot.posts.post_views import announce

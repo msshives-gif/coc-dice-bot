@@ -604,4 +604,5 @@ class ArmourSheetModal(RestModal):
 
 
 __all__ = ["SheetPagesView", "StoryView", "WeaponsView", "add_main_parts", "keeper_loader", "open_story",
-           "page_embed", "player_loader", "render_story", "render_weapons"]
+           "page_embed", "player_loader", "render_story", "render_weapons", "BackstoryModal", "PAGES", "TextModal",
+           "WeaponModal"]

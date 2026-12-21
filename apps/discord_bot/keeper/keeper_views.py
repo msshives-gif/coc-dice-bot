@@ -8,7 +8,7 @@ additionally keeps other users from pressing someone else's panel.
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Dict, Tuple
 
 import discord
 
@@ -56,14 +56,11 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int =
 
 # --- generic confirmation ----------------------------------------------------------------
 
-Post = Optional[Tuple[int, str]]        # (campaign, public line) to post once the action has answered
-
-
 async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: str,
                            action: Callable[[], object], back: Callable[[], Tuple[discord.Embed, discord.ui.View]],
                            *, campaign=None, investigator=None, data=None, resources=None,
                            ) -> None:
-    """Replace the panel with a confirm/cancel prompt. ``action`` returns the success text, or (text, Post)."""
+    """Ask for confirmation. ``action`` returns the success text or (text, (campaign, public line, ...))."""
 
     async def confirm(it: discord.Interaction) -> None:
         try:
@@ -477,4 +474,5 @@ class ConditionModal(KeeperModal):
                    content=t(self.ctx, "kp_applied"))
 
 
-__all__ = ["AdjustModal", "ConditionModal", "DetailView", "ask_confirmation", "render_detail"]
+__all__ = ["AdjustModal", "ConditionModal", "DetailView", "ask_confirmation", "render_detail", "ChangeModal",
+           "change_ruling"]

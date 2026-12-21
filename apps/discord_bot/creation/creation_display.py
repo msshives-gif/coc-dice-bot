@@ -149,4 +149,4 @@ def counted(code: str, n: int) -> str:
 
 
 __all__ = ["archetype_name", "balance", "counted", "each", "fit", "joined", "once", "relabel", "skill_values",
-           "step_heading"]
+           "step_heading", "EMBED_ROOM", "PANEL_FIELDS"]

@@ -101,7 +101,6 @@ async def confirm_remove(interaction, ctx, camp, user, reason):
             p = svc._active_participant_of_user(camp.id, user.id)
             inv = repo.get(conn, p.investigator_id) if p else None
             svc.remove_player(interaction.user.id, camp.id, user.id, reason=reason)
-            from cocbot.campaigns.carried import leave_line
             # Show the marks the investigator carries away.
             carries = leave_line(conn, inv.id, camp.id, ctx.lang) if inv else None
         named = {c: render("un_post_removed_name", c, name=inv.name) if inv else "" for c in ("en", "zh")}

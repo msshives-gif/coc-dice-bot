@@ -390,7 +390,7 @@ def rebuild(conn, db_path, q, lang):
             return DevelopmentView(db_path, cid, [(iid, data["name"])], lang)
         return SelfHelpView(db_path, cid, iid, lang, **data)
     if kind == "san.add":
-        from apps.discord_bot.play.sanity.insane_talent_views import restore_insane_talent
+        from apps.discord_bot.play.sanity.insane_talent_draw import restore_insane_talent
         return restore_insane_talent(conn, db_path, lang, q)
     if kind == "mythos":
         from apps.discord_bot.play.sanity.sanity_day_views import SanityView, SanityButtons
@@ -729,7 +729,7 @@ def rebuild(conn, db_path, q, lang):
             from apps.discord_bot.play.combat.damage_views import NpcDamageModal, BonusModal
             parent.opposed = data["opposed"]
             return NpcDamageModal(parent, lang) if kind == "npc" else BonusModal(parent, data["key"], lang)
-        from apps.discord_bot.play.combat.fight_controls import controls
+        from apps.discord_bot.play.combat.talent_run_controls import controls
         draw = controls(conn, roll, db_path, lang)
         if draw:
             parent.recovery = True

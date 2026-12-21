@@ -21,11 +21,6 @@ from cocbot.mechanics.derived import CHARACTERISTICS
 from apps.discord_bot.posts.screen_tags import tag
 
 
-def can_arrange(inv: Investigator) -> bool:
-    """Whether the sheet offers the screen: a draft still holding the numbers the bot rolled."""
-    return inv.status == STATUS_DRAFT and arrangement.live_rolls(inv) is not None
-
-
 def _core(inv: Investigator) -> Optional[str]:
     return inv.core_characteristic if inv.is_pulp else None
 
@@ -177,4 +172,4 @@ async def show_arrange(interaction: discord.Interaction, ctx: Ctx, investigator_
     await interaction.response.edit_message(content=None, embed=embed, view=view)
 
 
-__all__ = ["ArrangeView", "arrange_embed", "can_arrange", "render_arrange", "show_arrange", "state_text"]
+__all__ = ["ArrangeView", "arrange_embed", "render_arrange", "show_arrange", "state_text"]

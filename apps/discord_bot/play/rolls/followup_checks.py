@@ -17,17 +17,11 @@ from cocbot.rolls.outcome import outcome
 from cocbot.ui.keeper_text import mention
 
 
-async def post_check(interaction: discord.Interaction, db_path: str, subject: str, lang: str) -> bool:
-    """An ordinary /check of ``subject`` for the presser, posted as /check posts it (with its usual buttons). False:
-    refused, nothing rolled."""
-    return await post_check_roll(interaction, db_path, subject, lang) is not None
-
-
 async def post_check_roll(interaction: discord.Interaction, db_path: str, subject: str, lang: str,
 
                           dying_roll: bool = True, judge=None, bare_line: Optional[str] = None, question=None,
                           near_death=False):
-    """post_check, returning the roll posted (None: refused, nothing rolled). CON rolls and Roll
+    """Post a check and return its roll, or None on refusal. CON rolls and Roll
     INT read its result. dying_roll False: the roll is never read as a dying hero's CON roll (a wound's Roll CON).
     judge, called with the roll before it is drawn, writes what the roll's result sets, so the roll's
     own text and buttons already show the judgement (it must not raise)."""

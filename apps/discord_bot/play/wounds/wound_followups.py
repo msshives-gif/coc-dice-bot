@@ -204,19 +204,9 @@ class ConsciousView(OnceView):
         return False
 
 
-def reason_gone(db_path: str, campaign_id: int, investigator_id: int, name: str, hit: Optional[int] = None,
-                want: tuple = (), up: bool = False) -> Optional[str]:
-    """Why a state's button no longer applies, read now (None: it still does): the hero left the campaign,
-    the campaign is no longer Pulp, the hit it belongs to was reverted, (want: the states one of which must be
-    held) the hero no longer holds them, or (up: a hit's CON roll above 0) the hero is at 0 or marked Dying or Dead.
-    A Msg: the caller renders it in the reader's language."""
-    with get_conn(db_path) as conn:
-        return reason_gone_in(conn, campaign_id, investigator_id, name, hit, want, up)
-
-
 def reason_gone_in(conn, campaign_id: int, investigator_id: int, name: str, hit: Optional[int] = None,
                    want: tuple = (), up: bool = False, switch=False):
-    """reason_gone on an open connection (Confirm reads it inside the Luck spend's transaction)."""
+    """Return the reason a wound button no longer applies, or None, in the caller's transaction."""
     svc = CampaignService(conn)
     p = svc._participant(campaign_id, investigator_id)
     if p is None or p.status != "active":
@@ -453,5 +443,6 @@ class SanityRollView(OnceView):
                                      question=self, near_death=True) is not None
 
 
-__all__ = ["DyingView", "SanityRollView", "WoundNextView", "con_view", "dying_view",
-           "reason_gone", "reason_gone_in", "write_states"]
+__all__ = ["DyingView", "SanityRollView", "WoundNextView", "con_view", "dying_view", "reason_gone_in",
+           "write_states", "ConsciousView", "cancel_replaced_con", "conscious_gone_in", "drop_stale",
+           "dying_followup", "wound_posts"]

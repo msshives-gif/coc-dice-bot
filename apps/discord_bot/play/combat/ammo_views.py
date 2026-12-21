@@ -7,7 +7,6 @@ go at one target or at two (TargetView), then the shots are made as asked.
 from __future__ import annotations
 
 import dataclasses
-import logging
 from functools import partial
 from typing import Optional
 
@@ -22,8 +21,6 @@ from cocbot import combat as C, combat_ammo as A
 from cocbot.characters import sheet_rest as sr
 from cocbot.pulp.one_tx import one_tx
 from apps.discord_bot.posts.screen_tags import tag, tag_form
-
-log = logging.getLogger(__name__)
 
 WINDOW = 10 * 60                # the refusal's and the question's buttons stay this long
 

@@ -97,7 +97,7 @@ def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
     if hh:
         out.append(hh)
     if runs:
-        # Track the talent's die across rolls and show when it ends.
+        # Read the recorded run to show the talent's die and when it ends.
         out += run_lines(conn, roll, lang)
     return out
 

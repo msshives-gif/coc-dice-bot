@@ -12,7 +12,6 @@ from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.post_views import hold
 from apps.discord_bot.play.rolls.after_roll import (after_read,
                                                     after_augment)
-from apps.discord_bot.play.rolls.check_embed import CheckEmbedInput
 from apps.discord_bot.play.rolls.check_subjects import subject_choices
 from apps.discord_bot.play.rolls.keeper_pick_views import keeper_request
 from apps.discord_bot.play.rolls.check_post import roll_embed, difficulty_dropped_line
@@ -22,13 +21,12 @@ from apps.discord_bot.play.combat.shot_sets import several_shots, auto_fire
 from apps.discord_bot.play.rolls.opposed_views import start_opposed
 from apps.discord_bot.play.wounds.wound_views import after_check
 from cocbot import combat_pick as P, weapon_list as WL
-from cocbot.campaigns.checks import CheckPlan, plan_check, check_ruleset
+from cocbot.campaigns.checks import plan_check, check_ruleset
 from cocbot.campaigns.rules import standalone_profile
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import (
     NUMERIC_MAX,
     NUMERIC_MIN,
-    CheckTarget,
     CheckTargetError,
 )
 from cocbot.characters.service import (CharacterError, InvestigatorService,
@@ -37,7 +35,6 @@ from cocbot.characters.sheet_rest import load_weapons
 from cocbot.combat_dual import with_args
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
-from cocbot.mechanics.checks import RAW_RULES
 from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
 from cocbot.pulp.roll_talents import RollStored, declare_choices, settle_choices, combined_choices
 from cocbot.rolls.check_run import CheckArgs, run_check
@@ -58,28 +55,6 @@ RANGE_CHOICES = [app_commands.Choice(name="Normal (base range)", value="normal")
                  app_commands.Choice(name="Long (up to twice: Hard; a Throw with no weapon: extended, a penalty die)", value="long"),
                  app_commands.Choice(name="Very long (up to four times: Extreme)", value="very_long"),
                  app_commands.Choice(name=render("fx18k_point_choice", "en"), value="point_blank")]
-
-
-def build_check_input(
-    target: CheckTarget, user_display_name: str, roll: int, bonus_penalty: int, bp_candidates,
-    plan: Optional[CheckPlan] = None,
-) -> CheckEmbedInput:
-    label = target.label if not target.detail else f"{target.label} ({target.detail})"
-    actor = user_display_name
-    if target.investigator is not None:
-        actor = f"{target.investigator.name} · {user_display_name}"
-    return CheckEmbedInput(
-        actor_name=actor,
-        skill_name_display=label,
-        skill_value=target.value,
-        rolled=roll,
-        bp_dice=abs(bonus_penalty),
-        bp_mode="bonus" if bonus_penalty > 0 else "penalty" if bonus_penalty < 0 else None,
-        bp_candidates=bp_candidates,
-        base_value=target.base_value if target.detail == "trained" else None,
-        rules=plan.rules.to_check_rules() if plan is not None else RAW_RULES,
-        context_note=plan.note if plan is not None else None,
-    )
 
 
 def _asked(ns) -> tuple:

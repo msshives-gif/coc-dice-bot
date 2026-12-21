@@ -11,7 +11,7 @@ which, privately), in the open, as the investigator's own roll (followup_checks.
 Keeper-pressed CON roll: the post names the Keeper; Luck and Push stay the player's); it counts as that player's roll. A
 Sanity loss set on the prompt is entered for each such roll by the Sanity loss form's own writer
 (apps.discord_bot.play.sanity.sanity_loss_views.SanityLossModal.enter) with the prompting Keeper as its actor. "Roll it hidden" is the
-Keeper's concealed check (apps.discord_bot.keeper.keeper_sheet_and_check.check_command). Prompts with a loss or award keep one
+Keeper's concealed check (apps.discord_bot.keeper.sheet_and_check.check_command). Prompts with a loss or award keep one
 question per prompted player so the same group can finish after a restart.
 """
 from __future__ import annotations
@@ -20,13 +20,13 @@ from apps.discord_bot.posts.screen_tags import tag, tag_form
 
 import logging
 from types import SimpleNamespace
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 from dataclasses import asdict
 
 from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import QuestionView
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView
 from cocbot.campaigns import questions as store, sanity_loss as SL
@@ -159,13 +159,6 @@ async def party_command(bot, db_path: str, interaction: discord.Interaction, wha
     view = ReadoutView(bot, ctx, ro)
     await replies.private(interaction, readout_text(ro, lang), view=view,
                           allowed_mentions=discord.AllowedMentions.none())
-
-
-class _Typed:
-    """The loss set on a prompt, read by the Sanity loss form's writer as its typed box."""
-
-    def __init__(self, value):
-        self.value = value
 
 
 class LossModal(announcer.Modal):
@@ -435,7 +428,7 @@ class ReadoutView(OwnedView):
 
     async def _hidden(self, interaction: discord.Interaction) -> None:
         """The concealed check (`/keeper check`) for one picked participant, with the prompt's options."""
-        from apps.discord_bot.keeper.keeper_sheet_and_check import check_command
+        from apps.discord_bot.keeper.sheet_and_check import check_command
         if not await self._gate(interaction):
             return
         if len(self.picked) != 1:
@@ -955,7 +948,6 @@ class AwardPromptView(PromptView):
         row = self.prompted[uid]
         self.rolled[uid] = None                         # a second press while this one runs is refused
         try:
-            from cocbot.pulp.one_tx import one_tx
             with self.questions[uid].answering(interaction, "award") as conn:
                 got = award(conn, actor, int(self.ro.campaign_id), int(row.investigator_id), uid, self.award,
                             luck=self.ro.luck)
@@ -1017,4 +1009,5 @@ class KeeperWhichView(QuestionView):
         await self.prompt_view._keeper_roll(interaction, str(values[0]), self.prompt, self.lang)
 
 
-__all__ = ["AwardModal", "AwardPromptView", "KeeperWhichView", "PromptView", "award_line", "ReadoutView", "party_command", "readout_text"]
+__all__ = ["AwardModal", "AwardPromptView", "KeeperWhichView", "PromptView", "award_line", "ReadoutView",
+           "party_command", "readout_text", "LossModal"]

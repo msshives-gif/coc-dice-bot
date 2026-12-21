@@ -25,7 +25,7 @@ import discord
 
 from apps.discord_bot.posts import announcer, replies
 
-from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError
@@ -113,7 +113,6 @@ class AmnesiaView(QuestionView):
         await self._close(interaction)
 
     async def _crisis(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.rolls.followup_checks import post_check_roll
         from apps.discord_bot.play.luck.pulp_views import rng
         if str(interaction.user.id) != self.player_id:
             await replies.private(interaction, f"⚠️ {render('am_crisis_who', self.lang, name=self.name)}")

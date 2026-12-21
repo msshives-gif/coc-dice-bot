@@ -237,7 +237,6 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
         view = svc._view(p)
         if (svc.channel_rules(roll.campaign_id)[1].ruleset != PULP) != std:     # changed in between: press again
             raise InvalidState(Msg("s3_ruleset_moved"))
-        from cocbot.pulp.states import DEAD, DYING, held
         # Check the patient's state before treatment (pp. 66-67).
         marks = held(svc.conn, roll.campaign_id, view.id)
         if DEAD in marks:
@@ -290,7 +289,6 @@ class HealPickView(Question, OwnedView):
                  user=roll.user_id, data=self.people)
 
     async def _picked(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.luck.pulp_views import rng
         if self.used:
             await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return

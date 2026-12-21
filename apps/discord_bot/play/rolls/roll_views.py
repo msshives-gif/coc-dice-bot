@@ -19,7 +19,7 @@ import discord
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.questions import QuestionView, QuestionModal
 from apps.discord_bot.posts.post_gate import gate
-from apps.discord_bot.play.rolls.check_post import roll_talents, campaign_name, roll_embed
+from apps.discord_bot.play.rolls.check_post import luck_and_talent_display, campaign_name, roll_embed
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.service import CampaignService
@@ -89,15 +89,16 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         damage = damage_choices(conn, roll)
         if damage and damage_rolled(conn, roll.id):
             damage = []
-        from apps.discord_bot.play.combat.fight_controls import controls
+        from apps.discord_bot.play.combat.talent_run_controls import controls
         run_buttons = controls(conn, roll, db_path, lang)
         n_damage = len(damage) + (3 if run_buttons else 0)
         injury = damage_due(conn, roll)
         casting = (casting_failure(roll) and roll.campaign_id is not None and roll.investigator_id is not None
                    and not roll.private and not recovery)
-        eligible, display = roll_talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(fatal)
-                                     + int(bool(psychic)) + int(tick) + int(treat) + int(psyf or failed_therapy)
-                                     + n_damage + bool(injury) + int(casting))
+        eligible, display = luck_and_talent_display(
+            conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(fatal)
+            + int(bool(psychic)) + int(tick) + int(treat) + int(psyf or failed_therapy)
+            + n_damage + bool(injury) + int(casting))
         if eligible and on_a_post(conn, roll):      # its Luck is spent from the post it is in
             eligible = False
         sanity = can_offer(conn, roll)          # a participant's Sanity check, its loss not yet entered
@@ -290,7 +291,7 @@ class LuckButtonView(QuestionView):
             from apps.discord_bot.play.combat.damage_views import add_damage_buttons
             add_damage_buttons(self, db_path, roll, lang, damage)
         # A personal roll stays personal even in a campaign channel. For a campaign roll,
-        # the campaign must still be active and the investigator must still play in it.
+        # the campaign must still be active and the investigator must still play in it (cocbot/campaigns/standing.py).
         about = (roll_campaign(roll), roll.investigator_id)
         gate(self, db_path, lambda: about)
 
@@ -536,4 +537,4 @@ class PushModal(QuestionModal):
             return
 
 
-__all__ = ["LuckButtonView", "roll_view"]
+__all__ = ["LuckButtonView", "roll_view", "PushModal", "public_post", "public_rolls", "settle_change"]

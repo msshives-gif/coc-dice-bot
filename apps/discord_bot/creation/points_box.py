@@ -18,7 +18,7 @@ from cocbot.pulp import quick_skills
 BOX_MAX = 4000                      # Discord's longest text box
 
 
-def _lg(lang: str) -> str:
+def box_language(lang: str) -> str:
     """The language of text a player edits: one language (English when the player reads both)."""
     return "en" if lang == "both" else lang
 
@@ -68,7 +68,7 @@ def box_keys(r: R, check, pool: str) -> List[str]:
 
 def box_text(r: R, check, pool: str) -> str:
     """The box as it opens: one skill a line with the points it has from this pool, then comment lines."""
-    lg = _lg(r.lang)
+    lg = box_language(r.lang)
     names = skill_names(r.svc.conn, lg)
     have = pool_points(r.svc.conn, r.inv, pool)
     keys = box_keys(r, check, pool)

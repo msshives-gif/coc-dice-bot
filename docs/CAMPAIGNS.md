@@ -244,7 +244,7 @@ Keeper Rulebook p. 169 (Pulp Cthulhu's development phase points there too); `coc
 | Sanity over a day (lane S2) | `cocbot/campaigns/sanity_day.py`, `apps/discord_bot/play/sanity/sanity_day_views.py`, `data/sql/118_sanity_day.sql` |
 | A Sanity roll's loss (lane Rs3) | `cocbot/campaigns/sanity_loss.py`, `cocbot/ui/sanity_loss_text.py`, `apps/discord_bot/play/sanity/sanity_loss_views.py` |
 | Quick adjustments (`/adjust`, `/keeper adjust`) | `cocbot/campaigns/quick_adjust.py`, `cocbot/ui/quick_adjust_text.py`, `apps/discord_bot/keeper/adjust_commands.py` |
-| The Keeper's sheet view and concealed checks (lane Ks) | `cocbot/campaigns/concealed.py`, `apps/discord_bot/keeper/keeper_sheet_and_check.py` |
+| The Keeper's sheet view and concealed checks (lane Ks) | `cocbot/campaigns/concealed.py`, `apps/discord_bot/keeper/sheet_and_check.py` |
 | The party readout and roll prompts (batch 15 R) | `cocbot/campaigns/party.py`, `apps/discord_bot/keeper/party_views.py` |
 | Commands | `apps/discord_bot/campaigns/campaign_cog.py` (`/campaign`), `apps/discord_bot/keeper/keeper_cog.py` (`/keeper`) |
 | Campaign selection and confirmations | `apps/discord_bot/campaigns/campaign_context.py`, `apps/discord_bot/campaigns/campaign_confirmations.py` |

@@ -16,7 +16,7 @@ from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation, render_step
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, service, OwnedView
@@ -24,8 +24,6 @@ from cocbot.characters import age as age_rules
 from cocbot.characters.service import AGE_MAX, AGE_MIN, CharacterError, InvalidState, parse_int
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.mechanics.derived import CHARACTERISTICS, movement_rate
-
-SPLIT, SENT, UNDO = "ag_split", "ag_sent", "ag_undo"      # the step's unsaved state (creation_views.UNSAVED)
 
 
 def _split_of(pairs: Optional[Sequence[Tuple[str, int]]]) -> Dict[str, int]:

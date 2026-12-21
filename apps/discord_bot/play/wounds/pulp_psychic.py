@@ -16,7 +16,7 @@ from apps.discord_bot.posts import announcer, replies
 
 from apps.discord_bot.play.rolls.roll_actions import redraw_roll
 from apps.discord_bot.posts.once_views import ctx_for
-from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question, QuestionModal
 
 from apps.discord_bot.posts.panels import Ctx, OwnedView
 from cocbot.rolls.outcome import outcome
@@ -507,4 +507,5 @@ async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_ro
 
 
 __all__ = ["PsychicAmountModal", "PsychicConView", "con_text", "cost_line", "detail_line", "offer_psychic",
-           "payment_text", "post_psychic_luck", "press_psychic", "psychic_label", "roll_lines", "show_pending"]
+           "payment_text", "post_psychic_luck", "press_psychic", "psychic_label", "roll_lines", "show_pending",
+           "psychic_warnings", "with_cost"]

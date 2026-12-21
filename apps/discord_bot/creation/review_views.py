@@ -28,8 +28,7 @@ from cocbot.occupations.rules import choice_count, named_slot
 from cocbot.occupations.service import ChoicesChanged, all_skill_keys, load_picks, skill_bases
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
 from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, balance, fit
-from cocbot.ui.creation_text import (occupation_label,
-                                     occupation_title)
+from cocbot.ui.creation_text import occupation_title
 from cocbot.pulp import data as pulp_data
 from cocbot.characters import experience as xp, sheet_rest as sr
 from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force

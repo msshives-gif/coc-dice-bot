@@ -13,7 +13,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation, render_step
 from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
@@ -476,4 +476,5 @@ class BackstoryReminderModal:
         return _Modal(ctx, inv, form)
 
 
-__all__ = ["BackstoryReminderModal", "PackageView", "naming_screen", "package_screen", "summary_field"]
+__all__ = ["BackstoryReminderModal", "PackageView", "naming_screen", "package_screen", "summary_field",
+           "PackagePointsModal", "reminder_text"]

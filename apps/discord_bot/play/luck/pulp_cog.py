@@ -18,7 +18,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from apps.discord_bot.play.luck.pulp_views import rng, start_spend
-from apps.discord_bot.play.sanity.insane_talent_views import draw_insane_talent
+from apps.discord_bot.play.sanity.insane_talent_draw import draw_insane_talent
 from apps.discord_bot.posts.panels import Ctx
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.characters.service import CharacterError
@@ -40,7 +40,6 @@ from cocbot.ui.pulp_text import (
     reference_text,
     split_message,
     table_text,
-    talent_change_text,
     talent_display,
     talents_messages,
     wound_text,
@@ -537,7 +536,8 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         await send_result(interaction, text)
 
 
-__all__: List[str] = ["PulpCog", "TABLE_CHOICES", "TOPIC_CHOICES"]
+__all__: List[str] = ["PulpCog", "TABLE_CHOICES", "TOPIC_CHOICES", "UnderstandingView", "apply_wound",
+                      "confirm_recovery", "send_result"]
 
 
 async def confirm_recovery(interaction, ctx, inv, last, request):

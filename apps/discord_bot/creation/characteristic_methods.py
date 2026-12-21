@@ -12,7 +12,7 @@ from typing import Dict, List, Optional
 import discord
 
 from apps.discord_bot.posts import replies
-from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.posts.panels import Ctx, service, OwnedModal, OwnedView
 from cocbot.characters.models import Investigator
@@ -21,8 +21,6 @@ from cocbot.i18n import label, localize, render
 from cocbot.mechanics import methods as M
 from cocbot.mechanics.derived import CHARACTERISTICS
 from cocbot.mechanics.generation import formulas
-
-LABEL_MAX = 20
 
 
 def method_name(method: str, lang: str) -> str:

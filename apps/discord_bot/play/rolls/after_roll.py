@@ -74,7 +74,6 @@ def result_lines(conn, roll, lang: str):
         out.append(render("s1_roll_line", lang, name=roll.investigator_name or "?", states=names_text(keys, lang)))
     from apps.discord_bot.play.wounds.pulp_psychic import psychic_warnings, roll_lines
     out += roll_lines(conn, roll, lang)     # the cost as it stands (or still owed after a failed roll)
-    from cocbot.campaigns.sanity_day import int_record
     # Show the loss's INT roll before any Luck spend.
     rec = int_record(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
     if roll.subject_key == "CON" and (judged is not None or dying in ("held", "died")):

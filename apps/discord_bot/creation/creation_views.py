@@ -25,15 +25,12 @@ from cocbot.characters import age as age_rules
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, check_current
 from cocbot.db.connection import get_conn
-from cocbot.i18n import CATALOG, Msg, label, localized_names, render, skill_names
+from cocbot.i18n import Msg, label, localized_names, render, skill_names
 from cocbot.occupations.service import CreationService
 
 STEPS = ("occupation", "choices", "allocation", "review")
 STEP_NAV = {"occupation": "nav_occupation", "choices": "nav_choices", "allocation": "nav_allocation",
             "review": "nav_review"}
-# Raw English template ("{name}" placeholder), kept for callers that .format() it;
-# prefer creation_finished_text(name, lang).
-CREATION_FINISHED_MESSAGE = CATALOG["ag_creation_finished"][0]     # age is the Age step's now
 
 
 def creation_finished_text(name: str, lang: str = "en", pulp: bool = False) -> str:

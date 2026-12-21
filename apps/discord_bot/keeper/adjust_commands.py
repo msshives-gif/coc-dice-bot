@@ -569,4 +569,6 @@ def register_adjust(bot) -> None:
         await player_command(bot.db_path, interaction, hp, mp, san, luck, reason)
 
 
-__all__ = ["DESCRIBE", "investigator_choices", "keeper_command", "player_command", "register_adjust"]
+__all__ = ["DESCRIBE", "investigator_choices", "keeper_command", "player_command", "register_adjust",
+           "ADJUST_CONFIRM_PREFIX", "ask_adjustment_bout", "assess_sanity_loss", "hit_choice", "restore_adjustment",
+           "typed_hit"]

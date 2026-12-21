@@ -14,9 +14,9 @@ from cocbot.campaigns import event_kinds as ek
 from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.posts.questions import Decision, Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Decision, QuestionView, QuestionModal
 from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, onset_event, original_post
-from apps.discord_bot.play.sanity.insane_talent_views import talent_receipt
+from apps.discord_bot.play.sanity.insane_talent_draw import talent_receipt
 
 from apps.discord_bot.posts.panels import Ctx, ConfirmView
 from cocbot.rolls.outcome import outcome
@@ -732,4 +732,5 @@ class ResilientModal(announcer.Modal):
         await self.parent.prompt(interaction, self.rec, self.lang, int(text), self.message, halve)
 
 
-__all__ = ["BoutQuestionView", "ReduceView", "ResilientModal", "SanityLossModal", "ask_bout", "press_loss", "write_loss"]
+__all__ = ["BoutQuestionView", "ReduceView", "ResilientModal", "SanityLossModal", "ask_bout", "press_loss",
+           "write_loss", "TypedLoss", "ask_typed_bout", "bout_running", "loss_message_id", "recover_reduction"]

@@ -109,7 +109,7 @@ def target_choices(db_path: str, interaction: discord.Interaction, current: str)
     return [(i.name[:100], str(i.id)) for i in invs if not cur or cur in i.name.casefold()][:25]
 
 
-def in_campaign(db_path: str, investigator_id: int) -> bool:
+def is_playing_in_campaign(db_path: str, investigator_id: int) -> bool:
     with get_conn(db_path) as conn:
         return playing_campaign(conn, investigator_id) is not None
 

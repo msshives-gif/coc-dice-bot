@@ -15,7 +15,7 @@ import discord
 
 from apps.discord_bot.campaigns.campaign_context import campaign_context_for
 from apps.discord_bot.posts import replies
-from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation, needs_archetype
 from apps.discord_bot.creation.point_forms import points_field_label, signed_in_set
@@ -382,7 +382,6 @@ def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
     n = talents_number(inv, r.svc.conn)
     chosen = creation_talents(r.svc.conn, inv.id)
-    from cocbot.campaigns.creation import talents_bound
     # The campaign's talent count binds the draft.
     errors, warnings = pulp_rules.talent_problems(chosen, arch, n, talents_bound(r.svc.conn, inv))
     lines = [r.t("ha_tal_intro_0" if n == 0 else "pc_tal_intro", n=n), "",      # at 0, nothing to choose
@@ -866,11 +865,6 @@ async def show_options(interaction: discord.Interaction, ctx: Ctx, investigator_
     await interaction.response.edit_message(content=None, embed=embed, view=view)
 
 
-# The codes InvestigatorService.switch_ruleset reports as cleared, in its order.
-CLEARED_CODES = ("characteristics", "luck", "current_values", "archetype", "low_pulp_hp", "talents_allowed", "talents",
-                 "archetype_points", "occupation", "ruleset_skills")
-
-
 def switch_pools(conn, investigator_id: int, drops_occupation: bool) -> List[Tuple[str, int]]:
     """The pools of points a ruleset switch clears, with the points spent in each now
     ((pool, points), spent ones only): every pool when the occupation goes (InvestigatorService.switch_ruleset deletes
@@ -987,9 +981,8 @@ def characteristic_input(inv: Investigator, key: str, lang: str) -> Tuple[str, s
     return text, label("pc_quickfire_other", lang, 100, values=others)
 
 
-__all__ = [
-    "ArchetypePointsModal", "ArchetypePointsView", "ArchetypeStepView", "PULP_STEPS", "PulpOptionsView",
-    "RulesetView", "TalentsStepView", "apply_pulp_nav", "archetype_points_screen", "archetype_step",
-    "characteristic_input", "creation_talents", "pulp_next_step", "render_options",
-    "render_ruleset", "rolled_text", "show_options", "show_ruleset", "talents_number", "talents_step",
-]
+__all__ = ["ArchetypePointsModal", "ArchetypePointsView", "ArchetypeStepView", "PULP_STEPS", "PulpOptionsView",
+           "RulesetView", "TalentsStepView", "apply_pulp_nav", "archetype_points_screen", "archetype_step",
+           "characteristic_input", "creation_talents", "pulp_next_step", "render_options", "render_ruleset",
+           "rolled_text", "show_options", "show_ruleset", "talents_number", "talents_step", "NAV_STEPS",
+           "knacks_text", "rules_name"]

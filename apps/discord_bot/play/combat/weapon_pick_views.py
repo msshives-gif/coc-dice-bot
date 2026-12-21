@@ -22,7 +22,7 @@ from cocbot.campaigns.modern import weapons_on
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.rolls.check_run import PickNeeded
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render, skill_names, Msg
+from cocbot.i18n import label, render, Msg
 from cocbot.campaigns.checks import plan_check
 from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators
@@ -131,10 +131,6 @@ def weapon_option(entry: dict, lang: str, ruleset: Optional[str] = None) -> disc
     if entry.get("rare"):
         desc += " · " + render("sw_d_card_rare", lang)
     return discord.SelectOption(label=weapon_name(entry, lang)[:100], value=entry["id"], description=desc[:100])
-
-
-def _skill_name(conn, key: str, lang: str) -> str:
-    return skill_names(conn, lang).get(key, key)
 
 
 class PickView(announcer.View):
@@ -494,4 +490,5 @@ class AddView(announcer.View):
                                                 view=None)
 
 
-__all__ = ["AddView", "PickView", "PickedInteraction", "acting_for", "offer_add", "offer_add_for", "picking", "pinned"]
+__all__ = ["AddView", "PickView", "PickedInteraction", "acting_for", "offer_add", "offer_add_for", "picking",
+           "pinned", "latest_roll_id", "weapon_name", "weapon_option"]

@@ -24,7 +24,6 @@ from cocbot.rolls.luck_pow import improve
 from cocbot.rolls.combined import subject_rolls
 from cocbot.ui.roll_text import improvement_line
 from cocbot.campaigns.service import CampaignService
-from cocbot.ui.keeper_text import resource_name
 from cocbot.campaigns.hardened import halved_loss
 from cocbot.campaigns.self_help import self_help, extra_die_for, key_text, marked_key, phase_event, used
 from cocbot.db import repo_investigators as repo
@@ -537,5 +536,7 @@ async def keeper_development(interaction, ctx, camp) -> None:
             hold(helper, sent)
 
 
-__all__ = ["DevelopmentView", "OpposedTickView", "SelfHelpView", "self_help_text", "self_help_view", "development_text", "keeper_development", "opposed_tick_view",
-           "press_tick", "run_development", "tick_button", "tick_line", "withdrawn_line"]
+__all__ = ["DevelopmentView", "OpposedTickView", "SelfHelpView", "self_help_text", "self_help_view",
+           "development_text", "keeper_development", "opposed_tick_view", "press_tick", "run_development",
+           "tick_button", "tick_line", "withdrawn_line", "apply_tick", "heal_tick_hint", "missed_ticks",
+           "pow_button"]

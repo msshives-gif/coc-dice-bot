@@ -1,4 +1,4 @@
-"""Fight and Keeper buttons shared by checks, sets and opposed rolls."""
+"""Verdict and end buttons for an insane talent run."""
 from __future__ import annotations
 
 import discord
@@ -9,7 +9,6 @@ from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.pulp import runs
-from cocbot.pulp.one_tx import one_tx
 from cocbot.rolls.service import RollService
 from cocbot.combat_luck import set_of
 

@@ -9,7 +9,7 @@ import discord
 
 from apps.discord_bot.play.sanity.table_changes import PendingBout, apply_changes
 from apps.discord_bot.play.sanity.table_targets import (
-    Target, is_keeper, channel_linked, in_campaign, amnesia_applies, no_pulp_talents, require_insane_offer,
+    Target, is_keeper, channel_linked, is_playing_in_campaign, amnesia_applies, no_pulp_talents, require_insane_offer,
 )
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
@@ -87,7 +87,7 @@ class TableNextView(QuestionView):
                     self.insanity_at_roll = TE.bout_condition(conn, target.campaign_id, target.inv.id,
                                                               target.insanity_event, target.repeat_loss)
         # a participant's numbers change only in the campaign's channels: elsewhere nothing is offered for it
-        elsewhere = target.campaign_id is None and in_campaign(db_path, target.inv.id)
+        elsewhere = target.campaign_id is None and is_playing_in_campaign(db_path, target.inv.id)
         if self.changes and not elsewhere:
             code = "tr2_keeper_apply" if target.campaign_id else "nt_btn_apply"
             self.apply_button = self._button(label(code, lang, 80, name=target.name, fit_field="name"), "📝",
@@ -173,7 +173,7 @@ class TableNextView(QuestionView):
         if str(interaction.user.id) != str(self.target.inv.owner_user_id):
             await replies.private(interaction, f"⚠️ {render('nt_owner_only', self.lang, name=self.target.name)}")
             return False
-        if self.target.campaign_id is None and in_campaign(self.db_path, self.target.inv.id):
+        if self.target.campaign_id is None and is_playing_in_campaign(self.db_path, self.target.inv.id):
             await replies.private(interaction, f"⚠️ {render('nt_in_campaign', self.lang, name=self.target.name)}")
             return False
         return True
@@ -352,7 +352,6 @@ class TableNextView(QuestionView):
                     log.warning("Could not disable a rolled phobia's button")
             add.callback = press  # type: ignore[assignment]
             view.add_item(add)
-        from apps.discord_bot.posts.post_views import hold
         await announcer.post(interaction, text, view)
         await self._done(interaction, b)
 
@@ -444,4 +443,4 @@ def table_view(db_path: str, lang: str, target: Optional[Target], entry: Optiona
     return view if view.offers else None
 
 
-__all__ = ["PickModal", "TableNextView", "table_view"]
+__all__ = ["PickModal", "TableNextView", "table_view", "reopened_battered", "restore_table"]

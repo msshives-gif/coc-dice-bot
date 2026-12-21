@@ -188,7 +188,7 @@ A stored question is a decision posted with buttons that must still work after a
 - **Kinds:** written by `cocbot/campaigns/questions.py::ask`, reached through
   `apps/discord_bot/posts/questions.py::Question.ask`. No CHECK: the full list is the set of `kind` arguments to `.ask(`
   calls, plus three built prefixes: `"campaign." + kind` (`apps/discord_bot/campaigns/campaign_confirmations.py`), `"damage." + kind`
-  (`apps/discord_bot/play/combat/combat_views.py`) and `"run." + kind` (`apps/discord_bot/play/combat/fight_controls.py`).
+  (`apps/discord_bot/play/combat/combat_views.py`) and `"run." + kind` (`apps/discord_bot/play/combat/talent_run_controls.py`).
 - **Read:** `apps/discord_bot/recovery/question_recovery.py::recover` and `apps/discord_bot/recovery/question_recovery.py::rebuild` dispatch on the
   kind, often with `startswith("con.")`, `"sheet."`, `"keeper."`, `"damage."`, `"fatal"`, `"heal"`, so a renamed
   prefix silently changes the routing. `cocbot/ui/keeper_text.py::waiting_text` renders `"wl_" + kind` with dots
@@ -203,7 +203,7 @@ A stored question is a decision posted with buttons that must still work after a
   `json_extract(snapshot,'$.data.group')` in `cocbot/campaigns/questions.py::party_group`), `data.users`,
   `data.version`, `data.seen`, `data.difficulty` (builds `diff_<difficulty>`), `data.key` and `data.result` of a
   `san.add` (its row is also the record of the one insane-talent draw per insanity:
-  `apps/discord_bot/play/sanity/insane_talent_views.py::talent_receipt`) and `premises.hp`. `prompt` is the
+  `apps/discord_bot/play/sanity/insane_talent_draw.py::talent_receipt`) and `premises.hp`. `prompt` is the
   posted text, stored as sent and never re-rendered.
 - **Dataclass fields:** `rebuild` re-creates these classes with `Cls(**data[...])`, so their field names are stored:
   `cocbot/campaigns/party.py::Row` and `cocbot/campaigns/party.py::Readout`;
@@ -275,7 +275,7 @@ reads the custom id. These formats are parsed, so posts already in Discord need 
 | `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::recover_control`, `apps/discord_bot/play/combat/combat_luck_views.py::side_buttons` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/play/combat/damage_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `fight_back:<contest>:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/play/combat/weapon_pick_views.py::PickSearchModal.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` (a hint only) |
-| `concealed:<roll id>` | `apps/discord_bot/keeper/keeper_sheet_and_check.py::PostConcealedView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
+| `concealed:<roll id>` | `apps/discord_bot/keeper/sheet_and_check.py::PostConcealedView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `set.luck:<roll id>` | `apps/discord_bot/play/combat/combat_luck_views.py::_add_set_luck` | `apps/discord_bot/recovery/screen_recovery.py::recover_table_control` |
 | `san.reduce:<roll id>:<event id>` | `apps/discord_bot/play/sanity/sanity_loss_views.py::ReduceView.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
 | `san.resilient:<roll id>:<event id>:<suffix>` | `apps/discord_bot/play/sanity/sanity_loss_views.py::ResilientModal.__init__` | `apps/discord_bot/recovery/screen_recovery.py::recover_table_control` |

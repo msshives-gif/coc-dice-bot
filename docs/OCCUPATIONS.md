@@ -151,10 +151,10 @@ Discord select menus hold at most 25 options, so all 85 skills are never put int
 ### Display language
 
 `/language` stores each user's choice of English, 简体中文 or both (`user_preferences`, migration 012).
-Without a stored choice, Chinese Discord clients default to Chinese. The choice applies to creation
-steps, skill lists and text in the catalogue (`cocbot/i18n.py`), including the occupation wizard,
-point forms and creation errors. Sheet text, the investigator list and the editor's buttons stay
-in English. Skill and occupation keys stay the same. Search accepts both languages in any mode.
+Chinese clients default to Chinese. The text catalogue (`cocbot/i18n.py`) covers creation, skills,
+many `/check` lines and sheet details such as Pulp, belief, specialisations and the campaign note.
+List controls and some editor buttons stay in English. Skill and occupation keys stay fixed.
+Search accepts both languages in any mode.
 
 ## 8. Corrections against the books (sweep O, 2026-12-19)
 

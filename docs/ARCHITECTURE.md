@@ -67,6 +67,7 @@ investigators            one row per investigator, owned by a Discord user
   creation_step          where the creation wizard should resume
 investigator_skills      (investigator_id, skill_key, specialization) -> value
   skill_key → skill_defs.key, including specializations (migration 104)
+  specialization         reserved and always empty
 investigator_ticks       improvement checks by investigator and skill (migration 114)
 active_investigators     (user_id, scope) -> investigator_id
   scope = 'global' | 'guild:<id>' | later 'campaign:<id>'

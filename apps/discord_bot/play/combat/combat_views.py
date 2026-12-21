@@ -484,4 +484,5 @@ def _tail_line(tail: Optional[str], kept, name: str, lang: str) -> str:
 
 # --- the armour note on the Keeper's other ways of hitting ----------------------------------------------------------
 
-__all__ = ["DamageView", "applied_post", "armour_note", "redraw_post"]
+__all__ = ["DamageView", "applied_post", "armour_note", "redraw_post", "ArmourModal", "DAMAGE_WINDOW",
+           "damage_message_id", "damage_posts", "damage_question", "luck_on", "show_revert"]

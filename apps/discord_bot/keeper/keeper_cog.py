@@ -36,10 +36,9 @@ from apps.discord_bot.play.sanity.sanity_day_views import day_command
 from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
 from apps.discord_bot.play.rolls.improvement_views import keeper_development
 from apps.discord_bot.play.wounds.wound_views import rest_command, recovery_command
-from apps.discord_bot.keeper.keeper_sheet_and_check import sheet_command, check_command
+from apps.discord_bot.keeper.sheet_and_check import sheet_command, check_command
 from apps.discord_bot.keeper.party_views import party_command
 from apps.discord_bot.sheet.sheet_pdf_command import keeper_pdf
-from apps.discord_bot.posts.announcer import post_channel
 from apps.discord_bot.play.rolls.check_subjects import subject_choices
 
 
@@ -328,7 +327,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
     async def _adjust_investigators(self, interaction: discord.Interaction, current: str):
         return await investigator_choices(self.db_path, interaction, current)
 
-    # the bodies are apps.discord_bot.keeper.keeper_sheet_and_check
+    # the bodies are apps.discord_bot.keeper.sheet_and_check
     @announcer.command(name="low_hp", description="Pulp: apply or remove low-pulp hit points for one finished hero (posted here)")
     @app_commands.describe(investigator="Investigator in the campaign",
                            on="Yes: (CON+SIZ)/10 hit points (Pulp Cthulhu p. 42); no: the usual (CON+SIZ)/5",

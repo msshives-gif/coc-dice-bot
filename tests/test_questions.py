@@ -19,7 +19,7 @@ EXCEPTIONS = {
     "creation_views": "StepView",
     "editor_views": "BioModal ReviewBioModal",
     "experience_views": "DiscardConfirmView PackageSpecView MythosModal PackagePointsModal _Modal",
-    "keeper_sheet_and_check": "PostConcealedView",
+    "sheet_and_check": "PostConcealedView",
     "keeper_views": "DetailView",
     "console_history": "HistoryView",
     "roster_views": "RosterView",

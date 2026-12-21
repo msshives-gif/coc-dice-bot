@@ -57,7 +57,7 @@ def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[st
     return render(code, lang, name=roll.investigator_name or display_name, campaign=camp.name)
 
 
-def roll_talents(conn, roll: Roll, push: int = 0):
+def luck_and_talent_display(conn, roll: Roll, push: int = 0):
     """(Luck eligible now, the roll's TalentDisplay): the talent rows of its chain and the parts that get a
     button. roll_embed and roll_view both ask here, so the lines and the buttons agree. ``push``
     keeps places for the Push and next-step buttons (a count)."""
@@ -75,7 +75,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
     with get_conn(db_path) as conn:
         name = campaign_name(conn, roll)
         outside = outsider_line(conn, roll, display_name, lang)
-        _, display = roll_talents(conn, roll)
+        _, display = luck_and_talent_display(conn, roll)
         from apps.discord_bot.play.rolls.after_roll import result_lines as next_lines
         steps = next_lines(conn, roll, lang)                  # a next step taken on the roll
         from apps.discord_bot.play.rolls.after_roll import consequence_title

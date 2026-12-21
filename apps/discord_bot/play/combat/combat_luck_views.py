@@ -186,7 +186,6 @@ def side_after(p, first_id: int, message, *, recovering=False, comparison=False)
     it, the comparison posted again, judged from the final results, with a line saying whose Luck changed what, and
     the old comparison's buttons gone."""
     async def after(interaction: discord.Interaction, roll, follow: dict) -> None:
-        from apps.discord_bot.play.rolls.opposed_views import post_outcome
         lead = render("b15l_opp_luck", p.lang, name=roll.investigator_name or "?", id=roll.id, cost=roll.luck_spent,
                       natural=f"{roll.natural:02d}", effective=f"{roll.effective:02d}",
                       level=render(f"lvl_{outcome(roll).rolled.name}", p.lang))
@@ -373,7 +372,7 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
                         if s), None)
         if stale:
             from apps.discord_bot.play.combat.damage_text import damage_text
-            # The edit and repost failed. Show the current damage, then redraw the post with Apply.
+            # The post is behind the set. Show the current damage, then redraw the post with Apply.
             now = f"{render('fx15y_set_now', lang)}\n{damage_text(d, lang, db_path=view.db_path, luck=False)}"
             await replies.private(interaction, f"{settled}\n{now}" if settled else now)
             await redraw_fresh(view, message, interaction.followup.send)
@@ -449,5 +448,5 @@ async def redraw_fresh(view, message, send) -> None:
     view.drawn_version = version            # the old post's next press refuses in words; the new post has the buttons
 
 
-__all__ = ["fumble_button", "open_luck", "redraw_fresh", "repost", "resync", "set_buttons", "shown_sig", "side_after",
-           "side_buttons"]
+__all__ = ["fumble_button", "open_luck", "redraw_fresh", "repost", "resync", "set_buttons", "shown_sig",
+           "side_after", "side_buttons", "recover_set_luck", "recovered_after", "set_after"]

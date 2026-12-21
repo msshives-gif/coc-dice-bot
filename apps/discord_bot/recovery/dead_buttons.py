@@ -197,7 +197,7 @@ async def reply(client, interaction) -> None:
         # Checks sent before Post it had a stable id still have a numbered footer.
         number = custom[1] if len(custom) == 2 and custom[0] == "concealed" else None
         if number and number.isdecimal() and len(number) <= 18:
-            from apps.discord_bot.keeper.keeper_sheet_and_check import recover_post
+            from apps.discord_bot.keeper.sheet_and_check import recover_post
             with get_conn(client.db_path) as conn:
                 view = recover_post(conn, client.db_path, interaction.user.id, interaction.channel_id,
                                     int(number), interaction.user.display_name, lang)
@@ -275,7 +275,7 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
         # Keep only questions from the concealed post itself (e.g. a run).
         if concealed_campaign(conn, roll_id) is not None:
             from apps.discord_bot.recovery.question_recovery import recover
-            from apps.discord_bot.keeper.keeper_sheet_and_check import recover_post
+            from apps.discord_bot.keeper.sheet_and_check import recover_post
             post = recover_post(conn, db_path, user_id, channel_id, roll_id, display_name, lang)
             view, line = recover(db_path, user_id, channel_id, lang, roll=roll_id)
             if not post or not view:

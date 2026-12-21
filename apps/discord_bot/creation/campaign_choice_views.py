@@ -197,4 +197,5 @@ async def show_campaign_choice(interaction: discord.Interaction, ctx: Ctx, inves
 
 
 __all__: List[str] = ["CampaignChoiceView", "NO_CAMPAIGN", "created_campaign_line", "header_line",
-                      "render_campaign_choice", "show_campaign_choice"]
+                      "render_campaign_choice", "show_campaign_choice", "campaign_control_shown",
+                      "created_override_line"]

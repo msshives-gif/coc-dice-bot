@@ -4,9 +4,9 @@ from __future__ import annotations
 import discord
 
 from apps.discord_bot.play.wounds.adjust_post import post_result
-from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts import replies
 
-from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
@@ -14,7 +14,6 @@ from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import insane_failures as F
-from cocbot.pulp.one_tx import one_tx
 from cocbot.pulp.roll_talents import RollTalentService
 from cocbot.ui.pulp_text import data_lang, talent_display, wound_text, roll_talent_lines
 

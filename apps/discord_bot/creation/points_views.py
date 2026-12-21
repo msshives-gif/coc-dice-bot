@@ -33,7 +33,8 @@ from cocbot.occupations.service import (
     creation_bases, load_package_points, load_points, skill_bases, skill_offered,
 )
 from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, balance, fit
-from apps.discord_bot.creation.points_box import BOX_MAX, _lg, box_text, interest_rows, occupation_rows, pool_points
+from apps.discord_bot.creation.points_box import (BOX_MAX, box_language, box_text, interest_rows,
+                                                 occupation_rows, pool_points)
 from cocbot.pulp import quick_skills, quick_skills as _qs
 from cocbot.characters.experience import ExperienceService, PackageRejected
 from cocbot.campaigns import modern
@@ -126,8 +127,8 @@ def resolve_name(conn, inv, name: str) -> Tuple[Optional[str], Optional[tuple], 
 
 
 def read_box(conn, inv, text: str) -> Reading:
-    """Every line of a box: a skill and a number ("Listen: 40", "Listen 40", "listen=40", "图书馆使用：40"); a
-    skip blank and comment lines. Only a complete total suffix is separate from the skill and points."""
+    """Read a skill and a number per line ("Listen: 40", "Listen 40", "listen=40", "图书馆使用：40").
+    Skip blank and comment lines. Only a complete total suffix is separate from the skill and points."""
     out = Reading()
     first: Dict[str, int] = {}
     for n, raw in enumerate((text or "").splitlines(), 1):
@@ -324,7 +325,7 @@ def _delta_text(lang: str, deltas: Sequence[Tuple[str, int]]) -> str:
 
 def change_lines(lang: str, names: Dict[str, str], changes: Sequence[Change]) -> List[str]:
     """"Listen 20 → 60 (+40 occupation)" for each skill that changes."""
-    lang = _lg(lang)
+    lang = box_language(lang)
     out = []
     for ch in changes:
         total = "?" if ch.old_total is None else ch.old_total
@@ -340,7 +341,7 @@ def change_lines(lang: str, names: Dict[str, str], changes: Sequence[Change]) ->
 
 
 def balance_lines(lang: str, outcome: Outcome) -> List[str]:
-    lang = _lg(lang)
+    lang = box_language(lang)
     return [render("pts_balance", lang, pool=render(pool_code("label", p), lang), total=total, before=before,
                    bleft=total - before, after=after, aleft=total - after)
             for p, total, before, after in outcome.balances]
@@ -541,7 +542,8 @@ class PointsBoxModal(announcer.Modal):
         self.parent, self.pool = parent, pool
         tag_form(self, parent)
         field = "tr3_values" if pool == "quick" else "pts_box_label"
-        example = None if pool == "quick" or (pool == "interest" and check.quick) else label("pts_box_ph", _lg(lang), 100)
+        example = (None if pool == "quick" or (pool == "interest" and check.quick)
+                   else label("pts_box_ph", box_language(lang), 100))
         self.box = self.add_text(label(field, lang, 45), text, max_length=BOX_MAX, placeholder=example,
                                  style=discord.TextStyle.paragraph)
 
@@ -577,7 +579,7 @@ async def command_preview(interaction: discord.Interaction, ctx: Ctx, investigat
 
 def _t1(r: R, code: str, **kw) -> str:
     """A line repeated for every skill, in one language (English when the player reads both)."""
-    return render(code, _lg(r.lang), r.nbl, **kw)
+    return render(code, box_language(r.lang), r.nbl, **kw)
 
 
 def _row_line(r: R, row, bases, credit) -> str:
@@ -835,4 +837,4 @@ class AllocationStepView(StepView):
 
 
 __all__ = ["AllocationStepView", "PointsBoxModal", "PointsPreviewView", "box_text", "command_preview", "evaluate",
-           "overview", "pools_for", "read_box", "resolve_name"]
+           "overview", "pools_for", "read_box", "resolve_name", "preview_screen"]

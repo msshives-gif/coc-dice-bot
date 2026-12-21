@@ -28,7 +28,7 @@ from apps.discord_bot.play.wounds.adjust_post import post_result
 from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot import combat_apply as CA, combat as C
 from cocbot.characters.service import CharacterError
@@ -412,4 +412,4 @@ def typed_view(db_path: str, res, lang: str) -> Optional[ToughGuyView]:
     return view if view.children else None
 
 
-__all__ = ["About", "ToughGuyButtons", "ToughGuyView", "heroes", "hits_of", "typed_view"]
+__all__ = ["About", "ToughGuyButtons", "ToughGuyView", "heroes", "hits_of", "typed_view", "offer"]

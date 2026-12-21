@@ -148,7 +148,7 @@ class PostConcealedView(announcer.View):
         self.add_item(self.post_button)
         if publication_only:
             return  # /rolls recovers the stored decisions separately.
-        from apps.discord_bot.play.combat.fight_controls import controls
+        from apps.discord_bot.play.combat.talent_run_controls import controls
         from apps.discord_bot.play.rolls.improvement_views import pow_button
         with get_conn(db_path) as conn:
             roll = RollService(conn)._get(roll_id)
@@ -182,7 +182,7 @@ class PostConcealedView(announcer.View):
         embed = _embed(self.db_path, roll, self.keeper_name, self.lang, "ks_posted_line", interaction.user.id)
         here = getattr(interaction, "channel_id", None)
         target = post_channel(self.db_path, self.campaign_id, here)
-        from apps.discord_bot.play.combat.fight_controls import controls
+        from apps.discord_bot.play.combat.talent_run_controls import controls
         with get_conn(self.db_path) as conn:
             draw = controls(conn, roll, self.db_path, ctx.lang)
             pow_check = available(conn, roll)
@@ -221,4 +221,4 @@ class PostConcealedView(announcer.View):
         except discord.HTTPException:                   # pragma: no cover - the private message is gone
             log.warning("campaign %s: could not update the Keeper's concealed check", self.campaign_id)
 
-__all__ = ["PostConcealedView", "check_command", "sheet_command"]
+__all__ = ["PostConcealedView", "check_command", "sheet_command", "recover_post"]

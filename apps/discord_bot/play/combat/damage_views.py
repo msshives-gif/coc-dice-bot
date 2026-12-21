@@ -163,7 +163,7 @@ def damage_view(db_path: str, d: C.Damage, lang: str, private: bool = False) -> 
     stray = None                # Insane accuracy's missed shot in the set
     run_buttons = None
     if d.detail.get("run") and not d.detail["run"].get("left"):
-        from apps.discord_bot.play.combat.fight_controls import controls
+        from apps.discord_bot.play.combat.talent_run_controls import controls
         with get_conn(db_path) as conn:
             run_buttons = controls(conn, RollService(conn)._get(d.roll_id), db_path, lang)
     if d.detail.get("run") and d.weapon_name:
