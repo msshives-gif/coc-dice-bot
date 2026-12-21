@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import replace
 from weakref import WeakValueDictionary
 from typing import List, Optional, Sequence, Tuple
 
@@ -721,13 +720,17 @@ def _tough_line(d, hits, name, lang):
     return render("tr1_settled", lang, name=name, total=total, armour=step, off=off, amount=before - off)
 
 
-def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reverted=()) -> str:
+def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reverted=None) -> str:
     """The damage post (one weapon's hit, or automatic fire's summary). luck: False when the post
     carries no Spend Luck button (luck_on), so no line sends anyone to one."""
     receipts = d.detail.get("tough") or {}
     names = {}
     if db_path and (receipts or d.applied_to):
         with get_conn(db_path) as conn:
+            if reverted is None:  # Receipts have no live view to read History for them.
+                d, gone = C.standing_damage(conn, d)
+                reverted = gone.values()
+                receipts = d.detail.get("tough") or {}
             ids = {v[3] for v in receipts.values()}
             if d.applied_to:
                 ids.add(d.applied_to)
@@ -747,7 +750,7 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reve
         if (d.investigator_id and d.hits and not d.detail.get("npc")
                 and not d.applied_to and not d.detail.get("applied_hits")):
             out.append(render("tr1_foe", l))
-        marks = [render("tr1_reverted", l, name=name) for name in reverted]
+        marks = [render("tr1_reverted", l, name=name) for name in reverted or ()]
         if d.applied_to and not d.detail.get("applied_hits"):
             marks.append(render("cb_applied_mark", l, name=names.get(d.applied_to, f"#{d.applied_to}")))
         if marks:
@@ -1836,25 +1839,19 @@ def armour_snapshot(d):
                 version=d.detail.get("luck_version"), hits=d.hits)
 
 
-def damage_complete(conn, d):
-    if d.applied_to is not None:
-        return True
-    if not d.detail.get("blast_yards"):
-        return False
-    people = conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? "
-                          "AND status='active'", (d.campaign_id,))
-    return all(str(p[0]) in d.detail.get("applied_hits", {}) for p in people)
-
-
 def restore_damage(conn, db_path, q, lang):
     d = C.damage_by_id(conn, q["damage_id"])
     if not d or d.campaign_id != q["campaign_id"]:
         return None
     data, iid = q["snapshot"]["data"], q["investigator_id"]
     kind = q["kind"].split(".")[1]
+    d, reverted = C.standing_damage(conn, d)
+    if kind == "post" and C.damage_complete(conn, d):
+        return None
     parent = DamageView(db_path, d.id, lang, recovery=True)
+    parent.reverted.update(reverted)
     if kind == "post":
-        return None if damage_complete(conn, d) else parent
+        return parent
     if kind == "armour":
         return ArmourModal(parent, lang, data["armour"])
     if kind in ("zero", "resist"):
@@ -2017,26 +2014,12 @@ class DamageView(QuestionView):
         await self.redraw(getattr(interaction, "message", None), interaction.followup.send)
 
     def _display_damage(self, d, conn):
-        from cocbot.pulp.tough_guy import _standing
-        receipts = dict(d.detail.get("tough") or {})
-        applied = dict(d.detail.get("applied_hits") or {})
-        for key, (event, _, _, iid, *_) in list(receipts.items()):
-            if event is None:
-                continue
-            if _standing(conn, event):
+        d, reverted = C.standing_damage(conn, d)
+        self.reverted.update(reverted)
+        for event, *_ in (d.detail.get("tough") or {}).values():
+            if event is not None:
                 _damage_posts[self.db_path, event] = self
-                continue
-            if event not in self.reverted:
-                self.reverted[event] = _name_of_conn(conn, iid)
-            receipts.pop(key)
-            applied.pop(key, None)
-        if len(receipts) == len(d.detail.get("tough") or {}):
-            return d
-        # A whole volley may now have just some of its hits standing.
-        if d.applied_to and not d.detail.get("applied_hits"):
-            for key, (_, _, _, iid, *_) in receipts.items():
-                applied[key] = [iid, _name_of_conn(conn, iid), d.armour]
-        return replace(d, applied_to=None, detail=dict(d.detail, tough=receipts, applied_hits=applied))
+        return d
 
     async def redraw(self, message, send=None, *, history=False) -> bool:
         """The post drawn again (armour typed, damage applied, a button gone) through redraw_post: every line kept,
@@ -2249,34 +2232,14 @@ def free_reverted(conn, damage_id: int) -> Optional[C.Damage]:
     "tough") a Keeper reverted in the History free to be applied again, that hit alone; the others stay applied to whom
     they went. Legacy hits without a receipt stay applied. Two barrels go to one target, so they come
     free only when every line they wrote is reverted, then together. Written inside the caller's transaction."""
-    from cocbot.pulp.tough_guy import _standing
     d = C.damage_by_id(conn, damage_id)
     if d is None:
         return None
-    tough = dict(d.detail.get("tough") or {})
-    lines = {n: v for n, v in tough.items() if v[0] is not None}
-    gone = [n for n, v in lines.items() if not _standing(conn, v[0])]
-    if not gone:
+    d, reverted = C.standing_damage(conn, d)
+    if not reverted:
         return d
-    applied = dict(d.detail.get("applied_hits") or {})
-    if d.detail.get("barrels"):
-        if len(gone) != len(lines):
-            return d
-        gone, applied = [str(n) for n in range(1, len(d.hits) + 1)], {}
-    elif d.applied_to is not None:                       # the whole post went to one hero: each hit named now
-        who = [int(d.applied_to), _name_of_conn(conn, int(d.applied_to)), d.armour]
-        for n in range(1, len(d.hits) + 1):
-            applied.setdefault(str(n), list(who))
-    for n in gone:
-        applied.pop(str(n), None)
-        tough.pop(str(n), None)
-    detail = dict(d.detail, tough=tough)
-    if applied:
-        detail["applied_hits"] = applied
-    else:
-        detail.pop("applied_hits", None)
     conn.execute("UPDATE combat_damage SET applied_to=NULL, applied_by=NULL, applied_at=NULL, detail_json=? "
-                 "WHERE damage_id=?", (json.dumps(detail, ensure_ascii=False, sort_keys=True), d.id))
+                 "WHERE damage_id=?", (json.dumps(d.detail, ensure_ascii=False, sort_keys=True), d.id))
     return C.damage_by_id(conn, d.id)
 
 
@@ -2614,7 +2577,7 @@ def apply_damage(conn, actor_id, damage_id, investigator_id, *args, **kwargs):
     from cocbot.pulp.one_tx import Shared, one_tx
     with one_tx(conn) as tx:
         result = _apply_damage(Shared(tx), actor_id, damage_id, investigator_id, *args, **kwargs)
-        if damage_complete(tx, C.damage_by_id(tx, damage_id)):
+        if C.damage_complete(tx, C.damage_by_id(tx, damage_id)):
             from cocbot.campaigns.questions import finish
             for row in tx.execute("SELECT question_id FROM questions WHERE damage_id=? AND kind='damage.post' "
                                   "AND status='open'", (damage_id,)).fetchall():

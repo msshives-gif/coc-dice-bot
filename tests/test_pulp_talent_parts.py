@@ -239,17 +239,19 @@ class TalentCommandTests(_PlayHelpers):
         self.assertEqual(self.stored_bp(), MAX)
 
     def test_t2a_luck_re_render_keeps_the_tagged_lines(self):
+        from tests.test_roll_discord import FakeMessage
         self.skill("Spot Hidden", 40)
         self.give("keen_vision")
         self.give("night_vision")
         self.set_res(luck=50)
         kw = self.check(play.ALICE, "spot_hidden", 5, 6, 5)                      # 65, 55 -> 55 against 40: fails
-        click = play.it(play.ALICE)
+        public = FakeMessage()
+        click = play.it(play.ALICE, message=public)
         self.arun(kw["view"].luck_button.callback(click))
         pkw = click.response.calls[0][2]
         press = play.it(play.ALICE)
         self.arun(pkw["view"].option_buttons[0].callback(press))
-        desc = press.response.calls[0][2]["embed"].description
+        desc = public.edits[0]["embed"].description
         self.assertIn("🤖 Auto · **Keen Vision**: +1 bonus die, added by the bot.", desc)
         self.assertIn("✋ Manual · **Night Vision**:", desc)
 

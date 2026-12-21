@@ -120,30 +120,29 @@ async def reply(client, interaction) -> None:
     custom = str((interaction.data or {}).get("custom_id", "")).split(":")
     controls = {"view": view} if view else {}
 
+    def specific(keeper) -> str:
+        if why == "b16b_dead_form":
+            return "\n".join(filter(None, (render(why, lang), line)))
+        if view or line:
+            return line or render("con1c_recovered", lang)
+        if custom[0] == "tr3_adjust":
+            return render("tr3_adjust_expired", lang)
+        if keeper:
+            return render(why, lang)
+        number = _roll_number(interaction.message)
+        if not number and len(custom) == 3 and custom[0] == "roll" and custom[1].isdecimal():
+            number = custom[1]
+        hint = render("tr3_dead_roll", lang, id=number) if number else render("b16b_dead_by_hand", lang)
+        return hint + "\n" + render(why, lang)
+
     def text() -> str:
         from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
         with get_conn(client.db_path) as conn:
             svc = CampaignService(conn)
             camp = svc.campaign_for_channel(getattr(interaction, "channel_id", None))
             keeper = camp and svc.role_of(camp.id, interaction.user.id) in KEEPER_ROLES
-        if keeper:
-            # Keep a recovered question's actual prompt and controls, or a specific refusal.
-            hint = render("wl_dead", lang).replace("\n", " / ")
-            return (hint + "\n" + line)[:2000] if line else hint
-        if view:
-            return (line or render("con1c_recovered", lang))[:2000]
-        if line:
-            return line[:2000]
-        if why == "b16b_dead_form":
-            return render(why, lang)
-        if custom[0] == "tr3_adjust":
-            return render("tr3_adjust_expired", lang)
-        number = _roll_number(interaction.message)
-        if number:
-            hint = render("tr3_dead_roll", lang, id=number)
-        else:
-            hint = render("b16b_dead_by_hand", lang)
-        return hint + "\n" + render(why, lang)
+        pointer = "\n" + render("wl_dead", lang).replace("\n", " / ") if keeper else ""
+        return specific(keeper)[:2000 - len(pointer)] + pointer
     try:
         if interaction.response.is_done():
             return
@@ -164,10 +163,16 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
     """Add the roller's live options alongside any saved questions or unrolled damage."""
     from apps.discord_bot.questions import Offers, Pages
     from apps.discord_bot.roll_views import LuckButtonView
+    from cocbot.campaigns.concealed import concealed_campaign
     from cocbot.campaigns.standing import refusal, roll_campaign
     from cocbot.combat_luck import on_a_post
     from cocbot.rolls.push import can_push
     from cocbot.rolls.service import RollService
+    with get_conn(db_path) as conn:
+        # Keep only questions from the concealed post itself (e.g. a run).
+        if concealed_campaign(conn, roll_id) is not None:
+            from apps.discord_bot.questions import recover
+            return recover(db_path, user_id, channel_id, lang, roll=roll_id)
     view, line = _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang)
     with get_conn(db_path) as conn:
         svc = RollService(conn)
@@ -177,9 +182,23 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
             return view, line
         push = can_push(svc, roll) and not getattr(view, "push_button", None)
         luck = svc.luck_status(user_id, roll.id).eligible and not getattr(view, "luck_button", None)
-    if not (push or luck):
+        # A campaign patient is chosen after the roll. There may be no saved
+        # question yet, and the roll can still heal after Luck and Push close.
+        from apps.discord_bot.pulp_next import HealPickView, PatientPickView, heal_candidates, offer_heal, offer_treat
+        from cocbot.pulp.psychoanalysis import as_psy, recorded_patient
+        campaign = roll.luck_scope == "campaign" and not roll.private
+        menus = [getattr(item, "question", None) for item in getattr(view, "children", ())]
+        heal = campaign and offer_heal(conn, roll)
+        if heal and any(isinstance(m, HealPickView) for m in menus):
+            # An old menu may predate a newly injured patient.
+            listed = {iid for m in menus if isinstance(m, HealPickView) for iid in m.people}
+            heal = any(inv.id not in listed for inv in heal_candidates(conn, roll))
+        treat = (campaign and offer_treat(conn, roll) and recorded_patient(conn, as_psy(roll)) is None
+                 and not any(isinstance(m, PatientPickView) and m.what == "treat" for m in menus))
+    if not (push or luck or heal or treat):
         return view, line
-    choices = LuckButtonView(db_path, roll, display_name, lang, push=push, luck=luck)
+    choices = LuckButtonView(db_path, roll, display_name, lang, push=push, luck=luck, heal=heal, treat=treat)
+    choices.recovery = True
     if view is None:
         return choices, line
     offers = [(view, line), (choices, None)]

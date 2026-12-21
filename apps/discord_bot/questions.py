@@ -194,17 +194,26 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 keys = [r["question_id"] for r in group if r["status"] == "open" and
                         store.allowed(conn, r, user, channel)][:1]
         else:
-            keys = [r[0] for r in conn.execute("SELECT question_id FROM questions WHERE roll_id=? AND "
-                                               "channel_id=? AND status='open' ORDER BY question_id DESC",
+            keys = [r[0] for r in conn.execute("SELECT question_id FROM questions q WHERE roll_id=? AND "
+                                               f"channel_id=? AND {store.OPEN_OR_APPLIED} ORDER BY question_id DESC",
                                                (roll, str(channel)))]
         found = []
         shown = set()
         for key in keys:
             q = store.get(conn, key)
-            if not q or q["status"] != "open" or not store.allowed(conn, q, user, channel):
+            if not q or not store.allowed(conn, q, user, channel):
+                continue
+            # History can undo an application after the original post closed.
+            # restore_damage checks the standing claims before offering Apply.
+            if q["status"] != "open" and not (q["kind"] == "damage.post" and
+                                               q["status"] == "answered" and q["answer"] == "applied"):
                 continue
             # /rolls rebuilds the roller's choices from current eligibility. An old
             # button still reopens its own form or menu, without a second set here.
+            if q["kind"] in ("luck", "push"):
+                from cocbot.campaigns.concealed import concealed_campaign
+                if concealed_campaign(conn, q["roll_id"]) is not None:
+                    continue
             if roll and q["kind"] in ("luck", "push"):
                 from cocbot.combat_luck import on_a_post
                 from cocbot.rolls.service import RollService
@@ -736,6 +745,8 @@ def rebuild(conn, db_path, q, lang):
                                         data["direct"], data["reopened"])
             return pick if kind == "fatal.pick" else follow.FatalChoiceView(pick, iid)
         if kind.startswith("heal"):
+            if not follow.offer_heal(conn, roll):
+                return None
             people = [repo.get(conn, int(i)) for i in data]
             if not all(people):
                 return None
@@ -743,6 +754,8 @@ def rebuild(conn, db_path, q, lang):
             pick.people = {int(i): hp for i, hp in data.items()}
             return pick if kind == "heal" else follow._AgainView(pick, iid)
         details = data.get("therapy", data)
+        if details["what"] == "treat" and not follow.offer_treat(conn, roll):
+            return None
         options = [discord.SelectOption(label=n, value=v) for n, v in details["options"]]
         pick = follow.PatientPickView(parent, roll, options, lang, details["what"], owner=details["owner"])
         if kind == "bout":
@@ -763,7 +776,8 @@ def rebuild(conn, db_path, q, lang):
         if kind == "luck":
             status = svc.luck_status(q["user_id"], roll.id)
             if status.eligible and roll.state_version == data["version"]:
-                return rolls.LuckConfirmView(db_path, status, data["display"], lang, extra_lines=data["extra"])
+                return rolls.LuckConfirmView(db_path, status, data["display"], lang, extra_lines=data["extra"],
+                                             public_message=rolls.public_post(db_path, roll))
             return None
         if kind in ("tie", "defence", "swap"):
             from apps.discord_bot import opposed_views as opposed
@@ -816,7 +830,7 @@ def rebuild(conn, db_path, q, lang):
             except AlreadyPaid:
                 return None
         if kind == "push":
-            return rolls.PushModal(parent, lang)
+            return rolls.PushModal(parent, lang, rolls.public_post(db_path, roll))
         if kind in ("npc", "bonus"):
             from apps.discord_bot.combat_views import NpcDamageModal, BonusModal
             parent.opposed = data["opposed"]

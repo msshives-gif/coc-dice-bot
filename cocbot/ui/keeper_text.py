@@ -119,7 +119,7 @@ WAITING_PAGE = 6
 
 def _age(asked: datetime, now: datetime, lang: str) -> str:
     minutes = int((now - asked).total_seconds() // 60)
-    days = (now.date() - asked.date()).days
+    days = minutes // (24 * 60)
     if minutes < 1:
         return render("wl_now", lang)
     if minutes < 60:
@@ -138,8 +138,8 @@ def waiting_text(items: Sequence[WaitingQuestion], lang: str, start: int = 0) ->
     lines = ["**" + render(title, lang, n=len(items)) + "**"]
     for item in items[start:start + WAITING_PAGE]:
         code = "wl_" + item.kind.replace(".", "_")
-        phrase = render(code, lang)
-        if item.subject:
+        phrase = render("sfa_payment", lang, left=item.subject) if item.kind == "payment" else render(code, lang)
+        if item.subject and item.kind != "payment":
             subject = " ".join(item.subject.split()).replace("`", "ʼ")
             phrase += " · `" + (subject if len(subject) <= 28 else subject[:27] + "…") + "`"
         age = _age(item.asked_at, now, lang)

@@ -14,6 +14,7 @@ import logging
 from dataclasses import dataclass
 from time import monotonic
 from typing import Optional, Sequence, Tuple
+from weakref import WeakValueDictionary
 
 import discord
 
@@ -34,6 +35,19 @@ from cocbot.ui.check_embed_old import CheckEmbedInput, build_check_embed_old
 from cocbot.ui.roll_text import detail_fields, difficulty_name, luck_prompt, recent_line, result_lines
 
 log = logging.getLogger(__name__)
+
+# Discord owns a live view. After restart there may be no editable original,
+# even though the roll itself is public.
+_public_rolls = WeakValueDictionary()
+
+
+def public_post(db_path, roll, message=None):
+    if roll.private:
+        return None
+    if message is not None and not getattr(getattr(message, "flags", None), "ephemeral", False):
+        return message
+    live = _public_rolls.get((db_path, roll.id))
+    return live.message if live else None
 
 
 def _lang(db_path: str, user_id: int, locale=None) -> str:
@@ -226,8 +240,8 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         from cocbot.rolls.improvement import offer as offer_tick
         tick = offer_tick(conn, roll)                 # the improvement tick, for the roller
         treat, psyf = offer_treat(conn, roll), offer_psy_fumble(conn, roll)     # Psychoanalysis
-        from cocbot.pulp.psychoanalysis import offer_failure, recorded_patient
-        patient = recorded_patient(conn, roll) if treat else None
+        from cocbot.pulp.psychoanalysis import as_psy, offer_failure, recorded_patient
+        patient = recorded_patient(conn, as_psy(roll)) if treat and not recovery else None
         if patient is not None:
             patient_name = conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (patient,)).fetchone()[0]
         failed_therapy = offer_failure(conn, roll)
@@ -506,7 +520,8 @@ class LuckButtonView(QuestionView):
         if why is not None:
             await _reply(interaction, f"⚠️ {localize(why, lang)}")
             return
-        await interaction.response.send_modal(PushModal(self, lang, getattr(interaction, "message", None)))
+        source = None if getattr(self, "recovery", False) else getattr(interaction, "message", None)
+        await interaction.response.send_modal(PushModal(self, lang, public_post(self.db_path, roll, source)))
 
     async def _sanity(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sanity_loss_views import press_loss
@@ -611,8 +626,9 @@ class LuckButtonView(QuestionView):
                 return
             await _reply(interaction, f"⚠️ {render(status.reason, lang)}")
             return
+        source = None if getattr(self, "recovery", False) else getattr(interaction, "message", None)
         view = LuckConfirmView(self.db_path, status, self.display_name, lang,
-                               public_message=None if self.private else getattr(interaction, "message", None),
+                               public_message=public_post(self.db_path, status.roll, source),
                                extra_lines=self.extra_lines)
         prompt = luck_prompt(status, lang, name) + ("\n" + render("cb_luck_before_damage", lang) if damage else "")
         embed = discord.Embed(description=prompt[:4000], color=discord.Color.green())
@@ -815,7 +831,7 @@ class LuckConfirmView(QuestionView):
                 from apps.discord_bot.pulp_next import post_undone
                 from apps.discord_bot.pulp_psychic import post_psychic_luck
                 from apps.discord_bot.wound_views import post_recovery_luck
-                private = self.public_message is None and self.after is None
+                private = r.private and self.after is None
                 try:
                     if private:
                         await interaction.response.edit_message(content=done, embed=embed, view=view)
@@ -833,19 +849,21 @@ class LuckConfirmView(QuestionView):
                     return
                 if private:
                     return
-                try:
-                    changes = announcer.Receipt(message=self.public_message)
-                    changes.attach(embed)
-                    await self.public_message.edit(content=None, embed=embed, view=view,
-                                                   allowed_mentions=discord.AllowedMentions.none())
-                    changes.claim()
-                    from apps.discord_bot.pulp_next import hold
-                    hold(view, self.public_message)
-                except discord.HTTPException:   # message deleted or not editable: says so in the channel
-                    log.warning("Could not update public roll message for roll %s", r.id)
-                    from apps.discord_bot.pulp_next import tell_luck_unseen
-                    who = f"{r.investigator_name} · {self.display_name}" if r.investigator_name else self.display_name
-                    await tell_luck_unseen(interaction, r, who, self.lang)
+                if self.public_message is not None:
+                    try:
+                        changes = announcer.Receipt(message=self.public_message)
+                        changes.attach(embed)
+                        await self.public_message.edit(content=None, embed=embed, view=view,
+                                                       allowed_mentions=discord.AllowedMentions.none())
+                        changes.claim()
+                        from apps.discord_bot.pulp_next import hold
+                        hold(view, self.public_message)
+                        return
+                    except discord.HTTPException:
+                        log.warning("Could not update public roll message for roll %s", r.id)
+                from apps.discord_bot.pulp_next import tell_luck_unseen
+                from cocbot.ui.roll_text import actor_name
+                await tell_luck_unseen(interaction, r, actor_name(r, self.display_name), self.lang, view)
 
             try:
                 # Delivery of the very same interaction returns its receipt, without another settlement.
@@ -878,7 +896,7 @@ class LuckConfirmView(QuestionView):
         cancelled = render("kp_cancelled", self.lang)
         # a roll inside another post (after) is not redrawn here with its own buttons: its post has
         # them (damage from a set or a comparison comes from that post only)
-        if self.public_message is None and self.after is None:
+        if self.roll.private and self.after is None:
             with get_conn(self.db_path) as conn:
                 roll = RollService(conn).get(interaction.user.id, self.roll.id)
             embed = roll_embed(self.db_path, roll, self.display_name, self.lang, self.extra_lines)

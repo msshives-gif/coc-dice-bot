@@ -15,6 +15,10 @@ from cocbot.pulp.one_tx import one_tx
 # Unlike opener_keeper, these do not bind the decision to the person who opened it.
 KEEPER_AUDIENCES = ("keeper", "either", "member")
 
+# An application can be reverted in History after the post was closed.
+# Both readers check remaining claims before offering Apply again.
+OPEN_OR_APPLIED = "(q.status='open' OR (q.kind='damage.post' AND q.status='answered' AND q.answer='applied'))"
+
 
 def absolute_values(raw, shown):
     """Only unsigned entries replace a displayed value. Signs survive clamping."""
@@ -120,6 +124,11 @@ class WaitingQuestion:
 def _keeper_offer(conn, q, data):
     """Some shared posts can still have a player button after the Keeper's part ends."""
     cid, iid = q["campaign_id"], q["investigator_id"]
+    if q["kind"] == "int" and q["event_id"]:
+        from cocbot.campaigns.sanity_day import int_rolled, shock_events
+        # Old saves can still have an open button on the original loss.
+        event = q["event_id"]
+        return shock_events(conn, event)[1] == event and not int_rolled(conn, cid, iid, event)
     if q["kind"] in ("defence", "swap") and q["roll_id"]:
         from cocbot.combat import attacker_swapped, defence_of
         # Choosing the attacker can settle the defence on the same post, and vice versa.
@@ -139,7 +148,7 @@ def _keeper_offer(conn, q, data):
         # have replaced the payment offered by an older copy.
         about = data["about"]
         hits = tough_guy.target_hits(conn, iid, q["damage_id"], about["hit_of"], about["full"])
-        if not hits:
+        if not hits or not any(tough_guy._standing(conn, hit.event) for hit in hits):
             return False
         if data["action"] == "pay":
             own = tough_guy.own_lines(conn, q["damage_id"], iid, hits)
@@ -169,26 +178,44 @@ def _post_id(q, data):
 
 def _damage_waiting(conn, q):
     """The Apply button alone says nothing about whether a hero took a hit."""
-    if not q["detail_json"] or q["applied_to"] is not None:
+    from cocbot import combat
+    damage = combat.damage_by_id(conn, q["damage_id"])
+    if not damage or damage.campaign_id != q["campaign_id"]:
         return None
-    detail = json.loads(q["detail_json"])
+    damage, reverted = combat.standing_damage(conn, damage)
+    if combat.damage_complete(conn, damage):
+        return None
+    detail = damage.detail
     applied = detail.get("applied_hits") or {}
     blast = detail.get("blast_yards")
     if blast:
         if q["kind"] == "damage.ring":
             # A named target needs a distance even before the first share.
             return None if str(q["investigator_id"]) in applied else q["kind"]
-        people = conn.execute("SELECT investigator_id FROM campaign_investigators "
-                              "WHERE campaign_id=? AND status='active'", (q["campaign_id"],))
-        if all(str(p[0]) in applied for p in people):
-            return None
-    if not applied and not detail.get("npc"):
+        if q["kind"] in ("damage.post", "damage.target"):
+            return "blast_shares"
+    if not applied and not detail.get("npc") and not reverted and q["status"] == "open":
         return None
     if q["kind"] not in ("damage.post", "damage.target"):
         return q["kind"]
-    if not applied:
-        return "damage.post"
-    return "blast_shares" if blast else "hits_left"
+    return "damage.post" if not applied and detail.get("npc") else "hits_left"
+
+
+def _payments(conn, campaign_id, investigator_id):
+    """A player may have paid directly, without a hit post or a Keeper question."""
+    from cocbot.pulp.tough_guy import open_payment
+    rows = conn.execute(
+        "SELECT DISTINCT i.investigator_id, i.name FROM campaign_investigators p "
+        "JOIN investigators i ON i.investigator_id=p.investigator_id "
+        "JOIN campaigns c ON c.campaign_id=p.campaign_id "
+        "JOIN pulp_events e ON e.campaign_id=p.campaign_id AND e.investigator_id=p.investigator_id "
+        "WHERE p.campaign_id=? AND p.status='active' AND c.status='active' AND e.kind='talent_spend' "
+        "AND (? IS NULL OR p.investigator_id=?)", (campaign_id, investigator_id, investigator_id))
+    for iid, name in rows:
+        payment = open_payment(conn, campaign_id, iid)
+        if payment:
+            yield iid, WaitingQuestion("payment", name, datetime.fromisoformat(payment.created_at),
+                                       None, None, None, None, str(payment.left))
 
 
 def _roll_reminders(conn, campaign_id, investigator_id):
@@ -216,16 +243,16 @@ def keeper_waiting(conn, campaign_id, investigator_id=None) -> list[WaitingQuest
     """Private Console items in posting order. Never rebuild a view here."""
     rows = conn.execute(
         "SELECT q.*, coalesce(i.name, r.investigator_name) AS name, "
-        "coalesce(c.guild_id, r.guild_id) AS guild_id, r.roll_id AS stored_roll, d.detail_json, d.applied_to "
+        "coalesce(c.guild_id, r.guild_id) AS guild_id, r.roll_id AS stored_roll "
         "FROM questions q LEFT JOIN rolls r ON r.roll_id=q.roll_id AND r.channel_id=q.channel_id "
-        "LEFT JOIN combat_damage d ON d.damage_id=q.damage_id AND d.campaign_id=q.campaign_id "
         "LEFT JOIN campaign_channels c ON c.campaign_id=q.campaign_id AND c.channel_id=q.channel_id "
         "LEFT JOIN investigators i ON i.investigator_id=coalesce(q.investigator_id,r.investigator_id) "
-        "WHERE q.campaign_id=? AND q.status='open' AND q.audience IN (?,?,?) "
+        f"WHERE q.campaign_id=? AND {OPEN_OR_APPLIED} AND q.audience IN (?,?,?) "
         "AND (? IS NULL OR coalesce(q.investigator_id,r.investigator_id)=?) "
         "ORDER BY q.asked_at, q.question_id",
         (campaign_id, *KEEPER_AUDIENCES, investigator_id, investigator_id))
     items = list(_roll_reminders(conn, campaign_id, investigator_id))
+    payments = dict(_payments(conn, campaign_id, investigator_id))
     repeats = set()
     for q in rows:
         try:
@@ -247,8 +274,13 @@ def keeper_waiting(conn, campaign_id, investigator_id=None) -> list[WaitingQuest
                 continue
             repeats.add(key)
         subject = data["readout"]["label"] if kind == "party" else ""
+        if kind == "tough" and data["action"] == "apply":
+            if payments.pop(q["investigator_id"], None) is None:
+                continue  # one payment can cover several hits
+            kind, subject = "payment", str(data["left"])
         items.append(WaitingQuestion(kind, q["name"], datetime.fromisoformat(q["asked_at"]),
                                      q["guild_id"], q["channel_id"], _post_id(q, data), q["stored_roll"], subject))
+    items.extend(payments.values())
     # A roll precedes the questions it generated, even at the same millisecond.
     items.sort(key=lambda item: item.asked_at)
     return items

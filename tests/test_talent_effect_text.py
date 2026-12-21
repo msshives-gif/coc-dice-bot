@@ -330,16 +330,18 @@ class CommandTests(_Helpers):
             self.assertTrue(m.startswith("• "), m[:60])
 
     def test_v10_luck_turning_a_failure_into_a_success_drops_the_failure_emphasis(self):
+        from tests.test_roll_discord import FakeMessage
         self.give("insane_strength", "insane", "insanity")
         self.set_res(luck=50)
         kw = self.check(ALICE, "STR", 5, 6)                                     # 65 against STR 60: fails by 5
         self.assertIn("This roll failed", kw["embed"].description)
-        click = play.it(ALICE)
+        public = FakeMessage()
+        click = play.it(ALICE, message=public)
         self.arun(kw["view"].luck_button.callback(click))
         pkw = click.response.calls[0][2]
         press = play.it(ALICE)
         self.arun(pkw["view"].option_buttons[0].callback(press))               # Regular: 5 Luck
-        desc = press.response.calls[0][2]["embed"].description
+        desc = public.edits[0]["embed"].description
         self.assertNotIn("This roll failed", desc)
         self.assertNotIn("⚠️", desc)
         self.assertIn("if a roll made with it fails", desc)                     # the consequence, not emphasised

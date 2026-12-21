@@ -21,7 +21,7 @@ import json
 import re
 import sqlite3
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
@@ -1169,6 +1169,53 @@ def _ignored(conn: sqlite3.Connection, d: Optional[Damage]) -> Optional[Damage]:
                             keys).fetchall()
         d.ignored = tuple(int(str(r[0]).split(":")[1]) for r in rows)
     return d
+
+
+def standing_damage(conn, d: Damage):
+    """Read current claims without changing the dice or freeing hits in storage.
+    A receipt names the HP event for a hit (for blasts, a target). Legacy
+    claims without events stand. Both barrels have to come free together.
+    """
+    from cocbot.pulp.tough_guy import _standing
+    tough = dict(d.detail.get("tough") or {})
+    lines = {n: v for n, v in tough.items() if v[0] is not None}
+    gone = {n for n, v in lines.items() if not _standing(conn, v[0])}
+    if not gone or d.detail.get("barrels") and len(gone) != len(lines):
+        return d, {}
+
+    def name(iid):
+        row = conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (iid,)).fetchone()
+        return row[0] if row else f"#{iid}"
+
+    reverted = {event: name(iid) for n, (event, _, _, iid, *_) in lines.items() if n in gone}
+    applied = dict(d.detail.get("applied_hits") or {})
+    if d.detail.get("barrels"):
+        gone = set(tough)
+        applied.clear()
+    elif d.applied_to is not None:
+        # A whole volley may now have just some of its hits standing.
+        who = [d.applied_to, name(d.applied_to), d.armour]
+        for n in range(1, len(d.hits) + 1):
+            applied.setdefault(str(n), who)
+    for n in gone:
+        applied.pop(n, None)
+        tough.pop(n, None)
+    detail = dict(d.detail, tough=tough)
+    if applied:
+        detail["applied_hits"] = applied
+    else:
+        detail.pop("applied_hits", None)
+    return replace(d, applied_to=None, applied_by=None, detail=detail), reverted
+
+
+def damage_complete(conn, d: Damage) -> bool:
+    if d.applied_to is not None:
+        return True
+    if not d.detail.get("blast_yards"):
+        return False
+    people = conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? "
+                          "AND status='active'", (d.campaign_id,))
+    return all(str(p[0]) in d.detail.get("applied_hits", {}) for p in people)
 
 
 def damage_by_key(conn: sqlite3.Connection, key: str) -> Optional[Damage]:

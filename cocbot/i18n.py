@@ -140,6 +140,7 @@ CATALOG: Dict[str, tuple] = {
     "wl_apply_injury": ("apply the injury?", "结算伤害？"),
     "wl_preview": ("roll CON to resist?", "进行体质检定抵抗伤害？"),
     "wl_tough": ("use Tough Guy?", "使用硬汉天赋？"),
+    "sfa_payment": ("Tough Guy paid · {left} left · check History", "硬汉已付款 · 剩余 {left} 点 · 核对历史记录"),
     "wl_defence": ("dodge or fight back?", "闪避还是反击？"),
     "wl_swap": ("switch the attacker?", "交换攻守方？"),
     "wl_npc": ("roll NPC damage", "投掷 NPC 伤害"),

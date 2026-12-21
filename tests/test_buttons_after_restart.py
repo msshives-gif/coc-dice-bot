@@ -8,13 +8,14 @@ import asyncio
 import datetime
 import unittest
 from unittest import mock
+from types import SimpleNamespace
 
 import discord
 from discord.utils import snowflake_time, time_snowflake, utcnow
 
 from tests import test_pulp_discord_play as play
 from tests import test_weapon_combat as cb          # the module, so its tests are not collected again here
-from tests.test_keeper_adjust import ALICE, GUILD, TABLE
+from tests.test_keeper_adjust import ALICE, CAROL, ERIN, GUILD, KEEPER, TABLE
 
 BOT = {"id": "42", "username": "bot", "discriminator": "0", "avatar": None, "bot": True}
 
@@ -100,7 +101,28 @@ class DeadButtonTests(unittest.TestCase):
         self.assertNotIn("/keeper", calls[1][1])
         self.assertEqual(2, len(calls))
 
+    def test_keeper_expiry_warning_precedes_console_pointer(self):
+        from apps.discord_bot.dead_buttons import reply
+        form = play.it(KEEPER, TABLE)
+        form.type = discord.InteractionType.modal_submit
+        form.data = {"custom_id": "old-form"}
+        self.t.arun(reply(self.bot, form))
+        warning, pointer = play.text_of(form.response.calls[0]).splitlines()
+        self.assertIn("without saving", warning)
+        self.assertIn("/keeper panel", pointer)
+
+        old = SimpleNamespace(created_at=utcnow() - datetime.timedelta(minutes=5), embeds=[])
+        press = play.it(CAROL, TABLE, message=old)
+        press.type = discord.InteractionType.component
+        press.data = {"custom_id": "tr3_adjust:1"}
+        self.t.arun(reply(self.bot, press))
+        warning, pointer = press.followup.calls[0][0][0].splitlines()
+        self.assertIn("confirmation expired", warning)
+        self.assertIn("/keeper panel", pointer)
+
     def test_reopen_failure_restores_rollers_push_and_luck_in_original_channel(self):
+        self.t.put(iid=self.t.erin_id, hp=12)
+        self.t.adjust(uid=ERIN, hp="-12")
         self.t.check("First Aid", 5, 3)
         rid = self.t.reader.execute("SELECT max(roll_id) FROM rolls").fetchone()[0]
         def reopen(channel):
@@ -113,7 +135,8 @@ class DeadButtonTests(unittest.TestCase):
         press = play.it(ALICE, TABLE)
         self.t.arun(view.push_button.callback(press))
         self.assertEqual("send_modal", press.response.calls[0][0])
-        press = play.it(ALICE, TABLE)
+        private = SimpleNamespace(flags=SimpleNamespace(ephemeral=True), edit=mock.AsyncMock())
+        press = play.it(ALICE, TABLE, message=private)
         self.t.arun(view.luck_button.callback(press))
         menu = press.response.calls[0][2]["view"]
         self.assertTrue(menu.option_buttons)
@@ -121,12 +144,50 @@ class DeadButtonTests(unittest.TestCase):
         before = self.t.values()[3]
         self.t.arun(menu.option_buttons[0].callback(spend))
         self.assertEqual(before - 5, self.t.values()[3])
+        (args, options), = spend.followup.calls
+        self.assertFalse(options.get("ephemeral"))
+        self.assertIn(f"roll #{rid}", args[0])
+        self.assertIn("Regular success", args[0])
+        self.assertIsNotNone(options["view"].heal_button)
+        private.edit.assert_not_awaited()
+
+        # Lose the correction's controls too. Rebuild from the stored success.
         settled = reopen(TABLE)
         self.assertFalse(getattr(settled, "push_button", None))
         self.assertFalse(getattr(settled, "luck_button", None))
+        pick = play.it(ALICE, TABLE)
+        self.t.arun(settled.heal_button.callback(pick))
+        select = pick.response.calls[0][2]["view"].select
+        select._values = [str(self.t.erin_id)]
+        play.feed(2)
+        answer = play.it(ALICE, TABLE)
+        self.t.arun(select.callback(answer))
+        self.assertIn("stabilised", answer.followup.calls[0][0][0])
+        self.assertFalse(getattr(reopen(TABLE), "heal_button", None))
+
+    def test_reopened_push_posts_new_roll_with_heal(self):
+        from tests.test_discord_layer import set_input
+        self.t.put(iid=self.t.erin_id, hp=10)
+        self.t.check("First Aid", 5, 3)
+        rid = self.t.reader.execute("SELECT max(roll_id) FROM rolls").fetchone()[0]
+        detail = play.it(ALICE, TABLE)
+        self.t.arun(self.bot.tree.get_command("rolls").callback(detail, rid))
+        private = SimpleNamespace(flags=SimpleNamespace(ephemeral=True), edit=mock.AsyncMock())
+        press = play.it(ALICE, TABLE, message=private)
+        self.t.arun(detail.response.calls[0][2]["view"].push_button.callback(press))
+        modal = press.response.calls[0][1][0]
+        set_input(modal.line, "Try a tourniquet")
+        play.feed(4, 2)
+        submit = play.it(ALICE, TABLE)
+        self.t.arun(modal.on_submit(submit))
+        post = submit.response.calls[0][2]
+        self.assertFalse(post.get("ephemeral"))
+        self.assertIn(f"pushes roll #{rid}", post["content"])
+        self.assertIn("SUCCESS", post["embed"].title)
+        self.assertIsNotNone(post["view"].heal_button)
+        private.edit.assert_not_awaited()
 
     def test_tick_on_private_reopened_roll_announces_only_the_change(self):
-        from types import SimpleNamespace
         i = play.it(ALICE, TABLE)
         self.t.arun(self.bot.tree.get_command("rolls").callback(i, self.roll_id))
         reply = i.response.calls[0][2]

@@ -1013,15 +1013,15 @@ class InvestigatorService:
                     if draft:
                         raise ValidationError(why)
                     self._restricted_raise(why)
-        rename = own is not None and own != inv.own_language
-        if not rename and inv.skills.get(sd.key) == n:
-            return inv
         if inv.status == STATUS_DRAFT and inv.occupation_id:
             # Occupation-based creation: every skill value must come from points, so
             # hand-entered values would bypass the rules. Progression edits resume
             # once the investigator is finished.
             from cocbot.i18n import Msg
             raise InvalidState(Msg("set_skill_during_creation", names, skill=shown))
+        rename = own is not None and own != inv.own_language
+        if not rename and inv.skills.get(sd.key) == n:
+            return inv
         if sd.key == "cthulhu_mythos" and n is not None and n > 99:
             from cocbot.i18n import Msg
             raise ValidationError(Msg("skill_mythos_max", names, skill=sd.key))
@@ -1051,9 +1051,9 @@ class InvestigatorService:
         sheet blanks restore them. Only the campaign can change a participant's current values."""
         with self._editing(actor_id, investigator_id, expect_rev) as inv:
             changes = self._set_resources(inv, values)
+            refuse_if_playing(self.conn, inv)
             if all(getattr(inv, k) == v for k, v in changes.items()):
                 return inv
-            refuse_if_playing(self.conn, inv)
             self._carried_gain_refusal(inv, values)
             self._start_change(inv)
             return self._write(inv, changes)

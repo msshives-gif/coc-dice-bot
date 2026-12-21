@@ -439,14 +439,16 @@ class TalentRollTests(_Helpers):
 
 
     def test_u5_after_luck_the_message_has_no_apply_wording(self):
+        from tests.test_roll_discord import FakeMessage
         self.give("power_lifter")
         self.set_res(luck=50)
         i = self.roll("STR", (5, 6))                                             # 65 against 60: fails
-        click = play.it(ALICE)
+        public = FakeMessage()
+        click = play.it(ALICE, message=public)
         self.arun(self.kw(i)["view"].luck_button.callback(click))
         press = play.it(ALICE)
         self.arun(click.response.calls[0][2]["view"].option_buttons[0].callback(press))
-        desc = press.response.calls[0][2]["embed"].description
+        desc = public.edits[0]["embed"].description
         self.assertIn("**Power Lifter**", desc)
         self.assertNotIn("press its button", desc)
 

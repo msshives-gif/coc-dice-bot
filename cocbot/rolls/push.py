@@ -70,6 +70,9 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
     if roll.subject_kind not in ("skill", "characteristic") or roll.investigator_id is None or (
             roll.subject_kind == "characteristic" and roll.subject_key in NO_PUSH_SUBJECTS):
         return Msg("push_not_kind")
+    from cocbot.campaigns.concealed import concealed_campaign
+    if roll.private and concealed_campaign(svc.conn, roll.id) is not None:
+        return Msg("push_not_kind")
     if roll.opposed_of is not None:             # an opposed roll cannot be pushed
         return Msg("po_no_push")
     if _combat(svc.conn, roll):
