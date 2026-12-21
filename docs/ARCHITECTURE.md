@@ -79,7 +79,7 @@ with closing(connect("bot.sqlite3")) as db, db:
 
 Migration 193 adds `bug_reports`. In one transaction `cocbot/bug_reports.py` saves the description,
 reporter, location, active sheet revision, optional roll, version, language and ruleset. Only
-`/report` sets a 1.5 second SQLite busy timeout. It skips announcement delivery and retries.
+`/report` sets a 1 second SQLite busy timeout. It skips announcement delivery and retries.
 If the database is busy or the reporter has saved a report in the last 20 seconds, the private
 reply returns their text to copy and explains when to try again.
 

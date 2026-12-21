@@ -247,7 +247,7 @@ def _named_roll(conn, user, channel, campaign_id, number):
 
 def report(conn, user, guild, channel, locale, text, roll=None):
     """This command owns its connection. Even the preference read can meet an exclusive lock."""
-    conn.execute("PRAGMA busy_timeout=1500")
+    conn.execute("PRAGMA busy_timeout=1000")  # the answer must reach Discord within its 3 seconds
     lang = language_from_locale(locale)
     try:
         lang = get_language(conn, user, locale)

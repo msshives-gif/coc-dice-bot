@@ -34,7 +34,7 @@ CATALOG: Dict[str, tuple] = {
                  "本频道中你自己的检定编号，或你作为守秘人或助理可处理的检定编号（见 /rolls）"),
     "rep_empty": ("Say what looked wrong.", "请说明哪里不对。"),
     "rep_long": ("Keep the description within {limit} characters.", "描述请勿超过 {limit} 个字符。"),
-    "rep_slow": ("Report NOT saved. Send it again in {seconds} seconds.", "报告未保存。请在 {seconds} 秒后重新发送。"),
+    "rep_slow": ("Report NOT saved. Send it again in {seconds} s.", "报告未保存。请在 {seconds} 秒后重新发送。"),
     "rep_busy": ("Report NOT saved. The database is busy. Please send it again.", "报告未保存。数据库正忙，请重新发送。"),
     "rep_saved": ("Report #{id} saved.", "报告 #{id} 已保存。"),
     "rep_reader": ("Whoever runs this bot can read it and the game context.",

@@ -459,8 +459,8 @@ class ChoicesFormView(StepView):
 
 
 class ChoicesModal(announcer.Modal):
-    LABELS = True  # holds selects, which only a Label can carry
     """One form of the step: the groups of parent.plan.forms[index], each shown as saved (or as last sent)."""
+    LABELS = True  # holds selects, which only a Label can carry
 
     def __init__(self, parent: ChoicesFormView, index: int):
         r = parent.r                         # its connection is closed: only parent.texts are read
