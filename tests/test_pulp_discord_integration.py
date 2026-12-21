@@ -439,7 +439,8 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(self.inv(iid).status, "draft")
         _, _, kw = self.click(kw["view"].finish_button.callback)
         self.assertEqual(self.inv(iid).status, "ready")
-        self.assertIn("archetype, talents and skill points", kw["content"])
+        self.assertIn("skipped occupation and skill-point checks", kw["content"])
+        self.assertIn("Archetype and talents also unchecked", kw["content"])
         self.assertIn("Pulp heroes take no age adjustments.", kw["content"])
         self.assertNotIn("confirm them with your Keeper", kw["content"])
         # control: a standard 7e basic sheet confirms too (both rulesets), with no Pulp line

@@ -151,7 +151,7 @@ def archetype_step(r: R, preview: Optional[str] = None, reroll: Sequence[str] = 
     """``reroll`` and ``previous_core`` come from ``PulpService.set_archetype``: the
     characteristics the core-only re-roll would roll, and the old core when the core moved. The re-roll
     and keep choices are offered while the stored ``core_pending`` flag is set."""
-    e = _base_embed(r, "archetype")
+    e = _base_embed(r, "archetype", "tr3_arch_footer")
     inv = r.inv
     current = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
     from apps.discord_bot import creation_standing as standing
@@ -364,7 +364,7 @@ def _tables() -> List[Tuple[str, int]]:
 
 def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     from apps.discord_bot import creation_standing as standing
-    e = _base_embed(r, "talents")
+    e = _base_embed(r, "talents", "tr3_talent_footer")
     inv = r.inv
     arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
     n = talents_number(inv, r.svc.conn)

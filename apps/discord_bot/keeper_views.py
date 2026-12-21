@@ -255,6 +255,8 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
 
     embed = discord.Embed(description=prompt[:4000], color=discord.Color.orange())
     view = ConfirmView(ctx, confirm, cancel)
+    if campaign:
+        view.confirm_button.label = label("tr3_keeper_confirm", ctx.lang, 80)
     view.ask(ctx.db_path, "console", "opener_keeper" if campaign else "opener", user=ctx.owner_id,
              campaign=campaign, investigator=investigator, channel=getattr(interaction, "channel_id", ctx.channel_id), data=data,
              prompt=prompt, typed=(data["raw"], resources) if resources else None,
@@ -329,6 +331,8 @@ def render_request(ctx: Ctx, campaign_id: int, user_id: str) -> Tuple[discord.Em
         raise NotFound(Msg("no_request"))
     text = (t(ctx, "kp_request_line", user=mention(user_id), name=inv.name) if inv
             else t(ctx, "kp_request_gone", user=mention(user_id)))
+    if inv and not inv.imported_sheet:
+        text += "\n" + t(ctx, "tr3_checked" if inv.creation_validated else "tr3_unchecked")
     if notes:          # shown before the Keeper approves; they never block
         text += "\n" + notes_text(notes, ctx.lang)
     return (discord.Embed(description=text, color=ROSTER_COLOR),
@@ -568,7 +572,8 @@ class AdjustModal(KeeperModal):
             ti = discord.ui.TextInput(label=title[:45], required=False, max_length=4, placeholder=hint)
             self.inputs[f] = ti
             self.add_item(ti)
-        self.reason = discord.ui.TextInput(label=label("kp_reason", ctx.lang, 45), required=False, max_length=200)
+        self.reason = discord.ui.TextInput(label=label("kp_reason", ctx.lang, 45), required=False, max_length=200,
+                                           placeholder=label("tr3_adjust_public", ctx.lang, 100))
         self.add_item(self.reason)
 
         self.ask(ctx.db_path, "keeper.adjust", "opener_keeper", user=ctx.owner_id, campaign=campaign_id,
@@ -770,7 +775,8 @@ class ChangeModal(KeeperModal):
                                          placeholder=label("fx18z_example", ctx.lang, 100))
         self.value = discord.ui.TextInput(label=label("fx18z_field", ctx.lang, 45), max_length=150,
                                           placeholder=label("fx18z_value", ctx.lang, 100))
-        self.reason = discord.ui.TextInput(label=label("kp_reason", ctx.lang, 45), required=False, max_length=200)
+        self.reason = discord.ui.TextInput(label=label("kp_reason", ctx.lang, 45), required=False, max_length=200,
+                                           placeholder=label("tr3_change_public", ctx.lang, 100))
         for item in (self.what, self.value, self.reason):
             self.add_item(item)
 
@@ -802,7 +808,8 @@ class ConditionModal(KeeperModal):
         super().__init__(ctx, render("kp_btn_add_condition", ctx.lang) + f" — {name}")
         self.campaign_id, self.investigator_id, self.name = campaign_id, investigator_id, name
         self.label_input = discord.ui.TextInput(label=label("kp_condition_label", ctx.lang, 45), max_length=40)
-        self.reason = discord.ui.TextInput(label=label("kp_reason", ctx.lang, 45), required=False, max_length=200)
+        self.reason = discord.ui.TextInput(label=label("kp_reason", ctx.lang, 45), required=False, max_length=200,
+                                           placeholder=label("tr3_condition_public", ctx.lang, 100))
         self.add_item(self.label_input)
         self.add_item(self.reason)
 

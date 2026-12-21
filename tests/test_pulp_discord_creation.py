@@ -156,7 +156,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIsInstance(kw["view"], ArchetypeStepView)
         self.assertTrue(self.inv(kw["view"].investigator_id).is_pulp)
         self.assertIn("Rules: **Pulp Cthulhu**", kw["content"])
-        self.assertIn("Archetype", kw["content"])
+        self.assertIn("Choose an archetype", kw["content"])
         kw = self.create("Bram", "coc7e")
         self.assertFalse(kw["view"].inv.is_pulp)
         self.assertIn("Rules: **Call of Cthulhu 7e**", kw["content"])

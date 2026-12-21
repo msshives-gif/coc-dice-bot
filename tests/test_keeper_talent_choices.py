@@ -15,8 +15,8 @@ CAROL = 444444444444444444          # an assistant Keeper of the campaign
 DAVE = 555555555555555555           # the Keeper of ANOTHER campaign
 ELSEWHERE = 700000000000000077      # that campaign's channel
 # a participant's /check hidden:true in the campaign's channel
-KV_REFUSED = ("⚠️ Rolls in **Masks**'s channels are open to the Keeper, so nothing was rolled. Roll again without "
-              "`hidden`; for a roll the table should not see, use your private channel with the Keeper.")
+KV_REFUSED = ("⚠️ Ask the Keeper to link a private channel for you both to **Masks** with "
+              "`/keeper channel link:True`. Roll there without `hidden`. Nothing rolled here.")
 
 
 SKILLS = {"Intimidate": 50, "Stealth": 50, "Mechanical Repair": 50, "Spot Hidden": 50, "Handgun": 50}
@@ -307,19 +307,19 @@ class KeeperPickTests(_Helpers):
         from cocbot.ui.keeper_text import rules_summary
         self.table()
         call = self.keeper_cmd("rules", play.it(KEEPER, TABLE))
-        self.assertIn("two-effect talents (Scary, Shadow, Handy): the Keeper picks the effect", play.text_of(call))
+        self.assertIn("Keeper chooses the effect of Scary, Shadow or Handy", play.text_of(call))
         call = self.keeper_cmd("rules", play.it(KEEPER, TABLE), talent_pick=play.choice("player"))
-        self.assertIn("the player picks the effect", play.text_of(call))
+        self.assertIn("Player chooses the effect", play.text_of(call))
         with self.conn() as c:
             _, rules = CampaignService(c).rules(KEEPER, self.cid)
         self.assertEqual(rules.talent_pick, "player")
-        self.assertNotIn("two-effect", rules_summary(CampaignRules(), "en"))          # a standard 7e campaign
+        self.assertNotIn("Scary", rules_summary(CampaignRules(), "en"))          # a standard 7e campaign
         self.assertIn("由守秘人选择效果", rules_summary(CampaignRules(ruleset="pulp"), "zh"))
         both = rules_summary(CampaignRules(ruleset="pulp", talent_pick="player"), "both")
-        self.assertEqual(both.count("the player picks the effect"), 1)
+        self.assertEqual(both.count("Player chooses the effect"), 1)
         self.assertEqual(both.count("由玩家选择效果"), 1)
         for line in both.split("\n"):
-            self.assertFalse("the player picks" in line and "由玩家选择效果" in line, line)
+            self.assertFalse("Player chooses" in line and "由玩家选择效果" in line, line)
 
 
     def everything(self):

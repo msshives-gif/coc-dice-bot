@@ -69,9 +69,12 @@ def _talent_lines(inv: Investigator, lang: str) -> List[str]:
     lines = []
     for key in inv.talents:
         # which tags the talent's parts carry, the bot's and the player's
-        modes = {p.mode for p in talent_parts(key)}
+        parts = talent_parts(key)
+        modes = {p.mode for p in parts}
         marks = "".join(tag_mark(m) for m in ("auto", "manual") if m in modes)
         marks = f" {marks}" if marks else ""
+        if any(p.declare or p.apply for p in parts):
+            marks += " " + render("tr3_declare", lang, talent=key)
         t = pulp_data.talent(key)
         if t is not None:       # with its choice ("Psychic Power: Telekinesis"), or that it is not made yet
             from cocbot.ui.pulp_text import choice_missing, talent_display
@@ -95,7 +98,8 @@ def _pulp_parts(inv: Investigator, lang: str) -> Tuple[str, Tuple[str, str, bool
     else:
         hero = render("pc_sheet_hero_no_arch", lang)
     lines = _talent_lines(inv, lang)
-    value = _lines_within(lines, 1000) if lines else render("pc_sheet_talents_none", lang)
+    value = (_lines_within([render("tr3_talent_key", lang), *lines], 1000) if lines
+             else render("pc_sheet_talents_none", lang))
     field = (render("pc_sheet_talents", lang, n=len(lines)), value, False)
     return hero, field, render("pc_sheet_footer", lang, id=inv.id)
 
@@ -123,8 +127,9 @@ def build_sheet_text(
     occupation as shown (cocbot.ui.creation_text.occupation_title), else the Bio text."""
     from cocbot.i18n import render
     d = inv.derived()
-    belief = "" if inv.status == STATUS_DRAFT else "\n" + render(
-        "fx17c3_believer" if inv.believer else "fx17c3_nonbeliever", lang)
+    belief = ""
+    if inv.status != STATUS_DRAFT and (not inv.believer or inv.skills.get("cthulhu_mythos")):
+        belief = "\n" + render("tr3_believer" if inv.believer else "tr3_nonbeliever", lang)
     bio_bits = [b for b in (
         occupation or inv.occupation,
         f"age {inv.age}" if inv.age is not None else None,

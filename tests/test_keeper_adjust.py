@@ -129,10 +129,15 @@ class KeeperAdjustBase(unittest.TestCase):
             i.guild_id = None
         return i
 
-    def adjust(self, uid=ALICE, channel=TABLE, **opts):
+    def adjust(self, uid=ALICE, channel=TABLE, *, confirm=True, **opts):
+        from apps.discord_bot.keeper_views import ConfirmView
         i = self.it(uid, channel)
         self.arun(self.bot.tree.get_command("adjust").callback(i, **opts))
         (call,) = i.response.calls
+        if confirm and isinstance(call[2].get("view"), ConfirmView):
+            click = self.it(uid, channel)
+            self.arun(call[2]["view"].confirm_button.callback(click))
+            (call,) = click.response.calls
         return call
 
     def kadjust(self, investigator="Ada", uid=KEEPER, channel=TABLE, **opts):
@@ -223,6 +228,24 @@ class WhoTests(KeeperAdjustBase):
 
 
 class InputTests(KeeperAdjustBase):
+    def test_unsigned_drop_waits_for_set_and_signed_cost_does_not(self):
+        self.put(mp=8)
+        before = self.values()
+        prompt = self.adjust(mp="2", luck="-1", confirm=False)
+        self.assertEqual(before, self.values())
+        self.assertIn("-2", play.text_of(prompt))
+        self.arun(prompt[2]["view"].cancel_button.callback(self.it(ALICE, TABLE)))
+        self.assertEqual(before, self.values())
+        stale = self.adjust(mp="2", confirm=False)
+        self.adjust(mp="-1")
+        self.arun(stale[2]["view"].confirm_button.callback(self.it(ALICE, TABLE)))
+        self.assertEqual(7, self.values()[1])
+        prompt = self.adjust(mp="2", luck="-1", confirm=False)
+        self.arun(prompt[2]["view"].confirm_button.callback(self.it(ALICE, TABLE)))
+        self.assertEqual((2, before[3] - 1), self.values()[1::2])
+        self.adjust(mp="-1")
+        self.assertEqual(1, self.values()[1])
+
 
     def test_dead_refuses_only_the_damage_in_a_mixed_adjustment(self):
         self.adjust(hp="-25")
@@ -301,7 +324,7 @@ class NothingLostTests(KeeperAdjustBase):
         offer, reason = self.arun(self._make(lambda: recover(self.db, ALICE, TABLE, "en",
                                                            custom=hit.con_button.custom_id)))
         self.assertIsNone(offer)
-        self.assertIn("reverted", reason)
+        self.assertIn("injury was undone", reason)
 
     def test_recovered_wound_roll_uses_the_named_campaign_in_the_post_channel(self):
         from apps.discord_bot.questions import recover

@@ -16,16 +16,14 @@ from cocbot.campaigns.quick_adjust import find_investigator, keeper_adjust, play
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_value
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import render
+from cocbot.i18n import label, render
 from cocbot.pulp.one_tx import Shared, one_tx
 from cocbot.ui.quick_adjust_text import escape_markdown, result_text
 
 log = logging.getLogger(__name__)
 
-FIELD_DESC = "{name}: 7 sets it, +2 or -3 changes it, blank leaves it"
-DESCRIBE = {"hp": FIELD_DESC.format(name="Hit points"), "mp": FIELD_DESC.format(name="Magic points"),
-            "san": FIELD_DESC.format(name="Sanity"), "luck": FIELD_DESC.format(name="Luck"),
-            "reason": "Why (kept in the campaign history, 200 characters at most)"}
+DESCRIBE = {key: render("tr3_adjust_desc", "both", field=key.upper()) for key in ("hp", "mp", "san", "luck")}
+DESCRIBE["reason"] = render("tr3_reason", "both")
 
 
 def _ctx(db_path: str, interaction: discord.Interaction):
@@ -149,7 +147,9 @@ async def _typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, q
 
 
 async def player_command(db_path: str, interaction: discord.Interaction, hp: Optional[str], mp: Optional[str],
-                         san: Optional[str], luck: Optional[str], reason: Optional[str]) -> None:
+                         san: Optional[str], luck: Optional[str], reason: Optional[str], *, confirmed=None) -> None:
+    from cocbot.campaigns.hits import seen
+    from cocbot.ui.keeper_text import parse_adjust, resource_name
     ctx = _ctx(db_path, interaction)
     raw = {"hp": hp, "mp": mp, "san": san, "luck": luck}
     user, channel = interaction.user.id, getattr(interaction, "channel_id", None)
@@ -159,6 +159,45 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
         if here is not None:
             from cocbot.campaigns.sanity_bouts import typed_loss_bout
             found = typed_loss_bout(conn, here.campaign.id, here.investigator.id, san)
+    expected = absolute_values(raw, seen(here.investigator, raw)) if here else {}
+    snapshot = (here.campaign.id, here.investigator.id, expected) if here else None
+    if confirmed is not None and snapshot != confirmed:
+        await _say(interaction, render("pulp_changed", ctx.lang))
+        return
+    if expected and confirmed is None:
+        try:
+            targets = parse_adjust(raw, seen(here.investigator, raw))
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        if any(old is not None and targets[k] < old for k, old in expected.items()):
+            from apps.discord_bot.keeper_views import ConfirmView
+
+            async def cancel(it):
+                if view.is_finished():
+                    return await _say(it, render("pulp_changed", ctx.lang))
+                view.stop()
+                await it.response.edit_message(content=render("kp_cancelled", ctx.lang), view=None)
+
+            async def accept(it):
+                if view.is_finished():
+                    return await _say(it, render("pulp_changed", ctx.lang))
+                view.stop()
+                await player_command(db_path, it, **raw, reason=reason, confirmed=snapshot)
+                if it.message is not None:
+                    await interaction.edit_original_response(content=render("tr3_set_requested", ctx.lang), view=None)
+
+            view = ConfirmView(ctx, accept, cancel)
+            view.confirm_button.custom_id = f"tr3_adjust:{interaction.id}:set"
+            view.cancel_button.custom_id = f"tr3_adjust:{interaction.id}:cancel"
+            view.confirm_button.label = label("tr3_set", ctx.lang, 80)
+            lines = [render("tr3_set_prompt", ctx.lang, field=resource_name(k, ctx.lang), new=targets[k], old=old)
+                     for k, old in expected.items()]
+            lines.extend(f"{resource_name(k, ctx.lang)} {v}" for k, v in raw.items() if k in targets and k not in expected)
+            amount = next(iter(targets.values())) if len(targets) == 1 else 2
+            lines.append(render("tr3_spend", ctx.lang, n=amount or 2))
+            await interaction.response.send_message("\n".join(lines), ephemeral=True, view=view)
+            return
     if not here and hp:
         from apps.discord_bot.zero_hit import personal_offer
         try:
@@ -210,9 +249,8 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
-    from cocbot.campaigns.hits import seen
     await _player_write(db_path, interaction, ctx, user, channel, raw, reason, None,
-                        expected=absolute_values(raw, seen(here.investigator, raw)) if here and hp else None)
+                        expected=expected if confirmed or hp else None)
 
 
 async def _player_write(db_path: str, interaction: discord.Interaction, ctx, user: object, channel: object, raw,

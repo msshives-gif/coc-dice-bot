@@ -459,7 +459,8 @@ def register_commands(bot: CocBot) -> None:
                                       interaction.user.display_name, lang)
         try:
             embed = (recent_embed(bot.db_path, interaction.user.id, lang) if roll is None
-                     else detail_embed(bot.db_path, interaction.user.id, roll, lang))
+                     else detail_embed(bot.db_path, interaction.user.id, roll, lang,
+                                       show_luck=bool(getattr(view, "luck_button", None))))
         except CharacterError as e:
             if view is None and line is None:
                 await reply_error(interaction, e)

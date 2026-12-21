@@ -170,7 +170,9 @@ def creation_notes_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[s
     """The "Keeper notes (from creation)" field in the viewer's language, or None when there are none."""
     from cocbot.i18n import Msg, decode_msgs, label, localized_names
     from cocbot.ui.creation_text import creation_notes_text
-    notes = decode_msgs(inv.creation_notes)
+    notes = [Msg("tr3_pdf_belief", state=Msg("fx17c3_believer" if inv.believer else "fx17c3_nonbeliever"))
+             if getattr(note, "code", None) == "fx17y_assumed" else note
+             for note in decode_msgs(inv.creation_notes)]
     from cocbot import specializations as specs          # read now, from the sheet as it is
     live = [Msg("fx13p_own_dup", name=specs.display_names(conn, fam, label), own=inv.own_language)
             for key, fam, label, *_ in specs.carried(conn, specs.own_language_twins(conn, inv, list(inv.skills)))]
@@ -185,6 +187,8 @@ def render_panel(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "Editor
         inv = svc.get(ctx.owner_id, investigator_id)
         embed = sheet_embed(svc, inv, ctx.guild_id, ctx.channel_id, ctx.lang)
         in_campaign = campaign_context_for(svc, inv, ctx.channel_id) is not None
+    if inv.status != STATUS_DRAFT:
+        embed.description = render("tr3_editor_public", ctx.lang) + "\n" + (embed.description or "")
     return embed, EditorView(ctx, inv, in_campaign=in_campaign)
 
 
@@ -454,7 +458,8 @@ class SkillModal(Question, OwnedModal):
         super().__init__(ctx, label("sheet_skill_title", ctx.lang, 45, name=inv.name), inv.id, rev=inv.rev)
         self.skill_input = _text(label("picker_search_label", ctx.lang, 45), required=True, max_length=60,
                                  placeholder=label("picker_search_example", ctx.lang, 100))
-        self.value_input = _text(label("sheet_skill_value", ctx.lang, 45), max_length=3, placeholder="0-200")
+        hint = "0-200" if inv.status == STATUS_DRAFT else label("tr3_skill_public", ctx.lang, 100)
+        self.value_input = _text(label("sheet_skill_value", ctx.lang, 45), max_length=3, placeholder=hint)
         self.base_input = _text(label("b2_base_label", ctx.lang, 45), max_length=2,
                                 placeholder=label("b2_base_form_ph", ctx.lang, 100))
         self.add_item(self.skill_input)
@@ -615,7 +620,7 @@ class EditorView(Question, OwnedView):
         from cocbot.mechanics import arrangement
         self.arrange_button.label = _label("arr_btn", ctx.lang, self.LABEL_MAX)
         self.finish_button.label = _label("btn_finish_unchecked", ctx.lang, self.LABEL_MAX)
-        self.story_button.label = _label("b1_btn_story", ctx.lang, self.LABEL_MAX)
+        self.story_button.label = _label("tr3_story_route", ctx.lang, self.LABEL_MAX)
         self.point_buy_button.label = _label("sw_p_btn_point_buy", ctx.lang, self.LABEL_MAX)
         self.quick_fire_button.label = _label("sw_p_btn_quick_fire", ctx.lang, self.LABEL_MAX)
         if not draft or inv.is_pulp:

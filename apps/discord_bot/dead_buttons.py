@@ -100,24 +100,48 @@ def _why(client, interaction) -> str:
     return "b16b_dead_expired"
 
 
+def _roll_number(message):
+    """Use the roll footer, never a sheet or campaign number. Only a hint, not authorization."""
+    for embed in getattr(message, "embeds", ()):
+        footer = embed.footer.text or ""
+        number = footer.rsplit("#", 1)[-1]
+        if number.isdecimal() and any(footer.endswith(render("b16p1_w_roll_no", lang).format(id=number))
+                                      for lang in ("en", "zh")):
+            return number
+    return None
+
+
 async def reply(client, interaction) -> None:
     lang = _language(client, interaction)
     why = _why(client, interaction)
-    langs = ("en", "zh") if lang == "both" else (lang,)       # bilingual: the whole English text, then the Chinese
     from apps.discord_bot.questions import recover
     view, line = recover(client.db_path, interaction.user.id, getattr(interaction, "channel_id", None), lang,
                          custom=str((interaction.data or {}).get("custom_id", "")))
     custom = str((interaction.data or {}).get("custom_id", "")).split(":")
     controls = {"view": view} if view else {}
 
-    def text(removed: bool) -> str:
+    def text() -> str:
         if view:
             return (line or render("con1c_recovered", lang))[:2000]
-        parts = []
-        for l in langs:
-            opening = render(why, l) + (f" {render('b16b_dead_taken_off', l)}" if removed else "")
-            parts.append(f"{opening}\n{render('b16b_dead_by_hand', l)}")
-        return ((line + "\n" if line else "") + "\n\n".join(parts))[:2000]
+        if line:
+            return line[:2000]
+        if why == "b16b_dead_form":
+            return render(why, lang)
+        if custom[0] == "tr3_adjust":
+            return render("tr3_adjust_expired", lang)
+        number = _roll_number(interaction.message)
+        from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+        with get_conn(client.db_path) as conn:
+            svc = CampaignService(conn)
+            camp = svc.campaign_for_channel(getattr(interaction, "channel_id", None))
+            keeper = camp and svc.role_of(camp.id, interaction.user.id) in KEEPER_ROLES
+        if keeper:
+            hint = render("tr3_dead_keeper", lang)
+        elif number:
+            hint = render("tr3_dead_roll", lang, id=number)
+        else:
+            hint = render("b16b_dead_by_hand", lang)
+        return hint + "\n" + render(why, lang)
     try:
         if interaction.response.is_done():
             return
@@ -127,14 +151,43 @@ async def reply(client, interaction) -> None:
             except discord.HTTPException:
                 log.warning("Could not take dead buttons off a post")
             else:
-                await interaction.followup.send(text(True), ephemeral=True, **controls)
+                await interaction.followup.send(text(), ephemeral=True, **controls)
                 return
-        await interaction.response.send_message(text(False), ephemeral=True, **controls)
+        await interaction.response.send_message(text(), ephemeral=True, **controls)
     except discord.HTTPException:
         log.warning("Could not answer a press on a dead post")
 
 
 def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object, display_name: str, lang: str):
+    """Add the roller's live options alongside any saved questions or unrolled damage."""
+    from apps.discord_bot.questions import Offers, Pages
+    from apps.discord_bot.roll_views import LuckButtonView
+    from cocbot.campaigns.standing import refusal, roll_campaign
+    from cocbot.combat_luck import on_a_post
+    from cocbot.rolls.push import can_push
+    from cocbot.rolls.service import RollService
+    view, line = _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang)
+    with get_conn(db_path) as conn:
+        svc = RollService(conn)
+        roll = svc._get(roll_id)
+        if (not roll or str(roll.user_id) != str(user_id) or str(roll.channel_id) != str(channel_id)
+                or refusal(conn, roll_campaign(roll), roll.investigator_id) or on_a_post(conn, roll)):
+            return view, line
+        push = can_push(svc, roll) and not getattr(view, "push_button", None)
+        luck = svc.luck_status(user_id, roll.id).eligible and not getattr(view, "luck_button", None)
+    if not (push or luck):
+        return view, line
+    choices = LuckButtonView(db_path, roll, display_name, lang, push=push, luck=luck)
+    if view is None:
+        return choices, line
+    offers = [(view, line), (choices, None)]
+    try:
+        return Offers(offers), line
+    except ValueError:
+        return Pages(offers, lang), line
+
+
+def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
     """Recover unrolled damage and outstanding rulings in the original channel.
     Only the roller or a campaign Keeper may retrieve the controls."""
     from apps.discord_bot.combat_views import opposed_damage, damage_choices, damage_gate, may_roll_damage

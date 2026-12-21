@@ -166,7 +166,7 @@ class TagInvariantTests(unittest.TestCase):
         self.assertTrue(lines[0].startswith("**Keen Vision** 🤖: "), lines[0])
         self.assertTrue(lines[1].startswith("**Resilient** 🤖✋: "), lines[1])
         self.assertTrue(lines[2].startswith("**Lore**: "), lines[2])                 # creation only: no tag
-        self.assertTrue(lines[3].startswith("🌀 **Insane strength** ✋ (insane talent)"), lines[3])
+        self.assertTrue(lines[3].startswith("🌀 **Insane strength** ✋ `/check declare:insane_strength` (insane talent)"), lines[3])
 
     def test_refusal_names_the_command_that_uses_the_talent(self):
         from cocbot.characters.service import InvalidState

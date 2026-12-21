@@ -780,8 +780,6 @@ def _blast_lines(d, lang):
     radius, total = d.detail["blast_yards"], d.hits[0]["total"]
     lines = [render("fx18x_rings", lang, near=radius, mid=2 * radius, far=3 * radius,
                     full=total, half=total // 2, quarter=total // 4)]
-    if d.roll_id and d.campaign_id:
-        lines.append(render("fx18f1_resume", lang, id=d.roll_id))
     receipts = d.detail.get("tough", {})
     for key, (_, name, _, divisor) in d.detail.get("applied_hits", {}).items():
         # Tough Guy may have replaced this hero's hit since Apply. No receipt means nothing got through.

@@ -411,6 +411,8 @@ def review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, "ReviewFixV
     if xp.taken(r.svc.conn, r.inv) is not None:        # the package's roll and note (its name: the summary)
         fields.append(experience_views.summary_field(r))
     first, more = r.t("review_skills")[:256], r.t("sp_continued")[:256]
+    if r.lang == "en":
+        first += " · " + r.t("tr3_skill_key_pulp" if r.inv.is_pulp else "tr3_skill_key")
     # the room: what Discord takes in one embed, less the title, footer, these fields and the skills' least
     room = min(DESCRIPTION, EMBED_ROOM - len(e) - sum(len(x["name"]) + len(x["value"]) for x in fields)
                - len(first) - SKILLS_ROOM)

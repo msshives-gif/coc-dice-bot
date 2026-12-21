@@ -136,6 +136,16 @@ def box_text(r: R, check, pool: str) -> str:
         if occ is not None and quick_skills.low_credit(occ.credit_max, quick_skills.method(r.inv).values):
             lines.append(render("b15c_note_low", lg, lo=occ.credit_min, hi=occ.credit_max))
         return "\n".join(lines)[:BOX_MAX]
+    if pool == "interest" and check.quick:
+        from cocbot.pulp.quick_skills import method
+        m = method(r.inv)
+        occupied = {row.key for row in check.rows if row.is_occupation_skill}
+        examples = ("first_aid", "medicine", "stealth", "handgun", "swim", "climb", "dodge", "throw",
+                    "jump", "track", "ride", "navigate", "disguise", "history", "law", "accounting")
+        other = [names[k] for k in examples if k in names and k not in occupied][:m.others]
+        lines.append(render("tr3_interests", lg, count=m.others, boost=m.boost))
+        lines.extend(f"# {name}: {m.boost}" for name in other)
+        return "\n".join(lines)[:BOX_MAX]
     lines.append(render("pts_note_kept", lg))
     if pool == "interest":
         lines.append(render("pts_note_any", lg))
@@ -566,8 +576,10 @@ class PointsBoxModal(announcer.Modal):
         super().__init__(title=label(pool_code("title", pool), lang, 45, left="—" if left is None else left),
                          timeout=PANEL_TIMEOUT)
         self.parent, self.pool = parent, pool
-        self.box = _text(label("pts_box_label", lang, 45), text[:BOX_MAX], max_length=BOX_MAX,
-                         placeholder=label("pts_box_ph", _lg(lang), 100), style=discord.TextStyle.paragraph)
+        field = "tr3_values" if pool == "quick" else "pts_box_label"
+        example = None if pool == "quick" or (pool == "interest" and check.quick) else label("pts_box_ph", _lg(lang), 100)
+        self.box = _text(label(field, lang, 45), text[:BOX_MAX], max_length=BOX_MAX,
+                         placeholder=example, style=discord.TextStyle.paragraph)
         self.add_item(self.box)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:

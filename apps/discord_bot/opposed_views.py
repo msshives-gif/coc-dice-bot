@@ -84,6 +84,7 @@ class OpposedView(QuestionView):
         super().__init__(timeout=OPPOSED_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.starter, self.lang = db_path, roll.id, roll.user_id, lang
         self.names: Dict[int, str] = {roll.id: display_name}
+        self.allow_declare = roll.campaign_id is None or roll.rules.ruleset == "pulp"
         self.against_button = discord.ui.Button(label=label("po_button", lang, 80), emoji="⚔️",
                                                 style=discord.ButtonStyle.primary)
         self.against_button.callback = self._press  # type: ignore[assignment]
@@ -112,7 +113,8 @@ class OpposedView(QuestionView):
                         side_after(self, self.roll_id, getattr(interaction, "message", None)))
 
     def embed(self, roll: Roll, started: bool = False) -> discord.Embed:
-        lines = [render("po_started", self.lang), render("b15l_opp_line", self.lang)] if started else []
+        lines = [render("po_started", self.lang),
+                 render("b15l_opp_line" if self.allow_declare else "tr3_opp_luck", self.lang)] if started else []
         if self.luck_button and not roll.opposed_by:
             lines.append(render("tr1_luck_damage", self.lang))
         if roll.subject_kind == "characteristic" and roll.campaign_id and not outcome(roll).passed:
@@ -181,7 +183,8 @@ class OpposedModal(announcer.Modal):
                                             placeholder=label("b16t_po_field_ph", lang, 100))
         self.add_item(self.subject)
         self.add_item(self.dice)
-        self.add_item(self.declare)
+        if parent.allow_declare:
+            self.add_item(self.declare)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         p, lang = self.parent, self.lang

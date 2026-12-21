@@ -325,8 +325,8 @@ class PanelScreenTests(unittest.TestCase):
         with get_conn(self.db) as conn:
             CreationService(conn).allocate_batch(ALICE, self.hero, {k: (None, 5) for k in extra})
         embed, view = self.step(step="review")
-        fields = [f for f in embed.fields if f.name in ("Skills", "Skills (continued)")]
-        self.assertEqual(fields[0].name, "Skills")
+        fields = [f for f in embed.fields if f.name.startswith("Skills")]
+        self.assertIn("o occupation", fields[0].name)
         text = "\n".join(f.value for f in fields)
         rows = [x for x in text.split("\n") if x and x != "```" and not x.startswith("  SKILL")]
         self.assertEqual(len(rows), 20)

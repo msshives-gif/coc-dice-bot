@@ -203,6 +203,14 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             q = store.get(conn, key)
             if not q or q["status"] != "open" or not store.allowed(conn, q, user, channel):
                 continue
+            # /rolls rebuilds the roller's choices from current eligibility. An old
+            # button still reopens its own form or menu, without a second set here.
+            if roll and q["kind"] in ("luck", "push"):
+                from cocbot.combat_luck import on_a_post
+                from cocbot.rolls.service import RollService
+                source = RollService(conn)._get(roll)
+                if source and str(source.user_id) == str(user) and not on_a_post(conn, source):
+                    continue
             if custom and (problem := store.changed_injury(conn, q)):
                 return None, localize(problem, lang)
             if roll:
@@ -222,6 +230,8 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                         view.validate_press(conn, q)
                 except CharacterError as exc:
                     if custom and exc.args:
+                        if q["kind"] in ("con.major", "con.wound") and getattr(exc.args[0], "code", None) == "con1c_event":
+                            return None, render("tr3_con_gone", lang)
                         return None, localize(exc.args[0], lang)
                     continue
             finally:

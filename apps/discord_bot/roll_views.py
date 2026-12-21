@@ -248,7 +248,10 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
             patient_name = conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (patient,)).fetchone()[0]
         failed_therapy = offer_failure(conn, roll)
         from apps.discord_bot.combat_views import damage_choices
-        damage = damage_choices(conn, roll)           # Roll damage, for the roller (one weapon)
+        from cocbot.combat import damage_rolled
+        damage = damage_choices(conn, roll)
+        if damage and damage_rolled(conn, roll.id):
+            damage = []
         from apps.discord_bot.pulp_run_views import controls
         run_buttons = controls(conn, roll, db_path, lang)
         n_damage = len(damage) + (3 if run_buttons else 0)
@@ -1539,12 +1542,14 @@ def recent_embed(db_path: str, user_id: int, lang: str) -> discord.Embed:
                          color=discord.Color.blurple())
 
 
-def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str) -> discord.Embed:
+def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str, *, show_luck=True) -> discord.Embed:
     with get_conn(db_path) as conn:
         svc = RollService(conn)
         roll = svc.get(user_id, roll_id)               # NotFound unless it is the caller's
         events = svc.events(user_id, roll_id)
         status = svc.luck_status(user_id, roll_id)
+        if status.eligible and not show_luck:
+            status = None
         name = campaign_name(conn, roll)
         if outsider_line(conn, roll, "", lang) is not None:     # shown as the result shows it
             name, roll = None, dataclasses.replace(roll, rules_version=None)

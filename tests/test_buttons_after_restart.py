@@ -93,15 +93,37 @@ class DeadButtonTests(unittest.TestCase):
         self.assertEqual([("send", "live")], live_calls)                       # one answer, the view's own
         self.assertEqual(("edit", {"view": None}), calls[0])                    # the dead buttons go
         self.assertEqual("followup", calls[1][0])
-        self.assertIn("restarted since this post", calls[1][1])
+        self.assertIn("restart", calls[1][1])
         self.assertIn("/rolls roll:", calls[1][1])
         self.assertNotIn("/check", calls[1][1])
-        self.assertIn("Never repeat a roll", calls[1][1])
-        self.assertIn("Tough Guy", calls[1][1])
-        self.assertIn("Wakes up", calls[1][1])
-        self.assertIn("Stabilised and Unconscious", calls[1][1])
-        self.assertIn("CON hourly", calls[1][1])
+        self.assertIn("don’t reroll", calls[1][1])
+        self.assertNotIn("/keeper", calls[1][1])
         self.assertEqual(2, len(calls))
+
+    def test_reopen_failure_restores_rollers_push_and_luck_in_original_channel(self):
+        self.t.check("First Aid", 5, 3)
+        rid = self.t.reader.execute("SELECT max(roll_id) FROM rolls").fetchone()[0]
+        def reopen(channel):
+            i = play.it(ALICE, channel)
+            self.t.arun(self.bot.tree.get_command("rolls").callback(i, rid))
+            return i.response.calls[0][2].get("view")
+
+        self.assertIsNone(reopen(TABLE + 1))
+        view = reopen(TABLE)
+        press = play.it(ALICE, TABLE)
+        self.t.arun(view.push_button.callback(press))
+        self.assertEqual("send_modal", press.response.calls[0][0])
+        press = play.it(ALICE, TABLE)
+        self.t.arun(view.luck_button.callback(press))
+        menu = press.response.calls[0][2]["view"]
+        self.assertTrue(menu.option_buttons)
+        spend = play.it(ALICE, TABLE)
+        before = self.t.values()[3]
+        self.t.arun(menu.option_buttons[0].callback(spend))
+        self.assertEqual(before - 5, self.t.values()[3])
+        settled = reopen(TABLE)
+        self.assertFalse(getattr(settled, "push_button", None))
+        self.assertFalse(getattr(settled, "luck_button", None))
 
     def test_tick_on_private_reopened_roll_announces_only_the_change(self):
         from types import SimpleNamespace

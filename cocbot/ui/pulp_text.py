@@ -536,7 +536,7 @@ def luck_prompt_lines(roll, lang: str) -> List[str]:
     p. 99 and Pulp Cthulhu p. 62) and the per-roll cap."""
     lines: List[str] = []
     if roll.subject_kind == "skill" or getattr(getattr(roll, "combined", None), "kind", None) == "skill":
-        lines.append(render("pp_luck_no_check", lang))
+        lines.append(render("pp_luck_no_check" if roll.rules.ruleset == PULP else "tr3_luck_no_check", lang))
     if roll.rules.luck_cap:
         lines.append(render("pp_luck_cap", lang, cap=roll.rules.luck_cap))
     return lines
