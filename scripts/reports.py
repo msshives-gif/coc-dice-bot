@@ -19,7 +19,18 @@ from cocbot.config import settings
 from cocbot.db.connection import connect
 from cocbot.i18n import render
 from cocbot.preferences import language_from_locale
-from cocbot.ui.keeper_text import _age
+
+
+def _age(asked: datetime, now: datetime, lang: str) -> str:
+    minutes = int((now - asked).total_seconds() // 60)
+    days = minutes // (24 * 60)
+    if minutes < 1:
+        return render("wl_now", lang)
+    if minutes < 60:
+        return render("wl_minutes", lang, n=minutes)
+    if days == 0:
+        return render("wl_hours", lang, n=minutes // 60)
+    return render("wl_yesterday", lang) if days == 1 else render("wl_days", lang, n=days)
 
 
 def _preview(text):

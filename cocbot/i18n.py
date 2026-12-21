@@ -188,6 +188,11 @@ CATALOG: Dict[str, tuple] = {
     "wl_players": ("Players still to roll ({n})", "玩家待检定（{n}）"),
     "wl_more": ("and {n} more", "另有 {n} 项"),
     "wl_page": ("Show items {first}–{last}", "查看第 {first}–{last} 项"),
+    "wl_now": ("just now", "刚刚"),          # the ages below are worded by scripts/reports.py
+    "wl_minutes": ("{n} min ago", "{n} 分钟前"),
+    "wl_hours": ("{n} hr ago", "{n} 小时前"),
+    "wl_yesterday": ("yesterday", "昨天"),
+    "wl_days": ("{n} days ago", "{n} 天前"),
     "wl_roll": ("`/rolls roll:{n}`", "`/rolls roll:{n}`"),
     "screen_edit": ("Recovered the saved sheet. Use `/character edit investigator:{id}` to reopen it. Repeat any unsaved changes.",
                     "已恢复保存的角色卡。用 `/character edit investigator:{id}` 重新打开。未保存的修改请重新输入。"),

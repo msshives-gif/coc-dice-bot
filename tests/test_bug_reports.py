@@ -296,3 +296,24 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(bot_version(root), SHA)
         ref.write_text("b" * 40 + "\n")
         self.assertEqual(bot_version(root), "b" * 40)
+
+
+class ScriptTests(unittest.TestCase):
+    def test_every_script_loads(self):
+        """A script is not imported by the bot or by any other test, so a helper it borrows can vanish unnoticed."""
+        import importlib.util
+        from datetime import datetime, timedelta, timezone
+        loaded = {}
+        for path in sorted((Path(__file__).resolve().parents[1] / "scripts").glob("*.py")):
+            spec = importlib.util.spec_from_file_location("script_" + path.stem, path)
+            module = importlib.util.module_from_spec(spec)
+            try:
+                spec.loader.exec_module(module)
+            except ModuleNotFoundError as error:
+                if (error.name or "").split(".")[0] in ("cocbot", "apps", "tests", "tools", "scripts"):
+                    raise
+                continue                    # an optional third-party package of one import script
+            loaded[path.stem] = module
+        now = datetime(2026, 1, 2, tzinfo=timezone.utc)
+        self.assertIn("5", loaded["reports"]._age(now - timedelta(minutes=5), now, "en"))
+
