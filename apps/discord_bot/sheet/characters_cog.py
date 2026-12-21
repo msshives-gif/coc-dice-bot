@@ -17,6 +17,7 @@ from apps.discord_bot.posts.panels import Ctx, service
 from apps.discord_bot.sheet.collection_views import ConfirmDeleteView, delete_warning, render_collection, scope_label
 from apps.discord_bot.sheet.editor_views import BioModal, render_panel
 from apps.discord_bot.sheet.sheet_embed import sheet_embed
+from cocbot.characters.models import STATUS_DRAFT
 from cocbot.characters.service import CharacterError, GLOBAL_SCOPE, guild_scope
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_skill_defs import resolve_skill, search_skills
@@ -374,9 +375,13 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     async def creation(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
         ctx = self.ctx(interaction)
         try:
-            inv = self._resolve(interaction, investigator)
+            inv = self._resolve(interaction, investigator, include_archived=True)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
+            return
+        if inv.status != STATUS_DRAFT:
+            hint = "screen_restore" if inv.is_archived else "screen_resume_edit"
+            await interaction.response.send_message(render(hint, ctx.lang, id=inv.id), ephemeral=True)
             return
         await open_creation(interaction, ctx, inv.id, edit=False)
 
