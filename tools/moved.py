@@ -24,9 +24,13 @@ A lifted import removes a name from a function, including a redundant
 import or part of a statement. Require the same stable origin at module
 level and no other binding in the function or enclosing functions. The
 summary counts name sites per file. --json saves all accepted lifts.
-All imports of one local name must leave its function together. Match
-partial removals by suite and position or report ambiguity. Reject lifts
-out of try and type guards, direct third-party lifts outside Discord,
+Compare local imports by function and bound name. A declared move can
+change the source without lifting the name. Allow regrouping and changes
+of line within a suite. Reject partial removals, using statement positions
+to identify missing copies where possible. Reject lifts out of try and
+type guards. For a declared move, a try catching only project exceptions
+does not guard an import from a module already loaded at the top in both
+trees through another moved binding. Reject direct third-party lifts outside Discord,
 late module bindings and new top-level cycles including package imports.
 
 This checker examines both trees without using the lifter's decisions.
@@ -83,6 +87,7 @@ is advisory. Run the replay and cold-start checks too.
 import argparse
 import ast
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 import difflib
 import json
 from pathlib import Path
@@ -501,8 +506,8 @@ def collect(index, skip_docs, declarations):
     return nodes
 
 
-def compare(before, after, moves, checked, added, gone, docs, problems):
-    left, right = references(before), references(after, FOLDERS, problems)
+def compare(before, after, moves, checked, added, gone, docs, problems, right):
+    left = references(before)
     registered, aliases, export_edits, logger_uses = [], [], [], []
     transfers = [(k, v) for k, v in moves.items() if "::" in k and "." in k.split("::")[1]
                  and destination(owner(k), moves) != owner(v)]
@@ -670,7 +675,34 @@ def imports_report(before, after, moves):
     return report, unexplained
 
 
-def local_imports(index):
+@dataclass
+class LocalImport:
+    node: ast.stmt
+    place: tuple
+    origin: str
+    target: str
+    guard: str
+    binding: str
+
+
+def project_errors_only(node, index, mod):
+    """Recognize only project classes deriving directly from Exception."""
+    def project_error(expr):
+        if isinstance(expr, ast.Tuple):
+            return bool(expr.elts) and all(map(project_error, expr.elts))
+        if not isinstance(expr, ast.Name):
+            return False
+        module, _, name = index.resolve(mod + "::" + expr.id).partition("::")
+        if module not in index.trees:
+            return False
+        return any(isinstance(c, ast.ClassDef) and c.name == name and not c.decorator_list
+                   and len(c.bases) == 1 and isinstance(c.bases[0], ast.Name)
+                   and c.bases[0].id == "Exception" for c in index.trees[module].body)
+
+    return bool(node.handlers) and all(project_error(h.type) for h in node.handlers)
+
+
+def local_imports(index, moves):
     """Locate each import between non-import statements in a particular suite."""
     scopes = {}
     sites = defaultdict(list)
@@ -679,7 +711,10 @@ def local_imports(index):
         for field, suite in ast.iter_fields(parent):
             if not isinstance(suite, list):
                 continue
-            guard = "try" if isinstance(parent, TRIES) else guarded
+            guard = guarded
+            if isinstance(parent, TRIES) and guarded in ("", "project errors"):
+                guard = ("project errors" if moves and field == "body" and project_errors_only(parent, index, mod)
+                         else "try")
             if isinstance(parent, ast.If) and field == "body" and type_test(parent.test, aliases):
                 guard = "TYPE_CHECKING"
             position = 0
@@ -689,8 +724,11 @@ def local_imports(index):
                     if (functions and scope.split(".")[-1] == functions[-1].name) or (not scope and guard):
                         for e in edges(child, mod, index.paths):
                             for name, origin in e.names.items():
-                                key = mod + "::" + scope, name, origin, e.target, guard
-                                sites[key].append((place, child))
+                                key = mod + "::" + scope, name
+                                # "import pkg.child" binds pkg but must still load the same child.
+                                obj = e.target if isinstance(child, ast.Import) else index.resolve(origin)
+                                sites[key].append(LocalImport(child, place, origin, e.target, guard,
+                                                              destination(obj, moves)))
                     continue
                 if isinstance(child, DEFINITIONS):
                     key = (scope + "." + child.name).strip(".")
@@ -708,39 +746,89 @@ def local_imports(index):
     return scopes, sites
 
 
-def removed_sites(old, new):
-    """Don't guess which copy survived if two imports share a landmark."""
-    if len(old) <= len(new):
-        return []
-    counts = Counter(place for place, _ in old)
-    kept = Counter(place for place, _ in new)
-    if any(counts[place] != count for place, count in kept.items()):
-        return None
-    return [node for place, node in old if place not in kept]
+def check_retained(where, name, function, old, new, problems):
+    """A surviving local import rules out a lift, even if its source changed."""
+    if len(new) < len(old):
+        # Use exact landmarks for diagnostics only. Two copies at one
+        # landmark, or a relocated survivor, can make the line ambiguous.
+        counts = Counter((s.place, s.binding) for s in old)
+        kept = Counter((s.place, s.binding) for s in new)
+        if any(counts[key] != count for key, count in kept.items()):
+            lines = ", ".join(str(s.node.lineno) for s in old)
+            problems.append(f"{where} ambiguous partial removal of {name} at lines {lines}")
+        else:
+            for s in old:
+                if (s.place, s.binding) not in kept:
+                    problems.append(f"lifted import {where}:{s.node.lineno} {name}: "
+                                    f"remaining local binding in {function}")
+        return
+
+    def suites(sites):
+        # Keep the enclosing branch and order of bindings within it.
+        # Ignore intervening statements and how aliases were grouped.
+        groups = defaultdict(list)
+        for site in sites:
+            suite = site.place[:-1], site.place[-1][0]
+            groups[suite].append(site.binding)
+        return groups
+
+    current = suites(new)
+    for suite, expected in suites(old).items():
+        actual = iter(current[suite])
+        if not all(origin in actual for origin in expected):
+            problems.append(f"{where} local import {name}: {expected} -> {current[suite]}")
 
 
-def lifted_imports(args, before, after, moves, gone, problems):
-    old, local = local_imports(before)
-    new, remaining = local_imports(after)
+def replaced_by_move(expected, dst, name, parents, after, uses):
+    """A moved definition may become the file's own or be used via its module."""
+    if expected == dst + "::" + name and name in after.defs[dst]:
+        return True
+    if name in after.bindings[dst] or not parents:
+        return False
+    return any(isinstance(node, ast.Attribute) and node in uses and uses[node].origin == expected
+               and uses[node].root == expected.partition("::")[0] for node in ast.walk(parents[-1]))
+
+
+def shared_dependency(left, right, src, dst, origin, moves):
+    """Another top-level import already loads both the old and new module."""
+    if origin not in moves:
+        return False
+    source = origin.partition("::")[0]
+    target = moves[origin].partition("::")[0]
+    return any((src, alias) in left.imports and (dst, alias) in right.imports
+               and other != origin and other in moves and other.partition("::")[0] == source
+               and moves[other].partition("::")[0] == target and right.top[dst].get(alias) == moves[other]
+               for alias, other in left.top[src].items())
+
+
+def lifted_imports(args, before, after, moves, gone, problems, uses):
+    old, local = local_imports(before, moves)
+    new, remaining = local_imports(after, {})
     lifted = []
     unresolved = set()
     left = LiftProof(args.before, before, unresolved)
     right = LiftProof(args.after, after, unresolved)
     report_unresolved(unresolved)
-    for (scope, name, origin, target, guard), nodes in local.items():
+    for (scope, name), sites in local.items():
         dest = destination(scope, moves)
         if dest not in new or any(scope == k or scope.startswith(k + ".") for k in gone):
             continue  # definition changes are checked separately
-        expected = destination(origin, moves)
-        removed = removed_sites(nodes, remaining[dest, name, expected, destination(target, moves), guard])
         where = label(scope, before).removesuffix("::")
-        if removed is None:
-            lines = ", ".join(str(n.lineno) for _, n in nodes)
-            problems.append(f"{where} ambiguous partial removal of {name} at lines {lines}")
-            continue
         src, _, function = scope.partition("::")
         dst = dest.partition("::")[0]
-        for node in removed:
+        if kept := remaining.get((dest, name)):
+            check_retained(where, name, function.split(".")[-1], sites, kept, problems)
+            continue
+        for site in sites:
+            node, origin, target, guard = site.node, site.origin, site.target, site.guard
+            resolved = before.resolve(origin)
+            mapped = destination(resolved, moves)
+            if mapped != resolved and replaced_by_move(mapped, dst, name, new[dest], after, uses):
+                continue  # compare_uses checks the replacement against the manifest
+            # A moved definition can stop being re-exported from its old path.
+            expected = mapped if mapped != resolved else destination(origin, moves)
+            if guard == "project errors":
+                guard = "" if shared_dependency(left, right, src, dst, origin, moves) else "try"
             if guard:
                 problem = f"import left {guard} guard"
             elif not new[dest]:
@@ -751,17 +839,17 @@ def lifted_imports(args, before, after, moves, gone, problems):
                 problem = (left.check(src, old[scope], name, origin, False) or
                            right.check(dst, new[dest], name, expected, True) or
                            right.cycle(dst, name, left.graph[src]))
-            if not problem and destination(before.resolve(origin), moves) != after.resolve(expected):
+            if not problem and mapped != after.resolve(expected):
                 problem = "origin changed"
-            if not problem and isinstance(node, ast.Import) and not any(
-                    isinstance(stmt, ast.Import) and any(a.name == target for a in stmt.names)
-                    for stmt in after.trees[dst].body) and target != expected:
-                problem = f"missing submodule import {target}"
+            if not problem and isinstance(node, ast.Import) and site.binding != expected and not any(
+                    isinstance(stmt, ast.Import) and any(a.name == site.binding for a in stmt.names)
+                    for stmt in after.trees[dst].body):
+                problem = f"missing submodule import {site.binding}"
             if problem:
                 problems.append(f"lifted import {where}:{node.lineno} {name}: {problem}")
             else:
                 lifted.append(dict(file=before.paths[src], function=function, line=node.lineno,
-                                   name=name, origin=origin, resolved=before.resolve(origin)))
+                                   name=name, origin=origin, resolved=resolved))
     return lifted
 
 
@@ -781,9 +869,10 @@ def main():
         added, additions = declarations(args.after, after, before, added, problems)
         gone, removals = declarations(args.before, before, after, gone, problems)
         imports, unexplained = imports_report(before, after, moves)
-        lifted = lifted_imports(args, before, after, moves, gone, problems)
+        right = references(after, FOLDERS, problems)
+        lifted = lifted_imports(args, before, after, moves, gone, problems, right[0])
         registered, aliases, exports, loggers, doc_edits = compare(
-            before, after, moves, checked, added, gone, docs, problems)
+            before, after, moves, checked, added, gone, docs, problems, right)
     except (OSError, SyntaxError, ValueError) as exc:
         parser.error(str(exc))
     for src, dst in moves.items():

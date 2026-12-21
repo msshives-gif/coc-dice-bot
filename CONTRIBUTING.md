@@ -102,10 +102,17 @@ sequences. Use `--out .replay/upgrade.json` to inspect the replies and final sta
   - A name leaves a function only if every local binding of it goes. The tool also keeps imports
     to preserve restart lookups, keep a comment with its import or avoid leaving a suite empty.
 - `python tools/moved.py BEFORE AFTER MANIFEST` checks definitions and name bindings against the declared moves.
+  - The checker follows each local name through the declared moves. Changing the source, moving
+    an import within its suite, or splitting or merging statements leaves the import local.
+    Keep the same objects in the same order in each branch. Removing only some imports of one
+    name from a function fails.
   - For a lifted import, the same name must resolve to the same stable object at the top of the file.
     The checker examines both trees. It shares module resolution and the reading of patches with
     the lifter. Use `--json lifts.json` for accepted lifts, including redundant imports removed.
     Omit the manifest for lifts alone.
+  - Keep imports inside try and type guards. The checker allows a declared move out of a try
+    catching only project exceptions if another moved name already loads both the old and new
+    modules at the top of the respective files. The other lift checks still apply.
   - Run `python tools/cold_start.py DIR` after every lift. The checker rejects direct third-party
     lifts outside Discord. It cannot prove safe start-up order, availability of indirect optional
     dependencies or absence of indirect writes. Check the reported write sites by hand.
