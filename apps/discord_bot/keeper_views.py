@@ -19,13 +19,14 @@ from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, reply_error
 from cocbot.campaigns.quick_adjust import refuse_if_changed
-from cocbot.campaigns.questions import absolute_values
+from cocbot.campaigns.questions import absolute_values, keeper_waiting
 from cocbot.campaigns.service import RESOURCES, CampaignService, RosterEntry, resource_max, resource_value
 from cocbot.characters.service import CharacterError, InvalidState, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localized_names, render
 from cocbot.ui.keeper_text import (
     Screen,
+    WAITING_PAGE,
     change_lines,
     detail_screen,
     event_line,
@@ -34,6 +35,7 @@ from cocbot.ui.keeper_text import (
     parse_adjust,
     resource_name,
     roster_screen,
+    waiting_text,
 )
 
 ROSTER_COLOR = discord.Color.dark_purple()
@@ -65,18 +67,57 @@ def btn(ctx: Ctx, code: str, style=discord.ButtonStyle.secondary, emoji: Optiona
 
 # --- screens -----------------------------------------------------------------------------
 
-def render_roster(ctx: Ctx, campaign_id: int) -> Tuple[discord.Embed, "RosterView"]:
+def _with_waiting(screen, view, items, start, rebuild):
+    embed = to_embed(screen)
+    if not items:
+        return embed, view
+    if start >= len(items):
+        start = 0
+    heading = waiting_text(items, view.ctx.lang, start)
+    body = heading + "\n\n" + screen.description
+    if len(body) > 4096:  # a full roster can already occupy the whole description
+        cut = body.rfind("\n", 0, 4096)
+        tail = body[cut + 1:]
+        body = body[:cut]
+        for i in range(0, len(tail), 1024):
+            embed.add_field(name="\u200b", value=tail[i:i + 1024], inline=False)
+    embed.description = body
+    # Links count at their full length. Shorten the tail (recent history first)
+    # if the detail fields together would put the embed over Discord's limit.
+    excess = len(embed) - 6000
+    for index, field in reversed(list(enumerate(embed.fields))):
+        if excess <= 0:
+            break
+        trim = min(excess, len(field.value) - 1)
+        embed.set_field_at(index, name=field.name, value=field.value[:-trim - 1] + "…", inline=False)
+        excess -= trim
+    if len(items) > WAITING_PAGE:
+        target = start + WAITING_PAGE if start + WAITING_PAGE < len(items) else 0
+        button = discord.ui.Button(row=2, label=label("wl_page", view.ctx.lang, 80,
+                                   first=target + 1, last=min(target + WAITING_PAGE, len(items))))
+
+        async def page(interaction):
+            await show(interaction, view.ctx, lambda: rebuild(target))
+
+        button.callback = page
+        view.add_item(button)
+    return embed, view
+
+
+def render_roster(ctx: Ctx, campaign_id: int, start: int = 0) -> Tuple[discord.Embed, "RosterView"]:
     with campaigns(ctx) as svc:
         camp, member = svc.get(ctx.owner_id, campaign_id)
         entries = svc.roster(ctx.owner_id, campaign_id)          # Keeper roles only
         pending = svc.pending(ctx.owner_id, campaign_id)
         version, rules = svc.rules(ctx.owner_id, campaign_id)
+        waiting = keeper_waiting(svc.conn, campaign_id)
     screen = roster_screen(camp.name, entries, len(pending), version, rules, member.role, ctx.lang,
                            ended=camp.status != "active")
-    return to_embed(screen), RosterView(ctx, campaign_id, entries, pending)
+    return _with_waiting(screen, RosterView(ctx, campaign_id, entries, pending), waiting, start,
+                         lambda offset: render_roster(ctx, campaign_id, offset))
 
 
-def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int) -> Tuple[discord.Embed, "DetailView"]:
+def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int = 0) -> Tuple[discord.Embed, "DetailView"]:
     from apps.discord_bot.views import creation_notes_field
     with campaigns(ctx) as svc:
         entry = svc.entry(ctx.owner_id, campaign_id, investigator_id)
@@ -88,7 +129,10 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int) -> Tuple[dis
         from cocbot.campaigns.sanity_used import tally_line   # getting used to a horror
         used = tally_line(svc.conn, campaign_id, investigator_id, ctx.lang)
         day = f"{day}\n{used}" if used else day
-    return to_embed(detail_screen(entry, recent, ctx.lang, notes, skills, day)), DetailView(ctx, campaign_id, entry)
+        waiting = keeper_waiting(svc.conn, campaign_id, investigator_id)
+    screen = detail_screen(entry, recent, ctx.lang, notes, skills, day)
+    return _with_waiting(screen, DetailView(ctx, campaign_id, entry), waiting, start,
+                         lambda offset: render_detail(ctx, campaign_id, investigator_id, offset))
 
 
 HISTORY_PAGE = 15          # lines on one page of the History screen (Older / Newer reach every line)

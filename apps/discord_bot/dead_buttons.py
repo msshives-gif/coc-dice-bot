@@ -121,6 +121,15 @@ async def reply(client, interaction) -> None:
     controls = {"view": view} if view else {}
 
     def text() -> str:
+        from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+        with get_conn(client.db_path) as conn:
+            svc = CampaignService(conn)
+            camp = svc.campaign_for_channel(getattr(interaction, "channel_id", None))
+            keeper = camp and svc.role_of(camp.id, interaction.user.id) in KEEPER_ROLES
+        if keeper:
+            # Keep a recovered question's actual prompt and controls, or a specific refusal.
+            hint = render("wl_dead", lang).replace("\n", " / ")
+            return (hint + "\n" + line)[:2000] if line else hint
         if view:
             return (line or render("con1c_recovered", lang))[:2000]
         if line:
@@ -130,14 +139,7 @@ async def reply(client, interaction) -> None:
         if custom[0] == "tr3_adjust":
             return render("tr3_adjust_expired", lang)
         number = _roll_number(interaction.message)
-        from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
-        with get_conn(client.db_path) as conn:
-            svc = CampaignService(conn)
-            camp = svc.campaign_for_channel(getattr(interaction, "channel_id", None))
-            keeper = camp and svc.role_of(camp.id, interaction.user.id) in KEEPER_ROLES
-        if keeper:
-            hint = render("tr3_dead_keeper", lang)
-        elif number:
+        if number:
             hint = render("tr3_dead_roll", lang, id=number)
         else:
             hint = render("b16b_dead_by_hand", lang)

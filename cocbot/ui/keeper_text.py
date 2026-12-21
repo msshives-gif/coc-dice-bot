@@ -6,8 +6,10 @@ viewer's `/language` preference, so it can be unit-tested without discord.py.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
+from cocbot.campaigns.questions import WaitingQuestion
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.campaigns.service import RESOURCES, Event, ResourceChange, RosterEntry, resource_max, resource_value
 from cocbot.characters.service import ValidationError
@@ -110,6 +112,49 @@ class Screen:
     description: str
     fields: Tuple[Tuple[str, str], ...] = ()
     footer: str = ""
+
+
+WAITING_PAGE = 8
+
+
+def _age(asked: datetime, now: datetime, lang: str) -> str:
+    minutes = int((now - asked).total_seconds() // 60)
+    days = (now.date() - asked.date()).days
+    if minutes < 1:
+        return render("wl_now", lang)
+    if minutes < 60:
+        return render("wl_minutes", lang, n=minutes)
+    if days == 0:
+        return render("wl_hours", lang, n=minutes // 60)
+    return render("wl_yesterday", lang) if days == 1 else render("wl_days", lang, n=days)
+
+
+def waiting_text(items: Sequence[WaitingQuestion], lang: str, start: int = 0) -> str:
+    if not items:
+        return ""
+    now = datetime.now(timezone.utc)
+    lines = ["**" + render("wl_title", lang, n=len(items)) + "**"]
+    for item in items[start:start + WAITING_PAGE]:
+        code = "wl_" + item.kind.replace(".", "_")
+        if item.kind == "party" and item.players == 1:
+            code = "wl_party_one"
+        phrase = render(code, lang, n=item.players)
+        age = _age(item.asked_at, now, lang)
+        roll = " · " + render("wl_roll", lang, n=item.roll_id) if item.roll_id else ""
+        if lang == "both" and len(phrase + age + roll) > 65:
+            age = _age(item.asked_at, now, "en")
+        name = ""
+        if item.name:
+            clean = " ".join(item.name.split()).replace("`", "ʼ")
+            room = min(32, 82 - len(phrase + age + roll))
+            name = "`" + (clean if len(clean) <= room else clean[:room - 1] + "…") + "` · "
+        if item.guild_id and item.channel_id and item.message_id:
+            phrase = f"[{phrase}](https://discord.com/channels/{item.guild_id}/{item.channel_id}/{item.message_id})"
+        lines.append(f"{name}{phrase} · {age}{roll}")
+    more = len(items) - start - WAITING_PAGE
+    if more > 0:
+        lines.append(render("wl_more", lang, n=more))
+    return "\n".join(lines)
 
 
 def roster_screen(campaign_name: str, entries: Sequence[RosterEntry], pending_count: int, rules_version: int,

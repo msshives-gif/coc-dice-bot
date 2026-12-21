@@ -3,11 +3,17 @@ from __future__ import annotations
 
 import json
 from contextlib import contextmanager
+from dataclasses import dataclass, replace
+from datetime import datetime
 
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.characters.service import InvalidState
 from cocbot.i18n import Msg
 from cocbot.pulp.one_tx import one_tx
+
+
+# Unlike opener_keeper, these do not bind the decision to the person who opened it.
+KEEPER_AUDIENCES = ("keeper", "either", "member")
 
 
 def absolute_values(raw, shown):
@@ -81,7 +87,7 @@ def allowed(conn, q, actor, channel):
         return False
     rule, cid = q["audience"], q["campaign_id"]
     role = CampaignService(conn).role_of(cid, actor) if cid else None
-    if rule in ("keeper", "either", "member") and role in KEEPER_ROLES:
+    if rule in KEEPER_AUDIENCES and role in KEEPER_ROLES:
         return True
     if rule == "rollers":
         return str(actor) in q["snapshot"]["data"]["users"]
@@ -92,6 +98,111 @@ def allowed(conn, q, actor, channel):
     if rule == "opener_keeper":
         return role in KEEPER_ROLES
     return not cid or bool(role)
+
+
+@dataclass(frozen=True)
+class WaitingQuestion:
+    kind: str
+    name: str | None
+    asked_at: datetime
+    guild_id: str | None
+    channel_id: str | None
+    message_id: str | None
+    roll_id: int | None
+    players: int = 1
+
+
+def _keeper_offer(conn, q, data):
+    """Some shared posts can still have a player button after the Keeper's part ends."""
+    cid, iid = q["campaign_id"], q["investigator_id"]
+    if q["kind"] in ("defence", "swap") and q["roll_id"]:
+        from cocbot.combat import attacker_swapped, defence_of
+        # Choosing the attacker can settle the defence on the same post, and vice versa.
+        return not attacker_swapped(conn, q["roll_id"]) and not defence_of(conn, q["roll_id"])
+    if q["kind"] == "run.end" and q["roll_id"]:
+        from cocbot.pulp import runs
+        run = runs.of_roll(conn, q["roll_id"])
+        return run and (run.active or run.end == runs.WAIT)
+    if q["kind"] == "con.dying":
+        return not data.get("dead")  # Avoid death alone is the player's choice.
+    if q["kind"] == "con.wound" and q["event_id"]:
+        from cocbot.pulp.states import con_owed
+        return con_owed(conn, cid, iid) == q["event_id"]
+    if q["kind"] == "tough":
+        from cocbot.pulp import tough_guy
+        # Before Apply, the player alone can spend Luck. A redraw may also
+        # have replaced the payment offered by an older copy.
+        about = data["about"]
+        hits = tough_guy.target_hits(conn, iid, q["damage_id"], about["hit_of"], about["full"])
+        if not hits:
+            return False
+        if data["action"] == "pay":
+            own = tough_guy.own_lines(conn, q["damage_id"], iid, hits)
+            if tough_guy.redo_refusal(conn, cid, iid, hits, q["name"], own):
+                return False
+        return _same_payment(conn, cid, iid, data)
+    return True
+
+
+def _same_payment(conn, cid, iid, shown):
+    from cocbot.pulp import tough_guy
+    payment = tough_guy.payment(conn, cid, iid)
+    return (payment.event if payment else 0, payment.left if payment else 0) == (shown["payment"], shown["left"])
+
+
+def _post_id(q, data):
+    """An ephemeral reply can carry a message id but has no channel permalink."""
+    if data.get("private"):
+        return None
+    if q["kind"] == "bout":
+        public = ("spend" in data or "belief" in data and not data.get("news")
+                  or "typed" in data and not (data.get("origin") or {}).get("keeper"))
+        if not public:
+            return None
+    return q["message_id"]
+
+
+def keeper_waiting(conn, campaign_id, investigator_id=None) -> list[WaitingQuestion]:
+    """Shared decisions for the private Console, in posting order. Never rebuild a view here."""
+    rows = conn.execute(
+        "SELECT q.*, coalesce(i.name, r.investigator_name) AS name, "
+        "coalesce(c.guild_id, r.guild_id) AS guild_id, r.roll_id AS stored_roll "
+        "FROM questions q LEFT JOIN rolls r ON r.roll_id=q.roll_id AND r.channel_id=q.channel_id "
+        "LEFT JOIN campaign_channels c ON c.campaign_id=q.campaign_id AND c.channel_id=q.channel_id "
+        "LEFT JOIN investigators i ON i.investigator_id=coalesce(q.investigator_id,r.investigator_id) "
+        "WHERE q.campaign_id=? AND q.status='open' AND q.audience IN (?,?,?) "
+        "AND (? IS NULL OR coalesce(q.investigator_id,r.investigator_id)=?) "
+        "ORDER BY q.asked_at, q.question_id",
+        (campaign_id, *KEEPER_AUDIENCES, investigator_id, investigator_id))
+    items = []
+    parties = {}
+    repeats = set()
+    for q in rows:
+        try:
+            check_subject(conn, q)
+        except InvalidState:
+            continue
+        data = json.loads(q["snapshot"]).get("data") or {}
+        if not _keeper_offer(conn, q, data):
+            continue
+        if q["damage_id"] and q["kind"] in ("damage.target", "tough"):
+            # Each blast share can redraw Apply and Tough Guy for the same post.
+            key = (q["damage_id"], q["kind"], q["investigator_id"], q["channel_id"])
+            if key in repeats:
+                continue
+            repeats.add(key)
+        if q["kind"] == "party":
+            # One row per player, one shared post. Its first row may already be answered.
+            group = data.get("group") or q["question_id"]
+            if group in parties:
+                index = parties[group]
+                first = items[index]
+                items[index] = replace(first, name=None, players=first.players + 1)
+                continue
+            parties[group] = len(items)
+        items.append(WaitingQuestion(q["kind"], q["name"], datetime.fromisoformat(q["asked_at"]),
+                                     q["guild_id"], q["channel_id"], _post_id(q, data), q["stored_roll"]))
+    return items
 
 
 def finish(conn, key, status, actor, answer):
@@ -178,12 +289,8 @@ def check(conn, q, selected=None, *, answer=None):
         current = roster(conn, q["campaign_id"], q["snapshot"]["data"].get("target"))
         if current != q["snapshot"]["roster"]:
             raise InvalidState(Msg("con1c_roster"))
-    if q["kind"] == "tough":
-        from cocbot.pulp import tough_guy
-        payment = tough_guy.payment(conn, q["campaign_id"], q["investigator_id"])
-        shown = q["snapshot"]["data"]
-        if (payment.event if payment else 0) != shown["payment"] or (payment.left if payment else 0) != shown["left"]:
-            raise InvalidState(Msg("b15t_receipt_used"))
+    if q["kind"] == "tough" and not _same_payment(conn, q["campaign_id"], q["investigator_id"], q["snapshot"]["data"]):
+        raise InvalidState(Msg("b15t_receipt_used"))
     if q["roll_id"] is not None:
         from cocbot.rolls.service import RollService
         rolls = RollService(conn)
