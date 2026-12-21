@@ -343,7 +343,8 @@ class KeeperPickView(QuestionView):
             view = roll_view(self.db_path, roll, self.display_name, self.lang)
             from apps.discord_bot.posts.post_views import hold
             hold(view, await post_request_roll(interaction, self.lang, None, embed=embed, view=view))
-            from apps.discord_bot.play.rolls.after_roll import after_read          # a roll the bot read
+            from apps.discord_bot.play.rolls.after_roll import after_read
+            # Follow up if the bot judged this roll.
             await after_read(self.db_path, interaction, roll, self.lang)
             try:                                                        # a list weapon
                 from apps.discord_bot.play.combat.weapon_pick_views import offer_add

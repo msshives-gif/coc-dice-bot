@@ -164,7 +164,8 @@ class ReviewBioModal(BioModal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.compare_first()
-        from apps.discord_bot.creation.age_views import asks_first      # an age change that undoes a band asks
+        from apps.discord_bot.creation.age_views import asks_first
+        # Ask before an age change undoes a band.
         if await asks_first(interaction, self.ctx, self.investigator_id, self.rev, self.bio_values(), self.redraw):
             return
         try:

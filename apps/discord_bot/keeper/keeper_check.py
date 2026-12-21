@@ -47,7 +47,7 @@ async def sheet_command(db_path: str, interaction: discord.Interaction, investig
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
-    from apps.discord_bot.sheet.sheet_rest_views import SheetPagesView, keeper_loader     # the sheet's pages
+    from apps.discord_bot.sheet.sheet_rest_views import SheetPagesView, keeper_loader
     view = SheetPagesView(interaction.user.id, ctx.lang, keeper_loader(db_path, interaction.user.id, camp.id, iid,
                                                                       ctx.lang))
     await interaction.response.send_message(render("ks_sheet_private", ctx.lang), embed=embed, view=view,

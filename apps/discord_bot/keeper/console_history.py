@@ -15,7 +15,7 @@ from cocbot.db.sheet_outbox import typed
 from cocbot.i18n import label, localized_names
 from cocbot.pulp.insane_failures import reopened_roll
 from cocbot.pulp.states import dying_added
-from cocbot.pulp.tough_guy import revert_note       # Tough Guy's points come back
+from cocbot.pulp.tough_guy import revert_note
 from cocbot.ui.keeper_text import Screen, event_line, history_text
 
 HISTORY_PAGE = 15          # lines on one page of the History screen (Older / Newer reach every line)
@@ -131,6 +131,7 @@ class HistoryView(OwnedView):
                     permanent += "\n" + t(self.ctx, "fx14m_revert_arrived_kept",
                                           name=self.names.get(ev.investigator_id, "?"),
                                           marks=mark_names(svc.last_arrived_kept, self.ctx.lang))
+                # Reverting the hit restores Tough Guy points.
                 tough = revert_note(svc.conn, event_id)
                 if tough is not None:
                     permanent += "\n" + t(self.ctx, "fx15t_revert_back", name=self.names.get(tough[0], "?"),
@@ -166,7 +167,8 @@ class HistoryView(OwnedView):
                     post += "\n" + t(self.ctx, "fx17w_reopened", name=self.names[ev.investigator_id],
                                        id=svc.last_fatal_roll)
                     view = join_views(view, choice)
-            from apps.discord_bot.play.sanity.sanity_day_views import revert_bouts     # an insanity back, its bout
+            from apps.discord_bot.play.sanity.sanity_day_views import revert_bouts
+            # Restoring an insanity brings back its bout.
             bout_lines, bout_view = revert_bouts(self.ctx.db_path, withdrawn, self.ctx.lang)
             post += "".join("\n" + line for line in bout_lines)
             if bout_view is not None:

@@ -37,7 +37,7 @@ from cocbot.ui.opposed_text import comparison
 from cocbot.skill_names import specialization_title
 from cocbot.campaigns.checks import plan_check
 from cocbot.pulp.insane_failures import damage_due
-from cocbot.pulp.runs import opposed_lines          # Insanely hard to hit's failed Dodge
+from cocbot.pulp.runs import opposed_lines
 from cocbot.campaigns.sanity_bouts import trigger_line
 from cocbot.ui.pulp_text import split_message
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
@@ -82,7 +82,8 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
         await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
     except CharacterError as e:
-        from apps.discord_bot.play.combat.ammo_views import empty_reply      # an empty gun offers Reload
+        from apps.discord_bot.play.combat.ammo_views import empty_reply
+        # Offer Reload for an empty gun.
         if not await empty_reply(db_path, interaction, e, lang):
             await replies.reply_error(interaction, e, db_path)
         return
@@ -159,6 +160,7 @@ class OpposedView(QuestionView):
         from apps.discord_bot.play.combat.combat_result import result_lines
         with get_conn(self.db_path) as conn:
             extra = result_lines(conn, out.second, lang, runs=False)
+            # A failed Dodge can end Insanely Hard to Hit.
             after = opposed_lines(conn, out, lang)
             from apps.discord_bot.play.wounds.pulp_psychic import psychic_warnings
             after += psychic_warnings(conn, out.second, lang)
@@ -410,7 +412,8 @@ class OpposedModal(announcer.Modal):
             await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return
         except CharacterError as e:
-            from apps.discord_bot.play.combat.ammo_views import empty_reply  # an empty gun offers Reload
+            from apps.discord_bot.play.combat.ammo_views import empty_reply
+            # Offer Reload for an empty gun.
             if not await empty_reply(p.db_path, interaction, e, lang):
                 await replies.reply_error(interaction, e, p.db_path)
             return

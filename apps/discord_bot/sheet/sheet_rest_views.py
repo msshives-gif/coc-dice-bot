@@ -23,7 +23,7 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, skill_names, Msg
 from cocbot.ui import sheet_rest_text as txt
 from cocbot.specializations import names_for
-from cocbot.ui.experience_text import sheet_fields         # the experience package and its note
+from cocbot.ui.experience_text import sheet_fields
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.sheet_log import playing_campaign_id
 
@@ -58,6 +58,7 @@ def _add_fitting(embed: discord.Embed, fields, lang: str) -> None:
 def add_main_parts(conn, embed: discord.Embed, inv: Investigator, lang: str) -> discord.Embed:
     """The sheet's first page: money, the first weapons, the fellow investigators, and the portrait."""
     rest = sr.load(conn, inv.id)
+    # Include the experience package and its note.
     _add_fitting(embed, [*sheet_fields(conn, inv, lang),
                          *txt.main_fields(inv, rest, sr.credit_rating(conn, inv), weapon_texts(conn, inv, rest, lang),
                                           sr.fellows(conn, inv.id), lang)], lang)

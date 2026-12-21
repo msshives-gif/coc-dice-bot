@@ -28,7 +28,7 @@ from cocbot.pulp.states import (
     UNCONSCIOUS_CON,
     UNCONSCIOUS_ZERO,
     dying_roll_outcome,
-    con_owed,     # a typed CON check may have made this roll
+    con_owed,
     con_failed,
     drop_unfit,
     unfit,
@@ -108,6 +108,7 @@ class WoundNextView(_OnceView):
         cid, iid, ev = self.hit
         why = reason_gone_in(conn, cid, iid, self._name(), ev, up=True, switch=True)
         if why is None:
+            # A typed CON check may already have settled this roll.
             if con_owed(conn, cid, iid) != int(ev):
                 # Only attribute it to healing if the gain came before another hit, roll or new day.
                 change = conn.execute(
@@ -351,8 +352,9 @@ class DyingView(_OnceView):
         return why
 
     async def _con(self, interaction: discord.Interaction) -> bool:
-        if self._standard_now():                # the dying roll by the campaign's rules now (7e), as
-            from apps.discord_bot.play.wounds.wound_views import std_dying_con      # a plain /check CON is read
+        if self._standard_now():
+            from apps.discord_bot.play.wounds.wound_views import std_dying_con
+            # Use the campaign's current 7e rules, as for a typed /check CON.
             return await std_dying_con(self, interaction)
         why = self._gone((DYING,))
         if why is not None:

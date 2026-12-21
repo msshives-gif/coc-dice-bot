@@ -26,7 +26,7 @@ from cocbot.i18n import Msg, label, localized_names, render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.pulp import table_effects as TE
-from cocbot.pulp.amnesia import BOUT_TABLES as _BOUTS, is_amnesia     # the bot sets its own
+from cocbot.pulp.amnesia import BOUT_TABLES as _BOUTS, is_amnesia
 from cocbot.pulp.service import PulpService
 from cocbot.rolls.outcome import outcome
 from cocbot.ui.pulp_text import table_text, dice_unit
@@ -92,6 +92,7 @@ class TableNextView(QuestionView):
             code = "tr2_keeper_apply" if target.campaign_id else "nt_btn_apply"
             self.apply_button = self._button(label(code, lang, 80, name=target.name, fit_field="name"), "📝",
                                              self._apply, discord.ButtonStyle.danger)
+        # The bot sets amnesia itself when it suspends talents.
         amnesia = any(is_amnesia(k, entry) for k in _BOUTS) and _suspends(db_path, target)
         if entry.condition is not None and target.campaign_id is not None and not amnesia:
             self.condition_button = self._button(label("nt_btn_condition", lang, 80), "📌", self._condition,
@@ -410,7 +411,7 @@ class TableNextView(QuestionView):
                         await message.edit(view=self)
                     except discord.HTTPException:
                         log.warning("Could not disable the original Add button")
-            from apps.discord_bot.creation.pulp_talent_choice import ask_choice          # its choice, asked now
+            from apps.discord_bot.creation.pulp_talent_choice import ask_choice
             await ask_choice(interaction, self.db_path, self.lang, self.target.inv.id, change.talent_key,
                              public=self.target.campaign_id is not None)
         return cb

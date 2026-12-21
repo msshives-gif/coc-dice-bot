@@ -15,7 +15,7 @@ import discord
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx, service, OwnedView
 from cocbot.campaigns.creation import (CreationCampaign, choosable_campaigns, creation_rules,
-                                       low_hp_in_force)      # from the start
+                                       low_hp_in_force)
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState
@@ -52,6 +52,7 @@ def created_campaign_line(ctx: Ctx, inv: Investigator, choices: int) -> Optional
     if cr.campaign is not None:
         text = render("ha_created_for", ctx.lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
         with get_conn(ctx.db_path) as conn:
+            # The campaign's low HP setting applies from creation.
             if low_hp_in_force(conn, inv):
                 text += "\n" + render("cs_k_created_low_hp", ctx.lang, campaign=cr.campaign.name)
         return text

@@ -10,7 +10,7 @@ from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.announcer import keeper_mention
 from apps.discord_bot.posts.post_views import announce
-from cocbot.campaigns.carried import leave_line     # the marks it carries
+from cocbot.campaigns.carried import leave_line
 from cocbot.campaigns.lifecycle import end as end_campaign, closing
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError, InvestigatorService
@@ -81,6 +81,7 @@ async def confirm_leave(interaction, ctx, camp):
             name = InvestigatorService(conn).get(interaction.user.id, p.investigator_id).name if p else None
             svc.leave(interaction.user.id, camp.id)
             keeper = keeper_mention(conn, camp.id)
+            # Show the marks the investigator carries away.
             carries = leave_line(conn, p.investigator_id, camp.id, ctx.lang) if p else None
         user = mention(interaction.user.id)
         post = (render("un_post_left", ctx.lang, name=name, user=user, campaign=camp.name, keeper=keeper) if name
@@ -100,7 +101,8 @@ async def confirm_remove(interaction, ctx, camp, user, reason):
             p = svc._active_participant_of_user(camp.id, user.id)
             inv = repo.get(conn, p.investigator_id) if p else None
             svc.remove_player(interaction.user.id, camp.id, user.id, reason=reason)
-            from cocbot.campaigns.carried import leave_line     # the marks it carries
+            from cocbot.campaigns.carried import leave_line
+            # Show the marks the investigator carries away.
             carries = leave_line(conn, inv.id, camp.id, ctx.lang) if inv else None
         named = {c: render("un_post_removed_name", c, name=inv.name) if inv else "" for c in ("en", "zh")}
         post = render("un_post_removed", ctx.lang, user=mention(user.id), campaign=camp.name, name=named)
@@ -129,7 +131,8 @@ async def confirm_end(interaction, ctx, camp, names):
             with view.answering(it, "end") as conn:
                 closed = closing(conn, camp.id)         # said in the end post
                 done, freed, _ = end_campaign(conn, it.user.id, camp.id)
-                from cocbot.campaigns.carried import end_lines      # the marks each carries
+                from cocbot.campaigns.carried import end_lines
+                # Show what each investigator carries away.
                 carries = end_lines(conn, camp.id, ctx.lang)
         except CharacterError as e:
             await replies.reply_error(it, e, ctx.db_path)

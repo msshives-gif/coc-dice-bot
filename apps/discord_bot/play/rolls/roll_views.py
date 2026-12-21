@@ -46,7 +46,7 @@ from cocbot.pulp import judged, psychic, judged as J
 from cocbot.db import repo_investigators
 from cocbot.pulp.psychic import CON
 from cocbot.rulesets import PULP
-from cocbot.campaigns.standing import roll_campaign     # never a campaign roll
+from cocbot.campaigns.standing import roll_campaign
 
 log = logging.getLogger(__name__)
 
@@ -289,8 +289,8 @@ class LuckButtonView(QuestionView):
         if damage:                  # Roll damage, the weapon picked (apps/discord_bot/play/combat/damage_views.py)
             from apps.discord_bot.play.combat.damage_views import add_damage_buttons
             add_damage_buttons(self, db_path, roll, lang, damage)
-        # every button here acts only while the roll's campaign is active and its investigator
-        # still plays in it (cocbot/campaigns/standing.py)
+        # A personal roll stays personal even in a campaign channel. For a campaign roll,
+        # the campaign must still be active and the investigator must still play in it.
         about = (roll_campaign(roll), roll.investigator_id)
         gate(self, db_path, lambda: about)
 

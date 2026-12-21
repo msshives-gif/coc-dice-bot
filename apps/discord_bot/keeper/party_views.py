@@ -803,7 +803,8 @@ class PromptView(QuestionView):
             if roll is None:
                 return
             await after_check(self.db_path, it, roll, lang, box.get("j"))
-            from apps.discord_bot.play.rolls.after_roll import after_read      # as the player's own press
+            from apps.discord_bot.play.rolls.after_roll import after_read
+            # Give the same follow-up as a press by the player.
             await after_read(self.db_path, it, roll, lang)
             await self._redraw(prompt, it.followup.send)
             await self._say_loss(it, notes)

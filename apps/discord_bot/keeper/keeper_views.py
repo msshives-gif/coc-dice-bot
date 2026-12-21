@@ -25,8 +25,8 @@ from cocbot.campaigns.hits import loss
 from cocbot.campaigns.keeper_sheet import change_snapshot, keeper_change
 from cocbot.campaigns.questions import absolute_values, keeper_waiting
 from cocbot.campaigns.quick_adjust import refuse_if_changed, keeper_adjust
-from cocbot.campaigns.sanity_day import day_line   # Sanity lost today
-from cocbot.campaigns.sanity_used import tally_line   # getting used to a horror
+from cocbot.campaigns.sanity_day import day_line
+from cocbot.campaigns.sanity_used import tally_line
 from cocbot.campaigns.service import RESOURCES, CampaignService, RosterEntry, resource_max, resource_value, MP_CEILING
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -43,7 +43,9 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int =
         recent = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=5, recent=True)
         notes = creation_notes_field(svc.conn, entry.investigator, ctx.lang)   # the Keeper's language
         skills = localized_names(svc.conn)                  # a sheet line's skill in the Keeper's language
+        # Sanity lost today.
         day = day_line(svc.conn, campaign_id, investigator_id, ctx.lang)
+        # Progress towards getting used to each horror.
         used = tally_line(svc.conn, campaign_id, investigator_id, ctx.lang)
         day = f"{day}\n{used}" if used else day
         waiting = keeper_waiting(svc.conn, campaign_id, investigator_id, keeper=ctx.owner_id)
@@ -152,7 +154,7 @@ class DetailView(OwnedView):
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
-        from apps.discord_bot.sheet.sheet_rest_views import SheetPagesView, keeper_loader     # the sheet's pages
+        from apps.discord_bot.sheet.sheet_rest_views import SheetPagesView, keeper_loader
         view = SheetPagesView(interaction.user.id, self.ctx.lang, keeper_loader(
             self.ctx.db_path, interaction.user.id, self.campaign_id, self.investigator_id, self.ctx.lang))
         await interaction.response.send_message(t(self.ctx, "ks_sheet_private"), embed=embed, view=view,
@@ -279,7 +281,8 @@ class AdjustModal(KeeperModal):
                         pass
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "adjust_nothing"))
                     return
-                from cocbot.campaigns.sanity_bouts import open_bout     # a loss during a bout asks
+                from cocbot.campaigns.sanity_bouts import open_bout
+                # A loss during a bout needs confirmation.
                 bout = open_bout(svc.conn, self.campaign_id, self.investigator_id) if any(
                     c.field == "san" and c.old is not None and c.new < c.old for c in changes) else None
                 if "hp" in values:

@@ -132,3 +132,15 @@ TO_SPLIT = {
     # posts/post_text, mechanics/ruleset_text, creation/talent_text, rolls/talent_text, sanity/table_text, campaigns/pulp_text, wounds/wound_text, luck/luck_text
     "cocbot/ui/pulp_text.py",
 }
+
+# Maximum lines until each Discord file is split by subject.
+LARGE = {
+    "apps/discord_bot/creation/points_views.py": 900,
+    "apps/discord_bot/creation/pulp_creation_views.py": 1000,
+    "apps/discord_bot/keeper/party_views.py": 1050,
+    "apps/discord_bot/play/rolls/opposed_views.py": 750,
+    "apps/discord_bot/play/sanity/sanity_day_views.py": 950,
+    "apps/discord_bot/play/sanity/sanity_loss_views.py": 750,
+    "apps/discord_bot/play/wounds/wound_views.py": 750,
+    "apps/discord_bot/recovery/question_recovery.py": 750,
+}

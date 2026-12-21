@@ -101,7 +101,10 @@ def command_data(cmd, tree):
     if cmd.name == "check" and "plain_check" in cmd.extras:
         # Party prompts must call the very function captured by /check.
         plain = cmd.extras["plain_check"]
-        if inspect.getclosurevars(inspect.unwrap(cmd.callback)).nonlocals["plain_check"] is not plain:
+        captured = inspect.getclosurevars(inspect.unwrap(cmd.callback)).nonlocals
+        if "plain_check" not in captured:
+            raise ValueError("/check no longer captures the party prompt's plain_check callback")
+        if captured["plain_check"] is not plain:
             raise ValueError("The party prompt and /check use different callbacks")
     perms = cmd.default_permissions
     payload["default_member_permissions"] = perms.value if perms is not None else None

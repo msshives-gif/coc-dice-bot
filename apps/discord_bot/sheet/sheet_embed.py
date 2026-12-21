@@ -13,19 +13,19 @@ from cocbot.db.repo_skill_defs import skill_display_names
 from cocbot.i18n import Msg, label, render, decode_msgs, localized_names
 from cocbot.campaigns.service import CampaignService
 from cocbot.specializations import (OWN_LANGUAGE,
-                                    names_for)         # a specialization: the family in the viewer's language
+                                    names_for)
 from cocbot.ui.keeper_text import campaign_sheet_note, skill_cap_msg
-from cocbot.campaigns.creation import (hp_in_force,      # the hit points Finish writes
+from cocbot.campaigns.creation import (hp_in_force,
                                        low_hp_in_force, creation_rules)
-from cocbot.ui.creation_text import (occupation_title,           # the occupation whose rules were checked
+from cocbot.ui.creation_text import (occupation_title,
                                      creation_notes_text)
 from cocbot.export.sheet_import import sheet_field
-from cocbot.campaigns.sanity_day import day_line     # Sanity lost today, for the player too
-from cocbot.pulp.states import keys_of, mark_sheet      # the states beside HP
+from cocbot.campaigns.sanity_day import day_line
+from cocbot.pulp.states import keys_of, mark_sheet
 from cocbot.campaigns.carried import sheet_line
 from cocbot.skill_names import skill_name
 from cocbot.rolls.improvement import ticked
-from cocbot import specializations as specs          # read now, from the sheet as it is
+from cocbot import specializations as specs
 from cocbot.ui.sheet_text import ListPage, build_sheet_text
 
 _STATUS_COLOR = {
@@ -75,9 +75,11 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     shown = with_own_language(cctx.investigator if cctx is not None else inv)
     shown = hp_in_force(svc.conn, shown)                    # one reading with the PDF and Finish
     names = skill_display_names(svc.conn, shown.skills.keys())
+    # Show each specialization's family in the viewer's language.
     names.update(names_for(svc.conn, list(shown.skills), lang, investigator=shown))
     ticks = mark_ticks(svc.conn, inv.id, names, lang)       # ticked skills marked in the list
     active = svc.active(inv.owner_user_id, guild_id)
+    # Include the occupation used to check the rules.
     embed = build_sheet_embed(shown, names, active_here=bool(active and active.id == inv.id), lang=lang,
                               occupation=occupation_title(svc.conn, shown, lang))
     if ticks is not None:
@@ -97,14 +99,17 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
         names = ({c: ", ".join(x.shown(c) for x in conditions) for c in ("en", "zh")} if lang == "both" and conditions
                  else [x.shown(lang) for x in conditions])      # the bot's conditions in the reader's language
         title, text = campaign_sheet_note(cctx.campaign.name, names, lang)
+        # Show today's Sanity loss to the player too.
         text = f"{text}\n{day_line(svc.conn, cctx.campaign.id, inv.id, lang)}"[:1024]
         embed.add_field(name=title, value=text, inline=False)
+        # Show states beside HP.
         mark_sheet(embed, keys_of(conditions), lang)
     else:                                                   # marks carried, read only
         carried = sheet_line(svc.conn, inv.id, lang)
         if carried is not None:
             embed.add_field(name=carried[0], value=carried[1], inline=False)
-    from apps.discord_bot.sheet.sheet_rest_views import add_main_parts      # money, weapons, fellows, portrait
+    from apps.discord_bot.sheet.sheet_rest_views import add_main_parts
+    # Include money, weapons, fellow investigators and portrait.
     return add_main_parts(svc.conn, embed, shown, lang)
 
 
@@ -154,6 +159,7 @@ def creation_notes_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[s
     notes = [Msg("tr3_pdf_belief", state=Msg("fx17c3_believer" if inv.believer else "fx17c3_nonbeliever"))
              if getattr(note, "code", None) == "fx17y_assumed" else note
              for note in decode_msgs(inv.creation_notes)]
+    # Read specializations from the current sheet.
     live = [Msg("fx13p_own_dup", name=specs.display_names(conn, fam, label), own=inv.own_language)
             for key, fam, label, *_ in specs.carried(conn, specs.own_language_twins(conn, inv, list(inv.skills)))]
     if not notes and not live:

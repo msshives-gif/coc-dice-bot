@@ -371,8 +371,9 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
         # buttons that follow from it when Discord did not show it
         settled = next((s for s in (settled_already(view.db_path, rid, interaction.user.id, lang) for rid in spent)
                         if s), None)
-        if stale:       # the post is behind the set (its edit and its repost failed): what stands
-            from apps.discord_bot.play.combat.damage_text import damage_text       # now, then the post drawn again with its Apply
+        if stale:
+            from apps.discord_bot.play.combat.damage_text import damage_text
+            # The edit and repost failed. Show the current damage, then redraw the post with Apply.
             now = f"{render('fx15y_set_now', lang)}\n{damage_text(d, lang, db_path=view.db_path, luck=False)}"
             await replies.private(interaction, f"{settled}\n{now}" if settled else now)
             await redraw_fresh(view, message, interaction.followup.send)

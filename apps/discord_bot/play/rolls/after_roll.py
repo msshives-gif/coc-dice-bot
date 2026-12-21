@@ -20,7 +20,7 @@ from cocbot.combat_luck import on_a_post
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.pulp import judged as J
-from cocbot.pulp.amnesia import held_at     # rolled while the hero's talents were suspended
+from cocbot.pulp.amnesia import held_at
 from cocbot.pulp.states import DYING, STABILISED, dying_roll_outcome, held_keys, names_text, MAJOR_WOUND
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.push import can_push
@@ -48,7 +48,7 @@ def consequence_title(conn, roll, lang):
         rec = int_record(conn, roll)
         if rec and not rec[4]:
             return render("tr2_int_safe", lang, name=roll.investigator_name or "?")
-    from apps.discord_bot.play.wounds.pulp_psychic import offer_psychic     # pulp_psychic imports the roll helpers here
+    from apps.discord_bot.play.wounds.pulp_psychic import offer_psychic
     if roll.rules.ruleset == PULP and offer_psychic(conn, roll):
         return render("tr2_power_wait", lang, title="{title}")
 
@@ -74,7 +74,8 @@ def result_lines(conn, roll, lang: str):
         out.append(render("s1_roll_line", lang, name=roll.investigator_name or "?", states=names_text(keys, lang)))
     from apps.discord_bot.play.wounds.pulp_psychic import psychic_warnings, roll_lines
     out += roll_lines(conn, roll, lang)     # the cost as it stands (or still owed after a failed roll)
-    from cocbot.campaigns.sanity_day import int_record      # the loss's INT roll, said before any Luck
+    from cocbot.campaigns.sanity_day import int_record
+    # Show the loss's INT roll before any Luck spend.
     rec = int_record(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
     if roll.subject_key == "CON" and (judged is not None or dying in ("held", "died")):
         out.append(render("fx18v_regular", lang, target=roll.target))
@@ -86,6 +87,7 @@ def result_lines(conn, roll, lang: str):
             out.append(render("fx14l_tk_no_push", lang))
     out += fatal_lines(conn, roll, lang)
     out += psychic_warnings(conn, roll, lang)
+    # Check whether talents were suspended when the hero rolled.
     if roll.rules.ruleset == PULP and held_at(conn, roll.investigator_id, roll.created_at) is not None:
         out.append(render("am_roll_line", lang, name=roll.investigator_name or "?"))
     return out

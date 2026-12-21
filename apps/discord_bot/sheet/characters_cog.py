@@ -26,13 +26,13 @@ from cocbot.ui.creation_text import occupation_title, occupation_label
 from cocbot.rulesets import default_ruleset
 from cocbot.occupations.service import all_skill_keys
 from cocbot.specializations import held
-from cocbot.campaigns import modern              # not the modern-only ones (switch off)
+from cocbot.campaigns import modern
 from cocbot.campaigns.creation import plan_creation, NO_CAMPAIGN_OPTION, choosable_campaigns
 from cocbot.rolls.improvement import set_tick
-from cocbot.skill_names import skill_name     # as the tick lines
+from cocbot.skill_names import skill_name
 from cocbot.occupations import catalogue
-from apps.discord_bot.sheet.sheet_rest_views import SheetPagesView, player_loader     # the sheet's pages
-from apps.discord_bot.posts.post_views import hold         # a public sheet loses its page buttons when time is up
+from apps.discord_bot.sheet.sheet_rest_views import SheetPagesView, player_loader
+from apps.discord_bot.posts.post_views import hold
 from apps.discord_bot.sheet.sheet_pdf_command import player_pdf
 from apps.discord_bot.sheet.sheet_import_command import import_command
 from apps.discord_bot.play.rolls.improvement_views import run_development
@@ -170,6 +170,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             await replies.reply_error(interaction, e, self.db_path)
             return
         view = SheetPagesView(interaction.user.id, ctx.lang, player_loader(ctx, inv.id))
+        # Remove the page buttons from a public sheet on timeout.
         hold(view, await interaction.response.send_message(embed=embed, view=view, ephemeral=not public))
 
     @announcer.command(name="pdf", description="Get an investigator's sheet as a filled PDF (only you see it)")
@@ -294,6 +295,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             return
         code = "b3_tick_unchanged_on" if ticked else "b3_tick_unchanged_off"
         with get_conn(self.db_path) as conn:
+            # Use the same names as the tick lines.
             shown = {c: skill_name(conn, key, c) for c in ("en", "zh")}
         await replies.private(interaction, render(code, ctx.lang, name=inv.name, skill=shown))
 
@@ -307,7 +309,8 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
-        from apps.discord_bot.play.luck.pulp_cog import send_result       # the whole result, in as many messages as it needs
+        from apps.discord_bot.play.luck.pulp_cog import send_result
+        # Send the whole result across as many messages as needed.
         await send_result(interaction, text, public=True, allowed_mentions=discord.AllowedMentions.none())
 
     @announcer.command(name="archive", description="Archive an investigator (reversible)")

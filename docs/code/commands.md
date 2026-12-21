@@ -9,7 +9,7 @@ The bot builds its command tree in `apps/discord_bot/main.py::CocBot.setup_hook`
 `CampaignCog`, `KeeperCog`, `PulpCog`, each a `commands.GroupCog` that is one top-level group) and then calls
 `apps/discord_bot/main.py::register_commands`. That function registers `/report`, `/roll`, `/check`, `/rolls` and `/language`
 in that order, sets the error handler and calls `apps/discord_bot/keeper/adjust_commands.py::register_adjust`
-for the top-level `/adjust`. The bot registers no context-menu commands.
+for the top-level `/adjust`. Nothing else adds commands. The bot registers no context-menu commands.
 
 Every command goes through the wrapper in `apps/discord_bot/posts/announcer.py`:
 

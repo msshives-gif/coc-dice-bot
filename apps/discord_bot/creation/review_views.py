@@ -19,17 +19,17 @@ from apps.discord_bot.creation.choices_views import choice_slots
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.questions import Question
 from cocbot import specializations as specs
-from cocbot.campaigns import modern          # modern-only skills not offered (switch off)
+from cocbot.campaigns import modern
 from cocbot.ui import skills_panel
-from cocbot.characters.service import (CharacterError, UnspentPoints, zero_stops,          # CON 0 or starting Sanity 0
-                                       UNSPENT_NOTE_CODES)      # read from the values instead (finish_warnings)
+from cocbot.characters.service import (CharacterError, UnspentPoints, zero_stops,
+                                       UNSPENT_NOTE_CODES)
 from cocbot.i18n import label, localize, render, Msg, skill_names, localized_names
 from cocbot.occupations.rules import choice_count, named_slot
 from cocbot.occupations.service import ChoicesChanged, all_skill_keys, load_picks, skill_bases
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
 from apps.discord_bot.creation.creation_standing import EMBED_ROOM, PANEL_FIELDS, balance, fit
 from cocbot.ui.creation_text import (occupation_label,
-                                     occupation_title)          # the Bio title with the rules' occupation
+                                     occupation_title)
 from cocbot.pulp import data as pulp_data
 from cocbot.characters import experience as xp, sheet_rest as sr
 from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
@@ -266,6 +266,7 @@ def finish_errors(r: R, check) -> list:
     if not r.inv.is_complete:          # finalize's first refusal, which the creation check does not make
         errors = [e for e in errors if getattr(e, "code", None) != "enter_characteristics"]
         errors.insert(0, Msg("enter_characteristics", stats=", ".join(r.inv.missing_characteristics)))
+    # Zero CON or starting Sanity stops Finish.
     return [*zero_stops(r.inv), *errors]
 
 
@@ -316,6 +317,7 @@ def findings(r: R, check) -> Findings:
                   if getattr(w[0], "code", None) not in hard]
         errors = [e for e in errors if getattr(e, "code", None) in hard]
         f.imported = len(warned)
+        # finish_warnings reads these from the imported values.
         check.warnings = [w for w in check.warnings if getattr(w, "code", None) not in UNSPENT_NOTE_CODES | si.REPLACED]
     f.finish_ok = not errors
     stops = _pick_fixes(r, occ) if any(getattr(e, "code", None) == "picks_missing" for e in errors) else []
@@ -345,6 +347,7 @@ def summary_lines(r: R, check) -> List[str]:
     """The investigator in a few lines: name and occupation, archetype and talents (Pulp), package, and the
     balance block (the budgets, Credit Rating and the money it gives, once)."""
     occ = r.svc.occupation_of(r.inv)
+    # Show the Bio title alongside the occupation used for the rules.
     lines = [r.t("u5_sum_name", name=r.inv.name, occupation=occupation_title(r.svc.conn, r.inv, r.lang) or "—")]
     if r.inv.is_pulp:
         from apps.discord_bot.creation.pulp_creation_views import creation_talents
@@ -394,6 +397,7 @@ def list_text(r: R, f: Findings, room: int = DESCRIPTION) -> str:
 def _skills_blocks(r: R, check, occ, full: bool, form_keys: Sequence[str], limits: Sequence[int],
                    total: int) -> List[str]:
     """The skills panel as text blocks (cocbot.ui.skills_panel.pack) for this hero's screen."""
+    # Omit modern-only skills when the campaign turns them off.
     offered = modern.offered(r.svc.conn, r.inv, all_skill_keys(r.svc.conn, r.inv.ruleset)) + specs.held(r.svc.conn, r.inv.id)
     rows, unknown = skills_panel.panel_rows(check.rows, skill_bases(r.svc.conn, r.inv), offered, r.names, full,
                                             current=r.inv.skills)

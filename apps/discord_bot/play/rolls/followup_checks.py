@@ -123,7 +123,8 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
         await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return None
     except CharacterError as e:
-        from apps.discord_bot.play.combat.ammo_views import empty_reply     # Reload for the Keeper too
+        from apps.discord_bot.play.combat.ammo_views import empty_reply
+        # Offer Reload to the Keeper too.
         if not await empty_reply(db_path, interaction, e, lang, player=r[0], campaign_id=int(campaign_id)):
             await replies.reply_error(interaction, e, db_path)
         return None

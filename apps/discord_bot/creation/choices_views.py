@@ -80,7 +80,7 @@ def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[s
         bases.setdefault(key, base[0] if base else bases.get(family))
     positions = pick_positions(occ)
     done = sum(1 for p in positions if p in picks)
-    from apps.discord_bot.creation import creation_standing as standing      # the balance block first
+    from apps.discord_bot.creation import creation_standing as standing
     lines = [standing.balance(r), "",       # lines around names that carry both languages: said once
              standing.once("choices_header", r.lang, occ=occupation_label(occ, r.lang), done=done,
                            total=len(positions), left=len(positions) - done), "",

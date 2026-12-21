@@ -219,8 +219,9 @@ def resume_in_editor(inv: Investigator) -> bool:
 def _base_embed(r: R, step: str, footer_code: str = "footer_saves") -> discord.Embed:
     """Default to navigation alone. Many steps carry unsaved input between screens."""
     from apps.discord_bot.creation.campaign_choice_views import header_line
-    from apps.discord_bot.creation.creation_standing import step_heading      # which step of how many
+    from apps.discord_bot.creation.creation_standing import step_heading
     age_on = r.inv.is_pulp or age_rules.campaign_allows(r.svc.conn, r.inv)      # also once done
+    # Show the step number and the total.
     e = discord.Embed(title=f"{r.inv.name} — {step_heading(step, r.lang, r.inv.is_pulp, age_on)}"[:256],
                       color=discord.Color.dark_teal())
     # An older copy of the message can stay open after Finish in another panel.

@@ -1,8 +1,56 @@
 # Architecture
 
-The decisions behind the code, and the data model they started from. Where things are today
-(the two layers, the modules for each moment of play, the exceptions to the layering) is in
-[CONTRIBUTING.md](../CONTRIBUTING.md), which links the pages for changing the code (`docs/code/`).
+Start with the [table of moments of play](../CONTRIBUTING.md#where-each-moment-of-play-lives)
+to find a feature on both sides of the bot. For a slash command, look up its handler in the
+[command index](code/commands.md). To follow one from the dice to the buttons, read
+[a check](code/a-check.md).
+
+## Discord
+
+`apps/discord_bot/` handles commands, posts and interactions. It calls `cocbot/` for rules,
+storage and text. The rules can run without Discord and never import the app.
+
+The packages below are in import order. A package can use its own modules and earlier packages.
+All the parts of `play` share one place in that order.
+
+| Package or file under `apps/discord_bot/` | What to look for |
+|---|---|
+| `posts` | Shared views and forms, private replies, public announcements, panels and controls for stored questions. |
+| `campaigns` | Campaign commands, membership and join offers, channel context and the Keeper's choice of participant. |
+| `creation` | The steps from a draft to a finished investigator, including occupations, Pulp choices, points and review. |
+| `play` | `rolls` handles checks and their follow-ups, `wounds` handles injuries and healing, and `combat` handles weapons and damage. `sanity` handles losses, bouts and table results. `luck` holds Pulp commands and spending prompts. |
+| `sheet` | Character commands, the investigator list, player and Keeper sheets, the editor and PDF exchange. |
+| `keeper` | The Keeper Console, roster, party prompts, adjustments and History. |
+| `recovery` | Replies to expired controls and reconstruction of questions and screens from saved data. |
+| `main.py` | The bot, command registration, startup and interaction dispatch. |
+
+### Following a press
+
+Discord.py looks up the button in its live views and schedules a match. In the same call,
+`apps/discord_bot/main.py::CocBot.dispatch` starts watching for a response and asks
+`apps/discord_bot/recovery/dead_buttons.py::catch` whether any view took the press.
+
+On a live view, `apps/discord_bot/posts/announcer.py::View` wraps the button's callback.
+`apps/discord_bot/posts/announcer.py::run` opens a request for this interaction and calls
+the callback. The callback checks who pressed, calls the rules and can answer just that person
+with `apps/discord_bot/posts/replies.py::private`. When the callback finishes, even if it
+raises, `run` attempts delivery of pending sheet changes and retries older ones in the channel.
+
+After a restart the live views are gone. On a press, `recovery` uses the control's ID and
+the database to offer a fresh control or reopen a saved screen privately. For a stored question,
+`apps/discord_bot/recovery/question_recovery.py::rebuild` ties the new control to the same
+row. If the bot cannot rebuild the control, it tells the presser how to continue.
+See [what survives a restart](code/restart.md).
+
+### Guards
+
+- `tools/layers.py` checks imports against `tools/packages.py`. The exceptions in
+  `tools/layers_allowed.txt` must still be in use. [CONTRIBUTING.md](../CONTRIBUTING.md)
+  explains each Discord exception.
+- `tests/test_layers.py::test_discord_file_size` limits Discord Python files to 700 lines.
+  `LARGE` in `tools/packages.py` gives each larger file a ceiling until it is split.
+- `tools/patch_targets.py` checks that patches in tests and tools point to existing names.
+  For a module global it also checks that the patched module reads that name.
 
 ## Data model (migration 006)
 
@@ -18,8 +66,8 @@ investigators            one row per investigator, owned by a Discord user
   hp/mp/san_current      NULL = "at the rules-derived value"
   creation_step          where the creation wizard should resume
 investigator_skills      (investigator_id, skill_key, specialization) -> value
-  skill_key → skill_defs.key; specialization reserved for Language/Pilot/…
-  improvement_mark       reserved for improvement checks
+  skill_key → skill_defs.key, including specializations (migration 104)
+investigator_ticks       improvement checks by investigator and skill (migration 114)
 active_investigators     (user_id, scope) -> investigator_id
   scope = 'global' | 'guild:<id>' | later 'campaign:<id>'
 legacy_character_map     makes the legacy import idempotent
@@ -130,12 +178,12 @@ clears the closure details.
 2. **Scoped active selection.** Lookup order is most specific first: `guild:<id>` then `global`. `global` is a *default*: `/character select … everywhere:True` sets it, but any server where the player chose someone keeps that choice. `/character unselect` removes the server choice (or the default with `everywhere:True`); `/character list` shows which layer is in effect. In DMs only the default exists. A campaign scope slots in ahead of the guild without schema changes.
 3. **New table names.** The old code read `characters`/`attributes`/`guild_settings`, which no migration created, so real databases may contain hand-made versions of unknown shape. Using `investigators` etc. guarantees `CREATE TABLE IF NOT EXISTS` never silently adopts a legacy table. Migration 007 imports legacy rows when an owner can be determined and never modifies the originals.
 4. **Ownership enforced in one place.** `InvestigatorService` takes the acting user's ID on every call; "not found" and "not yours" are indistinguishable. Views re-check the clicking user, and triggers back this up in the database.
-5. **Characteristics as columns, skills as rows.** The eight characteristics are fixed by the rules and benefit from typed columns and CHECKs; skills are open-ended (85 now, specializations later).
+5. **Characteristics as columns, skills as rows.** The eight characteristics are fixed by the rules and benefit from typed columns and CHECKs. Skills are open-ended. Each specialization has its own skill key.
 6. **Resources default to derived values.** `NULL` current HP/MP/SAN follow characteristic edits, so drafts never show stale maxima.
 7. **Archive before delete.** Deletion is permanent and only allowed for archived investigators, behind a confirmation button.
 8. **Rules are data-driven where house rules are expected.** `CheckRules` holds critical/fumble ranges; RAW is the default instance, so Keeper configuration later means passing a different instance, not editing logic.
 9. **Migrations run at bot start-up.** `scripts/apply_sql.py` remains for operators; both use the same runner. SQL migrations manage their own transaction; Python migrations run inside one committed by the runner.
-10. **Tests use the standard library.** Core tests (mechanics, persistence, ownership, check resolution) need nothing beyond Python; Discord-layer tests use mocked interactions and skip if discord.py is absent.
+10. **Tests run offline.** Run the suite with pytest in the project's virtual environment. Discord tests use simulated interactions.
 
 ## Campaigns and Keepers (migration 013)
 
@@ -143,7 +191,7 @@ Implemented in M3A; the full design is in `CAMPAIGNS.md`. In short:
 
 * `campaigns`, `campaign_channels` (one campaign per channel, many per server), `campaign_members` (keeper / assistant / player; invited / requested / active / removed), `campaign_investigators` (a player-owned investigator's participation; its old HP/MP/SAN/Luck columns are unused since migration 108), `campaign_conditions`, `campaign_events` (append-only audit, enforced by triggers) and `campaign_rules` (versioned JSON rule profiles).
 * Joining links an investigator; ownership never transfers, and a trigger rejects participants who do not own the investigator.
-* `CampaignService` is the only permission check: every method takes the acting user and re-reads their role. Non-members get the same "not found" as for a missing campaign.
+* `CampaignService` checks membership and roles for campaign actions. Non-members get the same "not found" as for a missing campaign. Stored questions also check who may answer at the press.
 * An investigator has one set of current HP/MP/SAN/Luck, its own, so `/check`, the player's sheet and the Keeper Console read the same numbers; maxima always come from the characteristics.
 * Investigators active in a campaign cannot be archived or deleted.
 

@@ -32,7 +32,9 @@ from apps.discord_bot.play.sanity.insane_talent_views import draw_insane_talent,
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from cocbot.rolls.outcome import outcome
-from cocbot.campaigns import sanity_day as SD, questions, sanity_day as day
+from cocbot.campaigns import sanity_day as SD
+from cocbot.campaigns import questions
+from cocbot.campaigns import sanity_day as day
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs

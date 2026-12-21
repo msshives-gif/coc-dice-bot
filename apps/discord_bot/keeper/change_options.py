@@ -47,7 +47,7 @@ def change_choices(db_path: str, interaction: discord.Interaction, current: str)
             from cocbot.rulesets import default_ruleset
             offered = set(all_skill_keys(conn, inv.ruleset if inv is not None else default_ruleset()))
             if inv is not None:
-                from cocbot.campaigns import modern      # not the modern-only skills (switch off)
+                from cocbot.campaigns import modern
                 offered -= modern.hidden(conn, inv)
                 for stat in CHANGE_CHARS:
                     en, zh = STAT_LABELS[stat]

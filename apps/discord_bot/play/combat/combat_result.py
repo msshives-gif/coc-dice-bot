@@ -9,10 +9,10 @@ from cocbot import weapon_list as WL
 from cocbot.combat_damage import _heavy_hitter_paid, _investigator, _pick, damage_choices
 from cocbot.rolls.outcome import outcome
 from cocbot.i18n import render
-from cocbot.combat_ammo import lines as ammo_lines  # the round taken at the roll
-from cocbot.combat_skill import why_line            # the skill a fire mode uses, and why
-from cocbot.combat_dual import line as dual_line    # the option's die and fumble band
-from cocbot.pulp.runs import lines as run_lines     # a talent's die across rolls, and its end
+from cocbot.combat_ammo import lines as ammo_lines
+from cocbot.combat_skill import why_line
+from cocbot.combat_dual import line as dual_line
+from cocbot.pulp.runs import lines as run_lines
 from cocbot.rolls.rules import threshold
 from cocbot.pulp import data
 
@@ -57,6 +57,7 @@ def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
     for line in (weapon_line(conn, roll, lang), range_line(conn, roll, lang)):
         if line:
             out.append(line)
+    # The round spent when the attack was rolled.
     out += ammo_lines(conn, roll, lang)
     choices = damage_choices(conn, roll)
     if choices and C.range_of(conn, roll.id) is None:
@@ -84,9 +85,11 @@ def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
             out.append(clear)
     elif saw is not None:
         out.append(saw)
+    # Which skill the fire mode uses and why.
     why = why_line(conn, roll, lang)
     if why:
         out.append(why)
+    # The dual wielding option's die and fumble range.
     dual = dual_line(conn, roll, lang)
     if dual:
         out.append(dual)
@@ -94,6 +97,7 @@ def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
     if hh:
         out.append(hh)
     if runs:
+        # Track the talent's die across rolls and show when it ends.
         out += run_lines(conn, roll, lang)
     return out
 

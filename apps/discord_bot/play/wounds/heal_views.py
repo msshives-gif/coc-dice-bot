@@ -237,7 +237,8 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
         view = svc._view(p)
         if (svc.channel_rules(roll.campaign_id)[1].ruleset != PULP) != std:     # changed in between: press again
             raise InvalidState(Msg("s3_ruleset_moved"))
-        from cocbot.pulp.states import DEAD, DYING, held        # (pp. 66-67)
+        from cocbot.pulp.states import DEAD, DYING, held
+        # Check the patient's state before treatment (pp. 66-67).
         marks = held(svc.conn, roll.campaign_id, view.id)
         if DEAD in marks:
             raise InvalidState(Msg("sw_w_heal_dead", name=view.name))

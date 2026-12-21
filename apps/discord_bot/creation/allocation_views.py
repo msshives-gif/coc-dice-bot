@@ -115,7 +115,7 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
     if screen == "archetype":                 # Pulp archetype points (docs/PULP.md 1.13)
         from apps.discord_bot.creation.pulp_creation_views import archetype_points_screen
         if naming:
-            from apps.discord_bot.creation.creation_standing import balance      # the balance block
+            from apps.discord_bot.creation.creation_standing import balance
             e = _base_embed(r, "allocation")
             e.description = (balance(r, check) + "\n\n" + "\n".join(spec_lines(r, naming, "spec_intro_arch")))[:4096]
             return e, ArchetypeSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), apage, page, mode, named,
@@ -124,7 +124,8 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
     left = (check.occupation_remaining, check.interest_remaining)
     if picking and naming:                    # a family's own skill picked for interest points: name it
         e = _base_embed(r, "allocation")
-        from apps.discord_bot.creation.creation_standing import balance      # with the Credit Rating range
+        from apps.discord_bot.creation.creation_standing import balance
+        # Include the Credit Rating range in the balance.
         e.description = (balance(r, check) + "\n\n"
                          + "\n".join(spec_lines(r, naming, "spec_intro_interest")))[:4096]
         return e, InterestSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), page, mode, left,
@@ -134,7 +135,8 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
         return _interest_picker_step(r, check, MODE_SET, page, category, query, ppage, origin, last, named_specs)
     if screen == "interest":
         return _interest_screen(r, check, MODE_SET, page, selected, last, confirm_remove, named_specs)
-    from apps.discord_bot.creation.points_views import overview      # one box per pool, a preview before saving
+    from apps.discord_bot.creation.points_views import overview
+    # Preview one box per pool before saving.
     return overview(r, check)
 
 

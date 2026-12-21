@@ -1904,10 +1904,9 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   still gets the result privately, and the Keeper's history keeps the change;
 - the text Discord fixes when commands are registered (command and option descriptions, the choices
   of an option) is English only. Upstream shows English and Chinese together there, so a
-  Chinese-language user no longer gets Chinese in those places. Nearly everything the bot builds itself
-  follows `/language` (English, Chinese or both): forms and their hints, and the skill, characteristic
-  and occupation names offered in lists. Not yet: the `/check` result, the sheet (`/character view`, `/character edit`),
-  the `/character list` page and a few character replies are English. Chinese names and aliases are still accepted as input, and a
+  Chinese-language user no longer gets Chinese in those places.
+- The sheet text, investigator list and sheet editor's buttons are English only. `/language` changes the creation steps, skill lists and text in the catalogue (owner's decision, 2026-12-21).
+- The `/check` result and a few character replies are in English. Chinese names and aliases are still accepted as input, and a
   check typed in full with a Chinese name is labelled with it (one picked from the list is labelled
   in English, as upstream); a specialization's check is labelled in the player's language. An occupation's Keeper note exists in Chinese only and is shown only when the
   language is Chinese or both. The remaining import notes on standard occupations (the "approximation"

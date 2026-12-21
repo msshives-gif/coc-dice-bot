@@ -38,7 +38,7 @@ from cocbot.pulp.quick_skills import values_now, method
 from cocbot.characters import experience as xp
 from cocbot.pulp import quick_skills, quick_skills as _qs
 from cocbot.characters.experience import ExperienceService, PackageRejected
-from cocbot.campaigns import modern      # modern-only skills not offered (switch off)
+from cocbot.campaigns import modern
 from apps.discord_bot.posts.screen_tags import tag, tag_form
 
 BOTH = "both"                       # /character allocate: occupation and interest points in one batch
@@ -653,6 +653,7 @@ def overview_lines(r: R, check, occ, full: bool) -> List[str]:
         lines += [r.t("pts_head_other")] + [_row_line(r, row, bases, credit) for row in others]
     if full:
         listed = shown | {row.key for row in others}
+        # Omit modern-only skills when the campaign turns them off.
         rest = [k for k in dict.fromkeys(modern.offered(r.svc.conn, r.inv, all_skill_keys(r.svc.conn, r.inv.ruleset))
                                          + specs.held(r.svc.conn, r.inv.id))
                 if k not in listed]

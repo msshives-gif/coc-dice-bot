@@ -295,7 +295,8 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
                 inv = svc.entry(interaction.user.id, camp.id, iid).investigator
                 if await ask_magic(interaction, ctx, camp.id, inv, raw, reason, keeper=True, quiet=quiet):
                     return
-            from cocbot.campaigns.sanity_bouts import typed_loss_bout      # asked before writing
+            from cocbot.campaigns.sanity_bouts import typed_loss_bout
+            # Ask about a loss during a bout before writing it.
             found = typed_loss_bout(conn, camp.id, iid, san)
             entry = svc.entry(interaction.user.id, camp.id, iid) if found is not None else None
             if hp and not found:

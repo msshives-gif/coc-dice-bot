@@ -37,10 +37,10 @@ from cocbot.rulesets import COC7E, PULP
 from cocbot.ui.creation_text import ALLOC_PAGE, archetype_result_text, parse_points
 from cocbot.ui.pulp_text import data_lang, talent_display
 from cocbot.ui.sheet_text import hp_rule_text
-from apps.discord_bot.creation.creation_standing import each, joined      # parts said in each language once
+from apps.discord_bot.creation.creation_standing import each, joined
 from cocbot.campaigns.creation import (talents_in_force, talents_bound, creation_rules,
-                                       low_hp_in_force,       # the campaign decides it, not this switch
-                                       hp_in_force)       # one reading with the PDF and Finish
+                                       low_hp_in_force,
+                                       hp_in_force)
 from cocbot import specializations as specs
 from apps.discord_bot.posts.screen_tags import tag_form, tag
 
@@ -382,7 +382,8 @@ def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
     n = talents_number(inv, r.svc.conn)
     chosen = creation_talents(r.svc.conn, inv.id)
-    from cocbot.campaigns.creation import talents_bound          # the campaign's number binds a draft
+    from cocbot.campaigns.creation import talents_bound
+    # The campaign's talent count binds the draft.
     errors, warnings = pulp_rules.talent_problems(chosen, arch, n, talents_bound(r.svc.conn, inv))
     lines = [r.t("ha_tal_intro_0" if n == 0 else "pc_tal_intro", n=n), "",      # at 0, nothing to choose
              r.t("pc_tal_count", have=len(chosen), n=n)]
@@ -435,6 +436,7 @@ class TalentsStepView(StepView):
             # it, even to 0) stays usable, so they can be removed; adding is judged by the service
             held_here = sum(1 for t in entries if t.key in self.chosen)
             sel = discord.ui.Select(
+                # Give each language once.
                 placeholder=label("pc_tal_ph", lang, 150, table=each(f"pc_table_{table}")), row=row,
                 options=options[:25], min_values=0, max_values=max(1, min(len(options), max(n, held_here))),
                 disabled=n == 0 and held_here == 0)
@@ -510,7 +512,7 @@ class TalentsStepView(StepView):
                  else render("pc_tal_cleared", lang))
         await self.show(interaction, "talents", content=_clip((content + "\n" if content else "") + saved,
                                                              CONTENT_LIMIT))
-        from apps.discord_bot.creation.pulp_talent_choice import ask_choice      # a new talent's choice, asked now
+        from apps.discord_bot.creation.pulp_talent_choice import ask_choice
         for k in result.talents:
             if k not in self.chosen:
                 await ask_choice(interaction, self.ctx.db_path, lang, self.investigator_id, k,
@@ -565,7 +567,7 @@ def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mo
     e = _base_embed(r, "allocation")
     # the forms here follow the mode too
     how = r.t("alloc_how_set" if mode == MODE_SET else "alloc_how_add") + " " + r.t("alloc_how_together")
-    from apps.discord_bot.creation.creation_standing import balance, once     # the balance block; the name once
+    from apps.discord_bot.creation.creation_standing import balance, once
     e.description = _clip(balance(r, check) + "\n\n" + once("pc_ap_intro", r.lang, name=arch.name)
                           + "\n" + how, 4096)
     lines = []
@@ -748,7 +750,9 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
     if in_campaign:
         body += "\n\n" + render("pc_options_campaign", lang)
     with service(ctx) as svc:
+        # The campaign decides low HP here, regardless of the draft switch.
         forced = low_hp_in_force(svc.conn, inv)
+        # Use the same HP as Finish and the PDF.
         hp = hp_in_force(svc.conn, inv).derived().hp_max
     if forced is not None:
         body += "\n\n" + render("fx13p_low_hp_campaign_low" if forced else "fx13p_low_hp_campaign_full", lang,

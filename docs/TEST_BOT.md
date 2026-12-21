@@ -139,8 +139,9 @@ ready outside the test checkout. Leave any already installed copies in place.
 10. [ ] Put `standard.pdf` and `pulp.pdf` in `data/sheets/` on the test machine. Repeat the command
     without restarting. Open the private attachment and find Ada's name. If blanks are unavailable,
     mark this check untested.
-11. [ ] Set `/language language:Chinese (Simplified)` and open `/character list`. Look for readable
-    Chinese labels, select Ada and check her editor. Restore `/language language:English`.
+11. [ ] Set `/language language:Chinese (Simplified)` and check a skill list for Chinese names.
+    Open `/character list` and select Ada. The list, sheet text and editor buttons should stay
+    in English. Restore `/language language:English`.
 12. [ ] Make another standard draft, **Bea**, age **31**, and press **Roll**. Run
     `/character occupation investigator:Bea occupation:Accountant`. Type a few letters and pick
     the autocomplete match. The occupation card should fit with **Take Accountant** visible.

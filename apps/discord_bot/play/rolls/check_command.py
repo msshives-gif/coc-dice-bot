@@ -9,15 +9,15 @@ import discord
 from discord import app_commands
 
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.post_views import hold         # its buttons are removed from it when their time is up
-from apps.discord_bot.play.rolls.after_roll import (after_read,       # one follow-up
-                                                    after_augment)     # an augmented use's Sanity
+from apps.discord_bot.posts.post_views import hold
+from apps.discord_bot.play.rolls.after_roll import (after_read,
+                                                    after_augment)
 from apps.discord_bot.play.rolls.check_embed import CheckEmbedInput
 from apps.discord_bot.play.rolls.check_subjects import subject_choices
 from apps.discord_bot.play.rolls.keeper_pick_views import keeper_request
 from apps.discord_bot.play.rolls.check_post import roll_embed, difficulty_dropped_line
 from apps.discord_bot.play.rolls.roll_views import roll_view
-from apps.discord_bot.play.combat.weapon_pick_views import picking      # the weapon before the dice
+from apps.discord_bot.play.combat.weapon_pick_views import picking
 from apps.discord_bot.play.combat.shot_sets import several_shots, auto_fire
 from apps.discord_bot.play.rolls.opposed_views import start_opposed
 from apps.discord_bot.play.wounds.wound_views import after_check
@@ -32,7 +32,7 @@ from cocbot.characters.check_target import (
     CheckTargetError,
 )
 from cocbot.characters.service import (CharacterError, InvestigatorService,
-                                       playing_campaign)      # its Luck only in its campaign
+                                       playing_campaign)
 from cocbot.characters.sheet_rest import load_weapons
 from cocbot.combat_dual import with_args
 from cocbot.db.connection import get_conn
@@ -190,6 +190,7 @@ def register_check(bot) -> app_commands.Command:
                 await start_opposed(bot.db_path, interaction, args)
                 return
             await plain_check(interaction, args)
+        # Pick the weapon before rolling.
         await picking(bot.db_path, interaction, args, lang, go)
 
     async def plain_check(interaction, args, stored=None, question=None) -> None:
@@ -213,7 +214,8 @@ def register_check(bot) -> app_commands.Command:
             await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return
         except CharacterError as e:
-            from apps.discord_bot.play.combat.ammo_views import empty_reply      # an empty gun offers Reload
+            from apps.discord_bot.play.combat.ammo_views import empty_reply
+            # Offer Reload for an empty gun.
             if await empty_reply(bot.db_path, interaction, e, lang):
                 return
             # every refusal of the declare option follows the viewer's language, as the apply refusals do
@@ -248,11 +250,14 @@ def register_check(bot) -> app_commands.Command:
         changes = announcer.Receipt()
         if not roll.private:
             changes.attach(embed)
+        # Keep the public post so its buttons can be removed on timeout.
         hold(view, await interaction.response.send_message(**kwargs))
         if not roll.private:
             changes.claim(attack=f"roll:{roll.id}")
         await after_check(bot.db_path, interaction, roll, lang, judged_now)
+        # A check judged by the bot gets one follow-up.
         await after_read(bot.db_path, interaction, roll, lang)
+        # Account for the Sanity cost of an augmented skill.
         await after_augment(bot.db_path, interaction, roll, lang)
 
     check.extras["plain_check"] = plain_check      # a party prompt's roll (party_views.PromptView)
@@ -359,6 +364,7 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
             rules = plan.rules if plan.campaign is not None or inv is None else standalone_profile(inv.ruleset)
             found = []
             if inv is not None and rules.ruleset == PULP:
+                # A participant can spend Luck only in their campaign.
                 can_pay = luck_scope(plan, inv) != "none" and (plan.context is not None
                                                                 or playing_campaign(conn, inv.id) is None)
                 found = (declare_choices(inv.talents, plan.target.kind, plan.target.key, plan.target.alias,

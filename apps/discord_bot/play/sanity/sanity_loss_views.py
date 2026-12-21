@@ -76,7 +76,8 @@ async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: in
     try:
         with get_conn(db_path) as conn:
             roll = SL.check_press(conn, interaction.user.id, roll_id)
-            from cocbot.campaigns.sanity_used import known_names      # the box suggests them
+            from cocbot.campaigns.sanity_used import known_names
+            # Suggest known horrors in the form.
             known = known_names(conn, roll.campaign_id)
             spared = package_reminder(conn, roll.investigator_id, lang)     # what the package spares
     except SL.AlreadyApplied as e:

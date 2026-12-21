@@ -202,9 +202,9 @@ Two changes outside Pulp. `/check` and `/roll` take `hidden:True`, which shows t
 rolling; a campaign player's `/check` or `/roll` in the campaign's channels cannot be hidden (it is refused: the Keeper
 sees a participant's rolls there). And
 the text Discord fixes when commands are registered (command and option descriptions, the choices of
-an option) is in English only, while everything the bot builds itself (forms, their hints, and the
-skill, characteristic and occupation names in lists) follows `/language` (English by default;
-searching by a Chinese name still works).
+an option) is in English only. Use `/language` for creation steps, skill lists and text from
+the catalogue. Sheet text, the investigator list and the sheet editor's buttons stay in English.
+Searching by a Chinese name still works.
 
 Set `COC_DEFAULT_RULESET=pulp` to make new investigators and campaigns start as Pulp;
 `/character create ruleset:` and `/keeper rules ruleset:` choose per investigator and per campaign.
@@ -401,7 +401,7 @@ They are written for Pulp Cthulhu and say where standard 7e differs.
 /character creation                 occupation → choices → skill points → review (resumable)
 /character occupation occupation:医生   choose an occupation (autocomplete, EN/中文)
 /character allocate skill:Law occupation_points:40   spend creation points on one skill (previewed before saving)
-/language language:Chinese          display language for the creation steps and lists (English / Chinese / both)
+/language language:Chinese          creation steps, skill lists and catalogue text (English / Chinese / both)
 /character copy Ada name:Ada two      a separate copy (default name "Ada (copy)"); Finish also keeps "Ada (as created)" archived
 /character edit | archive | restore | delete
 ```

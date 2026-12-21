@@ -378,7 +378,8 @@ async def offer_add_for(db_path: str, interaction, roll, lang: str, *, player: o
             if pick is None or pick.source != P.LIST or WL.get(pick.list_id or "") is None:
                 return
             inv = repo_investigators.get(conn, int(roll.investigator_id))
-            from cocbot.combat_ammo import sheet_pick       # the name test the pick uses
+            from cocbot.combat_ammo import sheet_pick
+            # Use the same name match as the weapon picker.
             if inv is None or str(inv.owner_user_id) != owner or P.on_sheet(conn, inv.id, pick) \
                     or sheet_pick(conn, inv.id, pick) is not None:
                 return

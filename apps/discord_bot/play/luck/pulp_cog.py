@@ -340,7 +340,8 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 res = PulpService(conn).heal(interaction.user.id, kind.value, rng(), extreme=extreme,
                                              medicine_success=medicine, guild_id=interaction.guild_id,
                                              channel_id=ctx.channel_id, request_id=interaction.id)
-                from cocbot.pulp.spend_warnings import heal_notes      # no roll behind it, a second day
+                from cocbot.pulp.spend_warnings import heal_notes
+                # Warn about a missing roll or a second day of healing.
                 notes = [localize(n, ctx.lang) for n in heal_notes(conn, res, interaction.user.id)]
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
@@ -400,13 +401,14 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             text = table_text(tr, ctx.lang, campaign=in_campaign, rolled=extras, about=about, standard=standard)
             talents = ([(R.insane_talent_key(tr.entry.name), "insane")] if table.value == "insane_talents" else [])
             view = table_view(self.db_path, ctx.lang, target, tr.entry, extras, talents)
-            from apps.discord_bot.play.sanity.pulp_amnesia import post as amnesia_post    # talents suspended
+            from apps.discord_bot.play.sanity.pulp_amnesia import post as amnesia_post
             if is_bout_table(table.value) and target is not None and target.campaign_id is not None:
                 try:
                     with get_conn(self.db_path) as db, one_tx(db) as tx:
                         require(tx, target.campaign_id, target.inv.id)
                         log_bout(CampaignService(tx), interaction.user.id, target.campaign_id, target.inv.id,
                                  table.value, tr.entry.name)
+                        # Amnesia can suspend the investigator's talents.
                         am_lines, am_view = amnesia_post(self.db_path, interaction.user.id, target, table.value,
                                                         tr.entry, extras, ctx.lang, tx=tx)
                 except CharacterError as e:
@@ -479,7 +481,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             await replies.reply_error(interaction, e, ctx.db_path)
             return
         await self._talent_changed(interaction, hero, change, ctx, names)
-        from apps.discord_bot.creation.pulp_talent_choice import ask_choice          # its choice, asked now
+        from apps.discord_bot.creation.pulp_talent_choice import ask_choice
         await ask_choice(interaction, self.db_path, ctx.lang, hero.inv.id, change.talent_key, public=hero.ctx is not None)
 
     @talent_add.autocomplete("talent")

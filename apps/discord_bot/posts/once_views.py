@@ -8,7 +8,7 @@ import discord
 
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView
-from apps.discord_bot.posts.post_gate import refused     # an ended campaign, a hero gone
+from apps.discord_bot.posts.post_gate import refused
 from apps.discord_bot.posts.post_views import drop_buttons, shown_view
 from apps.discord_bot.posts.questions import Question
 
@@ -99,6 +99,7 @@ class _OnceView(Question, OwnedView):
             if self.used:
                 await replies.private(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
                 return
+            # The campaign may have ended or the hero left.
             closed = refused(self.ctx.db_path, interaction, lambda: (
                 getattr(self, "campaign_id", None) or self.keeper_campaign, self.about[0] if self.about else None))
             if closed is not None:

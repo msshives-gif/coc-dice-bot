@@ -24,7 +24,7 @@ from cocbot.rolls.service import RollService
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.skill_names import skill_name
 from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held, MAJOR_WOUND, STABILISED
-from cocbot.pulp.one_tx import one_tx             # a hit whose line was reverted is free again
+from cocbot.pulp.one_tx import one_tx
 
 log = logging.getLogger(__name__)
 
@@ -170,6 +170,7 @@ class DamageView(QuestionView):
         plang = replies.language(self.db_path, interaction)
         with get_conn(self.db_path) as conn:
             with one_tx(conn) as tx:
+                # A hit whose History entry was reverted can be applied again.
                 d = free_reverted(tx, d.id) or d
         if d.applied_to is not None:
             await replies.private(interaction, f"⚠️ {render('cb_applied_already', plang, name=_name_of(self.db_path, d.applied_to))}")
@@ -247,8 +248,9 @@ class DamageView(QuestionView):
         the parts past the messages it has sent as further messages with ``send`` (the buttons on the last)."""
         if message is None:
             return False
-        if self.is_finished():              # a stopped view is never put back on the post: a live
-            from apps.discord_bot.play.combat.combat_luck_views import redraw_fresh     # one is built from the post as it stands
+        if self.is_finished():
+            from apps.discord_bot.play.combat.combat_luck_views import redraw_fresh
+            # Build a live view from the current post. Never put a stopped view back.
             await redraw_fresh(self, message, send)
             return True
         d = self._damage()
