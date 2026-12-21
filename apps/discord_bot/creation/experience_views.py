@@ -15,10 +15,9 @@ import discord
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.creation.creation_views import (
-    R, SpecNameView, StepView, _base_embed, _carry, _merge_pending, _receipt_names, creation, points_field_label,
-    signed_in_set, spec_lines, spec_options,
-)
+from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation
+from apps.discord_bot.creation.specialization_views import SpecNameView, _merge_pending, spec_lines, spec_options
+from apps.discord_bot.creation.point_forms import _carry, _receipt_names, points_field_label, signed_in_set
 from apps.discord_bot.posts.panels import Ctx, reply_error, OwnedModal
 from cocbot import specializations as specs
 from cocbot.characters import experience as xp

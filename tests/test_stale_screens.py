@@ -350,7 +350,7 @@ class ScreenTests(spec_tests.ScreenTests):
             conn.commit()
             return a
         if kind == "finishable":
-            from apps.discord_bot.creation.creation_views import choice_slots
+            from apps.discord_bot.creation.choices_views import choice_slots
             from cocbot import specializations as specs
             from cocbot.occupations.rules import choice_count
             a = self.hero(occupation="accountant")
@@ -637,7 +637,7 @@ class ScreenTests(spec_tests.ScreenTests):
 
     def test_back_from_naming_abandons_the_whole_tick(self):
         """Doctor, the two-skill group, tick Language and Lore, name Arabic, Back."""
-        from apps.discord_bot.creation.creation_views import ChoicesStepView
+        from apps.discord_bot.creation.choices_views import ChoicesStepView
         a = self.hero(occupation="doctor")
         _, view = self.step(a, "choices", group=1, category="knowledge")
         _, _, kw = self.click(view.picker_selected_many, ["language_foreign", "lore"])
@@ -731,7 +731,7 @@ class ScreenTests(spec_tests.ScreenTests):
         """Press every edit the screen offers, enter 12, and put the database back as it was: each either saves
         or is answered as out of date, never as an unknown skill; the button and the form name the skill by its
         display name, never its key."""
-        from apps.discord_bot.creation.creation_views import InterestScreenView
+        from apps.discord_bot.creation.allocation_views import InterestScreenView
         from cocbot.occupations.rules import MODE_SET
         self.assertIsInstance(view, InterestScreenView)
         for button in self.offered_edits(view):

@@ -125,8 +125,6 @@ TO_SPLIT = {
     "apps/discord_bot/keeper/campaign_cog.py",
     # combat/apply_views, combat/damage_views
     "apps/discord_bot/play/combat/combat_views.py",
-    # creation/steps, creation/choices_views, creation/review_views, creation/allocation_views
-    "apps/discord_bot/creation/creation_views.py",
     # keeper/console_views (the confirm screen went to posts/panels)
     "apps/discord_bot/keeper/keeper_views.py",
     # rolls/check_command, main

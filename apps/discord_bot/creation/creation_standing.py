@@ -21,6 +21,9 @@ from cocbot.pulp import data as pulp_data
 from cocbot.characters.sheet_rest import credit_rating
 from cocbot import specializations as specs
 
+EMBED_ROOM = 5900                       # Discord allows 6000 characters in one embed
+PANEL_FIELDS = 3                        # fields the skills list may run on into
+
 Value = Tuple[Optional[int], Optional[int]]          # (what the player would roll, base); None: unknown
 
 

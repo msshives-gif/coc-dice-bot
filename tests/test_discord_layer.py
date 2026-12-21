@@ -224,9 +224,10 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertTrue(kwargs["ephemeral"])
 
     def test_full_occupation_creation_flow(self):
-        from apps.discord_bot.creation.creation_views import (
-            AllocationStepView, ChoicesStepView, ReviewStepView, render_step,
-        )
+        from apps.discord_bot.creation.points_views import AllocationStepView
+        from apps.discord_bot.creation.choices_views import ChoicesStepView
+        from apps.discord_bot.creation.review_views import ReviewStepView
+        from apps.discord_bot.creation.creation_views import render_step
         from apps.discord_bot.creation.occupation_views import OccupationStepView
         from apps.discord_bot.posts.panels import Ctx
         from apps.discord_bot.sheet.views import EditorView, render_panel
@@ -359,7 +360,8 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertEqual(panel.finish_button.label, "Review & finish")
 
     def test_hand_entered_values_must_be_reconciled_in_review(self):
-        from apps.discord_bot.creation.creation_views import ReviewStepView, render_step
+        from apps.discord_bot.creation.review_views import ReviewStepView
+        from apps.discord_bot.creation.creation_views import render_step
         from apps.discord_bot.posts.panels import Ctx
         inv_id = self._draft_with_characteristics()
         # Hand-entered skills from before choosing an occupation
@@ -393,7 +395,8 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertIn("`60`", ck["embed"].description)
 
     def test_formula_choice_select(self):
-        from apps.discord_bot.creation.creation_views import AllocationStepView, render_step
+        from apps.discord_bot.creation.points_views import AllocationStepView
+        from apps.discord_bot.creation.creation_views import render_step
         from apps.discord_bot.posts.panels import Ctx
         inv_id = self._draft_with_characteristics()
         it = fake_interaction(ALICE)
@@ -496,7 +499,9 @@ class DiscordLayerTests(unittest.TestCase):
 
     def test_choice_picker_categories_search_and_navigation(self):
         """Grouped choices: tick skills across categories and search, then save the group once."""
-        from apps.discord_bot.creation.creation_views import ChoicesStepView, SkillSearchModal, render_step
+        from apps.discord_bot.creation.choices_views import ChoicesStepView
+        from apps.discord_bot.creation.skill_picker_views import SkillSearchModal
+        from apps.discord_bot.creation.creation_views import render_step
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.db.connection import get_conn
         from cocbot.occupations.service import load_picks
@@ -568,7 +573,7 @@ class DiscordLayerTests(unittest.TestCase):
             self.assertEqual(load_picks(conn, inv_id), {(6, 0): "psychology", (6, 1): "dodge"})
 
     def test_interest_picker_opens_points_modal(self):
-        from apps.discord_bot.creation.creation_views import InterestPickerView, InterestPointsModal
+        from apps.discord_bot.creation.allocation_views import InterestPickerView, InterestPointsModal
         inv_id = self._draft_with_characteristics()
         self._accountant_ready_but_for(inv_id)
         _, view = self._alloc_view(inv_id)
@@ -594,7 +599,7 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertIn("Climb: Personal interest 0 → 30 (+30)", content)
         self.assertIn("personal interest 130", content)
         # back in personal-interest management, with Climb selected
-        from apps.discord_bot.creation.creation_views import InterestScreenView
+        from apps.discord_bot.creation.allocation_views import InterestScreenView
         self.assertIsInstance(kw["view"], InterestScreenView)
         self.assertEqual(kw["view"].selected, "climb")
 

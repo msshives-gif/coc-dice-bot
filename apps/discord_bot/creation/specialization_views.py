@@ -1,0 +1,162 @@
+"""Choose or type a specialization before saving a skill or spending points."""
+from __future__ import annotations
+
+from typing import List, Optional, Sequence, Tuple
+
+import discord
+
+from apps.discord_bot.creation.creation_views import Pending, R, StepView, creation, pending_name
+from apps.discord_bot.creation.skill_picker_views import OPTIONS_PER_PAGE
+from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error
+from apps.discord_bot.posts.screen_tags import tag_form
+from cocbot import specializations as specs
+from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.i18n import Msg, label, skill_names
+from cocbot.occupations.rules import MODE_SET
+from cocbot.ui.creation_text import skill_total_label
+
+def _merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str, str, str]],
+                   keep: Sequence[str]) -> Pending:
+    """The specializations named and not saved yet that are still used by ``keep`` (the draft), newest last, one per key."""
+    out = {p[0]: tuple(p) for p in (*old, *new)}
+    return tuple(p for k, p in out.items() if k in keep)
+
+
+# --- naming a specialization (cocbot.specializations; docs/PULP.md "Specializations") -------------
+#
+# One screen for every place a family's own skill (Language, Pilot, Survival, Lore) has to be named:
+# a menu of the specializations already named (the hero's own first) and the book's suggestions, and
+# **Type another…** for a new name. What happens to the one chosen depends on where the screen was
+# opened: an occupation choice (ChoiceSpecView), personal interest points (InterestSpecView) or archetype
+# points (ArchetypeSpecView).
+
+def spec_options(r: R, family: str) -> List[Tuple[str, str, str]]:
+    """(name, description, label) for the naming menu, at most 25; the label is what the player would
+    roll first and the base beside it ("French 41 (base 1)"), or the name when the base is not known."""
+    from apps.discord_bot.creation.creation_standing import skill_values
+    mine = set(specs.held(r.svc.conn, r.inv.id))
+    suggested = {specs.key_for(family, s) for s in specs.suggestions(family)}
+    value = skill_values(r)
+    family_base = value(family)[1]
+    out = []
+    for text, key in specs.name_options(r.svc.conn, family, r.inv.id):
+        code = ("spec_opt_yours" if key in mine else "spec_opt_suggested" if key is None or key in suggested
+                else "spec_opt_named")
+        total, base = value(key) if key else (family_base, family_base)
+        shown = text if base is None else skill_total_label(text, total, base, r.lang)
+        out.append((text, r.lbl(code, 100), shown))
+    return out
+
+
+def spec_lines(r: R, family: str, intro: str) -> List[str]:
+    lines = [f"**{r.t('spec_title', skill=family)}**", r.t(intro), r.t("spec_intro")]
+    if not specs.children(r.svc.conn, family) and not specs.suggestions(family):
+        lines.append(r.t("spec_none_yet"))
+    return lines
+
+
+class SpecNameView(StepView):
+    """The naming menu and the **Type another…** button; subclasses say what choosing one does (``use``)."""
+
+    two_fields = False             # the typed form also asks for interest points
+
+    def __init__(self, ctx: Ctx, investigator_id: int, step: str, family: str, options: Sequence[Tuple[str, str]]):
+        super().__init__(ctx, investigator_id, step)
+        self.family = family
+        lang = ctx.lang
+        if options:
+            self.spec_select = discord.ui.Select(
+                placeholder=label("spec_select_ph", lang, 150), row=0,
+                options=[discord.SelectOption(label=(shown[0] if shown else text)[:100], value=text[:100],
+                                              description=desc[:100])
+                         for text, desc, *shown in list(options)[:OPTIONS_PER_PAGE]])
+            self.spec_select.callback = self._on_select  # type: ignore[assignment]
+            self.add_item(self.spec_select)
+        self.type_button = discord.ui.Button(label=label("spec_btn_type", lang, 80), emoji="✏️", row=1,
+                                             style=discord.ButtonStyle.primary)
+        self.type_button.callback = self._on_type  # type: ignore[assignment]
+        self.add_item(self.type_button)
+
+    def add_back(self, callback) -> None:
+        self.back_button = discord.ui.Button(label=label("btn_back", self.ctx.lang, 80), emoji="↩️", row=1,
+                                             style=discord.ButtonStyle.secondary)
+        self.back_button.callback = callback  # type: ignore[assignment]
+        self.add_item(self.back_button)
+
+    async def _on_select(self, interaction: discord.Interaction) -> None:
+        await self.named(interaction, self.spec_select.values[0])
+
+    async def _on_type(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_modal(SpecNameModal(self))
+
+    async def named(self, interaction: discord.Interaction, text: str, points: Optional[str] = None,
+                    base: Optional[str] = None) -> None:
+        """Check the name (nothing is written: the definition is made by the service call that saves the
+        pick or the points using it) and hand on (key, family, stored label[, base]). A name that leads to a
+        fixed skill (Photography in Art/Craft; any skill in Custom skill) hands on that skill, nothing to define.
+        ``base``: typed with a new name in a TYPED_BASE family; an existing one keeps its own."""
+        try:
+            with creation(self.ctx) as (_, svc):
+                key, label_text, exists = specs.prepare(svc.conn, self.family, text)
+                if specs.family_of(key) is None:
+                    self.pending_name = skill_names(svc.conn, self.ctx.lang).get(key, label_text)
+                    pend: Pending = ()
+                else:
+                    self.pending_name = pending_name(svc.conn, self.ctx.lang, self.family, label_text)
+                    pend = ((key, self.family, label_text),)
+                    if self.family in specs.TYPED_BASE:
+                        row = svc.conn.execute("SELECT base FROM skill_defs WHERE key = ?", (key,)).fetchone()
+                        given = base if base is not None and base.strip() else specs.TYPED_BASE[self.family]
+                        if row is None and given is None:
+                            raise InvalidState(Msg("spec_base_needed", skill=self.family))
+                        pend = ((key, self.family, label_text, int(row[0]) if row else specs.clean_base(given)),)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        await self.use(interaction, key, points, pend)
+
+    async def use(self, interaction: discord.Interaction, key: str, points: Optional[str],
+                  pend: Pending) -> None:  # pragma: no cover - overridden
+        raise NotImplementedError
+
+
+class SpecNameModal(announcer.Modal):
+    """**Type another…**: the name (the book's suggestions, or an example, as the placeholder); from the
+    Interest picker also the interest points, so one submission does both."""
+
+    def __init__(self, parent: SpecNameView):
+        lang = parent.ctx.lang
+        super().__init__(title=label("spec_modal_title", lang, 45), timeout=PANEL_TIMEOUT)
+        tag_form(self, parent)
+        self.parent = parent
+        sug = specs.suggestions(parent.family)
+        example = "spec_example_language" if parent.family == "language_foreign" else f"b2_example_{parent.family}"
+        ph = ", ".join(sug) if sug else label(example, "en" if lang == "both" else lang, 100)
+        self.name_input = self.add_text(label("spec_modal_label", lang, 45), required=True, max_length=specs.LABEL_MAX,
+                                        placeholder=ph[:100])
+        self.base_input = None                            # a new Fighting, Firearms or custom skill: its base
+        if parent.family in specs.TYPED_BASE:
+            default = specs.TYPED_BASE[parent.family]
+            self.base_input = self.add_text(
+                label("b2_base_label", lang, 45),
+                max_length=2,
+                placeholder=label("b2_base_ph" if default is None else "b2_base_ph_default", lang, 100, n=default),
+            )
+        self.points_input = None
+        if parent.two_fields:
+            set_mode = getattr(parent, "mode", MODE_SET) == MODE_SET
+            self.points_input = self.add_text(
+                label("spec_modal_points", lang, 45),
+                max_length=3 if set_mode else 4,
+                placeholder=label("field_ph_set" if set_mode else "field_ph_add", lang, 100),
+            )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        self.parent.compare_first()                       # out of date before what was typed is judged
+        await self.parent.named(interaction, self.name_input.value,
+                                None if self.points_input is None else (self.points_input.value or ""),
+                                None if self.base_input is None else (self.base_input.value or ""))
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
+        await self.parent.on_error(interaction, error, None)

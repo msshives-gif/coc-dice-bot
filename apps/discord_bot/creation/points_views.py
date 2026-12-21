@@ -17,9 +17,9 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from apps.discord_bot.posts import announcer
 import discord
 
-from apps.discord_bot.creation.creation_views import (
-    EMBED_ROOM, PANEL_FIELDS, R, StepView, _base_embed, _carry, _receipt_names, _with_pending,
-    creation, set_show_all_skills, show_all_skills, submit_batch,
+from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, _with_pending, creation
+from apps.discord_bot.creation.point_forms import (
+    _carry, _receipt_names, set_show_all_skills, show_all_skills, submit_batch,
 )
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, error_text, reply_error
 from cocbot import specializations as specs
@@ -32,7 +32,7 @@ from cocbot.occupations.service import (
     ArchetypeRejected, BatchRejected, ChoicesChanged, QuickRejected, all_skill_keys, archetype_skill_keys, load_archetype_points,
     load_package_points, load_points, skill_bases, skill_offered,
 )
-from apps.discord_bot.creation.creation_standing import balance, fit
+from apps.discord_bot.creation.creation_standing import EMBED_ROOM, PANEL_FIELDS, balance, fit
 from cocbot.occupations import catalogue
 from cocbot.pulp.quick_skills import values_now, method
 from cocbot.characters import experience as xp
@@ -847,7 +847,7 @@ class AllocationStepView(StepView):
         return self.archetype_points.get(key, 0) + self.package_points.get(key, 0)
 
     async def _on_edit_one(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.creation.creation_views import SkillEditModal
+        from apps.discord_bot.creation.point_forms import SkillEditModal
         key = self.edit_select.values[0]
         await interaction.response.send_modal(SkillEditModal(self, key, key in self.occupation_keys))
 

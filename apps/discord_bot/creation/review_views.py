@@ -13,18 +13,20 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.creation.creation_views import (
-    EMBED_ROOM, PANEL_FIELDS, R, ReviewStepView, _base_embed, _skills_blocks, choice_slots, creation,
-    render_step,
-)
-from apps.discord_bot.posts.panels import Ctx, reply_error
-from cocbot.characters.service import (CharacterError, zero_stops,          # CON 0 or starting Sanity 0
+from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation, creation_finished_text, render_step
+from apps.discord_bot.creation.choices_views import choice_slots
+from apps.discord_bot.posts.panels import Ctx, error_text, reply_error
+from apps.discord_bot.posts.questions import Question
+from cocbot import specializations as specs
+from cocbot.campaigns import modern          # modern-only skills not offered (switch off)
+from cocbot.ui import skills_panel
+from cocbot.characters.service import (CharacterError, UnspentPoints, zero_stops,          # CON 0 or starting Sanity 0
                                        UNSPENT_NOTE_CODES)      # read from the values instead (finish_warnings)
 from cocbot.i18n import label, localize, render, Msg, skill_names, localized_names
 from cocbot.occupations.rules import choice_count, named_slot
-from cocbot.occupations.service import load_picks, skill_bases
+from cocbot.occupations.service import ChoicesChanged, all_skill_keys, load_picks, skill_bases
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
-from apps.discord_bot.creation.creation_standing import balance, fit
+from apps.discord_bot.creation.creation_standing import EMBED_ROOM, PANEL_FIELDS, balance, fit
 from cocbot.ui.creation_text import (occupation_label,
                                      occupation_title)          # the Bio title with the rules' occupation
 from cocbot.pulp import data as pulp_data
@@ -32,7 +34,7 @@ from cocbot.characters import experience as xp, sheet_rest as sr
 from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
 from cocbot.export import sheet_import as si
 from cocbot.ui.pulp_text import talent_display
-from cocbot.export.sheet_import import kind_label
+from cocbot.export.sheet_import import kind_label, warning_lines
 from cocbot.characters.models import STATUS_DRAFT
 
 DESCRIPTION = 4096           # Discord's longest embed description
@@ -388,6 +390,100 @@ def list_text(r: R, f: Findings, room: int = DESCRIPTION) -> str:
     return "\n\n".join(parts)
 
 
+def _skills_blocks(r: R, check, occ, full: bool, form_keys: Sequence[str], limits: Sequence[int],
+                   total: int) -> List[str]:
+    """The skills panel as text blocks (cocbot.ui.skills_panel.pack) for this hero's screen."""
+    offered = modern.offered(r.svc.conn, r.inv, all_skill_keys(r.svc.conn, r.inv.ruleset)) + specs.held(r.svc.conn, r.inv.id)
+    rows, unknown = skills_panel.panel_rows(check.rows, skill_bases(r.svc.conn, r.inv), offered, r.names, full,
+                                            current=r.inv.skills)
+    credit = (occ.credit_min, occ.credit_max) if occ is not None else None
+    lines = skills_panel.panel_lines(rows, r.names, r.lang, r.inv.is_pulp, form_keys, credit, unknown)
+    return skills_panel.pack(lines, r.lang, limits, total, more=render("sp_more", r.lang, n="{n}"))
+
+
+class ReviewStepView(Question, StepView):
+    def __init__(self, ctx: Ctx, investigator_id: int, ok: bool, unspent: Tuple[int, int] = (0, 0),
+                 confirm: bool = False, manual: Optional[list] = None, imported: bool = False):
+        super().__init__(ctx, investigator_id, "review")
+        self.unspent, self.confirm = unspent, confirm
+        self.imported = imported            # unspent holds the imported draft's warnings
+        self.manual_names = {k: n for k, n, _ in (manual or [])}
+        lang = ctx.lang
+        left = sum(unspent)
+        if not left:
+            text, style = label("btn_finish", lang, 80), discord.ButtonStyle.success
+        elif not confirm:
+            text, style = label("b16i_btn_finish" if imported else "btn_finish_unspent", lang, 80, n=left), \
+                discord.ButtonStyle.secondary
+        else:
+            text, style = label("b16i_btn_finish_confirm" if imported else "btn_finish_confirm", lang, 80, n=left), \
+                discord.ButtonStyle.danger
+        b = discord.ui.Button(label=text, emoji="✅", row=0, style=style, disabled=not ok)
+        b.callback = self._finish  # type: ignore[assignment]
+        self.finish_btn = b
+        if ok and (not left or confirm):
+            self.waiting = b
+        self.add_item(b)
+        if manual:
+            opts = []
+            for key, name, value in manual[:12]:
+                for action in ("convert", "discard"):
+                    opts.append(discord.SelectOption(
+                        label=label(f"reconcile_{action}", lang, 100, skill=name, value=value),
+                        value=f"{action}:{key}",
+                        description=label(f"reconcile_{action}_desc", lang, 100)))
+            sel = discord.ui.Select(placeholder=label("reconcile_ph", lang, 150), row=1, options=opts)
+            sel.callback = self._on_reconcile  # type: ignore[assignment]
+            self.reconcile_select = sel
+            self.add_item(sel)
+
+    async def _on_reconcile(self, interaction: discord.Interaction) -> None:
+        await self.apply_reconcile(interaction, self.reconcile_select.values[0])
+
+    async def apply_reconcile(self, interaction: discord.Interaction, choice: str) -> None:
+        action, key = choice.split(":", 1)
+        try:
+            with creation(self.ctx) as (_, svc):
+                name = skill_names(svc.conn, self.ctx.lang).get(key, key)   # before: a discard may remove it
+                svc.reconcile(self.ctx.owner_id, self.investigator_id, key, action, expect_rev=self.rev)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        await self.show(interaction, "review", content=self.t(f"reconciled_{action}", skill=name))
+
+    async def _finish(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.sheet.views import refresh_panel
+        if sum(self.unspent) and not self.confirm:
+            content = self.t("unspent_confirm")
+            if self.imported:           # the confirmation names the warnings it confirms
+                with creation(self.ctx) as (inv_svc, _):
+                    lines = warning_lines(inv_svc.conn, inv_svc.get(self.ctx.owner_id, self.investigator_id),
+                                          "en" if self.ctx.lang == "both" else self.ctx.lang)
+                content = "\n".join([self.t("b16i_finish_confirm", n=sum(self.unspent)), *lines])[:2000]
+            await self.show(interaction, "review", confirm=True, content=content)
+            return
+        try:
+            with self.finish_btn.question.answering(interaction, "finish"), creation(self.ctx) as (inv_svc, _):
+                inv = inv_svc.finalize(self.ctx.owner_id, self.investigator_id, confirm_unspent=self.confirm,
+                                       expect_unspent=tuple(self.unspent) if self.confirm else None,
+                                       expect_rev=self.rev)
+                saved = inv_svc.finish_copy
+        except UnspentPoints:
+            await self.show(interaction, "review", confirm=True, content=self.t("unspent_confirm"))
+            return
+        except ChoicesChanged as e:          # the number on the button changed: shown again, nothing saved
+            await self.show(interaction, "review", confirm=True, content=error_text(e, self.ctx))
+            return
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        from apps.discord_bot.sheet.views import finish_copy_line, offer_join
+        done = (render("b16i_finished", self.ctx.lang, name=inv.name, n=sum(self.unspent)) if self.imported
+                else creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp))   # not "checked"
+        await refresh_panel(interaction, self.ctx, inv.id, content=done + finish_copy_line(inv, saved, self.ctx.lang))
+        await offer_join(interaction, self.ctx, inv.id)
+
+
 def review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, "ReviewFixView"]:
     """The Review step (drawn for creation_views.render_step)."""
     from apps.discord_bot.creation import experience_views
@@ -583,5 +679,5 @@ def resume(ctx: Ctx, investigator_id: int) -> Tuple[Optional[str], dict, Optiona
     return "review", {}, why
 
 
-__all__ = ["Findings", "Fix", "ReviewFixView", "findings", "resume", "review_step",
+__all__ = ["Findings", "Fix", "ReviewFixView", "ReviewStepView", "findings", "resume", "review_step",
            "summary_lines"]

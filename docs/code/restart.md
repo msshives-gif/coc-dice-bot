@@ -37,7 +37,7 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   restart a later change cannot redraw those old posts. A view's `message` (set by
   `apps/discord_bot/posts/post_views.py::hold`) is gone too, so an old post's buttons are not removed when their time
   would have run out: they stay visible until someone presses one. The creation screens' per-player display
-  choices (`apps/discord_bot/creation/creation_views.py::_SHOW_ALL`, `apps/discord_bot/creation/creation_views.py::_MODE`) reset.
+  choices (`apps/discord_bot/creation/point_forms.py::_SHOW_ALL`, `apps/discord_bot/creation/point_forms.py::_MODE`) reset.
   `apps/discord_bot/posts/announcer.py::_active` (sheet deliveries in progress) is empty again; their rows are still
   `pending` in the database and the start-up sweep posts them.
 - **Controls the project accepts as memory-only.** They are listed in `docs/PULP.md` section 7: for example

@@ -1,5 +1,5 @@
 """The skills panel of the creation screens (cocbot.ui.skills_panel; Skill points and Review steps in
-apps/discord_bot/creation/creation_views.py): one alphabetical list of skills, as on a paper sheet.
+apps/discord_bot/creation/points_views.py and apps/discord_bot/creation/review_views.py): one alphabetical list of skills, as on a paper sheet.
 
 Expected lines are written out by hand from the layout the owner chose: a mark (`»` occupation skill
 on the current form, `•` other occupation skill), the name in 18 columns, the present value in 4, then
@@ -212,8 +212,8 @@ class PanelScreenTests(unittest.TestCase):
         embed, view = self.step(self.plain, BOB)
         self.assertEqual(view.all_button.label, "Show all skills")
         self.assertNotIn("Accounting", embed.description)
-        from apps.discord_bot.creation import creation_views
-        creation_views.set_show_all_skills(self.ctx(BOB), True)
+        from apps.discord_bot.creation import point_forms
+        point_forms.set_show_all_skills(self.ctx(BOB), True)
         embed, view = self.step(self.plain, BOB)
         self.assertIn("Accounting **5** · base 5", embed.description)
         self.assertNotIn("Telekinesis", embed.description + "".join(f.value for f in embed.fields))
@@ -243,7 +243,7 @@ class PanelScreenTests(unittest.TestCase):
     def test_form_fields_show_the_skill_value_and_that_budgets_points(self):
         """A one-skill form shows the skill's value with every pool's points (Climb: 20 + 10 + 30 archetype);
         a field label's long name gives way, the numbers stay."""
-        from apps.discord_bot.creation.creation_views import SkillEditModal, points_field_label
+        from apps.discord_bot.creation.point_forms import SkillEditModal, points_field_label
         _, view = self.step()
         self.assertEqual(SkillEditModal(view, "climb", False).title, "Climb 60 (base 20)")     # 20 + 10 + 30 archetype
         long = points_field_label("en", "Operate Heavy Machinery (Experimental)", 100, "occupation", 99)
@@ -288,11 +288,12 @@ class PanelScreenTests(unittest.TestCase):
 
     def test_a_signed_number_is_refused_while_the_forms_set_points(self):
         """+10 in a form that sets points would silently become a total of 10. Each form says so instead."""
-        from apps.discord_bot.creation.creation_views import InterestPointsModal, SkillEditModal
+        from apps.discord_bot.creation.allocation_views import InterestPointsModal
+        from apps.discord_bot.creation.point_forms import SkillEditModal
         from apps.discord_bot.creation.pulp_creation_views import ArchetypePointsModal
         from tests.fakes import set_input
         before = self.points()
-        from apps.discord_bot.creation.creation_views import signed_in_set
+        from apps.discord_bot.creation.point_forms import signed_in_set
         signs = [chr(0xFF0B) + "10", chr(0xFF0D) + "5", chr(0x2212) + "5", " +10", "-0"]     # full-width and minus too
         self.assertTrue(all(signed_in_set(s, "set") for s in signs))
         self.assertFalse(any(signed_in_set(s, "set") for s in ("", "0", " 10 ", "1 0")))

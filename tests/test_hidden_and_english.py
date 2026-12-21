@@ -178,7 +178,7 @@ class HiddenAndEnglishTests(unittest.TestCase):
     def test_forms_follow_the_users_language(self):
         """Editor and search forms use the player's language, including fields beyond the first."""
         from types import SimpleNamespace
-        from apps.discord_bot.creation.creation_views import SkillSearchModal
+        from apps.discord_bot.creation.skill_picker_views import SkillSearchModal
         from apps.discord_bot.creation.occupation_views import OccupationSearchModal
         from apps.discord_bot.posts.panels import Ctx
         from apps.discord_bot.sheet.views import BioModal, CharacteristicsModal, ResourcesModal, SkillModal

@@ -172,9 +172,8 @@ class PulpDiscordTests(unittest.TestCase):
         Expected values: docs/PULP.md 1.1-1.3, 1.5, 1.7, 1.8, 1.11, 1.13; archetypes.json (Adventurer:
         DEX or APP, 100 points); talents.json; occupations.json (Pulp Archaeologist: EDU x 4, Credit 10-40)."""
         from apps.discord_bot.creation import pulp_creation_views as P
-        from apps.discord_bot.creation.creation_views import (
-            AllocationStepView, ReviewStepView,
-        )
+        from apps.discord_bot.creation.points_views import AllocationStepView
+        from apps.discord_bot.creation.review_views import ReviewStepView
         from apps.discord_bot.creation.occupation_views import OccupationCardView, OccupationStepView
         from apps.discord_bot.sheet.views import EditorView, render_panel
         kw = self.create("Ada", "pulp")
@@ -314,7 +313,7 @@ class PulpDiscordTests(unittest.TestCase):
     def test_standard_7e_creation_shows_no_pulp_controls(self):
         """A 7e draft gets only the ruleset switch; the
         creation steps, budgets, tables and sheet carry nothing Pulp."""
-        from apps.discord_bot.creation.creation_views import AllocationStepView
+        from apps.discord_bot.creation.points_views import AllocationStepView
         from cocbot.characters.service import CharacterError
         kw = self.create("Ada", "coc7e")
         panel, inv_id = kw["view"], kw["view"].inv.id

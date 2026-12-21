@@ -35,7 +35,7 @@ class CreationReviewTests(unittest.TestCase):
 
     def test_each_problem_has_a_button_to_its_screen_and_a_form_comes_back(self):
         from apps.discord_bot.creation.choices_form import ChoicesFormView
-        from apps.discord_bot.creation.creation_views import AllocationStepView
+        from apps.discord_bot.creation.points_views import AllocationStepView
         from apps.discord_bot.sheet.views import ReviewBioModal
         from cocbot.characters.experience import ExperienceService
         from cocbot.characters.service import InvestigatorService
@@ -68,7 +68,9 @@ class CreationReviewTests(unittest.TestCase):
         self.assertFalse(kw["view"].finish_btn.disabled)
 
     def test_creation_opens_on_review_when_only_optional_things_are_left(self):
-        from apps.discord_bot.creation.creation_views import AllocationStepView, ReviewStepView, open_creation
+        from apps.discord_bot.creation.points_views import AllocationStepView
+        from apps.discord_bot.creation.review_views import ReviewStepView
+        from apps.discord_bot.creation.creation_views import open_creation
         inv_id = self.seven()
         it = fake_interaction(ALICE)
         self.arun(open_creation(it, self.ctx(), inv_id, edit=False))

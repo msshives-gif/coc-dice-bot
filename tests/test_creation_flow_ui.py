@@ -174,7 +174,7 @@ class CreationFlowUITests(unittest.TestCase):
         return kw
 
     def test_full_group_without_refund_saves_at_once(self):
-        from apps.discord_bot.creation.creation_views import AllocationStepView
+        from apps.discord_bot.creation.points_views import AllocationStepView
         from cocbot.occupations.service import load_picks
         inv_id = self.seven(occupation="accountant")
         kw = self.choices(inv_id, "social")

@@ -15,9 +15,8 @@ import discord
 
 from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.creation.creation_views import (
-    R, StepView, _base_embed, creation, points_field_label, signed_in_set,
-)
+from apps.discord_bot.creation.creation_views import R, StepView, _base_embed, creation
+from apps.discord_bot.creation.point_forms import points_field_label, signed_in_set
 from apps.discord_bot.posts.panels import Ctx, reply_error, service, OwnedModal, OwnedView
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, check_current
@@ -635,7 +634,7 @@ class ArchetypePointsView(StepView):
     async def submit(self, interaction: discord.Interaction, proposals: Dict[str, Optional[int]],
                      parse_errors: List[Msg]) -> None:
         lang = self.ctx.lang
-        from apps.discord_bot.creation.creation_views import _carry, _receipt_names
+        from apps.discord_bot.creation.point_forms import _carry, _receipt_names
         with creation(self.ctx) as (_, svc):
             # the page's specializations, and their names, read before the save: it may remove a definition
             # (its last use), which a later save on the screen makes again

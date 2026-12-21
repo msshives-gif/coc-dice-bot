@@ -8,7 +8,7 @@ One submission saves every group in it through the same service call the one-gro
 the last one has gone through (_Held). A change that would return occupation points writes nothing at first: the
 step shows what would be returned, with Confirm and Cancel.
 
-What a form cannot hold stays on the one-group panel (creation_views._choices_panel), reached from a button named
+What a form cannot hold stays on the one-group panel (choices_views._choices_panel), reached from a button named
 for the group: "any N skills", a list longer than a select menu holds, and the naming of a family ticked in a list
 (Science, Firearms: the naming screen opens after the form is sent). The panels also stay reachable from "One group
 at a time", for a Discord app that does not draw the newer form parts.
@@ -30,7 +30,8 @@ from apps.discord_bot.posts import announcer
 import discord
 
 from apps.discord_bot.creation import creation_standing as standing
-from apps.discord_bot.creation.creation_views import StepView, _base_embed, choice_slots, creation
+from apps.discord_bot.creation.creation_views import StepView, _base_embed, creation
+from apps.discord_bot.creation.choices_views import choice_slots
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, error_text
 from cocbot import specializations as specs
 from cocbot.characters.service import CharacterError
