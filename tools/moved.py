@@ -6,6 +6,7 @@ paths, one move per line (# comments). For example:
     cocbot/a.py::check -> cocbot/b.py::judge
     cocbot/a.py::A.check -> cocbot/b.py::B.check
     apps/a.py -> apps/b.py
+    cocbot/data.py::ROOT -> cocbot/io/data.py::ROOT path-checked
 
 Members follow their class, definitions follow their module. A more specific
 line takes precedence. The empty manifest permits no moves. Compare complete
@@ -15,7 +16,16 @@ reported separately, including unexplained ones for review. Import edits
 alone are permitted if bindings still agree. Exit 0 for a match, 1 for
 differences, 2 for bad inputs.
 
-Checks lexical loads, including local imports, defaults and nested functions.
+Moving a use of __file__ across directories requires path-checked on the
+applicable line. It asserts the mover adjusted and verified the path. Only
+the directory traversal is exempt from syntax comparison, not the rest of
+the statement. A new destination module may add a leading docstring.
+
+Checks lexical loads, global writes, imports in ImportError branches and
+self/cls lookups and super() bases when moving a member between classes.
+Review the list of possible decorator registrations at start-up. Plain
+decorators are staticmethod, classmethod, property, dataclass, wraps,
+contextmanager, lru_cache and the sheet_outbox.copying context manager.
 This assumes ordinary static bindings. Review conditional or repeated binds,
 class namespaces, runtime attributes, star imports, strings, initialization
 order and side effects. A potential shadow with a still-active local import
@@ -29,7 +39,7 @@ from pathlib import Path
 import sys
 import time
 
-from bindings import references
+from bindings import Classes, references
 from imports import DEFINITIONS, Index, defined, edges, module_name
 
 FOLDERS = ("apps", "cocbot", "scripts")
@@ -37,11 +47,16 @@ FOLDERS = ("apps", "cocbot", "scripts")
 
 def read_moves(path):
     moves = {}
+    checked = set()
     if path:
         for line in path.read_text(encoding="utf-8-sig").splitlines():
             line = line.partition("#")[0].strip()
             if not line:
                 continue
+            words = line.rsplit(None, 1)
+            path_checked = words[-1] == "path-checked"
+            if path_checked:
+                line = words[0]
             pair = []
             for item in line.split("->"):
                 file, sep, name = item.strip().partition("::")
@@ -52,17 +67,24 @@ def read_moves(path):
             if old in moves or new in moves.values() or ("::" in old) != ("::" in new):
                 raise ValueError(f"ambiguous manifest entry {line}")
             moves[old] = new
-    return moves
+            if path_checked:
+                checked.add(old)
+    return moves, checked
 
 
-def destination(key, moves):
+def move_source(key, moves):
     mod, sep, name = key.partition("::")
     prefix = name
     while prefix:
         if mod + sep + prefix in moves:
-            return moves[mod + sep + prefix] + name[len(prefix):]
+            return mod + sep + prefix
         prefix = prefix.rpartition(".")[0]
-    return moves.get(mod, mod) + sep + name
+    return mod
+
+
+def destination(key, moves):
+    src = move_source(key, moves)
+    return moves.get(src, src) + key[len(src):]
 
 
 def label(key, index):
@@ -125,16 +147,27 @@ def rename_definition(node, key, target):
             targets[0].id = name
 
 
-def uses_of(node, uses):
+def uses_of(node, uses, checks):
     # A qualified use can replace a bare name (and vice versa). Compare in
     # source order so a changed AST depth cannot swap two occurrences.
-    return sorted((uses[n] for n in ast.walk(node) if n in uses),
-                  key=lambda u: (u.node.lineno, u.node.col_offset))
+    loads, extra = [], defaultdict(list)
+    for child in ast.walk(node):
+        if child in uses:
+            loads.append(uses[child])
+        if child in checks:
+            for use in checks[child]:
+                extra[use.spelling].append(use.origin)
+    return sorted(loads, key=lambda u: (u.node.lineno, u.node.col_offset)), extra
 
 
 def compare_uses(left, right, moves):
     problems, replacements = set(), {}
-    for use, other in zip(left, right):
+    loads, checks = left
+    others, current = right
+    for name in checks.keys() | current.keys():
+        if [destination(v, moves) for v in checks[name]] != current[name]:
+            problems.add(f"{name}: {checks[name]} -> {current[name]}")
+    for use, other in zip(loads, others):
         expected = destination(use.origin, moves)
         if use.spelling.startswith(("self.", "cls.")) and expected == use.origin:
             # An instance field is not a module binding. Keep its syntax,
@@ -149,6 +182,31 @@ def compare_uses(left, right, moves):
     return problems, replacements
 
 
+def member_changes(src, dst, old, new, moves):
+    a, b = owner(src), owner(dst)
+    attrs = set()
+    uses_super = False
+    for stmt in old.members.get(src, ()):
+        for node in ast.walk(stmt):
+            if (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+                    and node.value.id in ("self", "cls")):
+                attrs.add((node.value.id, node.attr))
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "super":
+                uses_super = True
+    if uses_super:
+        before, after = old.bases.get(a), new.bases.get(b)
+        if (before is None or tuple(destination(x, moves) for x in before) != after
+                or any(x.startswith(("unknown ", "unbound ")) for x in before)):
+            yield f"super() bases: {before} -> {after}"
+    for receiver, name in sorted(attrs):
+        left = old.find(a, receiver, name)
+        expected = destination(left, moves) if left else None
+        right = new.find(b, receiver, expected.rsplit(".", 1)[-1] if expected else name)
+        if left and right and (expected == right or old.signature(left) == new.signature(right)):
+            continue
+        yield f"{receiver}.{name}: {left or 'unresolved'} -> {right or 'unresolved'}"
+
+
 class ReplaceReferences(ast.NodeTransformer):
     def __init__(self, replacements):
         self.replacements = replacements
@@ -159,24 +217,93 @@ class ReplaceReferences(ast.NodeTransformer):
         return super().visit(node)
 
 
-def collect(index):
-    nodes, uses = {}, {}
+PLAIN = {"builtins::staticmethod", "builtins::classmethod", "builtins::property",
+         "dataclasses::dataclass", "functools::wraps", "functools::lru_cache",
+         "contextlib::contextmanager", "cocbot.db.sheet_outbox::copying"}
+
+
+def registration(node, uses):
+    if isinstance(node, DEFINITIONS):
+        for decorator in node.decorator_list:
+            fn = decorator.func if isinstance(decorator, ast.Call) else decorator
+            if fn not in uses or uses[fn].origin not in PLAIN:
+                return ast.unparse(decorator)
+
+
+def path_base(expr):
+    """One link in a directory traversal. Keep filenames and other code."""
+    if isinstance(expr, ast.Attribute) and expr.attr == "parent":
+        return expr.value
+    if (isinstance(expr, ast.Subscript) and isinstance(expr.value, ast.Attribute)
+            and expr.value.attr == "parents" and isinstance(expr.slice, ast.Constant)):
+        return expr.value.value
+    if isinstance(expr, ast.Call) and not expr.keywords:
+        if isinstance(expr.func, ast.Attribute) and expr.func.attr == "resolve" and not expr.args:
+            return expr.func.value
+        if len(expr.args) == 1 and ast.unparse(expr.func) in (
+                "Path", "pathlib.Path", "dirname", "os.path.dirname"):
+            return expr.args[0]
+
+
+class FilePaths(ast.NodeTransformer):
+    def __init__(self, checked):
+        self.checked = checked
+        self.paths = []
+
+    def visit(self, node):
+        root = node
+        while (base := path_base(root)) is not None:
+            root = base
+        if isinstance(root, ast.Name) and root.id == "__file__":
+            self.paths.append(ast.unparse(node))
+            return root if self.checked else node
+        return super().visit(node)
+
+
+def rename_exports(node, names):
+    if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, (ast.Tuple, ast.List)):
+        for item in node.value.elts:
+            if isinstance(item, ast.Constant) and item.value in names:
+                item.value = names[item.value]
+
+
+def collect(index, skip_docs):
+    nodes = {}
     for mod, tree in index.trees.items():
-        uses.update(references(index, mod))
+        if mod in skip_docs and ast.get_docstring(tree, clean=False) is not None:
+            tree.body.pop(0)
         StripImports().visit(tree)
         nodes.update(parts(tree, mod))
-    return nodes, uses
+    return nodes
 
 
-def compare(before, after, moves):
-    old, left = collect(before)
-    new, right = collect(after)
-    problems = []
+def compare(before, after, moves, checked):
+    left, right = references(before), references(after)
+    problems, registered = [], []
+    transfers = [(k, v) for k, v in moves.items() if "::" in k and "." in k.split("::")[1]
+                 and destination(owner(k), moves) != owner(v)]
+    if transfers:
+        a, b = Classes(before, left[0]), Classes(after, right[0])
+        for src, dst in transfers:
+            for change in member_changes(src, dst, a, b, moves):
+                problems.append(f"binding {label(src, before)} -> {label(dst, after)} {change}")
+    # Only a genuinely new module may gain a docstring. If the old module
+    # already had one, compare it as an ordinary statement.
+    skip_docs = {v.partition("::")[0] for v in moves.values()} - before.paths.keys()
+    for src, dst in moves.items():
+        if src in before.trees and ast.get_docstring(before.trees[src], clean=False) is not None:
+            skip_docs.discard(dst)
+    old = collect(before, set())
+    new = collect(after, skip_docs)
+    exports = defaultdict(dict)
     for src, dst in moves.items():
         if src not in old and src not in before.paths:
             problems.append(f"missing manifest source {src}")
         if dst not in new and dst not in after.paths:
             problems.append(f"missing manifest target {dst}")
+        mod, _, name = src.partition("::")
+        if (isinstance(old.get(src), ast.ClassDef) and owner(src) == owner(dst) == mod + "::"):
+            exports[mod][name] = dst.split("::")[1]
     for m in before.paths:
         if m in after.paths and before.paths[m] != after.paths[m] and moves.get(m) != m:
             problems.append(f"undeclared module move {before.paths[m]} -> {after.paths[m]}")
@@ -201,7 +328,22 @@ def compare(before, after, moves):
         if destination(owner(key), moves) == owner(target):
             order[owner(target)].append(target)
         other = new[target]
-        changed, replacements = compare_uses(uses_of(node, left), uses_of(other, right), moves)
+        src, _, name = key.partition("::")
+        dst = target.partition("::")[0]
+        if src != dst:
+            decorator = registration(node, left[0])
+            if decorator:
+                registered.append(f"{where} @{decorator}")
+        if before.paths[src].rpartition("/")[0] != after.paths[dst].rpartition("/")[0]:
+            paths = FilePaths(move_source(key, moves) in checked)
+            paths.visit(node)
+            if paths.checked:
+                paths.visit(other)
+            elif paths.paths:
+                problems.append(f"path {where}: {', '.join(paths.paths)} (needs path-checked)")
+        if name == "__all__" and src in exports:
+            rename_exports(node, exports[src])
+        changed, replacements = compare_uses(uses_of(node, *left), uses_of(other, *right), moves)
         for message in sorted(changed):
             problems.append(f"binding {where} {message}")
         rename_definition(node, key, target)
@@ -219,7 +361,7 @@ def compare(before, after, moves):
         if expected != actual[group]:
             problems.append(f"order {label(group, after)} " + next(
                 f"{a} -> {b}" for a, b in zip(expected, actual[group]) if a != b))
-    return problems
+    return problems, registered
 
 
 def import_sites(index):
@@ -296,15 +438,16 @@ def main():
     args = parser.parse_args()
     start = time.perf_counter()
     try:
-        moves = read_moves(args.manifest)
+        moves, checked = read_moves(args.manifest)
         before, after = Index(args.before, FOLDERS), Index(args.after, FOLDERS)
         imports, unexplained = imports_report(before, after, moves)
-        problems = compare(before, after, moves)
+        problems, registered = compare(before, after, moves, checked)
     except (OSError, SyntaxError, ValueError) as exc:
         parser.error(str(exc))
     for src, dst in moves.items():
         print(f"Declared {label(src, before)} -> {label(dst, after)}")
     for title, entries in (("Imports", imports), ("Imports unexplained by manifest", unexplained),
+                           ("registered on import: check that the new module is imported at start-up", registered),
                            ("Differences", problems)):
         if entries:
             print(title)

@@ -1,14 +1,15 @@
 """Static use sites for moved.py. No application imports or execution."""
 import ast
 import builtins
+from collections import defaultdict
 from dataclasses import dataclass
 
-from imports import defined, edges, targets
+from imports import catches_import_error, defined, edges, targets
 
 
 @dataclass
 class Use:
-    node: ast.expr
+    node: ast.AST
     origin: str
     spelling: str
 
@@ -63,6 +64,8 @@ class References(ast.NodeVisitor):
         self.env = {}
         self.closure = index.bindings[module]
         self.uses = {}
+        self.checks = defaultdict(list)
+        self.branch = None
         self.owner = ""
 
     def visit_Module(self, node):
@@ -76,8 +79,37 @@ class References(ast.NodeVisitor):
         for edge in edges(node, self.module, self.index.paths):
             if edge.target != "__future__":
                 self.env.update(edge.names)
+                if self.branch:
+                    guard, arm = self.branch
+                    for name, origin in edge.names.items():
+                        if isinstance(node, ast.Import):
+                            origin = edge.target  # import pkg.x binds only pkg
+                        self.checks[guard].append(Use(node, self.lookup(origin), f"{arm} import {name}"))
 
     visit_ImportFrom = visit_Import
+
+    def visit_Try(self, node):
+        if not catches_import_error(node):
+            return self.generic_visit(node)
+        # A use after the try sees only the last binding in the lexical
+        # environment. Also compare the imports on each possible path.
+        saved = self.branch
+        self.branch = node, "try"
+        for stmt in node.body:
+            self.visit(stmt)
+        for i, handler in enumerate(node.handlers):
+            self.branch = node, f"except {i + 1}"
+            self.visit(handler)
+        self.branch = saved
+        for stmt in node.orelse + node.finalbody:
+            self.visit(stmt)
+
+    visit_TryStar = visit_Try
+
+    def visit_Global(self, node):
+        # A write changes the module slot even if that slot was imported.
+        for name in node.names:
+            self.checks[node].append(Use(node, f"{self.module}::{name}", f"global {name}"))
 
     def visit_FunctionDef(self, node):
         # Defaults, annotations and decorators see the enclosing scope.
@@ -89,12 +121,13 @@ class References(ast.NodeVisitor):
         body = [node.body] if isinstance(node, ast.Lambda) else node.body
         for stmt in body:
             scope.visit(stmt)
-        saved = self.env, self.closure
+        saved = self.env, self.closure, self.branch
+        self.branch = None
         self.env = self.closure | {k: v for k, v in scope.names.items() if k not in scope.outer}
         self.closure = self.env
         for stmt in body:
             self.visit(stmt)
-        self.env, self.closure = saved
+        self.env, self.closure, self.branch = saved
 
     visit_AsyncFunctionDef = visit_Lambda = visit_FunctionDef
 
@@ -160,7 +193,90 @@ class References(ast.NodeVisitor):
         self.uses[node] = Use(node, origin, base.spelling + "." + node.attr)
 
 
-def references(index, module):
-    visitor = References(index, module)
-    visitor.visit(index.trees[module])
-    return visitor.uses
+def references(index):
+    uses, checks = {}, {}
+    for mod, tree in index.trees.items():
+        visitor = References(index, mod)
+        visitor.visit(tree)
+        uses.update(visitor.uses)
+        checks.update(visitor.checks)
+    return uses, checks
+
+
+def instance_fields(init):
+    for stmt in init.body:
+        if isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+            lhs = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+            for target in lhs:
+                if (isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name)
+                        and target.value.id == "self"):
+                    yield target.attr, stmt
+
+
+class Classes:
+    """Static class namespaces for transfers between unrelated classes."""
+    def __init__(self, index, uses):
+        self.bases = {}
+        self.members = defaultdict(list)
+        self.uses = uses
+        for mod, tree in index.trees.items():
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef):
+                    self.add(mod + "::" + node.name, node)
+
+    def add(self, key, node):
+        self.bases[key] = tuple(self.base_origin(base) for base in node.bases)
+        for stmt in node.body:
+            for name in defined(stmt):
+                self.members[key + "." + name].append(stmt)
+            if isinstance(stmt, ast.ClassDef):
+                self.add(key + "." + stmt.name, stmt)
+            if isinstance(stmt, ast.FunctionDef) and stmt.name == "__init__":
+                for name, assignment in instance_fields(stmt):
+                    self.members[key + ".__init__." + name].append(assignment)
+
+    def base_origin(self, base):
+        if isinstance(base, ast.Subscript):
+            base = base.value
+        return self.uses[base].origin if base in self.uses else "unknown " + ast.unparse(base)
+
+    def order(self, key, seen=()):
+        # Python's C3 merge. External classes are leaves. Do not guess an
+        # order for a cyclic or inconsistent graph.
+        if key in seen:
+            return []
+        bases = self.bases.get(key, ())
+        chains = [self.order(base, seen + (key,)) for base in bases]
+        if not all(chains):
+            return []
+        chains.append(list(bases))
+        result = [key]
+        while any(chains):
+            head = next((c[0] for c in chains if c and all(c[0] not in d[1:] for d in chains)), None)
+            if head is None:
+                return []
+            result.append(head)
+            for chain in chains:
+                if chain and chain[0] == head:
+                    chain.pop(0)
+        return result
+
+    def find(self, key, receiver, name):
+        order = self.order(key)
+        if receiver == "self":
+            for cls in order:
+                if cls + ".__init__" in self.members:
+                    field = cls + ".__init__." + name
+                    if field in self.members:
+                        return field
+                    break
+        for cls in order:
+            origin = cls + "." + name
+            if origin in self.members:
+                return origin
+
+    def signature(self, origin):
+        # Equal spelling in two modules can still call different helpers.
+        return [(ast.dump(stmt), [self.uses[n].origin for n in ast.walk(stmt)
+                                  if n in self.uses and not self.uses[n].spelling.startswith(("self.", "cls."))])
+                for stmt in self.members[origin]]

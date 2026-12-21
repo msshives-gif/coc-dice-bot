@@ -105,6 +105,15 @@ sequences. Use `--out .replay/upgrade.json` to inspect the replies and final sta
 A move lands with an identical replay, exit 0 from `moved.py` with its manifest, a passing
 `catalogue_same.py` and an unchanged command tree. Compare the two command files with an ordinary diff.
 
+Review these by hand on every move. The tools can miss them.
+
+- Search for strings that name code, including test targets like `patch("module.name")`,
+  `getattr(module, "name")` and comparisons with `__name__`.
+- Live values can build text keys outside the families in [docs/code/text-keys.md](docs/code/text-keys.md).
+  For every key rename, run the replay and search the new tree for the old key.
+- Check import order effects beyond what importing each module first can reveal.
+- Keep star imports out. The tools cannot tell which names they bind.
+
 ## Conventions for new code
 
 These apply to new code. Existing names are not renamed wholesale.

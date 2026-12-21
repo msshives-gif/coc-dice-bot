@@ -7,7 +7,9 @@ following repository re-exports. The graph includes explicit imports only.
 
 The table counts local project edges by *module* (Repeat first, then a
 top-level return path, then a return path needing local imports, then Clear).
-Coverage tests the actual bindings, aliases included. The separate verdict
+Coverage tests the actual bindings, aliases included. A local import protected
+by a try catching ImportError or ModuleNotFoundError is guarded: lifting it
+can make an optional dependency mandatory. Otherwise the separate verdict
 considers collisions with module bindings and other prospective lifts first,
 then redundancy, direct/joint cycles and liftability. See conflicts and cycle
 even where more than one applies. These are candidates for inspection.
@@ -25,6 +27,7 @@ import time
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 DEFINITIONS = (*FUNCTIONS, ast.ClassDef)
+TRIES = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
 
 
 def module_name(path):
@@ -70,6 +73,20 @@ class Edge:
     local: bool
     names: dict
     type_only: bool = False
+    guarded: bool = False
+
+
+def catches_import_error(node):
+    if not isinstance(node, TRIES):
+        return False
+
+    def matches(exc):
+        if isinstance(exc, ast.Tuple):
+            return any(map(matches, exc.elts))
+        return exc is not None and ast.unparse(exc) in (
+            "ImportError", "ModuleNotFoundError", "builtins.ImportError", "builtins.ModuleNotFoundError")
+
+    return any(matches(h.type) for h in node.handlers)
 
 
 def edges(node, source, paths, scope="", local=False):
@@ -111,16 +128,19 @@ class Index:
             self.trees[source] = tree
             self.scan(tree, source)
 
-    def scan(self, parent, source, scope="", local=False, type_only=False):
+    def scan(self, parent, source, scope="", local=False, type_only=False, guarded=False):
+        protected = catches_import_error(parent)
         for node in ast.iter_child_nodes(parent):
-            guarded = type_only or (isinstance(parent, ast.If) and isinstance(parent.test, (ast.Name, ast.Attribute))
-                                     and node in parent.body
-                                     and ast.unparse(parent.test) in ("TYPE_CHECKING", "typing.TYPE_CHECKING"))
+            checked = type_only or (isinstance(parent, ast.If) and isinstance(parent.test, (ast.Name, ast.Attribute))
+                                    and node in parent.body
+                                    and ast.unparse(parent.test) in ("TYPE_CHECKING", "typing.TYPE_CHECKING"))
+            optional = guarded or (protected and (node in parent.body or node in parent.handlers))
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 for edge in edges(node, source, self.paths, scope, local):
-                    edge.type_only = guarded
+                    edge.type_only = checked
+                    edge.guarded = optional
                     self.edges.append(edge)
-                    if not guarded and not scope and edge.target != "__future__":
+                    if not checked and not scope and edge.target != "__future__":
                         self.bindings[source].update(edge.names)
             elif isinstance(node, ast.stmt):
                 if not scope:
@@ -129,11 +149,11 @@ class Index:
                         self.defs[source].add(name)
                 if isinstance(node, DEFINITIONS):
                     self.scan(node, source, (scope + "." + node.name).lstrip("."),
-                              local or isinstance(node, FUNCTIONS), guarded)
+                              local or isinstance(node, FUNCTIONS), checked, optional and isinstance(node, ast.ClassDef))
                 else:
-                    self.scan(node, source, scope, local, guarded)
+                    self.scan(node, source, scope, local, checked, optional)
             elif isinstance(node, (ast.ExceptHandler, ast.match_case)):
-                self.scan(node, source, scope, local, guarded)
+                self.scan(node, source, scope, local, checked, optional)
 
     def resolve(self, origin):
         seen = set()
@@ -200,7 +220,7 @@ def analyse(index):
         coverage = "all" if len(same) == len(origins) else "some" if same else "none"
         cycle = ("direct" if src == dst or src in direct.get(dst, ()) else
                  "joint" if src in all_paths.get(dst, ()) else None)
-        verdict = ("conflict" if conflicts else "redundant" if coverage == "all"
+        verdict = ("guarded" if e.guarded else "conflict" if conflicts else "redundant" if coverage == "all"
                    else cycle or "liftable")
         row.update(coverage=coverage, conflicts=conflicts, cycle=cycle, verdict=verdict)
         verdicts[verdict] += 1
