@@ -75,13 +75,19 @@ def box_text(r: R, check, pool: str) -> str:
     value = skill_values(r, check)
     word = render("points_total", lg)
     manual = r.svc.unreconciled(r.inv)
+    funded = {row.key for row in check.rows if row.total > row.base}
     lines = []
-    for k in sorted(keys, key=lambda key: key not in have):
+    for k in sorted(keys, key=lambda key: (key not in have, key not in funded)):
         # Keep existing allocations editable even when a lost talent now prevents a raise.
         if specs.is_family(k) or (k not in have and (k in manual or gate_refusal(r.svc.conn, r.inv, k))):
             continue
         total, _ = value(k)
-        lines.append(f"{names.get(k, k)}: {have.get(k, 0)}  # {word} {total if total is not None else '?'}")
+        suffix = f"  # {word} {total}" if total is not None else ""
+        lines.append(f"{names.get(k, k)}: {have.get(k, 0)}{suffix}")
+    # Count only skills, and reserve room for the count only when skills really overflow.
+    if len("\n".join(lines)) > BOX_MAX:
+        blocks, _ = fit(lines, (BOX_MAX,), BOX_MAX, render("points_omitted", lg, n="{n}"))
+        return blocks[0]
     lines.extend(_notes(r, check, pool, keys, names, lg))
     blocks, _ = fit(lines, (BOX_MAX,), BOX_MAX)
     return blocks[0] if blocks else ""

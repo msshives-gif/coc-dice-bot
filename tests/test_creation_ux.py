@@ -232,6 +232,7 @@ class CreationUXDiscordTests(unittest.TestCase):
         self.give_interest({"climb": 20})
         _, view = self.interest_screen(selected="climb")
         _, _, kw = self.press(lambda it: view.remove_button.callback(it))
+        self.assertIn("Confirm remove", kw["view"].remove_button.label)
         self.assertIn("go back to your budget", kw["embed"].fields[1].value)
         with self.conn() as conn:
             self.assertEqual(load_points(conn, self.inv_id)["climb"], (0, 20))     # not yet

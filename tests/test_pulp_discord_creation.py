@@ -362,6 +362,101 @@ class PulpDiscordTests(unittest.TestCase):
             self.click(result["view"].save_button.callback)
             self.assertEqual(self.inv(iid).skills["spot_hidden"], 90)
 
+        # An old placement below base can stay, but re-submitting it as a new edit is refused.
+        iid = self.pulp_hero("Prof", archetype="scholar")
+        with self.svc() as conn:
+            InvestigatorService(conn).set_characteristics(ALICE, iid, dict(QUICK, EDU="90", DEX="40"))
+            CreationService(conn).set_occupation(ALICE, iid, "pulp_professor")
+            conn.execute("INSERT INTO investigator_quick_values VALUES (?, 'language_own', 60)", (iid,))
+            conn.commit()
+        _, view = self.step(iid, "allocation")
+        _, (modal,), _ = self.click(view.box_buttons["quick"].callback)
+        self.assertIn("Language(Own): 60  # total 90", modal.box.default)
+        set_input(modal.box, modal.box.default)
+        preview = self.click(modal.on_submit)[2]["view"]
+        self.assertFalse(preview.reading.unread or preview.outcome.errors or preview.outcome.changes)
+        self.assertTrue(preview.save_button.disabled)
+
+    def test_total_suffix_preserves_specialization_names(self):
+        from cocbot import specializations as sp
+        from cocbot.occupations.service import CreationService
+
+        iid = self.pulp_hero(archetype="adventurer", core="DEX")
+        with self.svc() as conn:
+            svc = CreationService(conn)
+            svc.set_occupation(ALICE, iid, "pulp_archaeologist")
+            spot = sp.ensure(conn, sp.CUSTOM, "Spot Hidden 40＃B")
+            science = sp.ensure(conn, "science", "C＃ 8")
+            listen = sp.ensure(conn, sp.CUSTOM, "Listen=20 total")
+            conn.commit()
+            svc.allocate_batch(ALICE, iid, {k: (None, 5) for k in (spot, science, listen)})
+        _, view = self.step(iid, "allocation")
+        _, (modal,), _ = self.click(view.box_buttons["interest"].callback)
+        set_input(modal.box, modal.box.default.replace("Listen=20 total: 5  # total 6", "Listen=20 total 30"))
+        preview = self.click(modal.on_submit)[2]["view"]
+        self.assertFalse(preview.save_button.disabled)
+        self.assertEqual(preview.outcome.proposals, {listen: (None, 30)})
+        self.click(preview.save_button.callback)
+        skills = self.inv(iid).skills
+        self.assertEqual((skills[spot], skills[science], skills[listen]), (6, 6, 31))
+        self.assertNotIn("spot_hidden", skills)
+        self.assertNotIn("listen", skills)
+
+    def test_total_edit_survives_another_edit_and_conflicting_numbers_block_save(self):
+        from apps.discord_bot.creation.points_views import preview_screen
+        from cocbot.occupations.service import CreationService, load_points
+
+        iid = self.pulp_hero(archetype="adventurer", core="DEX")
+        with self.svc() as conn:
+            svc = CreationService(conn)
+            svc.set_occupation(ALICE, iid, "pulp_archaeologist")
+            svc.allocate_batch(ALICE, iid, {"spot_hidden": (25, None)})
+
+        def submit(text):
+            return self.build(lambda: preview_screen(self.ctx(), iid, "interest", text=text))
+
+        _, conflict = submit("Spot Hidden: 10  # total 70\nClimb: 10")
+        self.assertTrue(conflict.save_button.disabled)
+        self.assertEqual([n for n, _, _ in conflict.reading.unread], [1])
+        embed, preview = submit("侦查：０ ＃合计 ７０\nClimb: 10")
+        self.assertIn("Spot Hidden 50 → 70 (+20 interest)", embed.description)
+        self.click(preview.save_button.callback)
+        with self.svc() as conn:
+            self.assertEqual(load_points(conn, iid)["spot_hidden"], (25, 20))
+        self.assertEqual(self.inv(iid).skills["climb"], 30)
+        _, both = submit("Spot Hidden: 30  # total 80")
+        self.assertFalse(both.save_button.disabled)
+        self.click(both.save_button.callback)
+        self.assertEqual(self.inv(iid).skills["spot_hidden"], 80)
+
+    def test_occultist_preview_and_receipt_include_package_mythos(self):
+        from cocbot.characters.experience import ExperienceService
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.rules import pick_positions
+        from cocbot.occupations.service import CreationService
+
+        with self.svc() as conn:
+            inv = InvestigatorService(conn)
+            iid = inv.create(ALICE, "Ada", "coc7e").id
+            inv.set_characteristics(ALICE, iid, FULL)
+            inv.update_bio(ALICE, iid, age=30)
+            svc = CreationService(conn)
+            svc.set_occupation(ALICE, iid, "occultist")
+            occ = svc.occupation_of(inv.get(ALICE, iid))
+            j, p = next((j, p) for j, p in pick_positions(occ) if occ.slots[j].mythos_max)
+            svc.set_pick(ALICE, iid, j, p, "cthulhu_mythos")
+            svc.allocate(ALICE, iid, "cthulhu_mythos", 10)
+            ExperienceService(conn).take_mythos(ALICE, iid, "15", False)
+        _, view = self.step(iid, "allocation")
+        _, (modal,), _ = self.click(view.box_buttons["occupation"].callback)
+        self.assertIn("Cthulhu Mythos: 10  # total 25", modal.box.default)
+        set_input(modal.box, modal.box.default.replace("Mythos: 10", "Mythos: 5"))
+        result = self.click(modal.on_submit)[2]
+        self.assertIn("Cthulhu Mythos 25 → 20", result["embed"].description)
+        saved = self.click(result["view"].save_button.callback)[2]
+        self.assertIn("Cthulhu Mythos 25 → 20", saved["content"])
+        self.assertEqual(self.inv(iid).skills["cthulhu_mythos"], 20)
+
     def _occupation_id(self, key):
         with self.svc() as conn:
             return conn.execute("SELECT occupation_id FROM occupations WHERE key=?", (key,)).fetchone()[0]

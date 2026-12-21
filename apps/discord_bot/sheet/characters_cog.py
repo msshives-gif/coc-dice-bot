@@ -420,7 +420,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
-        # the same preview as the points boxes; nothing is saved until Save these points
+        # The same preview as the points boxes. Only Save applies the changes.
         await command_preview(interaction, ctx, inv.id, skill, occupation_points, interest_points)
 
     # autocomplete wiring

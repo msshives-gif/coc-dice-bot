@@ -155,6 +155,23 @@ class RuleTests(Base):
 
 # --- the cap table, 7e and Pulp, at cap 80 ---------------------------------------------------------
 class CapTableTests(Base):
+    def test_quick_fire_counts_archetype_points_and_allows_spending_down(self):
+        from cocbot.occupations.service import QuickRejected
+        from tests.test_quick_fire_skills import QUICK
+
+        cid = self.campaign(ruleset="pulp", cap=80)
+        i = self.hero(cid, "pulp", "pulp_archaeologist", "adventurer")
+        self.inv.set_characteristics(ALICE, i, QUICK)
+        self.occ.allocate_archetype(ALICE, i, {"mechanical_repair": 10})
+        with self.assertRaises(QuickRejected) as refused:
+            self.occ.set_quick_skills(ALICE, i, {"mechanical_repair": 80})
+        self.assertEqual(codes(refused.exception.result.errors), ["ha_over_cap"])
+        self.assertEqual(self.get(i).skills["mechanical_repair"], 20)
+        self.occ.set_quick_skills(ALICE, i, {"mechanical_repair": 70})
+        self.camps.set_rules(KEEPER, cid, skill_cap=60)
+        self.occ.set_quick_skills(ALICE, i, {"mechanical_repair": 60})
+        self.assertEqual(self.get(i).skills["mechanical_repair"], 70)
+
     def test_7e_base_20_plus_60_is_accepted(self):
         i = self.hero(self.campaign())
         self.occ.allocate_batch(ALICE, i, {"listen": (60, None)})

@@ -4,7 +4,7 @@
 a full group of occupation choices saves itself unless it returns points; Review shows an amber
 line, not a green tick, over notes; the notes of a finished creation stay on the sheet.
 
-Expected values come from the screen layout ("Finish as is",
+Expected values come from the screen layout ("Finish unchecked",
 last in the last row) and catalogue texts, not from the code under test.
 """
 import asyncio

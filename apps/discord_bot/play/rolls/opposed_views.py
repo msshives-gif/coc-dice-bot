@@ -442,7 +442,7 @@ async def _already(interaction, key, lang, text):
                           allowed_mentions=discord.AllowedMentions.none())
 
 
-async def _comparison_parts(interaction, send, text, view):
+async def _comparison_parts(interaction, send, text, view, tick=None):
 
     # The first part carries the change. A resumed comparison may edit the original reply.
     destination = None
@@ -456,7 +456,13 @@ async def _comparison_parts(interaction, send, text, view):
         return await interaction.followup.send(content=part, wait=True, **kw)
 
     changes = announcer.Receipt()
-    await replies.send_parts(first, more, changes.with_text(text), view, allowed_mentions=discord.AllowedMentions.none())
+    text = changes.with_text(text)
+    parts = split_message(text)
+    if not parts:
+        return
+    if tick is not None:
+        tick.text = parts[-1]  # Tick redraws the message holding the button, including any receipt.
+    await replies.send_parts(first, more, text, view, parts=parts, allowed_mentions=discord.AllowedMentions.none())
     changes.claim(message=destination)
 
 
@@ -497,8 +503,6 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
     view = side_buttons(tick if tick is not None else damage, p, out)
     if getattr(view, "side_luck_buttons", None):
         text += "\n" + render("tr1_luck_damage" if out.combat else "tr1_luck", p.lang)
-    if tick is not None:
-        tick.text = split_message(text)[-1]  # Tick edits only the message holding its button.
     from apps.discord_bot.play.combat.fight_controls import controls
     with get_conn(p.db_path) as conn:
         for side in (out.first, out.second):
@@ -509,7 +513,7 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
     if out.assumed == "started":                # a Keeper can say the other side attacked, once
         view = view if view is not None else ComparisonView()
         add_swap_button(view, p, out)
-    await _comparison_parts(interaction, send, text, view)
+    await _comparison_parts(interaction, send, text, view, tick)
     if below:
         await _comparison_parts(interaction, partial(interaction.followup.send, wait=True), extra, damage)
     _watch_deletion(interaction, view)

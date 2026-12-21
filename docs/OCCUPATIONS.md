@@ -122,13 +122,25 @@ Biography → Characteristics → Occupation → Occupation skill choices → Sk
 
 ### Point forms are atomic
 
-A pool's points are typed in one box (**Type occupation points**, **Type interest points**, and for a Pulp hero or an experience package **Type archetype points** / **Type package points**; `apps/discord_bot/creation/points_views.py`). The box opens filled in, one skill a line (`Listen: 40`): occupation skills, or the skills holding points from that pool. A line is a skill and the number of points it should have from that pool (`Listen 40`, `listen=40`, `图书馆使用：40`; a specialization in full, a new Firearms or Fighting one with its base: `Firearms (Crossbow) base 20: 30`); blank lines and lines starting with `#` are skipped, a skill left out keeps what it has, and a line that cannot be read (no number, a sign, no such skill, a skill twice) is listed with the reason, never guessed at. Submitting saves nothing: the preview shows each change (`Listen 20 → 60 (+40 occupation)`), the pool's balance before and after, every unread line and every refusal; **Save these points** (off while any line is refused or unread) saves; **Edit again** reopens the box with what was typed. `/character allocate` answers with the same preview. The batch is validated against the **final** totals (`rules.evaluate_batch`) and written in one transaction, or not at all:
+Use **Type occupation points**, **Type interest points**, **Type archetype points** or
+**Type package points** (`apps/discord_bot/creation/points_views.py`). The box includes eligible skills
+funded from other pools. In `Spot Hidden: 0  # total 50`, change 0 to 20 or 50 to 70 for the
+same result. If you edit both numbers, they must agree. Quick-fire takes the assigned value
+from the array. The total includes points from other pools.
+
+Write one skill per line (`Listen 40`, `listen=40`, `图书馆使用：40`). Give a specialization in
+full, including the base for a new Firearms or Fighting skill, as in
+`Firearms (Crossbow) base 20: 30`. Blank lines and lines starting with `#` or `＃` are skipped.
+Omitted skills keep their points. The preview shows changes, balances and any unread or
+refused lines. **Edit again** reopens your text. **Save** applies all changes together and
+stays off while any line fails. `/character allocate` uses the same preview. The batch is
+checked against the final totals (`rules.evaluate_batch`).
 
 * Order does not matter, and lowering one skill while raising another works even when the budget was fully spent.
 * If the batch would exceed a budget, nothing is saved and the reply states the exact excess (e.g. "exceed the budget by 15 (315 of 300; 60 occupation points were left)").
 * Per-skill rules (occupation-only spending, 99 cap, Credit Rating maximum, Cthulhu Mythos, unreconciled hand-entered values) apply to each changed skill in the batch.
 * A budget that is already over its limit (e.g. after EDU was lowered) may be reduced in steps; a batch is refused only if it *increases* spending in a budget that ends over the limit.
-* Every number is the points the skill has from that budget, not the skill's value; a number typed with a sign is refused. **Edit one skill…** opens one skill's form (its occupation and interest points), and **Other skill** gives interest points to one skill from the picker.
+* A number typed with a sign is refused. **Edit one skill…** opens one skill's form (its occupation and interest points), and **Other skill** gives interest points to one skill from the picker.
 
 ### Skill picker
 

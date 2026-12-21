@@ -47,6 +47,7 @@ from cocbot.occupations.rules import (
     evaluate_archetype_batch,
     evaluate_batch,
     allocation_error,
+    cap_msg,
     choice_count,
     fixed_taken,
     is_choice,
@@ -55,6 +56,7 @@ from cocbot.occupations.rules import (
     interest_budget,
     occupation_budget,
     occupation_skills,
+    over_cap,
     pick_positions,
     slot_picks,
     weapon_families,
@@ -1064,6 +1066,9 @@ class CreationService:
         names = skill_display_names(self.conn, list(values))
         bases = creation_bases(self.conn, inv)
         current = load_points(self.conn, inv.id)
+        extra = _extra_points(self.conn, inv)
+        cap = self.creation_cap(inv)
+        limit = SKILL_MAX if inv.is_pulp else POINTS_MAX
         occ_keys = set(occupation_skills(occ, load_picks(self.conn, inv.id)))
         manual = self.unreconciled(inv)
         errors: List[Msg] = []
@@ -1075,6 +1080,9 @@ class CreationService:
         final = dict(current)
         for key, value in values.items():
             v = int(value)
+            if v < 0:
+                errors.append(Msg("points_negative"))
+                continue
             if not skill_offered(self.conn, inv.ruleset, key):
                 errors.append(Msg("skill_not_in_ruleset", names, skill=key))
                 continue
@@ -1103,6 +1111,14 @@ class CreationService:
             if why is not None:
                 errors.append(why)
                 continue
+            if new_o > old_o:
+                points = new_o + old_i + extra.get(key, 0)
+                total = int(base) + points
+                if total > limit:
+                    errors.append(Msg("pulp_over_limit" if inv.is_pulp else "batch_over_max", names,
+                                      skill=key, total=total, max=limit))
+                elif cap and over_cap(cap, key, total, points):
+                    errors.append(cap_msg("ha_over_cap", cap, key, total, names))
             if new_o != old_o:
                 changes.append((key, old_o, new_o))
                 final[key] = (new_o, old_i)

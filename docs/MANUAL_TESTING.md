@@ -10,7 +10,7 @@ accounts (A and B), and a fresh database (`COC_DB_PATH=data/test.sqlite3`).
 ## Creation and editing (account A)
 - [ ] The job title hint appears on Create and draft Bio. It disappears on a finished investigator.
 - [ ] `/character create` opens a form; submit name "Ada", occupation, age 31. The reply is visible only to A, shows a Draft sheet and the editor buttons.
-- [ ] On a phone no editor label is cut off. Row 1: **Roll**, **Occupation & skills** (and **Rearrange** after a bot roll); row 2: **Bio**, **STR-APP**, **INT-Luck**, **Skill**, **HP·MP·SAN**; row 3: **Make active**, **Rules**, **Archive**, **Finish as is** (last).
+- [ ] On a phone no editor label is cut off. Row 1: **Roll**, **Occupation & skills** (and **Rearrange** after a bot roll); row 2: **Bio**, **STR-APP**, **INT-Luck**, **Skill**, **HP·MP·SAN**; row 3: **Make active**, **Rules**, **Archive**, **Finish unchecked** (last).
 - [ ] Submitting age `abc` shows a clear error and creates nothing.
 - [ ] **STR-APP** and **INT-Luck** forms pre-fill current values; saving updates the sheet; HP/MP/SAN/DB/Build/MOV appear once their inputs exist.
 - [ ] **Roll** on a sheet with values asks for a second click, then fills all nine values (multiples of 5, SIZ/INT/EDU ≥ 40).
@@ -18,7 +18,7 @@ accounts (A and B), and a fresh database (`COC_DB_PATH=data/test.sqlite3`).
 - [ ] **Skill**: "Spot Hidden" 70, then "侦查" blank → skill removed.
 - [ ] **HP·MP·SAN**: HP above max is rejected; blank HP resets to max. On a draft a blank box keeps following the starting value (closing sweep P): save Luck with the other three blank, raise CON and POW, Finish: HP, MP and SAN are full. A finished hero's SAN label names the value a blank gives (POW now, less a package's Sanity).
 - [ ] Set HP below max, then lower CON: HP drops only if it is now above the new max. Raise CON again: HP does not heal. With HP blank (full), HP follows the new max.
-- [ ] **Finish as is** is disabled until all characteristics and Luck are set; afterwards the status reads "Basic sheet complete", the message says full CoC 7e creation is not checked, and Roll/Finish buttons disappear.
+- [ ] **Finish unchecked** is disabled until all characteristics and Luck are set; afterwards the status reads "Basic sheet complete", the message says full CoC 7e creation is not checked, and Roll/Finish buttons disappear.
 - [ ] `/character create` "Harvey" — second investigator; "ada" as a name is rejected as a duplicate.
 
 ## Selection and checks
@@ -68,15 +68,15 @@ Use a fresh draft with characteristics entered (account A).
 
 ### Points
 - [ ] Budgets show "used / total / left" for occupation (formula) and personal interest (INT×2) separately.
-- [ ] **Occ. points** opens one box with the eligible occupation skills and Credit Rating. Each line shows the occupation points and the current skill total.
+- [ ] **Type occupation points** opens one box with every occupation skill and Credit Rating, one a line with its points.
 - [ ] Occupation points on a non-occupation skill (via **Other skill** is interest only; `/character allocate skill:Climb occupation_points:10`) are refused.
 - [ ] A skill above 99, Cthulhu Mythos, overspending either budget, or Credit Rating above the range are refused with a clear reason, and **nothing in that form is saved** (see the M2 UX section).
 - [ ] `/check accounting` uses base + points immediately.
 - [ ] **Private Investigator** (EDU×2 + DEX or STR ×2): the Points step offers a characteristic choice with the higher one marked *suggested*; picking the other changes the budget, and the choice is still there after reopening.
 
 ### Review and resume
-- [ ] Review lists blocking problems (missing choices, Credit Rating out of range, overspending) and notes (unspent points, unverified data, the age line). **Finish** stays disabled until there are no problems.
-- [ ] With unspent points **Finish (N unspent)…** asks for confirmation. **Finish (lose N)** finishes.
+- [ ] Review lists blocking problems (missing choices, Credit Rating out of range, overspending) and notes (unspent points, unverified data, the age line). **Finish creation** stays disabled until there are no problems.
+- [ ] With unspent points the button reads **Finish (N points unspent)…**; the first click asks for confirmation, the second finishes.
 - [ ] During occupation creation, `/character skill` is refused and the editor's **Skill** button is disabled; **Review & finish** opens the Review step.
 - [ ] On a draft with hand-entered skills from before choosing an occupation (e.g. Cthulhu Mythos 30, Listen 60): Review blocks finishing and lists them; **Discard** Cthulhu Mythos (convert is refused), **Convert** Listen (points are spent, value kept); then finishing works.
 - [ ] Make another investigator active. Follow the original draft's footer with `/character creation` and its investigator number. The first unfinished step opens with saved work intact.
@@ -84,17 +84,17 @@ Use a fresh draft with characteristics entered (account A).
 - [ ] Check the age split preview, a choice awaiting a refund, and a new specialization on the archetype and package points screens. None promises an immediate save. Reopen before saving and check that the sheet is unchanged.
 - [ ] Picking a different occupation after spending points asks for confirmation; interest points survive the change.
 - [ ] After finishing: badge "Created (occupation rules checked)", creation steps disappear, `/character skill` edits work again.
-- [ ] An M1 investigator (no occupation) still finishes with **Finish as is** and its message says the occupation rules were not checked.
+- [ ] An M1 investigator (no occupation) still finishes with **Finish unchecked** and its message says the occupation rules were not checked.
 
 ### Age at creation (lane AG; A, a channel not linked to a campaign)
 - [ ] `/character create` with age 52, **Roll**, then **Occupation & skills**: the Age step opens first and says, for this investigator, 10 points off STR/CON/DEX, APP −10, 3 EDU checks and MOV 2 lower. **Split the points**: the boxes hold an even split (4/3/3); type 10/10/10: nothing is saved and the total is named; type 4/3/3: the preview shows each characteristic before and after; **Save these** shows each EDU check (roll, against what, the gain or none). Review's notes read "Age 52: −10 from STR/CON/DEX, APP −10, 3 EDU checks: applied".
-- [ ] On that draft, **Bio** with age 65: the reply says what is undone (each characteristic back) and what is done again (60-69), with **Undo and change the age** and **Keep the age**; **Keep** changes nothing; **Undo and change** puts the numbers back and opens the Age step for 65. A draft with characteristics typed by hand gets **Skip age**, and Review then shows the skip as a note; a Pulp hero never sees the step.
+- [ ] On that draft, **Bio** with age 65: the reply says what is undone (each characteristic back) and what is done again (60-69), with **Undo and change the age** and **Keep the age**; **Keep** changes nothing; **Undo and change** puts the numbers back and opens the Age step for 65. A draft with characteristics typed by hand gets **Numbers include age: skip**, and Review then shows the skip as a note; a Pulp hero never sees the step.
 
 ## Milestone 2 UX polish — point forms, skill picker, language
 
 ### Point forms (atomic)
-- [ ] Give Spot Hidden 25 occupation points on an Archaeologist. Open **Interest** and check for `Spot Hidden: 0  # total 50`. Change only 0 to 40. The preview shows 50 → 90. On a phone, check **Save**, **Edit again** and **Cancel** together.
-- [ ] Submit each available box unchanged, including the archetype, package and quick-fire boxes. The preview shows no changes, unread lines or refusals. In Chinese, try `侦查：４０ ＃合计 50` and change the comment. Only the 40 counts.
+- [ ] Give Spot Hidden 25 occupation points on an Archaeologist. Open **Type interest points** and check for `Spot Hidden: 0  # total 50`. Change only 0 to 40. The preview shows 50 → 90. On a phone, check **Save**, **Edit again** and **Cancel** together.
+- [ ] Submit each available box unchanged, including the archetype, package and quick-fire boxes. The preview shows no changes, unread lines or refusals. From the same 50, try `侦查：０ ＃合计 ７０`. The preview adds 20 interest points. Changing ０ to １０ as well blocks Save.
 - [ ] Spend the occupation budget to exactly 0 left. In one box, lower one skill by 30 and raise another by 30: the preview lists both changes (`Accounting 75 → 45 (-30 occupation)`) and the balance; **Save** saves them.
 - [ ] In one box, make one line valid and another over the limit (e.g. 200): the preview names the refusal, **Save** is off, and nothing is saved; **Edit again** shows what was typed.
 - [ ] Lines it cannot read (`Lisen 10`, `Spot Hidden +5`, a skill twice, `abc`) are listed with their line numbers and reasons; spellings such as `listen=40`, `Listen 40`, `图书馆使用：40` and `Art/Craft (Pottery) 20` are read.
@@ -325,7 +325,7 @@ Written for a **new player who has never seen the bot**. Give them only: "Type `
    - [ ] "Climb: Personal interest 20 → 25"; still on the interest screen.
 5. Choose **Occult**.
    - [ ] An **Edit Climb again** button appears; it opens Climb's form directly.
-6. Choose **Occult** → **Remove** → the button turns into **Remove now** with a warning → press it.
+6. Choose **Occult** → **Remove** → the button turns into **Confirm remove** with a warning → press it.
    - [ ] Occult disappears and its 15 points are back in the budget.
 7. Edit Climb with `abc` once → "Nothing was saved".
 8. **Overview** returns to the skill-points overview.
@@ -379,12 +379,12 @@ basis: docs/PULP.md, "Specializations".
     - [ ] Both are refused with "name the specialization first"; `/character skill skill:Survival (Desert) value:65` works, and the autocomplete then offers "Survival (Desert)".
 17. Changing archetype keeps what it still allows: a Pulp Adventurer with 30 archetype points on Pilot (Aircraft) presses **Take** again on Adventurer, then changes core.
     - [ ] Pilot (Aircraft) keeps its 30; changing to an archetype that does not list Pilot removes them and says so.
-18. **Finish as is** on a standard 7e basic sheet.
-    - [ ] It asks first (**Confirm**), as for a Pulp hero; the second press finishes.
+18. **Finish unchecked** on a standard 7e basic sheet.
+    - [ ] It asks first (**Confirm unchecked**), as for a Pulp hero; the second press finishes.
 19. Keeper: a finished investigator with Keeper notes from creation joins a campaign; the Keeper opens it from the Keeper console.
     - [ ] The detail screen shows "Keeper notes (from creation)" in the Keeper's language.
-20. Two panels on a confirmation: give Survival (Raft) 10 interest points; open **🎯 Interest skills** in two panels with Raft selected. In the first press **Remove** (it shows 10) and leave it; in the second **Edit** Raft to 33. Back in the first press **Remove now**.
-    - [ ] "This screen was out of date … Nothing was saved"; the screen shows Raft with 33 and no confirmation; **Remove** asks again with 33 and **Remove now** removes the 33. The same on **Review**: with unspent points press **Finish** (it shows the number), spend 10 more in another panel, then press the confirmation: nothing is finished, the confirmation is gone and **Finish** asks again with the new number.
+20. Two panels on a confirmation: give Survival (Raft) 10 interest points; open **🎯 Interest skills** in two panels with Raft selected. In the first press **Remove** (it shows 10) and leave it; in the second **Edit** Raft to 33. Back in the first press **Confirm remove**.
+    - [ ] "This screen was out of date … Nothing was saved"; the screen shows Raft with 33 and no confirmation; **Remove** asks again with 33 and **Confirm remove** removes the 33. The same on **Review**: with unspent points press **Finish** (it shows the number), spend 10 more in another panel, then press the confirmation: nothing is finished, the confirmation is gone and **Finish** asks again with the new number.
 21. Edit again: **Other skill** → **Survival** → **Type another…** → `Raft` with points `abc` (and again with `0`), then the **Edit Survival (Raft) again** button with `12`; then **Remove** Raft and use **Edit … again** once more.
     - [ ] Each time Raft is saved with the points given; never "Unknown skill". Again with `0`, then **Add skill** → **Back** before **Edit Survival (Raft) again**: the button and the form still say "Survival (Raft)" and `12` is saved.
 22. The reader's language: on a finished investigator `/character skill skill:外语(Arabic) value:45` with English set, then `/check Language (Arabic)` and the sheet with 简体中文 set.
@@ -418,7 +418,7 @@ is now, and a second press there saves.
    - [ ] The same with a Pulp hero holding Master of Disguise, paying its 10 Luck with `/check disguise declare:`
      in place of the Luck button.
 3. A removal: Survival (Raft) with 10 interest points, **🎯 Interest skills** in both panels with Raft
-   selected. A: **Remove** (shows 10). B: **Edit** Raft to 33. A: **Remove now**.
+   selected. A: **Remove** (shows 10). B: **Edit** Raft to 33. A: **Confirm remove**.
    - [ ] Out of date; Raft keeps 33; A's screen shows 33 with no confirmation, and **Remove** asks again with 33.
 4. **Save choices**: the Choices step in both panels on the same group; tick a different skill in each
    (one that waits for **Save choices**). Save in B, then in A.
@@ -473,7 +473,7 @@ tester with another active investigator gets the stated result.
 ### Before any campaign exists (A)
 
 1. Before K creates Alpha and Beta: `/character create` in L makes "Plain"; the reply says nothing about campaigns.
-   `/character edit investigator:Plain`: the third row of the editor reads Make active, Rules, Archive, Finish as is (no
+   `/character edit investigator:Plain`: the third row of the editor reads Make active, Rules, Archive, Finish unchecked (no
    **Campaign**). After K creates the campaigns, the same command shows **Campaign** before Archive, Finish last.
 
 ### Which campaign (A)
@@ -574,12 +574,12 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
    - [ ] "Chosen: **2 of 2**"; the rolled talent is never the one already chosen [1.8]; the button now reads "(0 left)" and is disabled.
 
 ### 2. Finish the hero (A)
-1. **Occupation** → choose a Pulp occupation (e.g. Pulp Archaeologist); make its choices; spend occupation, interest and archetype points (Skill points → Archetype points).
+1. **Next: occupation** → choose a Pulp occupation (e.g. Pulp Archaeologist); make its choices; spend occupation, interest and archetype points (Skill points → Archetype points).
    - [ ] Three budgets are shown; archetype points go only to the archetype's skills [1.13].
    - [ ] With no Survival specialization, the archetype box lists Survival in one comment with any other families needing a kind. Add `Survival (Arctic): 20` on a new line, preview and save. Reopen the box and check that Survival has its own line and has left the hint.
    - [ ] **Review** works while points remain and turns blue at zero in every pool. After a restart, pressing it restores Skill points. Press the restored **Review** to continue.
 2. **Review** → **Finish**.
-   - [ ] The hero is ready. (Optional: a second hero finished with **Finish as is** first asks for a second click and says archetype, talents and skill points are not checked [FX15].)
+   - [ ] The hero is ready. (Optional: a second hero finished with **Finish unchecked** first asks for a second click and says archetype, talents and skill points are not checked [FX15].)
 
 ### 3. Create a Pulp campaign (K, a new channel)
 1. `/campaign create name:Masks`, then `/keeper rules ruleset:Pulp Cthulhu`.
@@ -795,7 +795,7 @@ Follow the steps in order: each leaves things as the next one expects.
 ### Experience packages (A the player and K the Keeper, two accounts; a campaign C, and no campaign)
 1. A, a draft made for no campaign with age 22, occupation chosen → **Points** → **Experience package**: the six choices with ages, Sanity and points, and "A package needs the Keeper's agreement". Pick **Police experience**.
    - [ ] Refused: it needs age 25 or over and says to change the age in Edit basics. Set age 30, pick it again: "Taken", the Sanity line shows the 1D10 roll; going back and opening the screen shows the same roll; drop it (**No package**) and take Police again: the same roll, and SAN on the sheet is back up in between.
-2. On the package screen, **Edit page**: 10 on Law; on the talking skills give points to Charm, Persuade and Fast Talk.
+2. On the package screen, **Spend on this page**: 10 on Law; on the talking skills give points to Charm, Persuade and Fast Talk.
    - [ ] Nothing is saved for the third talking skill ("only 2 of these skills"); Accounting is not listed. Review shows "Package: n/60 used", an unspent note, the package field with the note and the backstory reminder, and **Scars & fears** opens the backstory form and comes back to Review. Finish asks to confirm the unspent points; the sheet (A's and K's `/keeper sheet`) shows "Experience package" with its note; `/character copy` keeps it.
 3. K: `/keeper rules packages:False` in C (the summary says packages are not allowed). A joins C with the finished hero: refused with the reason. K sets `packages:True`; A joins: K's join line names the package. A new draft made for C while packages are off: the screen says C does not allow them and taking one is refused. Mythos: blank value, believer "yes" → Cthulhu Mythos 6-15 is set, SAN falls by it and the maximum by it; with `/language` 简体中文 the screen reads in Chinese.
 ### The sheet as a PDF (A the player and K the Keeper, two accounts; Masks a campaign at #table C with A's investigator Ada, finished, with weapons, story and ticks; a Pulp hero for A too)
@@ -813,7 +813,7 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Export a Pulp hero with standard Occultist. Import keeps the 9–65 range. A hand-filled Pulp sheet with Occultist takes the 10–80 entry and explains how to switch.
 2. Open the saved PDF in a desktop viewer, change things, save, and import it: type 99 in Maximum HP; type "Basket weaving" with 33 on a custom line; tick Dying; type "Nonsense" in Talents (Pulp); type an occupation the bot does not know; raise Credit Rating out of the occupation's range on a copy with a known occupation; type a weapon "Zap gun".
    - [ ] The reply says Dying was saved and will apply on joining. It lists the skill, talent, occupation and weapon issues. Review lists those issues with the budget line, the Credit Rating line and "Maximum hit points: the sheet says 99, the bot works out …", each with a button that opens its screen. **Finish (N warnings)** is enabled.
-3. Press **Finish (N warnings)**, then **Finish ⚠N**. Join C with the finished investigator.
+3. Press **Finish (N warnings)**, then **Finish anyway**; join C with the finished investigator.
    - [ ] The first press only asks, naming how many and listing them (fix run FX15I); the second finishes ("finished as imported; N warnings stay with it"). `/keeper sheet` shows them as Keeper notes. The join reply and channel post name Dying and give the import warning count. K can remove Dying once on the Console. The skills ticked on the sheet are ticked now.
 4. Refusals: attach a photo, a printed-to-PDF copy of the sheet, a password-protected copy, and a PDF over 8 MB.
    - [ ] Each is refused privately in words saying what is accepted; nothing is made.
@@ -931,14 +931,14 @@ Follow the steps in order: each leaves things as the next one expects.
 11. A, a standard 7e draft: **Point buy**, then **Quick fire**; a Pulp draft with an archetype: **Quick fire**.
    - [ ] Point buy prefills 460 shared out; a total of 490 or a value of 95 is refused in words with Save disabled; 455 saves and says 5 were not used; SIZ 30 is a note. Quick fire refuses a second 80; the Pulp form needs the core at 90; a Pulp draft offers no Point buy.
 12. Batch fifteen C. A, the Pulp draft of step 11 with its quick-fire characteristics saved: occupation Athlete, then the Skill points step.
-   - [ ] The first button is **Quick-fire values** (no **Occ. points**, no formula menu); the balance says which of 80, 70, 70, 60, 60, 50, 50, 50, 40 are still to give and "Five other skills at +20".
-   - [ ] **Quick-fire values**: Climb 80, a second skill 80 → refused in words, Save off. The eight skills and Credit Rating with the nine values → saved, the sheet shows those values; **Occ. points** is gone and **Edit one skill** with occupation points is refused, naming the form.
-   - [ ] **Interest**: Dodge 30 refused; Dodge, Stealth, Listen, Psychology, Spot Hidden 20 each saved; Review has no line about either; Finish works.
+   - [ ] The first button is **Quick-fire values** (no **Type occupation points**, no formula menu); the balance says which of 80, 70, 70, 60, 60, 50, 50, 50, 40 are still to give and "Five other skills at +20".
+   - [ ] **Quick-fire values**: Climb 80, a second skill 80 → refused in words, Save off. The eight skills and Credit Rating with the nine values → saved, the sheet shows those values; **Type occupation points** is gone and **Edit one skill** with occupation points is refused, naming the form.
+   - [ ] **Type interest points**: Dodge 30 refused; Dodge, Stealth, Listen, Psychology, Spot Hidden 20 each saved; Review has no line about either; Finish works.
    - [ ] A second draft the same way, occupation Hobo: Credit Rating 5 and the eight values plain → Review says 35 are still to share; one skill +35 above its value → the line goes.
    - [ ] The occupation list's card for another occupation says "Quick-fire values cleared: …" and its button "… clear the quick-fire values"; taking it clears them.
-   - [ ] A Pulp draft with rolled characteristics shows **Occ. points** as before.
-   - [ ] Fix FX15C. Occupation Professor with EDU 80: the seven other values and Credit Rating 40 placed, Language (Own) left as it is → one value stays unused. Language (Own) 70 or 80 → Save disabled, with the base and value shown. On an older draft with that placement, Review suggests moving it and Finish still works. Gangster Boss: Credit Rating 40 → refused at the step in Review's words (60-95). A draft on the array that already holds formula occupation points shows **Occ. points** and **Clear → quick-fire**; pressing it clears those points and shows **Quick-fire values**.
-   - [ ] Fix FX15X. That draft before the switch: **Occ. points** Credit Rating 35 → 40 → still **Occ. points** and the switch (no quick-fire step). `/character import` of the sheet PDF of a finished quick-fire Athlete and of a standard Accountant: the reply, the editor, Review and Finish all work; the Athlete has one line saying its values were not checked and no "too many"/"not given" or +20 line; a ticked custom skill line says it was ticked, and after adding a skill of that name in Skill points Finish leaves it ticked.
+   - [ ] A Pulp draft with rolled characteristics shows **Type occupation points** as before.
+   - [ ] Fix FX15C. Occupation Professor with EDU 80: the seven other values and Credit Rating 40 placed, Language (Own) left as it is → one value stays unused. Language (Own) 70 or 80 → Save disabled, with the base and value shown. On an older draft with that placement, Review suggests moving it and Finish still works. Gangster Boss: Credit Rating 40 → refused at the step in Review's words (60-95). A draft on the array that already holds formula occupation points shows **Type occupation points** and **Use the quick-fire values: clears the points placed**; pressing it clears those points and shows **Quick-fire values**.
+   - [ ] Fix FX15X. That draft before the switch: **Type occupation points** Credit Rating 35 → 40 → still **Type occupation points** and the switch (no quick-fire step). `/character import` of the sheet PDF of a finished quick-fire Athlete and of a standard Accountant: the reply, the editor, Review and Finish all work; the Athlete has one line saying its values were not checked and no "too many"/"not given" or +20 line; a ticked custom skill line says it was ticked, and after adding a skill of that name in Skill points Finish leaves it ticked.
 12. A, a Pulp draft: on the Archetype step preview each of the 22 archetypes (also with `/language` 简体中文).
    - [ ] Every preview has a **Suggested traits** field listing that archetype's traits (Adventurer: easily bored, tenacious, glory hunter, egotistical), and nothing is cut off.
 

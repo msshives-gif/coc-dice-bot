@@ -236,6 +236,20 @@ class OpposedRollsTests(unittest.TestCase):
         self.assertIn("🏆 **Bob · User** wins: Extreme success beats Hard success.", again)
         self.assertIsNone(opened.message.edits[-1]["view"])
 
+    def test_tick_keeps_the_other_players_luck_receipt(self):
+        first = self.start(ALICE, "Spot Hidden", 3)["view"]
+        reply, _ = self.against(first, BOB, "DEX", 80)
+        side = next(b for b in reply["view"].side_luck_buttons if "Bob" in b.label)
+        opened = it(BOB, LOUNGE, message=FakeMessage())
+        self.arun(side.callback(opened))
+        spend = it(BOB, LOUNGE)
+        self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(spend))
+        posted = next(k for _, k in spend.followup.calls if getattr(k.get("view"), "buttons", None))
+        self.assertIn("**Bob** · Luck 50 → 40", posted["content"])
+        tick = it(ALICE, LOUNGE, message=FakeMessage())
+        self.arun(posted["view"].buttons[1].callback(tick))
+        self.assertIn("**Bob** · Luck 50 → 40", tick.response.calls[0][2]["content"])
+
     def test_same_level_higher_value_wins_equal_value_is_an_impasse(self):
         view = self.start(ALICE, "STR", 50)["view"]
         text = self.against(view, BOB, "DEX", 50)[0]["content"]

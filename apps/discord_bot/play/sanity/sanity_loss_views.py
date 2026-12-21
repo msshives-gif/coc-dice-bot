@@ -538,9 +538,12 @@ class ReduceView(QuestionView):
             changes = announcer.Receipt(message=message)
             text = changes.with_text(text)
             recovered = hasattr(self, "sanity_post_id")
+            parts = split_message(text)
+            if not parts:
+                await it.response.edit_message(view=None)
+                return
             if not recovered:
                 await it.response.edit_message(content=render("rs3_reduce_done", lang), embed=None, view=None)
-            parts = split_message(text)
             updated = False
             if message is not None:
                 try:

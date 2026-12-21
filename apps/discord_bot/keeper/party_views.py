@@ -823,7 +823,9 @@ class PromptView(QuestionView):
         target = getattr(interaction, "message", None) or self.message
         if target is None:
             return
-        parts = split_message(self.text()) or [""]
+        parts = split_message(self.text())
+        if not parts:
+            return
         earlier = list(getattr(self, "earlier_messages", None) or [])
         slots = [*earlier, target, *self.later_messages]
         none = discord.AllowedMentions.none()

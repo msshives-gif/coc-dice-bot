@@ -239,7 +239,9 @@ class DamageView(QuestionView):
         text = "\n".join(filter(None, (ammo, body)))
         try:
             # The controls and the distribution are on the last part of a long post.
-            await original.edit(content=split_message(text)[-1])
+            parts = split_message(text)
+            if parts:
+                await original.edit(content=parts[-1])
         except discord.HTTPException:
             log.warning("Could not update recovered damage post %s", self.damage_id)
 
@@ -291,7 +293,9 @@ async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: s
     Returns (the message holding the buttons now, the messages before it)."""
     from apps.discord_bot.posts.post_views import hold
     held = [*earlier, message]
-    parts = split_message(text) or [""]
+    parts = split_message(text)
+    if not parts:
+        return message, list(earlier)
     if len(parts) < len(held):
         parts = [render("cb_part_moved", lang)] * (len(held) - len(parts)) + parts
     for m, part in zip(held[:-1], parts):

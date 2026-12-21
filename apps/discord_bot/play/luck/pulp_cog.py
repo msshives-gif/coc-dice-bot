@@ -560,6 +560,9 @@ async def confirm_recovery(interaction, ctx, inv, last, request):
         if res.replayed:
             text = f"{render('pp_replayed', ctx.lang)}\n{text}"
         parts = split_message(text)
+        if not parts:
+            await it.response.edit_message(view=None)
+            return
         await it.response.edit_message(content=parts[0], embed=None, view=None)
         for part in parts[1:]:
             await it.followup.send(part, ephemeral=True)
