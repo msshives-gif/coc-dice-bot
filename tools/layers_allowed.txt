@@ -72,6 +72,7 @@ local cocbot.ui.creation_text -> rules.sheet
 local cocbot.ui.keeper_text -> rules.play
 local cocbot.ui.quick_adjust_text -> rules.sheet
 local cocbot.weapon_list -> rules.sheet
+top apps.discord_bot.adjust_commands -> apps.discord_bot.dead_buttons ADJUST_CONFIRM_PREFIX=apps.discord_bot.dead_buttons::ADJUST_CONFIRM_PREFIX
 top apps.discord_bot.age_views -> apps.discord_bot.questions Question=apps.discord_bot.questions::Question, QuestionModal=apps.discord_bot.questions::QuestionModal, QuestionView=apps.discord_bot.questions::QuestionView
 top apps.discord_bot.age_views -> apps.discord_bot.screen_recovery tag_form=apps.discord_bot.screen_recovery::tag_form
 top apps.discord_bot.age_views -> apps.discord_bot.views Ctx=apps.discord_bot.views::Ctx, OwnedView=apps.discord_bot.views::OwnedView, PANEL_TIMEOUT=apps.discord_bot.views::PANEL_TIMEOUT, reply_error=apps.discord_bot.views::reply_error, service=apps.discord_bot.views::service
@@ -132,10 +133,12 @@ top apps.discord_bot.wound_views -> apps.discord_bot.views Ctx=apps.discord_bot.
 top apps.discord_bot.zero_hit -> apps.discord_bot.questions QuestionView=apps.discord_bot.questions::QuestionView
 top cocbot.campaigns.questions -> cocbot.campaigns.service CampaignService=cocbot.campaigns.service::CampaignService, KEEPER_ROLES=cocbot.campaigns.service::KEEPER_ROLES
 top cocbot.campaigns.self_help -> cocbot.characters.sheet_rest load=cocbot.characters.sheet_rest::load
-top cocbot.characters.service -> cocbot.campaigns.sheet_log SHEET_CHAR=cocbot.campaigns.sheet_log::SHEET_CHAR, SHEET_SKILL=cocbot.campaigns.sheet_log::SHEET_SKILL, follow_here=cocbot.campaigns.sheet_log::follow_here, log_sheet_change=cocbot.campaigns.sheet_log::log_sheet_change, playing_campaign_id=cocbot.campaigns.sheet_log::playing_campaign_id
+top cocbot.characters.service -> cocbot.campaigns.event_kinds ek=cocbot.campaigns.event_kinds
+top cocbot.characters.service -> cocbot.campaigns.sheet_log follow_here=cocbot.campaigns.sheet_log::follow_here, log_sheet_change=cocbot.campaigns.sheet_log::log_sheet_change, playing_campaign_id=cocbot.campaigns.sheet_log::playing_campaign_id
 top cocbot.characters.service -> cocbot.mechanics.arrangement arrangement=cocbot.mechanics.arrangement
 top cocbot.combat_apply -> cocbot.characters.sheet_rest load=cocbot.characters.sheet_rest::load
 top cocbot.config -> cocbot.i18n render=cocbot.i18n::render
 top cocbot.db.bootstrap -> cocbot.occupations.catalogue ENV_PATH=cocbot.occupations.catalogue::ENV_PATH, ENV_PULP_PATH=cocbot.occupations.catalogue::ENV_PULP_PATH, SCOPE_PULP=cocbot.occupations.catalogue::SCOPE_PULP, SCOPE_STANDARD=cocbot.occupations.catalogue::SCOPE_STANDARD, configured_catalogue_path=cocbot.occupations.catalogue::configured_catalogue_path, configured_pulp_catalogue_path=cocbot.occupations.catalogue::configured_pulp_catalogue_path, sync_all=cocbot.occupations.catalogue::sync_all
+top cocbot.i18n -> cocbot.campaigns.event_kinds ek=cocbot.campaigns.event_kinds
 top cocbot.specializations -> cocbot.characters.service ValidationError=cocbot.characters.service::ValidationError
 top cocbot.ui.keeper_text -> cocbot.ui.pulp_text keeper_pulp_field=cocbot.ui.pulp_text::keeper_pulp_field, pulp_event_detail=cocbot.ui.pulp_text::pulp_event_detail, rules_pulp_summary=cocbot.ui.pulp_text::rules_pulp_summary

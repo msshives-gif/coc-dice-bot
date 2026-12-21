@@ -1,6 +1,6 @@
 # The spy observes a fresh import inside tests.helpers.fresh_db on restart.
 # Its defining module has no global read. main.py holds a separate binding.
-tests/test_helpers_db.py:90 cocbot.db.bootstrap.bootstrap
+tests/test_helpers_db.py cocbot.db.bootstrap.bootstrap
 # bug_reports.report reads report_context.share_text through its module.
 # report_context itself never reads the global.
-tests/test_bug_reports.py:184 cocbot.report_context.share_text
+tests/test_bug_reports.py cocbot.report_context.share_text

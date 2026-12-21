@@ -9,7 +9,8 @@ targets for inspection. Class members have no module-global read rule.
 Follow literal patch, patch.object and setattr targets, import aliases
 and simple assignments as in bindings.py. Aliases are collected per
 file, so reusing one name for several modules can be ambiguous.
-Only the exact sites in patch_targets_allowed.txt may lack a read.
+Only the file and target pairs in patch_targets_allowed.txt may lack a read
+(a file and a target, no line number: lines shift).
 Exit 1 on a missing module, missing name or unlisted unused patch.
 """
 import argparse
@@ -135,7 +136,7 @@ def check(root):
         result = targets.check(module, name)
         for site in sites:
             key = f"{site} {module}.{name}"
-            if result == "no global read" and key in allowed:
+            if result == "no global read" and f"{site.rsplit(':', 1)[0]} {module}.{name}" in allowed:
                 print("allowed", key, result)
             else:
                 print(result, key)
