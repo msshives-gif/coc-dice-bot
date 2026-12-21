@@ -176,7 +176,7 @@ family missing from `WHAT` prints `(not described)`.
 | `ha_` | 53 | `apps/discord_bot/campaign_choice_views.py`, `apps/discord_bot/pulp_creation_views.py`, `cocbot/occupations/rules.py` and 14 more | campaign rules for heroes at creation; creation warnings |
 | `hb_` | 9 | `apps/discord_bot/occupation_views.py`, `cocbot/occupations/catalogue.py` | homebrew occupations |
 | `hc_` | 18 | `apps/discord_bot/pulp_talent_choice.py`, `cocbot/pulp/service.py`, `apps/discord_bot/pulp_creation_views.py` and 3 more | choices a talent needs (which skill, which power) |
-| `hint_` | 10 | `apps/discord_bot/combat_views.py`, `apps/discord_bot/experience_views.py`, `apps/discord_bot/keeper_views.py` and 4 more | (not described) |
+| `hint_` | 10 | `apps/discord_bot/combat_views.py`, `apps/discord_bot/experience_views.py`, `apps/discord_bot/keeper_views.py` and 4 more | one-line hints under form fields (shown when the field is wrapped in a Label) |
 | `in_` | 18 | `apps/discord_bot/sanity_day_views.py`, `apps/discord_bot/sanity_loss_views.py`, `cocbot/ui/sanity_loss_text.py` and 5 more | creatures an investigator is used to; joining while in a campaign |
 | `interest_` | 10 | `apps/discord_bot/creation_views.py` | creation: personal interest points |
 | `kit_` | 10 | `apps/discord_bot/main.py` | start-up checks for the test bot's settings |
@@ -192,7 +192,7 @@ family missing from `WHAT` prints `(not described)`.
 | `np_` | 15 | `apps/discord_bot/pulp_next.py`, `apps/discord_bot/pulp_psychic.py`, `cocbot/pulp/psychic.py` | paying a magic-point cost |
 | `nt_` | 30 | `apps/discord_bot/pulp_table_next.py`, `cocbot/ui/pulp_text.py`, `apps/discord_bot/pulp_next.py` and 7 more | next-step buttons and units after a table roll |
 | `occ_` | 8 | `apps/discord_bot/occupation_views.py`, `cocbot/occupations/rules.py`, `apps/discord_bot/review_views.py` and 1 more | creation: occupation points and search |
-| `opposed_` | 5 | `apps/discord_bot/dead_buttons.py`, `apps/discord_bot/opposed_views.py` | (not described) |
+| `opposed_` | 5 | `apps/discord_bot/dead_buttons.py`, `apps/discord_bot/opposed_views.py` | opposed rolls after a restart: recovered controls and their refusals |
 | `ou_` | 51 | `apps/discord_bot/occupation_views.py` | creation: the occupation browser |
 | `pc_` | 143 | `apps/discord_bot/pulp_creation_views.py`, `apps/discord_bot/views.py`, `cocbot/ui/sheet_text.py` and 10 more | Pulp hero creation: archetypes, talents, sheet |
 | `pdfx_` | 8 | `cocbot/export/sheet_pdf.py`, `apps/discord_bot/sheet_pdf_command.py` | sheet PDF: what did not fit |
@@ -215,7 +215,7 @@ family missing from `WHAT` prints `(not described)`.
 | `s1_` | 36 | `apps/discord_bot/pulp_next.py`, `cocbot/pulp/states.py`, `apps/discord_bot/wound_views.py` and 8 more | Pulp states: dying, dead, unconscious (`s1_state_*`) |
 | `s2_` | 45 | `apps/discord_bot/sanity_day_views.py`, `cocbot/campaigns/sanity_day.py`, `apps/discord_bot/sanity_loss_views.py` and 8 more | Sanity by game day; insanity conditions (`s2_cond_*`) |
 | `s3_` | 86 | `apps/discord_bot/wound_views.py`, `cocbot/pulp/states_std.py`, `cocbot/campaigns/wounds.py` and 5 more | standard 7e wounds: Major Wound, stabilised, rest, recovery |
-| `screen_` | 21 | `apps/discord_bot/screen_recovery.py`, `apps/discord_bot/questions.py`, `apps/discord_bot/dead_buttons.py` and 1 more | (not described) |
+| `screen_` | 21 | `apps/discord_bot/screen_recovery.py`, `apps/discord_bot/questions.py`, `apps/discord_bot/dead_buttons.py` and 1 more | dead creation, editor and Console controls: how to reopen the screen |
 | `sfb_` | 12 | `apps/discord_bot/adjust_commands.py`, `apps/discord_bot/campaign_cog.py`, `apps/discord_bot/combat_views.py` and 5 more | short button and footer text: quiet changes, Tough Guy targets |
 | `sheet_` | 13 | `apps/discord_bot/views.py`, `cocbot/ui/keeper_text.py`, `apps/discord_bot/age_views.py` and 5 more | the character sheet embed |
 | `skill_` | 5 | `cocbot/export/sheet_pdf.py`, `cocbot/characters/service.py`, `cocbot/export/sheet_import.py` and 4 more | skill value refusals |

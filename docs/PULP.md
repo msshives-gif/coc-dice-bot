@@ -1928,8 +1928,7 @@ Other limits:
 - opposed rolls (`/check opposed:True`, docs/ROLLS.md section 9) take no after-roll talents on either side (ours).
   Each side gets the automatic talent die, as `/check` gives it; the starter's `talents:False` takes it off the first
   side, and the side that answers cannot turn it off (ours). Luck (batch 15, lane L): each side's own, as on any roll;
-  the buttons are held in memory only (after a restart the comparison's **Spend Luck** no longer answers: the roll's
-  window is 30 minutes anyway);
+  after a restart it comes back from the old button or `/rolls roll:N`, inside the roll's 30 minutes;
 - combat, sweep C (docs/ROLLS.md section 13): an opposed roll of Fighting against Fighting is read as an attack by the
   side that started it (ours), said on the comparison, and a Keeper can say the other side attacked, once, until damage
   is rolled from it; Fighting or Throw answered with a typed value asks a Keeper whether the defender dodged or fought

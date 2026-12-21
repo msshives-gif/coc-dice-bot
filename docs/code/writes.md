@@ -131,8 +131,8 @@ Find the openers with `grep -rn "BEGIN IMMEDIATE" apps cocbot scripts` and
   `apps/discord_bot/announcer.py::_mark`).
 - **`with conn:` around an explicit `BEGIN IMMEDIATE`.** `cocbot/bug_reports.py::_save` saves a report this
   way, in two transactions: the report with its private snapshot first, then the shareable file
-  (`bug_report_shares`), so a failure of the second loses only the file. `/report` sets a one-second busy
-  timeout and answers "not saved" rather than wait.
+  (`bug_report_shares`), so a failure of the second loses only the file. `/report` waits at most a second for a
+  busy database (0.3 s for the file) and answers "not saved" rather than wait longer.
 - **Small commits of their own.** `Question.ask` without a `tx`, `Question.present` and `posted` open a
   connection through `get_conn` and commit one small write. Inside an answering block `get_conn` hands
   them the block's `Shared` connection, where that commit does nothing, so they join the block.
