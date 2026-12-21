@@ -1,0 +1,301 @@
+"""A reporter's view, frozen alongside the private snapshot. No raw labels cross this boundary."""
+from __future__ import annotations
+
+import json
+from collections import Counter
+from datetime import datetime
+from itertools import islice
+
+from cocbot import combat_pick, specializations, weapon_list
+from cocbot.campaigns import carried, concealed, keeper_talents, sheet_log
+from cocbot.campaigns.service import CampaignService, KEEPER_ROLES, RESOURCES, resource_value
+from cocbot.campaigns.standing import may_roll_damage
+from cocbot.characters.check_target import STAT_LABELS
+from cocbot.i18n import render
+from cocbot.pulp import amnesia, roll_talents, states
+from cocbot.rolls.combined import shown_numbers
+from cocbot.rolls.outcome import outcome
+from cocbot.rolls.service import RollService
+from cocbot.ui.keeper_text import rules_summary
+from cocbot.ui.sheet_changes import net_changes
+
+FILE_BYTES = 12 * 1024
+
+
+def _visibility(conn, roll, user, cid):
+    if not roll.private:
+        return "public"
+    campaign = concealed.concealed_campaign(conn, roll.id)
+    if campaign is not None:
+        # The post can be redirected to another linked channel. Only trust a continuous
+        # link from the check through publication in the channel being reported.
+        if campaign == cid and conn.execute(
+            "SELECT 1 FROM campaign_events e WHERE e.kind=? AND e.ref_id=? AND e.campaign_id=? "
+            "AND EXISTS (SELECT 1 FROM campaign_events p WHERE p.kind=? AND p.ref_id=e.ref_id "
+            "AND p.campaign_id=e.campaign_id) AND NOT EXISTS (SELECT 1 FROM campaign_events l "
+            "WHERE l.campaign_id=e.campaign_id AND l.event_id>e.event_id "
+            "AND l.kind='channel_link' AND l.new_value=?)",
+            (concealed.CONCEALED, roll.id, cid, concealed.POSTED, roll.channel_id)
+        ).fetchone():
+            return "posted"
+        if roll.user_id == user or (campaign == cid and CampaignService(conn).role_of(cid, user) in KEEPER_ROLES):
+            return "concealed"
+    elif roll.user_id == user or (cid and roll.campaign_id == cid and may_roll_damage(conn, roll, user)):
+        return "hidden"
+    return None
+
+
+def _visible_rolls(conn, channel, user, cid, catalogue):
+    service = RollService(conn)
+    # Don't hydrate a backlog of other people's private rolls to find ten visible ones.
+    keeper = cid and service.campaigns.role_of(cid, user) in KEEPER_ROLES
+    rows = conn.execute(
+        "SELECT r.roll_id FROM rolls r WHERE channel_id=? AND "
+        "(visibility='public' OR user_id=? OR (campaign_id=? AND (? OR EXISTS "
+        "(SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=r.roll_id AND campaign_id=?)))) "
+        "ORDER BY r.roll_id DESC", (channel, user, cid, keeper, concealed.POSTED, cid))
+    for row in rows:
+        roll = service._get(row[0])
+        visibility = _visibility(conn, roll, user, cid)
+        if visibility:
+            pick = combat_pick.of_roll(conn, roll.id)
+            weapon = None
+            if pick and pick.armed:
+                if pick.source == combat_pick.LIST and weapon_list.get(pick.list_id):
+                    weapon = pick.list_id
+                else:
+                    weapon = render("rep_unarmed" if pick.source == combat_pick.UNARMED else "rep_sheet_weapon")
+            talents = [t.talent_key for t in roll_talents.chain_rows(conn, roll.id) if t.talent_key in catalogue]
+            # A Keeper reading another roller's private History sees the chosen number,
+            # not every candidate die or the equipment from the roller's private post.
+            history_only = roll.user_id != user and visibility in ("concealed", "hidden")
+            yield roll, visibility, weapon, talents, history_only
+
+
+def _public_changes(conn, channel):
+    # Re-read whole groups, even at the limit. A partial group could show an intermediate value.
+    seen = set()
+    for key in conn.execute("SELECT interaction_id, investigator_id FROM sheet_outbox WHERE channel_id=? "
+                            "AND delivery IN ('public','claimed') ORDER BY id DESC", (channel,)):
+        if tuple(key) in seen:
+            continue
+        seen.add(tuple(key))
+        rows = conn.execute("SELECT * FROM sheet_outbox WHERE interaction_id=? AND investigator_id=? "
+                            "AND channel_id=? AND delivery IN ('public','claimed') ORDER BY id",
+                            (*key, channel)).fetchall()
+        visible, _ = net_changes(rows)
+        yield from reversed(visible)
+
+
+def collect(conn, channel, campaign, inv, rules, user, open_questions, announcements):
+    """Use the same transaction and readers, with visibility applied BEFORE the private snapshot's limits."""
+    cid = campaign.id if campaign else None
+    svc = CampaignService(conn)
+    roles = dict(conn.execute("SELECT user_id, role FROM campaign_members WHERE campaign_id=? AND status='active'",
+                              (cid,)))
+    role = roles.get(user, "outsider" if campaign else "personal")
+    catalogue = set(keeper_talents.catalogue())
+    history = []
+    if role in KEEPER_ROLES:
+        for event in svc.history(user, cid):
+            quiet = conn.execute("SELECT 1 FROM sheet_quiet_events WHERE event_id=?", (event.id,)).fetchone()
+            talent = conn.execute("SELECT talent_key FROM keeper_talent_changes WHERE event_id=?",
+                                  (event.id,)).fetchone() if event.field == "talent" else None
+            history.append((event, bool(quiet), talent[0] if talent and talent[0] in catalogue else None))
+
+    waiting = []
+    for q in open_questions:
+        if q["roll_id"]:
+            roll = RollService(conn)._get(q["roll_id"])
+            if not roll or roll.channel_id != channel or not _visibility(conn, roll, user, cid):
+                continue
+        waiting.append(q)
+        # Bound live checks under the write lock.
+        if len(waiting) == 200:
+            break
+    return dict(role=role, roles=roles, history=history, waiting=waiting, catalogue=catalogue,
+                rolls=list(islice(_visible_rolls(conn, channel, user, cid, catalogue), 10)),
+                changes=list(islice(_public_changes(conn, channel), 20)),
+                alerts=[row for _, row in announcements],
+                skills={r[0] for r in conn.execute("SELECT key FROM skill_defs WHERE parent_key IS NULL "
+                                                   "AND spec_label IS NULL")},
+                resources={k: resource_value(inv, k) for k in RESOURCES} if inv else {},
+                marks=carried.in_force(conn, inv.id)[1] if inv else [],
+                rules=rules_summary(rules, "en") if rules else None)
+
+
+def _condition(state, bot):
+    if state in states.KEYS:
+        return state
+    if bot in (*carried.INSANITIES, carried.HARDENED, amnesia.KEY):
+        return bot
+    return render("rep_custom_condition")
+
+
+def _subject(key, skills):
+    if key is None:
+        return "numeric"
+    family = specializations.family_of(key)
+    if family:
+        return render("rep_typed", family=specializations.family_name(family))
+    return key if key in STAT_LABELS or key in skills else "skill"
+
+
+def _roll_line(roll, visibility, weapon, talents, history_only, skills):
+    target = f"{_subject(roll.subject_key, skills)} {roll.target}"
+    if other := roll.combined:
+        target += f" {other.mode} {_subject(other.key, skills)} {other.target}"
+        if not history_only:
+            target += f" (bp {other.bp:+})"
+    if history_only:
+        return render("rep_private_roll", id=roll.id, visibility=visibility, target=target,
+                      difficulty=roll.difficulty, result=shown_numbers(roll, True), verdict=roll.natural_level.name)
+    result = outcome(roll)
+    verdict = "waiting" if result.waiting else result.level.name
+    dice = "/".join(str(int(d)) for d in roll.dice["candidates"])
+    line = render("rep_roll_line", id=roll.id, visibility=visibility, attempt=roll.attempt, target=target,
+                  difficulty=roll.difficulty, bp=f"{roll.bonus_penalty:+}", dice=dice, result=shown_numbers(roll),
+                  verdict=verdict)
+    if roll.luck_spent:
+        line += " · " + render("rep_spent", n=roll.luck_spent)
+    if weapon:
+        line += f" · {weapon}"
+    if talents:
+        line += " · " + render("rep_talents", items=", ".join(talents))
+    return line
+
+
+def _values(old, new):
+    # Even an all-digit name, reason or label can be a Discord ID. Only call on numeric fields.
+    def number(v):
+        return str(int(v)) if str(v).lstrip("-").isdigit() and len(str(v)) <= 9 else "–"
+    return f" {number(old)} → {number(new)}"
+
+
+def _change(row, skills, catalogue):
+    field, key = row["field"], row["detail"]
+    if field in ("tick", "skill"):
+        field += " " + _subject(key, skills)
+    elif field == "condition":
+        return _condition(*json.loads(key)) + (" +" if row["new_value"] else " -")
+    elif field == "talent":
+        return field + (" " + key if key in catalogue else "")
+    elif field not in (*RESOURCES, "hp_max", "mp_max", "san_max", "build", "mov", "dodge",
+                       "language_own", "age", "weapon_loaded_one") and not field.startswith("char_"):
+        return field  # fixed trigger column, never its content
+    return field + _values(row["old_value"], row["new_value"])
+
+
+def _event(event, quiet, talent, skills, person):
+    kind, field = event.kind, event.field
+    text = f"#{event.id} {kind}"
+    if kind in (concealed.CONCEALED, concealed.POSTED, "roll") and event.ref_id:
+        text += f" → #{event.ref_id}"
+    elif kind in ("invite", "deny", "assistant_add", "join") and event.new_value:
+        text += " " + person(event.new_value)
+    elif kind in ("remove", "assistant_remove") and event.old_value:
+        text += " " + person(event.old_value)
+    elif talent:
+        text += " " + talent
+    elif field == "condition":
+        text += " " + _condition(*(event.cond_keys or (None, None)))
+    elif kind in ("sanity_insanity", "sanity_withdrawn"):
+        text += " " + _condition(None, field)
+    elif field in RESOURCES or field in STAT_LABELS or kind in (
+            sheet_log.SHEET_SKILL, sheet_log.KEEPER_KINDS[sheet_log.SHEET_SKILL], sheet_log.DEVELOP):
+        text += " " + (field if field in RESOURCES else _subject(field, skills))
+        text += _values(event.old_value, event.new_value)
+    if quiet:
+        text += " quiet"
+    if event.reverted_by_event_id:
+        text += " reverted"
+    return text
+
+
+def share_text(report, *, role, roles, rolls, history, changes, waiting, alerts, skills, catalogue,
+               resources, marks, rules):
+    """Pure English diagnostic layout. Only visible rows can allocate an alias or affect a byte count."""
+    now = datetime.fromisoformat(report["created_at"])
+    people = {report["reporter_id"]: render("rep_you")}
+    heroes = {report["investigator_id"]: render("rep_yours")}
+
+    def person(uid):
+        if uid not in people:
+            title = roles.get(uid)
+            if title == "keeper":
+                people[uid] = render("rep_keeper")
+            else:
+                people[uid] = render("rep_assistant" if title == "assistant" else "rep_player", n=len(people))
+        return people[uid]
+
+    def hero(iid):
+        if not iid:
+            return ""
+        return heroes.setdefault(iid, render("rep_hero", n=len(heroes)))
+
+    header = [render("rep_header", id=report["report_id"], version=report["version"], ruleset=report["ruleset"],
+                     language=report["language"], place=render(report["place"]), role=role)]
+    if rules:
+        header.append(rules)
+    if resources:
+        header.append(render("rep_resources", **resources))
+    sections = {"rolls": [], "sheet": [], "questions": [], "announcer": []}
+    if role in KEEPER_ROLES:
+        sections["history"] = []
+
+    def add(section, when, uid, iid, detail):
+        then = datetime.fromtimestamp(when, now.tzinfo) if isinstance(when, int) else datetime.fromisoformat(when)
+        age = max(0, int((now - then).total_seconds()))
+        line = " · ".join(filter(None, (f"{age}s", person(uid) if uid else "", hero(iid), detail)))
+        sections[section].append((then, line))
+
+    for roll, visibility, weapon, talents, history_only in rolls:
+        add("rolls", roll.created_at, roll.user_id, roll.investigator_id,
+            _roll_line(roll, visibility, weapon, talents, history_only, skills))
+    for row in changes:
+        add("sheet", row["created_at"], row["actor_id"], row["investigator_id"], _change(row, skills, catalogue))
+    for q in waiting:
+        audience = q["audience"]
+        if audience == "rollers":
+            who = " / ".join(person(u) for u in q["users"])
+        elif audience in ("member", "keeper"):
+            who = audience
+        else:
+            who = person(q["user_id"]) if q["user_id"] else "?"
+            if audience == "either":
+                who += " / keeper"
+        refs = "".join(f" {k} #{q[k+'_id']}" for k in ("roll", "event", "damage") if q[k+"_id"])
+        live = {True: "yes", False: "no", None: "unknown"}[q["live"]]
+        add("questions", q["created_at"], None, q["investigator_id"],
+            render("rep_question", id=q["question_id"], kind=q["kind"], who=who, refs=refs, live=live))
+    for row in alerts:
+        add("announcer", row["created_at"], row["actor_id"], row["investigator_id"],
+            f"{row['field']} {row['delivery']}" + (" late" if row["late"] else ""))
+    for event, quiet, talent in history:
+        add("history", event.created_at, event.actor_user_id, event.investigator_id,
+            _event(event, quiet, talent, skills, person))
+
+    omitted = Counter()
+    if marks:
+        header.append(render("rep_conditions", items=", ".join(_condition(m.state_key, m.bot_key) for m in marks[-30:])))
+        if len(marks) > 30:
+            omitted["conditions"] = len(marks) - 30
+
+    def layout():
+        parts = ["\n".join(header)]
+        for section, entries in sections.items():
+            if entries:
+                parts.append(f"[{section}]\n" + "\n".join(line for _, line in entries))
+        counts = ", ".join(f"{key} {n}" for key, n in sorted(omitted.items())) or "0"
+        parts.append(render("rep_omitted", counts=counts))
+        return "\n\n".join(parts) + "\n"
+
+    for entries in sections.values():
+        entries.sort(key=lambda pair: pair[0], reverse=True)
+    while len((body := layout()).encode()) > FILE_BYTES:
+        # On identical timestamps trim the longest section first.
+        oldest = min((key for key in sections if sections[key]),
+                     key=lambda key: (sections[key][-1][0], -len(sections[key])))
+        sections[oldest].pop()
+        omitted[oldest] += 1
+    return body

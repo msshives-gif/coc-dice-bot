@@ -25,8 +25,8 @@ Every command goes through the wrapper in `apps/discord_bot/announcer.py`:
   sweeps the channel's older undelivered ones (`apps/discord_bot/announcer.py::sweep`). See [writes](writes.md).
 - `apps/discord_bot/announcer.py::Tree.add_command` refuses, with a `TypeError` at start-up, any command whose
   callback was not wrapped this way. A plain `@app_commands.command` in a cog therefore stops the bot from starting.
-- `/report` is registered with `retry_pending=False`: it posts its own changes but does not sweep the channel's
-  backlog, so a report about a stuck announcement does not resend it in public.
+- `/report` uses `announce=False` so a report about a stuck announcement never resends it in public.
+  Its private reply can carry a [shareable context file](../ARCHITECTURE.md#the-shareable-file).
 
 Buttons and forms get the same wrapper through `apps/discord_bot/announcer.py::View` and
 `apps/discord_bot/announcer.py::Modal`.
@@ -155,7 +155,7 @@ except `/report`, whose function is `report_bug`) and, for `/adjust`,
 
 | Command | Handler | Does the work | Test | Restart |
 |---|---|---|---|---|
-| /report | inner `report_bug` | `cocbot/bug_reports.py::report` | `tests/test_bug_reports.py` | No |
+| /report | inner `report_bug` | `cocbot/bug_reports.py::report`, `cocbot/report_context.py::share_text` | `tests/test_bug_reports.py` | No |
 | /roll | inner `roll` | `apps/discord_bot/main.py::roll_terms`, `cocbot/rolls/expression.py::parse`, `cocbot/rolls/expression.py::roll` | `tests/test_roll_terms.py` | No |
 | /check | inner `check`, then inner `plain_check` | `apps/discord_bot/roll_views.py::run_check`, `cocbot/campaigns/checks.py::plan_check`, `cocbot/pulp/roll_talents.py::RollTalentService.check` | `tests/test_roll_discord.py` (37 test files call `/check`) | See below |
 | /rolls | inner `rolls` | `apps/discord_bot/roll_views.py::recent_embed`, `apps/discord_bot/roll_views.py::detail_embed`, `apps/discord_bot/dead_buttons.py::damage_again` | `tests/test_roll_discord.py` | It is a restart route itself: `roll:N` attaches the roll's stored questions and live Luck and Push again |

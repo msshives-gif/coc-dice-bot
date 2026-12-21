@@ -147,10 +147,13 @@ Use **/report** where something went wrong, even in a DM. Type a short descripti
 add a `roll:` number from `/rolls`. Keepers and assistants can name a player's roll in that channel.
 The bot replies privately and saves your words and recent game activity for its operator
 (`python scripts/reports.py list`). **Check your text for private details before opening the
-optional issue form.** Opening it sends your text, bot version, ruleset, language and channel
-type to the form host. You decide whether to submit the issue. Operators can set `COC_ISSUES_URL`
-to an HTTPS issue form URL, including template or label parameters, or leave it empty to disable
-the link. The startup log names the host or explains why the link is off.
+optional issue form.** Opening it sends your text, bot version, ruleset, language, channel
+type and the requested filename to the form host. Read the private attachment (`report-12.txt`
+for report #12) before attaching it yourself. It replaces names and Discord IDs with stand-ins
+but still shows game results and may include Keeper-only information if you keep the campaign.
+You decide what to share. Operators can retrieve that same file with `python scripts/reports.py share 12`.
+Set `COC_ISSUES_URL` to an HTTPS issue form URL, including template or label parameters, or leave
+it empty to disable both the link and the Discord attachment.
 
 ### Skill System
 

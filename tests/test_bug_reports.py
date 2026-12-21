@@ -1,28 +1,33 @@
 """Exercise the registered command against a local campaign, including a stranded announcement."""
 import json
+import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, unquote_plus, urlsplit
 
-from cocbot.bug_reports import bot_version
-from cocbot.campaigns import lifecycle, questions
+from cocbot.bug_reports import bot_version, report
+from cocbot.campaigns import concealed, lifecycle, questions
 from cocbot.campaigns.checks import plan_check
+from cocbot.campaigns.quick_adjust import keeper_adjust
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
+from cocbot.characters.sheet_rest import SheetRestService
 from cocbot.config import settings
 from cocbot.db.connection import get_conn
 from cocbot.db.migrate import MIGRATIONS_DIR
 from cocbot.db.sheet_outbox import request
 from cocbot.rolls.service import RollService
-from tests.helpers import prepared_db
+from tests.helpers import old_private_roll, prepared_db
 from tests.test_discord_layer import HAVE_DISCORD
 from tests.test_pulp_discord_play import ALICE, BOB, GUILD, KEEPER, TABLE, heroes, it, masks
 
 SHA = "0123456789abcdef" * 2 + "deadbeef"
 HERO, CAMPAIGN = "JuniperQuill", "GlassObelisk"
+ASSISTANT, VISITOR = 333333333333333333, 444444444444444444
 TEXT = "  Roll CON (after healing) did nothing & I can't retry.  "
 
 
@@ -40,6 +45,34 @@ def _fight(conn):
         questions.ask(conn, "damage.post", {"data": "private payload"}, "keeper",
                       campaign=cid, investigator=iid, roll=roll.id)
     return iid, cid, roll.id, svc.entry(KEEPER, cid, iid).investigator.rev
+
+
+def _table(conn):
+    iid, cid, _, _ = _fight(conn)
+    svc = CampaignService(conn)
+    bob = InvestigatorService(conn).active(BOB, GUILD).id
+    svc.set_rules(KEEPER, cid, allow_other_ruleset=True)
+    svc.invite(KEEPER, cid, BOB)
+    svc.join(BOB, cid, bob)
+    svc.set_assistant(KEEPER, cid, ASSISTANT, True)
+    svc.add_condition(KEEPER, cid, iid, "GhostOrchid")
+    with request(ALICE, TABLE, None):
+        SheetRestService(conn).set_backstory(ALICE, iid, {"people": "CinderFox"})
+    plan = plan_check(conn, ALICE, GUILD, TABLE, "Language (OpalSwan)")
+    RollService(conn).roll_check(plan, ALICE, guild_id=GUILD, channel_id=TABLE)
+    posted = concealed.concealed_check(conn, KEEPER, cid, iid, "INT", channel_id=TABLE)
+    concealed.post_concealed(conn, KEEPER, posted.id)
+    return iid, cid, bob
+
+
+def _secrets(conn, iid, cid, bob):
+    concealed.concealed_check(conn, KEEPER, cid, iid, "STR", channel_id=TABLE)
+    old_private_roll(conn, BOB, GUILD, TABLE, "POW")
+    with request(KEEPER, TABLE, None):
+        keeper_adjust(conn, KEEPER, cid, bob, {"mp": "2"}, "MicaGrove", quiet=True)
+    with conn:
+        for _ in range(32):
+            questions.ask(conn, "console", {}, "opener_keeper", campaign=cid, channel=TABLE, user=KEEPER)
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
@@ -89,9 +122,76 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         params = parse_qs(urlsplit(url).query)
         self.assertEqual(set(params), {"title", "body"})
         self.assertEqual(params["body"], [
-            f"{TEXT}\n\nVersion: {SHA}\nRuleset: pulp\nLanguage: en\nPlace: campaign channel"])
+            f"{TEXT}\n\nVersion: {SHA}\nRuleset: pulp\nLanguage: en\nPlace: campaign channel\n"
+            "Attach report-1.txt from the bot's reply."])
         for secret in (HERO, CAMPAIGN, str(ALICE), str(KEEPER), str(GUILD), str(TABLE)):
             self.assertNotIn(secret, unquote_plus(url))
+
+    def test_private_activity_cannot_displace_or_count_against_visible_entries(self):
+        path, ids = self.enterContext(prepared_db(_table))
+        with get_conn(path) as conn, closing(sqlite3.connect(":memory:")) as clock:
+            with conn:
+                questions.ask(conn, "sheet.roll", {}, "opener", user=ALICE, channel=TABLE)
+            before = conn.serialize()
+            # Hold the report time fixed so even the relative ages must match.
+            def fixed(fmt, value):
+                instant = "2030-01-01T00:00:00Z" if value == "now" else value
+                return clock.execute("SELECT strftime(?,?)", (fmt, instant)).fetchone()[0]
+
+            conn.create_function("strftime", 2, fixed)
+            clean = report(conn, ALICE, GUILD, TABLE, None, TEXT).body
+            self.assertIn("sheet.roll", clean)
+            conn.deserialize(before)
+            _secrets(conn, *ids)
+            self.assertEqual(clean, report(conn, ALICE, GUILD, TABLE, None, TEXT).body)
+
+    async def test_no_identifiers_or_typed_labels_for_any_role(self):
+        path, ids = self.enterContext(prepared_db(_table))
+        bot = self.interaction.client
+        bot.db_path = path
+        with get_conn(path) as conn:
+            _secrets(conn, *ids)
+        actors = (KEEPER, ASSISTANT, ALICE, BOB, VISITOR)
+        for actor in actors:
+            interaction = it(actor, TABLE)
+            await bot.tree.get_command("report").callback(interaction, TEXT)
+            body = interaction.response.calls[0][2]["file"].fp.read().decode()
+            for secret in (*actors, GUILD, TABLE, HERO, CAMPAIGN, "GhostOrchid", "CinderFox", "OpalSwan",
+                           "MicaGrove", "private reason", "private payload"):
+                self.assertNotIn(str(secret).casefold(), body.casefold())
+            self.assertIn("typed specialisation of Language", body)
+            self.assertIn("posted", body)
+            self.assertEqual("[history]" in body, actor in (KEEPER, ASSISTANT))
+            self.assertEqual("concealed " in body, actor in (KEEPER, ASSISTANT))
+            self.assertEqual("hidden " in body, actor in (KEEPER, ASSISTANT, BOB))
+            self.assertEqual("quiet" in body, actor in (KEEPER, ASSISTANT))
+
+    async def test_attachment_and_saved_reply_when_upload_fails(self):
+        file = self.options["file"]
+        self.assertEqual(file.filename, "report-1.txt")
+        bot = self.interaction.client
+        with get_conn(bot.db_path) as conn:
+            body = conn.execute("SELECT body FROM bug_report_shares WHERE report_id=1").fetchone()[0]
+        self.assertEqual(file.fp.read(), body.encode())
+        interaction = it(BOB, TABLE)
+        send = interaction.response.send_message
+        attempted = []
+
+        async def refuse_upload(*args, **kwargs):
+            if "file" in kwargs:
+                attempted.append(kwargs["file"].filename)
+                raise PermissionError
+            await send(*args, **kwargs)
+
+        interaction.response.send_message = refuse_upload
+        await bot.tree.get_command("report").callback(interaction, TEXT)
+        self.assertEqual(attempted, ["report-2.txt"])
+        (_, (reply,), options), = interaction.response.calls
+        self.assertTrue(options["ephemeral"])
+        self.assertIn("Report #2 saved.", reply)
+        self.assertNotIn(".txt", reply)
+        with get_conn(bot.db_path) as conn:
+            self.assertEqual(conn.execute("SELECT text FROM bug_reports WHERE report_id=2").fetchone()[0], TEXT)
 
     async def test_only_the_keepers_can_name_another_players_roll(self):
         bot = self.interaction.client

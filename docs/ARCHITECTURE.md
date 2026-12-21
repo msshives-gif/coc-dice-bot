@@ -69,13 +69,53 @@ and the labels they typed.
 
 At startup the log names the issue form host or explains why the link is off. Set `COC_ISSUES_URL`
 to an HTTPS form URL without credentials or leave it empty to disable the link. The bot keeps
-the configured query, drops the fragment and adds a title and body using only the reporter's
-text, bot version, ruleset, language and channel type. Opening the link sends these to the host.
-The report stays saved locally even if the bot cannot build the link.
+the configured query, drops the fragment and adds a title and body with the reporter's text,
+bot version, ruleset, language, channel type and a request to attach `report-12.txt` for report
+#12. Opening the link sends those fields to the host. The private reply carries the file only
+when it can include the link. The reporter reads it and chooses whether to upload it. If the
+file cannot be built or sent, the bot still saves the report and tries a private text reply
+without attachment instructions.
 
-Run `python scripts/reports.py list` (or `list --all`), `show 12`, `close 12 --note "Fixed"` or
-`reopen 12`. Put `--db PATH` before the command to select another database. Closing records the
-local account and UTC time. Reopening clears the closure details.
+#### The shareable file
+
+Migration 194 adds `bug_report_shares`. In the same transaction, `cocbot/report_context.py::collect`
+reads the reporter's view alongside the local snapshot. Filtering comes before the limits, so
+private rows cannot displace public ones. `cocbot/report_context.py::share_text` formats these
+inputs as short English sections in UTF-8. The stored text preserves the original permissions,
+ages and stand-ins even if the campaign later changes or a sheet is deleted.
+
+The header gives the report number, version, ruleset, language, type of channel and standing.
+The campaign rules line uses only catalogue settings and numbers, as in `/campaign info`.
+The reporter's active investigator contributes HP, MP, Sanity, Luck and up to 30 conditions.
+Nonempty sections follow in this order. Each line starts with its age in seconds.
+
+- **rolls** takes the last ten visible checks in the channel. Public rolls and the reporter's
+  rolls qualify. A concealed check needs a recorded public post and a continuous channel link
+  to count as posted here. Keepers and assistants also see their campaign's concealed checks and
+  recoverable private campaign rolls. Another roller's private result is limited to the History
+  summary. A personal hidden roll belongs only to its roller.
+- **sheet** takes up to 20 net changes delivered publicly in this channel, including changes
+  attached to other posts. Intermediate writes, quiet changes and failed deliveries stay out.
+- **questions** follows `cocbot/campaigns/questions.py::allowed` for the original reporter in
+  this channel. A linked roll must also be visible here. Each entry gives the kind, audience,
+  game numbers and answerability (yes, no or unknown). **announcer** shows only the actor's
+  own pending or privately delivered rows. Each reader considers up to 200 eligible entries.
+- **history** takes the last 15 campaign events for active Keepers and assistants only.
+  Quiet changes can appear here. A player, outsider or reporter outside a campaign gets no History.
+- **omitted** counts only visible entries dropped for space, by section. The 12 KiB limit
+  removes the oldest dated entries first. Neither private activity nor the operator snapshot's
+  omission counts contribute to this note.
+
+The file uses local stand-ins, game numbers and catalogue keys. Typed specialisations retain only
+their family. Custom conditions and sheet weapons get generic labels. It excludes Discord IDs,
+names, timestamps, descriptions, reasons, backstory, notes, raw question data and other typed
+text. It can still reveal game outcomes, including spoilers for a Keeper. Review before sharing.
+
+Run `python scripts/reports.py list` (or `list --all`), `show 12`, `share 12`, `close 12 --note "Fixed"`
+or `reopen 12`. Put `--db PATH` before the command to select another database. `show` is private.
+`share` prints the exact file even if the issue link was disabled. It refuses reports without a
+saved file, including pre-194 reports. Closing records the local account and UTC time. Reopening
+clears the closure details.
 
 ## Significant decisions
 

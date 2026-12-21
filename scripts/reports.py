@@ -47,6 +47,9 @@ def _execute(conn, args):
                             "ORDER BY report_id DESC", (args.all,)).fetchall()
     if args.action == "show":
         return conn.execute("SELECT * FROM bug_reports WHERE report_id=?", (args.number,)).fetchone()
+    if args.action == "share":
+        return conn.execute("SELECT body FROM bug_reports LEFT JOIN bug_report_shares USING (report_id) "
+                            "WHERE report_id=?", (args.number,)).fetchone()
     if args.action == "close":
         try:
             account = getpass.getuser()
@@ -73,7 +76,7 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     listing = commands.add_parser("list", help=render("rep_list", lang))
     listing.add_argument("--all", action="store_true", help=render("rep_all", lang))
-    for action in ("show", "close", "reopen"):
+    for action in ("show", "share", "close", "reopen"):
         sub = commands.add_parser(action, help=render("rep_" + action, lang))
         sub.add_argument("number", type=int)
         if action == "close":
@@ -100,6 +103,10 @@ def main():
             print(render("rep_none", lang))
     elif result is None:
         sys.exit(render("rep_missing", lang, id=args.number))
+    elif args.action == "share":
+        if result["body"] is None:
+            sys.exit(render("rep_unavailable", lang, id=args.number))
+        sys.stdout.buffer.write(result["body"].encode("utf-8"))
     elif args.action == "show":
         data = dict(result)
         data["context"] = json.loads(data.pop("context_json"))

@@ -58,6 +58,18 @@ def _part(conn, row, lang, asked):
     return f"{_text(label)} {_text(a)} → {_text(b)}"
 
 
+def net_changes(changes):
+    """What one investigator's announcement actually shows, without intermediate writes."""
+    net = {}
+    for row in changes:
+        key = row["field"], row["detail"]
+        if row["field"] == "condition":
+            key += (row["new_value"] or row["old_value"],)
+        first = net.get(key, row)
+        net[key] = {**row, "old_value": first["old_value"]}
+    return [r for r in net.values() if r["old_value"] != r["new_value"]], len(net) == len(changes)
+
+
 def lines(conn, rows, *, late=False, asked=None):
     grouped = defaultdict(list)
     for row in rows:
@@ -65,15 +77,8 @@ def lines(conn, rows, *, late=False, asked=None):
     for changes in grouped.values():
         # Some rulings set a temporary condition, then remove it in the same action.
         # Show the final state and acknowledge all intermediate writes together.
-        net = {}
-        for row in changes:
-            key = row["field"], row["detail"]
-            if row["field"] == "condition":
-                key += (row["new_value"] or row["old_value"],)
-            first = net.get(key, row)
-            net[key] = {**row, "old_value": first["old_value"]}
-        amounts = asked if len(net) == len(changes) else {}
-        visible = [r for r in net.values() if r["old_value"] != r["new_value"]]
+        visible, distinct = net_changes(changes)
+        amounts = asked if distinct else {}
         if not visible:
             # Moving a mark between the campaign and the carried list leaves
             # exactly the same mark on the investigator.

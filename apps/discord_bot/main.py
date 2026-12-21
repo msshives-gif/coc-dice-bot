@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from io import BytesIO
 from typing import List, Optional
 
 from apps.discord_bot import announcer
@@ -252,7 +253,17 @@ def register_commands(bot: CocBot) -> None:
         with get_conn(bot.db_path) as conn:
             reply = report(conn, interaction.user.id, interaction.guild_id, interaction.channel_id,
                            getattr(interaction, "locale", None), text, roll)
-        await interaction.response.send_message(reply, ephemeral=True, suppress_embeds=True)
+        if reply.body:
+            try:
+                file = discord.File(BytesIO(reply.body.encode("utf-8")), filename=reply.filename)
+                await interaction.response.send_message(reply.text, file=file, ephemeral=True, suppress_embeds=True)
+                return
+            except Exception:
+                # Do not save twice or ask for an attachment that never arrived.
+                if interaction.response.is_done():
+                    await interaction.followup.send(reply.fallback, ephemeral=True, suppress_embeds=True)
+                    return
+        await interaction.response.send_message(reply.fallback or reply.text, ephemeral=True, suppress_embeds=True)
 
     @tree.command(name="roll", description="Roll dice like d20, 2d6+1, 1d3+1d4, 1d8+db.")
     @app_commands.describe(expr="Dice expression (e.g., d20, 2d6+1, 1d10+1d6, 1d8+db for your damage bonus)",

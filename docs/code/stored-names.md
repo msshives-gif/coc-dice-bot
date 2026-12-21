@@ -29,6 +29,12 @@ into plain text). One surprise: `apps/discord_bot/combat_views.py::_button_kind`
 (`"MajorConView"`, `"StabilisedView"`, `"DyingView"`, `"StdDyingView"`), so renaming one of those classes silently
 changes which line a damage post closes with.
 
+## Bug report attachments
+
+Migration 194 stores the reporter's shareable text in `bug_report_shares.body`, keyed by
+`bug_reports.report_id` through `bug_report_shares.report_id`. The operator's `share` command
+reads the text verbatim. Keep it separate from the private `bug_reports.context_json`.
+
 ## The families
 
 Each family says where the name is written, where it is read, one example, and where the full list lives.

@@ -4,11 +4,13 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from dataclasses import dataclass
 from itertools import zip_longest
 from math import ceil
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
+from cocbot import report_context
 from cocbot.campaigns import carried, questions
 from cocbot.campaigns.checks import _scope
 from cocbot.campaigns.rules import STANDALONE_PROFILE
@@ -100,25 +102,41 @@ def _live(conn, q):
         return None
 
 
-def _questions(conn, channel):
+def _questions(conn, channel, viewer=None):
     # Console waiting filters by Keeper audience. Here we need every open audience in just this channel.
     rows = conn.execute(
         "SELECT q.*, i.name, max(0, cast(strftime('%s','now') - strftime('%s',asked_at) AS INTEGER)) AS age_seconds "
         "FROM questions q LEFT JOIN investigators i ON i.investigator_id=q.investigator_id "
-        "WHERE q.channel_id=? AND q.status='open' ORDER BY asked_at DESC, question_id DESC LIMIT 30", (channel,))
+        "WHERE q.channel_id=? AND q.status='open' ORDER BY asked_at DESC, question_id DESC LIMIT ?",
+        (channel, 30 if viewer is None else -1))
     for row in rows:
+        users = ()
+        if viewer is not None:
+            try:
+                q = dict(row, snapshot=json.loads(row["snapshot"])) if row["audience"] == "rollers" else row
+                if row["audience"] == "rollers":
+                    users = q["snapshot"]["data"]["users"]
+                    if not isinstance(users, list) or not all(isinstance(u, str) for u in users):
+                        continue
+                if not questions.allowed(conn, q, viewer, channel):
+                    continue
+            except (ValueError, TypeError, KeyError):
+                continue
         item = {key: row[key] for key in ("question_id", "kind", "audience", "investigator_id", "roll_id",
                                          "event_id", "damage_id", "user_id", "age_seconds")}
+        if users:
+            item["users"] = users
         yield "questions", dict(item, created_at=row["asked_at"], live=_live(conn, row))
 
 
-def _announcements(conn, channel):
+def _announcements(conn, channel, viewer=None):
     # Failed public delivery either stays pending for retry or fell back to a private reply.
     rows = conn.execute(
         "SELECT id, interaction_id, actor_id, investigator_id, field, history_id, delivery, late, "
         "strftime('%Y-%m-%dT%H:%M:%fZ',created_at,'unixepoch') AS created_at "
         "FROM sheet_outbox WHERE channel_id=? AND delivery IN ('pending','private') "
-        "ORDER BY sheet_outbox.created_at DESC, id DESC LIMIT 20", (channel,))
+        "AND (? IS NULL OR actor_id=?) ORDER BY sheet_outbox.created_at DESC, id DESC LIMIT ?",
+        (channel, viewer, viewer, 20 if viewer is None else 200))
     for row in rows:
         yield "announcer", dict(row)
 
@@ -196,7 +214,7 @@ def issue_link(url):
     return base, render("rep_link_on", host=base.hostname)
 
 
-def _with_link(reply, url, text, version, ruleset, lang, kind):
+def _with_link(reply, url, text, version, ruleset, lang, kind, filename=None):
     # Never pass a report row or a Discord interaction to the link builder.
     base, _ = issue_link(url)
     if not base:
@@ -208,11 +226,16 @@ def _with_link(reply, url, text, version, ruleset, lang, kind):
         title = " ".join(excerpt.split()[:10])[:80]
         body = render("rep_body", language, text=excerpt, version=version, ruleset=ruleset,
                       language=lang, place=render(kind, language))
+        if filename:
+            body += "\n" + render("rep_attach", language, filename=filename)
         query = urlencode(dict(title=title, body=body))
         if base.query:
             query = base.query + "&" + query
         link = urlunsplit((base.scheme, base.netloc, base.path, query, ""))
-        return reply + "\n" + render("rep_link", language, url=link)
+        result = reply + "\n" + render("rep_link", language, url=link)
+        if filename:
+            result += "\n" + render("rep_read_file", lang, filename=filename)
+        return result
 
     full = message(len(text))
     if len(full) <= 2000:
@@ -245,6 +268,14 @@ def _named_roll(conn, user, channel, campaign_id, number):
     return None
 
 
+@dataclass(frozen=True)
+class Reply:
+    text: str
+    filename: str | None = None
+    body: str | None = None
+    fallback: str | None = None
+
+
 def report(conn, user, guild, channel, locale, text, roll=None):
     """This command owns its connection. Even the preference read can meet an exclusive lock."""
     conn.execute("PRAGMA busy_timeout=1000")  # the answer must reach Discord within its 3 seconds
@@ -255,14 +286,14 @@ def report(conn, user, guild, channel, locale, text, roll=None):
     except sqlite3.OperationalError as error:
         if (getattr(error, "sqlite_errorcode", 0) & 0xff) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
             raise
-        return render("rep_busy", lang) + "\n" + text[:TEXT_LIMIT]
+        return Reply(render("rep_busy", lang) + "\n" + text[:TEXT_LIMIT])
 
 
 def _save(conn, user, guild, channel, lang, text, roll):
     if not text.strip():
-        return render("rep_empty", lang)
+        return Reply(render("rep_empty", lang))
     if len(text) > TEXT_LIMIT:
-        return render("rep_long", lang, limit=TEXT_LIMIT)
+        return Reply(render("rep_long", lang, limit=TEXT_LIMIT))
     channel = str(channel) if channel is not None else None
     with conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -271,7 +302,7 @@ def _save(conn, user, guild, channel, lang, text, roll):
             "WHERE reporter_id=? AND created_at>strftime('%Y-%m-%dT%H:%M:%fZ','now','-20 seconds') "
             "ORDER BY created_at DESC LIMIT 1", (str(user),)).fetchone()
         if recent:
-            return render("rep_slow", lang, seconds=ceil(recent[0])) + "\n" + text
+            return Reply(render("rep_slow", lang, seconds=ceil(recent[0])) + "\n" + text)
         campaign, _, inv, _, rules = _scope(conn, user, guild, channel)
         campaign_id = campaign.id if campaign else None
         roll_id = _named_roll(conn, user, channel, campaign_id, roll)
@@ -283,11 +314,29 @@ def _save(conn, user, guild, channel, lang, text, roll):
             "roll_id,text,version,ruleset,language,context_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (str(user), guild, channel, campaign_id, inv.id if inv else None, inv.rev if inv else None,
              roll_id, text, version, ruleset, lang, context)).lastrowid
+        kind = place(guild, campaign_id)
+        try:
+            row = conn.execute("SELECT report_id, created_at, reporter_id, investigator_id, version, ruleset, "
+                               "language FROM bug_reports WHERE report_id=?", (number,)).fetchone()
+            view = report_context.collect(conn, channel, campaign, inv, rules, str(user),
+                                          (q for _, q in _questions(conn, channel, str(user))),
+                                          _announcements(conn, channel, str(user)))
+            body = report_context.share_text(dict(row, place=kind), **view)
+            conn.execute("INSERT INTO bug_report_shares(report_id, body) VALUES (?,?)", (number, body))
+        except Exception:
+            # Never substitute the operator snapshot, even on older databases.
+            body = None
     reply = render("rep_saved", lang, id=number) + "\n" + render("rep_reader", lang)
     if roll is not None and roll_id is None:
         reply += "\n" + render("rep_unrecognised", lang)
     try:
-        return _with_link(reply, settings.ISSUES_URL, text, version, ruleset, lang, place(guild, campaign_id))
+        args = (reply, settings.ISSUES_URL, text, version, ruleset, lang, kind)
+        if body:
+            filename = f"report-{number}.txt"
+            message = _with_link(*args, filename)
+            if message != reply:
+                return Reply(message, filename, body, _with_link(*args))
+        return Reply(_with_link(*args))
     except Exception:
         # The report has already committed. A broken optional form cannot undo that.
-        return reply
+        return Reply(reply)
