@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
@@ -109,7 +109,12 @@ class WaitingQuestion:
     channel_id: str | None
     message_id: str | None
     roll_id: int | None
-    players: int = 1
+    subject: str = ""
+
+    @property
+    def player_roll(self) -> bool:
+        # "either" also covers decisions such as conversion and talent effects.
+        return self.kind.startswith("con.") or self.kind in ("int", "party", "week", "develop", "preview")
 
 
 def _keeper_offer(conn, q, data):
@@ -162,20 +167,65 @@ def _post_id(q, data):
     return q["message_id"]
 
 
+def _damage_waiting(conn, q):
+    """The Apply button alone says nothing about whether a hero took a hit."""
+    if not q["detail_json"] or q["applied_to"] is not None:
+        return None
+    detail = json.loads(q["detail_json"])
+    applied = detail.get("applied_hits") or {}
+    blast = detail.get("blast_yards")
+    if blast:
+        if q["kind"] == "damage.ring":
+            # A named target needs a distance even before the first share.
+            return None if str(q["investigator_id"]) in applied else q["kind"]
+        people = conn.execute("SELECT investigator_id FROM campaign_investigators "
+                              "WHERE campaign_id=? AND status='active'", (q["campaign_id"],))
+        if all(str(p[0]) in applied for p in people):
+            return None
+    if not applied and not detail.get("npc"):
+        return None
+    if q["kind"] not in ("damage.post", "damage.target"):
+        return q["kind"]
+    if not applied:
+        return "damage.post"
+    return "blast_shares" if blast else "hits_left"
+
+
+def _roll_reminders(conn, campaign_id, investigator_id):
+    """These two lines on roll posts have no answer record. Age only the roll itself."""
+    from cocbot.rolls.outcome import outcome
+    from cocbot.rolls.service import RollService
+    rolls = RollService(conn)
+    rows = conn.execute(
+        "SELECT r.roll_id FROM rolls r JOIN campaigns c ON c.campaign_id=r.campaign_id "
+        "WHERE c.status='active' AND r.campaign_id=? AND (? IS NULL OR r.investigator_id=?) "
+        "AND r.created_at>strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes') "
+        "AND r.created_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+        "AND (r.attempt='pushed' OR (r.subject_kind='characteristic' AND r.subject_key='SAN')) "
+        "ORDER BY r.roll_id", (campaign_id, investigator_id, investigator_id))
+    for row in rows:
+        roll = rolls._get(row[0])
+        if roll is None or outcome(roll).passed:
+            continue
+        kind = "push_failed" if roll.attempt == "pushed" else "involuntary"
+        yield WaitingQuestion(kind, roll.investigator_name, datetime.fromisoformat(roll.created_at),
+                              roll.guild_id, roll.channel_id, None, roll.id)
+
+
 def keeper_waiting(conn, campaign_id, investigator_id=None) -> list[WaitingQuestion]:
-    """Shared decisions for the private Console, in posting order. Never rebuild a view here."""
+    """Private Console items in posting order. Never rebuild a view here."""
     rows = conn.execute(
         "SELECT q.*, coalesce(i.name, r.investigator_name) AS name, "
-        "coalesce(c.guild_id, r.guild_id) AS guild_id, r.roll_id AS stored_roll "
+        "coalesce(c.guild_id, r.guild_id) AS guild_id, r.roll_id AS stored_roll, d.detail_json, d.applied_to "
         "FROM questions q LEFT JOIN rolls r ON r.roll_id=q.roll_id AND r.channel_id=q.channel_id "
+        "LEFT JOIN combat_damage d ON d.damage_id=q.damage_id AND d.campaign_id=q.campaign_id "
         "LEFT JOIN campaign_channels c ON c.campaign_id=q.campaign_id AND c.channel_id=q.channel_id "
         "LEFT JOIN investigators i ON i.investigator_id=coalesce(q.investigator_id,r.investigator_id) "
         "WHERE q.campaign_id=? AND q.status='open' AND q.audience IN (?,?,?) "
         "AND (? IS NULL OR coalesce(q.investigator_id,r.investigator_id)=?) "
         "ORDER BY q.asked_at, q.question_id",
         (campaign_id, *KEEPER_AUDIENCES, investigator_id, investigator_id))
-    items = []
-    parties = {}
+    items = list(_roll_reminders(conn, campaign_id, investigator_id))
     repeats = set()
     for q in rows:
         try:
@@ -185,23 +235,22 @@ def keeper_waiting(conn, campaign_id, investigator_id=None) -> list[WaitingQuest
         data = json.loads(q["snapshot"]).get("data") or {}
         if not _keeper_offer(conn, q, data):
             continue
-        if q["damage_id"] and q["kind"] in ("damage.target", "tough"):
-            # Each blast share can redraw Apply and Tough Guy for the same post.
-            key = (q["damage_id"], q["kind"], q["investigator_id"], q["channel_id"])
+        kind = q["kind"]
+        if kind in ("damage.post", "damage.target", "damage.armour", "damage.ring", "damage.auto", "damage.hits"):
+            kind = _damage_waiting(conn, q)
+            if not kind:
+                continue
+        if q["damage_id"] and kind in ("damage.post", "blast_shares", "hits_left", "damage.ring", "tough"):
+            # Target menus and repeated redraws of Apply refer to the same outstanding damage.
+            key = (q["damage_id"], kind, q["investigator_id"], q["channel_id"])
             if key in repeats:
                 continue
             repeats.add(key)
-        if q["kind"] == "party":
-            # One row per player, one shared post. Its first row may already be answered.
-            group = data.get("group") or q["question_id"]
-            if group in parties:
-                index = parties[group]
-                first = items[index]
-                items[index] = replace(first, name=None, players=first.players + 1)
-                continue
-            parties[group] = len(items)
-        items.append(WaitingQuestion(q["kind"], q["name"], datetime.fromisoformat(q["asked_at"]),
-                                     q["guild_id"], q["channel_id"], _post_id(q, data), q["stored_roll"]))
+        subject = data["readout"]["label"] if kind == "party" else ""
+        items.append(WaitingQuestion(kind, q["name"], datetime.fromisoformat(q["asked_at"]),
+                                     q["guild_id"], q["channel_id"], _post_id(q, data), q["stored_roll"], subject))
+    # A roll precedes the questions it generated, even at the same millisecond.
+    items.sort(key=lambda item: item.asked_at)
     return items
 
 

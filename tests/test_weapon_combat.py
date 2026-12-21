@@ -871,6 +871,22 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertNotIn("view", done.response.calls[0][2])
         self.assertEqual((self.values()[0], self.values(self.erin_id)[0]), (19, 15))
 
+    def test_console_skips_unapplied_attacks_on_foes_but_keeps_npc_damage(self):
+        # A Keeper can press damage for Ada. It is still her attack on a foe.
+        attack = self.check("Brawl", 1, 4, weapon="Club")
+        post = self.damage(attack, "Club", 3, 2, uid=KEEPER)
+        self.assertIsNotNone(post.response.calls[0][2]["view"].apply_button)
+        self.assertNotIn("Waiting on you", self.keeper_cmd("panel", play.it(KEEPER, TABLE))[2]["embed"].description)
+
+        play.feed(1, 4)
+        npc = play.it(KEEPER, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(npc, "50", weapon="list:blackjack"))
+        form = self.damage(npc, "Blackjack", uid=KEEPER).response.calls[0][1][0]
+        play.feed(5)
+        self.arun(form.on_submit(play.it(KEEPER, TABLE)))
+        panel = self.keeper_cmd("panel", play.it(KEEPER, TABLE))[2]["embed"].description
+        self.assertIn("apply NPC damage", panel)
+
     def test_a_keepers_number_roll_with_a_list_weapon(self):
         """A Keeper's non-player character had no damage button. /check 50 weapon: carries one;
         it asks the attacker's damage bonus, and in the campaign's channel the post applies to a participant. Without

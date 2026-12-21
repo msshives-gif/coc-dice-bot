@@ -114,7 +114,7 @@ class Screen:
     footer: str = ""
 
 
-WAITING_PAGE = 8
+WAITING_PAGE = 6
 
 
 def _age(asked: datetime, now: datetime, lang: str) -> str:
@@ -130,15 +130,18 @@ def _age(asked: datetime, now: datetime, lang: str) -> str:
 
 
 def waiting_text(items: Sequence[WaitingQuestion], lang: str, start: int = 0) -> str:
-    if not items:
+    """One group on this page, with its own total and overflow."""
+    if start >= len(items):
         return ""
     now = datetime.now(timezone.utc)
-    lines = ["**" + render("wl_title", lang, n=len(items)) + "**"]
+    title = "wl_players" if items[0].player_roll else "wl_title"
+    lines = ["**" + render(title, lang, n=len(items)) + "**"]
     for item in items[start:start + WAITING_PAGE]:
         code = "wl_" + item.kind.replace(".", "_")
-        if item.kind == "party" and item.players == 1:
-            code = "wl_party_one"
-        phrase = render(code, lang, n=item.players)
+        phrase = render(code, lang)
+        if item.subject:
+            subject = " ".join(item.subject.split()).replace("`", "ʼ")
+            phrase += " · `" + (subject if len(subject) <= 28 else subject[:27] + "…") + "`"
         age = _age(item.asked_at, now, lang)
         roll = " · " + render("wl_roll", lang, n=item.roll_id) if item.roll_id else ""
         if lang == "both" and len(phrase + age + roll) > 65:
@@ -146,7 +149,7 @@ def waiting_text(items: Sequence[WaitingQuestion], lang: str, start: int = 0) ->
         name = ""
         if item.name:
             clean = " ".join(item.name.split()).replace("`", "ʼ")
-            room = min(32, 82 - len(phrase + age + roll))
+            room = max(4, min(32, 82 - len(phrase + age + roll)))
             name = "`" + (clean if len(clean) <= room else clean[:room - 1] + "…") + "` · "
         if item.guild_id and item.channel_id and item.message_id:
             phrase = f"[{phrase}](https://discord.com/channels/{item.guild_id}/{item.channel_id}/{item.message_id})"

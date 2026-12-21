@@ -71,9 +71,12 @@ def _with_waiting(screen, view, items, start, rebuild):
     embed = to_embed(screen)
     if not items:
         return embed, view
-    if start >= len(items):
+    decisions = [item for item in items if not item.player_roll]
+    rolls = [item for item in items if item.player_roll]
+    longest = max(len(decisions), len(rolls))
+    if start >= longest:
         start = 0
-    heading = waiting_text(items, view.ctx.lang, start)
+    heading = "\n".join(filter(None, (waiting_text(group, view.ctx.lang, start) for group in (decisions, rolls))))
     body = heading + "\n\n" + screen.description
     if len(body) > 4096:  # a full roster can already occupy the whole description
         cut = body.rfind("\n", 0, 4096)
@@ -91,10 +94,10 @@ def _with_waiting(screen, view, items, start, rebuild):
         trim = min(excess, len(field.value) - 1)
         embed.set_field_at(index, name=field.name, value=field.value[:-trim - 1] + "…", inline=False)
         excess -= trim
-    if len(items) > WAITING_PAGE:
-        target = start + WAITING_PAGE if start + WAITING_PAGE < len(items) else 0
+    if longest > WAITING_PAGE:
+        target = start + WAITING_PAGE if start + WAITING_PAGE < longest else 0
         button = discord.ui.Button(row=2, label=label("wl_page", view.ctx.lang, 80,
-                                   first=target + 1, last=min(target + WAITING_PAGE, len(items))))
+                                   first=target + 1, last=min(target + WAITING_PAGE, longest)))
 
         async def page(interaction):
             await show(interaction, view.ctx, lambda: rebuild(target))

@@ -186,22 +186,26 @@ for _name in ("arun", "conn", "inv", "pulp_cmd", "keeper_cmd", "campaign"):
 class WhoTests(KeeperAdjustBase):
 
     def test_waiting_on_keeper_clears_after_ruling(self):
+        self.adjust(BOB, LAMP_CH, san="-5")
         self.put(iid=self.bob_id, hp=0)
         choice = self.adjust(BOB, LAMP_CH, hp="-2")[2]["view"]
         panel = self.keeper_cmd("panel", self.it(KEEPER, LAMP_CH))[2]
         self.assertTrue(panel["ephemeral"])
         self.assertTrue(panel["embed"].description.startswith("**Waiting on you (1)**"))
-        self.assertIn("killing blow?", panel["embed"].description)
+        decisions, rolls = panel["embed"].description.split("**Players still to roll (1)**")
+        self.assertIn("killing blow?", decisions)
+        self.assertIn("roll INT", rolls)
         self.arun(choice.ignore.callback(self.it(KEEPER, LAMP_CH)))
         refresh = self.it(KEEPER, LAMP_CH)
         self.arun(panel["view"]._refresh(refresh))
-        self.assertNotIn("Waiting on you", refresh.response.calls[0][2]["embed"].description)
+        self.assertTrue(refresh.response.calls[0][2]["embed"].description.startswith("**Players still to roll (1)**"))
 
     def test_player_magic_shortfall_is_private_to_the_player(self):
         choice = self.adjust(mp="-12")[2]["view"]
         self.assertIsNotNone(choice.pay)
         panel = self.keeper_cmd("panel", self.it(CAROL, TABLE))[2]
         self.assertNotIn("Waiting on you", panel["embed"].description)
+        self.assertNotIn("Players still to roll", panel["embed"].description)
 
     def test_the_investigator_option(self):
         """A picked value is the investigator's number; a typed one is the number, else one participant's name in
