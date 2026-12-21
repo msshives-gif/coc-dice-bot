@@ -194,8 +194,8 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `fatal.rule` | the Keeper's ruling on that outcome | keeper | `apps/discord_bot/pulp_next.py::FatalChoiceView` | the same class |
 | `rest` | a day's rest for the campaign | keeper | `apps/discord_bot/wound_views.py::RestDayView` | the same class |
 | `week` | a week's recovery roll | either on the post, opener for the dice menu | `apps/discord_bot/wound_views.py::RecoveryView`, `apps/discord_bot/wound_views.py::RecoveryDiceView` | `apps/discord_bot/wound_views.py::RecoveryDiceView` in both cases |
-| `therapy` | the patient of a Psychoanalysis roll | opener | `apps/discord_bot/pulp_next.py::PatientPickView` | the same class |
-| `therapy.month` | treat anyway inside the month | opener | `apps/discord_bot/pulp_next.py::_TreatAgainView` | the same class |
+| `therapy` | the patient of a Psychoanalysis roll | opener | `apps/discord_bot/psychoanalysis_views.py::PatientPickView` | the same class |
+| `therapy.month` | treat anyway inside the month | opener | `apps/discord_bot/psychoanalysis_views.py::_TreatAgainView` | the same class |
 | `run.verdict` | the Keeper's verdict on a talent run's roll | keeper | `apps/discord_bot/pulp_run_views.py::controls` | `apps/discord_bot/pulp_run_views.py::controls` |
 | `run.end` | end a talent run | either | `apps/discord_bot/pulp_run_views.py::controls` | `apps/discord_bot/pulp_run_views.py::controls` |
 | `int` | roll INT for temporary insanity | either | `apps/discord_bot/sanity_day_views.py::SanityButtons` | `apps/discord_bot/sanity_day_views.py::SanityView` |

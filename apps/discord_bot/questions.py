@@ -801,18 +801,19 @@ def rebuild(conn, db_path, q, lang):
             pick = follow.HealPickView(parent, roll, people, lang)
             pick.people = {int(i): hp for i, hp in data.items()}
             return pick if kind == "heal" else follow._AgainView(pick, iid)
+        from apps.discord_bot.psychoanalysis_views import PatientPickView, _TreatAgainView, offer_treat
         details = data.get("therapy", data)
-        if details["what"] == "treat" and not follow.offer_treat(conn, roll):
+        if details["what"] == "treat" and not offer_treat(conn, roll):
             return None
         options = [discord.SelectOption(label=n, value=v) for n, v in details["options"]]
-        pick = follow.PatientPickView(parent, roll, options, lang, details["what"], owner=details["owner"])
+        pick = PatientPickView(parent, roll, options, lang, details["what"], owner=details["owner"])
         if kind == "bout":
             from apps.discord_bot.sanity_loss_views import BoutQuestionView
             async def settle(it, prompt, ended):
                 await pick._do(it, iid, anyway=data["anyway"], question=prompt, over=ended)
             inv = repo.get(conn, iid)
             return BoutQuestionView(pick, cid, q["bout_id"], inv.name, answer=settle) if inv else None
-        return pick if kind == "therapy" else follow._TreatAgainView(pick, iid, data["event"])
+        return pick if kind == "therapy" else _TreatAgainView(pick, iid, data["event"])
     if kind in ("personal.heal", "roll.effect", "injury", "therapy.recorded", "psychic.pay", "tick", "apply.injury", "roll.bout", "psychic.amount", "luck", "psychic", "push", "tie", "defence", "swap", "npc", "bonus", "run.end", "run.verdict"):
         from apps.discord_bot import roll_views as rolls
         from cocbot.rolls.service import RollService

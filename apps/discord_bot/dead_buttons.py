@@ -318,7 +318,8 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
         luck = svc.luck_status(user_id, roll.id).eligible and not getattr(view, "luck_button", None)
         # A campaign patient is chosen after the roll. There may be no saved
         # question yet, and the roll can still heal after Luck and Push close.
-        from apps.discord_bot.pulp_next import HealPickView, PatientPickView, heal_candidates, offer_heal, offer_treat
+        from apps.discord_bot.pulp_next import HealPickView, heal_candidates, offer_heal
+        from apps.discord_bot.psychoanalysis_views import PatientPickView, offer_treat
         from cocbot.pulp.psychoanalysis import as_psy, recorded_patient
         campaign = roll.luck_scope == "campaign" and not roll.private
         menus = [getattr(item, "question", None) for item in getattr(view, "children", ())]

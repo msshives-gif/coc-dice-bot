@@ -226,7 +226,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
     """The view for a roll message: the Luck button when Luck can be spent, and one button per talent part that
     can be applied to the roll now; None when there is neither."""
     from apps.discord_bot.pulp_next import fumble_cost, offer_fumble, offer_heal, offer_psychic
-    from apps.discord_bot.pulp_next import offer_psy_fumble, offer_treat
+    from apps.discord_bot.psychoanalysis_views import offer_psy_fumble, offer_treat
     from cocbot.campaigns.sanity_loss import can_offer, standing_loss
     from cocbot.rolls.push import can_push
     with get_conn(db_path) as conn:
@@ -306,7 +306,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
                                         campaign=roll.campaign_id, investigator=patient)
         view.treat_button.label = label("fx18q_treat", lang, 80, name=patient_name)
     if failed_therapy:
-        from apps.discord_bot.pulp_next import press_psy_fumble
+        from apps.discord_bot.psychoanalysis_views import press_psy_fumble
         view.therapy_button = discord.ui.Button(label=label("fx17w_month", lang, 80))
 
         async def record(interaction):
@@ -490,11 +490,12 @@ class LuckButtonView(QuestionView):
 
     def _next(self, which: str):
         async def cb(interaction: discord.Interaction) -> None:
-            from apps.discord_bot.pulp_next import press_fumble, press_heal, press_psy_fumble, press_psychic, press_treat
+            from apps.discord_bot.pulp_next import press_fumble, press_heal, press_psychic
+            from apps.discord_bot.psychoanalysis_views import press_psy_fumble, press_treat
             from apps.discord_bot.pulp_next import press_fatal
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
             if which == "treat" and self.recorded_patient is not None:
-                from apps.discord_bot.pulp_next import treat_recorded
+                from apps.discord_bot.psychoanalysis_views import treat_recorded
                 return await treat_recorded(self, interaction, lang, self.recorded_patient)
             press = {"fumble": press_fumble, "heal": press_heal, "psychic": press_psychic, "treat": press_treat,
                      "psy_fumble": press_psy_fumble, "fatal": press_fatal}[which]
