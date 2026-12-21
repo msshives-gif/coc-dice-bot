@@ -48,6 +48,9 @@ def error_text(err: Exception, lang: str, db_path: PathLike | None) -> str:
 
 async def reply_error(interaction: discord.Interaction, err: Exception, db_path: PathLike | None) -> None:
     if isinstance(err, discord.HTTPException):
+        # Not answered again (the interaction may be dead, or half an answer arrived), but never silent:
+        # private() logs its own failed sends and does not raise, so this one came from somewhere else.
+        log.warning("Discord refused a send or an edit", exc_info=err)
         return
     lang = "en"
     if isinstance(err, CharacterError):
