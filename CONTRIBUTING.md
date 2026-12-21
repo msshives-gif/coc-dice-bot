@@ -106,9 +106,11 @@ These apply to new code. Existing names are not renamed wholesale.
   cycle, an optional dependency or deliberate start-up timing, with a short comment saying which.
 - **`cocbot` never imports `apps` or `discord`.** The four exceptions that exist today are named
   under "The two layers"; do not add a fifth.
-- **Forms.** A form field is added with `apps/discord_bot/announcer.py::Modal.add_text`.
-- **Buttons.** A button that must still work after a restart is a stored question:
-  [docs/code/restart.md](docs/code/restart.md).
+- **Forms.** A form field is added with `apps/discord_bot/announcer.py::Modal.add_text`. A one-line hint
+  under a field is its `description=`, from a `hint_` text key; Discord shows it only on a form whose
+  `LABELS` is true.
+- **Buttons.** A button that must still work after a restart is a stored question, or carries an id that
+  the dead-button reply reads: [docs/code/restart.md](docs/code/restart.md).
 - **The sheet.** Every sheet change goes through the writers named in
   [docs/code/writes.md](docs/code/writes.md): hit points only through
   `cocbot/campaigns/hits.py::apply`, a roll's result only through `cocbot/rolls/service.py`.

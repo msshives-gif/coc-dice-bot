@@ -4,8 +4,9 @@ This page is for anyone changing or adding a button, menu or form, who needs to 
 after the bot restarts and how to make a new control come back.
 
 The short version: nothing that lives in Discord's view objects survives. What survives is what is in the
-database. A press on a dead control is caught, answered privately, and, when the press belongs to a stored
-question, given a fresh copy of the same control that answers the same stored row.
+database. A press on a dead control is caught and answered privately. When the press belongs to a stored
+question it gets a fresh copy of the same control that answers the same stored row; when its custom id names a
+roll, a loss or a screen, it gets that control or screen rebuilt from the database.
 
 ## What does not survive
 
@@ -15,14 +16,18 @@ question, given a fresh copy of the same control that answers the same stored ro
   more. A view built with `timeout=None` (`apps/discord_bot/pulp_amnesia.py::AmnesiaView`) lasts only as long as
   the process.
 - **Plain buttons.** A button that is not a stored question, and is not one of the id-carrying buttons listed
-  under "A press on a dead control", does nothing after a restart. Pressing one makes the bot take **every**
-  button off that post (`edit_message(view=None)`), including any stored-question buttons on the same post,
-  and send the presser a private line: "The bot restarted. Keep the original result, don't reroll." plus a
-  hint. The hint is `/rolls roll:<n>` when the post carries a roll footer (or a `roll:<n>:` custom id), and
-  otherwise the general line to use `/rolls roll:<number>` or ask the Keeper. A Keeper or assistant of the
-  channel's campaign gets no roll hint, only the pointer to **Waiting on you** in `/keeper panel`.
+  under "A press on a dead control", does nothing after a restart. Pressing one sends the presser a private
+  line: "The bot restarted. Keep the original result, don't reroll." plus a hint. The hint is `/rolls roll:<n>`
+  when the post carries a roll footer (or a `roll:<n>:` custom id); the command that reopens the screen when
+  the post is an old sheet, editor or delete confirmation (`apps/discord_bot/screen_recovery.py::legacy_hint`);
+  and otherwise the general line to use `/rolls roll:<number>` or ask the Keeper. A Keeper or assistant of the
+  channel's campaign gets no roll hint, only the pointer to **Waiting on you** in `/keeper panel`. The bot
+  takes the buttons off the post (`edit_message(view=None)`) only when the post is private or the pressed
+  button is its only control still enabled: a shared public post keeps its other decisions.
 - **Forms half filled in.** A form submitted after a restart is lost: the reply is "Reopen the form. It
-  expired without saving." When the form was a stored question, a **Reopen form** button comes with it.
+  expired without saving." When the form was a stored question, a **Reopen form** button comes with it. A
+  form of a creation step or the sheet editor carries a `screen:` id: the reply says it saved nothing and
+  reopens the saved screen.
 - **Buttons that expired without a restart.** These get the same treatment, with "Button expired" instead
   of "The bot restarted". `apps/discord_bot/dead_buttons.py::_why` tells the two apart by comparing the post's
   time with `CocBot.b16b_started_at`, set when the process starts.
@@ -36,8 +41,8 @@ question, given a fresh copy of the same control that answers the same stored ro
   `apps/discord_bot/announcer.py::_active` (sheet deliveries in progress) is empty again; their rows are still
   `pending` in the database and the start-up sweep posts them.
 - **Controls the project accepts as memory-only.** They are listed in `docs/PULP.md` section 7: for example
-  the weapon-pick question on a concealed check, the ammunition Reload and shotgun questions, and an opposed
-  comparison's **Spend Luck** (recovered for each side's roller through `/rolls`, see below).
+  the weapon-pick question on a concealed check and the ammunition Reload and shotgun questions. A fight-back
+  weapon picker is not rebuilt either: its `fight_back:` id only lets the reply name the roll to reopen.
 
 ## The time windows
 
@@ -224,7 +229,10 @@ an earlier test does not catch it first.
 
 Several rebuilds return nothing when the subject has moved on: a sheet question whose sheet revision changed,
 a Tough Guy offer whose payment changed, a roll question whose roll has a newer `state_version`, a damage post
-already applied in full. The presser then gets the plain dead-button reply.
+already applied in full. The presser then gets the plain dead-button reply, except on the `damage.*` questions
+of a split shot, sweep or blast applied in full: there `apps/discord_bot/combat_views.py::finished_damage` shows
+whoever may answer them the finished receipt, and `/rolls roll:N` does the same for a Keeper who cannot see the
+roll itself.
 
 ### A press on a dead control
 
@@ -235,24 +243,51 @@ already applied in full. The presser then gets the plain dead-button reply.
    view stored under the message's id, then under no id; forms by custom id). This reads private
    discord.py 2.7.1 structures. Anything unexpected reads as "cannot tell", and the bot then says nothing.
    Only a definite "no live view takes this" goes on.
-3. `apps/discord_bot/dead_buttons.py::reply` runs as its own task. It calls
-   `apps/discord_bot/questions.py::recover` with the custom id, which recognises three patterns:
+3. `apps/discord_bot/dead_buttons.py::reply` runs as its own task. A post made before these ids existed has
+   random ids (no colon). For the pressed component only, `apps/discord_bot/dead_buttons.py::_legacy_id` maps it
+   to the id it would carry now, from its label and the post (the roll footer, a question on that message, the
+   printed roll numbers of a comparison), never from who pressed it. `reply` then calls
+   `apps/discord_bot/questions.py::recover` with the id, which recognises three patterns:
    - `question:<question_id>:<suffix>`: a stored question, rebuilt as below.
    - `san.reduce:<roll>:<event>`: Reduce with Luck on a posted Sanity loss, rebuilt from the loss record by
      `apps/discord_bot/sanity_loss_views.py::recover_reduction`. The loss itself is the offer; only confirming
      the price is a question (`reduce`).
-   - `san.talent:<event>:<roll>`: the insane-talent button on a loss post, rebuilt by
+   - `san.talent:<event>:<roll or 0>`: the insane-talent button on a loss post, rebuilt by
      `apps/discord_bot/sanity_day_views.py::recover_talent` from the `mythos` question of that event.
-4. `reply` also handles opposed rolls, whose buttons carry the roll id (`against:<roll>:<suffix>` and
-   `opposed_luck:<roll>:<suffix>`): `apps/discord_bot/opposed_views.py::recover_control` gives the presser a
-   private copy of the answer button or their own side's Luck. For posts older than these ids (a custom id
-   with no colon), it reads the roll number from the embed footer, or finds it through a `tick`, `swap` or
-   `defence` question on that message.
+4. `reply` reads the other ids itself:
+   - `set.luck:<roll>` (the shooter's Spend Luck on a set of shots) and `san.resilient:<roll>:<event>:<suffix>`
+     (the Resilient form of Reduce with Luck) go to `apps/discord_bot/screen_recovery.py::recover_table_control`.
+     It gives the shooter a private copy of the damage post with Spend Luck
+     (`apps/discord_bot/combat_luck_views.py::recover_set_luck`), or Reduce with Luck again. It also knows the
+     old random-id Spend Luck, Reduce, insane-talent and Add buttons by their labels.
+   - `concealed:<roll>`: **Post it** on a Keeper's concealed check not yet posted, rebuilt for the Keeper who
+     rolled it, in the original channel, by `apps/discord_bot/keeper_check.py::recover_post`. Two copies pressed
+     together publish once.
+   - `against:<roll>:<suffix>`, `opposed_luck:<roll>:<suffix>` and `opposed_damage:<roll>:<suffix>` on an opposed
+     roll: `apps/discord_bot/opposed_views.py::recover_control` gives the presser a private copy of only the
+     action pressed: the answer button, their own side's Luck, or the winner's **Roll damage**. A
+     `fight_back:<contest>:<suffix>` weapon picker is not rebuilt; the reply names the roll to reopen.
+   - `screen:<screen>:<channel>:<investigator>:<detail>:<suffix>`: navigation on a creation step, the sheet
+     editor and its pages, the investigator list, the Console, History or a party prompt (see "Screens" below).
 5. The answer is always private. For a stored question, a `san.*` id or an opposed id, the post's buttons are
    left as they are and the reply carries the fresh control with "Recovered after restart or timeout.", or a
    line saying why the offer no longer stands. When nothing can be recovered (the question is closed, or the
-   presser may not answer it), the reply is the plain restart text. For anything else, the buttons are taken off the post first,
-   as described under "What does not survive". A Keeper's reply ends with the pointer to **Waiting on you**.
+   presser may not answer it), the reply is the plain restart text, or for an opposed id a line that the action
+   is no longer open to the presser. For anything else, the buttons are taken off the post first unless it is
+   a shared public post, as described under "What does not survive". A Keeper's reply ends with the pointer to
+   **Waiting on you**.
+
+### Screens
+
+`apps/discord_bot/screen_recovery.py::tag` puts a `screen:` prefix on the plain controls of a screen, and
+`apps/discord_bot/screen_recovery.py::tag_form` on its forms. The id carries navigation only: the screen, the
+channel, the investigator and a detail such as the page, the occupation card or the arrangement being made,
+never an answer or typed text. `apps/discord_bot/screen_recovery.py::recover` draws the screen again from the
+database for the presser: a draft at its creation step, the editor, a sheet page, the list, the Console roster
+or one participant, History, a Keeper's view of a sheet. The reply names the command that reopens it, and for a
+form says that what was typed must be entered again. A press from another channel is told to reopen the screen
+there. The `create`, `delete`, `party` and `prompt` screens are not drawn again; the reply says which command to
+run. A dead `sheet.*` question whose screen is gone gets the command that resumes the draft or the editor.
 
 ### Rebuilding a stored question
 
@@ -297,7 +332,9 @@ What it gathers, in this order:
 1. Every open question on that roll in this channel (`recover` with `roll=`), with copies of the same
    question shown once. An applied `damage.post` counts too, because History can undo an application. For
    the roller, Luck and Push questions are skipped when the roll is not on a post: step 3 rebuilds those
-   from the roll's current state.
+   from the roll's current state. To these `recover` adds the winner's **Roll damage** on an opposed roll, and
+   the shooter's Spend Luck on a set of shots (`recover_set_luck`) unless a `luck` question is already there.
+   When it finds nothing for a Sanity roll, it tries the Reduce with Luck offer.
 2. When there is no open question, `_stored_controls` rebuilds the roll's own post view
    (`apps/discord_bot/roll_views.py::roll_view` with `recovery=True`) for a public campaign roll, or the
    **Roll damage** buttons of an attack whose damage was never rolled, refusing when the damage would be
@@ -305,10 +342,11 @@ What it gathers, in this order:
 3. For the roller, live Push, Luck, Heal and Treat buttons
    (`apps/discord_bot/roll_views.py::LuckButtonView`) when the roll is still eligible for them now. The
    30-minute window still applies.
-4. For one side of an opposed roll, that side's answer or Luck through `recover_control`.
+4. For one side of an opposed roll, that side's answer or Luck through `recover_control`, unless an open Luck
+   menu from step 1 already offers the prices.
 
-A roll in a Keeper's concealed campaign check gets only its own questions (step 1). When nothing at all is
-found for a Sanity roll, the Reduce with Luck offer is tried.
+A roll in a Keeper's concealed campaign check gets **Post it** for the Keeper who rolled it while it is not
+posted (`recover_post`), and its own questions (step 1), nothing else.
 
 ### The Keeper Console's waiting list
 
@@ -323,7 +361,8 @@ pressing anything. It reads the database only and never rebuilds a view. It list
   some), for two hours;
 - open Tough Guy payments, even those paid without a question;
 - for 30 minutes after the roll, opposed rolls the Keeper can still answer, failed pushed rolls and failed
-  involuntary Sanity rolls.
+  involuntary Sanity rolls. A private roll, a concealed check among them, is listed only for the Keeper who
+  rolled it.
 
 `cocbot/ui/keeper_text.py::waiting_text` names each item with the text key `wl_` plus the kind with dots
 turned into underscores. There is no fallback: a kind in the list without its `wl_` key raises and breaks the
@@ -350,8 +389,9 @@ Luck, a condition, a roll's verdict, campaign membership) or settles a decision 
 must descend from `Question` or be named in its `EXCEPTIONS`, with a reason a reviewer accepts. The
 exceptions are menus, navigation, pickers and forms that lead to a question. A control that writes state and
 is still kept in memory on purpose is a known limit: put it in `docs/PULP.md` section 7. The buttons on a
-roll's own post (Luck, Push, Roll damage) are the one family rebuilt from the roll record by `/rolls roll:N`
-instead of being stored.
+roll's own post (Luck, Push, Roll damage) are rebuilt from the roll record by `/rolls roll:N` instead of being
+stored, and the controls with the other ids under "A press on a dead control" are rebuilt from the record their
+id names. A new id of that sort needs its branch in `reply` and a row in [stored names](stored-names.md).
 
 **How to make it one:**
 
@@ -396,6 +436,9 @@ break: a wrong rebuild fails quietly, because the presser just sees a dead butto
   - a dead press loses the post's buttons and gets one private reply that names the restart and
     `/rolls roll:`;
   - a Keeper's dead form and an expired `/adjust` confirmation end with the Console pointer;
+  - a concealed check's **Post it** comes back and only one copy publishes; split shots can be finished, and
+    the shooter gets Spend Luck back from the second shot; a dead editor reopens the named draft for its owner
+    only;
   - `/rolls roll:N` gives back Push, Luck, Heal, Tick and the stored attack's **Roll damage**, only in the
     original channel, and offers none of them again once used. Damage rolled again spends no second round.
 

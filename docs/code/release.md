@@ -50,11 +50,12 @@ on the server back up, pull and restart.
 
 Read the service's log from the restart on. In order:
 
-- `[migrate] applied <file>` once for each new migration, then
-  `Database ready at <path> (N migration(s) applied)` with the N you expect (0 when the batch
-  has no migration).
+- `[migrate] applied <file>` once for each new migration.
 - `[catalogue] … occupations from …` for the standard and Pulp catalogues (or the line saying a
   catalogue is disabled, if that is the configuration).
+- `Database ready at <path> (N migration(s) applied)` with the N you expect (0 when the batch
+  has no migration).
+- `Issue link on (<host>).` for `/report`, or `Issue link off.` with the reason.
 - `Synced commands globally`. If it says `Discord REFUSED the command upload` instead, the bot
   is running with the commands of the last accepted upload: the new commands are not there.
   Fix the cause (often a description or a choice over Discord's limits;

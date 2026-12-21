@@ -57,7 +57,9 @@ the others.
 
 "Restart" says whether the command's own reply carries a control that is a stored question, and of which kind
 (the `kind` passed to `ask`). A stored question is rebuilt after a restart; a plain view's buttons die with the
-process and a press is answered by `apps/discord_bot/dead_buttons.py`. How both work: [restart](restart.md).
+process and a press is answered by `apps/discord_bot/dead_buttons.py`. The screens of `/character` and of the
+Console are not stored either, but their controls carry a `screen:` id, so a dead press draws the screen again
+from the database. How all of this works: [restart](restart.md).
 Kinds are stored names: [stored names](stored-names.md). Later posts (a follow-up after a roll, a wound) carry
 their own questions and are not listed here.
 
@@ -117,7 +119,7 @@ typed in.
 | adjust | `apps/discord_bot/campaign_cog.py::KeeperCog.adjust` | `apps/discord_bot/adjust_commands.py::keeper_command`, `cocbot/campaigns/quick_adjust.py::keeper_adjust` | `tests/test_keeper_adjust.py` | Only when it asks before writing: `typed.zero` or `typed.resist` (an HP loss), `bout` (a Sanity loss during a bout), `magic` (an MP loss) |
 | low_hp | `apps/discord_bot/campaign_cog.py::KeeperCog.low_hp` | `cocbot/pulp/low_hp.py::keeper_set_low_hp` | `tests/test_character_creation_rules.py` (service only) | No |
 | sheet | `apps/discord_bot/campaign_cog.py::KeeperCog.sheet` | `apps/discord_bot/keeper_check.py::sheet_command`, `cocbot/campaigns/service.py::CampaignService.entry` | `tests/test_keeper_concealed_checks.py` | No (`SheetPagesView`) |
-| check | `apps/discord_bot/campaign_cog.py::KeeperCog.check` | `apps/discord_bot/keeper_check.py::check_command`, `cocbot/campaigns/concealed.py::concealed_check` | `tests/test_keeper_concealed_checks.py` | No (`apps/discord_bot/keeper_check.py::PostConcealedView`) |
+| check | `apps/discord_bot/campaign_cog.py::KeeperCog.check` | `apps/discord_bot/keeper_check.py::check_command`, `cocbot/campaigns/concealed.py::concealed_check` | `tests/test_keeper_concealed_checks.py` | No (`apps/discord_bot/keeper_check.py::PostConcealedView`). Its **Post it** carries `concealed:<roll>` and is rebuilt for the Keeper who rolled it, from the old button or `/rolls roll:N` |
 | party | `apps/discord_bot/campaign_cog.py::KeeperCog.party` | `apps/discord_bot/party_views.py::party_command`, `cocbot/campaigns/party.py::readout` | `tests/test_party_roll_prompts.py` | The private readout no (`ReadoutView`); the roll prompts its buttons post: `party` (`apps/discord_bot/party_views.py::PromptView`) |
 | pdf | `apps/discord_bot/campaign_cog.py::KeeperCog.pdf` | `apps/discord_bot/sheet_pdf_command.py::keeper_pdf`, `cocbot/export/sheet_pdf.py::fill` | `tests/test_sheet_pdf_layout.py` (service only) | No (a file) |
 | change | `apps/discord_bot/campaign_cog.py::KeeperCog.change` | `cocbot/campaigns/keeper_sheet.py::keeper_change` | `tests/test_keeper_changes_self_help_and_campaign_end.py` | No |
@@ -168,11 +170,13 @@ except `/report`, whose function is `report_bug`) and, for `/adjust`,
   bout and therapy buttons are stored (`roll.effect`, `personal.heal`, `psychic.pay`, `roll.bout`,
   `therapy.recorded`). Its Luck and Push buttons are not; they open `luck` and `push` questions when pressed.
   After a restart, `/rolls roll:N` offers Luck and Push again.
-- `opposed:true` goes to `apps/discord_bot/opposed_views.py::start_opposed`. Its Roll against button is not stored;
-  its custom id carries the roll number, and `apps/discord_bot/opposed_views.py::recover_control` rebuilds it after
-  a restart. Later steps store `defence`, `tie` and `swap`.
+- `opposed:true` goes to `apps/discord_bot/opposed_views.py::start_opposed`. Its Roll against, Luck and Roll
+  damage buttons are not stored; their custom ids carry the roll number, and
+  `apps/discord_bot/opposed_views.py::recover_control` rebuilds them after a restart. Later steps store `defence`,
+  `tie` and `swap`.
 - `bullets:` and `shots:` go to `apps/discord_bot/combat_views.py::auto_fire` and
-  `apps/discord_bot/combat_views.py::several_shots`; their damage controls store `damage.*` kinds.
+  `apps/discord_bot/combat_views.py::several_shots`; their damage controls store `damage.*` kinds. The shooter's
+  Spend Luck on a set of shots carries `set.luck:<roll>` and is rebuilt from the set.
 - A declared talent part whose effect the Keeper picks posts `apps/discord_bot/roll_views.py::KeeperPickView`
   (`talent`) and rolls nothing yet.
 - The weapon picker that runs first (`apps/discord_bot/weapon_pick_views.py::picking`) is not stored.

@@ -31,6 +31,10 @@ changes which line a damage post closes with.
 
 ## Bug report attachments
 
+Migration 193 creates `bug_reports` and migration 194 `bug_report_shares`. `cocbot/bug_reports.py` writes them and
+`scripts/reports.py` reads and updates their columns by name (`report_id`, `created_at`, `status`, `guild_id`, `channel_id`,
+`campaign_id`, `reporter_id`, `text`, `context_json`, `closed_by`, `closed_at`, `closing_note`, `body`), so renaming
+a column breaks the script. `bug_reports.status` is CHECK-bounded (`open`, `closed`) and builds `rep_<status>`.
 Migration 194 stores the reporter's shareable text in `bug_report_shares.body`, keyed by
 `bug_reports.report_id` through `bug_report_shares.report_id`. The operator's `share` command
 reads the text verbatim. Keep it separate from the private `bug_reports.context_json`.
@@ -172,7 +176,9 @@ A stored question is a decision posted with buttons that must still work after a
 - **Snapshot JSON:** `{"data", "prompt", "premises", "sets", "amounts"}` (built in `Question.ask`), plus `roster`
   (`cocbot/campaigns/questions.py::ask`). Keys read back include `data.group` (SQL
   `json_extract(snapshot,'$.data.group')` in `cocbot/campaigns/questions.py::party_group`), `data.users`,
-  `data.version`, `data.seen`, `data.difficulty` (builds `diff_<difficulty>`) and `premises.hp`. `prompt` is the
+  `data.version`, `data.seen`, `data.difficulty` (builds `diff_<difficulty>`), `data.key` and `data.result` of a
+  `san.add` (its row is also the record of the one insane-talent draw per insanity:
+  `apps/discord_bot/pulp_table_next.py::talent_receipt`) and `premises.hp`. `prompt` is the
   posted text, stored as sent and never re-rendered.
 - **Dataclass fields:** `rebuild` re-creates these classes with `Cls(**data[...])`, so their field names are stored:
   `cocbot/campaigns/party.py::Row` and `cocbot/campaigns/party.py::Readout`;
@@ -241,19 +247,36 @@ reads the custom id. These formats are parsed, so posts already in Discord need 
 |---|---|---|
 | `question:<question id>:<suffix>` | `apps/discord_bot/questions.py::Question.tag` | `apps/discord_bot/questions.py::recover` |
 | `roll:<roll id>:<suffix>` | `apps/discord_bot/pulp_next.py::tell_luck_unseen` | `apps/discord_bot/dead_buttons.py::reply` |
-| `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/combat_luck_views.py::side_buttons` | `apps/discord_bot/dead_buttons.py::reply` |
+| `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/opposed_views.py::recover_control`, `apps/discord_bot/combat_luck_views.py::side_buttons` | `apps/discord_bot/dead_buttons.py::reply` |
+| `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/combat_views.py::OpposedDamageView.__init__` | `apps/discord_bot/dead_buttons.py::reply` |
+| `fight_back:<contest>:<suffix>` | `apps/discord_bot/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/weapon_pick_views.py::PickSearchModal.__init__` | `apps/discord_bot/dead_buttons.py::reply` (a hint only) |
+| `concealed:<roll id>` | `apps/discord_bot/keeper_check.py::PostConcealedView.__init__` | `apps/discord_bot/dead_buttons.py::reply` |
+| `set.luck:<roll id>` | `apps/discord_bot/combat_luck_views.py::_add_set_luck` | `apps/discord_bot/screen_recovery.py::recover_table_control` |
 | `san.reduce:<roll id>:<event id>` | `apps/discord_bot/sanity_loss_views.py::ReduceView.__init__` | `apps/discord_bot/questions.py::recover` |
+| `san.resilient:<roll id>:<event id>:<suffix>` | `apps/discord_bot/sanity_loss_views.py::ResilientModal.__init__` | `apps/discord_bot/screen_recovery.py::recover_table_control` |
 | `san.talent:<event id>:<roll id or 0>` | `apps/discord_bot/sanity_day_views.py::SanityButtons.__init__` | `apps/discord_bot/questions.py::recover` |
+| `screen:<screen>:<channel id>:<investigator id>:<detail>:<suffix>` | `apps/discord_bot/screen_recovery.py::tag`, `apps/discord_bot/screen_recovery.py::tag_form`, `apps/discord_bot/screen_recovery.py::tag_step` | `apps/discord_bot/screen_recovery.py::recover` |
 | `tr3_adjust:<interaction id>:set` or `:cancel` | `apps/discord_bot/adjust_commands.py::player_command` | `apps/discord_bot/dead_buttons.py::reply` (an expiry reply only) |
 
-Every other component has the random id discord.py gives it. `questions.message_id` is used for jump links and,
-in `dead_buttons.reply`, to find the opposed roll behind an old post whose buttons carry no prefix.
+In a `screen:` id the screen names (`list`, `view`, `edit`, `create`, `delete`, the creation steps, `console`,
+`history`, `keeper_sheet`, `party`, `prompt` and the others passed to `tag`) and the form of `<detail>` are
+stored too: `recover` dispatches on them. Every other component has the random id discord.py gives it.
+`questions.message_id` is used for jump links and to identify the controls of an old post whose buttons carry
+no prefix (`apps/discord_bot/dead_buttons.py::_legacy_id`).
 
 ### Posted text read back
 
 `apps/discord_bot/dead_buttons.py::_roll_number` reads the roll number from an embed footer that ends with the
 English or Chinese text of `b16p1_w_roll_no` (`Roll #<id>` / `检定 #<id>`). Rewording that key breaks the hint for
 old posts; it only drives a hint, never permission.
+
+An old post whose buttons carry random ids is recognised by its posted text: the pressed button's label
+(`ks_btn_post`, `b16s_btn_talent`, `rs3_btn_reduce`, `b15l_btn_set_luck`, `po_button`, `luck_button`,
+`b15l_btn_side_luck`, the opposed **Roll damage** label), a menu's placeholder (`b15w_pick_ph`, `b15w_list_ph`),
+and lines of the post or its embed (`po_header`, `rs3_head`, `delete_confirm`, sheet and editor titles and
+footers), in `_legacy_id`, `apps/discord_bot/screen_recovery.py::_old_control`,
+`apps/discord_bot/screen_recovery.py::legacy_hint` and `apps/discord_bot/opposed_views.py::legacy_control`.
+Rewording one of those keys stops the bot recognising posts made before the ids, in every language.
 
 ### Text keys in stored rows
 
