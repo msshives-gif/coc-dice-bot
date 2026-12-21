@@ -146,7 +146,7 @@ class OpposedView(QuestionView):
         if self.luck_button and not roll.opposed_by:
             lines.append(render("tr3_opp_luck" if started else "tr1_luck_damage", self.lang))
         if roll.subject_kind == "characteristic" and roll.campaign_id and not outcome(roll).passed:
-            from apps.discord_bot.play.sanity.pulp_table_next import offer_bout
+            from apps.discord_bot.play.sanity.bout_views import offer_bout
             with get_conn(self.db_path) as conn:
                 if damage_due(conn, roll) or offer_bout(conn, roll):
                     lines.append(render("fx18p_opposed_cost", self.lang, id=roll.id))

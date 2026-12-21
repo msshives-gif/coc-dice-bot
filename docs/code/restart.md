@@ -113,7 +113,7 @@ Every kind the code asks, 94 of them. "Asked in" is where `ask` is called with t
 whole literal misses them: `"campaign." + kind`, `"damage." + kind`, `"run." + kind`, and the pass-through kinds
 of `apps/discord_bot/play/combat/damage_views.py::damage_form` (`npc`, `bonus`),
 `apps/discord_bot/play/rolls/improvement_views.py::participant_question` (`develop`, `self_help`) and
-`apps/discord_bot/play/sanity/pulp_table_next.py::TableNextView` (`table`, `table.mark`).
+`apps/discord_bot/play/sanity/table_views.py::TableNextView` (`table`, `table.mark`).
 
 A **Resume** in the last column means `rebuild` returns `apps/discord_bot/recovery/question_recovery.py::resume`: one Resume
 button that re-checks the row and then calls the named function, which asks the question again under the same
@@ -209,10 +209,10 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `belief` | confirm becoming a believer | opener | `apps/discord_bot/play/sanity/belief_views.py::ConfirmBelief` | the same class |
 | `belief.luck` | pay Luck while becoming a believer | opener | `apps/discord_bot/play/sanity/belief_views.py::convert` | a button built in `rebuild` that calls `apps/discord_bot/play/sanity/belief_views.py::convert` |
 | `amnesia` | the Amnesia post: talents return, or the Crisis Luck roll | opener or either | `apps/discord_bot/play/sanity/pulp_amnesia.py::AmnesiaView` | the same class |
-| `table` | apply a Pulp table result to a hero | keeper, or opener outside a campaign | `apps/discord_bot/play/sanity/pulp_table_next.py::TableNextView` | `apps/discord_bot/play/sanity/pulp_table_next.py::restore_table` |
-| `table.mark` | add a table result as a condition | keeper or opener | `apps/discord_bot/play/sanity/pulp_table_next.py::TableNextView` | `apps/discord_bot/play/sanity/pulp_table_next.py::restore_table` |
-| `table.hit` | the hit decision that applying a table result raises | either, keeper or opener | `apps/discord_bot/play/sanity/pulp_table_next.py::TableNextView` | `apps/discord_bot/play/sanity/pulp_table_next.py::restore_table`, then its hit offer |
-| `san.add` | add the insane talent an insanity offers | opener | `apps/discord_bot/play/sanity/pulp_table_next.py::insane_talent_view` | `apps/discord_bot/play/sanity/pulp_table_next.py::restore_insane_talent` |
+| `table` | apply a Pulp table result to a hero | keeper, or opener outside a campaign | `apps/discord_bot/play/sanity/table_views.py::TableNextView` | `apps/discord_bot/play/sanity/table_views.py::restore_table` |
+| `table.mark` | add a table result as a condition | keeper or opener | `apps/discord_bot/play/sanity/table_views.py::TableNextView` | `apps/discord_bot/play/sanity/table_views.py::restore_table` |
+| `table.hit` | the hit decision that applying a table result raises | either, keeper or opener | `apps/discord_bot/play/sanity/table_views.py::TableNextView` | `apps/discord_bot/play/sanity/table_views.py::restore_table`, then its hit offer |
+| `san.add` | add the insane talent an insanity offers | opener | `apps/discord_bot/play/sanity/insane_talent_views.py::insane_talent_view` | `apps/discord_bot/play/sanity/insane_talent_views.py::restore_insane_talent` |
 | `party` | one prompted player's roll on a party prompt | either | `apps/discord_bot/keeper/party_views.py::PromptView` | `apps/discord_bot/keeper/party_views.py::PromptView` or `apps/discord_bot/keeper/party_views.py::AwardPromptView` |
 | `develop` | roll a participant's improvements | either | `apps/discord_bot/play/rolls/improvement_views.py::DevelopmentView` | the same class |
 | `self_help` | self-help, or skip it, in the development phase | either | `apps/discord_bot/play/rolls/improvement_views.py::SelfHelpView` | the same class |
@@ -223,7 +223,7 @@ believer, and `rebuild` tells them apart by which key the snapshot's `data` has,
 `typed` (`apps/discord_bot/keeper/adjust_commands.py::restore_adjustment`), `console`
 (`apps/discord_bot/recovery/console_recovery.py::restore_console`), `belief` (built in `rebuild`), `spend`
 (`apps/discord_bot/play/luck/pulp_views.py::restore_sanity_bout`), `table`
-(`apps/discord_bot/play/sanity/pulp_table_next.py::restore_table`), `loss` (the loss form under a new `BoutQuestionView`),
+(`apps/discord_bot/play/sanity/table_views.py::restore_table`), `loss` (the loss form under a new `BoutQuestionView`),
 `therapy` (a `PatientPickView` under one). A new origin needs its own key and its own branch, placed so that
 an earlier test does not catch it first.
 

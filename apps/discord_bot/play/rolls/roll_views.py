@@ -104,7 +104,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         sanity = can_offer(conn, roll)          # a participant's Sanity check, its loss not yet entered
         recorded = sanity and standing_loss(conn, roll.id) is not None
         shock = roll.subject_key == "INT" and int_record(conn, roll) is not None
-        from apps.discord_bot.play.sanity.pulp_table_next import offer_bout
+        from apps.discord_bot.play.sanity.bout_views import offer_bout
         bout = offer_bout(conn, roll)           # a declared insane talent failed, a bout due
         pow_check = available(conn, roll)
     if recovery:
@@ -128,7 +128,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
     if shock and view.push_button:
         view.push_button.style = discord.ButtonStyle.secondary
     if casting:
-        from apps.discord_bot.play.sanity.pulp_table_next import casting_button
+        from apps.discord_bot.play.rolls.failed_casting import casting_button
         view.add_item(casting_button(db_path, roll, lang))
     if pow_check:
         from apps.discord_bot.play.rolls.improvement_views import pow_button
@@ -272,8 +272,8 @@ class LuckButtonView(QuestionView):
             self.fatal_button.callback = self._next("fatal")  # type: ignore[assignment]
             self.add_item(self.fatal_button)
         self.bout_buttons = []
-        if bout:                    # the Keeper rolls the bout (apps/discord_bot/play/sanity/pulp_table_next.py)
-            from apps.discord_bot.play.sanity.pulp_table_next import BOUT_TABLES
+        if bout:                    # the Keeper rolls the bout (apps/discord_bot/play/sanity/bout_views.py)
+            from apps.discord_bot.play.sanity.bout_views import BOUT_TABLES
             for key in BOUT_TABLES:
                 b = discord.ui.Button(label=label(f"nt_btn_{key}", lang, 80), emoji="🌀",
                                       style=discord.ButtonStyle.danger)
@@ -306,7 +306,7 @@ class LuckButtonView(QuestionView):
 
     def _bout(self, key: str):
         async def cb(interaction: discord.Interaction) -> None:
-            from apps.discord_bot.play.sanity.pulp_table_next import press_bout
+            from apps.discord_bot.play.sanity.bout_views import press_bout
             await press_bout(self, interaction, _lang(self.db_path, interaction.user.id,
                                                       getattr(interaction, "locale", None)), key)
         return cb

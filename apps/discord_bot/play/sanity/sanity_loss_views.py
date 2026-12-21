@@ -16,7 +16,7 @@ import discord
 
 from apps.discord_bot.posts.questions import Decision, Question, QuestionView, QuestionModal
 from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, onset_event, original_post, send_parts
-from apps.discord_bot.play.sanity.pulp_table_next import talent_receipt
+from apps.discord_bot.play.sanity.insane_talent_views import talent_receipt
 
 from apps.discord_bot.posts.panels import Ctx, reply_error, ConfirmView
 from cocbot.rolls.outcome import outcome

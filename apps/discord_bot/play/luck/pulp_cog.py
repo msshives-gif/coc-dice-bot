@@ -17,7 +17,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from apps.discord_bot.play.luck.pulp_views import rng, start_spend
-from apps.discord_bot.play.sanity.pulp_table_next import draw_insane_talent
+from apps.discord_bot.play.sanity.insane_talent_views import draw_insane_talent
 from apps.discord_bot.posts.panels import Ctx, reply_error
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.characters.service import CharacterError
@@ -364,7 +364,8 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     @app_commands.choices(table=TABLE_CHOICES)
     async def table(self, interaction: discord.Interaction, table: app_commands.Choice[str],
                     investigator: Optional[str] = None) -> None:
-        from apps.discord_bot.play.sanity.pulp_table_next import resolve_target, table_view
+        from apps.discord_bot.play.sanity.table_targets import resolve_target
+        from apps.discord_bot.play.sanity.table_views import table_view
         ctx = self.ctx(interaction)
         try:                                        # who the result is about
             target = resolve_target(self.db_path, interaction, investigator)
@@ -404,7 +405,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         else:
             tr = R.roll_table(table.value, rng())
             extras = TE.roll_extras(tr, rng())
-            from apps.discord_bot.play.sanity.pulp_table_next import no_pulp_talents
+            from apps.discord_bot.play.sanity.table_targets import no_pulp_talents
             standard = (no_pulp_talents(self.db_path, target) if target is not None
                         else inv is not None and not inv.is_pulp)
             text = table_text(tr, ctx.lang, campaign=in_campaign, rolled=extras, about=about, standard=standard)
@@ -430,7 +431,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
 
     @table.autocomplete("investigator")
     async def _table_investigator_choices(self, interaction: discord.Interaction, current: str):
-        from apps.discord_bot.play.sanity.pulp_table_next import target_choices
+        from apps.discord_bot.play.sanity.table_targets import target_choices
         return [app_commands.Choice(name=n, value=v) for n, v in target_choices(self.db_path, interaction, current)]
 
     # --- talents (1.8, 2.19, 3.3) ------------------------------------------------------------------------

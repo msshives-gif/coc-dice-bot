@@ -176,7 +176,7 @@ class AmnesiaView(QuestionView):
 
 def post(db_path: str, actor_id: object, target, table_key: str, entry, rolled: Sequence, lang: str, *, tx=None
          ) -> Tuple[List[str], Optional[AmnesiaView]]:
-    """After a bout's result is posted about ``target`` (pulp_table_next.Target): when it is Amnesia and the hero plays in
+    """After a bout's result is posted about ``target`` (table_targets.Target): when it is Amnesia and the hero plays in
     the campaign, the condition set, and (the lines to add to the post, its view). For an investigator who is not a Pulp
     hero in a Pulp campaign, a line saying the bot sets nothing (no view). Otherwise ([], None)."""
     if target is None or target.campaign_id is None or not A.is_amnesia(table_key, entry):

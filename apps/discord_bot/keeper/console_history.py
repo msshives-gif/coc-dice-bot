@@ -113,7 +113,7 @@ class HistoryView(OwnedView):
                 states = svc.last_states
                 withdrawn = svc.last_withdrawn
                 reopened = reopened_roll(svc.conn, ev.reverts_event_id)
-                from apps.discord_bot.play.sanity.pulp_table_next import reopened_battered
+                from apps.discord_bot.play.sanity.table_views import reopened_battered
                 battered = reopened_battered(svc.conn, self.ctx.db_path, event_id, self.ctx.lang)
                 # the revert left Sanity at 0 and set Permanently insane
                 permanent = ("\n" + t(self.ctx, "fx13x_permanent_set", name=self.names.get(ev.investigator_id, "?"))

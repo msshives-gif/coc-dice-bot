@@ -395,7 +395,7 @@ def rebuild(conn, db_path, q, lang):
             return DevelopmentView(db_path, cid, [(iid, data["name"])], lang)
         return SelfHelpView(db_path, cid, iid, lang, **data)
     if kind == "san.add":
-        from apps.discord_bot.play.sanity.pulp_table_next import restore_insane_talent
+        from apps.discord_bot.play.sanity.insane_talent_views import restore_insane_talent
         return restore_insane_talent(conn, db_path, lang, q)
     if kind == "mythos":
         from apps.discord_bot.play.sanity.sanity_day_views import SanityView, SanityButtons
@@ -586,7 +586,7 @@ def rebuild(conn, db_path, q, lang):
             ctx = Ctx(db_path, int(q["user_id"]), data["guild"], data["lang"], data["channel"])
             return MagicChoice(ctx, q["campaign_id"], svc._view(p), **data["args"])
     if kind == "table.hit":
-        from apps.discord_bot.play.sanity.pulp_table_next import restore_table
+        from apps.discord_bot.play.sanity.table_views import restore_table
         prior = store.get(conn, data["parent"])
         if not prior or prior["status"] != "open":
             return None
@@ -606,7 +606,7 @@ def rebuild(conn, db_path, q, lang):
             view.seen = data["stamp"]
         return view
     if kind in ("table", "table.mark") or (kind == "bout" and data and "table" in data):
-        from apps.discord_bot.play.sanity.pulp_table_next import restore_table
+        from apps.discord_bot.play.sanity.table_views import restore_table
         return restore_table(conn, db_path, lang, q)
     if kind == "belief":
         from apps.discord_bot.play.sanity.belief_views import ConfirmBelief

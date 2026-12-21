@@ -1703,7 +1703,7 @@ CATALOG: Dict[str, tuple] = {
                          "{skill}：超能力消耗（检定 #{id}），体质检定成功：其余从生命值扣除"),
     "ps_reason_failed": ("{skill}: psychic power's cost (roll #{id}), CON failed: passed out",
                          "{skill}：超能力消耗（检定 #{id}），体质检定失败：陷入昏迷"),
-    # a /pulp table result carried through (apps/discord_bot/play/sanity/pulp_table_next.py)
+    # a /pulp table result carried through (apps/discord_bot/play/sanity/table_views.py)
     "nt_about": ("🎯 About **{name}**.", "🎯 对象：**{name}**。"),
     "nt_dice": ("🎲 {dice}: **{what}**", "🎲 {dice}：**{what}**"),
     "nt_unit_rounds": ("{n} rounds", "{n} 轮"),

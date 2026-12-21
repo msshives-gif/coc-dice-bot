@@ -126,7 +126,7 @@ class BatteredTests(rs.KeeperAdjustBase):
         self.assertIn("HP 22 → 8", self.press(view.apply_button))
 
     def test_history_reopens_battered_with_its_original_fallback(self):
-        from apps.discord_bot.play.sanity.pulp_table_next import reopened_battered
+        from apps.discord_bot.play.sanity.table_views import reopened_battered
         from cocbot.campaigns.service import CampaignService
         self.put(hp=16)
         view = self.table("bout_summary", 3, 6, inv="Ada")

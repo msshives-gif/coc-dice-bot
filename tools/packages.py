@@ -123,8 +123,6 @@ INTENDED = {
 TO_SPLIT = {
     # rolls/check_command, main
     "apps/discord_bot/main.py",
-    # sanity/insane_talent_views, sanity/bout_views, sanity/table_views
-    "apps/discord_bot/play/sanity/pulp_table_next.py",
     # campaigns/game_day, sanity/day
     "cocbot/campaigns/sanity_day.py",
     # errors, characters/service

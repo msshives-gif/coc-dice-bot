@@ -1,8 +1,9 @@
 """What a /pulp table result sets in motion (docs/PULP.md "Table results carried through").
 
 Pure: the entry's own data (data/pulp/tables.json: `dice`, `changes`, `condition`) and the dice rolled for it. The dice an
-entry names are rolled when it comes up, after the table's own die, in the order the data lists them. Who may apply
-what, and the writers, are the Discord layer's (apps/discord_bot/play/sanity/pulp_table_next.py).
+entry names are rolled when it comes up, after the table's own die, in the order the data lists them. The Discord layer checks
+who may act in apps/discord_bot/play/sanity/table_views.py and applies changes in
+apps/discord_bot/play/sanity/table_changes.py.
 """
 from __future__ import annotations
 
