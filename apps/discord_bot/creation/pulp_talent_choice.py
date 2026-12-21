@@ -28,6 +28,7 @@ from cocbot.pulp.service import PulpService, CHOICE_TEXT_MAX
 from cocbot.specializations import name_options, LABEL_MAX, suggestions
 from cocbot.ui.pulp_text import talent_display
 from apps.discord_bot.posts.screen_tags import tag, tag_form
+from apps.discord_bot.posts.replies import _lang      # the presser's language
 
 OPTIONS_MAX = 25
 Redraw = Optional[Callable[[], Awaitable[None]]]     # the screen that asked for the choice, drawn again after it
@@ -69,7 +70,6 @@ class _Owned(announcer.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
-            from apps.discord_bot.play.rolls.roll_replies import _lang      # the presser's language
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
             await interaction.response.send_message(render("panel_not_yours", lang), ephemeral=True)
             return False

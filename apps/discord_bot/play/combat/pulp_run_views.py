@@ -11,6 +11,7 @@ from cocbot.pulp import runs
 from cocbot.pulp.one_tx import one_tx
 from cocbot.rolls.service import RollService
 from cocbot.combat_luck import set_of
+from apps.discord_bot.posts.replies import _err, _lang
 
 
 def controls(conn, roll, db_path, lang, opposed=None):
@@ -41,7 +42,6 @@ def controls(conn, roll, db_path, lang, opposed=None):
             question.children += (b,)
 
             async def callback(interaction):
-                from apps.discord_bot.play.rolls.roll_replies import _err, _lang
                 from apps.discord_bot.play.rolls.check_post import roll_embed
                 from apps.discord_bot.play.rolls.roll_views import roll_view
                 actor = interaction.user.id

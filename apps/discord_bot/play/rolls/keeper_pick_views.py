@@ -11,7 +11,7 @@ import discord
 
 from apps.discord_bot.posts.questions import QuestionView
 from apps.discord_bot.play.rolls.check_post import roll_embed
-from apps.discord_bot.play.rolls.roll_replies import _err, _lang, _reply
+from apps.discord_bot.posts.replies import _err, _lang, _reply
 from apps.discord_bot.play.rolls.roll_views import roll_view
 
 from cocbot.rolls.check_run import CheckArgs, PickWithdrawn, RequestGone, run_check

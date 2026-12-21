@@ -4,7 +4,6 @@ local apps.discord_bot.creation.char_methods -> discord.sheet
 local apps.discord_bot.creation.creation_views -> discord.sheet
 local apps.discord_bot.creation.experience_views -> discord.sheet
 local apps.discord_bot.creation.pulp_creation_views -> discord.sheet
-local apps.discord_bot.creation.pulp_talent_choice -> discord.play
 local apps.discord_bot.creation.review_views -> discord.sheet
 local apps.discord_bot.keeper.campaign_cog -> discord.main
 local apps.discord_bot.keeper.keeper_views -> discord.recovery

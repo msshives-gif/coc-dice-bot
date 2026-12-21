@@ -20,7 +20,7 @@ from apps.discord_bot.posts import announcer
 from apps.discord_bot.posts.questions import QuestionView, QuestionModal
 from apps.discord_bot.posts.post_gate import gate
 from apps.discord_bot.play.rolls.check_post import _talents, campaign_name, roll_embed
-from apps.discord_bot.play.rolls.roll_replies import _err, _lang, _reply
+from apps.discord_bot.posts.replies import _err, _lang, _reply
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.service import CampaignService

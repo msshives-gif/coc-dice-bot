@@ -9,7 +9,7 @@ import discord
 from apps.discord_bot.posts import announcer
 from apps.discord_bot.posts.questions import QuestionView, restoring
 from apps.discord_bot.play.rolls.check_post import roll_embed
-from apps.discord_bot.play.rolls.roll_replies import _err, _reply
+from apps.discord_bot.posts.replies import _err, _reply
 from apps.discord_bot.play.rolls.roll_views import roll_view, settle_change
 
 from cocbot.rolls.outcome import outcome
@@ -22,6 +22,7 @@ from cocbot.ui.roll_text import difficulty_name, actor_name
 from cocbot.rolls.combined import shown_numbers
 from cocbot.pulp import judged as J
 from cocbot.campaigns.standing import roll_campaign
+from apps.discord_bot.posts.post_gate import gate
 
 log = logging.getLogger(__name__)
 
@@ -91,9 +92,8 @@ class LuckConfirmView(QuestionView):
             b.callback = self._spend(option.difficulty)  # type: ignore[assignment]
             self.option_buttons.append(b)
             self.add_item(b)
-        from apps.discord_bot.posts.post_gate import gate     # the options, not Cancel
         about = (roll_campaign(status.roll), status.roll.investigator_id)
-        gate(self, db_path, lambda: about)
+        gate(self, db_path, lambda: about)     # the options, not Cancel
         self.cancel_button = discord.ui.Button(label=label("kp_btn_cancel", lang, 80))
         self.cancel_button.callback = self._cancel  # type: ignore[assignment]
         self.add_item(self.cancel_button)

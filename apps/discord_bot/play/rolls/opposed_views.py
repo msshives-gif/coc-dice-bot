@@ -18,7 +18,7 @@ from apps.discord_bot.posts.questions import Question, QuestionView, QuestionMod
 from cocbot.combat_damage import damage_gate
 from apps.discord_bot.play.combat.combat_views import opposed_damage
 
-from apps.discord_bot.play.rolls.roll_replies import _err, _lang, _reply
+from apps.discord_bot.posts.replies import _err, _lang, _reply
 from apps.discord_bot.play.rolls.roll_views import _public_rolls
 from apps.discord_bot.play.rolls.check_post import roll_embed
 from cocbot import combat

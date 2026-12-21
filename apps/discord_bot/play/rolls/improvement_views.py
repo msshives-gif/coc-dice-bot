@@ -29,6 +29,7 @@ from cocbot.campaigns.hardened import halved_loss
 from cocbot.campaigns.self_help import self_help, extra_die_for, key_text, marked_key, phase_event, used
 from cocbot.db import repo_investigators as repo
 from apps.discord_bot.posts.panels import reply_error
+from apps.discord_bot.posts.replies import _lang as lang_of, _reply
 
 log = logging.getLogger(__name__)
 DEVELOPMENT_WINDOW_SECONDS = 12 * 60 * 60       # the phase's message answers for a session's evening
@@ -66,12 +67,10 @@ def pow_button(db_path, roll_id, lang, private):
 
 
 def _lang(db_path: str, interaction) -> str:
-    from apps.discord_bot.play.rolls.roll_replies import _lang as lang_of
     return lang_of(db_path, interaction.user.id, getattr(interaction, "locale", None))
 
 
 async def _private(interaction, text: str) -> None:
-    from apps.discord_bot.play.rolls.roll_replies import _reply
     await _reply(interaction, text)
 
 

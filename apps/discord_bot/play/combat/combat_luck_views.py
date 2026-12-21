@@ -15,7 +15,7 @@ from apps.discord_bot.posts import announcer
 import discord
 
 from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
-from apps.discord_bot.play.rolls.roll_replies import _err, _lang, _reply
+from apps.discord_bot.posts.replies import _err, _lang, _reply
 from apps.discord_bot.play.rolls.check_post import campaign_name
 from cocbot import combat as C
 from cocbot.campaigns.concealed import concealed_campaign

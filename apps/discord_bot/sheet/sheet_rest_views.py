@@ -25,6 +25,7 @@ from cocbot.specializations import names_for
 from cocbot.ui.experience_text import sheet_fields         # the experience package and its note
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.sheet_log import playing_campaign_id
+from apps.discord_bot.posts.replies import _lang          # the presser's language, not the viewer's
 
 PAGES = (("sheet", "b1_btn_sheet", "📄"), ("backstory", "b1_btn_backstory", "📖"), ("story", "b1_btn_story", "🎒"))
 LABEL_MAX = 20
@@ -158,7 +159,6 @@ class SheetPagesView(announcer.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if str(interaction.user.id) != str(self.viewer_id):
-            from apps.discord_bot.play.rolls.roll_replies import _lang          # the presser's language, not the viewer's
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None)) \
                 if self.db_path else self.lang
             await interaction.response.send_message(render("panel_not_yours", lang), ephemeral=True)
