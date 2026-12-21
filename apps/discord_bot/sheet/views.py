@@ -275,7 +275,6 @@ class BioModal(OwnedModal):
         """A new Pulp hero opens on the first creation step, the archetype (docs/PULP.md 1.1); a standard
         7e investigator's first step, the characteristics, is on the sheet editor."""
         if inv.is_pulp:
-            from apps.discord_bot.creation.creation_views import render_step
             return render_step(self.ctx, inv.id, "archetype")
         return render_panel(self.ctx, inv.id)
 
