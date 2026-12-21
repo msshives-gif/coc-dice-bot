@@ -274,6 +274,25 @@ class View(discord.ui.View):
 
 
 class Modal(discord.ui.Modal):
+    # False: a field is a bare input that carries its own caption (deprecated by discord.py).
+    # True: the field is wrapped in discord.ui.Label. Forms that also hold selects or checkboxes
+    # already need True; the rest switch together once the wrapped look is confirmed in a client.
+    LABELS = False
+
+    def add_text(self, caption: str, default: object = None, *, required: bool = False, max_length: int = 100,
+                 placeholder: str | None = None, style: discord.TextStyle = discord.TextStyle.short,
+                 description: str | None = None) -> discord.ui.TextInput:
+        """Add a labelled field in display order and return the input that receives the answer."""
+        options = dict(default=None if default is None else str(default), required=required,
+                       max_length=max_length, placeholder=placeholder, style=style)
+        if self.LABELS:
+            item = discord.ui.TextInput(**options)
+            self.add_item(discord.ui.Label(text=caption, description=description, component=item))
+        else:
+            item = discord.ui.TextInput(label=caption, **options)
+            self.add_item(item)
+        return item
+
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
         if "on_submit" in cls.__dict__:

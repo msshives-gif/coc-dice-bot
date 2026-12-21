@@ -58,9 +58,8 @@ class MethodModal(OwnedModal):
             ph = label("sw_p_m_ph_qf", lang, 100, array=array)
         start = text if text is not None else M.starting_text(method, inv.ruleset, inv.core_characteristic,
                                                                inv.characteristics)
-        self.box = discord.ui.TextInput(label=label("sw_p_m_label", lang, 45), default=start[:200], max_length=200,
-                                        placeholder=ph, style=discord.TextStyle.paragraph)
-        self.add_item(self.box)
+        self.box = self.add_text(label("sw_p_m_label", lang, 45), required=True, default=start[:200], max_length=200,
+                                 placeholder=ph, style=discord.TextStyle.paragraph)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.compare_first()

@@ -392,9 +392,7 @@ class PickModal(QuestionModal):
     def __init__(self, parent: "TableNextView", button: discord.ui.Button, pick: str, room: int):
         super().__init__(title=label(f"nt_pick_{pick}", parent.lang, 45))
         self.parent, self.button = parent, button
-        self.line = discord.ui.TextInput(label=label(f"nt_pick_{pick}", parent.lang, 45), required=True,
-                                         max_length=room)
-        self.add_item(self.line)
+        self.line = self.add_text(label(f"nt_pick_{pick}", parent.lang, 45), required=True, max_length=room)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.parent.add_condition(interaction, self.button, str(self.line.value))

@@ -174,16 +174,13 @@ class OpposedModal(announcer.Modal):
     def __init__(self, parent: OpposedView, lang: str, roll_message=None):
         super().__init__(title=label("po_modal_title", lang, 45, id=parent.roll_id))
         self.parent, self.lang, self.roll_message = parent, lang, roll_message
-        self.subject = discord.ui.TextInput(label=label("po_field_subject", lang, 45), required=True, max_length=100)
-        self.dice = discord.ui.TextInput(label=label("po_field_dice", lang, 45), required=False, default="0",
-                                         max_length=3)
+        self.subject = self.add_text(label("po_field_subject", lang, 45), required=True)
+        self.dice = self.add_text(label("po_field_dice", lang, 45), default="0", max_length=3)
         # a Pulp talent declared on this side (Insanely hard to hit on a Dodge; typed by its name)
-        self.declare = discord.ui.TextInput(label=label("b16t_po_field", lang, 45), required=False, max_length=100,
-                                            placeholder=label("b16t_po_field_ph", lang, 100))
-        self.add_item(self.subject)
-        self.add_item(self.dice)
+        self.declare = None
         if parent.allow_declare:
-            self.add_item(self.declare)
+            self.declare = self.add_text(label("b16t_po_field", lang, 45),
+                                         placeholder=label("b16t_po_field_ph", lang, 100))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         p, lang = self.parent, self.lang
@@ -196,8 +193,8 @@ class OpposedModal(announcer.Modal):
             return
         # fighting back with a weapon skill asks the weapon first (never Dodge)
         from apps.discord_bot.weapon_pick_views import picking
-        await picking(p.db_path, interaction, CheckArgs(str(self.subject.value), bp,
-                                                        declare=str(self.declare.value or "").strip() or None),
+        declare = self.declare.value.strip() if self.declare is not None else ""
+        await picking(p.db_path, interaction, CheckArgs(str(self.subject.value), bp, declare=declare or None),
                       lang, self._answer)
 
     async def _answer(self, interaction: discord.Interaction, args: CheckArgs) -> None:

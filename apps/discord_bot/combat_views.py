@@ -352,26 +352,21 @@ def damage_form(form, parent, kind, key=None):
 
 
 class NpcDamageModal(QuestionModal):
+    LABELS = True  # holds checkboxes, which only a Label can carry
     def __init__(self, parent, lang):
         super().__init__(title=label("fx18x_npc_button", lang, 45))
         self.parent = parent
         damage_form(self, parent, "npc")
-        if not hasattr(discord.ui, "Checkbox"):  # discord.py 2.4–2.6 only accept text in modals
-            self.formula = discord.ui.TextInput(label=label("fx18x_dice", lang, 45), max_length=200,
-                                                 placeholder=label("fx18x_example", lang, 100))
-            self.add_item(self.formula)
+        self.formula = self.add_text(label("fx18x_dice", lang, 45), required=True, max_length=200,
+                                     placeholder=label("fx18x_example", lang, 100))
+        if not hasattr(discord.ui, "Checkbox"):  # discord.py 2.6
             self.impales, self.last_bonus = [
-                discord.ui.TextInput(label=label(key, lang, 45), required=False, max_length=1,
-                                     placeholder=label("fx18x_mark", lang, 100))
+                self.add_text(label(key, lang, 45), max_length=1, placeholder=label("fx18x_mark", lang, 100))
                 for key in ("fx18x_impales", "fx18x_bonus")]
-            self.add_item(self.impales)
-            self.add_item(self.last_bonus)
             return
-        self.formula = discord.ui.TextInput(placeholder=label("fx18x_example", lang, 100), max_length=200)
         self.impales = discord.ui.Checkbox()
         self.last_bonus = discord.ui.Checkbox()
-        for key, item in (("fx18x_dice", self.formula), ("fx18x_impales", self.impales),
-                          ("fx18x_bonus", self.last_bonus)):
+        for key, item in (("fx18x_impales", self.impales), ("fx18x_bonus", self.last_bonus)):
             self.add_item(discord.ui.Label(text=label(key, lang, 45), component=item))
 
     async def on_submit(self, interaction):
@@ -390,9 +385,8 @@ class BonusModal(QuestionModal):
     def __init__(self, parent, key: str, lang: str):
         super().__init__(title=label("b15w_db_title", lang, 45))
         self.parent, self.key, self.lang = parent, key, lang
-        self.bonus = discord.ui.TextInput(label=label("b15w_db_field", lang, 45), required=False, max_length=8,
-                                          placeholder=label("b15w_db_ph", lang, 100))
-        self.add_item(self.bonus)
+        self.bonus = self.add_text(label("b15w_db_field", lang, 45), max_length=8,
+                                   placeholder=label("b15w_db_ph", lang, 100))
         damage_form(self, parent, "bonus", key)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
@@ -2106,10 +2100,9 @@ class ArmourModal(QuestionModal):
     def __init__(self, parent: DamageView, lang: str, current: Optional[int], message=None):
         super().__init__(title=label("cb_armour_title", lang, 45))
         self.parent, self.lang, self.message = parent, lang, message
-        self.points = discord.ui.TextInput(label=label("cb_armour_field", lang, 45), required=False, max_length=2,
-                                           placeholder=label("cb_armour_ph", lang, 100),
-                                           default=None if current is None else str(current))
-        self.add_item(self.points)
+        self.points = self.add_text(label("cb_armour_field", lang, 45), max_length=2,
+                                    placeholder=label("cb_armour_ph", lang, 100),
+                                    default=None if current is None else str(current))
         d = parent._damage()
         if d:
             damage_question(self, parent, d, "armour", data=armour_snapshot(d))

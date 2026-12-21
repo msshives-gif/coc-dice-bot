@@ -17,7 +17,7 @@ import discord
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.creation_views import R, StepView, _base_embed, creation, render_step
-from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, _text, reply_error, service
+from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, reply_error, service
 from cocbot.characters import age as age_rules
 from cocbot.characters.service import AGE_MAX, AGE_MIN, CharacterError, InvalidState, parse_int
 from cocbot.i18n import Msg, label, localize, render
@@ -224,10 +224,9 @@ class AgeSplitModal(announcer.Modal):
         prefill = parent.sent or parent.split or age_rules.even_split(band, chars)
         self.inputs: Dict[str, discord.ui.TextInput] = {}
         for k in band.split:
-            ti = _text(label("ag_modal_field", lang, 45, stat=k, value=chars.get(k)), prefill.get(k), required=True,
-                       max_length=3)
+            ti = self.add_text(label("ag_modal_field", lang, 45, stat=k, value=chars.get(k)), prefill.get(k),
+                               required=True, max_length=3)
             self.inputs[k] = ti
-            self.add_item(ti)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.parent.compare_first()
@@ -250,8 +249,7 @@ class AgeModal(announcer.Modal):
         lang = parent.ctx.lang
         super().__init__(title=label("ag_age_modal_title", lang, 45), timeout=PANEL_TIMEOUT)
         self.parent = parent
-        self.age_input = _text(label("ag_age_field", lang, 45), age, max_length=3)
-        self.add_item(self.age_input)
+        self.age_input = self.add_text(label("ag_age_field", lang, 45), age, max_length=3)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         p = self.parent

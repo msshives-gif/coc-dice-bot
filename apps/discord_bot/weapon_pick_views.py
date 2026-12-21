@@ -299,9 +299,8 @@ class PickSearchModal(announcer.Modal):
     def __init__(self, parent: PickView):
         super().__init__(title=label("sw_d_search_title", parent.lang, 45))
         self.parent = parent
-        self.text_input = discord.ui.TextInput(label=label("sw_d_search_label", parent.lang, 45), required=True,
-                                               max_length=60, placeholder=label("sw_d_search_ph", parent.lang, 100))
-        self.add_item(self.text_input)
+        self.text_input = self.add_text(label("sw_d_search_label", parent.lang, 45), required=True, max_length=60,
+                                        placeholder=label("sw_d_search_ph", parent.lang, 100))
 
     async def on_submit(self, interaction) -> None:
         await self.parent._show(interaction, "list", str(self.text_input.value or "").strip() or None)

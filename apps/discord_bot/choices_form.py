@@ -459,6 +459,7 @@ class ChoicesFormView(StepView):
 
 
 class ChoicesModal(announcer.Modal):
+    LABELS = True  # holds selects, which only a Label can carry
     """One form of the step: the groups of parent.plan.forms[index], each shown as saved (or as last sent)."""
 
     def __init__(self, parent: ChoicesFormView, index: int):
@@ -474,8 +475,8 @@ class ChoicesModal(announcer.Modal):
             keys, text = parent.answer(part)
             shown_part = parent.texts[part.slot]
             if part.kind == "name":
-                item = discord.ui.TextInput(style=discord.TextStyle.short, required=False, default=text or None,
-                                            max_length=specs.LABEL_MAX, placeholder=shown_part["placeholder"])
+                item = self.add_text(shown_part["label"], text or None, description=shown_part["description"],
+                                     max_length=specs.LABEL_MAX, placeholder=shown_part["placeholder"])
             else:
                 opts = [(shown, k, k in keys) for shown, k in shown_part["options"]]
                 if part.kind == "radio":
@@ -490,9 +491,9 @@ class ChoicesModal(announcer.Modal):
                                              max_values=len(opts) if part.weapons else part.count,
                                              options=[discord.SelectOption(label=s, value=k, default=d)
                                                       for s, k, d in opts])
+                self.add_item(discord.ui.Label(text=shown_part["label"], description=shown_part["description"],
+                                               component=item))
             self.inputs.append(item)
-            self.add_item(discord.ui.Label(text=shown_part["label"], description=shown_part["description"],
-                                           component=item))
 
     def answers(self) -> List[Tuple[Tuple[str, ...], Optional[str]]]:
         out: List[Tuple[Tuple[str, ...], Optional[str]]] = []

@@ -21,7 +21,7 @@ from apps.discord_bot.creation_views import (
     EMBED_ROOM, PANEL_FIELDS, R, StepView, _base_embed, _carry, _receipt_names, _with_pending,
     creation, set_show_all_skills, show_all_skills, submit_batch,
 )
-from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, _text, error_text, reply_error
+from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, error_text, reply_error
 from cocbot import specializations as specs
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.characters.service import CharacterError, InvalidState, ValidationError
@@ -578,9 +578,8 @@ class PointsBoxModal(announcer.Modal):
         self.parent, self.pool = parent, pool
         field = "tr3_values" if pool == "quick" else "pts_box_label"
         example = None if pool == "quick" or (pool == "interest" and check.quick) else label("pts_box_ph", _lg(lang), 100)
-        self.box = _text(label(field, lang, 45), text[:BOX_MAX], max_length=BOX_MAX,
-                         placeholder=example, style=discord.TextStyle.paragraph)
-        self.add_item(self.box)
+        self.box = self.add_text(label(field, lang, 45), text[:BOX_MAX], max_length=BOX_MAX, placeholder=example,
+                                 style=discord.TextStyle.paragraph)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.parent.compare_first()                       # out of date before what was typed is judged

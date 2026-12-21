@@ -25,7 +25,6 @@ from apps.discord_bot.views import (
     PANEL_TIMEOUT,
     Ctx,
     OwnedView,
-    _text,
     error_text,
     reply_error,
 )
@@ -411,10 +410,9 @@ class SkillSearchModal(announcer.Modal):
         lang = parent.ctx.lang
         super().__init__(title=label("picker_search_title", lang, 45), timeout=PANEL_TIMEOUT)
         self.parent = parent
-        self.query_input = _text(label("picker_search_label", lang, 45), getattr(parent.picker, "query", "") or None,
-                                 required=True, max_length=40,
-                                 placeholder=label("picker_search_example", lang, 100))
-        self.add_item(self.query_input)
+        self.query_input = self.add_text(label("picker_search_label", lang, 45),
+                                         getattr(parent.picker, "query", "") or None, required=True, max_length=40,
+                                         placeholder=label("picker_search_example", lang, 100))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.parent.picker_navigate(interaction, category=None, query=self.query_input.value.strip(), page=0)
@@ -816,22 +814,24 @@ class SpecNameModal(announcer.Modal):
         sug = specs.suggestions(parent.family)
         example = "spec_example_language" if parent.family == "language_foreign" else f"b2_example_{parent.family}"
         ph = ", ".join(sug) if sug else label(example, "en" if lang == "both" else lang, 100)
-        self.name_input = _text(label("spec_modal_label", lang, 45), None, required=True,
-                                max_length=specs.LABEL_MAX, placeholder=ph[:100])
-        self.add_item(self.name_input)
+        self.name_input = self.add_text(label("spec_modal_label", lang, 45), required=True, max_length=specs.LABEL_MAX,
+                                        placeholder=ph[:100])
         self.base_input = None                            # a new Fighting, Firearms or custom skill: its base
         if parent.family in specs.TYPED_BASE:
             default = specs.TYPED_BASE[parent.family]
-            self.base_input = _text(label("b2_base_label", lang, 45), None, required=False, max_length=2,
-                                    placeholder=label("b2_base_ph" if default is None else "b2_base_ph_default",
-                                                      lang, 100, n=default))
-            self.add_item(self.base_input)
+            self.base_input = self.add_text(
+                label("b2_base_label", lang, 45),
+                max_length=2,
+                placeholder=label("b2_base_ph" if default is None else "b2_base_ph_default", lang, 100, n=default),
+            )
         self.points_input = None
         if parent.two_fields:
             set_mode = getattr(parent, "mode", MODE_SET) == MODE_SET
-            self.points_input = _text(label("spec_modal_points", lang, 45), None, max_length=3 if set_mode else 4,
-                                      placeholder=label("field_ph_set" if set_mode else "field_ph_add", lang, 100))
-            self.add_item(self.points_input)
+            self.points_input = self.add_text(
+                label("spec_modal_points", lang, 45),
+                max_length=3 if set_mode else 4,
+                placeholder=label("field_ph_set" if set_mode else "field_ph_add", lang, 100),
+            )
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.parent.compare_first()                       # out of date before what was typed is judged
@@ -1259,10 +1259,10 @@ class InterestPointsModal(announcer.Modal):
         code = "interest_modal_label_set" if parent.mode == MODE_SET else "interest_modal_label_add"
         field = label(code, lang, 45, current=current, left="—" if left is None else left)
         if parent.mode == MODE_SET:
-            self.points_input = _text(field, current, max_length=3, placeholder=label("field_ph_set", lang, 100))
+            self.points_input = self.add_text(field, current, max_length=3,
+                                              placeholder=label("field_ph_set", lang, 100))
         else:
-            self.points_input = _text(field, None, max_length=4, placeholder=label("field_ph_add", lang, 100))
-        self.add_item(self.points_input)
+            self.points_input = self.add_text(field, max_length=4, placeholder=label("field_ph_add", lang, 100))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.parent.compare_first()                       # out of date before what was typed is judged
@@ -1457,15 +1457,18 @@ class SkillEditModal(announcer.Modal):
         ph = label("field_ph_set" if set_mode else "field_ph_add", lang, 100)
         self.occ_input = None
         if is_occupation:
-            self.occ_input = _text(label("u1_skill_modal_occ", lang, 45, current=o,
-                                         left="—" if left_o is None else left_o),
-                                   o if set_mode else None,
-                                   max_length=3 if set_mode else 4, placeholder=ph)
-            self.add_item(self.occ_input)
-        self.int_input = _text(label("u1_skill_modal_int", lang, 45, current=i, left="—" if left_i is None else left_i),
-                               i if set_mode else None,
-                               max_length=3 if set_mode else 4, placeholder=ph)
-        self.add_item(self.int_input)
+            self.occ_input = self.add_text(
+                label("u1_skill_modal_occ", lang, 45, current=o, left="—" if left_o is None else left_o),
+                o if set_mode else None,
+                max_length=3 if set_mode else 4,
+                placeholder=ph,
+            )
+        self.int_input = self.add_text(
+            label("u1_skill_modal_int", lang, 45, current=i, left="—" if left_i is None else left_i),
+            i if set_mode else None,
+            max_length=3 if set_mode else 4,
+            placeholder=ph,
+        )
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.parent.compare_first()                       # out of date before what was typed is judged

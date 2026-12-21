@@ -17,7 +17,7 @@ import discord
 from apps.discord_bot.creation_views import (
     PANEL_TIMEOUT, R, StepView, _base_embed, creation,
 )
-from apps.discord_bot.views import Ctx, _text, reply_error
+from apps.discord_bot.views import Ctx, reply_error
 from cocbot.characters.service import CharacterError, InvalidState, NotFound
 from cocbot.i18n import Msg, label, occupation_name, render
 from cocbot.occupations import catalogue
@@ -572,9 +572,8 @@ class OccupationSearchModal(announcer.Modal):
         lang = parent.ctx.lang
         super().__init__(title=label("occ_search_title", lang, 45), timeout=PANEL_TIMEOUT)
         self.parent = parent
-        self.query_input = _text(label("occ_search_label", lang, 45), parent.query, max_length=40,
-                                 placeholder=label("occ_search_example", lang, 100))
-        self.add_item(self.query_input)
+        self.query_input = self.add_text(label("occ_search_label", lang, 45), parent.query, max_length=40,
+                                         placeholder=label("occ_search_example", lang, 100))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.parent.search(interaction, self.query_input.value)
@@ -645,13 +644,11 @@ class HomebrewModal(announcer.Modal):
         lang = parent.ctx.lang
         super().__init__(title=label("hb_title", lang, 45), timeout=PANEL_TIMEOUT)
         self.parent = parent
-        self.name_input = _text(label("hb_label_name", lang, 45), required=True, max_length=64)
-        self.credit_input = _text(label("hb_label_credit", lang, 45), required=True, max_length=7,
-                                  placeholder="10-40")
-        self.formula_input = _text(label("hb_label_formula", lang, 45), "EDU*4", required=True, max_length=20,
-                                   placeholder="EDU*4 / EDU*2+DEX*2")
-        for item in (self.name_input, self.credit_input, self.formula_input):
-            self.add_item(item)
+        self.name_input = self.add_text(label("hb_label_name", lang, 45), required=True, max_length=64)
+        self.credit_input = self.add_text(label("hb_label_credit", lang, 45), required=True, max_length=7,
+                                          placeholder="10-40")
+        self.formula_input = self.add_text(label("hb_label_formula", lang, 45), "EDU*4", required=True, max_length=20,
+                                           placeholder="EDU*4 / EDU*2+DEX*2")
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.parent.compare_first()                       # out of date before what was typed is judged

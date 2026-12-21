@@ -17,7 +17,7 @@ from apps.discord_bot.creation_views import (
     R, SpecNameView, StepView, _base_embed, _carry, _merge_pending, _receipt_names, creation, points_field_label,
     signed_in_set, spec_lines, spec_options,
 )
-from apps.discord_bot.views import Ctx, OwnedModal, _text, reply_error
+from apps.discord_bot.views import Ctx, OwnedModal, reply_error
 from cocbot import specializations as specs
 from cocbot.characters import experience as xp
 from cocbot.characters.service import CharacterError
@@ -369,17 +369,15 @@ class MythosModal(OwnedModal):
         lang = parent.ctx.lang
         super().__init__(parent.ctx, label("xp_mythos_title", lang, 45), parent.investigator_id, rev=parent.rev)
         self.parent = parent
-        self.value = _text(label("xp_mythos_value", lang, 45), None, max_length=2,
-                           placeholder=label("xp_mythos_ph", lang, 100, roll=xp.MYTHOS_SUGGESTED))
-        self.believer = _text(label("xp_believer", lang, 45), None, max_length=5,
-                              placeholder=label("xp_believer_ph", lang, 100))
-        self.add_item(self.value)
+        self.value = self.add_text(label("xp_mythos_value", lang, 45), max_length=2,
+                                   placeholder=label("xp_mythos_ph", lang, 100, roll=xp.MYTHOS_SUGGESTED))
         if getattr(parent, "never_believer", False):     # the Scholar is never a believer, so the answer is not asked
             self.believer = None
-            self.add_item(_text(label("sw_o_scholar_field", lang, 45), None, max_length=1,
-                                placeholder=label("sw_o_scholar_ph", lang, 100)))
+            self.add_text(label("sw_o_scholar_field", lang, 45), max_length=1,
+                          placeholder=label("sw_o_scholar_ph", lang, 100))
         else:
-            self.add_item(self.believer)
+            self.believer = self.add_text(label("xp_believer", lang, 45), max_length=5,
+                                          placeholder=label("xp_believer_ph", lang, 100))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.compare_first()
@@ -405,9 +403,8 @@ class PackagePointsModal(OwnedModal):
         for key in parent.keys:             # always the number of package points the skill is to hold (set)
             _, current, total = parent.values.get(key, (0, 0, 0))
             field = points_field_label(lang, parent.names.get(key, key), total, "package", current)
-            ti = _text(field, current, max_length=3, placeholder=label("xp_ph", lang, 100))
+            ti = self.add_text(field, current, max_length=3, placeholder=label("xp_ph", lang, 100))
             self.inputs[key] = (ti, current)
-            self.add_item(ti)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.compare_first()

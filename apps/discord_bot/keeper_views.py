@@ -616,12 +616,10 @@ class AdjustModal(KeeperModal):
         for f in RESOURCES:
             v, m = self.seen[f], resource_max(inv, f)
             title = f"{resource_name(f, ctx.lang)} ({'—' if v is None else v}" + (f"/{m}" if m is not None else "") + ")"
-            ti = discord.ui.TextInput(label=title[:45], required=False, max_length=4, placeholder=hint)
+            ti = self.add_text(title[:45], max_length=4, placeholder=hint)
             self.inputs[f] = ti
-            self.add_item(ti)
-        self.reason = discord.ui.TextInput(label=label("kp_reason", ctx.lang, 45), required=False, max_length=200,
-                                           placeholder=label("tr3_adjust_public", ctx.lang, 100))
-        self.add_item(self.reason)
+        self.reason = self.add_text(label("kp_reason", ctx.lang, 45), max_length=200,
+                                    placeholder=label("tr3_adjust_public", ctx.lang, 100))
 
         self.ask(ctx.db_path, "keeper.adjust", "opener_keeper", user=ctx.owner_id, campaign=campaign_id,
                  investigator=self.investigator_id, channel=ctx.channel_id, data=dict(name=self.name, guild=ctx.guild_id,
@@ -818,14 +816,12 @@ class ChangeModal(KeeperModal):
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str):
         super().__init__(ctx, render("sw_k_kc_modal", ctx.lang, name=name))
         self.campaign_id, self.investigator_id, self.name = campaign_id, investigator_id, name
-        self.what = discord.ui.TextInput(label=label("fx18z_modal", ctx.lang, 45), max_length=80,
-                                         placeholder=label("fx18z_example", ctx.lang, 100))
-        self.value = discord.ui.TextInput(label=label("fx18z_field", ctx.lang, 45), max_length=150,
-                                          placeholder=label("fx18z_value", ctx.lang, 100))
-        self.reason = discord.ui.TextInput(label=label("kp_reason", ctx.lang, 45), required=False, max_length=200,
-                                           placeholder=label("tr3_change_public", ctx.lang, 100))
-        for item in (self.what, self.value, self.reason):
-            self.add_item(item)
+        self.what = self.add_text(label("fx18z_modal", ctx.lang, 45), required=True, max_length=80,
+                                  placeholder=label("fx18z_example", ctx.lang, 100))
+        self.value = self.add_text(label("fx18z_field", ctx.lang, 45), required=True, max_length=150,
+                                   placeholder=label("fx18z_value", ctx.lang, 100))
+        self.reason = self.add_text(label("kp_reason", ctx.lang, 45), max_length=200,
+                                    placeholder=label("tr3_change_public", ctx.lang, 100))
 
         from cocbot.campaigns.keeper_sheet import change_snapshot
         with campaigns(ctx) as svc:
@@ -854,11 +850,9 @@ class ConditionModal(KeeperModal):
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str):
         super().__init__(ctx, render("kp_btn_add_condition", ctx.lang) + f" — {name}")
         self.campaign_id, self.investigator_id, self.name = campaign_id, investigator_id, name
-        self.label_input = discord.ui.TextInput(label=label("kp_condition_label", ctx.lang, 45), max_length=40)
-        self.reason = discord.ui.TextInput(label=label("kp_reason", ctx.lang, 45), required=False, max_length=200,
-                                           placeholder=label("tr3_condition_public", ctx.lang, 100))
-        self.add_item(self.label_input)
-        self.add_item(self.reason)
+        self.label_input = self.add_text(label("kp_condition_label", ctx.lang, 45), required=True, max_length=40)
+        self.reason = self.add_text(label("kp_reason", ctx.lang, 45), max_length=200,
+                                    placeholder=label("tr3_condition_public", ctx.lang, 100))
 
         self.ask(ctx.db_path, "keeper.condition", "opener_keeper", user=ctx.owner_id, campaign=campaign_id,
                  investigator=self.investigator_id, channel=ctx.channel_id, data=dict(name=self.name, guild=ctx.guild_id,

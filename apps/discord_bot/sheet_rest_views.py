@@ -11,7 +11,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from apps.discord_bot import announcer
 import discord
 
-from apps.discord_bot.views import (PANEL_TIMEOUT, Ctx, OwnedModal, OwnedView, _text, render_panel, reply_error,
+from apps.discord_bot.views import (PANEL_TIMEOUT, Ctx, OwnedModal, OwnedView, render_panel, reply_error,
                                     service)
 from cocbot.characters import sheet_rest as sr
 from cocbot.characters.models import STATUS_DRAFT, Investigator
@@ -451,10 +451,9 @@ class BackstoryModal(RestModal):
             boxes = sr.load(conn, inv.id).backstory
         self.inputs: Dict[str, discord.ui.TextInput] = {}
         for key in sr.BACKSTORY_FORMS[form]:
-            ti = _text(label(f"b1_box_{key}", ctx.lang, 45), boxes.get(key), max_length=sr.BOX_MAX,
-                       style=discord.TextStyle.paragraph)
+            ti = self.add_text(label(f"b1_box_{key}", ctx.lang, 45), boxes.get(key), max_length=sr.BOX_MAX,
+                               style=discord.TextStyle.paragraph)
             self.inputs[key] = ti
-            self.add_item(ti)
 
     def save(self, svc: sr.SheetRestService) -> None:
         svc.set_backstory(self.ctx.owner_id, self.investigator_id, {k: ti.value for k, ti in self.inputs.items()},
@@ -478,9 +477,8 @@ class TextModal(RestModal):
         with get_conn(ctx.db_path) as conn:
             rest = sr.load(conn, inv.id)
         current = rest.my_story if what == "story" else rest.gear
-        self.text_input = _text(label("b1_story" if what == "story" else "b1_gear", ctx.lang, 45), current,
-                                max_length=cap, style=discord.TextStyle.paragraph)
-        self.add_item(self.text_input)
+        self.text_input = self.add_text(label("b1_story" if what == "story" else "b1_gear", ctx.lang, 45), current,
+                                        max_length=cap, style=discord.TextStyle.paragraph)
 
     def save(self, svc: sr.SheetRestService) -> None:
         writer = svc.set_story if self.what == "story" else svc.set_gear
@@ -494,16 +492,15 @@ class LookModal(RestModal):
         super().__init__(ctx, render("b1_form_look", ctx.lang, name=inv.name), inv)
         with get_conn(ctx.db_path) as conn:
             rest = sr.load(conn, inv.id)
-        self.portrait_input = _text(label("b1_portrait_label", ctx.lang, 45), rest.portrait_url, max_length=sr.URL_MAX)
-        self.pronouns_input = _text(label("b1_pronouns", ctx.lang, 45), inv.pronouns, max_length=sr.PRONOUNS_MAX)
-        self.add_item(self.portrait_input)
-        self.add_item(self.pronouns_input)
+        self.portrait_input = self.add_text(label("b1_portrait_label", ctx.lang, 45), rest.portrait_url,
+                                            max_length=sr.URL_MAX)
+        self.pronouns_input = self.add_text(label("b1_pronouns", ctx.lang, 45), inv.pronouns,
+                                            max_length=sr.PRONOUNS_MAX)
         # starting Luck, set at Finish; a draft gets it then, so its form does not ask
         self.luck_input = None
         if inv.status != STATUS_DRAFT:
-            self.luck_input = _text(label("lp2_luck_label", ctx.lang, 45), inv.luck_starting, max_length=2,
-                                    placeholder=label("lp2_luck_ph", ctx.lang, 100, luck=inv.luck))
-            self.add_item(self.luck_input)
+            self.luck_input = self.add_text(label("lp2_luck_label", ctx.lang, 45), inv.luck_starting, max_length=2,
+                                            placeholder=label("lp2_luck_ph", ctx.lang, 100, luck=inv.luck))
 
     def save(self, svc: sr.SheetRestService) -> None:
         extra = {} if self.luck_input is None else {"luck_starting": self.luck_input.value}
@@ -519,12 +516,10 @@ class MoneyModal(RestModal):
         with get_conn(ctx.db_path) as conn:
             rest = sr.load(conn, inv.id)
             m = sr.money_for(sr.credit_rating(conn, inv))
-        self.cash_input = _text(label("b1_cash_label", ctx.lang, 45), rest.cash, max_length=sr.MONEY_MAX,
-                                placeholder=m.cash)
-        self.assets_input = _text(label("b1_assets_label", ctx.lang, 45), rest.assets, max_length=sr.MONEY_MAX,
-                                  placeholder=m.assets or render("b1_money_none", ctx.lang))
-        self.add_item(self.cash_input)
-        self.add_item(self.assets_input)
+        self.cash_input = self.add_text(label("b1_cash_label", ctx.lang, 45), rest.cash, max_length=sr.MONEY_MAX,
+                                        placeholder=m.cash)
+        self.assets_input = self.add_text(label("b1_assets_label", ctx.lang, 45), rest.assets, max_length=sr.MONEY_MAX,
+                                          placeholder=m.assets or render("b1_money_none", ctx.lang))
 
     def save(self, svc: sr.SheetRestService) -> None:
         svc.set_money(self.ctx.owner_id, self.investigator_id, self.cash_input.value, self.assets_input.value,
@@ -547,18 +542,17 @@ class WeaponModal(RestModal):
         if w is not None and (w.attacks or w.ammo or w.malfunction is not None or imp or w.ammo_capacity):
             # impales; the magazine's size last
             tail = sr.tail_text(w.attacks, w.ammo, w.malfunction, imp, w.ammo_capacity)  # as it was saved
-        self.name_input = _text(label("b1_w_name", ctx.lang, 45), w.name if w else None, required=True,
-                                max_length=sr.WEAPON_NAME_MAX)
-        self.skill_input = _text(label("b1_w_skill_label", ctx.lang, 45), skill_shown, required=True, max_length=60,
-                                 placeholder=label("b1_w_skill_ph", ctx.lang, 100))
-        self.damage_input = _text(label("b1_w_damage_what", ctx.lang, 45), w.damage if w else None,
-                                  max_length=sr.WEAPON_TEXT_MAX, placeholder=label("b1_w_damage_ph", ctx.lang, 100))
-        self.range_input = _text(label("b1_w_range_what", ctx.lang, 45), w.range if w else None,
-                                 max_length=sr.WEAPON_TEXT_MAX)
-        self.tail_input = _text(label("b15a_w_tail_label", ctx.lang, 45), tail, max_length=70,
-                                placeholder=label("b15a_w_tail_ph", ctx.lang, 100))
-        for item in (self.name_input, self.skill_input, self.damage_input, self.range_input, self.tail_input):
-            self.add_item(item)
+        self.name_input = self.add_text(label("b1_w_name", ctx.lang, 45), w.name if w else None, required=True,
+                                        max_length=sr.WEAPON_NAME_MAX)
+        self.skill_input = self.add_text(label("b1_w_skill_label", ctx.lang, 45), skill_shown, required=True,
+                                         max_length=60, placeholder=label("b1_w_skill_ph", ctx.lang, 100))
+        self.damage_input = self.add_text(label("b1_w_damage_what", ctx.lang, 45), w.damage if w else None,
+                                          max_length=sr.WEAPON_TEXT_MAX,
+                                          placeholder=label("b1_w_damage_ph", ctx.lang, 100))
+        self.range_input = self.add_text(label("b1_w_range_what", ctx.lang, 45), w.range if w else None,
+                                         max_length=sr.WEAPON_TEXT_MAX)
+        self.tail_input = self.add_text(label("b15a_w_tail_label", ctx.lang, 45), tail, max_length=70,
+                                        placeholder=label("b15a_w_tail_ph", ctx.lang, 100))
 
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
         return render_weapons(self.ctx, self.investigator_id)    # type: ignore[arg-type]
@@ -589,9 +583,9 @@ class ArmourSheetModal(RestModal):
         super().__init__(ctx, render("cb_form_armour", ctx.lang, name=inv.name), inv)
         with get_conn(ctx.db_path) as conn:
             current = sr.load(conn, inv.id).armour
-        self.armour_input = _text(label("cb_armour_sheet_label", ctx.lang, 45), None if current is None else str(current),
-                                  max_length=2, placeholder=label("cb_armour_sheet_ph", ctx.lang, 100))
-        self.add_item(self.armour_input)
+        self.armour_input = self.add_text(label("cb_armour_sheet_label", ctx.lang, 45),
+                                          None if current is None else str(current), max_length=2,
+                                          placeholder=label("cb_armour_sheet_ph", ctx.lang, 100))
 
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
         return render_weapons(self.ctx, self.investigator_id)    # type: ignore[arg-type]

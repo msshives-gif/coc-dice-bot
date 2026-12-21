@@ -179,9 +179,8 @@ class LossModal(announcer.Modal):
         from cocbot.campaigns.sanity_loss import MAX_LOSS_TEXT
         super().__init__(title=label("b15r_loss_title", panel.ctx.lang, 45))
         self.panel = panel
-        self.loss = discord.ui.TextInput(label=label("rs3_field", panel.ctx.lang, 45), placeholder="0/1D6",
-                                         max_length=MAX_LOSS_TEXT, default=panel.loss or None)
-        self.add_item(self.loss)
+        self.loss = self.add_text(label("rs3_field", panel.ctx.lang, 45), required=True, placeholder="0/1D6",
+                                  max_length=MAX_LOSS_TEXT, default=panel.loss or None)
         # the creature, optional, as the Sanity loss form's own box (getting used to a horror, Keeper
         # Rulebook p. 169): each prompted roll's loss then goes through the same allowance
         from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT, known_names
@@ -189,10 +188,9 @@ class LossModal(announcer.Modal):
             known = known_names(conn, panel.ro.campaign_id)
         lang = panel.ctx.lang
         hint = ", ".join(known) if known else label("in_field_creature_hint", lang, 100)
-        self.creature = discord.ui.TextInput(label=label("in_field_creature", lang, 45), required=False,
-                                             max_length=MAX_CREATURE_TEXT, default=panel.creature or None,
-                                             placeholder=hint if len(hint) <= 100 else hint[:99] + "…")
-        self.add_item(self.creature)
+        self.creature = self.add_text(label("in_field_creature", lang, 45), max_length=MAX_CREATURE_TEXT,
+                                      default=panel.creature or None,
+                                      placeholder=hint if len(hint) <= 100 else hint[:99] + "…")
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         from cocbot.campaigns.sanity_loss import parse_loss
@@ -226,9 +224,8 @@ class AwardModal(announcer.Modal):
         from cocbot.campaigns.sanity_loss import MAX_LOSS_TEXT
         super().__init__(title=label("fx17c3_luck_title" if panel.ro.luck else "b16n_award_title", panel.ctx.lang, 45))
         self.panel = panel
-        self.award = discord.ui.TextInput(label=label("b16n_award_field", panel.ctx.lang, 45), placeholder="1D6",
-                                          max_length=MAX_LOSS_TEXT, default=panel.award or None)
-        self.add_item(self.award)
+        self.award = self.add_text(label("b16n_award_field", panel.ctx.lang, 45), required=True, placeholder="1D6",
+                                   max_length=MAX_LOSS_TEXT, default=panel.award or None)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         from cocbot.campaigns.party import parse_award

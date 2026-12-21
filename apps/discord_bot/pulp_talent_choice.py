@@ -124,10 +124,8 @@ class TalentChoiceModal(announcer.Modal):
         self.parent = parent
         lore = choice_kind(parent.talent_key) == "lore"
         ph = ", ".join(suggestions("lore")) if lore else label("hc_text_ph", _dl(parent.lang), 100)
-        self.value_input = discord.ui.TextInput(label=label("hc_modal_label", parent.lang, 45), required=True,
-                                                max_length=LABEL_MAX if lore else CHOICE_TEXT_MAX,
-                                                placeholder=ph[:100])
-        self.add_item(self.value_input)
+        self.value_input = self.add_text(label("hc_modal_label", parent.lang, 45), required=True,
+                                         max_length=LABEL_MAX if lore else CHOICE_TEXT_MAX, placeholder=ph[:100])
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.parent.choose(interaction, self.value_input.value)

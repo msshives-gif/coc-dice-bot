@@ -223,10 +223,8 @@ class SearchModal(announcer.Modal):
     def __init__(self, parent: WeaponListView):
         super().__init__(title=label("sw_d_search_title", parent.ctx.lang, 45))
         self.parent = parent
-        self.text_input = discord.ui.TextInput(label=label("sw_d_search_label", parent.ctx.lang, 45), required=True,
-                                               max_length=60,
-                                               placeholder=label("sw_d_search_ph", parent.ctx.lang, 100))
-        self.add_item(self.text_input)
+        self.text_input = self.add_text(label("sw_d_search_label", parent.ctx.lang, 45), required=True, max_length=60,
+                                        placeholder=label("sw_d_search_ph", parent.ctx.lang, 100))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.parent._show(interaction, query=str(self.text_input.value or "").strip())

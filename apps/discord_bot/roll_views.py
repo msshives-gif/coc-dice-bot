@@ -650,10 +650,8 @@ class PushModal(QuestionModal):
             roll = RollService(conn)._get(parent.roll_id)
         from apps.discord_bot.pulp_next import first_aid_roll
         field = "tr1_push_aid" if first_aid_roll(roll) is not None else "push_field"
-        self.line = discord.ui.TextInput(label=label(field, lang, 45), style=discord.TextStyle.paragraph,
-                                         placeholder=label("tr1_push_action", lang, 100),
-                                         required=True, max_length=PUSH_LINE_MAX)
-        self.add_item(self.line)
+        self.line = self.add_text(label(field, lang, 45), required=True, style=discord.TextStyle.paragraph,
+                                  placeholder=label("tr1_push_action", lang, 100), max_length=PUSH_LINE_MAX)
         self.ask(parent.db_path, "push", "opener", roll=roll.id, campaign=roll.campaign_id,
                  user=roll.user_id, investigator=roll.investigator_id, data=dict(version=roll.state_version))
 

@@ -1133,9 +1133,7 @@ class PsychicAmountModal(QuestionModal):
         from cocbot.pulp.psychic import AMOUNT_MAX
         super().__init__(title=label("np_modal_title", lang, 45))
         self.parent, self.lang = parent, lang
-        self.amount = discord.ui.TextInput(label=label("np_modal_field", lang, 45, max=AMOUNT_MAX), required=True,
-                                           max_length=2)
-        self.add_item(self.amount)
+        self.amount = self.add_text(label("np_modal_field", lang, 45, max=AMOUNT_MAX), required=True, max_length=2)
         from cocbot.rolls.service import RollService
         with get_conn(parent.db_path) as conn:
             roll = RollService(conn)._get(parent.roll_id)
@@ -1619,11 +1617,9 @@ class SoakModal(QuestionModal):
         lang = parent.ctx.lang
         super().__init__(title=label("tg_modal_title", lang, 45))
         self.parent = parent
-        self.damage = discord.ui.TextInput(label=label("tg_field_damage", lang, 45), required=True, max_length=3)
-        self.off = discord.ui.TextInput(label=label("tg_field_off", lang, 45, max=parent.allowance), required=True,
-                                        max_length=2, default=str(parent.allowance))
-        self.add_item(self.damage)
-        self.add_item(self.off)
+        self.damage = self.add_text(label("tg_field_damage", lang, 45), required=True, max_length=3)
+        self.off = self.add_text(label("tg_field_off", lang, 45, max=parent.allowance), required=True, max_length=2,
+                                 default=str(parent.allowance))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.parent.submit(interaction, str(self.damage.value), str(self.off.value))

@@ -18,7 +18,7 @@ from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 from apps.discord_bot.creation_views import (
     R, StepView, _base_embed, creation, points_field_label, signed_in_set,
 )
-from apps.discord_bot.views import Ctx, OwnedModal, OwnedView, _text, reply_error, service
+from apps.discord_bot.views import Ctx, OwnedModal, OwnedView, reply_error, service
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, check_current
 from cocbot.db import repo_investigators as repo
@@ -677,11 +677,10 @@ class ArchetypePointsModal(OwnedModal):
             _, current, total = parent.values.get(key, (0, 0, 0))
             field = points_field_label(lang, parent.names.get(key, key), total, "archetype", current)
             if set_mode:
-                ti = _text(field, current, max_length=3, placeholder=label("pc_ap_ph", lang, 100))
+                ti = self.add_text(field, current, max_length=3, placeholder=label("pc_ap_ph", lang, 100))
             else:                                  # adding and removing, as on the other point forms
-                ti = _text(field, None, max_length=4, placeholder=label("field_ph_add", lang, 100))
+                ti = self.add_text(field, max_length=4, placeholder=label("field_ph_add", lang, 100))
             self.inputs[key] = (ti, current)
-            self.add_item(ti)
 
     def proposals(self) -> Tuple[Dict[str, Optional[int]], List[Msg]]:
         out: Dict[str, Optional[int]] = {}

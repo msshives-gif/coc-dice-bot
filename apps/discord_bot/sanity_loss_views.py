@@ -118,17 +118,14 @@ class SanityLossModal(QuestionModal):
         self.roll_message, self.refresh = roll_message, refresh
         if spared:                                  # a line of text above the boxes
             self.add_item(discord.ui.TextDisplay(spared[:4000]))
-        self.loss = discord.ui.TextInput(label=label("rs3_field", lang, 45), placeholder="0/1D6",
-                                         max_length=SL.MAX_LOSS_TEXT)
-        self.add_item(self.loss)
+        self.loss = self.add_text(label("rs3_field", lang, 45), required=True, placeholder="0/1D6",
+                                  max_length=SL.MAX_LOSS_TEXT)
         # optional; blank, everything as before. A modal box cannot offer a list: the names already used in
         # the campaign are its placeholder, and the post names them on a typo-looking near match.
         from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT
         hint = ", ".join(known) if known else label("in_field_creature_hint", lang, 100)
-        self.creature = discord.ui.TextInput(label=label("in_field_creature", lang, 45), required=False,
-                                             max_length=MAX_CREATURE_TEXT,
-                                             placeholder=hint if len(hint) <= 100 else hint[:99] + "…")
-        self.add_item(self.creature)
+        self.creature = self.add_text(label("in_field_creature", lang, 45), max_length=MAX_CREATURE_TEXT,
+                                      placeholder=hint if len(hint) <= 100 else hint[:99] + "…")
         with get_conn(db_path) as conn:
             roll = SL._roll(conn, roll_id)
         if roll:
@@ -643,14 +640,11 @@ class ResilientModal(announcer.Modal):
         self.half = R.halve_sanity_loss(rec.loss)[1] if halve_allowed else None
         field = (label("rs3_resilient_field_halve", lang, 45, half=self.half, max=rec.loss) if halve_allowed
                  else label("rs3_resilient_field", lang, 45, max=rec.loss))
-        self.points = discord.ui.TextInput(label=field, default="0", max_length=3, required=False)
-        self.add_item(self.points)
+        self.points = self.add_text(field, default="0", max_length=3)
         self.halve = None
         if halve_allowed:
-            self.halve = discord.ui.TextInput(label=label("rs3_halve_field", lang, 45),
-                                              default=render("rs3_halve_yes", "en" if lang == "both" else lang),
-                                              max_length=3, required=False)
-            self.add_item(self.halve)
+            self.halve = self.add_text(label("rs3_halve_field", lang, 45),
+                                       default=render("rs3_halve_yes", "en" if lang == "both" else lang), max_length=3)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         text = (self.points.value or "0").strip()

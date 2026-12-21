@@ -250,18 +250,6 @@ async def refresh_panel(interaction: discord.Interaction, ctx: Ctx, investigator
 
 # --- modals -------------------------------------------------------------------
 
-def _text(label: str, default: Optional[object] = None, *, required: bool = False, max_length: int = 100,
-          placeholder: Optional[str] = None, style: discord.TextStyle = discord.TextStyle.short) -> discord.ui.TextInput:
-    return discord.ui.TextInput(
-        label=label,
-        default=None if default is None else str(default),
-        required=required,
-        max_length=max_length,
-        placeholder=placeholder,
-        style=style,
-    )
-
-
 class OwnedModal(announcer.Modal):
     def __init__(self, ctx: Ctx, title: str, investigator_id: Optional[int] = None, from_panel: bool = True,
                  rev: Optional[int] = None):
@@ -353,16 +341,14 @@ class BioModal(OwnedModal):
         self.campaign_id, self.campaign_choices = campaign_id, campaign_choices
         self.campaign_name, self.campaign_gone = campaign_name, False      # closed before the form came back
         self.ruleset_asked = ruleset_asked      # the ruleset option the campaign's replaced (None: none)
-        self.name_input = _text(label("con1d_name", ctx.lang, 45), inv.name if inv else None,
-                                required=True, max_length=64)
-        self.occupation_input = _text(label("con1d_occupation", ctx.lang, 45), inv.occupation if inv else None,
-                                      placeholder=label("bio_occupation_example", ctx.lang, 100))
-        self.age_input = _text(label("con1d_age", ctx.lang, 45), inv.age if inv else None, max_length=3,
-                               placeholder=label("bio_age_example", ctx.lang, 100))
-        self.residence_input = _text(label("con1d_residence", ctx.lang, 45), inv.residence if inv else None)
-        self.birthplace_input = _text(label("con1d_birthplace", ctx.lang, 45), inv.birthplace if inv else None)
-        for item in (self.name_input, self.occupation_input, self.age_input, self.residence_input, self.birthplace_input):
-            self.add_item(item)
+        self.name_input = self.add_text(label("con1d_name", ctx.lang, 45), inv.name if inv else None, required=True,
+                                        max_length=64)
+        self.occupation_input = self.add_text(label("con1d_occupation", ctx.lang, 45), inv.occupation if inv else None,
+                                              placeholder=label("bio_occupation_example", ctx.lang, 100))
+        self.age_input = self.add_text(label("con1d_age", ctx.lang, 45), inv.age if inv else None, max_length=3,
+                                       placeholder=label("bio_age_example", ctx.lang, 100))
+        self.residence_input = self.add_text(label("con1d_residence", ctx.lang, 45), inv.residence if inv else None)
+        self.birthplace_input = self.add_text(label("con1d_birthplace", ctx.lang, 45), inv.birthplace if inv else None)
 
     def bio_values(self) -> dict:
         """What the form saves on an existing investigator (the Age step's question repeats it)."""
@@ -438,9 +424,8 @@ class CharacteristicsModal(Question, OwnedModal):
                 field = label("sheet_char_roll", ctx.lang, 45, stat=Msg("res_luck") if key == "LUCK" else key,
                               formula=formulas[key])
                 placeholder = generation.characteristic_range(inv, key)     # 0-200 for POW, SIZ
-            ti = _text(field, current, max_length=3, placeholder=placeholder)
+            ti = self.add_text(field, current, max_length=3, placeholder=placeholder)
             self.inputs[key] = ti
-            self.add_item(ti)
 
         self.ask(ctx.db_path, "sheet.characteristics", "opener", user=ctx.owner_id, investigator=inv.id,
                  channel=ctx.channel_id, sets={"luck": inv.luck} if "LUCK" in keys else None,
@@ -456,15 +441,12 @@ class CharacteristicsModal(Question, OwnedModal):
 class SkillModal(Question, OwnedModal):
     def __init__(self, ctx: Ctx, inv: Investigator):
         super().__init__(ctx, label("sheet_skill_title", ctx.lang, 45, name=inv.name), inv.id, rev=inv.rev)
-        self.skill_input = _text(label("picker_search_label", ctx.lang, 45), required=True, max_length=60,
-                                 placeholder=label("picker_search_example", ctx.lang, 100))
+        self.skill_input = self.add_text(label("picker_search_label", ctx.lang, 45), required=True, max_length=60,
+                                         placeholder=label("picker_search_example", ctx.lang, 100))
         hint = "0-200" if inv.status == STATUS_DRAFT else label("tr3_skill_public", ctx.lang, 100)
-        self.value_input = _text(label("sheet_skill_value", ctx.lang, 45), max_length=3, placeholder=hint)
-        self.base_input = _text(label("b2_base_label", ctx.lang, 45), max_length=2,
-                                placeholder=label("b2_base_form_ph", ctx.lang, 100))
-        self.add_item(self.skill_input)
-        self.add_item(self.value_input)
-        self.add_item(self.base_input)
+        self.value_input = self.add_text(label("sheet_skill_value", ctx.lang, 45), max_length=3, placeholder=hint)
+        self.base_input = self.add_text(label("b2_base_label", ctx.lang, 45), max_length=2,
+                                        placeholder=label("b2_base_form_ph", ctx.lang, 100))
         self.ask(ctx.db_path, "sheet.skill", "opener", user=ctx.owner_id, investigator=inv.id,
                  channel=ctx.channel_id, data=dict(rev=inv.rev, guild=ctx.guild_id))
 
@@ -479,8 +461,8 @@ class ResourcesModal(Question, OwnedModal):
         d = inv.derived()
         hp_label = label("sheet_full" if d.hp_max is not None else "sheet_need_hp", ctx.lang, 45, stat="HP", max=d.hp_max)
         mp_label = label("sheet_full" if d.mp_max is not None else "sheet_need_mp", ctx.lang, 45, stat="MP", max=d.mp_max)
-        self.hp_input = _text(hp_label, inv.hp_current, max_length=3)
-        self.mp_input = _text(mp_label, inv.mp_current, max_length=3)
+        self.hp_input = self.add_text(hp_label, inv.hp_current, max_length=3)
+        self.mp_input = self.add_text(mp_label, inv.mp_current, max_length=3)
         # a draft's blank SAN keeps following starting Sanity; a finished one's blank is POW now
         # (less an experience package's Sanity), as the writer restores it
         if inv.status == STATUS_DRAFT or d.san_start is None:
@@ -488,10 +470,8 @@ class ResourcesModal(Question, OwnedModal):
         else:
             san_label = label("cs_p_san_blank_ready", ctx.lang, 45, max=d.san_max,
                                value=max(0, min(d.san_start - inv.experience_san, d.san_max)))
-        self.san_input = _text(san_label, inv.san_current, max_length=3)
-        self.luck_input = _text(label("res_luck", ctx.lang, 45), inv.luck, required=True, max_length=3)
-        for item in (self.hp_input, self.mp_input, self.san_input, self.luck_input):
-            self.add_item(item)
+        self.san_input = self.add_text(san_label, inv.san_current, max_length=3)
+        self.luck_input = self.add_text(label("res_luck", ctx.lang, 45), inv.luck, required=True, max_length=3)
 
         self.ask(ctx.db_path, "sheet.resources", "opener", user=ctx.owner_id, investigator=inv.id,
                  sets=dict(hp=inv.hp, mp=inv.mp, san=inv.san, luck=inv.luck),

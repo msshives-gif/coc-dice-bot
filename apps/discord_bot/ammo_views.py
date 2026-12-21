@@ -174,9 +174,8 @@ class SizeModal(announcer.Modal):
                                      45, weapon=parent.name[:30]))
         self.parent = parent
         field = "fx18p_size" if parent.uses else "b15a_size_field"
-        self.size = discord.ui.TextInput(label=label(field, parent.lang, 45), required=True, max_length=3,
-                                         placeholder=label("b15a_size_ph", parent.lang, 100))
-        self.add_item(self.size)
+        self.size = self.add_text(label(field, parent.lang, 45), required=True, max_length=3,
+                                  placeholder=label("b15a_size_ph", parent.lang, 100))
 
     async def on_submit(self, interaction) -> None:
         await self.parent.ask(interaction, capacity=str(self.size.value or "").strip())
