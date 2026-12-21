@@ -23,17 +23,30 @@ HEADING_RULE = 697.0                              # a short rule beside a headin
 RESIDENCE = (50.0, 750.0, 130.0, 772.0)
 
 
-def _font() -> bytes:
-    """A TrueType font, every letter half an em wide, as the sheet's embedded field font."""
+HAN = "广东省州市越秀区北京路步行街一百二十三号大院后楼"
+
+
+def _font(han: bool = False) -> bytes:
+    """A TrueType font, every letter half an em wide, as the sheet's embedded field font; ``han``: with a few Chinese
+    characters, each an em wide, as the CJK font installed beside the blanks."""
     from fontTools.fontBuilder import FontBuilder
     from fontTools.pens.ttGlyphPen import TTGlyphPen
-    chars = [chr(c) for c in range(0x21, 0x7f)] + ["…"]
+    chars = [chr(c) for c in range(0x21, 0x7f)] + ["…"] + (sorted(set(HAN)) if han else [])
     names = [".notdef", "space"] + [f"g{ord(c)}" for c in chars]
     fb = FontBuilder(1000, isTTF=True)
     fb.setupGlyphOrder(names)
     fb.setupCharacterMap({32: "space", **{ord(c): f"g{ord(c)}" for c in chars}})
-    fb.setupGlyf({n: TTGlyphPen(None).glyph() for n in names})
-    fb.setupHorizontalMetrics({n: (250 if n == "space" else 500, 0) for n in names})
+    wide = {f"g{ord(c)}" for c in HAN}
+
+    def glyph(name):
+        pen = TTGlyphPen(None)
+        if han and name in wide:        # an outline, so the font has a height once subset (as a real one has)
+            for x, y in ((50, -100), (950, -100), (950, 800), (50, 800)):
+                (pen.lineTo if x != 50 or y != -100 else pen.moveTo)((x, y))
+            pen.closePath()
+        return pen.glyph()
+    fb.setupGlyf({n: glyph(n) for n in names})
+    fb.setupHorizontalMetrics({n: (250 if n == "space" else 1000 if n in wide else 500, 0) for n in names})
     fb.setupHorizontalHeader(ascent=905, descent=-212)
     fb.setupNameTable({"familyName": "Stand", "styleName": "Regular"})
     fb.setupOS2(sTypoAscender=905, sTypoDescender=-212, usWinAscent=905, usWinDescent=212)
@@ -106,11 +119,15 @@ def _drawn(data: bytes, name: str):
 
 @unittest.skipUnless(HAVE_LIBS, "pypdf or fontTools not installed")
 class SheetLayoutTests(unittest.TestCase):
-    def fill(self, values):
+    def fill(self, values, cjk=False):
         with tempfile.TemporaryDirectory() as tmp:
             blank = os.path.join(tmp, "standard.pdf")
             _standin(blank)
-            return sp.fill(blank, values)
+            font = os.path.join(tmp, "cjk.ttf") if cjk else None
+            if font:
+                with open(font, "wb") as out:
+                    out.write(_font(han=True))
+            return sp.fill(blank, values, font)
 
     def test_a_wrapped_box_puts_one_line_on_each_printed_rule_below_its_heading(self):
         story = " ".join(["word"] * 40)          # five lines at the box's size: wrapped, not shrunk
@@ -123,12 +140,14 @@ class SheetLayoutTests(unittest.TestCase):
         self.assertEqual((value, result.cut), (story, []))
 
     def test_a_long_single_line_value_is_cut_at_the_floor_and_reported_in_full(self):
-        home = "Kingsport Harbour Road, Essex County, Massachusetts"
-        result = self.fill(sp.SheetValues("standard", text={"investigator_residence": home}))
-        sizes, _, value = _drawn(result.data, "investigator_residence")
-        self.assertEqual(sizes, [sp.LINE_FLOOR])
-        self.assertEqual(result.cut, ["investigator_residence"])
-        self.assertEqual((result.shortened, value), ({"investigator_residence": home}, home))
+        # in the sheet's font, and in the CJK font beside the blanks (once left to pypdf, which went down to 4 pt)
+        for home, cjk in (("Kingsport Harbour Road, Essex County, Massachusetts", False), (HAN, True)):
+            with self.subTest(cjk=cjk):
+                result = self.fill(sp.SheetValues("standard", text={"investigator_residence": home}), cjk)
+                sizes, _, value = _drawn(result.data, "investigator_residence")
+                self.assertEqual(sizes, [sp.LINE_FLOOR])
+                self.assertEqual(result.cut, ["investigator_residence"])
+                self.assertEqual((result.shortened, value), ({"investigator_residence": home}, home))
 
 
 if __name__ == "__main__":

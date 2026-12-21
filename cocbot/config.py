@@ -14,16 +14,28 @@ def repo_root() -> Path:
 def _load_dotenv() -> None:
     """Load COC_ENV_FILE or, by default, ``<repo>/.env`` if python-dotenv is installed.
 
-    Real environment variables always win over the file.
+    Real environment variables always win over the file. A COC_ENV_FILE naming no file stops the start: falling back
+    to ``.env`` or the defaults would run with settings nobody chose.
     """
+    named = os.getenv("COC_ENV_FILE", "").strip()
+    if named and not Path(named).is_file():
+        from cocbot.i18n import render
+        raise SystemExit(render("sfc_env_file_missing", path=named))
     try:
         from dotenv import load_dotenv
     except ImportError:  # optional dependency
         return
-    load_dotenv(os.getenv("COC_ENV_FILE") or repo_root() / ".env", override=False)
+    load_dotenv(named or repo_root() / ".env", override=False)
 
 
 _load_dotenv()
+
+
+def kit_bot_id() -> Optional[str]:
+    """COC_TEST_BOT_ID as set, or None when it is unset or blank: a stray empty line in the live service's file must
+    not make it a test instance (scripts/run_test_bot.py refuses a blank one for a test start)."""
+    raw = os.getenv("COC_TEST_BOT_ID")
+    return raw if raw is not None and raw.strip() else None
 
 
 def _optional_int(name: str) -> Optional[int]:

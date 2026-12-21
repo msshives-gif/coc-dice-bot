@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from typing import List, Optional
 
 from apps.discord_bot import announcer
@@ -25,7 +24,7 @@ from apps.discord_bot.roll_views import CheckArgs, detail_embed, keeper_request,
     run_check
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError, InvestigatorService
-from cocbot.config import settings
+from cocbot.config import kit_bot_id, settings
 from cocbot.db.connection import get_conn
 from cocbot.db.bootstrap import bootstrap
 from cocbot.db.repo_skill_defs import search_skills
@@ -54,7 +53,7 @@ class CocBot(commands.Bot):
         # no message the bot sends notifies anyone (none relies on it; names chosen by users, such as a
         # hero named "@everyone", are shown as text only)
         super().__init__(tree_cls=announcer.Tree, command_prefix=commands.when_mentioned, intents=intents,
-                         activity=discord.Game(render("kit_activity")) if "COC_TEST_BOT_ID" in os.environ else None,
+                         activity=discord.Game(render("kit_activity")) if kit_bot_id() is not None else None,
                          allowed_mentions=discord.AllowedMentions.none())
         self.db_path = str(db_path or settings.DB_PATH)
         self.b16b_started_at = discord.utils.utcnow()     # posts made before this are a restart's
@@ -69,7 +68,7 @@ class CocBot(commands.Bot):
 
     async def setup_hook(self) -> None:
         # login() has set self.user. The gateway is still closed, and sync would affect the logged-in app.
-        expected = os.getenv("COC_TEST_BOT_ID")
+        expected = kit_bot_id()          # blank counts as unset: a stray line must not stop the live service
         if expected is not None:
             if self.user is None or str(self.user.id) != expected:
                 if self.user and expected.isascii() and expected.isdecimal() and len(expected) <= 20:

@@ -439,11 +439,13 @@ class FillResult:
 class _Metrics:
     """Advance widths and drawable characters of the sheet's embedded field font."""
 
-    def __init__(self, writer):
+    def __init__(self, writer=None, tt=None):
+        """The sheet's field font (``writer``), or a font already open (``tt``: the CJK font)."""
         from fontTools import ttLib
-        font = writer._root_object["/AcroForm"]["/DR"]["/Font"][FIELD_FONT].get_object()
-        fd = font["/FontDescriptor"].get_object()
-        tt = ttLib.TTFont(io.BytesIO(fd["/FontFile2"].get_object().get_data()))
+        if tt is None:
+            font = writer._root_object["/AcroForm"]["/DR"]["/Font"][FIELD_FONT].get_object()
+            fd = font["/FontDescriptor"].get_object()
+            tt = ttLib.TTFont(io.BytesIO(fd["/FontFile2"].get_object().get_data()))
         self.upm = tt["head"].unitsPerEm
         self.hmtx = tt["hmtx"].metrics
         self.cmap = tt.getBestCmap() or {}
@@ -490,8 +492,17 @@ def _page_rules(writer, page) -> List[Tuple[float, float, float]]:
 
     out: List[Tuple[float, float, float]] = []
 
+    def paint(path):
+        """The path's horizontal edges, less those of a shape that lie below its own top edge by less than RULE_ROOM:
+        a rule drawn as an outline (a thin shape of any thickness) is one rule, at its top."""
+        flat = [(min(a[0], b[0]), max(a[0], b[0]), max(a[1], b[1]), shape) for a, b, shape in path
+                if abs(a[1] - b[1]) < 1.2 and abs(a[0] - b[0]) > 15]
+        out.extend((x0, x1, y) for x0, x1, y, shape in flat
+                   if not any(s == shape and 1.2 <= y2 - y < RULE_ROOM and min(x1, u1) - max(x0, u0) > 0.5 * (x1 - x0)
+                              for u0, u1, y2, s in flat))
+
     def walk(contents, resources, ctm, depth):
-        saved, mx, path, cur = [], ctm, [], None
+        saved, mx, path, cur, first, shape = [], ctm, [], None, None, 0
         for ops, op in ContentStream(contents, writer).operations:
             op = op.decode("latin-1") if isinstance(op, bytes) else str(op)
             try:
@@ -502,21 +513,27 @@ def _page_rules(writer, page) -> List[Tuple[float, float, float]]:
                 elif op == "cm":
                     mx = mul(tuple(float(x) for x in ops), mx)
                 elif op == "m":
-                    cur = at(mx, float(ops[0]), float(ops[1]))
+                    cur = first = at(mx, float(ops[0]), float(ops[1]))
+                    shape += 1
                 elif op in ("l", "c", "v", "y") and cur is not None:
                     nxt = at(mx, float(ops[-2]), float(ops[-1]))
-                    path.append((cur, nxt))
+                    path.append((cur, nxt, shape))
                     cur = nxt
+                elif op == "h" and cur is not None and first is not None:
+                    path.append((cur, first, shape))
+                    cur = first
                 elif op == "re":
                     x, y, w, h = (float(v) for v in ops)
                     a, b = at(mx, x, y), at(mx, x + w, y + h)
-                    if abs(a[1] - b[1]) < 1.5:
-                        path.append(((a[0], max(a[1], b[1])), (b[0], max(a[1], b[1]))))
+                    shape += 1
+                    if abs(a[1] - b[1]) < RULE_ROOM:     # a rule however thick (taller: a box, not a writing line)
+                        path.append(((a[0], max(a[1], b[1])), (b[0], max(a[1], b[1])), shape))
                 elif op in ("S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "n"):
+                    if op in ("s", "b", "b*") and cur is not None and first is not None:
+                        path.append((cur, first, shape))      # these close the shape before painting it
                     if op != "n":
-                        out.extend((min(a[0], b[0]), max(a[0], b[0]), max(a[1], b[1])) for a, b in path
-                                   if abs(a[1] - b[1]) < 1.2 and abs(a[0] - b[0]) > 15)
-                    path, cur = [], None
+                        paint(path)
+                    path, cur, first = [], None, None
                 elif op == "Do" and resources is not None and depth < 6:
                     xo = (resources.get("/XObject") or {}).get(ops[0])
                     xo = xo.get_object() if xo is not None else None
@@ -565,7 +582,10 @@ def _layout(writer) -> Dict[str, _Box]:
             rules: Tuple[float, ...] = ()
             if ff & 4096:
                 if segments is None:
-                    segments = _page_rules(writer, page)
+                    try:
+                        segments = _page_rules(writer, page)
+                    except Exception:     # noqa: BLE001 - a drawing pypdf cannot read: the page as if it had no rules
+                        segments = []
                 rules = _box_rules(segments, rect)
             out[str(nm)] = _Box(rect[2] - rect[0], rect[3] - rect[1], size, bool(ff & 4096), rules)
     return out
@@ -684,8 +704,8 @@ def _fit(m: _Metrics, text: str, box: _Box, size: float, tail: Optional[str] = N
 def _fit_line(m: _Metrics, text: str, box: _Box) -> Tuple[str, float, bool]:
     """A single-line value: its own size, or (a size the sheet leaves to the viewer) as large as the box's height takes;
     smaller while it is too wide, down to LINE_FLOOR; at that size cut with an ellipsis. (text drawn, size, fitted);
-    size 0: left to pypdf as it is (it fits at the size pypdf gives it). A value too wide is drawn in FIELD_FONT,
-    whose widths are the ones measured."""
+    size 0: left to pypdf as it is (it fits at the size pypdf gives it). A value too wide is drawn in the font
+    whose widths ``m`` measures."""
     room = box.w - 2 - LINE_END           # pypdf starts the text 2 points in
     start = box.size or round(box.h / m.leading, 1)
     if m.width(text, start) <= room:
@@ -717,15 +737,18 @@ def _cjk_size(box: _Box) -> float:
     return size
 
 
-def _cjk_fit(text: str, box: _Box) -> Tuple[str, float, bool]:
+def _cjk_fit(text: str, box: _Box, mark: str = ELLIPSIS) -> Tuple[str, float, bool]:
     """Break text by character (CJK glyphs are about 1 em wide; pypdf breaks only at spaces) and shrink to fit, down
-    to LINE_FLOOR; on a ruled box, at most one line per rule (the rest is cut)."""
+    to LINE_FLOOR; at that size the lines the box holds (one per rule), the last ending in an ellipsis."""
     size = _cjk_size(box)
     while True:
         lines, ok = _cjk_lines(text, box, size)
         if ok or size <= LINE_FLOOR:
-            if not ok and box.rules:
-                lines = lines[:len(box.rules)]
+            if not ok:
+                keep = len(box.rules) if box.rules else max(1, int((box.h - 2) // (size * 1.17)))
+                lines = lines[:keep]
+                per_line = max(1, int((box.w - 4) // size))
+                lines[-1] = lines[-1][:max(0, per_line - len(mark))] + mark
             return "\n".join(lines), size, ok
         size = max(LINE_FLOOR, size - 0.5)
 
@@ -947,7 +970,10 @@ def _fill(blank: Path, values: SheetValues, cjk_font: Optional[Path]) -> FillRes
     shortened: Dict[str, str] = {}
     cjk_name = None
     if unencodable and use_cjk:
-        chars = "".join(text[k] for k in unencodable) + (values.more_line[0] if values.more_line else "")
+        from fontTools import ttLib
+        cm = _Metrics(tt=ttLib.TTFont(str(cjk_font), fontNumber=0))     # its widths, for the one-line fit
+        mark = ELLIPSIS if cm.drawable(ELLIPSIS) else "..."
+        chars = "".join(text[k] for k in unencodable) + (values.more_line[0] if values.more_line else "") + mark
         cjk_name = _add_cjk_font(writer, Path(cjk_font), chars)
     placed: Dict[str, _Box] = {}          # multiline boxes drawn, to be put on their rules
     for k in list(text) + ([tail_box] if tail_box and tail_box not in text else []):
@@ -965,11 +991,15 @@ def _fill(blank: Path, values: SheetValues, cjk_font: Optional[Path]) -> FillRes
         if k in unencodable and cjk_name:
             if box.multiline:
                 fit_box = box._replace(rules=box.rules[:-1]) if tail and len(box.rules) > 1 else box
-                out, size, ok = _cjk_fit(drawn, fit_box)
+                out, size, ok = _cjk_fit(drawn, fit_box, mark)
                 fields[k] = ("\n".join(ln for ln in (out, tail) if ln), cjk_name, size)
                 placed[k] = box
-            else:
-                fields[k] = (s, cjk_name, 0)
+            else:     # as a one-line value in the sheet's font, measured in the CJK font's widths, from the CJK size
+                own = min(_cjk_size(box), round((box.h - 2) / 1.17, 1))        # (pypdf's own reached across the rule)
+                out, size, ok = _fit_line(cm, s, box._replace(size=own))
+                fields[k] = (out, cjk_name, size or own)
+                if not ok:
+                    shortened[k] = s
         elif k in unencodable:
             continue                       # drawn as blanks anyway
         elif box.multiline:

@@ -20,7 +20,7 @@ class TestBotKit(unittest.TestCase):
                 kit.check_file(kit.ROOT / ".env")
 
             live = kit.ROOT / "data" / ".." / "data" / "coc_bot.sqlite3"
-            settings = SimpleNamespace(has_discord_token=True, DB_PATH=live)
+            settings = SimpleNamespace(has_discord_token=True, DISCORD_TOKEN="not-a-real-token", DB_PATH=live)
             with patch.dict(os.environ, {"COC_DB_PATH": str(live)}):
                 os.environ.pop("COC_TEST_BOT_ID", None)
                 with self.assertRaisesRegex(SystemExit, "COC_TEST_BOT_ID"):

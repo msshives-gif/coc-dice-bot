@@ -93,13 +93,16 @@ Once set up, skip to [Start and stop](#start-and-stop).
    Leave the live service and its start commands alone.
 
 The launcher selects `.env.test` instead of `.env`. To use another private file set `COC_ENV_FILE`
-to its path in that terminal. Keep custom files outside the checkout. Existing environment variables
-win, so clear any exported bot settings first. The launcher refuses an inherited `COC_DB_PATH` and
-the default live database, including links to it. Relative database paths start at the checkout root.
+to its path in that terminal and still start with the launcher command above. Never start the bot
+module directly for a test: the database checks live in the launcher. Keep custom files outside the
+checkout. Existing environment variables win, so clear any exported bot settings first. The launcher
+refuses an inherited `COC_DB_PATH` and the default live database, including links to it and, on
+Windows, the same name with a trailing dot or space. Relative database paths start at the checkout root.
 To protect live databases with custom names, the launcher marks each new test file in its SQLite
 header. It refuses existing files without that mark. If that happens, leave the file alone and
-choose an unused filename. A token for a different bot stops startup before migrations or command
-sync. The check depends on the ID you supplied. Copying **both** the live token and live ID defeats it.
+choose an unused filename. A token for a different bot is refused before logging in, and again
+after logging in, before migrations or command sync. Both checks compare with the ID you supplied.
+Copying **both** the live token and live ID defeats them.
 
 ## A 20-minute walkthrough
 

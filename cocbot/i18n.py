@@ -172,6 +172,10 @@ CATALOG: Dict[str, tuple] = {
                      "登录的机器人 ID 为 {actual}，预期为 {expected}。已在同步前停止，请检查测试令牌和应用 ID。"),
     "kit_start": ("TEST INSTANCE using {path}", "测试实例使用数据库 {path}"),
     "kit_activity": ("TEST", "测试"),
+    "sfc_env_file_missing": ("COC_ENV_FILE names {path}, which does not exist. Fix the path or clear COC_ENV_FILE.",
+                             "COC_ENV_FILE 指向的 {path} 不存在。请改正路径或取消设置 COC_ENV_FILE。"),
+    "sfc_token_other_bot": ("The token in the test file is for bot {actual}, not {expected}. Check the test token and ID.",
+                            "测试配置文件中的令牌属于机器人 {actual}，而非 {expected}。请检查测试令牌和应用 ID。"),
     # --- rules: review errors & notes ----------------------------------------------
     "enter_characteristics": ("Enter all characteristics first (missing: {stats}).",
                               "请先填写所有属性（缺少：{stats}）。"),
