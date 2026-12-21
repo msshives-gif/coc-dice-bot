@@ -5,7 +5,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.creation import creation_display as standing
+from apps.discord_bot.creation import creation_display
 from apps.discord_bot.creation.creation_views import Pending, R, StepView, base_embed, with_pending, creation
 from apps.discord_bot.creation.point_forms import (
     carry_specializations, skill_receipt_names, point_mode, signed_in_set, skill_value, submit_batch,
@@ -115,18 +115,16 @@ def allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: bo
     if screen == "archetype":                 # Pulp archetype points (docs/PULP.md 1.13)
         from apps.discord_bot.creation.archetype_points_views import archetype_points_screen
         if naming:
-            from apps.discord_bot.creation.creation_display import balance
             e = base_embed(r, "allocation")
-            e.description = (balance(r, check) + "\n\n" + "\n".join(spec_lines(r, naming, "spec_intro_arch")))[:4096]
+            e.description = (creation_display.balance(r, check) + "\n\n" + "\n".join(spec_lines(r, naming, "spec_intro_arch")))[:4096]
             return e, ArchetypeSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), apage, page, mode, named,
                                         named_specs)
         return archetype_points_screen(r, check, apage, page, mode, named=named, focus=focus, named_specs=named_specs)
     left = (check.occupation_remaining, check.interest_remaining)
     if picking and naming:                    # a family's own skill picked for interest points: name it
         e = base_embed(r, "allocation")
-        from apps.discord_bot.creation.creation_display import balance
         # Include the Credit Rating range in the balance.
-        e.description = (balance(r, check) + "\n\n"
+        e.description = (creation_display.balance(r, check) + "\n\n"
                          + "\n".join(spec_lines(r, naming, "spec_intro_interest")))[:4096]
         return e, InterestSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), page, mode, left,
                                    load_points(r.svc.conn, r.inv.id), r.names, origin, last,
@@ -153,7 +151,7 @@ def _interest_picker_step(r: R, check, mode: str, page: int, category: Optional[
     points = load_points(r.svc.conn, r.inv.id)
     e = base_embed(r, "allocation")
     status = picker_status(r, pp)
-    e.description = (r.t("interest_pick_header") + "\n" + standing.balance(r, check)
+    e.description = (r.t("interest_pick_header") + "\n" + creation_display.balance(r, check)
                      + (f"\n\n{status}" if status else ""))[:4096]
     extra = {k: f"+{points[k][1]}" for k in pp.keys if points.get(k, (0, 0))[1]}
     return e, InterestPickerView(r.ctx, r.inv.id, pp, r.names, skill_bases(r.svc.conn, r.inv), extra, page, mode,
@@ -258,7 +256,7 @@ def _interest_screen(r: R, check, mode: str, page: int, selected: Optional[str],
         selected = None
         confirm_remove = False
     e = base_embed(r, "allocation")
-    e.description = standing.balance(r, check)[:4096]
+    e.description = creation_display.balance(r, check)[:4096]
     bases = skill_bases(r.svc.conn, r.inv)
 
     def value(row) -> object:               # "?" when the base cannot be worked out, as on the skills list

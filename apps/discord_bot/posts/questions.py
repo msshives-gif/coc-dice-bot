@@ -9,6 +9,7 @@ import discord
 
 from cocbot.campaigns import questions as store
 from cocbot.db.connection import get_conn, using_connection
+from cocbot.db.sheet_outbox import current
 
 restoring_question = ContextVar("restoring_question", default=None)
 _parent = ContextVar("parent_question", default=None)
@@ -47,7 +48,7 @@ class Question:
             if forward:
                 writing = parent[0].answering(parent[1], "forward")
             with writing as conn:
-                request = announcer.current.get()
+                request = current.get()
                 if ids.get("channel") is None and request is not None:
                     ids["channel"] = request.channel
                 if typed:

@@ -8,7 +8,7 @@ import discord
 
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx
-from apps.discord_bot.posts.announcer import keeper_mention
+from apps.discord_bot.posts.channels import keeper_mention, post_channel
 from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.carried import leave_line
 from cocbot.campaigns.lifecycle import end as end_campaign, closing
@@ -113,7 +113,6 @@ async def confirm_remove(interaction, ctx, camp, user, reason):
 
 
 async def confirm_end(interaction, ctx, camp, names):
-    from apps.discord_bot.posts.announcer import post_channel
     listed = ", ".join(f"**{n}**" for n in names) if names else "—"
     prompt = render("sw_k_end_confirm", ctx.lang, campaign=camp.name, n=len(names), who=listed, id=camp.id)
     with get_conn(ctx.db_path) as conn:            # unrolled improvement ticks

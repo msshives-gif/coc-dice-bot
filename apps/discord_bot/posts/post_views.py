@@ -8,7 +8,7 @@ from typing import Optional
 import discord
 
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.announcer import post_channel
+from apps.discord_bot.posts.channels import post_channel
 from cocbot.i18n import render
 from cocbot.pulp.runs import QUIET_SECONDS
 
@@ -36,11 +36,11 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
             await replies.send_parts(channel.send, channel.send, text, view)
         return True
     except Exception:                                   # noqa: BLE001 - any failure: the action stands; say so
-        logging.getLogger(__name__).info("campaign %s: public line not posted", campaign_id, exc_info=True)
+        log.info("campaign %s: public line not posted", campaign_id, exc_info=True)
     try:
         await replies.private(interaction, render("un_not_notified", lang))
     except Exception:                                   # noqa: BLE001
-        logging.getLogger(__name__).warning("campaign %s: could not tell the actor either", campaign_id)
+        log.warning("campaign %s: could not tell the actor either", campaign_id)
     return False
 
 
@@ -58,9 +58,8 @@ def hold(view, sent) -> None:
     channel = getattr(msg, "channel", None)
     partial = getattr(channel, "get_partial_message", None)      # edited with the bot's own token, at any time
     view.message = partial(msg.id) if partial is not None else msg
-    from apps.discord_bot.play.rolls.roll_views import LuckButtonView, public_rolls
-    if isinstance(view, LuckButtonView) and not view.private:
-        public_rolls[view.db_path, view.roll_id] = view
+    if isinstance(view, announcer.View):
+        view.on_held()
 
 
 async def drop_buttons(view) -> None:

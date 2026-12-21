@@ -8,7 +8,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from apps.discord_bot.posts import replies
-from apps.discord_bot.posts.panels import Ctx
+from apps.discord_bot.posts.panels import Ctx, ctx_for
 from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService
 from cocbot.characters.models import Investigator
@@ -22,8 +22,7 @@ CAMPAIGN_DESC = "Campaign (defaults to this channel's campaign)"
 
 def campaign_command_context(db_path: str, interaction: discord.Interaction) -> Ctx:
     lang = replies.language(db_path, interaction)
-    return Ctx(db_path=db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
-               channel_id=getattr(interaction, "channel_id", None))
+    return ctx_for(db_path, interaction, lang)
 
 
 def campaign_context_for(svc: InvestigatorService, inv: Investigator, channel_id: Optional[int]):

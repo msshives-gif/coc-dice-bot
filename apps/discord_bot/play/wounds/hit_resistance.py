@@ -4,6 +4,7 @@ from __future__ import annotations
 import discord
 
 from apps.discord_bot.play.wounds.adjust_post import post_result
+from apps.discord_bot.posts.panels import ctx_for
 from apps.discord_bot.posts import replies
 
 from apps.discord_bot.posts.questions import QuestionView
@@ -100,7 +101,6 @@ class HitChoice(QuestionView):
 async def personal_post(db_path, interaction, iid, name, result, lang, note="", source="wound"):
     from apps.discord_bot.play.luck.pulp_cog import send_result
     from apps.discord_bot.play.wounds.wound_followups import WoundNextView
-    from apps.discord_bot.posts.once_views import ctx_for
     wound, hp = result
     view = None
     if wound.outcome == "con_roll" and hp != wound.hp_before:

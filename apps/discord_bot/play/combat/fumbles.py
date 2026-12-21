@@ -5,7 +5,7 @@ import discord
 
 from apps.discord_bot.posts import replies
 from apps.discord_bot.play.rolls.roll_actions import pulp_action_recorded, hero_owns_roll, redraw_roll, hero_refusal
-from apps.discord_bot.posts.once_views import ctx_for
+from apps.discord_bot.posts.panels import ctx_for
 
 from cocbot.campaigns.standing import pulp_changed
 from cocbot.db.connection import get_conn

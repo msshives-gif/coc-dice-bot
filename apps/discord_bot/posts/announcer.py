@@ -1,17 +1,15 @@
 """Delivery belongs to the interaction that wrote the sheet, including a resumed answer."""
 from __future__ import annotations
 
-import asyncio
 import inspect
 import logging
 from functools import wraps
-from time import monotonic
-from typing import Optional
 
 import discord
 from discord import app_commands
 
 from apps.discord_bot.posts import replies
+from apps.discord_bot.posts.response_watch import watch_response
 from cocbot.db.connection import get_conn
 from cocbot.db.sheet_outbox import current, prune, request
 from cocbot.i18n import render
@@ -104,24 +102,6 @@ def earlier_ammo(conn, attack):
                             (attack, req.channel)).fetchall()
         return "\n".join(line for line, _ in lines(conn, rows))
     return ""
-
-
-def post_channel(db_path: str, campaign_id: int, here: Optional[object]) -> Optional[str]:
-    """Where a campaign's public line goes. No channel is stored as the main one: the channel the action happened in
-    when it is one of the campaign's, else the first linked; None when it has none."""
-    with get_conn(db_path) as conn:
-        linked = [r[0] for r in conn.execute("SELECT channel_id FROM campaign_channels WHERE campaign_id=? "
-                                             "ORDER BY utc_epoch(added_at) NULLS LAST, rowid", (int(campaign_id),))]
-    if not linked:
-        return None
-    return str(here) if here is not None and str(here) in linked else linked[0]
-
-
-def keeper_mention(conn, campaign_id: int) -> str:
-    """The primary Keeper's mention ('' when the campaign has none)."""
-    r = conn.execute("SELECT user_id FROM campaign_members WHERE campaign_id=? AND role='keeper' AND status='active'",
-                     (int(campaign_id),)).fetchone()
-    return mention(r[0]) if r else ""
 
 
 def _sender(it):
@@ -223,107 +203,6 @@ async def sweep(path, *, it=None, bot=None):
             _active.discard(key)
 
 
-def _warn(*args):
-    try:
-        log.warning(*args)
-    except Exception:
-        pass
-
-
-def _control(it):
-    data = getattr(it, "data", None) or {}
-    if "custom_id" in data:
-        # Screen detail can include typed names. Untagged IDs are opaque, even on old posts.
-        kind, sep, rest = data["custom_id"].partition(":")
-        if kind == "screen" and ":" in rest:
-            return "screen:" + rest.partition(":")[0]
-        return kind if sep else "component"
-    return getattr(getattr(it, "command", None), "qualified_name", None) or data.get("name") or "?"
-
-
-# Arrival alone can be clock skew. Report the first immediately, then one sample and
-# count per minute, even if the burst stops before another interaction arrives.
-_late_count = 0
-_next_late = 0.0
-
-
-def _report_late(sample):
-    global _late_count, _next_late
-    try:
-        _next_late = monotonic() + 60
-        asyncio.get_running_loop().run_in_executor(
-            None, _warn, "Interaction %s %r arrived %.3fs late, answer took %.3fs (late count %d)",
-            *sample, _late_count)
-    except Exception:
-        pass
-    _late_count = 0
-
-
-class _TimedResponse:
-    """Time the initial Discord answer, including a defer, independently of later edits and delivery."""
-
-    def __init__(self, it):
-        self.start = monotonic()
-        self.late = max(0.0, (discord.utils.utcnow() - it.created_at).total_seconds())
-        self.it = it
-        self.response = it.response
-        self.deadline = asyncio.get_running_loop().call_later(90, self.finish, False)
-
-    def __getattr__(self, name):
-        method = getattr(self.response, name)
-        if name not in ("send_message", "edit_message", "send_modal", "defer", "autocomplete", "pong"):
-            return method
-
-        async def answer(*args, **kwargs):
-            result = await method(*args, **kwargs)
-            self.finish()
-            return result
-        return answer
-
-    def finish(self, answered=True):
-        global _late_count
-        try:
-            if self.deadline is None:
-                return
-            self.deadline.cancel()
-            self.deadline = None
-            now = monotonic()
-            elapsed = now - self.start
-            if answered and self.late <= 2 and elapsed <= 2:
-                return
-            loop = asyncio.get_running_loop()
-            sample = (self.it.id, _control(self.it), self.late, elapsed)
-            if not answered or elapsed > 2:
-                outcome = "answer took" if answered else "unanswered after"
-                loop.run_in_executor(None, _warn, "Interaction %s %r arrival delay %.3fs, " + outcome + " %.3fs",
-                                     *sample)
-            else:
-                _late_count += 1
-                if _late_count == 1:
-                    if now >= _next_late:
-                        _report_late(sample)
-                    else:
-                        loop.call_later(_next_late - now, _report_late, sample)
-        except Exception:
-            pass  # Diagnostics must never change the answer or mask its exception.
-
-
-def watch_response(it):
-    """Dispatch precedes checks, live callbacks and dead-button recovery. discord.py 2.7 caches
-    the response in _cs_response. Keep the original object responsible for every operation."""
-    try:
-        if isinstance(it.response, _TimedResponse):
-            return it.response
-        timer = _TimedResponse(it)
-        if isinstance(it, discord.Interaction):
-            it._cs_response = timer
-        else:
-            it.response = timer
-        return timer
-    except Exception:
-        return None
-
-
 async def run(it, callback, *args, announce=True, **kwargs):
     if current.get() is not None:
         return await callback(*args, **kwargs)
@@ -381,6 +260,9 @@ class Tree(app_commands.CommandTree):
 
 
 class View(discord.ui.View):
+    def on_held(self) -> None:
+        """Called after hold attaches a public message to this view."""
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for item in self.children:

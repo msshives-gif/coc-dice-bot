@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import discord
 
+from apps.discord_bot.campaigns.campaign_context import campaign_command_context
 from apps.discord_bot.posts import replies
 from apps.discord_bot.play.wounds.adjust_post import post_adjustment
 from discord import app_commands
@@ -24,7 +25,7 @@ from cocbot.ui.quick_adjust_text import escape_markdown
 from cocbot.campaigns.sanity_bouts import typed_loss_bout, end_bout
 from cocbot.campaigns.adjust_parse import parse_adjust
 from cocbot.ui.keeper_text import resource_name
-from cocbot.campaigns.hits import typed_questions, seen
+from cocbot.campaigns.hits import typed_questions, seen, zero_stamp as stamp
 from cocbot.campaigns.sanity_day import assess
 
 log = logging.getLogger(__name__)
@@ -33,11 +34,6 @@ ADJUST_CONFIRM_PREFIX = "tr3_adjust"  # Expiry only. Older posts keep the same c
 
 DESCRIBE = {key: render("tr3_adjust_desc", "both", field=key.upper()) for key in ("hp", "mp", "san", "luck")}
 DESCRIBE["reason"] = render("tr3_reason", "both")
-
-
-def _ctx(db_path: str, interaction: discord.Interaction):
-    from apps.discord_bot.campaigns.campaign_context import campaign_command_context as campaign_ctx
-    return campaign_ctx(db_path, interaction)
 
 
 def _pending_details(lang, short, targets, reason):
@@ -55,8 +51,8 @@ def _pending_details(lang, short, targets, reason):
 def hit_choice(conn, ctx, interaction, cid, inv, raw, write, post, *, private=False, short=0, reason=None,
                bout=None, origin=None):
     """Keep the whole typed entry behind the hit decision, including any other fields."""
-    from apps.discord_bot.play.sanity.insane_talent_effects import HitChoice
-    from apps.discord_bot.play.wounds.zero_hit import ZeroChoice, stamp
+    from apps.discord_bot.play.wounds.hit_resistance import HitChoice
+    from apps.discord_bot.play.wounds.zero_hit import ZeroChoice
     hits, damage, cost = typed_questions(conn, cid, inv, raw, short)
     if not (hits or damage or cost):
         return None
@@ -149,7 +145,7 @@ async def typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, qu
 
 async def player_command(db_path: str, interaction: discord.Interaction, hp: Optional[str], mp: Optional[str],
                          san: Optional[str], luck: Optional[str], reason: Optional[str], *, confirmed=None) -> Optional[str]:
-    ctx = _ctx(db_path, interaction)
+    ctx = campaign_command_context(db_path, interaction)
     raw = {"hp": hp, "mp": mp, "san": san, "luck": luck}
     user, channel = interaction.user.id, getattr(interaction, "channel_id", None)
     found = None
@@ -283,7 +279,7 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
                          mp: Optional[str], san: Optional[str], luck: Optional[str], reason: Optional[str],
                          quiet: bool, campaign: Optional[str]) -> None:
     from apps.discord_bot.campaigns.campaign_context import resolve_campaign
-    ctx = _ctx(db_path, interaction)
+    ctx = campaign_command_context(db_path, interaction)
     channel = getattr(interaction, "channel_id", None)
     raw = {"hp": hp, "mp": mp, "san": san, "luck": luck}
     try:
@@ -295,7 +291,6 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
                 inv = svc.entry(interaction.user.id, camp.id, iid).investigator
                 if await ask_magic(interaction, ctx, camp.id, inv, raw, reason, keeper=True, quiet=quiet):
                     return
-            from cocbot.campaigns.sanity_bouts import typed_loss_bout
             # Ask about a loss during a bout before writing it.
             found = typed_loss_bout(conn, camp.id, iid, san)
             entry = svc.entry(interaction.user.id, camp.id, iid) if found is not None else None
@@ -408,7 +403,6 @@ async def ask_adjustment_bout(db_path: str, interaction: discord.Interaction, ct
                 seen["hp"] = inv.hp
             targets = parse_adjust(given, seen)
             details = _pending_details(lang, short, targets, reason)
-            from cocbot.campaigns.hits import typed_questions
             pending = inv and any(typed_questions(conn, campaign_id, inv, given, short))
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)

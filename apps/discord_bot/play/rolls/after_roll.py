@@ -48,7 +48,7 @@ def consequence_title(conn, roll, lang):
         rec = int_record(conn, roll)
         if rec and not rec[4]:
             return render("tr2_int_safe", lang, name=roll.investigator_name or "?")
-    from apps.discord_bot.play.wounds.pulp_psychic import offer_psychic
+    from apps.discord_bot.play.rolls.psychic_costs import offer_psychic
     if roll.rules.ruleset == PULP and offer_psychic(conn, roll):
         return render("tr2_power_wait", lang, title="{title}")
 
@@ -72,7 +72,7 @@ def result_lines(conn, roll, lang: str):
         out.append(render(f"s1_dying_roll_{dying}", lang, name=roll.investigator_name or "?"))
     elif keys and not _std_state_roll(roll, keys):
         out.append(render("s1_roll_line", lang, name=roll.investigator_name or "?", states=names_text(keys, lang)))
-    from apps.discord_bot.play.wounds.pulp_psychic import psychic_warnings, roll_lines
+    from apps.discord_bot.play.rolls.psychic_costs import psychic_warnings, roll_lines
     out += roll_lines(conn, roll, lang)     # the cost as it stands (or still owed after a failed roll)
     # Show the loss's INT roll before any Luck spend.
     rec = int_record(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
@@ -111,7 +111,7 @@ def judged_lines(conn, roll, lang: str):
         return out
     if rid != roll.id:                  # a push or a replacement that did not make it a success
         return [render("sw_w_push_failed", lang, name=name)] if j.failed and not outcome(roll).regular_passed else None
-    if j.kind == J.PSYCHIC:             # its outcome is in the cost's lines (pulp_psychic.roll_lines)
+    if j.kind == J.PSYCHIC:             # its outcome is in the cost's lines (psychic_costs.roll_lines)
         return None
     tail: list = []
     if j.kind == J.DYING:
@@ -134,7 +134,6 @@ async def after_con(db_path: str, interaction: discord.Interaction, roll, lang: 
     judge_con_roll) and failed: its follow-up carries Stay conscious (Luck), as the wound's Roll CON does on a failure.
     Nothing otherwise; a failure here leaves the roll and the mark as they stand."""
     try:
-        from cocbot.pulp import judged as J
         from cocbot.pulp.states import UNCONSCIOUS_CON, held
         with get_conn(db_path) as conn:
             j = J.judged(conn, roll.id) if roll.campaign_id is not None else None

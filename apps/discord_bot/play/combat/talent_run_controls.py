@@ -4,6 +4,7 @@ from __future__ import annotations
 import discord
 
 from apps.discord_bot.posts import replies
+from apps.discord_bot.posts.post_views import hold
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -41,6 +42,7 @@ def controls(conn, roll, db_path, lang, opposed=None):
             question.children += (b,)
 
             async def callback(interaction):
+                from apps.discord_bot.play.rolls.opposed_views import OpposedView, post_outcome
                 from apps.discord_bot.play.rolls.check_post import roll_embed
                 from apps.discord_bot.play.rolls.roll_views import roll_view
                 actor = interaction.user.id
@@ -79,7 +81,6 @@ def controls(conn, roll, db_path, lang, opposed=None):
                         await replies.send_parts(interaction.response.send_message, interaction.followup.send,
                                                  text, fresh, allowed_mentions=discord.AllowedMentions.none())
                     elif now.opposed_of is not None:
-                        from apps.discord_bot.play.rolls.opposed_views import OpposedView, post_outcome
                         first = comparison.first if comparison else now
                         original = OpposedView(db_path, first, first.investigator_name, lang)
                         if comparison:
@@ -88,14 +89,12 @@ def controls(conn, roll, db_path, lang, opposed=None):
                             await interaction.response.send_message(line, embed=original.embed(now, started=True),
                                                                     view=original)
                     else:
-                        from apps.discord_bot.posts.post_views import hold
                         fresh = roll_view(db_path, now, view.display_name, lang)
                         sent = await interaction.response.send_message(
                             line, embed=roll_embed(db_path, now, view.display_name, lang), view=fresh)
                         hold(fresh, sent)
                     return
                 if comparison is not None:
-                    from apps.discord_bot.play.rolls.opposed_views import post_outcome
                     await post_outcome(opposed, interaction, comparison, interaction.response.send_message, line)
                 elif opposed is not None:
                     await interaction.response.edit_message(content=line, embed=opposed.embed(now, started=True),
@@ -106,7 +105,6 @@ def controls(conn, roll, db_path, lang, opposed=None):
                     await redraw_fresh(view, interaction.message, interaction.followup.send)
                 else:
                     name = view.display_name
-                    from apps.discord_bot.posts.post_views import hold
                     fresh = roll_view(db_path, now, name, lang)
                     hold(fresh, getattr(interaction, "message", None))
                     await interaction.response.edit_message(content=line, embed=roll_embed(db_path, now, name, lang),

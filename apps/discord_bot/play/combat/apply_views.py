@@ -169,7 +169,7 @@ class ApplyPickView(QuestionView):
                                                     view=AutoTargetPickView(self, d, iid, groups))
             return
         left = _hits_left(d) if d is not None and d.detail.get("shots") and not d.detail.get("barrels") else []
-        if len(left) > 1:                                # both barrels went at one target: all to one                                # several shots: which hits go to this participant
+        if len(left) > 1:                                # several shots: which hits go to this participant
             name = next((n for i, n, _ in self.people if str(i) == str(values[0])), "?")
             if self.expect is not None and menu_expect(d) != self.expect:
                 await _menu_again(self, interaction, int(values[0]), f"⚠️ {render('fx15l_hits_changed', self.lang)}")
@@ -187,7 +187,7 @@ def _hits_left(d: C.Damage) -> List[int]:
 
 
 def pending_choice(parent, lang, request, pending, ring):
-    from apps.discord_bot.play.sanity.insane_talent_effects import HitChoice
+    from apps.discord_bot.play.wounds.hit_resistance import HitChoice
     investigator_id = pending.inv.id
     def write(tx, inv, reduce, hit=pending):
         try:
@@ -259,7 +259,6 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
                 question = zero
                 if first:
                     from cocbot.campaigns.hits import zero_stamp
-                    from cocbot.campaigns.service import CampaignService
                     prefix = apply_damage(conn, actor, parent.damage_id, investigator_id, zero.chosen[:first],
                                           zero.expect, split=True)
                     live = CampaignService(conn).entry(actor, zero.cid, investigator_id).investigator

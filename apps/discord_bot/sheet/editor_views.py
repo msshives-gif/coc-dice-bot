@@ -15,13 +15,13 @@ from apps.discord_bot.posts import replies
 from apps.discord_bot.campaigns.join_views import offer_join
 from apps.discord_bot.creation.creation_views import finish_copy_line, render_step
 from apps.discord_bot.posts.panels import Ctx, OwnedModal, OwnedView, service
-from apps.discord_bot.posts.questions import Question
+from apps.discord_bot.posts.questions import Decision, Question
 from apps.discord_bot.posts.screen_tags import tag
 from apps.discord_bot.campaigns.campaign_context import campaign_context_for
 from apps.discord_bot.sheet.sheet_embed import sheet_embed
 
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import (CharacterError, InvestigatorService, check_current, guild_scope,
+from cocbot.characters.service import (CharacterError, InvestigatorService, check_current,
                                        playing_campaign)
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render, localize, label as _label, render as _render
@@ -314,12 +314,10 @@ class EditorView(Question, OwnedView):
             return
         self._build(ctx, inv, confirm, draft)
         if confirm == "finish":
-            from apps.discord_bot.posts.questions import Decision
             Decision(self.finish_button).ask(ctx.db_path, "sheet.finish", "opener", user=ctx.owner_id,
                 investigator=inv.id, channel=ctx.channel_id, data=dict(guild=ctx.guild_id, rev=inv.rev,
                 confirm=confirm, in_campaign=in_campaign))
         if self.roll_button in self.children:
-            from apps.discord_bot.posts.questions import Decision
             Decision(self.roll_button).ask(ctx.db_path, "sheet.roll", "opener", user=ctx.owner_id, investigator=inv.id,
                                            channel=ctx.channel_id, data=dict(guild=ctx.guild_id, rev=inv.rev,
                                            confirm=confirm, in_campaign=in_campaign))
@@ -604,5 +602,5 @@ class EditorView(Question, OwnedView):
         return render_panel(self.ctx, self.inv.id)
 
 
-__all__ = ["BioModal", "ReviewBioModal", "EditorView", "render_panel", "guild_scope", "CharacteristicsModal",
+__all__ = ["BioModal", "ReviewBioModal", "EditorView", "render_panel", "CharacteristicsModal",
            "ResourcesModal", "SkillModal", "ask_before_roll", "refresh_panel", "show_stale"]

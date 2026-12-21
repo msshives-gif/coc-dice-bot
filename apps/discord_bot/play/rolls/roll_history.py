@@ -19,7 +19,7 @@ from cocbot.pulp.runs import history_grade
 from cocbot.pulp.roll_talents import chain_rows
 from cocbot.ui.pulp_text import roll_talent_field
 from cocbot.rolls.improvement import opposed_earns
-from apps.discord_bot.play.wounds.pulp_psychic import detail_line
+from apps.discord_bot.play.rolls.psychic_costs import detail_line
 
 
 def recent_embed(db_path: str, user_id: int, lang: str) -> discord.Embed:
@@ -92,7 +92,6 @@ def register_rolls(bot, damage_again) -> None:
                     return
                 await replies.reply_error(interaction, e, bot.db_path)
                 return
-            from cocbot.i18n import render
             from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
             embed = None
             with get_conn(bot.db_path) as conn:

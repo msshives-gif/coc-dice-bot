@@ -19,7 +19,7 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import split_message
-from cocbot.ui.quick_adjust_text import armour_note, result_text, format_hit
+from cocbot.ui.quick_adjust_text import result_text, format_hit
 from cocbot.rolls.service import RollService
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.skill_names import skill_name
@@ -399,11 +399,11 @@ def applied_post(db_path: str, a: Applied, lang: str, key: str):
         view = join_views(dying, con)
     except ValueError:
         view = dying or con
-    tail = _button_kind(dying, con)
+    tail = _button_kind(dying)
     return "\n".join(per_lang(lang, lambda l: _applied_lines(a, l, kept, tail, final))), view
 
 
-def _button_kind(dying, con) -> Optional[str]:
+def _button_kind(dying) -> Optional[str]:
     """Which wound button the applied post carries, for its closing line (None: none that a hit's line names)."""
     name = type(dying).__name__ if dying is not None else ""
     if name == "MajorConView":
@@ -482,7 +482,5 @@ def _tail_line(tail: Optional[str], kept, name: str, lang: str) -> str:
     return render("cb_applied_end", lang)
 
 
-# --- the armour note on the Keeper's other ways of hitting ----------------------------------------------------------
-
-__all__ = ["DamageView", "applied_post", "armour_note", "redraw_post", "ArmourModal", "DAMAGE_WINDOW",
+__all__ = ["DamageView", "applied_post", "redraw_post", "ArmourModal", "DAMAGE_WINDOW",
            "damage_message_id", "damage_posts", "damage_question", "luck_on", "show_revert"]

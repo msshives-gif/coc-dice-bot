@@ -65,7 +65,7 @@ not seen. It cannot see a verdict rebuilt from the dice, the target or the natur
 that descends from `apps/discord_bot/posts/questions.py::Question`, for example `QuestionView`, `QuestionModal`
 or `Decision`, unless it is listed in `EXCEPTIONS`. The listed classes do not settle game state, or they
 forward to a question on another view. `EXCEPTIONS` is keyed by the file's name without `.py`, not its
-path, and lists class names separated by spaces. It holds 27 files and 82 classes, for example
+path, and lists class names separated by spaces. It holds 36 files and 82 classes, for example
 `"sheet_and_check": "PostConcealedView"`, `"opposed_views": "OpposedModal"`,
 `"party_views": "ReadoutView LossModal AwardModal"`, `"question_recovery": "Offers ReopenForm Pages"` and
 `"announcer": "View Modal"` (the bases themselves). Moving or renaming an exempt class means editing this

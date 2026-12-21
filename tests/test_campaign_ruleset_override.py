@@ -40,7 +40,7 @@ class CampaignRulesetOverrideTests(unittest.TestCase):
                                       ha.DiscordTests.lang)
 
     def choice(self, ruleset):
-        from apps.discord_bot.sheet.characters_cog import app_commands
+        from discord import app_commands
         return None if ruleset is None else app_commands.Choice(name=CODE[ruleset], value=ruleset)
 
     def hero(self, name):

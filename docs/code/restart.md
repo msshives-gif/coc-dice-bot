@@ -11,9 +11,10 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
 ## What does not survive
 
 - **Every view and form.** The bot registers no persistent views: there is no `add_view`,
-  `add_dynamic_items`, `DynamicItem` or `on_interaction` anywhere in `apps/`. `setup_hook`
-  (`apps/discord_bot/main.py::CocBot.setup_hook`) runs migrations, adds the cogs and syncs commands, nothing
-  more. A view built with `timeout=None` (`apps/discord_bot/play/sanity/pulp_amnesia.py::AmnesiaView`) lasts only as long as
+  `add_dynamic_items`, `DynamicItem` or `on_interaction` anywhere in `apps/`. `apps/discord_bot/main.py::CocBot.setup_hook`
+  checks the configured test bot ID and closes on mismatch. It migrates the database, logs issue-link
+  status, adds cogs, registers free commands and syncs globally. Only after a successful upload does it
+  clear legacy commands in `DISCORD_GUILD_ID`, if set. A view built with `timeout=None` (`apps/discord_bot/play/sanity/pulp_amnesia.py::AmnesiaView`) lasts only as long as
   the process.
 - **Plain buttons.** A button that is not a stored question, and is not one of the id-carrying buttons listed
   under "A press on a dead control", does nothing after a restart. Pressing one sends the presser a private
@@ -39,7 +40,13 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   would have run out: they stay visible until someone presses one. The creation screens' per-player display
   choices (`apps/discord_bot/creation/point_forms.py::_SHOW_ALL`, `apps/discord_bot/creation/point_forms.py::_MODE`) reset.
   `apps/discord_bot/posts/announcer.py::_active` (sheet deliveries in progress) is empty again; their rows are still
-  `pending` in the database and the start-up sweep posts them.
+  `pending` in the database and the start-up sweep retries them.
+- **Other process state.** `public_rolls` uses `(db_path, roll_id)` for ordinary posts and
+  `("opposed", db_path, first_roll_id)` for contests. `opposed_views._watch_deletion` installs the client's
+  `_opposed_posts` and deletion listeners on demand. Concealed publication locks (`sheet_and_check._posting`),
+  recovery tasks (`dead_buttons._TASKS`) and timing counters (`response_watch._late_count` and `_next_late`) reset.
+  Per-request context also ends, including `questions.restoring_question` and `_parent`, `sheet_outbox.current`
+  and `_copy`, and the connection borrowed through `connection.using_connection`.
 - **Controls the project accepts as memory-only.** They are listed in `docs/PULP.md` section 7: for example
   the weapon-pick question on a concealed check and the ammunition Reload and shotgun questions. A fight-back
   weapon picker is not rebuilt either: its `fight_back:` id only lets the reply name the roll to reopen.
@@ -157,9 +164,9 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `roll.bout` | the Keeper rolls the bout a roll calls for | keeper | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
 | `therapy.recorded` | treat a patient with a Psychoanalysis roll | opener | `apps/discord_bot/play/rolls/roll_views.py::roll_view` | `apps/discord_bot/play/rolls/roll_views.py::roll_view` |
 | `talent` | the Keeper picks a declared talent part's effect before the roll | either | `apps/discord_bot/play/rolls/keeper_pick_views.py::KeeperPickView` | the same class |
-| `psychic.amount` | the amount of a varying psychic cost | opener | `apps/discord_bot/play/wounds/pulp_psychic.py::PsychicAmountModal` | the same form |
-| `psychic` | roll CON for a cost above the magic points left | opener | `apps/discord_bot/play/wounds/pulp_psychic.py::PsychicConView` | the same class |
-| `psychic.hit` | settle the hit-point part of a psychic cost first | opener | `apps/discord_bot/play/wounds/pulp_psychic.py::with_cost` | Resume, re-running the parent question's own callback |
+| `psychic.amount` | the amount of a varying psychic cost | opener | `apps/discord_bot/play/rolls/psychic_costs.py::PsychicAmountModal` | the same form |
+| `psychic` | roll CON for a cost above the magic points left | opener | `apps/discord_bot/play/rolls/psychic_costs.py::PsychicConView` | the same class |
+| `psychic.hit` | settle the hit-point part of a psychic cost first | opener | `apps/discord_bot/play/rolls/psychic_costs.py::with_cost` | Resume, re-running the parent question's own callback |
 | `tie` | spend Luck to win an opposed tie | opener | `apps/discord_bot/play/rolls/opposed_views.py::TieLuckView` | the same class |
 | `defence` | did the defender dodge or fight back | keeper, or rollers outside a campaign | `apps/discord_bot/play/rolls/opposed_views.py::DefenceView` | the same class |
 | `swap` | the other side was the attacker | keeper, or rollers | `apps/discord_bot/play/rolls/opposed_views.py::add_swap_button` | the same function |
@@ -175,10 +182,10 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `damage.resist` | Insane Constitution before an applied hit | either | `apps/discord_bot/play/combat/apply_views.py::pending_choice` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` |
 | `tough` | Tough Guy: pay for or apply a soak | either | `apps/discord_bot/play/combat/pulp_tough_guy.py::ToughGuyButtons` | `apps/discord_bot/play/combat/pulp_tough_guy.py::ToughGuyView` |
 | `receipt` | enter the damage a Tough Guy receipt reduces | opener | `apps/discord_bot/play/combat/soak_views.py::SoakView` | the same class |
-| `wound` | Insane Constitution before a personal wound | either | `apps/discord_bot/play/sanity/insane_talent_effects.py::wound_choice` | the same function |
-| `preview` | the private wound preview's CON check | either | `apps/discord_bot/play/sanity/insane_talent_effects.py::con_view` | the same function |
-| `injury` | Insane Constitution before a roll's injury | either | `apps/discord_bot/play/sanity/insane_talent_effects.py::injury_choice` | the same function |
-| `apply.injury` | apply the injury a failed roll caused | either on a CON roll, else keeper | `apps/discord_bot/play/sanity/insane_talent_effects.py::injury_button` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
+| `wound` | Insane Constitution before a personal wound | either | `apps/discord_bot/play/wounds/hit_resistance.py::wound_choice` | the same function |
+| `preview` | the private wound preview's CON check | either | `apps/discord_bot/play/wounds/hit_resistance.py::con_view` | the same function |
+| `injury` | Insane Constitution before a roll's injury | either | `apps/discord_bot/play/wounds/hit_resistance.py::injury_choice` | the same function |
+| `apply.injury` | apply the injury a failed roll caused | either on a CON roll, else keeper | `apps/discord_bot/play/wounds/hit_resistance.py::injury_button` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
 | `con.wound` | roll CON after an applied Pulp wound | either | `apps/discord_bot/play/wounds/wound_followups.py::WoundNextView` | the same class |
 | `conscious` | stay conscious with Luck | opener | `apps/discord_bot/play/wounds/wound_followups.py::ConsciousView` | the same class |
 | `round` | stay conscious for the next round | either | `apps/discord_bot/play/luck/pulp_views.py::NextRoundView` | the same class |
@@ -239,7 +246,7 @@ roll itself.
 1. `apps/discord_bot/main.py::CocBot.dispatch` sees every `interaction` event. In the same synchronous call
    in which discord.py handed the press to its view store, it calls
    `apps/discord_bot/recovery/dead_buttons.py::catch`. Before that check,
-   `apps/discord_bot/posts/announcer.py::watch_response` times the first answer, including a defer,
+   `apps/discord_bot/posts/response_watch.py::watch_response` times the first answer, including a defer,
    through discord.py 2.7's cached response (`_cs_response`). The first successful reply counts,
    including an error handler's reply. Answers taking over two seconds are logged individually.
    A single check after 90 seconds reports an unanswered interaction. Arrival delays over two seconds
@@ -257,21 +264,22 @@ roll itself.
    `apps/discord_bot/recovery/question_recovery.py::recover` with the id, which recognises three patterns:
    - `question:<question_id>:<suffix>`: a stored question, rebuilt as below.
    - `san.reduce:<roll>:<event>`: Reduce with Luck on a posted Sanity loss, rebuilt from the loss record by
-     `apps/discord_bot/play/sanity/sanity_reduce_views.py::recover_reduction`. The loss itself is the offer; only confirming
+     `apps/discord_bot/recovery/play_control_recovery.py::recover_reduction`. The loss itself is the offer; only confirming
      the price is a question (`reduce`).
    - `san.talent:<event>:<roll or 0>`: the insane-talent button on a loss post, rebuilt by
-     `apps/discord_bot/play/sanity/sanity_day_views.py::recover_talent` from the `mythos` question of that event.
+     `apps/discord_bot/recovery/talent_recovery.py::recover_talent` from the `mythos` question of that event.
 4. `reply` reads the other ids itself:
    - `set.luck:<roll>` (the shooter's Spend Luck on a set of shots) and `san.resilient:<roll>:<event>:<suffix>`
-     (the Resilient form of Reduce with Luck) go to `apps/discord_bot/recovery/screen_recovery.py::recover_table_control`.
+     (the Resilient form of Reduce with Luck) go to `apps/discord_bot/recovery/play_control_recovery.py::recover_table_control`.
      It gives the shooter a private copy of the damage post with Spend Luck
      (`apps/discord_bot/play/combat/combat_luck_views.py::recover_set_luck`), or Reduce with Luck again. It also knows the
-     old random-id Spend Luck, Reduce, insane-talent and Add buttons by their labels.
+     old random-id Spend Luck, Reduce and insane-talent buttons by their labels. For Add it checks
+     the sparkle emoji, then `apps/discord_bot/recovery/talent_recovery.py::legacy_add` checks the post.
    - `concealed:<roll>`: **Post it** on a Keeper's concealed check not yet posted, rebuilt for the Keeper who
      rolled it, in the original channel, by `apps/discord_bot/keeper/sheet_and_check.py::recover_post`. Two copies pressed
      together publish once.
    - `against:<roll>:<suffix>`, `opposed_luck:<roll>:<suffix>` and `opposed_damage:<roll>:<suffix>` on an opposed
-     roll: `apps/discord_bot/play/rolls/opposed_views.py::recover_control` gives the presser a private copy of only the
+     roll: `apps/discord_bot/recovery/opposed_recovery.py::recover_control` gives the presser a private copy of only the
      action pressed: the answer button, their own side's Luck, or the winner's **Roll damage**. A
      `fight_back:<contest>:<suffix>` weapon picker is not rebuilt; the reply names the roll to reopen.
    - `screen:<screen>:<channel>:<investigator>:<detail>:<suffix>`: navigation on a creation step, the sheet

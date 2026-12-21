@@ -15,7 +15,7 @@ import discord
 from apps.discord_bot.play.wounds.adjust_post import post_content
 from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.console_panels import with_waiting, campaigns, show, t
+from apps.discord_bot.keeper.console_panels import with_waiting, campaigns, show, t
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView, ConfirmView, btn
 from apps.discord_bot.posts.post_views import announce
 from apps.discord_bot.posts.questions import QuestionModal

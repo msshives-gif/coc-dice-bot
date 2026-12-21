@@ -5,9 +5,10 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot.creation.creation_display import _clip
 from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation
 from apps.discord_bot.creation.point_forms import points_field_label, signed_in_set
-from apps.discord_bot.creation.pulp_steps import FIELD_LIMIT, _clip
+from apps.discord_bot.creation.pulp_steps import FIELD_LIMIT
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx, OwnedModal
 from apps.discord_bot.posts.screen_tags import tag_form

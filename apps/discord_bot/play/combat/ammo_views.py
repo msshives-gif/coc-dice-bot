@@ -130,10 +130,9 @@ class ReloadView(announcer.View):
             return
         try:
             result = self._step(interaction.user.id, capacity, count)
-        except StaleScreen:
-            from apps.discord_bot.sheet.editor_views import show_stale
+        except StaleScreen as error:
             self.stop()
-            await show_stale(interaction, self.sheet.ctx, self.investigator_id, self.sheet.redraw)
+            await self.sheet.on_error(interaction, error, None)
             return
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)

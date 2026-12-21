@@ -32,6 +32,11 @@ class Ctx:
     channel_id: Optional[int] = None   # a campaign channel: the editor points to /adjust there
 
 
+def ctx_for(db_path: str, interaction: discord.Interaction, lang: str) -> Ctx:
+    return Ctx(db_path=db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
+               channel_id=getattr(interaction, "channel_id", None))
+
+
 @contextmanager
 def service(ctx: Ctx, *, atomic: bool = False) -> Iterator[InvestigatorService]:
     with get_conn(ctx.db_path) as conn, (one_tx(conn) if atomic else nullcontext(conn)) as tx:

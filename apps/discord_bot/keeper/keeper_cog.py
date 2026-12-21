@@ -10,7 +10,7 @@ from apps.discord_bot.campaigns.campaign_confirmations import confirm_end, confi
 from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, CampaignCogBase, resolve_campaign
 from apps.discord_bot.keeper.adjust_commands import DESCRIBE as ADJUST_DESCRIBE, investigator_choices, keeper_command
 from apps.discord_bot.keeper.change_options import closest_change_name, change_choices
-from apps.discord_bot.keeper.keeper_views import ask_confirmation, change_ruling
+from apps.discord_bot.keeper.keeper_views import change_ruling
 from apps.discord_bot.keeper.roster_views import render_roster
 from apps.discord_bot.keeper.rule_options import (
     FUMBLE_CHOICES, FUMBLE_COST_CHOICES, IMPROVEMENT_CHOICES, LUCK_CAP_CHOICES,
@@ -476,4 +476,4 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
     del _cmd
 
 
-__all__: List[str] = ["KeeperCog", "ask_confirmation"]
+__all__: List[str] = ["KeeperCog"]

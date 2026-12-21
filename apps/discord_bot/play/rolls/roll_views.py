@@ -17,8 +17,8 @@ from dataclasses import asdict
 import discord
 
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.questions import QuestionView, QuestionModal
-from apps.discord_bot.posts.post_gate import gate
+from apps.discord_bot.posts.questions import Decision, QuestionView, QuestionModal
+from apps.discord_bot.play.post_gate import gate
 from apps.discord_bot.play.rolls.check_post import luck_and_talent_display, campaign_name, roll_embed
 
 from cocbot.rolls.outcome import outcome
@@ -42,7 +42,7 @@ from cocbot.combat_luck import on_a_post, after_spend
 from cocbot.campaigns.sanity_day import int_record, int_resettle
 from cocbot.rolls.luck_pow import available
 from cocbot.campaigns import wounds
-from cocbot.pulp import judged, psychic, judged as J
+from cocbot.pulp import judged, psychic
 from cocbot.db import repo_investigators
 from cocbot.pulp.psychic import CON
 from cocbot.rulesets import PULP
@@ -70,7 +70,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
     can be applied to the roll now; None when there is neither."""
     from apps.discord_bot.play.combat.fumbles import fumble_cost, offer_fumble
     from apps.discord_bot.play.wounds.heal_views import offer_heal
-    from apps.discord_bot.play.wounds.pulp_psychic import offer_psychic
+    from apps.discord_bot.play.rolls.psychic_costs import offer_psychic
     from apps.discord_bot.play.sanity.psychoanalysis_views import offer_psy_fumble, offer_treat
     with get_conn(db_path) as conn:
         push = can_push(RollService(conn), roll)     # a failed skill or characteristic check (judged too)
@@ -136,7 +136,6 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         view.add_item(view.pow_button)
     if patient is not None:
         view.recorded_patient = patient
-        from apps.discord_bot.posts.questions import Decision
         Decision(view.treat_button).ask(db_path, "therapy.recorded", "opener", amounts=("san",), user=roll.user_id, roll=roll.id,
                                         campaign=roll.campaign_id, investigator=patient)
         view.treat_button.label = label("fx18q_treat", lang, 80, name=patient_name)
@@ -200,7 +199,6 @@ class LuckButtonView(QuestionView):
             for choice in applies:
                 b = discord.ui.Button(label=apply_button_label(choice, lang), emoji="✋",
                                       style=discord.ButtonStyle.primary)
-                from apps.discord_bot.posts.questions import Decision
                 question = Decision(b).ask(db_path, "roll.effect", "opener", user=roll.user_id, roll=roll.id,
                     campaign=roll.campaign_id, investigator=roll.investigator_id, data=dict(choice=asdict(choice)))
                 b.callback = self._apply(choice, question)  # type: ignore[assignment]
@@ -225,7 +223,6 @@ class LuckButtonView(QuestionView):
             self.heal_button.callback = self._next("heal")  # type: ignore[assignment]
             self.add_item(self.heal_button)
             if roll.luck_scope == "personal":
-                from apps.discord_bot.posts.questions import Decision
                 with get_conn(db_path) as conn:
                     inv = repo_investigators.get(conn, roll.investigator_id)
                 if inv:
@@ -233,13 +230,12 @@ class LuckButtonView(QuestionView):
                         roll=roll.id, investigator=inv.id, amounts={"hp": inv.hp},
                         data=dict(version=roll.state_version))
         self.psychic_button: Optional[discord.ui.Button] = None
-        if psychic:                 # the power's magic-point cost (apps/discord_bot/play/wounds/pulp_psychic.py)
-            from apps.discord_bot.play.wounds.pulp_psychic import psychic_label
+        if psychic:                 # the power's magic-point cost (apps/discord_bot/play/rolls/psychic_costs.py)
+            from apps.discord_bot.play.rolls.psychic_costs import psychic_label
             self.psychic_button = discord.ui.Button(label=psychic_label(psychic, lang), emoji="🔮",
                                                     style=discord.ButtonStyle.primary)
             self.psychic_button.callback = self._next("psychic")  # type: ignore[assignment]
             self.add_item(self.psychic_button)
-            from apps.discord_bot.posts.questions import Decision
             if psychic != CON:
                 Decision(self.psychic_button).ask(db_path, "psychic.pay", "opener", amounts=("mp",), user=roll.user_id,
                     campaign=roll.campaign_id, investigator=roll.investigator_id, roll=roll.id, data=dict(charge=psychic))
@@ -280,20 +276,23 @@ class LuckButtonView(QuestionView):
                 self.bout_buttons.append(b)
                 self.add_item(b)
         if self.bout_buttons:
-            from apps.discord_bot.posts.questions import Decision
             self.bout_decision = Decision(*self.bout_buttons).ask(db_path, "roll.bout", "keeper",
                                  roll=roll.id, campaign=roll.campaign_id, investigator=roll.investigator_id)
         self.damage_buttons = []
         if injury:
-            from apps.discord_bot.play.sanity.insane_talent_effects import injury_button
+            from apps.discord_bot.play.wounds.hit_resistance import injury_button
             self.add_item(injury_button(self, roll, injury))
         if damage:                  # Roll damage, the weapon picked (apps/discord_bot/play/combat/damage_views.py)
             from apps.discord_bot.play.combat.damage_views import add_damage_buttons
-            add_damage_buttons(self, db_path, roll, lang, damage)
+            add_damage_buttons(self, roll, lang, damage)
         # A personal roll stays personal even in a campaign channel. For a campaign roll,
         # the campaign must still be active and the investigator must still play in it (cocbot/campaigns/standing.py).
         about = (roll_campaign(roll), roll.investigator_id)
         gate(self, db_path, lambda: about)
+
+    def on_held(self) -> None:
+        if not self.private:
+            public_rolls[self.db_path, self.roll_id] = self
 
     async def on_timeout(self) -> None:
         from apps.discord_bot.posts.post_views import drop_buttons
@@ -313,7 +312,7 @@ class LuckButtonView(QuestionView):
         async def cb(interaction: discord.Interaction) -> None:
             from apps.discord_bot.play.combat.fumbles import press_fumble
             from apps.discord_bot.play.wounds.heal_views import press_heal
-            from apps.discord_bot.play.wounds.pulp_psychic import press_psychic
+            from apps.discord_bot.play.rolls.psychic_costs import press_psychic
             from apps.discord_bot.play.sanity.psychoanalysis_views import press_psy_fumble, press_treat
             from apps.discord_bot.play.wounds.fatal_first_aid import press_fatal
             lang = replies.language(self.db_path, interaction)
@@ -360,7 +359,7 @@ class LuckButtonView(QuestionView):
         it, with a rebuilt view. Only the roller may press (the service answers "not found" to anyone else)."""
         async def cb(interaction: discord.Interaction) -> None:
             lang = replies.language(self.db_path, interaction)
-            from apps.discord_bot.play.wounds.pulp_psychic import with_cost
+            from apps.discord_bot.play.rolls.psychic_costs import with_cost
             def write(tx, reduce):
                 out = RollTalentService(tx).apply(interaction.user.id, self.roll_id, choice.talent_key,
                                                   choice.part_id, choice.effect, request_id=interaction.id)
@@ -392,7 +391,7 @@ class LuckButtonView(QuestionView):
                 hold(view, message)
                 self.stop()
                 await post_undone(interaction, self.db_path, undone, lang, private=bool(new.private))
-                from apps.discord_bot.play.wounds.pulp_psychic import post_psychic_luck
+                from apps.discord_bot.play.rolls.psychic_costs import post_psychic_luck
                 from apps.discord_bot.play.wounds.rest_recovery_views import post_recovery_luck
                 from apps.discord_bot.play.sanity.sanity_day_views import post_int_after
                 await post_recovery_luck(interaction, rec, lang)
@@ -428,9 +427,7 @@ class LuckButtonView(QuestionView):
             with get_conn(self.db_path) as conn:
                 status = RollService(conn).luck_status(interaction.user.id, self.roll_id)
                 name = campaign_name(conn, status.roll)
-                from cocbot.combat_luck import on_a_post
                 posted = on_a_post(conn, status.roll)       # Luck from the post it is in
-                from cocbot.combat_damage import damage_choices
                 damage = bool(damage_choices(conn, status.roll))     # Luck first, then damage
         except NotFound:
             await replies.private(interaction, f"⚠️ {render('luck_not_yours', lang)}")
@@ -477,13 +474,13 @@ class PushModal(QuestionModal):
                  user=roll.user_id, investigator=roll.investigator_id, data=dict(version=roll.state_version))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.wounds.pulp_psychic import with_cost
+        from apps.discord_bot.play.rolls.psychic_costs import with_cost
         p, lang = self.parent, self.lang
         line = getattr(self, "submitted", self.line.value)
 
         def write(tx, reduce):
             out = push(RollService(tx), interaction.user.id, p.roll_id, str(line))
-            return out, settle_change(tx, interaction, p.db_path, out.roll, J.PUSH, p.lang, reduce)
+            return out, settle_change(tx, interaction, p.db_path, out.roll, judged.PUSH, p.lang, reduce)
 
         async def post(interaction, written, note):
             out, (undone, int_now, rec, psy, _) = written
@@ -518,7 +515,7 @@ class PushModal(QuestionModal):
                 except discord.HTTPException:           # pragma: no cover - message gone
                     log.warning("Could not update roll %s after it was pushed", first.id)
             from apps.discord_bot.play.rolls.undone import post_undone
-            from apps.discord_bot.play.wounds.pulp_psychic import post_psychic_luck
+            from apps.discord_bot.play.rolls.psychic_costs import post_psychic_luck
             from apps.discord_bot.play.wounds.rest_recovery_views import post_recovery_luck
             await post_undone(interaction, p.db_path, undone, p.lang, private=bool(new.private))
             await post_recovery_luck(interaction, rec, p.lang, pushed=True)

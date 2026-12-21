@@ -9,8 +9,8 @@ import discord
 
 from apps.discord_bot.play.rolls.followup_checks import con_roll_for, post_check_roll
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.once_views import OnceView, ctx_for, post_followup
-from apps.discord_bot.posts.panels import Ctx
+from apps.discord_bot.play.once_views import OnceView, post_followup
+from apps.discord_bot.posts.panels import Ctx, ctx_for
 from apps.discord_bot.posts.post_views import shown_view
 
 from cocbot.campaigns import event_kinds as ek

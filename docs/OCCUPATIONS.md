@@ -32,9 +32,11 @@ What the code does to keep this resolvable:
 * The Excel files are used only by the developer import script, never at runtime.
 * Every entry is `verified: false` and labelled as unverified community data in the bot.
 
-## 3. Parsing result## 3. Parsing result
+## 3. Parsing result
 
-`scripts/import_occupations.py` regenerates `data/occupations/occupations.json` (committed, reviewed) from the workbook. The bot only reads the JSON.
+`scripts/import_occupations.py` produced the original workbook import. The bot reads
+`data/occupations/occupations.json`, which includes later corrections and a 114th occupation,
+Laborer, Unskilled. Rerunning the importer would lose those edits.
 
 * **113 occupations** imported, **0 unmapped phrases**, every one has **8 occupation skills** plus Credit Rating.
 * **24 need review** (full list printed by the importer). None were guessed silently; each is flagged on the entry and shown to players:
@@ -153,7 +155,7 @@ Discord select menus hold at most 25 options, so all 85 skills are never put int
 `/language` stores each user's choice of English, 简体中文 or both (`user_preferences`, migration 012).
 Chinese clients default to Chinese. The text catalogue (`cocbot/i18n.py`) covers creation, skills,
 many `/check` lines and sheet details such as Pulp, belief, specialisations and the campaign note.
-List controls and some editor buttons stay in English. Skill and occupation keys stay fixed.
+The investigator list and most editor buttons stay English. Skill and occupation keys stay fixed.
 Search accepts both languages in any mode.
 
 ## 8. Corrections against the books (sweep O, 2026-12-19)

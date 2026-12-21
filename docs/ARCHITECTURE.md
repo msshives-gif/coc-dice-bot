@@ -11,11 +11,11 @@ to find a feature on both sides of the bot. For a slash command, look up its han
 storage and text. The rules can run without Discord and never import the app.
 
 The packages below are in import order. A package can use its own modules and earlier packages.
-All the parts of `play` share one place in that order.
+The parts of `play` share one rank and import from one another.
 
 | Package or file under `apps/discord_bot/` | What to look for |
 |---|---|
-| `posts` | Shared views and forms, private replies, public announcements, panels and controls for stored questions. |
+| `posts` | Shared views and forms, response timing, private replies, public announcements, panels and stored questions. |
 | `campaigns` | Campaign commands, membership and join offers, channel context and the Keeper's choice of participant. |
 | `creation` | The steps from a draft to a finished investigator, including occupations, Pulp choices, points and review. |
 | `play` | `rolls` handles checks and their follow-ups, `wounds` handles injuries and healing, and `combat` handles weapons and damage. `sanity` handles losses, bouts and table results. `luck` holds Pulp commands and spending prompts. |
@@ -70,7 +70,7 @@ investigator_skills      (investigator_id, skill_key, specialization) -> value
   specialization         reserved and always empty
 investigator_ticks       improvement checks by investigator and skill (migration 114)
 active_investigators     (user_id, scope) -> investigator_id
-  scope = 'global' | 'guild:<id>' | later 'campaign:<id>'
+  scope = 'global' | 'guild:<id>'
 legacy_character_map     makes the legacy import idempotent
 schema_migrations        applied migration versions
 ```
@@ -176,7 +176,7 @@ clears the closure details.
 ## Significant decisions
 
 1. **Investigators belong to users, not servers.** The personal library is independent of any server; servers only influence which investigator is *active*.
-2. **Scoped active selection.** Lookup order is most specific first: `guild:<id>` then `global`. `global` is a *default*: `/character select … everywhere:True` sets it, but any server where the player chose someone keeps that choice. `/character unselect` removes the server choice (or the default with `everywhere:True`); `/character list` shows which layer is in effect. In DMs only the default exists. A campaign scope slots in ahead of the guild without schema changes.
+2. **Scoped active selection.** Lookup order is most specific first: `guild:<id>` then `global`. `global` is a *default*: `/character select … everywhere:True` sets it, but any server where the player chose someone keeps that choice. `/character unselect` removes the server choice (or the default with `everywhere:True`); `/character list` shows which layer is in effect. In DMs only the default exists. Campaign participation is tracked separately in `campaign_investigators`.
 3. **New table names.** The old code read `characters`/`attributes`/`guild_settings`, which no migration created, so real databases may contain hand-made versions of unknown shape. Using `investigators` etc. guarantees `CREATE TABLE IF NOT EXISTS` never silently adopts a legacy table. Migration 007 imports legacy rows when an owner can be determined and never modifies the originals.
 4. **Ownership enforced in one place.** `InvestigatorService` takes the acting user's ID on every call; "not found" and "not yours" are indistinguishable. Views re-check the clicking user, and triggers back this up in the database.
 5. **Characteristics as columns, skills as rows.** The eight characteristics are fixed by the rules and benefit from typed columns and CHECKs. Skills are open-ended. Each specialization has its own skill key.
@@ -235,7 +235,8 @@ Use the posting interaction's channel, including for every decision sharing one
 button. A Console form that needs another decision uses `forwarding` to create
 that question and settle the form in one transaction before sending the prompt.
 Submitting a form withdraws older copies of the same kind for that user and hero.
-The final damage application closes the post, including the last share of a blast.
+Applying the last hit or blast share closes the stored `damage.post` question.
+The Apply button stays visible in case History reverts a hit.
 
 ### Announcing finished sheet changes
 

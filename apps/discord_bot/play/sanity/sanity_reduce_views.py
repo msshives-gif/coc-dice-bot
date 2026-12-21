@@ -11,47 +11,18 @@ from apps.discord_bot.play.sanity.insane_talent_draw import talent_receipt
 from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, original_post
 from apps.discord_bot.play.sanity.sanity_news import onset_event
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.panels import ConfirmView, Ctx
+from apps.discord_bot.posts.panels import ConfirmView, ctx_for
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
 from cocbot.campaigns import event_kinds as ek, questions, sanity_day as SD, sanity_loss as SL
-from cocbot.campaigns.concealed import concealed_campaign
-from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, localize, render
+from cocbot.i18n import Msg, label, render
 from cocbot.pulp import rules as R
-from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import confirm_text, split_message
 from cocbot.ui.sanity_loss_text import loss_text
 
 log = logging.getLogger(__name__)
-
-
-def _ctx(db_path: str, interaction, lang: str) -> Ctx:
-    return Ctx(db_path, interaction.user.id, interaction.guild_id, lang, getattr(interaction, "channel_id", None))
-
-
-def recover_reduction(conn, db_path, user, channel, lang, roll_id, event=None):
-    """The loss on the roll is the offer. Only confirming a price needs a question of its own."""
-    rec = SL.stored(conn, roll_id)
-    if not rec or rec.player_id != str(user) or (event is not None and event != rec.event_id):
-        return None, None
-    roll = SL._roll(conn, roll_id)
-    if (not SL.is_sanity_roll(roll) or str(roll.channel_id) != str(channel)
-            or concealed_campaign(conn, roll_id) is not None
-            or CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset != PULP
-            or not SL.offers_reduce(conn, rec)):
-        return None, None
-    try:
-        SL.check_reduce(conn, user, roll_id)
-    except CharacterError as exc:
-        return None, localize(exc.args[0], lang) if event is not None else None
-    if SL.reduction(conn, roll_id):
-        return None, render("rs3_reduce_done_already", lang) if event is not None else None
-    view = ReduceView(db_path, rec, lang)
-    view.sanity_post_id = loss_message_id(conn, rec, channel)
-    return view, None
 
 
 def loss_message_id(conn, rec, channel):
@@ -117,7 +88,7 @@ class ReduceView(QuestionView):
                      message, halve: bool = True) -> None:
         """The private confirmation, worded as /pulp sanity's; Confirm reduces and edits the posted loss."""
         from apps.discord_bot.play.luck.pulp_views import close_confirmation
-        ctx = _ctx(self.db_path, interaction, lang)
+        ctx = ctx_for(self.db_path, interaction, lang)
         guild, channel = interaction.guild_id, getattr(interaction, "channel_id", None)
         try:
             with get_conn(self.db_path) as conn:

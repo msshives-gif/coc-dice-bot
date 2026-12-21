@@ -7,7 +7,7 @@ from apps.discord_bot.keeper.console_history import HistoryView
 from apps.discord_bot.keeper.keeper_views import AdjustModal, DetailView, ask_confirmation, render_detail
 from apps.discord_bot.keeper.roster_views import RequestView
 from apps.discord_bot.posts import announcer
-from apps.discord_bot.posts.console_panels import t
+from apps.discord_bot.keeper.console_panels import t
 from cocbot.campaigns.service import CampaignService
 from cocbot.db.connection import get_conn
 from cocbot.i18n import timestamp

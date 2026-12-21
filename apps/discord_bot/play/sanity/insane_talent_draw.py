@@ -12,7 +12,6 @@ from cocbot.characters.service import InvalidState
 from cocbot.db import repo_investigators as repo
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, render
-from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.pulp.one_tx import one_tx
 from cocbot.ui.pulp_text import table_text
@@ -59,52 +58,6 @@ def legacy_award(conn, event):
                                          (iid, keys[name])).fetchone():
             return name
     return None
-
-
-def legacy_add(conn, db_path, interaction, lang):
-    """Import a result only from its own Add post and only for its named participant."""
-    from apps.discord_bot.recovery.question_recovery import recover
-    msg, channel, user = interaction.message, interaction.channel_id, interaction.user.id
-    table = data.tables()["insane_talents"]
-    head = (msg.content or "").partition("\n")[0]
-    result = next(((entry, n) for entry in table.entries for n in range(entry.low, entry.high + 1)
-                   if any(head == render("pp_table_head", loc, table=table.name, die=table.die, roll=n,
-                                         entry=entry.name) for loc in ("en", "zh"))), None)
-    if not result:
-        return None, None
-    entry, n = result
-    with one_tx(conn) as tx:
-        svc = CampaignService(tx)
-        camp = svc.campaign_for_channel(channel)
-        if not camp:
-            return None, None
-        row = tx.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? AND user_id=? "
-                         "AND status='active'", (camp.id, str(user))).fetchone()
-        if not row:
-            return None, None
-        inv = svc._view(svc._participant(camp.id, row[0]))
-        if not any(render("nt_about", loc, name=inv.name) in msg.content.splitlines() for loc in ("en", "zh")):
-            return None, None
-        prior = tx.execute("SELECT event_id FROM questions WHERE kind='mythos' AND channel_id=? "
-                           "AND investigator_id=? AND campaign_id=? AND CAST(message_id AS INTEGER)<? "
-                           "ORDER BY event_id DESC LIMIT 1", (str(channel), inv.id, camp.id, int(msg.id))).fetchone()
-        if not prior:
-            return None, None
-        event = prior[0]
-        require_insane_offer(tx, camp.id, inv.id, channel, event)
-        receipt = talent_receipt(tx, event)
-        if not receipt:
-            if held := legacy_award(tx, event):
-                return None, render("talent_already_held", lang, key=held)
-            view = insane_talent_view(tx, db_path, lang, Target(inv, camp.id, event), entry, n,
-                                      onset_roll(tx, event), channel, user, message=msg.id)
-            if not view:
-                return None, render("talent_already_held", lang, key=entry.name)
-            view.sanity_post_id = msg.id
-            return view, None
-    if str(msg.id) != receipt["message_id"] or receipt["status"] != "open":
-        return None, render("nb_used", lang)
-    return recover(db_path, user, channel, lang, custom=f"question:{receipt['question_id']}:add")
 
 
 def draw_insane_talent(db_path, lang, target, actor, channel, rng, roll=None):

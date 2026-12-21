@@ -25,9 +25,10 @@ the code: `cocbot/campaigns/sanity_bouts.py::_pick_codes` maps the old condition
 table entry, because old conditions and History rows still carry it.
 
 What is not stored: class names and module names (no pickles; `Msg.__reduce__` in `cocbot/i18n.py` turns a message
-into plain text). One surprise: `apps/discord_bot/play/combat/combat_views.py::_button_kind` compares view class names as strings
-(`"MajorConView"`, `"StabilisedView"`, `"DyingView"`, `"StdDyingView"`), so renaming one of those classes silently
-changes which line a damage post closes with.
+into plain text). Two runtime checks compare class names as strings in `apps/discord_bot/play/combat/combat_views.py`.
+`_button_kind` uses `MajorConView`, `StabilisedView`, `DyingView` and `StdDyingView` for the closing line.
+`applied_post` also checks `MajorConView` to drop an obsolete wound and avoid offering a second CON roll.
+Update both when renaming.
 
 ## Bug report attachments
 
@@ -272,13 +273,13 @@ reads the custom id. These formats are parsed, so posts already in Discord need 
 |---|---|---|
 | `question:<question id>:<suffix>` | `apps/discord_bot/posts/questions.py::Question.tag` | `apps/discord_bot/recovery/question_recovery.py::recover` |
 | `roll:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/undone.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
-| `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::recover_control`, `apps/discord_bot/play/combat/combat_luck_views.py::side_buttons` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
+| `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/recovery/opposed_recovery.py::recover_control`, `apps/discord_bot/play/combat/combat_luck_views.py::side_buttons` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/play/combat/damage_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `fight_back:<contest>:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/play/combat/weapon_pick_views.py::PickSearchModal.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` (a hint only) |
 | `concealed:<roll id>` | `apps/discord_bot/keeper/sheet_and_check.py::PostConcealedView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
-| `set.luck:<roll id>` | `apps/discord_bot/play/combat/combat_luck_views.py::_add_set_luck` | `apps/discord_bot/recovery/screen_recovery.py::recover_table_control` |
+| `set.luck:<roll id>` | `apps/discord_bot/play/combat/combat_luck_views.py::_add_set_luck` | `apps/discord_bot/recovery/play_control_recovery.py::recover_table_control` |
 | `san.reduce:<roll id>:<event id>` | `apps/discord_bot/play/sanity/sanity_reduce_views.py::ReduceView.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
-| `san.resilient:<roll id>:<event id>:<suffix>` | `apps/discord_bot/play/sanity/sanity_reduce_views.py::ResilientModal.__init__` | `apps/discord_bot/recovery/screen_recovery.py::recover_table_control` |
+| `san.resilient:<roll id>:<event id>:<suffix>` | `apps/discord_bot/play/sanity/sanity_reduce_views.py::ResilientModal.__init__` | `apps/discord_bot/recovery/play_control_recovery.py::recover_table_control` |
 | `san.talent:<event id>:<roll id or 0>` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
 | `screen:<screen>:<channel id>:<investigator id>:<detail>:<suffix>` | `apps/discord_bot/posts/screen_tags.py::tag`, `apps/discord_bot/posts/screen_tags.py::tag_form`, `apps/discord_bot/posts/screen_tags.py::tag_step` | `apps/discord_bot/recovery/screen_recovery.py::recover` |
 | `tr3_adjust:<interaction id>:set` or `:cancel` | `apps/discord_bot/keeper/adjust_commands.py::player_command` | `apps/discord_bot/recovery/dead_buttons.py::reply` (an expiry reply only) |
@@ -299,8 +300,8 @@ An old post whose buttons carry random ids is recognised by its posted text: the
 (`ks_btn_post`, `b16s_btn_talent`, `rs3_btn_reduce`, `b15l_btn_set_luck`, `po_button`, `luck_button`,
 `b15l_btn_side_luck`, the opposed **Roll damage** label), a menu's placeholder (`b15w_pick_ph`, `b15w_list_ph`),
 and lines of the post or its embed (`po_header`, `rs3_head`, `delete_confirm`, sheet and editor titles and
-footers), in `_legacy_id`, `apps/discord_bot/recovery/screen_recovery.py::_old_control`,
-`apps/discord_bot/recovery/screen_recovery.py::legacy_hint` and `apps/discord_bot/play/rolls/opposed_views.py::legacy_control`.
+footers), in `_legacy_id`, `apps/discord_bot/recovery/play_control_recovery.py::_old_control`,
+`apps/discord_bot/recovery/screen_recovery.py::legacy_hint` and `apps/discord_bot/recovery/opposed_recovery.py::legacy_control`.
 Rewording one of those keys stops the bot recognising posts made before the ids, in every language.
 
 ### Text keys in stored rows

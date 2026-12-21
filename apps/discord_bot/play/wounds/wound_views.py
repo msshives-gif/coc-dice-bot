@@ -6,12 +6,11 @@ from typing import Optional
 
 import discord
 
+from apps.discord_bot.play.once_views import OnceView, post_followup
 from apps.discord_bot.play.rolls.followup_checks import con_roll_for
-# Restart recovery looks up both CON and recovery controls on this module.
-from apps.discord_bot.play.wounds.rest_recovery_views import RecoveryDiceView, RecoveryView, RestDayView, _held
+from apps.discord_bot.play.wounds.rest_recovery_views import _held
 from apps.discord_bot.play.wounds.wound_followups import drop_stale
 from apps.discord_bot.posts import replies
-from apps.discord_bot.posts.once_views import OnceView, post_followup
 from apps.discord_bot.posts.panels import Ctx
 
 from cocbot.campaigns.service import CampaignService
@@ -314,6 +313,6 @@ def heal_how(dice, lang: str) -> str:
     return render("s3_how_d3", lang, die=dice[0]) if dice else render("s3_how_first_aid", lang)
 
 
-__all__ = ["MajorConView", "RecoveryDiceView", "RecoveryView", "RestDayView", "StabilisedView", "StdDyingView",
+__all__ = ["MajorConView", "StabilisedView", "StdDyingView",
            "std_dying_con", "after_check", "con_due", "dying_roll", "heal_how", "hit_gone", "hourly_roll",
            "std_view", "pending_view"]

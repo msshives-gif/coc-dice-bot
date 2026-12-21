@@ -94,7 +94,7 @@ class DeadButtonTests(unittest.TestCase):
         with mock.patch.object(discord.InteractionResponse, "edit_message", edit), \
                 mock.patch.object(discord.InteractionResponse, "send_message", send), \
                 mock.patch.object(discord.Webhook, "send", follow):
-            with self.assertLogs("apps.discord_bot.posts.announcer", level="WARNING") as timing:
+            with self.assertLogs("apps.discord_bot.posts.response_watch", level="WARNING") as timing:
                 live_calls = self.t.arun(run())
         self.assertEqual(len(timing.records), 1)
         self.assertIn("screen:occupation", timing.output[0])

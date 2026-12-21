@@ -172,6 +172,7 @@ class PulpDiscordTests(unittest.TestCase):
         Expected values: docs/PULP.md 1.1-1.3, 1.5, 1.7, 1.8, 1.11, 1.13; archetypes.json (Adventurer:
         DEX or APP, 100 points); talents.json; occupations.json (Pulp Archaeologist: EDU x 4, Credit 10-40)."""
         from apps.discord_bot.creation import pulp_creation_views as P
+        from apps.discord_bot.creation.archetype_points_views import ArchetypePointsModal, ArchetypePointsView
         from apps.discord_bot.creation.points_views import AllocationStepView
         from apps.discord_bot.creation.review_views import ReviewStepView
         from apps.discord_bot.creation.occupation_views import OccupationCardView, OccupationStepView
@@ -263,9 +264,9 @@ class PulpDiscordTests(unittest.TestCase):
         arch_btn = [c for c in alloc.children if getattr(c, "label", "") == "Archetype points"][0]
         _, _, kw = self.click(arch_btn.callback)
         ap = kw["view"]
-        self.assertIsInstance(ap, P.ArchetypePointsView)
+        self.assertIsInstance(ap, ArchetypePointsView)
         self.assertEqual(ap.keys, ["climb", "diving", "drive_auto", "first_aid", "axe"])
-        modal = self.build(lambda: P.ArchetypePointsModal(ap))
+        modal = self.build(lambda: ArchetypePointsModal(ap))
         self.assertIn("100 left", modal.title)
         set_input(modal.inputs["climb"][0], "60")
         set_input(modal.inputs["first_aid"][0], "40")
@@ -587,6 +588,7 @@ class PulpDiscordTests(unittest.TestCase):
         """Four tables of ten (docs/PULP.md 1.8), Cold Blooded must take Hardened (1.9), random
         roll D4 then D10: (1,1) Keen Vision, (2,2) Resilient (talents.json), with a confirmation."""
         from apps.discord_bot.creation import pulp_creation_views as P
+        from apps.discord_bot.creation.pulp_steps import creation_talents
         inv_id = self.pulp_hero(archetype="cold_blooded")
         embed, view = self.step(inv_id, "talents")
         self.assertEqual(list(view.table_selects), ["physical", "mental", "combat", "miscellaneous"])
@@ -602,7 +604,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.arun(kw["view"].save_table(it, "combat", ["hardened"]))
         self.assertIn("At most 2 talents may be chosen", it.response.calls[0][1][0])
         with self.svc() as conn:
-            self.assertEqual(P.creation_talents(conn, inv_id), ["keen_vision", "night_vision"])   # nothing saved
+            self.assertEqual(creation_talents(conn, inv_id), ["keen_vision", "night_vision"])   # nothing saved
         # random roll fills only the open places: none open here, so clear first
         view = kw["view"]
         self.assertTrue(view.random_button.disabled)
@@ -613,7 +615,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("D4 1 (Physical), D10 1 → **Keen Vision**", kw["content"])
         self.assertIn("D4 2 (Mental), D10 2 → **Resilient**", kw["content"])
         with self.svc() as conn:
-            self.assertEqual(P.creation_talents(conn, inv_id), ["keen_vision", "resilient"])
+            self.assertEqual(creation_talents(conn, inv_id), ["keen_vision", "resilient"])
         self.assertIn("This archetype requires the Hardened talent.", kw["embed"].description)
 
     # --- review problems ----------------------------------------------------------------------

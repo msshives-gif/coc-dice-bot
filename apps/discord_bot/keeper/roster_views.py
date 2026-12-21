@@ -8,7 +8,7 @@ import discord
 from apps.discord_bot.posts import replies
 from apps.discord_bot.keeper.console_history import render_history
 from apps.discord_bot.keeper.keeper_views import ask_confirmation, render_detail
-from apps.discord_bot.posts.console_panels import ROSTER_COLOR, with_waiting, campaigns, show, t
+from apps.discord_bot.keeper.console_panels import ROSTER_COLOR, with_waiting, campaigns, show, t
 from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
 from apps.discord_bot.posts.post_views import announce
 from apps.discord_bot.posts.questions import Question

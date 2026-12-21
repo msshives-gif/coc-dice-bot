@@ -50,7 +50,7 @@ Built as a personal passion project to support real tabletop play rather than a 
   own skill with its own points and value, so a hero can hold several languages; the family's own skill
   takes no points. Lore is offered to standard 7e investigators too, with a note for the Keeper
   (details: `docs/PULP.md`, "Specializations")
-* Choose from 113 occupations (searchable in English and Chinese) or a
+* Choose from 114 occupations (searchable in English and Chinese) or a
   custom one, make the occupation's skill choices, then spend occupation points (from the
   occupation's formula) and personal interest points (INT×2) with both budgets tracked, each pool typed
   in one box and previewed before it is saved. It checks
@@ -204,7 +204,8 @@ rolls it on request, or only shows a reminder, is listed in [docs/PULP.md](docs/
 
 Two changes outside Pulp. `/check` and `/roll` take `hidden:True`, which shows the result only to the person
 rolling; a campaign player's `/check` or `/roll` in the campaign's channels cannot be hidden (it is refused: the Keeper
-sees a participant's rolls there). Command and option descriptions, fixed choices and some buttons stay English.
+sees a participant's rolls there). Command and option descriptions and fixed choices stay English.
+The investigator list and most editor buttons stay English too.
 `/language` selects text from the text catalogue (`cocbot/i18n.py`) for creation, skills, many `/check` lines and
 sheet details such as Pulp, belief, specialisations and the campaign note.
 Searching by a Chinese name still works.
@@ -475,14 +476,6 @@ the bot's own text is in `cocbot/i18n.py` (English and Chinese for every entry),
 go in a new migration that inserts into `skill_def_i18n` and `skill_def_aliases` (copy the shape
 of `data/sql/004_seed_i18n_en.sql`), numbered 101 or above: numbers below 100 belong to the
 original project ([AGENTS.md](AGENTS.md), "Migrations").
-
----
-
-## Roadmap
-
-Next: occupations and skill-point allocation, age rules, Luck
-spending, Sanity rolls, campaigns with Keeper permissions. Details in
-[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 

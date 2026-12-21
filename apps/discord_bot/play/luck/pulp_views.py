@@ -18,6 +18,7 @@ import discord
 
 from apps.discord_bot.posts import announcer, replies
 
+from apps.discord_bot.play.wounds.wound_followups import SanityRollView
 from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.posts.panels import Ctx, OwnedView, ConfirmView
@@ -327,13 +328,11 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
             if latest_is_loss(conn, hero.ctx.campaign.id, hero.inv.id):
                 prompt += "\n\n" + render("b15t_tg_applied", ctx.lang)
     if kind == "avoid_death":       # a Sanity roll follows; the post carries "Roll Sanity"
-        from apps.discord_bot.play.wounds.wound_followups import SanityRollView
         outcome = lambda res, archive=False: f"{outcome_text(res, ctx.lang, camp, held, archive=archive)}\n{render('nb_cheat_death_san', ctx.lang)}"  # noqa: E731
 
         async def poster(it: discord.Interaction, text: str) -> bool:
             return await post_public(it, text, view=SanityRollView(ctx, (hero.inv.id, hero.inv.name)))
     if kind == "scratch" and hero.ctx is not None:     # (pp. 61, 66-67): back from dying, a Sanity roll
-        from apps.discord_bot.play.wounds.wound_followups import SanityRollView
         saved: dict = {}
 
         def outcome(res, archive=False) -> str:          # noqa: F811 - the scratch's outcome, with the near-death Sanity roll

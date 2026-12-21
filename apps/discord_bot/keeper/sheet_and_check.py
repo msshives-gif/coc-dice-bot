@@ -1,4 +1,4 @@
-"""`/keeper sheet` and `/keeper check`, and the Keeper Console's Sheet button.
+"""`/keeper sheet` and `/keeper check`.
 
 The sheet is the participant's whole sheet as their own sheet view draws it (the campaign's values), shown only to the
 Keeper. The concealed check is cocbot.campaigns.concealed: its result is shown only to the Keeper, with no Luck, Push
@@ -13,6 +13,7 @@ from typing import Optional
 from types import SimpleNamespace
 
 from cocbot.campaigns import event_kinds as ek
+from apps.discord_bot.posts.channels import post_channel
 from apps.discord_bot.posts import announcer, replies
 import discord
 
@@ -166,7 +167,6 @@ class PostConcealedView(announcer.View):
     async def _publish(self, interaction: discord.Interaction) -> None:
         """Send first; the reveal is recorded and the button removed only once the post went out. A post that
         fails records nothing, keeps the button and says so once."""
-        from apps.discord_bot.posts.announcer import post_channel
         ctx = campaign_command_context(self.db_path, interaction)
         try:
             with get_conn(self.db_path) as conn:

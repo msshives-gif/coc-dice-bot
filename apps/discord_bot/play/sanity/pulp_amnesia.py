@@ -139,7 +139,6 @@ class AmnesiaView(QuestionView):
                 roll = out.roll
                 if roll.investigator_id != self.s.investigator_id:
                     from cocbot.characters.service import InvalidState
-                    from cocbot.i18n import Msg
                     raise InvalidState(Msg("nb_switched", name=self.name))
                 removed = A.crisis_roll(conn, interaction.user.id, self.s.condition_id, roll.id, outcome(roll).passed)
         except (CharacterError, CheckTargetError) as e:

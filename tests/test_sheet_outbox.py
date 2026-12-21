@@ -86,7 +86,9 @@ def test_all_interactions_and_recovery():
     from apps.discord_bot.posts import announcer
     from apps.discord_bot.campaigns.campaign_cog import CampaignCog
     from apps.discord_bot.keeper.keeper_cog import KeeperCog
-    from apps.discord_bot.main import CocBot, CharacterCog, PulpCog, register_commands
+    from apps.discord_bot.main import CocBot, register_commands
+    from apps.discord_bot.sheet.characters_cog import CharacterCog
+    from apps.discord_bot.play.luck.pulp_cog import PulpCog
 
     async def exercise(path, iid):
         bot = CocBot(path)

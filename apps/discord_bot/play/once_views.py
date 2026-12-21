@@ -8,7 +8,7 @@ import discord
 
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView
-from apps.discord_bot.posts.post_gate import refused
+from apps.discord_bot.play.post_gate import refused
 from apps.discord_bot.posts.post_views import drop_buttons, shown_view
 from apps.discord_bot.posts.questions import Question
 
@@ -19,11 +19,6 @@ from cocbot.i18n import label, render
 from cocbot.pulp.service import PulpService
 
 log = logging.getLogger(__name__)
-
-
-def ctx_for(db_path: str, interaction: discord.Interaction, lang: str) -> Ctx:
-    return Ctx(db_path=db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
-               channel_id=getattr(interaction, "channel_id", None))
 
 
 class OnceView(Question, OwnedView):
@@ -135,7 +130,6 @@ class OnceView(Question, OwnedView):
 
 async def post_followup(interaction: discord.Interaction, text: str, view=None) -> None:
     """A public line after a button's own answer (its view held, so its buttons go when it times out)."""
-    extra = {"view": view} if view is not None else {}
     try:
         await announcer.post(interaction, text, view)
     except discord.HTTPException:

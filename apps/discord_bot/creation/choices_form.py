@@ -29,7 +29,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from apps.discord_bot.posts import announcer, replies
 import discord
 
-from apps.discord_bot.creation import creation_display as standing
+from apps.discord_bot.creation import creation_display
 from apps.discord_bot.creation.creation_views import StepView, base_embed, creation
 from apps.discord_bot.creation.choices_views import choice_slots
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
@@ -180,7 +180,7 @@ def name_hint(r, family: str) -> str:
 def _part_texts(r, p: Plan, saved: Dict[int, Tuple[str, ...]]) -> Dict[int, dict]:
     """Per slot in a form: its label, description, option labels ("Listen 60 (base 20)"), the text box's hint
     and the name saved, all read while the step is drawn."""
-    value = standing.skill_values(r)
+    value = creation_display.skill_values(r)
     out: Dict[int, dict] = {}
     for part in p.parts:
         options = []
@@ -207,12 +207,12 @@ def choices_step(r, cf_draft: Draft = (), cf_refunds: Sequence[Tuple[str, int]] 
     p = plan(r)
     e = base_embed(r, "choices", "cf_footer") if p.parts else base_embed(r, "choices")
     if not p.slots:
-        e.description = "\n".join((standing.balance(r), "", r.t("choices_none", occ=occupation_label(occ, r.lang))))
+        e.description = "\n".join((creation_display.balance(r), "", r.t("choices_none", occ=occupation_label(occ, r.lang))))
         return e, ChoicesFormView(r, p, (), (), ())
     total = sum(choice_count(occ.slots[i]) for i in p.slots)
     done = sum(min(len(p.saved(i)), choice_count(occ.slots[i])) for i in p.slots)
-    lines = [standing.balance(r), "",
-             standing.once("choices_header", r.lang, occ=occupation_label(occ, r.lang), done=done, total=total,
+    lines = [creation_display.balance(r), "",
+             creation_display.once("choices_header", r.lang, occ=occupation_label(occ, r.lang), done=done, total=total,
                            left=total - done), "",
              choices_text(occ, p.picks, r.names, lang=r.lang)]
     if cf_refunds:

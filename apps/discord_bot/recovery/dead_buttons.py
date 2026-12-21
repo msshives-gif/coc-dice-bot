@@ -14,7 +14,8 @@ no help: it stays False while a live callback is still working. The store is pri
 lookup of a non-persistent view): every read is guarded, and anything unexpected reads as "cannot tell", which says
 nothing, never a crash or a second answer.
 
-damage_again: the stored attack's Roll damage, attached again under /rolls roll:<n>.
+damage_again restores available controls under /rolls roll:<n>, including concealed and opposed checks,
+stored questions, Push, Luck, healing, treatment and damage.
 """
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ import discord
 
 from apps.discord_bot.posts import replies
 from apps.discord_bot.keeper.adjust_commands import ADJUST_CONFIRM_PREFIX
-from apps.discord_bot.play.rolls import opposed_views
+from apps.discord_bot.recovery import opposed_recovery
 from cocbot.rolls.outcome import outcome
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render
@@ -140,7 +141,7 @@ def _legacy_id(db_path, interaction, custom, item):
                 (message.id, str(channel))).fetchone()
             if row:
                 return f"san.reduce:{row[0]}:{row[1]}"
-        action = opposed_views.legacy_control(conn, db_path, message, channel, item, footer)
+        action = opposed_recovery.legacy_control(conn, db_path, message, channel, item, footer)
         if action:
             return f"{action[0]}:{action[1]}:{custom}"
     return custom
@@ -159,7 +160,7 @@ def _opposed_reply(db_path, interaction, custom, lang):
             return None, closed
         if action == "fight_back":
             return None, render("opposed_weapon_resume", lang, id=roll.id) if can_answer(svc, roll, user) else closed
-        view = opposed_views.recover_control(conn, db_path, roll, user, channel, lang,
+        view = opposed_recovery.recover_control(conn, db_path, roll, user, channel, lang,
                                              action=action, message=interaction.message)
         # A replacement may have gone out before anyone pressed the stale invitation.
         if (roll.luck_spent and not roll.opposed_by and roll.opposed_of == roll.id
@@ -189,7 +190,7 @@ async def reply(client, interaction) -> None:
                          custom=key)
     pressed_id = raw.split(":")
     if not view and not line and (pressed_id[0] in ("set.luck", "san.resilient") or len(pressed_id) == 1):
-        from apps.discord_bot.recovery.screen_recovery import recover_table_control
+        from apps.discord_bot.recovery.play_control_recovery import recover_table_control
         if await recover_table_control(client.db_path, interaction, pressed_id, lang):
             return
     if (not view and not line and interaction.type is discord.InteractionType.component
@@ -208,12 +209,12 @@ async def reply(client, interaction) -> None:
             line = legacy_hint(interaction.message, lang)
             if not private and str(getattr(pressed, "emoji", "")) == "💥" and getattr(message, "content", None):
                 with get_conn(client.db_path) as conn:
-                    line = opposed_views.legacy_damage_hint(conn, client.db_path, message, interaction.channel_id,
+                    line = opposed_recovery.legacy_damage_hint(conn, client.db_path, message, interaction.channel_id,
                                                            interaction.user.id, lang, pressed)
             if private and any(getattr(pressed, "placeholder", None) == label(code, loc, 150)
                                for loc in ("en", "zh", "both") for code in ("b15w_pick_ph", "b15w_list_ph")):
                 with get_conn(client.db_path) as conn:
-                    line = opposed_views.legacy_weapon_hint(conn, interaction.channel_id, interaction.user.id, lang)
+                    line = opposed_recovery.legacy_weapon_hint(conn, interaction.channel_id, interaction.user.id, lang)
     if view and hasattr(view, "sanity_post_id") and message is not None and not private:
         view.sanity_post = message
     opposed = custom[0] in ("against", "opposed_luck", "opposed_damage", "fight_back")
@@ -290,7 +291,7 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
         svc = RollService(conn)
         roll = svc._get(roll_id)
         if roll and roll.opposed_of:
-            from apps.discord_bot.play.rolls.opposed_views import recover_control
+            from apps.discord_bot.recovery.opposed_recovery import recover_control
             from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
             # An open menu already offers the exact prices. Keep it alongside any Tick.
             if any(isinstance(getattr(item, "question", None), LuckConfirmView)

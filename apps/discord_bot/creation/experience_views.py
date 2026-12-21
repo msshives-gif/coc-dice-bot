@@ -13,6 +13,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from apps.discord_bot.posts import announcer, replies
 import discord
 
+from apps.discord_bot.creation.creation_display import _clip, balance
 from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation, render_step
@@ -31,10 +32,6 @@ from cocbot.specializations import names_for
 
 FIELD_LIMIT = 1024
 NONE = "none"
-
-
-def _clip(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def _name(r: R, tokens: Sequence[str]) -> str:
@@ -106,7 +103,6 @@ def package_screen(r: R, check, ppage: int = 0, alloc_page: int = 0, mode: str =
     inv = r.inv
     t = xp.taken(r.svc.conn, inv)
     e = base_embed(r, "allocation")
-    from apps.discord_bot.creation.creation_display import balance
     lines = [balance(r, check), "", r.t("xp_intro"), permission_text(r)]
     keys: List[str] = []
     families: List[str] = []
@@ -455,7 +451,6 @@ class PackageSpecView(SpecNameView):
 
 
 def naming_screen(r: R, check, family: str, ppage: int, alloc_page: int, mode: str, named, named_specs):
-    from apps.discord_bot.creation.creation_display import balance
     e = base_embed(r, "allocation")
     e.description = (balance(r, check) + "\n\n" + "\n".join(spec_lines(r, family, "xp_spec_intro")))[:4096]
     return e, PackageSpecView(r.ctx, r.inv.id, family, spec_options(r, family), ppage, alloc_page, mode, named,

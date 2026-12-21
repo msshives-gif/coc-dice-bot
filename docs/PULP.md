@@ -1912,7 +1912,8 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 - the text Discord fixes when commands are registered (command and option descriptions, the choices
   of an option) is English only. Upstream shows English and Chinese together there, so a
   Chinese-language user no longer gets Chinese in those places.
-- List controls, some editor buttons and some character replies stay English. `/language` selects
+- The investigator list and most editor buttons stay English, as do some character replies.
+  `/language` selects
   entries from the text catalogue (`cocbot/i18n.py`) for creation, skills, many `/check` lines and parts
   of the sheet, including Pulp, belief, specialisation names and the campaign note.
 - `/check` accepts Chinese names and aliases. A typed Chinese name stays Chinese, a picked skill

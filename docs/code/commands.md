@@ -143,7 +143,7 @@ question (`apps/discord_bot/play/luck/pulp_views.py::confirm_then_post`).
 | conscious | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.conscious` | `cocbot/pulp/service.py::PulpService.stay_conscious` | `tests/test_pulp_discord_integration.py` | Yes: `spend` |
 | talent_luck | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.talent_luck` | `cocbot/pulp/service.py::PulpService.talent_spend` | `tests/test_talent_roll_options.py` | Yes: `spend` |
 | recover | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.recover` | `cocbot/pulp/service.py::PulpService.recover_luck` | `tests/test_pulp_discord_play.py` | Only when run again within twelve hours: `personal.luck` (`apps/discord_bot/play/luck/pulp_cog.py::confirm_recovery`) |
-| wound | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.wound` | `cocbot/campaigns/hits.py::plan`; applied by `apps/discord_bot/play/luck/pulp_cog.py::apply_wound` and `apps/discord_bot/play/sanity/insane_talent_effects.py::write_wound` | `tests/test_pulp_discord_play.py` | Yes when the hit asks first: `wound` (`apps/discord_bot/play/sanity/insane_talent_effects.py::wound_choice`); with `apply:false` and the insane CON talent: `preview` (`apps/discord_bot/play/sanity/insane_talent_effects.py::con_view`) |
+| wound | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.wound` | `cocbot/campaigns/hits.py::plan`; applied by `apps/discord_bot/play/luck/pulp_cog.py::apply_wound` and `apps/discord_bot/play/wounds/hit_resistance.py::write_wound` | `tests/test_pulp_discord_play.py` | Yes when the hit asks first: `wound` (`apps/discord_bot/play/wounds/hit_resistance.py::wound_choice`); with `apply:false` and the insane CON talent: `preview` (`apps/discord_bot/play/wounds/hit_resistance.py::con_view`) |
 | heal | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.heal` | `cocbot/pulp/service.py::PulpService.heal` | `tests/test_pulp_discord_play.py` | No |
 | table | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.table` | `cocbot/pulp/rules.py::roll_table`, `cocbot/pulp/rules.py::random_talents` | `tests/test_pulp_table_results.py` | Yes: `table` and `table.mark` on the Apply and mark buttons (`apps/discord_bot/play/sanity/table_views.py::TableNextView`); an amnesia result adds `amnesia` (`apps/discord_bot/play/sanity/pulp_amnesia.py::AmnesiaView`) |
 | talents | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.talents` | `cocbot/ui/pulp_text.py::talents_messages` | `tests/test_pulp_discord_play.py` | No (the choice and understanding buttons are plain views) |
@@ -173,7 +173,7 @@ It calls the registration functions below for the other commands.
   After a restart, `/rolls roll:N` offers Luck and Push again.
 - `opposed:true` goes to `apps/discord_bot/play/rolls/opposed_views.py::start_opposed`. Its Roll against, Luck and Roll
   damage buttons are not stored; their custom ids carry the roll number, and
-  `apps/discord_bot/play/rolls/opposed_views.py::recover_control` rebuilds them after a restart. Later steps store `defence`,
+  `apps/discord_bot/recovery/opposed_recovery.py::recover_control` rebuilds them after a restart. Later steps store `defence`,
   `tie` and `swap`.
 - `bullets:` and `shots:` go to `apps/discord_bot/play/combat/shot_sets.py::auto_fire` and
   `apps/discord_bot/play/combat/shot_sets.py::several_shots`; their damage controls store `damage.*` kinds. The shooter's

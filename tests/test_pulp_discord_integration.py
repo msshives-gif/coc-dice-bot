@@ -364,6 +364,7 @@ class IntegrationTests(unittest.TestCase):
         """Setting 3 (docs/PULP.md 1.20): three talents save (the step no longer passes the archetype's 2);
         "Roll randomly" fills the open places and skips talents the hero holds (D4 then D10, 1.8)."""
         from apps.discord_bot.creation import pulp_creation_views as P
+        from apps.discord_bot.creation.pulp_steps import creation_talents
         from cocbot.characters.service import InvestigatorService
         from cocbot.pulp.service import PulpService
         iid = self.hero(archetype="beefcake", select=False)
@@ -383,7 +384,7 @@ class IntegrationTests(unittest.TestCase):
         with mock.patch.object(P, "make_rng", lambda: SeqRandom([1, 1, 3, 1, 2, 1, 2, 2])):
             _, _, kw = self.click(view._random)
         with self.conn() as c:
-            self.assertEqual(P.creation_talents(c, iid), ["keen_vision", "hardened", "resilient"])
+            self.assertEqual(creation_talents(c, iid), ["keen_vision", "hardened", "resilient"])
         self.assertTrue(kw["view"].random_button.disabled)
         _, _, kw = self.click(kw["view"]._random)
         self.assertIn("nothing to roll", kw["content"])

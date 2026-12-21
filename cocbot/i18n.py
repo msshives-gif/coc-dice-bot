@@ -1628,7 +1628,7 @@ CATALOG: Dict[str, tuple] = {
     "np_modal_field": ("Magic points this use costs (1-{max})", "本次使用消耗的魔法值（1-{max}）"),
     "np_amount_invalid": ("Enter a whole number of magic points from 1 to {max}.", "请输入 1 到 {max} 之间的整数魔法值。"),
     "np_reason": ("{skill}: psychic power's cost (roll #{id})", "{skill}：超能力消耗（检定 #{id}）"),
-    # a psychic power's cost above the magic points left: the CON roll (apps/discord_bot/play/wounds/pulp_psychic.py)
+    # a psychic power's cost above the magic points left: the CON roll (apps/discord_bot/play/rolls/psychic_costs.py)
     "ps_btn_con": ("Roll CON (psychic cost)", "进行体质检定（超能力消耗）"),
     "ps_head": ("🔮 **{name}** · {skill} ({how}) costs **{cost}** MP. Starting MP **{mp}**.",
         "🔮 **{name}** · {skill}（{how}）需 **{cost}** 点魔法，原有 **{mp}** 点。"),

@@ -114,7 +114,7 @@ class TalentChoiceView(_Owned):
 
     async def choose(self, interaction: discord.Interaction, value: str) -> None:
         await set_choice(interaction, self.db_path, self.lang, self.investigator_id, self.talent_key, value,
-                         self.public, self.redraw)
+                         self.redraw)
 
 
 class TalentChoiceModal(announcer.Modal):
@@ -134,8 +134,8 @@ class TalentChoiceModal(announcer.Modal):
 
 
 async def set_choice(interaction: discord.Interaction, db_path: str, lang: str, investigator_id: int,
-                     talent_key: str, value: str, public: bool, redraw: Redraw = None) -> None:
-    """Store the choice and say so: posted where talent changes are posted (``public``), else privately. ``redraw``:
+                     talent_key: str, value: str, redraw: Redraw = None) -> None:
+    """Save the choice and reply privately. ``redraw``:
     the screen that asked for it (the creation Talents step) is drawn again, with the choice and the revision it now
     has, so it stays usable."""
     try:

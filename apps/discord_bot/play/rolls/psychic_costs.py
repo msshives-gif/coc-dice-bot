@@ -15,10 +15,9 @@ import discord
 from apps.discord_bot.posts import announcer, replies
 
 from apps.discord_bot.play.rolls.roll_actions import redraw_roll
-from apps.discord_bot.posts.once_views import ctx_for
 from apps.discord_bot.posts.questions import Question, QuestionModal
 
-from apps.discord_bot.posts.panels import Ctx, OwnedView
+from apps.discord_bot.posts.panels import Ctx, OwnedView, ctx_for
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs, run_check
@@ -90,7 +89,6 @@ def payment_text(p, lang: str, hp_now: Optional[int] = None, hp_max: Optional[in
     else:
         how = render("np_how_push", lang)
     if p.con:                           # more than the magic points left: the CON roll
-        from apps.discord_bot.play.wounds.pulp_psychic import con_text
         return con_text(p, how, lang, hp_now, hp_max)
     lines = [render("np_paid", lang, name=p.investigator_name, skill=p.skill, how=how, cost=p.cost, old=p.old,
                     new=p.new)]
@@ -116,10 +114,8 @@ async def _psychic_pay(parent, interaction: discord.Interaction, lang: str, amou
         await replies.reply_error(interaction, e, ctx.db_path)
         return
     if p.pending:                       # more than the magic points left: nothing taken, "Roll CON"
-        from apps.discord_bot.play.wounds.pulp_psychic import show_pending
         await show_pending(parent, interaction, p, lang, bool(roll.private))
     else:
-        from apps.discord_bot.play.wounds.pulp_psychic import _send
         await _send(interaction, payment_text(p, lang), bool(roll.private))
     await redraw_roll(parent, parent_message(parent, interaction))
 
@@ -127,7 +123,6 @@ async def _psychic_pay(parent, interaction: discord.Interaction, lang: str, amou
 async def _already(parent, interaction: discord.Interaction, p, lang: str) -> None:
     """The cost was paid, or waits for its CON roll: then its post again, with "Roll CON", to the roller."""
     if p.pending:
-        from apps.discord_bot.play.wounds.pulp_psychic import show_pending
         await show_pending(parent, interaction, p, lang, True)
         return
     await replies.private(interaction, f"{render('ps_settled' if p.con else 'np_already', lang)}\n{payment_text(p, lang)}")
@@ -285,7 +280,6 @@ def _hp_now(conn, p) -> Optional[int]:
             svc = CampaignService(conn)
             part = svc._participant(p.campaign_id, p.investigator_id)
             return None if part is None else resource_value(svc._view(part), "hp")
-        from cocbot.db import repo_investigators as repo
         inv = repo.get(conn, p.investigator_id)
         return None if inv is None else inv.hp
     except Exception:                                   # noqa: BLE001 - only the wording depends on it
@@ -330,7 +324,7 @@ def _wound(conn, s, user_id, guild_id, channel_id, lang: str):
 async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False, question=None, answer="pay", line=None):
     """Collect a contingent answer before rolling. Never commit the cost check,
     a push, a replacement or a Luck spend while its HP payment is unresolved."""
-    from apps.discord_bot.play.sanity.insane_talent_effects import HitChoice
+    from apps.discord_bot.play.wounds.hit_resistance import HitChoice
     user = interaction.user.id
     view = None
     from apps.discord_bot.posts.questions import restoring

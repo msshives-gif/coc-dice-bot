@@ -4,7 +4,7 @@ import logging
 from io import BytesIO
 from typing import Optional
 
-from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts import announcer, replies, response_watch
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -47,7 +47,7 @@ class CocBot(commands.Bot):
         # a press no live view answers is told so (apps/discord_bot/recovery/dead_buttons.py); checked here, in
         # the same synchronous call in which discord.py handed the press to its view store
         if event_name == "interaction" and args:
-            announcer.watch_response(args[0])
+            response_watch.watch_response(args[0])
             catch(self, args[0])
         super().dispatch(event_name, *args, **kwargs)
 

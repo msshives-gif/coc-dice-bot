@@ -47,10 +47,6 @@ def _color_for_band(band: str) -> discord.Color:
     }.get(band, discord.Color.blurple())
 
 
-def _fmt_int(x: Optional[int]) -> str:
-    return "—" if x is None else str(x)
-
-
 @dataclass(frozen=True)
 class CheckEmbedInput:
     # Identity
@@ -60,23 +56,14 @@ class CheckEmbedInput:
 
     # Roll core
     rolled: int                          # the final/selected d100 result (after B/P selection)
-    raw_units: Optional[int] = None      # d10 ones digit (optional, for debugging)
-    raw_tens: Optional[int] = None       # d10 tens digit (optional, for debugging)
 
     # Bonus/Penalty handling
     bp_dice: int = 0                     # absolute count
     bp_mode: Optional[str] = None        # "bonus" | "penalty" | None
     bp_candidates: Optional[Sequence[int]] = None  # list of candidate d100s, include rolled too
 
-    # Extra context
-    pushed: bool = False
-    luck_spent: int = 0
-    luck_after: Optional[int] = None
-    notes: Optional[str] = None          # e.g. "Darkness: -20 applied"
-
     # Optional: show character sheet values
     base_value: Optional[int] = None     # pre-mod skill
-    mod_total: Optional[int] = None      # total modifier applied to base to get skill_value
 
     # Campaign rules (critical range / fumble mode) and a footer note naming them
     rules: CheckRules = RAW_RULES
@@ -93,8 +80,7 @@ class CheckEmbedInput:
 
 
 CHECK_WORDS = {"target": "Target", "hard": "Hard", "extreme": "Extreme", "base": "Base", "mod": "Mod", "bonus": "Bonus",
-          "penalty": "Penalty", "dice": "Dice", "pushed": "Pushed", "luck_spent": "Luck Spent", "luck_now": "Luck Now",
-          "notes": "Notes", "check_by": "Check by {actor}", "roll_no": "Roll #{id}"}
+               "penalty": "Penalty", "dice": "Dice", "check_by": "Check by {actor}", "roll_no": "Roll #{id}"}
 
 
 def build_check_embed_old(inp: CheckEmbedInput) -> discord.Embed:
@@ -122,10 +108,10 @@ def build_check_embed_old(inp: CheckEmbedInput) -> discord.Embed:
     # Tier thresholds in one tight line
     desc_lines.append(f"**{w['hard']}:** `{hard}`   **{w['extreme']}:** `{extreme}`")
 
-    # Optional base/mod display (keeps it readable, not spammy)
-    if inp.base_value is not None or inp.mod_total is not None:
+    # The base line always shows a dash for the modifier.
+    if inp.base_value is not None:
         desc_lines.append(
-            f"**{w['base']}:** `{_fmt_int(inp.base_value)}`   **{w['mod']}:** `{_fmt_int(inp.mod_total)}`"
+            f"**{w['base']}:** `{inp.base_value}`   **{w['mod']}:** `—`"
         )
 
     # Bonus/Penalty “candidate rolls” line (this is the part most newer embeds make ugly)
@@ -146,20 +132,6 @@ def build_check_embed_old(inp: CheckEmbedInput) -> discord.Embed:
     if inp.combined_lines:
         desc_lines = list(inp.combined_lines)
 
-    # Pushed / luck lines (short)
-    flags = []
-    if inp.pushed:
-        flags.append(f"**{w['pushed']}**")
-    if inp.luck_spent > 0:
-        if inp.luck_after is None:
-            flags.append(f"**{w['luck_spent']}:** `{inp.luck_spent}`")
-        else:
-            flags.append(f"**{w['luck_spent']}:** `{inp.luck_spent}` → **{w['luck_now']}:** `{inp.luck_after}`")
-    if flags:
-        desc_lines.append(" • ".join(flags))
-
-    if inp.notes:
-        desc_lines.append(f"**{w['notes']}:** {inp.notes}")
     desc_lines.extend(inp.extra_lines)
 
     e = discord.Embed(title=title, description="\n".join(desc_lines), color=color)

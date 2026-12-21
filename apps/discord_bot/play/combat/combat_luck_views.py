@@ -11,6 +11,7 @@ from functools import partial
 from typing import Awaitable, Callable, List, Optional
 from dataclasses import replace
 
+from apps.discord_bot.posts.panels import ctx_for
 from apps.discord_bot.posts import announcer, replies
 import discord
 
@@ -64,7 +65,7 @@ def _eligible(conn, roll) -> bool:
     return roll is not None and roll.investigator_id is not None and RollService(conn)._status(roll).eligible
 
 
-def fumble_button(view: discord.ui.View, db_path: str, roll, lang: str, text: str, then) -> None:
+def fumble_button(view: discord.ui.View, db_path: str, roll, text: str, then) -> None:
     """The Pulp 10 Luck on a fumble or a jam (Pulp Cthulhu p. 61) for this roll, its roller's only: the usual private
     confirmation of /pulp shrug_fumble, keyed to the roll (charged once); ``then(interaction, button, message)``
     redraws the post once paid."""
@@ -73,7 +74,6 @@ def fumble_button(view: discord.ui.View, db_path: str, roll, lang: str, text: st
 
     async def cb(interaction: discord.Interaction) -> None:
         from apps.discord_bot.play.rolls.roll_actions import hero_refusal
-        from apps.discord_bot.posts.once_views import ctx_for
         from apps.discord_bot.play.combat.fumbles import fumble_chain_key
         from apps.discord_bot.play.luck.pulp_views import start_spend
         plang = replies.language(db_path, interaction)
@@ -102,7 +102,7 @@ def fumble_button(view: discord.ui.View, db_path: str, roll, lang: str, text: st
     view.add_item(b)
 
 
-def _fumble_text(conn, roll, lang: str, n: Optional[int] = None, auto: bool = False) -> str:
+def _fumble_text(roll, lang: str, n: Optional[int] = None, auto: bool = False) -> str:
     from apps.discord_bot.play.combat.fumbles import fumble_cost
     jam = outcome(roll).malfunction is not None
     if n is None:
@@ -128,7 +128,7 @@ def side_buttons(view: Optional[discord.ui.View], p, out) -> Optional[discord.ui
             if _eligible(conn, roll):
                 luck.append(roll)
             if roll is not None and offer_fumble(conn, roll) and special_refusal(conn, roll) is None:
-                fumbles.append((roll, _fumble_text(conn, roll, p.lang)))
+                fumbles.append((roll, _fumble_text(roll, p.lang)))
     if not luck and not fumbles:
         return view
     if view is None:
@@ -147,11 +147,11 @@ def side_buttons(view: Optional[discord.ui.View], p, out) -> Optional[discord.ui
         view.add_item(b)
         view.__dict__.setdefault("side_luck_buttons", []).append(b)
     for roll, text in fumbles:
-        fumble_button(view, p.db_path, roll, p.lang, text, partial(_drop_one, view))
+        fumble_button(view, p.db_path, roll, text, lambda _it, button, message: _drop_one(view, button, message))
     return view
 
 
-async def _drop_one(view: discord.ui.View, interaction, button, message) -> None:
+async def _drop_one(view: discord.ui.View, button, message) -> None:
     """A paid offer's button goes from the post it was on."""
     view.remove_item(button)
     if message is not None:
@@ -285,7 +285,7 @@ def set_buttons(db_path: str, d, lang: str):
         rolls = [(v, svc._get(int(v["roll_id"]))) for v in rows]
         luck = any(_eligible(conn, r) for _, r in rolls)
         auto = bool(d.detail.get("auto"))
-        fumbles = [(r, _fumble_text(conn, r, lang, v["n"], auto)) for v, r in rolls
+        fumbles = [(r, _fumble_text(r, lang, v["n"], auto)) for v, r in rolls
                    if r is not None and offer_fumble(conn, r) and special_refusal(conn, r) is None]
     if not luck and not fumbles:
         return None
@@ -294,7 +294,7 @@ def set_buttons(db_path: str, d, lang: str):
         if luck:
             _add_set_luck(view, d.roll_id, lang)
         for roll, text in fumbles:
-            fumble_button(view, db_path, roll, lang, text,
+            fumble_button(view, db_path, roll, text,
                           lambda it, _b, message: redraw_fresh(view, message, it.followup.send))
     return add
 

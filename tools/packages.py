@@ -136,6 +136,5 @@ TO_SPLIT = {
 
 # Maximum lines until each Discord file is split by subject.
 LARGE = {
-    "apps/discord_bot/play/rolls/opposed_views.py": 750,
     "apps/discord_bot/recovery/question_recovery.py": 750,
 }

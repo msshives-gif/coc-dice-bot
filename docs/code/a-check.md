@@ -51,7 +51,7 @@ the roll is stored, and `plain_check` answers with the `/rolls` warning.
 |---|-------|--------------|-----------------|
 | 14 | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView._open` | Every button callback on an `announcer.View` runs inside `announcer.run`. Reads `RollService.luck_status` again and builds `apps/discord_bot/play/rolls/luck_views.py::LuckConfirmView`, the roller's private choice of difficulty | A stored question of kind `luck`, with the roll's `state_version` and the prices shown, committed on its own when the view is built |
 | 15 | `apps/discord_bot/play/rolls/luck_views.py::LuckConfirmView._spend` | A second delivery of the same interaction (its id already in `roll_events`) gets the stored result back. Otherwise `with_cost` (next row) takes over | Nothing yet |
-| 16 | `apps/discord_bot/play/wounds/pulp_psychic.py::with_cost` | Enters `apps/discord_bot/posts/questions.py::Question.answering`, which calls `cocbot/campaigns/questions.py::answering`: `one_tx`, the question re-checked (still open, Luck still allowed, same `state_version`). If a psychic power's cost still has a hit-point part to settle, it asks that question (`psychic.hit`) first and spends nothing | All of step 17 is one transaction |
+| 16 | `apps/discord_bot/play/rolls/psychic_costs.py::with_cost` | Enters `apps/discord_bot/posts/questions.py::Question.answering`, which calls `cocbot/campaigns/questions.py::answering`: `one_tx`, the question re-checked (still open, Luck still allowed, same `state_version`). If a psychic power's cost still has a hit-point part to settle, it asks that question (`psychic.hit`) first and spends nothing | All of step 17 is one transaction |
 | 17 | `cocbot/rolls/service.py::RollService.spend_luck`, then `apps/discord_bot/play/rolls/roll_views.py::settle_change` | `RollService._spend` answers a replayed request id with its first result and refuses a stale panel; updates the roll; takes the Luck; records the event; withdraws a tick the roll no longer earns. `settle_change` re-settles what followed from the old result: a judged roll (`cocbot/pulp/judged.py::undo`), a Sanity INT roll, a week's recovery roll, a psychic cost, a combat Luck spend | `rolls` (`luck_spent`, `effective`, `effective_level`, `state_version` + 1); in a campaign `CampaignService.spend_luck_in_tx` (`investigators.luck`, a `luck_spend` History event), outside one a guarded `UPDATE investigators`; a `roll_events` row of kind `luck_spent` with the interaction id; the question marked `answered`; a pending `sheet_outbox` row from the triggers. Committed when `answering` ends |
 | 18 | `post`, inside `_spend` | Runs after the transaction has closed. Edits the private confirmation, redraws the public post with `roll_embed` and a fresh `roll_view`, claims the outbox rows on it, and posts any follow-ups | New `roll.effect` questions for the redrawn Apply buttons; delivery state |
 
@@ -60,6 +60,16 @@ Pressing Apply instead (`apps/discord_bot/play/rolls/roll_views.py::LuckButtonVi
 `cocbot/pulp/roll_talents.py::RollTalentService.apply` writes a new `rolls` row
 (`cocbot/rolls/service.py::RollService.insert_replacement`) and an `applied` `roll_talents` row naming the roll
 it replaces, then `settle_change` runs. The old roll row is never changed.
+
+## When a push fails
+
+`apps/discord_bot/play/rolls/roll_views.py::PushModal.on_submit` calls `cocbot/rolls/push.py::push`,
+sends `push_post` with the player's line and the new embed, then updates the original public post.
+`cocbot/ui/roll_text.py::result_lines` adds `push_pushed_line`, `push_failed_keeper` and, for failed casting,
+`fx18z_cast`. `apps/discord_bot/play/rolls/after_roll.py::judged_lines` can add `sw_w_push_failed`
+for a judged CON failure. Check `apps/discord_bot/play/rolls/failed_casting.py::casting_button`
+and `apps/discord_bot/play/wounds/fatal_first_aid.py::fatal_lines` for special follow-ups.
+The wording for those keys lives in `cocbot/i18n.py`.
 
 ## The same path entered elsewhere
 

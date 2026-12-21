@@ -10,15 +10,13 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
-# Keep the allocation classes available to callers following a hero through all steps.
-from apps.discord_bot.creation.archetype_points_views import ArchetypePointsModal, ArchetypePointsView
-from apps.discord_bot.creation.creation_display import each, joined
+from apps.discord_bot.creation.creation_display import _clip, each, joined
 from apps.discord_bot.creation.creation_views import StepView, needs_archetype
 from apps.discord_bot.creation.pulp_options import (
     cleared_text, render_options, render_ruleset, rules_name, show_ruleset,
 )
 from apps.discord_bot.creation.pulp_steps import (
-    CONTENT_LIMIT, _clip, _talent_names, archetype_step, creation_talents, talents_number, talents_step,
+    CONTENT_LIMIT, _talent_names, archetype_step, creation_talents, talents_number, talents_step,
 )
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView, service
@@ -507,6 +505,6 @@ class RulesetView(Question, OwnedView):
         return render_ruleset(self.ctx, self.inv.id)
 
 
-__all__ = ["ArchetypePointsModal", "ArchetypePointsView", "ArchetypeStepView", "PULP_STEPS", "PulpOptionsView",
-           "RulesetView", "TalentsStepView", "apply_pulp_nav", "creation_talents", "pulp_next_step",
+__all__ = ["ArchetypeStepView", "PULP_STEPS", "PulpOptionsView",
+           "RulesetView", "TalentsStepView", "apply_pulp_nav", "pulp_next_step",
            "rolled_text", "NAV_STEPS"]

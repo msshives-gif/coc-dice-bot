@@ -27,6 +27,10 @@ PANEL_FIELDS = 3                        # fields the skills list may run on into
 Value = Tuple[Optional[int], Optional[int]]          # (what the player would roll, base); None: unknown
 
 
+def _clip(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
 def step_heading(step: str, lang: str, pulp: bool, age: bool = True) -> str:
     """This step's name with its place among the investigator's steps. age False: the campaign has the
     Age step switched off, so it is not counted."""

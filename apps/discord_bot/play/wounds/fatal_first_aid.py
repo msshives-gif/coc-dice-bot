@@ -10,7 +10,7 @@ from apps.discord_bot.play.rolls.roll_actions import redraw_roll
 from apps.discord_bot.play.wounds.heal_views import HEAL_SKILLS, heal_roll
 from apps.discord_bot.play.wounds.wound_followups import dying_view
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.once_views import post_followup
+from apps.discord_bot.play.once_views import post_followup
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT, OwnedView
 from apps.discord_bot.posts.post_views import drop_buttons
 from apps.discord_bot.posts.questions import Question, QuestionView
@@ -41,7 +41,7 @@ def first_aid_roll(roll):
     return as_skill(roll, ("first_aid",))
 
 
-def fatal_kind(conn, roll) -> Optional[str]:
+def fatal_kind(roll) -> Optional[str]:
     """Keep Pulp First Aid's own fumble rule. Otherwise only a failed push qualifies."""
     if (roll is None or roll.campaign_id is None or roll.luck_scope != "campaign" or roll.replaced_by is not None):
         return None
@@ -87,11 +87,11 @@ def _fatal_patients(conn, roll):
 
 
 def offer_fatal(conn, roll) -> bool:
-    return bool(fatal_kind(conn, roll) and not _fatal_result(conn, roll) and _fatal_patients(conn, roll))
+    return bool(fatal_kind(roll) and not _fatal_result(conn, roll) and _fatal_patients(conn, roll))
 
 
 def fatal_lines(conn, roll, lang: str):
-    kind = fatal_kind(conn, roll)
+    kind = fatal_kind(roll)
     if kind is None:
         return []
     result = _fatal_result(conn, roll)
@@ -113,7 +113,7 @@ async def press_fatal(parent, interaction: discord.Interaction, lang: str) -> No
     user = interaction.user.id
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
-        kind = fatal_kind(conn, roll)
+        kind = fatal_kind(roll)
         changed = kind and roll.rules.ruleset == PULP and pulp_changed(conn, roll.campaign_id)
         keeper = roll is not None and CampaignService(conn).role_of(roll.campaign_id, user) in KEEPER_ROLES
         healer = roll is not None and roll.attempt == "pushed" and str(user) == str(roll.user_id)
@@ -162,7 +162,7 @@ class FatalPickView(Question, OwnedView):
 
     def _current(self, conn, iid):
         roll = RollService(conn)._get(self.roll_id)
-        if (fatal_kind(conn, roll) != self.kind or roll.campaign_id != self.campaign_id
+        if (fatal_kind(roll) != self.kind or roll.campaign_id != self.campaign_id
                 or _fatal_result(conn, roll)):
             raise InvalidState(Msg("sw_w_fa_fatal_none"))
         if roll.rules.ruleset == PULP:
@@ -238,7 +238,7 @@ def reopened_choice(ctx, roll_id, iid):
     """The original post may be gone. Give the restored patient's Keeper a fresh decision."""
     with get_conn(ctx.db_path) as db, one_tx(db) as conn:
         roll = RollService(conn)._get(roll_id)
-        kind = fatal_kind(conn, roll)
+        kind = fatal_kind(roll)
         people = _fatal_patients(conn, roll) if kind and not _fatal_result(conn, roll) else {}
         if iid not in people:
             return None

@@ -162,7 +162,7 @@ def _filename(name: str, kind: str = "standard") -> str:
     return f"{safe or 'investigator'}_{SYSTEM_IN_NAME[kind]}.pdf"
 
 
-async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, load: Loader, ctx=None,
+async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, load: Loader,
                    keeper: bool = False) -> None:
     """Load the values (refusals answer as the sheet commands do), check the blank and the libraries, fill the
     sheet off the event loop, and send it privately."""
@@ -212,7 +212,7 @@ async def player_pdf(cog, interaction: discord.Interaction, investigator: Option
             cctx = campaign_context_for(svc, svc.get(ctx.owner_id, inv.id), ctx.channel_id)
             shown = cctx.investigator if cctx is not None else svc.get(ctx.owner_id, inv.id)
             return shown, list(ticked(svc.conn, inv.id))
-    await send_pdf(interaction, cog.db_path, ctx.lang, load, ctx)
+    await send_pdf(interaction, cog.db_path, ctx.lang, load)
 
 
 async def keeper_pdf(db_path: str, interaction: discord.Interaction, investigator: str,
@@ -224,4 +224,4 @@ async def keeper_pdf(db_path: str, interaction: discord.Interaction, investigato
         camp, iid = resolve_keeper_target(conn, interaction, investigator, campaign)
         shown = CampaignService(conn).entry(interaction.user.id, camp.id, iid).investigator
         return shown, list(ticked(conn, iid))
-    await send_pdf(interaction, db_path, ctx.lang, load, ctx, keeper=True)
+    await send_pdf(interaction, db_path, ctx.lang, load, keeper=True)

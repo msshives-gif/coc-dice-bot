@@ -6,6 +6,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.posts import replies
+from apps.discord_bot.creation import creation_display
 from apps.discord_bot.creation.creation_views import Pending, R, StepView, base_embed, creation
 from apps.discord_bot.creation.skill_picker_views import PickerMixin, picker_status
 from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
@@ -80,12 +81,11 @@ def choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[st
         bases.setdefault(key, base[0] if base else bases.get(family))
     positions = pick_positions(occ)
     done = sum(1 for p in positions if p in picks)
-    from apps.discord_bot.creation import creation_display as standing
-    lines = [standing.balance(r), "",       # lines around names that carry both languages: said once
-             standing.once("choices_header", r.lang, occ=occupation_label(occ, r.lang), done=done,
+    lines = [creation_display.balance(r), "",       # lines around names that carry both languages: said once
+             creation_display.once("choices_header", r.lang, occ=occupation_label(occ, r.lang), done=done,
                            total=len(positions), left=len(positions) - done), "",
              choices_text(occ, picks, r.names, current=(slot_i, 0) if count == 1 else None, lang=r.lang), "",
-             standing.once("group_title", r.lang, i=group + 1, n=len(slots), slot=slot_text(slot, r.names, r.lang))]
+             creation_display.once("group_title", r.lang, i=group + 1, n=len(slots), slot=slot_text(slot, r.names, r.lang))]
     chosen = ", ".join(r.names.get(k, k) for k in draft)
     lines.append(r.t("fx18u_selected" if count is None else "group_selected", k=len(draft), n=count, skills=chosen) if draft
                  else r.t("group_selected_none"))
@@ -105,7 +105,7 @@ def choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[st
     view = ChoicesStepView(r.ctx, r.inv.id, slots, group, pp, draft, saved, r.names,
                            bases, count, named_specs=named_specs, refunds=refunds, follow=follow)
     if getattr(view, "skill_select", None) is not None:          # "Listen 60 (base 20)"
-        standing.relabel(view.skill_select, r.names, standing.skill_values(r, extra_bases=bases), r.lang)
+        creation_display.relabel(view.skill_select, r.names, creation_display.skill_values(r, extra_bases=bases), r.lang)
     return e, view
 
 

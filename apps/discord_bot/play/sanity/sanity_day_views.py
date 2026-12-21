@@ -11,29 +11,26 @@ from weakref import WeakValueDictionary
 
 import discord
 
-from apps.discord_bot.play.sanity.insane_talent_draw import (
-    draw_insane_talent, legacy_award, onset_roll, talent_receipt,
-)
+from apps.discord_bot.play.sanity.insane_talent_draw import draw_insane_talent
 from apps.discord_bot.play.sanity.sanity_news import (
     _fallback, _int_prompt, mythos_text, news_lines, onset_event,
 )
-from apps.discord_bot.play.sanity.table_targets import Target, no_pulp_talents, require_insane_offer
+from apps.discord_bot.play.sanity.table_targets import Target, no_pulp_talents
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
-from apps.discord_bot.posts.questions import QuestionView
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, ctx_for
+from apps.discord_bot.posts.questions import Decision, QuestionView
 
-from cocbot.campaigns import questions, sanity_day as SD, sanity_day as day
+from cocbot.campaigns import sanity_day as SD
 from cocbot.campaigns.questions import get
 from cocbot.campaigns.sanity_bouts import bout_rolled, bout_tables, button_code, claim_bout
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, localize, render
+from cocbot.i18n import Msg, label, render
 from cocbot.pulp import rules as R, table_effects as TE
 from cocbot.pulp.states import condition_name
 from cocbot.rolls.check_run import CheckArgs
 from cocbot.rolls.outcome import outcome
-from cocbot.rolls.service import RollService
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import displayed_unit, table_text
 
@@ -117,72 +114,6 @@ def original_post(view, interaction):
     return message
 
 
-async def spent_controls(message, button):
-    """Disable just this button. The other original IDs still go through normal restart recovery."""
-    if isinstance(message, discord.PartialMessage) and not hasattr(message, "components"):
-        message = await message.fetch()
-    if not getattr(message, "components", None):
-        return {}
-    view = discord.ui.View.from_message(message)
-
-    async def recover(it):
-        from apps.discord_bot.recovery.dead_buttons import reply
-        await reply(it.client, it)
-
-    for item in view.children:
-        if item.custom_id == getattr(button, "original_custom_id", button.custom_id):
-            item.disabled = True
-        else:
-            item.callback = recover
-    return dict(view=view)
-
-
-def legacy_talent(conn, db_path, interaction, lang):
-    message, channel = interaction.message, interaction.channel_id
-    row = conn.execute("SELECT event_id FROM questions WHERE kind='mythos' AND channel_id=? AND message_id=?",
-                       (str(channel), message.id)).fetchone()
-    if not row:
-        return None, None
-    event = row[0]
-    view, line = recover_talent(conn, db_path, interaction.user.id, channel, lang, event, onset_roll(conn, event))
-    if view:
-        if held := legacy_award(conn, event):
-            return None, render("talent_already_held", lang, key=held)
-        view.buttons.talent_button.original_custom_id = interaction.data["custom_id"]
-    return view, line
-
-
-def recover_talent(conn, db_path, user, channel, lang, event, roll):
-    """The optional roll shares the insanity's audience and channel, independently of the Mythos answer."""
-    row = conn.execute("SELECT question_id FROM questions WHERE kind='mythos' AND event_id=? AND channel_id=?",
-                       (event, str(channel))).fetchone()
-    if not row:
-        return None, None
-    q = questions.get(conn, row[0])
-    if not questions.allowed(conn, q, user, channel):
-        return None, None
-    if roll:
-        source = RollService(conn)._get(roll)
-        reading = SD.int_reading(conn, source)
-        if (not reading or not reading[1].insanity or reading[1].insanity.event_id != event
-                or str(source.channel_id) != str(channel)):
-            return None, None
-    if talent_receipt(conn, event):
-        return None, render("nb_used", lang)
-    # A post made before draws were stored: the talent may already have been rolled and added.
-    if held := legacy_award(conn, event):
-        return None, render("talent_already_held", lang, key=held)
-    cid, iid = q["campaign_id"], q["investigator_id"]
-    try:
-        require_insane_offer(conn, cid, iid, channel, event)
-    except CharacterError as exc:
-        return None, localize(exc.args[0], lang)
-    view = SanityView(SanityButtons(db_path, lang, cid, iid, q["snapshot"]["data"]["name"],
-                                    talent_event=event, talent_roll=roll))
-    view.sanity_post_id = q["message_id"]
-    return view, None
-
-
 class SanityButtons:
     """The buttons of one post, put on a view of their own or on the post's view (host)."""
 
@@ -207,14 +138,12 @@ class SanityButtons:
         if int_button and news is not None:
             self.int_button = self._button(label("s2_btn_int", lang, 80, name=name), "🎲", self._int,
                                            discord.ButtonStyle.primary)
-            from apps.discord_bot.posts.questions import Decision
             Decision(self.int_button).ask(db_path, "int", "either", user=news.user_id, campaign=campaign_id,
                                           investigator=investigator_id, event=news.event_id, data=asdict(news),
                                           existing=saved.get("int"))
         if mythos_event is not None:
             self.mythos_button = self._button(label("s2_btn_mythos", lang, 80), "🐙", self._mythos,
                                               discord.ButtonStyle.secondary)
-            from apps.discord_bot.posts.questions import Decision
             Decision(self.mythos_button).ask(db_path, "mythos", "keeper", amounts=("san",), campaign=campaign_id,
                                              investigator=investigator_id, event=mythos_event, data=dict(name=name),
                                              existing=saved.get("mythos"))
@@ -223,7 +152,6 @@ class SanityButtons:
                 self.bout_buttons.append(self._button(label(button_code(key), lang, 80), "🌀", self._bout(key),
                                                       discord.ButtonStyle.danger))
         if self.bout_buttons:
-            from apps.discord_bot.posts.questions import Decision
             Decision(*self.bout_buttons).ask(db_path, "san.bout", "keeper", campaign=campaign_id,
                      investigator=investigator_id, event=self.loss_event, existing=saved.get("san.bout"),
                      data=dict(name=name, insanity=insanity_event, ruleset=ruleset or (news.ruleset if news else None),
@@ -242,7 +170,6 @@ class SanityButtons:
             self.belief_button = self._button(label("fx17c3_firsthand", lang, 80), "📖", self._belief,
                                               discord.ButtonStyle.danger)
 
-            from apps.discord_bot.posts.questions import Decision
             Decision(self.belief_button).ask(db_path, "belief.first", "either", amounts=("san",), campaign=campaign_id,
                   investigator=investigator_id, user=news.user_id, event=news.event_id,
                   data=dict(news=asdict(news), private=private_loss), existing=saved.get("belief.first"))
@@ -250,7 +177,7 @@ class SanityButtons:
     async def _belief(self, interaction, button):
         from apps.discord_bot.play.sanity.belief_views import convert
         # History can undo belief while this post lives. Check its standing lines on every press.
-        await convert(interaction, self._ctx(interaction), self.investigator_id, encounter=self.news,
+        await convert(interaction, ctx_for(self.db_path, interaction, self.lang), self.investigator_id, encounter=self.news,
                       private_loss=self.private_loss, decision=button.question)
 
     def _button(self, text: str, emoji: str, cb, style) -> discord.ui.Button:
@@ -308,10 +235,6 @@ class SanityButtons:
                 await message.edit(view=shown_view(self.host), **changes)
             except discord.HTTPException:
                 log.warning("Could not disable a Sanity next-step button")
-
-    def _ctx(self, interaction: discord.Interaction) -> Ctx:
-        return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=self.lang,
-                   channel_id=getattr(interaction, "channel_id", None))
 
     def _keeper(self, interaction: discord.Interaction) -> bool:
         with get_conn(self.db_path) as conn:
@@ -390,9 +313,10 @@ class SanityButtons:
         self.used.add(id(b))
         await announcer.post(interaction, text, view)
         if hasattr(self.host, "sanity_post_id"):
+            # Recovery supplies the callback on both talent and reduced-loss posts.
             message = original_post(self.host, interaction)
             try:
-                if message and (controls := await spent_controls(message, b)):
+                if message and (controls := await self.host.spent_controls(message, b)):
                     await message.edit(**controls)
             except discord.HTTPException:
                 log.warning("Could not disable the original insane talent button")
@@ -455,11 +379,11 @@ class SanityButtons:
 
 def restore_sanity_news(saved):
     values = dict(saved)
-    values["state"] = day.DayState(**values["state"])
-    values["set_now"] = tuple(day.Insanity(**m) for m in values["set_now"])
+    values["state"] = SD.DayState(**values["state"])
+    values["set_now"] = tuple(SD.Insanity(**m) for m in values["set_now"])
     if values["restored"]:
-        values["restored"] = day.Insanity(**values["restored"])
-    return day.News(**values)
+        values["restored"] = SD.Insanity(**values["restored"])
+    return SD.News(**values)
 
 
 def reopened_belief(db_path, event_id, lang):
@@ -637,5 +561,5 @@ async def after_int(db_path: str, interaction: discord.Interaction, roll, lang: 
 
 
 __all__ = ["SanityButtons", "SanityView", "buttons_for", "follow", "int_text", "news_for", "revert_bouts",
-           "after_int", "int_posts", "legacy_talent", "original_post", "post_int_after", "recover_talent",
+           "after_int", "int_posts", "original_post", "post_int_after",
            "reopened_belief", "restore_sanity_news", "with_lines"]

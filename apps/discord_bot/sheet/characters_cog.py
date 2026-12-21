@@ -13,7 +13,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from apps.discord_bot.posts.panels import Ctx, service
+from apps.discord_bot.posts.panels import Ctx, ctx_for, service
 from apps.discord_bot.sheet.collection_views import ConfirmDeleteView, delete_warning, render_collection, scope_label
 from apps.discord_bot.sheet.editor_views import BioModal, render_panel
 from cocbot.characters.models import STATUS_DRAFT
@@ -49,8 +49,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     def ctx(self, interaction: discord.Interaction) -> Ctx:
         lang = replies.language(self.db_path, interaction)
-        return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
-                   channel_id=getattr(interaction, "channel_id", None))
+        return ctx_for(self.db_path, interaction, lang)
 
     # --- autocomplete --------------------------------------------------------
     async def _choices(self, interaction: discord.Interaction, current: str, archived: Optional[bool]):

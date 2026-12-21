@@ -36,7 +36,7 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import tough_guy as TG, data
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
-from apps.discord_bot.posts.panels import Ctx
+from apps.discord_bot.posts.panels import ctx_for
 
 log = logging.getLogger(__name__)
 
@@ -271,8 +271,7 @@ class ToughGuyButtons:
         (TG.pay_in_tx, everything read again at Confirm); the result is posted after."""
         from apps.discord_bot.play.luck.pulp_views import start_spend
         request = f"b15t:{self.about.key}:{iid}:{last}"
-        ctx = Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
-                  channel_id=getattr(interaction, "channel_id", None))
+        ctx = ctx_for(self.db_path, interaction, lang)
         box: dict = {}
         cid, presser = self.about.campaign_id, interaction.user.id
 

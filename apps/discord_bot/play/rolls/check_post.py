@@ -100,7 +100,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         if psy and outcome(psy).passed:
             steps.append(render("fx18z_psy", lang))
         reminder = trigger_line(conn, lang, roll) if show_conditions else ""
-        from apps.discord_bot.play.sanity.insane_talent_effects import result_line
+        from apps.discord_bot.play.wounds.hit_resistance import result_line
         failure = result_line(conn, roll, lang) if display.rows else None
     if not buttons:
         display = dataclasses.replace(display, buttons=(), overflow=frozenset())

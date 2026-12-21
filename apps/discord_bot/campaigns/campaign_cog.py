@@ -9,7 +9,7 @@ from discord import app_commands
 from apps.discord_bot.campaigns.campaign_confirmations import confirm_leave
 from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, CampaignCogBase, resolve_campaign
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.announcer import keeper_mention
+from apps.discord_bot.posts.channels import keeper_mention
 from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.service import ROLE_KEEPER, Campaign, CampaignService, ROLE_ASSISTANT, ROLE_PLAYER
 from cocbot.characters.service import CharacterError, InvestigatorService, NotFound, InvalidState
@@ -98,7 +98,6 @@ class CampaignCog(CampaignCogBase, group_name="campaign", group_description="Cam
                 clean = " ".join(str(name or "").split())
                 if interaction.guild_id and clean and _name_taken(conn, 0, clean, interaction.guild_id):
                     # the rule /keeper rename follows (another active campaign of this server)
-                    from cocbot.characters.service import InvalidState
                     raise InvalidState(Msg("fx13k_name_taken", name=clean))
                 camp = svc.create(
                     interaction.user.id, name,

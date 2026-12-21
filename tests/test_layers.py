@@ -28,6 +28,8 @@ def test_discord_file_size():
     root = Path(__file__).resolve().parents[1]
     sizes = {path.relative_to(root).as_posix(): len(path.read_text(encoding="utf8").splitlines())
              for path in (root / "apps/discord_bot").rglob("*.py")}
+    table = (root / "CONTRIBUTING.md").read_text(encoding="utf8").split("## Where each moment of play lives")[1].split("\n## ")[0]
+    assert not (missing := sizes.keys() - set(re.findall(r"apps/discord_bot/[\w/]+\.py", table))), sorted(missing)
     problems = []
     for path, lines in sorted(sizes.items()):
         limit = LARGE.get(path, 700)

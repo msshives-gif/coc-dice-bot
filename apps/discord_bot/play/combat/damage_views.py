@@ -22,7 +22,7 @@ from cocbot.rolls.service import RollService
 from cocbot.rolls.improvement import offer
 
 
-def add_damage_buttons(view, db_path: str, roll, lang: str, choices: Sequence[Tuple[str, str]]) -> None:
+def add_damage_buttons(view, roll, lang: str, choices: Sequence[Tuple[str, str]]) -> None:
     """The roll's one damage button, for the weapon picked before the roll, on its view (roll_views'
     LuckButtonView, OpposedDamageView). Insane accuracy's stray shot (STRAY_KEY) has its own label."""
     for key, name in list(choices)[:1]:
@@ -230,7 +230,7 @@ class OpposedDamageView(QuestionView):
         super().__init__(timeout=DAMAGE_WINDOW)
         self.db_path, self.roll_id, self.opposed, self.message = db_path, roll.id, True, None
         self.damage_buttons: list = []
-        add_damage_buttons(self, db_path, roll, lang, choices)
+        add_damage_buttons(self, roll, lang, choices)
         self.damage_buttons[0].custom_id = f"opposed_damage:{roll.id}:{self.damage_buttons[0].custom_id}"
 
     async def on_timeout(self) -> None:

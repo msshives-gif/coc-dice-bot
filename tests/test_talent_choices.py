@@ -83,7 +83,7 @@ class TalentsStepChoiceTests(_CreationBase):
         return i
 
     def test_answer_a_choice_then_pick_another_talent(self):
-        from apps.discord_bot.creation import pulp_creation_views as P
+        from apps.discord_bot.creation.pulp_steps import creation_talents
         inv_id = self.pulp_hero()
         _, view = self.step(inv_id, "talents")
         picked = self.press(view.save_table, "combat", ["fast_load"])
@@ -99,7 +99,7 @@ class TalentsStepChoiceTests(_CreationBase):
         self.assertEqual(kind, "edit_message", kw)              # not refused as out of date
         self.assertIn("Fast Load: Handgun", kw["embed"].description)
         with self.svc() as conn:
-            self.assertEqual(P.creation_talents(conn, inv_id), ["fast_load", "keen_vision"])
+            self.assertEqual(creation_talents(conn, inv_id), ["fast_load", "keen_vision"])
         # the step's "Talent choices…" menu: an answer there redraws the step the same way
         opened = self.press(choices.callback)
         (_, menu_kw), = opened.followup.calls

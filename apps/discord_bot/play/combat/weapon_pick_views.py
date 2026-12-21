@@ -424,7 +424,6 @@ class AddView(announcer.View):
             with get_conn(self.db_path) as conn, one_tx(conn) as tx:     # read and write as one
                 actor = acting_for(tx, interaction.user.id, self.investigator_id)   # who may act, read at the press
                 inv = repo_investigators.get(tx, self.investigator_id)
-                from cocbot.rolls.service import RollService
                 roll = RollService(tx)._get(self.roll_id) if self.roll_id is not None else None
                 cid = roll.campaign_id if roll and roll.investigator_id == self.investigator_id else None
                 WL.require(entry, weapons_on(tx, cid, self.investigator_id), getattr(inv, "ruleset", None))

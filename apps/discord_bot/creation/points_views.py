@@ -28,7 +28,7 @@ from cocbot.characters.service import CharacterError, InvalidState, ValidationEr
 from cocbot.i18n import Msg, label, localize, localized_names, render, skill_names
 from cocbot.occupations.rules import MODE_SET, alternative_stats, suggested_stat
 from cocbot.occupations.service import ChoicesChanged, all_skill_keys, skill_bases
-from cocbot.pulp import quick_skills, quick_skills as _qs
+from cocbot.pulp import quick_skills
 
 MESSAGE = 2000                      # Discord's longest message
 PREVIEW_FIELDS = 6                  # fields a preview may run on into after its description
@@ -373,9 +373,9 @@ def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
                 for row in check.rows if row.key in check.quick.high_bases]
         how += [localize(w, r.lang, r.nbl) for w in check.warnings if getattr(w, "code", None) == "fx17a3_move"]
         e.add_field(name=r.t("b15c_how_field")[:256], inline=False, value="\n".join(how)[:1024])
-    switch = getattr(check, "quick", None) is None and _qs.array(r.inv)    # points held keep the budgets
+    switch = getattr(check, "quick", None) is None and quick_skills.array(r.inv)    # points held keep the budgets
     if switch:
-        e.add_field(name=r.t("fx15c_switch_field")[:256], inline=False, value=r.t("fx15c_switch_text", **_qs.method(r.inv).params())[:1024])
+        e.add_field(name=r.t("fx15c_switch_field")[:256], inline=False, value=r.t("fx15c_switch_text", **quick_skills.method(r.inv).params())[:1024])
     alts = alternative_stats(occ) if getattr(check, "quick", None) is None else ()    # no formula to choose
     stat_options = []
     if alts:

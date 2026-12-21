@@ -155,7 +155,6 @@ def made_for_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, st
 
 def creation_notes_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, str]]:
     """The "Keeper notes (from creation)" field in the viewer's language, or None when there are none."""
-    from cocbot.i18n import label
     notes = [Msg("tr3_pdf_belief", state=Msg("fx17c3_believer" if inv.believer else "fx17c3_nonbeliever"))
              if getattr(note, "code", None) == "fx17y_assumed" else note
              for note in decode_msgs(inv.creation_notes)]

@@ -15,7 +15,7 @@ from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from apps.discord_bot.posts.questions import Decision, QuestionView, QuestionModal
 
-from cocbot.campaigns.hits import plan
+from cocbot.campaigns.hits import plan, zero_stamp as stamp
 from cocbot.campaigns.questions import finish
 from cocbot.campaigns.sanity_bouts import PICK_TABLES, pick_name
 from cocbot.campaigns.service import CampaignService, resource_value
@@ -187,8 +187,8 @@ class TableNextView(QuestionView):
 
     def hit_offer(self, interaction, button, damage):
         """Ask before writing the table result. Keep the original Keeper as actor."""
-        from apps.discord_bot.play.sanity.insane_talent_effects import HitChoice
-        from apps.discord_bot.play.wounds.zero_hit import ZeroChoice, stamp
+        from apps.discord_bot.play.wounds.hit_resistance import HitChoice
+        from apps.discord_bot.play.wounds.zero_hit import ZeroChoice
         from apps.discord_bot.posts.post_views import join_views
         cid, iid, actor = self.target.campaign_id, self.target.inv.id, interaction.user.id
         views = []

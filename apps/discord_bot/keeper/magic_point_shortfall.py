@@ -163,7 +163,6 @@ class MagicChoice(Question, OwnedView):
                 _, inv = self._resolve(CampaignService(conn))
                 current = shortfall(self.raw, inv) if pay else 0
                 bout = typed_loss_bout(conn, self.cid, self.iid, self.raw.get("san"))
-                here = CampaignService(conn).campaign_for_channel(ctx.channel_id)
                 private = self.quiet
                 if not bout:
                     offer = hit_choice(conn, ctx, interaction, self.cid, inv, self.raw,

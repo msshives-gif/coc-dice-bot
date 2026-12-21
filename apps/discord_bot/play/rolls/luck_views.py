@@ -21,7 +21,7 @@ from cocbot.ui.roll_text import difficulty_name, actor_name
 from cocbot.rolls.combined import shown_numbers
 from cocbot.pulp import judged as J
 from cocbot.campaigns.standing import roll_campaign
-from apps.discord_bot.posts.post_gate import gate
+from apps.discord_bot.play.post_gate import gate
 
 log = logging.getLogger(__name__)
 
@@ -106,7 +106,7 @@ class LuckConfirmView(QuestionView):
 
     def _spend(self, difficulty: str):
         async def cb(interaction: discord.Interaction) -> None:
-            from apps.discord_bot.play.wounds.pulp_psychic import with_cost
+            from apps.discord_bot.play.rolls.psychic_costs import with_cost
             user = interaction.user.id
 
             def write(tx, reduce):
@@ -132,7 +132,7 @@ class LuckConfirmView(QuestionView):
                 # the roll redrawn with the next-step buttons its new result earns (Heal, Pay the cost, ...)
                 view = roll_view(self.db_path, r, self.display_name, self.lang)
                 from apps.discord_bot.play.rolls.undone import post_undone
-                from apps.discord_bot.play.wounds.pulp_psychic import post_psychic_luck
+                from apps.discord_bot.play.rolls.psychic_costs import post_psychic_luck
                 from apps.discord_bot.play.wounds.rest_recovery_views import post_recovery_luck
                 private = r.private and self.after is None
                 try:

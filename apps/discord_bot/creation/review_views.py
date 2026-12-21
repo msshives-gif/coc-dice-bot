@@ -27,7 +27,7 @@ from cocbot.i18n import label, localize, render, Msg, skill_names, localized_nam
 from cocbot.occupations.rules import choice_count, named_slot
 from cocbot.occupations.service import ChoicesChanged, all_skill_keys, load_picks, skill_bases
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
-from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, balance, fit
+from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, _clip, balance, fit
 from cocbot.ui.creation_text import occupation_title
 from cocbot.pulp import data as pulp_data
 from cocbot.characters import experience as xp, sheet_rest as sr
@@ -363,10 +363,6 @@ def summary_lines(r: R, check) -> List[str]:
     if block:
         lines.append(block)
     return lines
-
-
-def _clip(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def list_text(r: R, f: Findings, room: int = DESCRIPTION) -> str:

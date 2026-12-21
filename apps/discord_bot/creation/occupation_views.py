@@ -17,9 +17,9 @@ from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.creation.creation_views import (
-    PANEL_TIMEOUT, R, StepView, base_embed, creation,
+    R, StepView, base_embed, creation,
 )
-from apps.discord_bot.posts.panels import Ctx
+from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
 from cocbot.characters.service import CharacterError, InvalidState, NotFound, ValidationError, check_current
 from cocbot.i18n import Msg, label, occupation_name, render, CATALOG
 from cocbot.occupations import catalogue

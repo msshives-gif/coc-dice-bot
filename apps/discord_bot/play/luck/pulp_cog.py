@@ -19,7 +19,7 @@ from discord.ext import commands
 
 from apps.discord_bot.play.luck.pulp_views import rng, start_spend
 from apps.discord_bot.play.sanity.insane_talent_draw import draw_insane_talent
-from apps.discord_bot.posts.panels import Ctx
+from apps.discord_bot.posts.panels import Ctx, ctx_for
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -106,7 +106,7 @@ async def send_result(interaction: discord.Interaction, text: str, public: bool 
 
 async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, hero, damage: int,
                       note: Optional[str] = None, *, reserve=None, off=0, question=None) -> bool:
-    from apps.discord_bot.play.sanity.insane_talent_effects import personal_post, write_wound
+    from apps.discord_bot.play.wounds.hit_resistance import personal_post, write_wound
     try:
         with get_conn(db_path) as conn, (question.answering(interaction, (damage, off))
                                          if question else one_tx(conn)) as tx:
@@ -162,8 +162,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
 
     def ctx(self, interaction: discord.Interaction) -> Ctx:
         lang = replies.language(self.db_path, interaction)
-        return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
-                   channel_id=getattr(interaction, "channel_id", None))
+        return ctx_for(self.db_path, interaction, lang)
 
     @staticmethod
     def _hero(conn, interaction: discord.Interaction):
@@ -309,7 +308,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             return
         if not apply or damage == 0 or ask:
             w = R.wound_outcome(hp_max, hp, damage)
-            from apps.discord_bot.play.sanity.insane_talent_effects import con_view, wound_choice
+            from apps.discord_bot.play.wounds.hit_resistance import con_view, wound_choice
             text = wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents)
             if apply and damage:
                 view = wound_choice(self.db_path, ctx.lang, hero, damage, interaction)
