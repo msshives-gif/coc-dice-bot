@@ -11,15 +11,16 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from cocbot import report_context
-from cocbot.campaigns import carried, questions
+from cocbot.campaigns import carried, questions, sanity_day, standing
 from cocbot.campaigns.checks import _scope
 from cocbot.campaigns.rules import STANDALONE_PROFILE
-from cocbot.campaigns.service import RESOURCES, CampaignService, resource_value
-from cocbot.campaigns.standing import may_roll_damage
+from cocbot.campaigns.service import KEEPER_ROLES, RESOURCES, CampaignService, resource_value
 from cocbot.characters.service import CharacterError
 from cocbot.config import settings
 from cocbot.i18n import render
 from cocbot.preferences import get_language, language_from_locale
+from cocbot.pulp import states
+from cocbot.rolls import improvement, opposed, push
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService
 from cocbot.ui.keeper_text import rules_summary
@@ -80,21 +81,36 @@ def _live(conn, q):
     try:
         questions.check_subject(conn, q)
         kind = q["kind"]
-        if kind in questions.DAMAGE_OFFERS:
-            if q["damage_id"] is None:
-                return None
-            return bool(questions._damage_waiting(conn, q))
-        if kind in ("luck", "push", "tick", "tie", "personal.heal") and q["roll_id"]:
-            questions.check(conn, questions.get(conn, q["question_id"]))
+        if kind.startswith("con."):
+            standing.require(conn, q["campaign_id"], q["investigator_id"])
+        if kind == "con.wound" and q["event_id"] and q["campaign_id"] and q["investigator_id"]:
+            if standing.pulp_changed(conn, q["campaign_id"]):
+                return None  # The original button can survive a ruleset switch.
+            return states.con_roll_due(conn, q["campaign_id"], q["investigator_id"]) == q["event_id"]
+        if kind == "int" and q["event_id"]:
+            news = sanity_day.News(**json.loads(q["snapshot"])["data"])
+            sanity_day.check_int(conn, q["user_id"], news)
             return True
-        data = {}
-        if kind in ("con.dying", "tough"):
-            data = json.loads(q["snapshot"]).get("data") or {}
-        offer = questions._keeper_offer(conn, q, data, default=None)
-        if offer and kind == "tough" and data["action"] == "apply":
-            from cocbot.pulp.tough_guy import open_payment
-            return open_payment(conn, q["campaign_id"], q["investigator_id"]) is not None
-        return bool(offer) if offer is not None else None
+        if kind in ("luck", "push", "tick", "tie", "personal.heal") and q["roll_id"]:
+            question = questions.get(conn, q["question_id"])
+            questions.check(conn, question)
+            rolls = RollService(conn)
+            if kind == "tie":
+                result = opposed.answered(rolls, q["roll_id"])
+                offer = opposed.tie_luck(rolls, result) if result else None
+                return bool(offer and offer.roll.user_id == q["user_id"]
+                            and offer.roll.id == question["snapshot"]["data"]["side"])
+            roll = rolls.get(q["user_id"], q["roll_id"])
+            standing.require_roll(conn, roll)
+            if kind == "push":
+                return push.can_push(rolls, roll)
+            if kind == "tick":
+                return improvement.offer(conn, roll)
+            if kind == "luck":
+                shown = dict(question["snapshot"]["data"]["options"])
+                return any(o.difficulty in shown for o in rolls.luck_status(q["user_id"], roll.id).options)
+        # A reminder in the Keeper console alone doesn't establish that a control will work.
+        return None
     except CharacterError:
         return False
     except (KeyError, TypeError, ValueError, AttributeError):
@@ -136,7 +152,7 @@ def _announcements(conn, channel, viewer=None):
         "strftime('%Y-%m-%dT%H:%M:%fZ',created_at,'unixepoch') AS created_at "
         "FROM sheet_outbox WHERE channel_id=? AND delivery IN ('pending','private') "
         "AND (? IS NULL OR actor_id=?) ORDER BY sheet_outbox.created_at DESC, id DESC LIMIT ?",
-        (channel, viewer, viewer, 20 if viewer is None else 200))
+        (channel, viewer, viewer, 20 if viewer is None else report_context.READER_LIMIT))
     for row in rows:
         yield "announcer", dict(row)
 
@@ -214,7 +230,7 @@ def issue_link(url):
     return base, render("rep_link_on", host=base.hostname)
 
 
-def _with_link(reply, url, text, version, ruleset, lang, kind, filename=None):
+def _with_link(reply, url, text, version, ruleset, lang, kind, filename=None, keeper=False):
     # Never pass a report row or a Discord interaction to the link builder.
     base, _ = issue_link(url)
     if not base:
@@ -235,6 +251,8 @@ def _with_link(reply, url, text, version, ruleset, lang, kind, filename=None):
         result = reply + "\n" + render("rep_link", language, url=link)
         if filename:
             result += "\n" + render("rep_read_file", lang, filename=filename)
+            if keeper:
+                result += "\n" + render("rep_keeper_warning", lang)
         return result
 
     full = message(len(text))
@@ -263,7 +281,7 @@ def _named_roll(conn, user, channel, campaign_id, number):
     if named.user_id == str(user):
         return named.id
     # Same active role reader as /rolls. A channel can have changed campaigns since the roll.
-    if campaign_id is not None and named.campaign_id == campaign_id and may_roll_damage(conn, named, user):
+    if campaign_id is not None and named.campaign_id == campaign_id and standing.may_roll_damage(conn, named, user):
         return named.id
     return None
 
@@ -314,18 +332,24 @@ def _save(conn, user, guild, channel, lang, text, roll):
             "roll_id,text,version,ruleset,language,context_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (str(user), guild, channel, campaign_id, inv.id if inv else None, inv.rev if inv else None,
              roll_id, text, version, ruleset, lang, context)).lastrowid
-        kind = place(guild, campaign_id)
-        try:
-            row = conn.execute("SELECT report_id, created_at, reporter_id, investigator_id, version, ruleset, "
+    # SQLITE_FULL on an optional insert can roll back its entire transaction.
+    kind = place(guild, campaign_id)
+    try:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT report_id, created_at, reporter_id, investigator_id, version, ruleset, roll_id, "
                                "language FROM bug_reports WHERE report_id=?", (number,)).fetchone()
+            campaign, _, inv, _, rules = _scope(conn, user, guild, channel)
+            if (campaign.id if campaign else None, inv.id if inv else None) != (campaign_id, row["investigator_id"]):
+                raise ValueError("Report scope changed between transactions")
             view = report_context.collect(conn, channel, campaign, inv, rules, str(user),
                                           (q for _, q in _questions(conn, channel, str(user))),
                                           _announcements(conn, channel, str(user)))
             body = report_context.share_text(dict(row, place=kind), **view)
             conn.execute("INSERT INTO bug_report_shares(report_id, body) VALUES (?,?)", (number, body))
-        except Exception:
-            # Never substitute the operator snapshot, even on older databases.
-            body = None
+    except Exception:
+        # Never substitute the operator snapshot, even on older databases.
+        body = None
     reply = render("rep_saved", lang, id=number) + "\n" + render("rep_reader", lang)
     if roll is not None and roll_id is None:
         reply += "\n" + render("rep_unrecognised", lang)
@@ -333,7 +357,7 @@ def _save(conn, user, guild, channel, lang, text, roll):
         args = (reply, settings.ISSUES_URL, text, version, ruleset, lang, kind)
         if body:
             filename = f"report-{number}.txt"
-            message = _with_link(*args, filename)
+            message = _with_link(*args, filename, keeper=view["role"] in KEEPER_ROLES)
             if message != reply:
                 return Reply(message, filename, body, _with_link(*args))
         return Reply(_with_link(*args))

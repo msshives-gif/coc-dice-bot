@@ -20,8 +20,9 @@ from cocbot.config import settings
 from cocbot.db.connection import get_conn
 from cocbot.db.migrate import MIGRATIONS_DIR
 from cocbot.db.sheet_outbox import request
+from cocbot.pulp.states import con_roll_due
 from cocbot.rolls.service import RollService
-from tests.helpers import old_private_roll, prepared_db
+from tests.helpers import fresh_db, old_private_roll, prepared_db
 from tests.test_discord_layer import HAVE_DISCORD
 from tests.test_pulp_discord_play import ALICE, BOB, GUILD, KEEPER, TABLE, heroes, it, masks
 
@@ -127,23 +128,66 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         for secret in (HERO, CAMPAIGN, str(ALICE), str(KEEPER), str(GUILD), str(TABLE)):
             self.assertNotIn(secret, unquote_plus(url))
 
+    def _freeze_time(self, conn):
+        # Hold the report time fixed so even the relative ages must match.
+        clock = self.enterContext(closing(sqlite3.connect(":memory:")))
+
+        def fixed(fmt, value):
+            instant = "2030-01-01T00:00:00Z" if value == "now" else value
+            return clock.execute("SELECT strftime(?,?)", (fmt, instant)).fetchone()[0]
+
+        conn.create_function("strftime", 2, fixed)
+
     def test_private_activity_cannot_displace_or_count_against_visible_entries(self):
         path, ids = self.enterContext(prepared_db(_table))
-        with get_conn(path) as conn, closing(sqlite3.connect(":memory:")) as clock:
+        with get_conn(path) as conn:
             with conn:
                 questions.ask(conn, "sheet.roll", {}, "opener", user=ALICE, channel=TABLE)
             before = conn.serialize()
-            # Hold the report time fixed so even the relative ages must match.
-            def fixed(fmt, value):
-                instant = "2030-01-01T00:00:00Z" if value == "now" else value
-                return clock.execute("SELECT strftime(?,?)", (fmt, instant)).fetchone()[0]
-
-            conn.create_function("strftime", 2, fixed)
+            self._freeze_time(conn)
             clean = report(conn, ALICE, GUILD, TABLE, None, TEXT).body
             self.assertIn("sheet.roll", clean)
             conn.deserialize(before)
             _secrets(conn, *ids)
             self.assertEqual(clean, report(conn, ALICE, GUILD, TABLE, None, TEXT).body)
+
+    def test_private_activity_before_a_wound_cannot_shift_its_references(self):
+        path, (iid, cid, bob) = self.enterContext(prepared_db(_table))
+        with get_conn(path) as conn:
+            self._freeze_time(conn)
+
+            def wounded():
+                with request(KEEPER, TABLE, None):
+                    CampaignService(conn).adjust(KEEPER, cid, iid, {"hp": 4}, confirmed=True)
+                hit = con_roll_due(conn, cid, iid)
+                with conn:
+                    conn.execute("UPDATE sheet_outbox SET delivery='public' WHERE history_id=?", (hit,))
+                    questions.ask(conn, "con.wound", {"data": {"hit": [cid, iid, hit]}}, "either",
+                                  user=ALICE, campaign=cid, channel=TABLE, investigator=iid, event=hit)
+                return report(conn, ALICE, GUILD, TABLE, None, TEXT).body
+
+            before = conn.serialize()
+            clean = wounded()
+            self.assertIn("question 1 con.wound · waiting on you / keeper · answerable yes · change 1", clean)
+            conn.deserialize(before)
+            _secrets(conn, iid, cid, bob)
+            self.assertEqual(clean, wounded())
+
+    def test_saved_report_survives_sqlite_full_on_attachment(self):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "limited.sqlite3"
+        with closing(fresh_db(path)) as conn:
+            # The empty report table has room. The attachment needs overflow pages.
+            conn.execute("PRAGMA page_size=4096")
+            conn.execute("VACUUM")
+            pages = conn.execute("PRAGMA page_count").fetchone()[0]
+            conn.execute(f"PRAGMA max_page_count={pages}")
+            with patch("cocbot.report_context.share_text", return_value="x" * 12000):
+                reply = report(conn, ALICE, None, TABLE, None, TEXT)
+            self.assertIn("Report #1 saved.", reply.text)
+            self.assertIsNone(reply.body)
+        with get_conn(path) as conn:
+            self.assertEqual(conn.execute("SELECT text FROM bug_reports WHERE report_id=1").fetchone()[0], TEXT)
+            self.assertIsNone(conn.execute("SELECT 1 FROM bug_report_shares").fetchone())
 
     async def test_no_identifiers_or_typed_labels_for_any_role(self):
         path, ids = self.enterContext(prepared_db(_table))
@@ -154,8 +198,12 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         actors = (KEEPER, ASSISTANT, ALICE, BOB, VISITOR)
         for actor in actors:
             interaction = it(actor, TABLE)
-            await bot.tree.get_command("report").callback(interaction, TEXT)
+            await bot.tree.get_command("report").callback(interaction, "字" * 1000)
             body = interaction.response.calls[0][2]["file"].fp.read().decode()
+            reply = interaction.response.calls[0][1][0]
+            self.assertLessEqual(len(reply), 2000)
+            for line in (reply, body.splitlines()[0]):
+                self.assertEqual("players haven't seen" in line, actor in (KEEPER, ASSISTANT))
             for secret in (*actors, GUILD, TABLE, HERO, CAMPAIGN, "GhostOrchid", "CinderFox", "OpalSwan",
                            "MicaGrove", "private reason", "private payload"):
                 self.assertNotIn(str(secret).casefold(), body.casefold())
@@ -173,6 +221,7 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         with get_conn(bot.db_path) as conn:
             body = conn.execute("SELECT body FROM bug_report_shares WHERE report_id=1").fetchone()[0]
         self.assertEqual(file.fp.read(), body.encode())
+        self.assertIn(f"#{self.roll} public", next(line for line in body.splitlines() if "reported roll" in line))
         interaction = it(BOB, TABLE)
         send = interaction.response.send_message
         attempted = []

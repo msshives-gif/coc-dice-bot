@@ -78,33 +78,40 @@ without attachment instructions.
 
 #### The shareable file
 
-Migration 194 adds `bug_report_shares`. In the same transaction, `cocbot/report_context.py::collect`
-reads the reporter's view alongside the local snapshot. Filtering comes before the limits, so
+Migration 194 adds `bug_report_shares`. The report and private snapshot commit first. Only then
+does a second transaction recheck the channel and active sheet, read the reporter's view with
+`cocbot/report_context.py::collect` and store the file. A rollback here costs only the file.
+The bot acknowledges a save only after the report commits. Filtering comes before the limits, so
 private rows cannot displace public ones. `cocbot/report_context.py::share_text` formats these
 inputs as short English sections in UTF-8. The stored text preserves the original permissions,
 ages and stand-ins even if the campaign later changes or a sheet is deleted.
 
 The header gives the report number, version, ruleset, language, type of channel and standing.
+For Keepers and assistants, the first line and the private attachment reply warn that the
+file includes results and changes players haven't seen.
 The campaign rules line uses only catalogue settings and numbers, as in `/campaign info`.
 The reporter's active investigator contributes HP, MP, Sanity, Luck and up to 30 conditions.
 Nonempty sections follow in this order. Each line starts with its age in seconds.
 
 - **rolls** takes the last ten visible checks in the channel. Public rolls and the reporter's
-  rolls qualify. A concealed check needs a recorded public post and a continuous channel link
-  to count as posted here. Keepers and assistants also see their campaign's concealed checks and
-  recoverable private campaign rolls. Another roller's private result is limited to the History
-  summary. A personal hidden roll belongs only to its roller.
+  rolls qualify. The selected roll is marked if present. A concealed check counts as posted here
+  if the channel was linked at the recorded post. Keepers and assistants also see their campaign's
+  concealed checks and recoverable private campaign rolls. Another roller's private result is
+  limited to the History summary. A personal hidden roll belongs only to its roller.
 - **sheet** takes up to 20 net changes delivered publicly in this channel, including changes
-  attached to other posts. Intermediate writes, quiet changes and failed deliveries stay out.
+  attached to other posts. Consecutive identical lines for the same actor and sheet show a count.
+  Intermediate writes, quiet changes and failed deliveries stay out.
 - **questions** follows `cocbot/campaigns/questions.py::allowed` for the original reporter in
   this channel. A linked roll must also be visible here. Each entry gives the kind, audience,
-  game numbers and answerability (yes, no or unknown). **announcer** shows only the actor's
-  own pending or privately delivered rows. Each reader considers up to 200 eligible entries.
+  roll number if any and answerability (yes, no or unknown). Only Keepers and assistants see
+  database numbers for questions, events and damage. Other files number visible questions and
+  changes locally and link a question to its change when both appear. **announcer** shows only
+  the actor's own pending or privately delivered rows. Each reader considers up to 200 eligible entries.
 - **history** takes the last 15 campaign events for active Keepers and assistants only.
   Quiet changes can appear here. A player, outsider or reporter outside a campaign gets no History.
-- **omitted** counts only visible entries dropped for space, by section. The 12 KiB limit
-  removes the oldest dated entries first. Neither private activity nor the operator snapshot's
-  omission counts contribute to this note.
+- **omitted** counts visible entries dropped for space by section and flags readers that
+  reached 200 visible entries. The 12 KiB limit removes the oldest dated entries first.
+  Neither private activity nor the operator snapshot's omission counts contribute to this note.
 
 The file uses local stand-ins, game numbers and catalogue keys. Typed specialisations retain only
 their family. Custom conditions and sheet weapons get generic labels. It excludes Discord IDs,

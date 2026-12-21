@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from datetime import datetime
-from itertools import islice
+from itertools import groupby, islice
 
 from cocbot import combat_pick, specializations, weapon_list
 from cocbot.campaigns import carried, concealed, keeper_talents, sheet_log
@@ -20,6 +20,7 @@ from cocbot.ui.keeper_text import rules_summary
 from cocbot.ui.sheet_changes import net_changes
 
 FILE_BYTES = 12 * 1024
+READER_LIMIT = 200
 
 
 def _visibility(conn, roll, user, cid):
@@ -27,15 +28,14 @@ def _visibility(conn, roll, user, cid):
         return "public"
     campaign = concealed.concealed_campaign(conn, roll.id)
     if campaign is not None:
-        # The post can be redirected to another linked channel. Only trust a continuous
-        # link from the check through publication in the channel being reported.
+        # A post made while this channel was unlinked went elsewhere. Use event order
+        # at publication, even if the link changed again within the same millisecond.
         if campaign == cid and conn.execute(
-            "SELECT 1 FROM campaign_events e WHERE e.kind=? AND e.ref_id=? AND e.campaign_id=? "
-            "AND EXISTS (SELECT 1 FROM campaign_events p WHERE p.kind=? AND p.ref_id=e.ref_id "
-            "AND p.campaign_id=e.campaign_id) AND NOT EXISTS (SELECT 1 FROM campaign_events l "
-            "WHERE l.campaign_id=e.campaign_id AND l.event_id>e.event_id "
-            "AND l.kind='channel_link' AND l.new_value=?)",
-            (concealed.CONCEALED, roll.id, cid, concealed.POSTED, roll.channel_id)
+            "SELECT 1 FROM campaign_events p WHERE p.kind=? AND p.ref_id=? AND p.campaign_id=? "
+            "AND (SELECT l.kind FROM campaign_events l WHERE l.campaign_id=p.campaign_id "
+            "AND l.event_id<p.event_id AND ((l.kind='channel_link' AND l.new_value=?) "
+            "OR (l.kind='channel_unlink' AND l.old_value=?)) ORDER BY l.event_id DESC LIMIT 1)='channel_link'",
+            (concealed.POSTED, roll.id, cid, roll.channel_id, roll.channel_id)
         ).fetchone():
             return "posted"
         if roll.user_id == user or (campaign == cid and CampaignService(conn).role_of(cid, user) in KEEPER_ROLES):
@@ -88,7 +88,7 @@ def _public_changes(conn, channel):
 
 
 def collect(conn, channel, campaign, inv, rules, user, open_questions, announcements):
-    """Use the same transaction and readers, with visibility applied BEFORE the private snapshot's limits."""
+    """Apply visibility before limiting each reader, independently of the private snapshot."""
     cid = campaign.id if campaign else None
     svc = CampaignService(conn)
     roles = dict(conn.execute("SELECT user_id, role FROM campaign_members WHERE campaign_id=? AND status='active'",
@@ -111,7 +111,7 @@ def collect(conn, channel, campaign, inv, rules, user, open_questions, announcem
                 continue
         waiting.append(q)
         # Bound live checks under the write lock.
-        if len(waiting) == 200:
+        if len(waiting) == READER_LIMIT:
             break
     return dict(role=role, roles=roles, history=history, waiting=waiting, catalogue=catalogue,
                 rolls=list(islice(_visible_rolls(conn, channel, user, cid, catalogue), 10)),
@@ -233,28 +233,48 @@ def share_text(report, *, role, roles, rolls, history, changes, waiting, alerts,
             return ""
         return heroes.setdefault(iid, render("rep_hero", n=len(heroes)))
 
+    keeper = role in KEEPER_ROLES
     header = [render("rep_header", id=report["report_id"], version=report["version"], ruleset=report["ruleset"],
                      language=report["language"], place=render(report["place"]), role=role)]
+    if keeper:
+        header.insert(0, render("rep_keeper_warning"))
     if rules:
         header.append(rules)
     if resources:
         header.append(render("rep_resources", **resources))
     sections = {"rolls": [], "sheet": [], "questions": [], "announcer": []}
-    if role in KEEPER_ROLES:
+    if keeper:
         sections["history"] = []
 
-    def add(section, when, uid, iid, detail):
+    def add(section, when, uid, iid, detail, linked_change=None):
         then = datetime.fromtimestamp(when, now.tzinfo) if isinstance(when, int) else datetime.fromisoformat(when)
         age = max(0, int((now - then).total_seconds()))
         line = " · ".join(filter(None, (f"{age}s", person(uid) if uid else "", hero(iid), detail)))
-        sections[section].append((then, line))
+        sections[section].append((then, line, linked_change))
 
     for roll, visibility, weapon, talents, history_only in rolls:
-        add("rolls", roll.created_at, roll.user_id, roll.investigator_id,
-            _roll_line(roll, visibility, weapon, talents, history_only, skills))
-    for row in changes:
-        add("sheet", row["created_at"], row["actor_id"], row["investigator_id"], _change(row, skills, catalogue))
-    for q in waiting:
+        detail = _roll_line(roll, visibility, weapon, talents, history_only, skills)
+        if roll.id == report["roll_id"]:
+            detail += " · " + render("rep_reported_roll")
+        add("rolls", roll.created_at, roll.user_id, roll.investigator_id, detail)
+
+    def sheet_key(row):
+        return row["actor_id"], row["investigator_id"], _change(row, skills, catalogue)
+
+    # Number only the visible groups, newest first. Trimming can only remove a suffix.
+    change_numbers = {}
+    changes = sorted(changes, key=lambda row: row["created_at"], reverse=True)
+    for n, ((actor, iid, detail), group) in enumerate(groupby(changes, sheet_key), 1):
+        rows = list(group)
+        if len(rows) > 1:
+            detail += f" ×{len(rows)}"
+        if not keeper:
+            detail = render("rep_change", n=n) + " · " + detail
+            for row in rows:
+                if row["history_id"]:
+                    change_numbers[row["history_id"]] = n
+        add("sheet", rows[0]["created_at"], actor, iid, detail)
+    for n, q in enumerate(waiting, 1):
         audience = q["audience"]
         if audience == "rollers":
             who = " / ".join(person(u) for u in q["users"])
@@ -264,10 +284,13 @@ def share_text(report, *, role, roles, rolls, history, changes, waiting, alerts,
             who = person(q["user_id"]) if q["user_id"] else "?"
             if audience == "either":
                 who += " / keeper"
-        refs = "".join(f" {k} #{q[k+'_id']}" for k in ("roll", "event", "damage") if q[k+"_id"])
+        label = f"#{q['question_id']}" if keeper else render("rep_question_number", n=n)
+        keys = ("roll", "event", "damage") if keeper else ("roll",)
+        refs = "".join(f" {k} #{q[k+'_id']}" for k in keys if q[k+"_id"])
         live = {True: "yes", False: "no", None: "unknown"}[q["live"]]
         add("questions", q["created_at"], None, q["investigator_id"],
-            render("rep_question", id=q["question_id"], kind=q["kind"], who=who, refs=refs, live=live))
+            render("rep_question", id=label, kind=q["kind"], who=who, refs=refs, live=live),
+            change_numbers.get(q["event_id"]))
     for row in alerts:
         add("announcer", row["created_at"], row["actor_id"], row["investigator_id"],
             f"{row['field']} {row['delivery']}" + (" late" if row["late"] else ""))
@@ -281,13 +304,22 @@ def share_text(report, *, role, roles, rolls, history, changes, waiting, alerts,
         if len(marks) > 30:
             omitted["conditions"] = len(marks) - 30
 
+    limits = [key for key in ("questions", "announcer") if len(sections[key]) == READER_LIMIT]
+
+    def linked(line, change):
+        if change and change <= len(sections["sheet"]):
+            return line + " · " + render("rep_change", n=change)
+        return line
+
     def layout():
         parts = ["\n".join(header)]
         for section, entries in sections.items():
             if entries:
-                parts.append(f"[{section}]\n" + "\n".join(line for _, line in entries))
+                parts.append(f"[{section}]\n" + "\n".join(linked(line, change) for _, line, change in entries))
         counts = ", ".join(f"{key} {n}" for key, n in sorted(omitted.items())) or "0"
         parts.append(render("rep_omitted", counts=counts))
+        if limits:
+            parts[-1] += "\n" + render("rep_reader_limit", limit=READER_LIMIT, sections=", ".join(limits))
         return "\n\n".join(parts) + "\n"
 
     for entries in sections.values():

@@ -145,12 +145,15 @@ Built as a personal passion project to support real tabletop play rather than a 
 
 Use **/report** where something went wrong, even in a DM. Type a short description and optionally
 add a `roll:` number from `/rolls`. Keepers and assistants can name a player's roll in that channel.
-The bot replies privately and saves your words and recent game activity for its operator
-(`python scripts/reports.py list`). **Check your text for private details before opening the
+The bot saves your words and recent game activity for its operator (`python scripts/reports.py list`)
+before making the optional file. A private “saved” reply means the report is on file even if
+the attachment failed. **Check your text for private details before opening the
 optional issue form.** Opening it sends your text, bot version, ruleset, language, channel
 type and the requested filename to the form host. Read the private attachment (`report-12.txt`
-for report #12) before attaching it yourself. It replaces names and Discord IDs with stand-ins
-but still shows game results and may include Keeper-only information if you keep the campaign.
+for report #12) before attaching it yourself. It uses stand-ins for names and Discord IDs.
+Roll numbers match the chat. Players see questions and changes numbered within the file.
+**Keepers and assistants** get the original numbers and a warning in the reply and file.
+Their files include results and changes players haven't seen, such as concealed checks and quiet edits.
 You decide what to share. Operators can retrieve that same file with `python scripts/reports.py share 12`.
 Set `COC_ISSUES_URL` to an HTTPS issue form URL, including template or label parameters, or leave
 it empty to disable both the link and the Discord attachment.
