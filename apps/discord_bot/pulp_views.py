@@ -21,7 +21,8 @@ from apps.discord_bot import announcer
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.keeper_views import ConfirmView, post_channel
-from apps.discord_bot.views import Ctx, OwnedView, reply_error
+from apps.discord_bot.panels import Ctx, reply_error
+from apps.discord_bot.views import OwnedView
 from cocbot.campaigns.service import Campaign, CampaignService, KEEPER_ROLES
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn

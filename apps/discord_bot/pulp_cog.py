@@ -18,7 +18,7 @@ from discord.ext import commands
 
 from apps.discord_bot.pulp_views import rng, start_spend
 from apps.discord_bot.pulp_table_next import draw_insane_talent
-from apps.discord_bot.views import Ctx, reply_error
+from apps.discord_bot.panels import Ctx, reply_error
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn

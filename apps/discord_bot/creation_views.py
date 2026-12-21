@@ -11,7 +11,7 @@ Text follows the player's display language (``Ctx.lang``: en / zh / both).
 """
 from __future__ import annotations
 
-from apps.discord_bot.screen_recovery import tag_form, tag_step
+from apps.discord_bot.screen_tags import tag_form, tag_step
 
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -23,13 +23,8 @@ import discord
 from apps.discord_bot.questions import Question
 
 from apps.discord_bot import creation_standing as standing
-from apps.discord_bot.views import (
-    PANEL_TIMEOUT,
-    Ctx,
-    OwnedView,
-    error_text,
-    reply_error,
-)
+from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, error_text, reply_error
+from apps.discord_bot.views import OwnedView
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, UnspentPoints, check_current
 from cocbot.db.connection import get_conn

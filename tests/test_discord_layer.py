@@ -228,7 +228,8 @@ class DiscordLayerTests(unittest.TestCase):
             AllocationStepView, ChoicesStepView, ReviewStepView, render_step,
         )
         from apps.discord_bot.occupation_views import OccupationStepView
-        from apps.discord_bot.views import Ctx, EditorView, render_panel
+        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.views import EditorView, render_panel
 
         inv_id = self._draft_with_characteristics()
         ctx = Ctx(self.db, ALICE, GUILD)
@@ -334,7 +335,7 @@ class DiscordLayerTests(unittest.TestCase):
 
     def _accountant_ready_but_for(self, inv_id):
         from apps.discord_bot.creation_views import creation
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         with creation(Ctx(self.db, ALICE, GUILD)) as (_, svc):
             svc.set_occupation(ALICE, inv_id, "accountant")
             svc.set_pick(ALICE, inv_id, 6, 0, "psychology")
@@ -351,14 +352,15 @@ class DiscordLayerTests(unittest.TestCase):
             self.assertIn("skill points", args[0])
             self.assertTrue(kw["ephemeral"])
         # the editor routes Finish to Review and disables manual skill entry
-        from apps.discord_bot.views import Ctx, render_panel
+        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.views import render_panel
         panel = self.build(lambda: render_panel(Ctx(self.db, ALICE, GUILD), inv_id)[1])
         self.assertTrue(panel.skill_button.disabled)
         self.assertEqual(panel.finish_button.label, "Review & finish")
 
     def test_hand_entered_values_must_be_reconciled_in_review(self):
         from apps.discord_bot.creation_views import ReviewStepView, render_step
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         inv_id = self._draft_with_characteristics()
         # Hand-entered skills from before choosing an occupation
         for skill, value in (("cthulhu_mythos", 30), ("listen", 60)):
@@ -392,7 +394,7 @@ class DiscordLayerTests(unittest.TestCase):
 
     def test_formula_choice_select(self):
         from apps.discord_bot.creation_views import AllocationStepView, render_step
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         inv_id = self._draft_with_characteristics()
         it = fake_interaction(ALICE)
         self.take_by_command(inv_id, "private_investigator")
@@ -411,7 +413,7 @@ class DiscordLayerTests(unittest.TestCase):
 
     def _alloc_view(self, inv_id, ctx=None, **state):
         from apps.discord_bot.creation_views import render_step
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         return self.build(lambda: render_step(ctx or Ctx(self.db, ALICE, GUILD), inv_id, "allocation", **state))
 
     def _box(self, view, pool, change, edit=False):
@@ -495,7 +497,7 @@ class DiscordLayerTests(unittest.TestCase):
     def test_choice_picker_categories_search_and_navigation(self):
         """Grouped choices: tick skills across categories and search, then save the group once."""
         from apps.discord_bot.creation_views import ChoicesStepView, SkillSearchModal, render_step
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         from cocbot.db.connection import get_conn
         from cocbot.occupations.service import load_picks
         inv_id = self._draft_with_characteristics()
@@ -597,7 +599,7 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertEqual(kw["view"].selected, "climb")
 
     def test_language_command_and_chinese_wizard(self):
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         inv_id = self._draft_with_characteristics()
         cmd = self.bot.tree.get_command("language")
         it = fake_interaction(ALICE)

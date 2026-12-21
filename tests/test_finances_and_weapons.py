@@ -30,7 +30,8 @@ class RestOfSheetTests(unittest.TestCase):
 
     def sheet(self):
         """The sheet's fields as the editor draws them (discord.ui needs a running loop)."""
-        from apps.discord_bot.views import Ctx, render_panel
+        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.views import render_panel
 
         async def draw():
             return render_panel(Ctx(self.db, ALICE, GUILD, "en"), self.inv.id)[0]

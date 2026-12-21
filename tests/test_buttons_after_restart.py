@@ -126,7 +126,7 @@ class DeadButtonTests(unittest.TestCase):
         from apps.discord_bot.dead_buttons import reply
         from apps.discord_bot.keeper_check import check_command
         from apps.discord_bot.keeper_views import render_roster
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
 
         play.feed(7, 2)
         original = play.it(KEEPER, TABLE)
@@ -252,7 +252,8 @@ class DeadButtonTests(unittest.TestCase):
 
     def test_expired_editor_reopens_the_named_draft_and_checks_ownership(self):
         from apps.discord_bot.dead_buttons import reply
-        from apps.discord_bot.views import Ctx, render_panel
+        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.views import render_panel
         from cocbot.characters.service import InvestigatorService
         with self.t.conn() as c:
             draft = InvestigatorService(c).create(ALICE, "Morgan")

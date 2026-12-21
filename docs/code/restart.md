@@ -59,7 +59,7 @@ limits are ages read from the database.
 | Unapplied damage in the Console's waiting list | 2 hours from the question | `cocbot/campaigns/questions.py::keeper_waiting` |
 | Opposed, failed-push and involuntary-Sanity reminders in the waiting list | 30 minutes from the roll | `cocbot/campaigns/questions.py::_roll_reminders` |
 | Weapon pick, Reload and shotgun questions (memory only) | 10 minutes | `apps/discord_bot/weapon_pick_views.py::PICK_WINDOW`, `apps/discord_bot/ammo_views.py::WINDOW` |
-| Private panels and their forms | 15 minutes (a Discord interaction token's life) | `apps/discord_bot/views.py::PANEL_TIMEOUT` |
+| Private panels and their forms | 15 minutes (a Discord interaction token's life) | `apps/discord_bot/panels.py::PANEL_TIMEOUT` |
 | A development phase's post | 12 hours | `apps/discord_bot/improvement_views.py::DEVELOPMENT_WINDOW_SECONDS` |
 | A stored question left open | 60 days, then marked `stale` with answer `expired` | `cocbot/campaigns/questions.py::expire`, run in `on_ready` |
 | Delivered sheet-change rows | deleted after 30 days; pending rows never | `cocbot/db/sheet_outbox.py::prune` |
@@ -279,8 +279,8 @@ roll itself.
 
 ### Screens
 
-`apps/discord_bot/screen_recovery.py::tag` puts a `screen:` prefix on the plain controls of a screen, and
-`apps/discord_bot/screen_recovery.py::tag_form` on its forms. The id carries navigation only: the screen, the
+`apps/discord_bot/screen_tags.py::tag` puts a `screen:` prefix on the plain controls of a screen, and
+`apps/discord_bot/screen_tags.py::tag_form` on its forms. The id carries navigation only: the screen, the
 channel, the investigator and a detail such as the page, the occupation card or the arrangement being made,
 never an answer or typed text. `apps/discord_bot/screen_recovery.py::recover` draws the screen again from the
 database for the presser: a draft at its creation step, the editor, a sheet page, the list, the Console roster

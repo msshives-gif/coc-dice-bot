@@ -27,7 +27,8 @@ import discord
 from apps.discord_bot.post_views import drop_buttons, hold, join_views, shown_view
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.views import Ctx, OwnedView, reply_error
+from apps.discord_bot.panels import Ctx, reply_error
+from apps.discord_bot.views import OwnedView
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError, InvalidState, playing_campaign, NotFound
@@ -506,7 +507,7 @@ def reopened_choice(ctx, roll_id, iid):
 
 class FatalChoiceView(QuestionView):
     def __init__(self, pick, iid, *, tx=None):
-        from apps.discord_bot.views import PANEL_TIMEOUT
+        from apps.discord_bot.panels import PANEL_TIMEOUT
         super().__init__(timeout=PANEL_TIMEOUT)
         self.message = None
         self.pick, self.iid = pick, iid
@@ -896,7 +897,7 @@ class WakeView(QuestionView):
 
     def __init__(self, db_path: str, lang: str, campaign_id: int, investigator_id: int, name: str, condition_id: int,
                  since: int = 0):
-        from apps.discord_bot.views import PANEL_TIMEOUT
+        from apps.discord_bot.panels import PANEL_TIMEOUT
         super().__init__(timeout=PANEL_TIMEOUT)
         self.db_path, self.lang, self.campaign_id, self.investigator_id = db_path, lang, campaign_id, investigator_id
         self.name, self.condition_id, self.message = name, int(condition_id), None

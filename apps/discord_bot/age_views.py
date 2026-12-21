@@ -9,7 +9,7 @@ checks (and the second Luck for 15-19) and shows each roll.
 """
 from __future__ import annotations
 
-from apps.discord_bot.screen_recovery import tag_form
+from apps.discord_bot.screen_tags import tag_form
 
 from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 
@@ -19,7 +19,8 @@ import discord
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.creation_views import R, StepView, _base_embed, creation, render_step
-from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, reply_error, service
+from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, reply_error, service
+from apps.discord_bot.views import OwnedView
 from cocbot.characters import age as age_rules
 from cocbot.characters.service import AGE_MAX, AGE_MIN, CharacterError, InvalidState, parse_int
 from cocbot.i18n import Msg, label, localize, render

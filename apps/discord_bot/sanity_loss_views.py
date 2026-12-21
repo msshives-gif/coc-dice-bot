@@ -19,7 +19,7 @@ from apps.discord_bot.sanity_day_views import SanityButtons, onset_event, origin
 from apps.discord_bot.pulp_table_next import talent_receipt
 
 from apps.discord_bot.keeper_views import ConfirmView
-from apps.discord_bot.views import Ctx, reply_error
+from apps.discord_bot.panels import Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import sanity_loss as SL
 from cocbot.campaigns import questions, sanity_day as SD

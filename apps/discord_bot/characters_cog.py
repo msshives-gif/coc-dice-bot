@@ -13,16 +13,14 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from apps.discord_bot.panels import Ctx, reply_error, service
 from apps.discord_bot.views import (
     BioModal,
     ConfirmDeleteView,
-    Ctx,
     delete_warning,
     render_collection,
     render_panel,
-    reply_error,
     scope_label,
-    service,
     sheet_embed,
 )
 from cocbot.characters.service import CharacterError, GLOBAL_SCOPE, guild_scope

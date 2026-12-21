@@ -8,7 +8,8 @@ from typing import List
 
 import discord
 
-from apps.discord_bot.views import error_text, render_panel
+from apps.discord_bot.panels import error_text
+from apps.discord_bot.views import render_panel
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.export import sheet_import as si

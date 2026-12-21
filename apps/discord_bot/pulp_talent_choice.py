@@ -19,7 +19,7 @@ from typing import Awaitable, Callable, List, Optional, Sequence
 from apps.discord_bot import announcer
 import discord
 
-from apps.discord_bot.views import PANEL_TIMEOUT, reply_error
+from apps.discord_bot.panels import PANEL_TIMEOUT, reply_error
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, skill_names
@@ -102,7 +102,7 @@ class TalentChoiceView(_Owned):
             b.callback = self._type  # type: ignore[assignment]
             self.add_item(b)
         if not public:
-            from apps.discord_bot.screen_recovery import tag
+            from apps.discord_bot.screen_tags import tag
             tag(self, "talents", investigator_id)
 
     def _picked(self, sel: discord.ui.Select):
@@ -123,7 +123,7 @@ class TalentChoiceModal(announcer.Modal):
 
     def __init__(self, parent: TalentChoiceView):
         super().__init__(title=data.talent(parent.talent_key).name[:45], timeout=PANEL_TIMEOUT)
-        from apps.discord_bot.screen_recovery import tag_form
+        from apps.discord_bot.screen_tags import tag_form
         tag_form(self, parent)
         self.parent = parent
         lore = choice_kind(parent.talent_key) == "lore"
@@ -140,7 +140,7 @@ async def set_choice(interaction: discord.Interaction, db_path: str, lang: str, 
     """Store the choice and say so: posted where talent changes are posted (``public``), else privately. ``redraw``:
     the screen that asked for it (the creation Talents step) is drawn again, with the choice and the revision it now
     has, so it stays usable."""
-    from apps.discord_bot.views import Ctx
+    from apps.discord_bot.panels import Ctx
     try:
         with get_conn(db_path) as conn:
             inv, key, before, _ = PulpService(conn).set_talent_choice(interaction.user.id, investigator_id,
@@ -186,7 +186,7 @@ class ChooseTalentView(_Owned):
         self.pick.callback = self._picked  # type: ignore[assignment]
         self.add_item(self.pick)
         if not public:
-            from apps.discord_bot.screen_recovery import tag
+            from apps.discord_bot.screen_tags import tag
             tag(self, "talents", investigator_id)
 
     async def _picked(self, interaction: discord.Interaction) -> None:

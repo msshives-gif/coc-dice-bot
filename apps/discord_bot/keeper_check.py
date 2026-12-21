@@ -16,7 +16,7 @@ from cocbot.campaigns import event_kinds as ek
 from apps.discord_bot import announcer
 import discord
 
-from apps.discord_bot.views import PANEL_TIMEOUT, reply_error
+from apps.discord_bot.panels import PANEL_TIMEOUT, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.concealed import concealed_check, post_concealed, concealed_campaign
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService

@@ -7,17 +7,18 @@ owner, even though panels are sent ephemerally.
 """
 from __future__ import annotations
 
-from apps.discord_bot.screen_recovery import tag
+from apps.discord_bot.screen_tags import tag
 
 import logging
 import dataclasses
-from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass, replace
-from typing import Dict, Iterator, Optional, Tuple
+from contextlib import nullcontext
+from dataclasses import replace
+from typing import Dict, Optional, Tuple
 
 from apps.discord_bot import announcer
 import discord
 
+from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, reply_error, service
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from cocbot.characters.models import STATUS_DRAFT, Investigator
@@ -30,7 +31,6 @@ from cocbot.mechanics import generation, arrangement
 from cocbot.mechanics.generation import ROLL_FORMULAS  # noqa: F401  (kept for importers)
 from apps.discord_bot.sheet_embed import build_list_embed, build_sheet_embed
 from cocbot.ui.sheet_text import build_list_page, selection_summary
-from cocbot.pulp.one_tx import one_tx
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.specializations import (OWN_LANGUAGE,
                                     names_for)         # a specialization: the family in the viewer's language
@@ -46,7 +46,6 @@ from cocbot.campaigns.carried import sheet_line
 from cocbot.skill_names import skill_name
 from cocbot.rolls.improvement import ticked
 from cocbot import specializations as specs          # read now, from the sheet as it is
-from cocbot.ui.pulp_text import readable_rulesets
 from cocbot.campaigns.keeper_sheet import follow_lines
 from cocbot.preferences import get_language      # in the reader's language, not the panel owner's
 from cocbot.pulp import data
@@ -54,25 +53,8 @@ from cocbot.characters import experience
 
 log = logging.getLogger(__name__)
 
-PANEL_TIMEOUT = 15 * 60  # ephemeral interaction tokens live 15 minutes
-
 # "Finish unchecked" (no occupation chosen) only certifies the characteristics: its message is
 # cocbot.i18n "b16p1_finished_basic" (in the viewer's language).
-
-
-@dataclass(frozen=True)
-class Ctx:
-    db_path: str
-    owner_id: int
-    guild_id: Optional[int]
-    lang: str = "en"          # display language: 'en' | 'zh' | 'both'
-    channel_id: Optional[int] = None   # a campaign channel: the editor points to /adjust there
-
-
-@contextmanager
-def service(ctx: Ctx, *, atomic: bool = False) -> Iterator[InvestigatorService]:
-    with get_conn(ctx.db_path) as conn, (one_tx(conn) if atomic else nullcontext(conn)) as tx:
-        yield InvestigatorService(tx)
 
 
 def campaign_context_for(svc: InvestigatorService, inv: Investigator, channel_id: Optional[int]):
@@ -191,31 +173,6 @@ def render_panel(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "Editor
     if inv.status != STATUS_DRAFT:
         embed.description = render("tr3_editor_public", ctx.lang) + "\n" + (embed.description or "")
     return embed, EditorView(ctx, inv, in_campaign=in_campaign)
-
-
-def error_text(err: Exception, ctx: Optional[Ctx] = None) -> str:
-    """User-facing text for an error, localized when it carries a Msg and the language is known."""
-    if not isinstance(err, CharacterError):
-        return "⚠️ Something went wrong. Please try again."
-    payload = err.args[0] if err.args else str(err)
-    if isinstance(payload, Msg):
-        readable = readable_rulesets(payload)          # ruleset codes shown as names
-        if ctx is not None and ctx.lang != "en":
-            with get_conn(ctx.db_path) as conn:
-                return f"⚠️ {localize(readable, ctx.lang, localized_names(conn))}"
-        if readable is not payload:
-            return f"⚠️ {readable}"
-    return f"⚠️ {err}"
-
-
-async def reply_error(interaction: discord.Interaction, err: Exception, ctx: Optional[Ctx] = None) -> None:
-    msg = error_text(err, ctx)
-    if not isinstance(err, CharacterError):
-        log.exception("Unhandled error in character UI", exc_info=err)
-    if interaction.response.is_done():
-        await interaction.followup.send(msg, ephemeral=True)
-    else:
-        await interaction.response.send_message(msg, ephemeral=True)
 
 
 async def show_stale(interaction: discord.Interaction, ctx: Ctx, investigator_id: int, redraw=None) -> None:
@@ -1035,6 +992,6 @@ def scope_label(scope: str) -> str:
 
 
 __all__ = [
-    "Ctx", "BioModal", "EditorView", "CollectionView", "ConfirmDeleteView", "render_collection",
-    "render_panel", "reply_error", "service", "sheet_embed", "guild_scope", "scope_label",
+    "BioModal", "EditorView", "CollectionView", "ConfirmDeleteView", "render_collection",
+    "render_panel", "sheet_embed", "guild_scope", "scope_label",
 ]

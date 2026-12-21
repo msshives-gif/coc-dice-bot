@@ -95,7 +95,7 @@ class PulpDiscordTests(unittest.TestCase):
         return self.cog.app_command.get_command(name)
 
     def ctx(self, lang="en", user=ALICE):
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         return Ctx(self.db, user, GUILD, lang)
 
     def create(self, name, ruleset=None, user=ALICE):

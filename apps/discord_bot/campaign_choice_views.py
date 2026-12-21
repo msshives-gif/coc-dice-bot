@@ -12,7 +12,8 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.views import Ctx, OwnedView, reply_error, service
+from apps.discord_bot.panels import Ctx, reply_error, service
+from apps.discord_bot.views import OwnedView
 from cocbot.campaigns.creation import (CreationCampaign, choosable_campaigns, creation_rules,
                                        low_hp_in_force)      # from the start
 from cocbot.campaigns.service import CampaignService
@@ -119,7 +120,7 @@ def render_campaign_choice(ctx: Ctx, investigator_id: int, origin: str = "editor
         lines.append(render("ha_campaign_more_hidden", lang, n=hidden))
     e = discord.Embed(title=render("ha_campaign_title", lang, name=inv.name)[:256], description="\n".join(lines)[:4096],
                       color=discord.Color.dark_gold())
-    from apps.discord_bot.screen_recovery import tag
+    from apps.discord_bot.screen_tags import tag
     return e, tag(CampaignChoiceView(ctx, inv, listed, camp.id if camp is not None else None, origin), "campaign", inv.id)
 
 

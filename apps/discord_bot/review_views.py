@@ -17,7 +17,8 @@ from apps.discord_bot.creation_views import (
     EMBED_ROOM, PANEL_FIELDS, R, ReviewStepView, _base_embed, _skills_blocks, choice_slots, creation,
     render_step,
 )
-from apps.discord_bot.views import BioModal, Ctx, reply_error, service
+from apps.discord_bot.panels import Ctx, reply_error, service
+from apps.discord_bot.views import BioModal
 from cocbot.characters.service import (CharacterError, zero_stops,          # CON 0 or starting Sanity 0
                                        UNSPENT_NOTE_CODES)      # read from the values instead (finish_warnings)
 from cocbot.i18n import label, localize, render, Msg, skill_names, localized_names

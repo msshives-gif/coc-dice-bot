@@ -29,7 +29,7 @@ from apps.discord_bot import announcer
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 from apps.discord_bot.pulp_table_next import Target, draw_insane_talent, legacy_award, onset_roll, talent_receipt
 
-from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
+from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import sanity_day as SD, questions
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService

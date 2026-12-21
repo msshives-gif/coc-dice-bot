@@ -31,7 +31,7 @@ import discord
 
 from apps.discord_bot import creation_standing as standing
 from apps.discord_bot.creation_views import StepView, _base_embed, choice_slots, creation
-from apps.discord_bot.views import PANEL_TIMEOUT, error_text
+from apps.discord_bot.panels import PANEL_TIMEOUT, error_text
 from cocbot import specializations as specs
 from cocbot.characters.service import CharacterError
 from cocbot.i18n import Msg, label, render, skill_names
@@ -469,7 +469,7 @@ class ChoicesModal(announcer.Modal):
             label("cf_title_of", r.lang, TITLE_MAX, i=index + 1, n=len(forms))
         super().__init__(title=title, timeout=PANEL_TIMEOUT)
         self.parent, self.index = parent, index
-        from apps.discord_bot.screen_recovery import tag_form
+        from apps.discord_bot.screen_tags import tag_form
         tag_form(self, parent)
         self.parts: List[Part] = list(forms[index])
         self.inputs: List[discord.ui.Item] = []

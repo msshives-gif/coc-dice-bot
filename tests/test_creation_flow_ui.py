@@ -61,7 +61,7 @@ class CreationFlowUITests(unittest.TestCase):
         return self.arun(_make())
 
     def ctx(self, lang="en", channel_id=None):
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         return Ctx(self.db, ALICE, GUILD, lang, channel_id=channel_id)
 
     def conn(self):

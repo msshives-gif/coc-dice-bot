@@ -28,7 +28,7 @@ from apps.discord_bot.questions import Decision, Question, QuestionView, Questio
 
 from apps.discord_bot.pulp_next import (_OnceView, _say, con_roll_for, drop_stale, post_check_roll, post_followup)
 from apps.discord_bot.post_views import hold
-from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
+from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import wounds as WD
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService

@@ -7,7 +7,8 @@ from apps.discord_bot import announcer
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.views import OwnedView, reply_error
+from apps.discord_bot.panels import reply_error
+from apps.discord_bot.views import OwnedView
 from cocbot.campaigns import belief
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn

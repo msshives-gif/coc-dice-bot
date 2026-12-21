@@ -364,7 +364,7 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
         press(choice.other, KEEPER)
         self.assertFalse(self.q("SELECT 1 FROM campaign_events WHERE kind='first_aid_spared'"))
         from apps.discord_bot.pulp_next import reopened_choice
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         fresh = reopened_choice(Ctx(self.db, KEEPER, None, "en", LAMP_CH), choice.pick.roll_id, self.bob_id)
         press(fresh.other, KEEPER)
         self.assertTrue(self.q("SELECT 1 FROM campaign_events WHERE kind='first_aid_spared'"))

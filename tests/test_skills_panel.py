@@ -139,7 +139,7 @@ class PanelScreenTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def ctx(self, user=ALICE, lang="en"):
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         return Ctx(self.db, user, GUILD, lang)
 
     def step(self, inv_id=None, user=ALICE, lang="en", step="allocation", **state):

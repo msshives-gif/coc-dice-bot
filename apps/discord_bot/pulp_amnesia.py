@@ -27,7 +27,7 @@ from apps.discord_bot import announcer
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.views import Ctx, reply_error
+from apps.discord_bot.panels import Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError
 from cocbot.rolls.check_run import CheckArgs, run_check

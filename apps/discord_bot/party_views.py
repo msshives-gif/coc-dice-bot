@@ -16,7 +16,7 @@ question per prompted player so the same group can finish after a restart.
 """
 from __future__ import annotations
 
-from apps.discord_bot.screen_recovery import tag, tag_form
+from apps.discord_bot.screen_tags import tag, tag_form
 
 import logging
 from types import SimpleNamespace
@@ -28,7 +28,8 @@ import discord
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, reply_error
+from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, reply_error
+from apps.discord_bot.views import OwnedView
 from cocbot.campaigns import questions as store, sanity_loss as SL
 from cocbot.campaigns.party import Award, Readout, Row, readout, parse_award, award
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
@@ -866,7 +867,7 @@ class PromptView(QuestionView):
         as actor, before the roll is posted. A bout that may still be running, or a refusal, leaves it to
         the roll's own Sanity loss button. (text, view) to post, or None."""
         from apps.discord_bot.sanity_loss_views import bout_running, write_loss
-        from apps.discord_bot.views import error_text
+        from apps.discord_bot.panels import error_text
         lang = self.lang
         try:
             if bout_running(self.db_path, self.keeper_id, roll_id, self.loss) is not None:

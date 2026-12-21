@@ -354,7 +354,7 @@ class ScreenTests(unittest.TestCase):
         return get_conn(self.db)
 
     def ctx(self, lang="en", user=ALICE):
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         return Ctx(self.db, user, GUILD, lang)
 
     def step(self, inv_id, step=None, lang="en", user=ALICE, **state):

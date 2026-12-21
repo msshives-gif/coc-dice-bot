@@ -86,7 +86,7 @@ class KeeperAgreementTests(_Helpers):
     def keeper_lines(self, lang):
         """{roll id: its line on the Keeper's History screen}; each line is checked to be on the screen."""
         from apps.discord_bot.keeper_views import render_history
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         from cocbot.campaigns.service import CampaignService
 
         async def build():

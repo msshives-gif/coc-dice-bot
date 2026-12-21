@@ -21,7 +21,7 @@ from apps.discord_bot.creation_views import (
     EMBED_ROOM, PANEL_FIELDS, R, StepView, _base_embed, _carry, _receipt_names, _with_pending,
     creation, set_show_all_skills, show_all_skills, submit_batch,
 )
-from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, error_text, reply_error
+from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, error_text, reply_error
 from cocbot import specializations as specs
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.characters.service import CharacterError, InvalidState, ValidationError
@@ -457,7 +457,7 @@ def preview_screen(ctx: Ctx, investigator_id: int, pool: str, *, text: Optional[
         view = PointsPreviewView(ctx, investigator_id, pool, text, outcome, reading, ready, source)
         view.rev = inv.rev if rev is None else rev           # type: ignore[attr-defined]
         view.drawn = ("allocation", {})                       # type: ignore[attr-defined]
-        from apps.discord_bot.screen_recovery import tag
+        from apps.discord_bot.screen_tags import tag
         tag(view, "allocation", investigator_id)
         return e, view
 
@@ -577,7 +577,7 @@ class PointsBoxModal(announcer.Modal):
         super().__init__(title=label(pool_code("title", pool), lang, 45, left="—" if left is None else left),
                          timeout=PANEL_TIMEOUT)
         self.parent, self.pool = parent, pool
-        from apps.discord_bot.screen_recovery import tag_form
+        from apps.discord_bot.screen_tags import tag_form
         tag_form(self, parent)
         field = "tr3_values" if pool == "quick" else "pts_box_label"
         example = None if pool == "quick" or (pool == "interest" and check.quick) else label("pts_box_ph", _lg(lang), 100)

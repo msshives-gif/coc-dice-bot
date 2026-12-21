@@ -180,7 +180,8 @@ class HiddenAndEnglishTests(unittest.TestCase):
         from types import SimpleNamespace
         from apps.discord_bot.creation_views import SkillSearchModal
         from apps.discord_bot.occupation_views import OccupationSearchModal
-        from apps.discord_bot.views import BioModal, CharacteristicsModal, Ctx, ResourcesModal, SkillModal
+        from apps.discord_bot.panels import Ctx
+        from apps.discord_bot.views import BioModal, CharacteristicsModal, ResourcesModal, SkillModal
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             inv = InvestigatorService(c).get(ALICE, self.ada_id)

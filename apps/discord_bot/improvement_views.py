@@ -491,7 +491,7 @@ async def keeper_development(interaction, ctx, camp) -> None:
     """`/keeper development`: Keeper roles only, in a channel linked to the campaign; public messages with a button per
     active participant (25 to a message)."""
     from apps.discord_bot.post_views import hold
-    from apps.discord_bot.views import reply_error
+    from apps.discord_bot.panels import reply_error
     try:
         with get_conn(ctx.db_path) as conn:
             svc = CampaignService(conn)

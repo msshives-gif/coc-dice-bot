@@ -18,7 +18,8 @@ from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 from apps.discord_bot.creation_views import (
     R, StepView, _base_embed, creation, points_field_label, signed_in_set,
 )
-from apps.discord_bot.views import Ctx, OwnedModal, OwnedView, reply_error, service
+from apps.discord_bot.panels import Ctx, reply_error, service
+from apps.discord_bot.views import OwnedModal, OwnedView
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, check_current
 from cocbot.db import repo_investigators as repo
@@ -670,7 +671,7 @@ class ArchetypePointsModal(OwnedModal):
                                            left="—" if parent.left is None else parent.left),
                          parent.investigator_id, rev=parent.rev)
         self.parent = parent
-        from apps.discord_bot.screen_recovery import tag_form
+        from apps.discord_bot.screen_tags import tag_form
         tag_form(self, parent)
         self.inputs: Dict[str, Tuple[discord.ui.TextInput, int]] = {}
         set_mode = parent.mode == MODE_SET
@@ -747,7 +748,7 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
         body += "\n\n" + render("fx13p_low_hp_campaign_low" if forced else "fx13p_low_hp_campaign_full", lang,
                                 campaign=decided.campaign.name, hp="—" if hp is None else hp)
     e.description = _clip(body, 4096)
-    from apps.discord_bot.screen_recovery import tag
+    from apps.discord_bot.screen_tags import tag
     view = PulpOptionsView(ctx, inv, in_campaign, campaign_talents=decided.talents, campaign_button=campaign_button,
                            low_decided=forced is not None)
     return e, tag(view, "options", inv.id)

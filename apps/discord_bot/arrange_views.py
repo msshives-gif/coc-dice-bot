@@ -11,7 +11,8 @@ from typing import Dict, List, Mapping, Optional, Tuple
 
 import discord
 
-from apps.discord_bot.views import Ctx, OwnedView, refresh_panel, reply_error, service
+from apps.discord_bot.panels import Ctx, reply_error, service
+from apps.discord_bot.views import OwnedView, refresh_panel
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, check_current
 from cocbot.i18n import Msg, label, render
@@ -109,7 +110,7 @@ class ArrangeView(OwnedView):
         self.back_button.callback = self._back  # type: ignore[assignment]
         for b in (self.save_button, self.reset_button, self.back_button):
             self.add_item(b)
-        from apps.discord_bot.screen_recovery import tag
+        from apps.discord_bot.screen_tags import tag
         values = "".join(f"{self.pending[k]:02d}" for k in CHARACTERISTICS)
         tag(self, "arrange", inv.id, f"{self.rev}.{values}")
 

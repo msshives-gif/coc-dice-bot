@@ -281,7 +281,7 @@ class ToughGuyButtons:
         """The Luck, the hold or the hit taken again, and the use are written in the spend's one transaction
         (TG.pay_in_tx, everything read again at Confirm); the result is posted after."""
         from apps.discord_bot.pulp_views import start_spend
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         request = f"b15t:{self.about.key}:{iid}:{last}"
         ctx = Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
                   channel_id=getattr(interaction, "channel_id", None))

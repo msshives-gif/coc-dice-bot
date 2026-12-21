@@ -43,6 +43,7 @@ INTENDED = {
     "apps/discord_bot/main.py": "main",
     "apps/discord_bot/occupation_views.py": "creation",
     "apps/discord_bot/opposed_views.py": "play/rolls",
+    "apps/discord_bot/panels.py": "posts",
     "apps/discord_bot/party_views.py": "keeper",
     "apps/discord_bot/points_views.py": "creation",
     "apps/discord_bot/post_gate.py": "posts",
@@ -67,6 +68,7 @@ INTENDED = {
     "apps/discord_bot/sanity_day_views.py": "play/sanity",
     "apps/discord_bot/sanity_loss_views.py": "play/sanity",
     "apps/discord_bot/screen_recovery.py": "recovery",
+    "apps/discord_bot/screen_tags.py": "posts",
     "apps/discord_bot/sheet_embed.py": "sheet",
     "apps/discord_bot/sheet_import_command.py": "sheet",
     "apps/discord_bot/sheet_pdf_command.py": "sheet",
@@ -196,9 +198,7 @@ TO_SPLIT = {
     "apps/discord_bot/pulp_table_next.py",
     # rolls/check_post, rolls/keeper_pick_views, rolls/luck_views
     "apps/discord_bot/roll_views.py",
-    # recovery/screens, posts/screen_ids
-    "apps/discord_bot/screen_recovery.py",
-    # posts/panels, sheet/collection_views, campaigns/join_views, sheet/editor_views
+    # sheet/collection_views, campaigns/join_views, sheet/editor_views
     "apps/discord_bot/views.py",
     # campaigns/game_day, sanity/day
     "cocbot/campaigns/sanity_day.py",

@@ -361,7 +361,7 @@ class NothingLostTests(KeeperAdjustBase):
 
     def test_change_sheet_checks_the_selected_field_before_replacing_it(self):
         from apps.discord_bot.keeper_views import ChangeModal
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         ctx = Ctx(self.db, KEEPER, GUILD, channel_id=TABLE)
         modal = self.arun(self._make(lambda: ChangeModal(ctx, self.cid, self.ada_id, "Ada")))
         self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "CON", "70")
@@ -402,7 +402,7 @@ class NothingLostTests(KeeperAdjustBase):
 
     def open_form(self):
         from apps.discord_bot.keeper_views import render_detail
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         _, detail = self.arun(self._make(lambda: render_detail(Ctx(self.db, KEEPER, GUILD), self.cid, self.ada_id)))
         click = self.it(KEEPER, TABLE)
         self.arun(detail._adjust(click))
@@ -490,7 +490,7 @@ class RecordTests(KeeperAdjustBase):
         """One resource event per changed field under the player; the Keeper's History shows it with the
         player's mention; Revert restores the old value, and is refused when the value changed since."""
         from apps.discord_bot.keeper_views import render_history
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         self.adjust(hp="-3", san="-2", reason="Bite")
         embed, view = self.arun(NothingLostTests._make(
             lambda: render_history(Ctx(self.db, KEEPER, GUILD), self.cid, self.ada_id)))

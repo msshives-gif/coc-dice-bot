@@ -19,7 +19,8 @@ from apps.discord_bot import announcer
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, reply_error
+from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, reply_error
+from apps.discord_bot.views import OwnedView
 from cocbot.campaigns.adjust_parse import parse_adjust
 from cocbot.campaigns.quick_adjust import refuse_if_changed, keeper_adjust
 from cocbot.campaigns.questions import absolute_values, keeper_waiting
@@ -83,7 +84,7 @@ def btn(ctx: Ctx, code: str, style=discord.ButtonStyle.secondary, emoji: Optiona
 # --- screens -----------------------------------------------------------------------------
 
 def _with_waiting(screen, view, items, start, rebuild):
-    from apps.discord_bot.screen_recovery import tag
+    from apps.discord_bot.screen_tags import tag
     tag(view, "console", getattr(view, "investigator_id", 0), view.campaign_id)
     embed = to_embed(screen)
     if not items:
@@ -907,7 +908,7 @@ class HistoryView(OwnedView):
             self.older_button.callback = self._goto(start + len(events), self.prev + (start,))  # type: ignore[assignment]
             self.add_item(self.newer_button)
             self.add_item(self.older_button)
-        from apps.discord_bot.screen_recovery import tag
+        from apps.discord_bot.screen_tags import tag
         tag(self, "history", investigator_id, campaign_id)
 
     def _goto(self, start: int, prev):

@@ -6,15 +6,15 @@ Nothing here changes HP, MP, Sanity or Luck, so a participant edits all of it fr
 """
 from __future__ import annotations
 
-from apps.discord_bot.screen_recovery import tag
+from apps.discord_bot.screen_tags import tag
 
 from typing import Callable, Dict, List, Optional, Tuple
 
 from apps.discord_bot import announcer
 import discord
 
-from apps.discord_bot.views import (PANEL_TIMEOUT, Ctx, OwnedModal, OwnedView, render_panel, reply_error,
-                                    service)
+from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, reply_error, service
+from apps.discord_bot.views import OwnedModal, OwnedView, render_panel
 from cocbot.characters import sheet_rest as sr
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError

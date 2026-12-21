@@ -6,7 +6,7 @@ only: every rule is in cocbot.characters.experience.
 """
 from __future__ import annotations
 
-from apps.discord_bot.screen_recovery import tag, tag_form
+from apps.discord_bot.screen_tags import tag, tag_form
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -19,7 +19,8 @@ from apps.discord_bot.creation_views import (
     R, SpecNameView, StepView, _base_embed, _carry, _merge_pending, _receipt_names, creation, points_field_label,
     signed_in_set, spec_lines, spec_options,
 )
-from apps.discord_bot.views import Ctx, OwnedModal, reply_error
+from apps.discord_bot.panels import Ctx, reply_error
+from apps.discord_bot.views import OwnedModal
 from cocbot import specializations as specs
 from cocbot.characters import experience as xp
 from cocbot.characters.service import CharacterError

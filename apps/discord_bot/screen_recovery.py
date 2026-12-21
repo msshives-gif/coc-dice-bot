@@ -5,30 +5,11 @@ import re
 
 import discord
 
+from apps.discord_bot.panels import Ctx, service
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 from cocbot.mechanics.derived import CHARACTERISTICS
-
-
-def tag(view, screen, iid=0, detail="", *, ctx=None):
-    """Keep the random component suffix and leave stored decisions alone."""
-    ctx = ctx or getattr(view, "ctx", None)
-    channel = getattr(ctx, "channel_id", None) or 0
-    prefix = f"screen:{screen}:{channel}:{iid or 0}:{detail}:"
-    if len(prefix) > 84:
-        prefix = f"screen:{screen}:{channel}:{iid or 0}::"
-    view.recovery_prefix = prefix
-    for item in ([view] if isinstance(view, discord.ui.Modal) else view.children):
-        if item.custom_id and ":" not in item.custom_id:
-            item.custom_id = (prefix + item.custom_id)[:100]
-    return view
-
-
-def tag_form(form, parent):
-    prefix = getattr(parent, "recovery_prefix", None)
-    if prefix:
-        form.custom_id = (prefix + form.custom_id.split(":")[-1])[:100]
 
 
 def legacy_hint(message, lang):
@@ -151,20 +132,6 @@ async def recover_table_control(db, interaction, parts, lang):
     return True
 
 
-def tag_step(view, iid, step, state):
-    # Carry navigation only. Never put free text, form fields or an answer in a custom id.
-    detail = ""
-    if step == "choices" and state.get("group") is not None:
-        detail = f"{state['group']}.{state.get('category') or ''}"
-    elif step == "occupation":
-        detail = state.get("card") or ""
-    elif step == "archetype":
-        detail = state.get("preview") or ""
-    elif step == "allocation":
-        detail = state.get("screen") or ""
-    return tag(view, step, iid, detail)
-
-
 STEPS = ("age", "occupation", "choices", "allocation", "review", "archetype", "talents")
 
 
@@ -176,7 +143,7 @@ def _sheet(ctx, screen, iid, detail):
         loader = rest.player_loader(ctx, iid)
         page = detail if detail in {p for p, _, _ in rest.PAGES} else "sheet"
         return loader(page), rest.SheetPagesView(ctx.owner_id, ctx.lang, loader, page)
-    with views.service(ctx) as svc:
+    with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, iid, include_archived=False)
     if screen in ("backstory", "story"):
         return rest.render_story(ctx, iid, screen)
@@ -220,7 +187,7 @@ def recover(db, interaction, parts, lang):
     from apps.discord_bot import views
     user = interaction.user.id
     channel = getattr(interaction, "channel_id", None)
-    ctx = views.Ctx(db, user, getattr(interaction, "guild_id", None), lang, channel)
+    ctx = Ctx(db, user, getattr(interaction, "guild_id", None), lang, channel)
     if len(parts) != 6 or not parts[3].isdecimal() or len(parts[3]) > 18:
         return render("screen_gone", lang), {}
     _, screen, here, number, detail, _ = parts

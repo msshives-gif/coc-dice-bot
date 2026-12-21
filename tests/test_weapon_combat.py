@@ -417,7 +417,7 @@ class CombatTests(rs.KeeperAdjustBase):
         """Weapons were typed by hand; the list writes the book's values (Pulp Cthulhu p. 258: .38 automatic
         1D10, 15 yards, 1 (3), 6, 99, impales; p. 256: a crossbow adds no damage bonus, kept when renamed)."""
         from apps.discord_bot.sheet_rest_views import render_weapons
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         from cocbot import weapon_list as WL
         from cocbot.characters.service import InvestigatorService
         from cocbot.characters.sheet_rest import SheetRestService, WEAPON_NAME_MAX, load_weapons
@@ -768,7 +768,7 @@ class CombatTests(rs.KeeperAdjustBase):
         a round from the edited row; a weapon form opened before a shot put the count back; a talent replacing a
         malfunction (no round) with a hit fired a free shot."""
         from apps.discord_bot.sheet_rest_views import WeaponModal
-        from apps.discord_bot.views import Ctx
+        from apps.discord_bot.panels import Ctx
         from cocbot.characters.sheet_rest import load_weapons
         with self.conn() as c:
             c.execute("UPDATE investigator_weapons SET malfunction=96, ammo='6' WHERE name='.38 revolver'")

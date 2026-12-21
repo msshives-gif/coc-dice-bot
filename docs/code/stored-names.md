@@ -280,7 +280,7 @@ reads the custom id. These formats are parsed, so posts already in Discord need 
 | `san.reduce:<roll id>:<event id>` | `apps/discord_bot/sanity_loss_views.py::ReduceView.__init__` | `apps/discord_bot/question_recovery.py::recover` |
 | `san.resilient:<roll id>:<event id>:<suffix>` | `apps/discord_bot/sanity_loss_views.py::ResilientModal.__init__` | `apps/discord_bot/screen_recovery.py::recover_table_control` |
 | `san.talent:<event id>:<roll id or 0>` | `apps/discord_bot/sanity_day_views.py::SanityButtons.__init__` | `apps/discord_bot/question_recovery.py::recover` |
-| `screen:<screen>:<channel id>:<investigator id>:<detail>:<suffix>` | `apps/discord_bot/screen_recovery.py::tag`, `apps/discord_bot/screen_recovery.py::tag_form`, `apps/discord_bot/screen_recovery.py::tag_step` | `apps/discord_bot/screen_recovery.py::recover` |
+| `screen:<screen>:<channel id>:<investigator id>:<detail>:<suffix>` | `apps/discord_bot/screen_tags.py::tag`, `apps/discord_bot/screen_tags.py::tag_form`, `apps/discord_bot/screen_tags.py::tag_step` | `apps/discord_bot/screen_recovery.py::recover` |
 | `tr3_adjust:<interaction id>:set` or `:cancel` | `apps/discord_bot/adjust_commands.py::player_command` | `apps/discord_bot/dead_buttons.py::reply` (an expiry reply only) |
 
 In a `screen:` id the screen names (`list`, `view`, `edit`, `create`, `delete`, the creation steps, `console`,

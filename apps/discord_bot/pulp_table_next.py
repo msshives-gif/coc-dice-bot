@@ -30,7 +30,7 @@ import discord
 from apps.discord_bot.questions import Decision, Question, QuestionView, QuestionModal
 from apps.discord_bot.question_recovery import recover
 
-from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
+from apps.discord_bot.panels import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import questions, sanity_day, standing, hits, sanity_day as SD
 from cocbot.campaigns.concealed import concealed_campaign

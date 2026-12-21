@@ -13,7 +13,8 @@ import discord
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
-from apps.discord_bot.views import Ctx, OwnedModal, OwnedView, refresh_panel, reply_error, service
+from apps.discord_bot.panels import Ctx, reply_error, service
+from apps.discord_bot.views import OwnedModal, OwnedView, refresh_panel
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError, check_current
 from cocbot.i18n import label, localize, render
