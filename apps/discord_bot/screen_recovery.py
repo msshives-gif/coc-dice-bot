@@ -10,6 +10,8 @@ from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 from cocbot.mechanics.derived import CHARACTERISTICS
+from cocbot.campaigns.sanity_loss import stored
+from cocbot.ui.sanity_loss_text import loss_text
 
 
 def legacy_hint(message, lang):
@@ -108,8 +110,6 @@ async def recover_table_control(db, interaction, parts, lang):
                 if row:
                     event = row[0]
                 else:
-                    from cocbot.campaigns.sanity_loss import stored
-                    from cocbot.ui.sanity_loss_text import loss_text
                     loss = stored(conn, number)
                     if not loss or not any(loss_text(loss, loc).splitlines()[0] in msg.content
                                            for loc in ("en", "zh")):

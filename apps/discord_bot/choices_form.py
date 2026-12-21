@@ -39,6 +39,7 @@ from cocbot.occupations.rules import choice_count, named_slot, slot_picks, weapo
 from cocbot.occupations.service import ChoicesChanged, CreationService, load_picks, load_points
 from cocbot.ui.creation_text import choices_text, occupation_label, skill_total_label, slot_text
 from cocbot.ui.skill_picker import OTHER_GROUP, group_label, group_of
+from apps.discord_bot.screen_tags import tag_form
 
 FORM_PARTS = 5          # top-level parts of one form
 RADIO_MIN, RADIO_MAX = 2, 10
@@ -469,7 +470,6 @@ class ChoicesModal(announcer.Modal):
             label("cf_title_of", r.lang, TITLE_MAX, i=index + 1, n=len(forms))
         super().__init__(title=title, timeout=PANEL_TIMEOUT)
         self.parent, self.index = parent, index
-        from apps.discord_bot.screen_tags import tag_form
         tag_form(self, parent)
         self.parts: List[Part] = list(forms[index])
         self.inputs: List[discord.ui.Item] = []

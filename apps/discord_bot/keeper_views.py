@@ -53,6 +53,7 @@ from cocbot.pulp.insane_failures import reopened_roll
 from cocbot.campaigns.carried import names as mark_names
 from cocbot.pulp.tough_guy import revert_note       # Tough Guy's points come back
 from cocbot.pulp.states import dying_added
+from apps.discord_bot.screen_tags import tag
 
 ROSTER_COLOR = discord.Color.dark_purple()
 
@@ -84,7 +85,6 @@ def btn(ctx: Ctx, code: str, style=discord.ButtonStyle.secondary, emoji: Optiona
 # --- screens -----------------------------------------------------------------------------
 
 def _with_waiting(screen, view, items, start, rebuild):
-    from apps.discord_bot.screen_tags import tag
     tag(view, "console", getattr(view, "investigator_id", 0), view.campaign_id)
     embed = to_embed(screen)
     if not items:
@@ -908,7 +908,6 @@ class HistoryView(OwnedView):
             self.older_button.callback = self._goto(start + len(events), self.prev + (start,))  # type: ignore[assignment]
             self.add_item(self.newer_button)
             self.add_item(self.older_button)
-        from apps.discord_bot.screen_tags import tag
         tag(self, "history", investigator_id, campaign_id)
 
     def _goto(self, start: int, prev):

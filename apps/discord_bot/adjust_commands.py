@@ -10,7 +10,7 @@ import discord
 from apps.discord_bot import announcer
 from discord import app_commands
 
-from apps.discord_bot.panels import reply_error
+from apps.discord_bot.panels import reply_error, Ctx
 from apps.discord_bot.dead_buttons import ADJUST_CONFIRM_PREFIX
 from apps.discord_bot.magic_views import ask_magic
 from cocbot.campaigns.questions import absolute_values
@@ -480,7 +480,6 @@ def _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, f
 def restore_adjustment(conn, db, q, lang):
     from apps.discord_bot.magic_views import MagicChoice
     from apps.discord_bot.sanity_loss_views import TypedLoss, BoutQuestionView
-    from apps.discord_bot.panels import Ctx
     cid, iid = q["campaign_id"], q["investigator_id"]
     data = q["snapshot"]["data"]
     actor, raw, reason = data["actor"], data["raw"], data["reason"]

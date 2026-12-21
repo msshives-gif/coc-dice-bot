@@ -13,7 +13,7 @@ from discord.ext import commands
 from apps.discord_bot.campaign_cog import CampaignCog, KeeperCog
 from apps.discord_bot.characters_cog import CharacterCog
 from apps.discord_bot.pulp_cog import PulpCog
-from apps.discord_bot.panels import reply_error
+from apps.discord_bot.panels import reply_error, Ctx
 from cocbot.bug_reports import TEXT_LIMIT, issue_link, report
 from cocbot.characters.check_target import (
     NUMERIC_MAX,
@@ -264,7 +264,6 @@ def register_commands(bot: CocBot) -> None:
                            hidden="Only you see the result (a campaign's players cannot use it in the campaign's channels)")
     async def roll(interaction: discord.Interaction, expr: str, hidden: bool = False) -> None:
         if hidden:      # refused as /check hidden:true is (before the expression is read; nothing rolled)
-            from apps.discord_bot.panels import Ctx
             lang, channel_id = "en", getattr(interaction, "channel_id", None)
             try:
                 with get_conn(bot.db_path) as conn:
@@ -383,7 +382,6 @@ def register_commands(bot: CocBot) -> None:
     async def plain_check(interaction, args, stored=None, question=None) -> None:
         """stored: called with the roll once it is written, before any Discord call (a party prompt counts
         it and enters its Sanity loss there)."""
-        from apps.discord_bot.panels import Ctx
         lang = "en"
         channel_id = getattr(interaction, "channel_id", None)
         try:

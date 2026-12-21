@@ -10,7 +10,7 @@ from typing import Callable, List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.panels import reply_error
+from apps.discord_bot.panels import reply_error, service
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -141,7 +141,6 @@ async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, lo
 
 async def player_pdf(cog, interaction: discord.Interaction, investigator: Optional[str]) -> None:
     """`/character pdf`: the values the player's own `/character view` shows (a campaign's, in its channel)."""
-    from apps.discord_bot.panels import service
     from apps.discord_bot.views import campaign_context_for
     ctx = cog.ctx(interaction)
     try:

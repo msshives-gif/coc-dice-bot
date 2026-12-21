@@ -42,6 +42,7 @@ from cocbot.campaigns.creation import (talents_in_force, talents_bound, creation
                                        low_hp_in_force,       # the campaign decides it, not this switch
                                        hp_in_force)       # one reading with the PDF and Finish
 from cocbot import specializations as specs
+from apps.discord_bot.screen_tags import tag_form, tag
 
 CONTENT_LIMIT = 2000           # Discord message content
 FIELD_LIMIT = 1024             # embed field value
@@ -671,7 +672,6 @@ class ArchetypePointsModal(OwnedModal):
                                            left="—" if parent.left is None else parent.left),
                          parent.investigator_id, rev=parent.rev)
         self.parent = parent
-        from apps.discord_bot.screen_tags import tag_form
         tag_form(self, parent)
         self.inputs: Dict[str, Tuple[discord.ui.TextInput, int]] = {}
         set_mode = parent.mode == MODE_SET
@@ -748,7 +748,6 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
         body += "\n\n" + render("fx13p_low_hp_campaign_low" if forced else "fx13p_low_hp_campaign_full", lang,
                                 campaign=decided.campaign.name, hp="—" if hp is None else hp)
     e.description = _clip(body, 4096)
-    from apps.discord_bot.screen_tags import tag
     view = PulpOptionsView(ctx, inv, in_campaign, campaign_talents=decided.talents, campaign_button=campaign_button,
                            low_decided=forced is not None)
     return e, tag(view, "options", inv.id)

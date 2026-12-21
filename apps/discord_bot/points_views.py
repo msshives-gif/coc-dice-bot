@@ -39,6 +39,7 @@ from cocbot.characters import experience as xp
 from cocbot.pulp import quick_skills, quick_skills as _qs
 from cocbot.characters.experience import ExperienceService, PackageRejected
 from cocbot.campaigns import modern      # modern-only skills not offered (switch off)
+from apps.discord_bot.screen_tags import tag, tag_form
 
 BOTH = "both"                       # /character allocate: occupation and interest points in one batch
 BOX_MAX = 4000                      # Discord's longest text box
@@ -457,7 +458,6 @@ def preview_screen(ctx: Ctx, investigator_id: int, pool: str, *, text: Optional[
         view = PointsPreviewView(ctx, investigator_id, pool, text, outcome, reading, ready, source)
         view.rev = inv.rev if rev is None else rev           # type: ignore[attr-defined]
         view.drawn = ("allocation", {})                       # type: ignore[attr-defined]
-        from apps.discord_bot.screen_tags import tag
         tag(view, "allocation", investigator_id)
         return e, view
 
@@ -577,7 +577,6 @@ class PointsBoxModal(announcer.Modal):
         super().__init__(title=label(pool_code("title", pool), lang, 45, left="—" if left is None else left),
                          timeout=PANEL_TIMEOUT)
         self.parent, self.pool = parent, pool
-        from apps.discord_bot.screen_tags import tag_form
         tag_form(self, parent)
         field = "tr3_values" if pool == "quick" else "pts_box_label"
         example = None if pool == "quick" or (pool == "interest" and check.quick) else label("pts_box_ph", _lg(lang), 100)

@@ -23,6 +23,7 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import skill_cap_msg
+from apps.discord_bot.screen_tags import tag
 
 NO_CAMPAIGN = "none"
 OPTIONS_MAX = 25               # Discord select-menu limit: "No campaign" and 24 campaigns
@@ -120,7 +121,6 @@ def render_campaign_choice(ctx: Ctx, investigator_id: int, origin: str = "editor
         lines.append(render("ha_campaign_more_hidden", lang, n=hidden))
     e = discord.Embed(title=render("ha_campaign_title", lang, name=inv.name)[:256], description="\n".join(lines)[:4096],
                       color=discord.Color.dark_gold())
-    from apps.discord_bot.screen_tags import tag
     return e, tag(CampaignChoiceView(ctx, inv, listed, camp.id if camp is not None else None, origin), "campaign", inv.id)
 
 

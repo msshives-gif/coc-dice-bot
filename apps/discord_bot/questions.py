@@ -1,7 +1,7 @@
 """Shared lifetime for a Discord question. Persist data only, never Python callbacks."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 
 from apps.discord_bot import announcer
@@ -41,7 +41,6 @@ class Question:
                 self.roll_subject = (ids["campaign"], ids["investigator"])
         self.question_data = replay["snapshot"]["data"] if replay and replay["kind"] == kind else data
         if replay is None:
-            from contextlib import nullcontext
             parent = _parent.get()
             forward = parent and kind in parent[2]
             writing = nullcontext(tx) if tx is not None else get_conn(db_path)

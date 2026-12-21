@@ -33,6 +33,7 @@ from cocbot.combat_pick import Pick
 from cocbot.campaigns.sanity_loss import stored
 from cocbot.pulp.roll_talents import Choice
 from cocbot.pulp.psychic import AlreadyPaid, pending_gate
+from apps.discord_bot.panels import Ctx
 
 
 class ReopenForm(announcer.View):
@@ -268,7 +269,7 @@ def _news(saved):
 
 def resume(db, q, lang, callback):
     """Ask again through the original presenter with its original question id."""
-    from apps.discord_bot.panels import Ctx, reply_error
+    from apps.discord_bot.panels import reply_error
     from cocbot.characters.service import InvalidState
     from cocbot.i18n import Msg
     view = QuestionView(timeout=900)
@@ -297,7 +298,6 @@ def rebuild(conn, db_path, q, lang):
     kind = q["kind"]
     data = q["snapshot"]["data"]
     cid, iid = q["campaign_id"], q["investigator_id"]
-    from apps.discord_bot.panels import Ctx
     ctx = Ctx(db_path, int(q["user_id"] or 0), data.get("guild") if isinstance(data, dict) else None,
               lang, int(q["channel_id"]) if q["channel_id"] else None)
     if kind == "psychic.hit":
@@ -501,7 +501,6 @@ def rebuild(conn, db_path, q, lang):
                                                               restore=data["expect"]))
     if kind in ("wake", "rest", "week", "recovery", "amnesia") or kind.startswith("con."):
         from apps.discord_bot import pulp_next as next_views, wound_views as wounds
-        from apps.discord_bot.panels import Ctx
         if kind == "wake":
             return next_views.WakeView(db_path, lang, cid, iid, data["name"], q["condition_id"], data["since"])
         if kind == "rest":
@@ -575,7 +574,6 @@ def rebuild(conn, db_path, q, lang):
         return view
     if kind == "magic":
         from apps.discord_bot.magic_views import MagicChoice
-        from apps.discord_bot.panels import Ctx
         svc = CampaignService(conn)
         p = svc._participant(q["campaign_id"], q["investigator_id"])
         if p and p.status == "active":
@@ -606,7 +604,6 @@ def rebuild(conn, db_path, q, lang):
         return restore_table(conn, db_path, lang, q)
     if kind == "belief":
         from apps.discord_bot.belief_views import ConfirmBelief
-        from apps.discord_bot.panels import Ctx
         ctx = Ctx(db_path, int(q["user_id"]), data["guild"], lang, q["channel_id"])
         return ConfirmBelief(ctx, iid, Price(**data["price"]))
     if kind == "reduce":
