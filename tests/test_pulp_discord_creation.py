@@ -100,7 +100,7 @@ class PulpDiscordTests(unittest.TestCase):
 
     def create(self, name, ruleset=None, user=ALICE):
         from discord import app_commands
-        from apps.discord_bot.sheet.views import BioModal
+        from apps.discord_bot.sheet.editor_views import BioModal
         it = fake_interaction(user)
         choice = None if ruleset is None else app_commands.Choice(name=ruleset, value=ruleset)
         self.arun(self.sub("create").callback(self.cog, it, choice))
@@ -175,7 +175,7 @@ class PulpDiscordTests(unittest.TestCase):
         from apps.discord_bot.creation.points_views import AllocationStepView
         from apps.discord_bot.creation.review_views import ReviewStepView
         from apps.discord_bot.creation.occupation_views import OccupationCardView, OccupationStepView
-        from apps.discord_bot.sheet.views import EditorView, render_panel
+        from apps.discord_bot.sheet.editor_views import EditorView, render_panel
         kw = self.create("Ada", "pulp")
         self.assertIsInstance(kw["view"], P.ArchetypeStepView)      # created on the Archetype step
         inv_id = kw["view"].investigator_id
@@ -357,7 +357,7 @@ class PulpDiscordTests(unittest.TestCase):
                 self.step(inv_id, step)
         embed, review = self.step(inv_id, "review")
         self.assertNotIn("Archetype:", embed.description)
-        from apps.discord_bot.sheet.views import render_panel
+        from apps.discord_bot.sheet.editor_views import render_panel
         sheet, _ = self.build(lambda: render_panel(self.ctx(), inv_id))
         self.assertNotIn("Pulp", sheet.description)
         self.assertEqual(sheet.footer.text, f"Investigator #{inv_id} · CoC 7e")
@@ -376,7 +376,7 @@ class PulpDiscordTests(unittest.TestCase):
         with self.svc() as conn:
             from cocbot.characters.service import InvestigatorService
             InvestigatorService(conn).set_characteristics(ALICE, inv_id, FULL)
-        from apps.discord_bot.sheet.views import render_panel
+        from apps.discord_bot.sheet.editor_views import render_panel
         panel = self.build(lambda: render_panel(self.ctx(), inv_id)[1])
         _, _, kw = self.click(panel.rules_button.callback)
         view = kw["view"]
@@ -517,7 +517,7 @@ class PulpDiscordTests(unittest.TestCase):
     def test_sheet_with_four_talents_an_insane_talent_and_many_skills_fits(self):
         """A hero holding four talents (docs/PULP.md 1.20 high pulp), an insane talent (3.3) and
         many skills stays inside the embed limits in every language."""
-        from apps.discord_bot.sheet.views import render_panel
+        from apps.discord_bot.sheet.editor_views import render_panel
         from cocbot.characters.service import InvestigatorService
         from cocbot.pulp.service import PulpService
         inv_id = self.pulp_hero(archetype="adventurer", core="DEX",

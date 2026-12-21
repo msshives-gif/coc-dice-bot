@@ -91,7 +91,7 @@ class CampaignRulesetOverrideTests(unittest.TestCase):
     # --- the campaign gone before the form comes back, after an override --------------------------------
     def test_campaign_gone_after_an_override(self):
         from apps.discord_bot.creation.pulp_creation_views import render_options
-        from apps.discord_bot.sheet.views import render_panel
+        from apps.discord_bot.sheet.editor_views import render_panel
         n = 0
         for camp_rs, option in (("coc7e", "pulp"), ("pulp", "coc7e")):
             for how in ("archived", "deleted"):

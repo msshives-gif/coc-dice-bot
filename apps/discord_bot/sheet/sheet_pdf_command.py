@@ -141,7 +141,7 @@ async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, lo
 
 async def player_pdf(cog, interaction: discord.Interaction, investigator: Optional[str]) -> None:
     """`/character pdf`: the values the player's own `/character view` shows (a campaign's, in its channel)."""
-    from apps.discord_bot.sheet.views import campaign_context_for
+    from apps.discord_bot.sheet.sheet_embed import campaign_context_for
     ctx = cog.ctx(interaction)
     try:
         inv = cog._resolve(interaction, investigator, include_archived=True)

@@ -14,8 +14,10 @@ EXCEPTIONS = {
     "char_methods": "MethodModal",
     "choices_form": "ChoicesFormView ChoicesModal",
     "choices_views": "ChoicesStepView ChoiceSpecView",
+    "collection_views": "CollectionView ConfirmDeleteView",
     "combat_luck_views": "_SetPick",
     "creation_views": "StepView",
+    "editor_views": "BioModal ReviewBioModal",
     "experience_views": "DiscardConfirmView PackageSpecView MythosModal PackagePointsModal _Modal",
     "keeper_check": "PostConcealedView",
     "keeper_views": "RosterView DetailView HistoryView",
@@ -35,7 +37,6 @@ EXCEPTIONS = {
     "sheet_rest_views": "SheetPagesView StoryView WeaponsView RestModal BackstoryModal TextModal LookModal MoneyModal WeaponModal ArmourSheetModal",
     "skill_picker_views": "SkillSearchModal",
     "specialization_views": "SpecNameView SpecNameModal",
-    "views": "CollectionView ConfirmDeleteView BioModal ReviewBioModal",
     "weapon_list_views": "WeaponListView SearchModal",
     "weapon_pick_views": "PickView PickSearchModal AddView",
 }

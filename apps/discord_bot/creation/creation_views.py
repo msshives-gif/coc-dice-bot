@@ -256,7 +256,7 @@ class StepView(OwnedView):
             check_current(svc.conn, self.investigator_id, getattr(self, "rev", None))
 
     async def _to_sheet(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.views import refresh_panel
+        from apps.discord_bot.sheet.editor_views import refresh_panel
         await refresh_panel(interaction, self.ctx, self.investigator_id)
 
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:

@@ -6,6 +6,7 @@ import re
 import discord
 
 from apps.discord_bot.posts.panels import Ctx, service
+from apps.discord_bot.sheet.collection_views import render_collection
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
@@ -136,9 +137,9 @@ STEPS = ("age", "occupation", "choices", "allocation", "review", "archetype", "t
 
 
 def _sheet(ctx, screen, iid, detail):
-    from apps.discord_bot.sheet import sheet_rest_views as rest, views
+    from apps.discord_bot.sheet import sheet_rest_views as rest, editor_views as views
     if screen == "list":
-        return views.render_collection(ctx, show_archived=detail == "archived")
+        return render_collection(ctx, show_archived=detail == "archived")
     if screen == "view":
         loader = rest.player_loader(ctx, iid)
         page = detail if detail in {p for p, _, _ in rest.PAGES} else "sheet"
@@ -184,7 +185,7 @@ def _sheet(ctx, screen, iid, detail):
 
 
 def recover(db, interaction, parts, lang):
-    from apps.discord_bot.sheet import views
+    from apps.discord_bot.sheet import editor_views as views
     user = interaction.user.id
     channel = getattr(interaction, "channel_id", None)
     ctx = Ctx(db, user, getattr(interaction, "guild_id", None), lang, channel)

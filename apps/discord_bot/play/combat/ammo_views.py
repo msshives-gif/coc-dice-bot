@@ -144,7 +144,7 @@ class ReloadView(announcer.View):
         try:
             result = self._step(interaction.user.id, capacity, count)
         except StaleScreen:
-            from apps.discord_bot.sheet.views import show_stale
+            from apps.discord_bot.sheet.editor_views import show_stale
             self.stop()
             await show_stale(interaction, self.sheet.ctx, self.investigator_id, self.sheet.redraw)
             return

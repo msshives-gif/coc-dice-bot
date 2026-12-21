@@ -181,7 +181,7 @@ class HiddenAndEnglishTests(unittest.TestCase):
         from apps.discord_bot.creation.skill_picker_views import SkillSearchModal
         from apps.discord_bot.creation.occupation_views import OccupationSearchModal
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.sheet.views import BioModal, CharacteristicsModal, ResourcesModal, SkillModal
+        from apps.discord_bot.sheet.editor_views import BioModal, CharacteristicsModal, ResourcesModal, SkillModal
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             inv = InvestigatorService(c).get(ALICE, self.ada_id)

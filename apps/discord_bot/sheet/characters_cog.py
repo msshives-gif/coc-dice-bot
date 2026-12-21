@@ -14,15 +14,9 @@ from discord import app_commands
 from discord.ext import commands
 
 from apps.discord_bot.posts.panels import Ctx, reply_error, service
-from apps.discord_bot.sheet.views import (
-    BioModal,
-    ConfirmDeleteView,
-    delete_warning,
-    render_collection,
-    render_panel,
-    scope_label,
-    sheet_embed,
-)
+from apps.discord_bot.sheet.collection_views import ConfirmDeleteView, delete_warning, render_collection, scope_label
+from apps.discord_bot.sheet.editor_views import BioModal, render_panel
+from apps.discord_bot.sheet.sheet_embed import sheet_embed
 from cocbot.characters.service import CharacterError, GLOBAL_SCOPE, guild_scope
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_skill_defs import resolve_skill, search_skills

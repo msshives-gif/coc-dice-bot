@@ -309,7 +309,7 @@ Rewording one of those keys stops the bot recognising posts made before the ids,
   `[{"msg": key, "params": {...}, "text": English}]`, with nested messages stored the same way and dicts as
   `{"dict": {...}}`; `cocbot/i18n.py::decode_msgs` turns them back into messages. Columns that hold it:
   `investigators.creation_notes` (written at Finish by `cocbot/characters/service.py::InvestigatorService._finalize`
-  and by the sheet import, read by `apps/discord_bot/sheet/views.py::creation_notes_field`), the `notes` of
+  and by the sheet import, read by `apps/discord_bot/sheet/sheet_embed.py::creation_notes_field`), the `notes` of
   `investigators.imported_sheet` (`cocbot/export/sheet_import.py::stored_notes`), and `campaign_events.new_value`
   of `concealed_roll` (`cocbot/campaigns/concealed.py::concealed_check`, read in `event_line`). A key that is gone,
   or a parameter that no longer fits, does not crash: that message falls back to its stored English text, and loses

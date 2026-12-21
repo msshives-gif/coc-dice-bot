@@ -387,7 +387,7 @@ class DiscordTests(unittest.TestCase):
 
     def test_the_campaign_screen_from_the_editor(self):
         from apps.discord_bot.creation.campaign_choice_views import CampaignChoiceView
-        from apps.discord_bot.sheet.views import EditorView, render_panel
+        from apps.discord_bot.sheet.editor_views import EditorView, render_panel
         a, b = self.campaign("Alpha", 7001), self.campaign("Beta", 7002, ruleset="pulp")
         i = self.draft(a)
         _, editor = self.build(lambda: render_panel(self.ctx(), i))
@@ -564,7 +564,7 @@ class DiscordTests(unittest.TestCase):
     def test_a_bilingual_line_holds_each_languages_cap_text_once(self):
         from apps.discord_bot.creation.campaign_choice_views import render_campaign_choice
         from apps.discord_bot.creation.creation_views import render_step
-        from apps.discord_bot.sheet.views import sheet_embed
+        from apps.discord_bot.sheet.sheet_embed import sheet_embed
         en, zh = "starting skills capped at 80", "起始技能上限 80"
         cid = self.campaign("Alpha", 7001, ruleset="pulp")
         i = self.draft(cid, occupation="government_officials")               # a 7e draft for a Pulp campaign

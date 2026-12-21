@@ -719,7 +719,7 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id, include_archived=False)
         if in_campaign is None:
-            from apps.discord_bot.sheet.views import campaign_context_for
+            from apps.discord_bot.sheet.sheet_embed import campaign_context_for
             in_campaign = campaign_context_for(svc, inv, ctx.channel_id) is not None
         decided = creation_rules(svc.conn, inv)       # a campaign that decides the number of talents
         from apps.discord_bot.creation.campaign_choice_views import campaign_control_shown
@@ -837,7 +837,7 @@ class PulpOptionsView(OwnedView):
         await show_ruleset(interaction, self.ctx, self.inv.id)
 
     async def _back(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.views import refresh_panel
+        from apps.discord_bot.sheet.editor_views import refresh_panel
         await refresh_panel(interaction, self.ctx, self.inv.id)
 
     def redraw(self) -> Tuple[discord.Embed, "PulpOptionsView"]:
@@ -923,7 +923,7 @@ class RulesetView(Question, OwnedView):
                  channel=ctx.channel_id, data=dict(guild=ctx.guild_id, rev=inv.rev, target=target))
 
     async def _confirm(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.views import refresh_panel
+        from apps.discord_bot.sheet.editor_views import refresh_panel
         lang = self.ctx.lang
         try:
             with self.answering(interaction, "switch"), service(self.ctx) as svc:
@@ -938,7 +938,7 @@ class RulesetView(Question, OwnedView):
         await refresh_panel(interaction, self.ctx, inv.id, content=_clip(content, CONTENT_LIMIT))
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.views import refresh_panel
+        from apps.discord_bot.sheet.editor_views import refresh_panel
         await refresh_panel(interaction, self.ctx, self.inv.id, content=render("pc_cancelled", self.ctx.lang))
 
     def redraw(self) -> Tuple[discord.Embed, "RulesetView"]:

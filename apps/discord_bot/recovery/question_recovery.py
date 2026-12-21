@@ -335,7 +335,7 @@ def rebuild(conn, db_path, q, lang):
         return PromptView(None, db_path, ro, data["keeper"], rows, data["difficulty"], data["bp"], data["loss"],
                           False, [], [], lang, data["creature"], saved=saved)
     if kind == "join.offer":
-        from apps.discord_bot.sheet.views import JoinOfferView
+        from apps.discord_bot.campaigns.join_views import JoinOfferView
         camp = CampaignService(conn)._campaign(data["campaign"])
         return JoinOfferView(ctx, iid, [camp]) if camp else None
     if kind in ("typed.zero", "typed.resist") or kind == "bout" and data and "typed" in data:
@@ -347,7 +347,7 @@ def rebuild(conn, db_path, q, lang):
             ctx = Ctx(db_path, data["actor"], data["guild"], lang, data["channel"])
         return restore_console(conn, ctx, q)
     if kind.startswith("sheet."):
-        from apps.discord_bot.sheet import views
+        from apps.discord_bot.sheet import editor_views as views
         inv = repo.get(conn, iid)
         if not inv or inv.rev != data["rev"]:
             return None

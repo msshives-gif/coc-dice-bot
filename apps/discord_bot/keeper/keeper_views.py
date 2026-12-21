@@ -135,7 +135,7 @@ def render_roster(ctx: Ctx, campaign_id: int, start: int = 0) -> Tuple[discord.E
 
 
 def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int = 0) -> Tuple[discord.Embed, "DetailView"]:
-    from apps.discord_bot.sheet.views import creation_notes_field
+    from apps.discord_bot.sheet.sheet_embed import creation_notes_field
     with campaigns(ctx) as svc:
         entry = svc.entry(ctx.owner_id, campaign_id, investigator_id)
         recent = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=5, recent=True)

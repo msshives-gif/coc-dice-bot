@@ -312,7 +312,7 @@ class DiscordTests(unittest.TestCase):
             return dict(InvestigatorService(conn).get(ALICE, inv_id or self.inv_id).characteristics)
 
     def panel(self, lang="en", inv_id=None):
-        from apps.discord_bot.sheet.views import render_panel
+        from apps.discord_bot.sheet.editor_views import render_panel
 
         async def make():
             return render_panel(self.ctx(lang), inv_id or self.inv_id)

@@ -1,4 +1,4 @@
-"""Discord UI components for investigator management.
+"""Edit an investigator's sheet and open the forms for creating or updating it.
 
 All game/ownership logic lives in ``cocbot.characters.service``; these classes
 only collect input, call the service with the *interacting* user's ID, and
@@ -7,156 +7,31 @@ owner, even though panels are sent ephemerally.
 """
 from __future__ import annotations
 
-from apps.discord_bot.posts.screen_tags import tag
-
-import dataclasses
-from dataclasses import replace
-from typing import Dict, Optional, Tuple
+from typing import Optional, Tuple
 
 import discord
 
+from apps.discord_bot.campaigns.join_views import offer_join
 from apps.discord_bot.creation.creation_views import render_step
 from apps.discord_bot.posts.panels import Ctx, OwnedModal, OwnedView, reply_error, service
-from apps.discord_bot.posts.questions import Question, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Question
+from apps.discord_bot.posts.screen_tags import tag
+from apps.discord_bot.sheet.sheet_embed import campaign_context_for, sheet_embed
 
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import (CharacterError, InvestigatorService, check_current, guild_scope,
-                                       GLOBAL_SCOPE, playing_campaign, InvalidState)
+                                       playing_campaign)
 from cocbot.db.connection import get_conn
-from cocbot.db.repo_skill_defs import skill_display_names
-from cocbot.i18n import Msg, label, render, decode_msgs, localized_names, localize, label as _label, render as _render
+from cocbot.i18n import Msg, label, render, localize, label as _label, render as _render
 from cocbot.mechanics import generation, arrangement
 from cocbot.mechanics.generation import ROLL_FORMULAS  # noqa: F401  (kept for importers)
-from apps.discord_bot.sheet.sheet_embed import build_list_embed, build_sheet_embed
-from cocbot.ui.sheet_text import build_list_page, selection_summary
-from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
-from cocbot.specializations import (OWN_LANGUAGE,
-                                    names_for)         # a specialization: the family in the viewer's language
-from cocbot.ui.keeper_text import campaign_sheet_note, skill_cap_msg
-from cocbot.campaigns.creation import (hp_in_force,      # the hit points Finish writes
-                                       low_hp_in_force, creation_rules, talents_in_force)
-from cocbot.ui.creation_text import (occupation_title,           # the occupation whose rules were checked
-                                     creation_notes_text)
-from cocbot.export.sheet_import import sheet_field, finish_warnings, kind_label, warning_lines
-from cocbot.campaigns.sanity_day import day_line     # Sanity lost today, for the player too
-from cocbot.pulp.states import keys_of, mark_sheet      # the states beside HP
-from cocbot.campaigns.carried import sheet_line
-from cocbot.skill_names import skill_name
-from cocbot.rolls.improvement import ticked
-from cocbot import specializations as specs          # read now, from the sheet as it is
+from cocbot.campaigns.creation import talents_in_force
+from cocbot.export.sheet_import import finish_warnings, kind_label, warning_lines
 from cocbot.pulp import data
 from cocbot.characters import experience
 
 # "Finish unchecked" (no occupation chosen) only certifies the characteristics: its message is
 # cocbot.i18n "b16p1_finished_basic" (in the viewer's language).
-
-
-def campaign_context_for(svc: InvestigatorService, inv: Investigator, channel_id: Optional[int]):
-    """The campaign context when ``inv`` is its owner's investigator in this channel's campaign."""
-    cctx = CampaignService(svc.conn).context(inv.owner_user_id, channel_id)
-    return cctx if cctx is not None and cctx.investigator.id == inv.id else None
-
-
-def with_own_language(inv: Investigator) -> Investigator:
-    """The investigator as its sheet lists it: an own language named but given no value is shown at its EDU base."""
-    edu = inv.characteristics.get("EDU")
-    if not inv.own_language or OWN_LANGUAGE in inv.skills or edu is None:
-        return inv
-    return dataclasses.replace(inv, skills={**inv.skills, OWN_LANGUAGE: int(edu)})
-
-
-def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[int],
-                channel_id: Optional[int] = None, lang: str = "en") -> discord.Embed:
-    """The sheet; in a campaign channel the investigator plays in, with a note naming the campaign."""
-    cctx = campaign_context_for(svc, inv, channel_id)
-    shown = with_own_language(cctx.investigator if cctx is not None else inv)
-    shown = hp_in_force(svc.conn, shown)                    # one reading with the PDF and Finish
-    names = skill_display_names(svc.conn, shown.skills.keys())
-    names.update(names_for(svc.conn, list(shown.skills), lang, investigator=shown))
-    ticks = mark_ticks(svc.conn, inv.id, names, lang)       # ticked skills marked in the list
-    active = svc.active(inv.owner_user_id, guild_id)
-    embed = build_sheet_embed(shown, names, active_here=bool(active and active.id == inv.id), lang=lang,
-                              occupation=occupation_title(svc.conn, shown, lang))
-    if ticks is not None:
-        embed.add_field(name=ticks[0], value=ticks[1], inline=False)
-    notes = creation_notes_field(svc.conn, shown, lang)      # stored when creation was finished from Review
-    if notes is not None:
-        embed.add_field(name=notes[0], value=notes[1], inline=False)
-    made_for = made_for_field(svc.conn, inv, lang)          # in any channel, draft or finished
-    if made_for is not None:
-        embed.add_field(name=made_for[0], value=made_for[1], inline=False)
-    if inv.imported_sheet:                                  # a draft made from an imported sheet
-        imported = sheet_field(svc.conn, inv, lang)
-        if imported is not None:
-            embed.add_field(name=imported[0], value=imported[1], inline=False)
-    if cctx is not None:
-        conditions = CampaignService(svc.conn).conditions(cctx.campaign.id, inv.id)
-        names = ({c: ", ".join(x.shown(c) for x in conditions) for c in ("en", "zh")} if lang == "both" and conditions
-                 else [x.shown(lang) for x in conditions])      # the bot's conditions in the reader's language
-        title, text = campaign_sheet_note(cctx.campaign.name, names, lang)
-        text = f"{text}\n{day_line(svc.conn, cctx.campaign.id, inv.id, lang)}"[:1024]
-        embed.add_field(name=title, value=text, inline=False)
-        mark_sheet(embed, keys_of(conditions), lang)
-    else:                                                   # marks carried, read only
-        carried = sheet_line(svc.conn, inv.id, lang)
-        if carried is not None:
-            embed.add_field(name=carried[0], value=carried[1], inline=False)
-    from apps.discord_bot.sheet.sheet_rest_views import add_main_parts      # money, weapons, fellows, portrait
-    return add_main_parts(svc.conn, embed, shown, lang)
-
-
-def mark_ticks(conn, investigator_id: int, names: Dict[str, str], lang: str) -> Optional[Tuple[str, str]]:
-    """The investigator's ticked skills marked 📈 in ``names`` (the skills list), and the "Improvement ticks"
-    field naming every ticked skill with its value now (a skill at its base is not in the list); None: no ticks. The
-    player's sheet and the Keeper's draw it the same way."""
-    ticks = ticked(conn, investigator_id)
-    if not ticks:
-        return None
-    for key in ticks:
-        if key in names:
-            names[key] = f"{names[key]} 📈"
-    listed = ", ".join(f"{skill_name(conn, k, lang)} {v}" for k, v in ticks.items())
-    return label("b3_sheet_ticks_title", lang, 256), render("b3_sheet_ticks", lang, n=len(ticks), list=listed)[:1024]
-
-
-def low_hp_line(conn, inv: Investigator, lang: str) -> Optional[str]:
-    """For a Pulp draft made for a Pulp campaign, the hit points that campaign's rule gives it at
-    Finish (said when the rule is low-pulp hit points, or when it overrides the draft's own low-pulp switch); None
-    otherwise."""
-    forced = low_hp_in_force(conn, inv)
-    if forced is None or (not forced and not inv.low_pulp_hp):
-        return None
-    hp = hp_in_force(conn, inv).derived().hp_max
-    return render("cs_k_made_for_low_hp" if forced else "cs_k_made_for_full_hp", lang, hp="—" if hp is None else hp)
-
-
-def made_for_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, str]]:
-    """The campaign the investigator was made for (a draft: with the cap in force); None: no campaign."""
-    cr = creation_rules(conn, inv)
-    if cr.campaign is None:
-        return None
-    if inv.status == STATUS_DRAFT:
-        value = render("ha_sheet_value_draft", lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
-        hp = low_hp_line(conn, inv, lang)            # why the sheet shows these hit points
-        if hp:
-            value += " · " + hp
-    else:
-        value = render("ha_sheet_value", lang, campaign=cr.campaign.name)
-    return label("ha_sheet_title", lang, 256), value[:1024]
-
-
-def creation_notes_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, str]]:
-    """The "Keeper notes (from creation)" field in the viewer's language, or None when there are none."""
-    from cocbot.i18n import label
-    notes = [Msg("tr3_pdf_belief", state=Msg("fx17c3_believer" if inv.believer else "fx17c3_nonbeliever"))
-             if getattr(note, "code", None) == "fx17y_assumed" else note
-             for note in decode_msgs(inv.creation_notes)]
-    live = [Msg("fx13p_own_dup", name=specs.display_names(conn, fam, label), own=inv.own_language)
-            for key, fam, label, *_ in specs.carried(conn, specs.own_language_twins(conn, inv, list(inv.skills)))]
-    if not notes and not live:
-        return None
-    title, text = creation_notes_text([*live, *notes], lang, localized_names(conn))
-    return (label("fx13p_notes_title", lang, 256) if live else title), text
 
 
 def render_panel(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "EditorView"]:
@@ -718,114 +593,6 @@ class EditorView(Question, OwnedView):
         return render_panel(self.ctx, self.inv.id)
 
 
-def render_collection(ctx: Ctx, show_archived: bool = False, page: int = 0) -> Tuple[discord.Embed, "CollectionView"]:
-    """`/character list` page: who is active here and why, plus a bounded page of investigators."""
-    with service(ctx) as svc:
-        all_invs = svc.list(ctx.owner_id, include_archived=True)
-        all_invs = [replace(i, occupation=occupation_title(svc.conn, i, ctx.lang))
-                    if i.occupation_id and (show_archived or not i.is_archived) else i for i in all_invs]
-        active = svc.active(ctx.owner_id, ctx.guild_id)
-        sel = svc.selections(ctx.owner_id, ctx.guild_id)
-    shown = all_invs if show_archived else [i for i in all_invs if not i.is_archived]
-    hidden = 0 if show_archived else sum(1 for i in all_invs if i.is_archived)
-    summary = selection_summary(sel.get("server"), sel.get("default"), in_guild=ctx.guild_id is not None)
-    list_page = build_list_page(shown, active.id if active else None, page, summary)
-    live = [i for i in all_invs if not i.is_archived]  # at most MAX_LIVE_INVESTIGATORS (25)
-    view = CollectionView(ctx, live, show_archived, list_page.page, list_page.pages)
-    tag(view, "list", detail="archived" if show_archived else "")
-    return build_list_embed(list_page, hidden), view
-
-
-class CollectionView(OwnedView):
-    """`/character list`: page buttons plus a select menu that opens an editor."""
-
-    def __init__(self, ctx: Ctx, live: list, show_archived: bool = False, page: int = 0, pages: int = 1):
-        super().__init__(ctx)
-        self.show_archived = show_archived
-        self.page = page
-        options = [
-            discord.SelectOption(
-                label=inv.name[:100],
-                value=str(inv.id),
-                description=(f"{inv.occupation or 'No occupation'} · {inv.status}")[:100],
-            )
-            for inv in live[:25]
-        ]
-        if options:
-            select = discord.ui.Select(placeholder="Open an investigator…", options=options, row=0)
-            select.callback = self._on_select  # type: ignore[assignment]
-            self.select = select
-            self.add_item(select)
-        if pages > 1:
-            prev_b = discord.ui.Button(label="◀ Previous", style=discord.ButtonStyle.secondary,
-                                       disabled=page <= 0, row=1)
-            next_b = discord.ui.Button(label="Next ▶", style=discord.ButtonStyle.secondary,
-                                       disabled=page >= pages - 1, row=1)
-            prev_b.callback = self._prev  # type: ignore[assignment]
-            next_b.callback = self._next  # type: ignore[assignment]
-            self.add_item(prev_b)
-            self.add_item(next_b)
-
-    async def _go(self, interaction: discord.Interaction, page: int) -> None:
-        embed, view = render_collection(self.ctx, self.show_archived, page)
-        await interaction.response.edit_message(embed=embed, view=view)
-
-    async def _prev(self, interaction: discord.Interaction) -> None:
-        await self._go(interaction, self.page - 1)
-
-    async def _next(self, interaction: discord.Interaction) -> None:
-        await self._go(interaction, self.page + 1)
-
-    async def _on_select(self, interaction: discord.Interaction) -> None:
-        investigator_id = int(self.select.values[0])
-        try:
-            embed, view = render_panel(self.ctx, investigator_id)
-        except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
-            return
-        await interaction.response.edit_message(content=None, embed=embed, view=view)
-
-
-def delete_warning(name: str, lang: str = "en") -> str:
-    """What the permanent deletion's confirmation says: whom it deletes, and that it cannot be undone."""
-    return render("delete_confirm", lang, name=name)
-
-
-def render_delete(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "ConfirmDeleteView"]:
-    """The permanent deletion's confirmation as it is now: the investigator's current name and the warning,
-    with its buttons (the redraw after an out-of-date press). Refused when it is no longer archived."""
-    with service(ctx) as svc:
-        inv = svc.get(ctx.owner_id, investigator_id)
-    if not inv.is_archived:
-        raise InvalidState("Only archived investigators can be deleted. Archive it first.")
-    embed = discord.Embed(title=inv.name[:256], description=delete_warning(inv.name, ctx.lang)[:4096],
-                          color=discord.Color.dark_red())
-    return embed, ConfirmDeleteView(ctx, inv)
-
-
-class ConfirmDeleteView(OwnedView):
-    def __init__(self, ctx: Ctx, inv: Investigator):
-        super().__init__(ctx, timeout=120)
-        self.inv = inv
-        self.rev = inv.rev
-        tag(self, "delete", inv.id)
-
-    def redraw(self) -> Tuple[discord.Embed, "ConfirmDeleteView"]:
-        return render_delete(self.ctx, self.inv.id)
-
-    @discord.ui.button(label="Delete permanently", style=discord.ButtonStyle.danger)
-    async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        with service(self.ctx) as svc:
-            svc.delete(self.ctx.owner_id, self.inv.id, expect_rev=self.rev)
-        await interaction.response.edit_message(content=f"🗑️ **{self.inv.name}** was deleted.", view=None)
-        self.stop()
-
-    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
-    async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        await interaction.response.edit_message(content="Cancelled.", view=None)
-        self.stop()
-
-
 # --- after Finish -------------------------------------------------------------------------
 
 def finish_copy_line(inv: Investigator, saved: object, lang: str) -> str:
@@ -838,72 +605,4 @@ def finish_copy_line(inv: Investigator, saved: object, lang: str) -> str:
     return ""
 
 
-def join_offers(conn, user_id: object, channel_id: Optional[object], inv: Investigator) -> list:
-    """The campaigns the Finish message offers to join: in a channel of an active campaign whose Keeper (or
-    assistant) the player is not, with an investigator in no campaign: that campaign, then the one the draft
-    was made for when it is another active one the player does not run. Elsewhere: none."""
-    svc = CampaignService(conn)
-    here = svc.campaign_for_channel(channel_id)
-    if here is None or playing_campaign(conn, inv.id) is not None:
-        return []
-    found = [here]
-    made_for = svc._campaign(inv.creation_campaign_id) if inv.creation_campaign_id else None
-    if made_for is not None and made_for.status == "active" and made_for.id != here.id:
-        found.append(made_for)
-    return [c for c in found if svc.role_of(c.id, user_id) not in KEEPER_ROLES]
-
-
-class JoinOfferView(Question, OwnedView):
-    """One "Join <campaign>" button per offered campaign: what ``/campaign join`` does with this investigator."""
-
-    def __init__(self, ctx: Ctx, investigator_id: int, campaigns: list):
-        super().__init__(ctx)
-        self.investigator_id = investigator_id
-        for camp in campaigns:
-            b = discord.ui.Button(label=label("un_btn_join", ctx.lang, 80, campaign=camp.name),
-                                  style=discord.ButtonStyle.primary, emoji="🎲")
-            from apps.discord_bot.posts.questions import Decision
-            question = Decision(b).ask(ctx.db_path, "join.offer", "opener", user=ctx.owner_id, investigator=investigator_id,
-                                       channel=ctx.channel_id, data=dict(campaign=camp.id, guild=ctx.guild_id))
-            b.callback = self._joiner(camp.id, question)  # type: ignore[assignment]
-            self.add_item(b)
-
-    def _joiner(self, campaign_id: int, question):
-        async def join(interaction: discord.Interaction) -> None:
-            from apps.discord_bot.keeper.campaign_cog import join_action
-            from apps.discord_bot.keeper.keeper_views import announce
-            try:
-                with question.answering(interaction, campaign_id) as conn:
-                    text, post = join_action(conn, self.ctx.owner_id, campaign_id, self.investigator_id,
-                                             self.ctx.lang)
-            except CharacterError as e:
-                await reply_error(interaction, e, self.ctx)
-                return
-            await interaction.response.edit_message(content=text, view=None)
-            self.stop()
-            await announce(interaction, self.ctx.db_path, campaign_id, post, self.ctx.lang)
-        return join
-
-
-async def offer_join(interaction: discord.Interaction, ctx: Ctx, investigator_id: int) -> None:
-    """After Finish has answered: in a campaign's channel, a follow-up offering to join it (join_offers)."""
-    with get_conn(ctx.db_path) as conn:
-        inv = InvestigatorService(conn).get(ctx.owner_id, investigator_id)
-        offers = join_offers(conn, ctx.owner_id, ctx.channel_id, inv)
-    if offers:
-        await interaction.followup.send(render("un_join_offer", ctx.lang, name=inv.name),
-                                        view=JoinOfferView(ctx, inv.id, offers), ephemeral=True)
-
-
-def scope_label(scope: str) -> str:
-    if scope == GLOBAL_SCOPE:
-        return "as your default everywhere (servers where you chose someone else keep that choice)"
-    if scope.startswith("guild:"):
-        return "in this server (overrides your default here)"
-    return scope
-
-
-__all__ = [
-    "BioModal", "ReviewBioModal", "EditorView", "CollectionView", "ConfirmDeleteView", "render_collection",
-    "render_panel", "sheet_embed", "guild_scope", "scope_label",
-]
+__all__ = ["BioModal", "ReviewBioModal", "EditorView", "render_panel", "guild_scope"]

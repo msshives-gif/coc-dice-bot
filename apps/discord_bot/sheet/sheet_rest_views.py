@@ -14,7 +14,7 @@ from apps.discord_bot.posts import announcer
 import discord
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, reply_error, service, OwnedModal, OwnedView
-from apps.discord_bot.sheet.views import render_panel
+from apps.discord_bot.sheet.editor_views import render_panel
 from cocbot.characters import sheet_rest as sr
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError
@@ -105,7 +105,7 @@ Loader = Callable[[str], discord.Embed]
 
 def player_loader(ctx: Ctx, investigator_id: int) -> Loader:
     def load(page: str) -> discord.Embed:
-        from apps.discord_bot.sheet.views import sheet_embed
+        from apps.discord_bot.sheet.sheet_embed import sheet_embed
         with service(ctx) as svc:
             inv = svc.get(ctx.owner_id, investigator_id)
             if page == "sheet":

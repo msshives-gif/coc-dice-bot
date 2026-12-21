@@ -257,7 +257,8 @@ class CopyTests(unittest.TestCase):
 class JoinAtFinishTests(unittest.TestCase):
     def test_the_join_button_at_finish_joins_the_channels_campaign(self):
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.sheet.views import JoinOfferView, render_panel
+        from apps.discord_bot.campaigns.join_views import JoinOfferView
+        from apps.discord_bot.sheet.editor_views import render_panel
         from tests.fakes import fake_interaction
         with tempfile.TemporaryDirectory() as tmp:
             db = os.path.join(tmp, "bot.sqlite3")

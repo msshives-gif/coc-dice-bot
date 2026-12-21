@@ -133,8 +133,6 @@ TO_SPLIT = {
     "apps/discord_bot/play/wounds/pulp_next.py",
     # sanity/insane_talent_views, sanity/bout_views, sanity/table_views
     "apps/discord_bot/play/sanity/pulp_table_next.py",
-    # sheet/collection_views, campaigns/join_views, sheet/editor_views
-    "apps/discord_bot/sheet/views.py",
     # campaigns/game_day, sanity/day
     "cocbot/campaigns/sanity_day.py",
     # errors, characters/service

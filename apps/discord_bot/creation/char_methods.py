@@ -118,11 +118,11 @@ class MethodPreview(Question, OwnedView):
                  ok=ok, left=left, rev=rev))
 
     def redraw(self):
-        from apps.discord_bot.sheet.views import render_panel
+        from apps.discord_bot.sheet.editor_views import render_panel
         return render_panel(self.ctx, self.inv.id)
 
     async def _save(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.views import refresh_panel
+        from apps.discord_bot.sheet.editor_views import refresh_panel
         try:
             with self.answering(interaction, "save"), service(self.ctx) as svc:
                 check_current(svc.conn, self.inv.id, self.rev)
@@ -146,7 +146,7 @@ class MethodPreview(Question, OwnedView):
         await interaction.response.send_modal(modal)
 
     async def _back(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.views import refresh_panel
+        from apps.discord_bot.sheet.editor_views import refresh_panel
         await refresh_panel(interaction, self.ctx, self.inv.id)
 
 

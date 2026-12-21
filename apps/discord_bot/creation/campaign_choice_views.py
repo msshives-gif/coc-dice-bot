@@ -168,7 +168,7 @@ class CampaignChoiceView(OwnedView):
         await interaction.response.edit_message(content=content, embed=embed, view=view)
 
     async def _back(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.views import refresh_panel
+        from apps.discord_bot.sheet.editor_views import refresh_panel
         if self.origin == "options":
             from apps.discord_bot.creation.pulp_creation_views import render_options
             try:

@@ -126,12 +126,12 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `sheet.ruleset` | switch a draft between 7e and Pulp | opener | `apps/discord_bot/creation/pulp_creation_views.py::RulesetView` | the same class |
 | `sheet.method` | save, edit or go back on a characteristics method's preview | opener | `apps/discord_bot/creation/char_methods.py::MethodPreview` | the same class |
 | `sheet.undo_age` | undo the applied age band, or keep the age | opener | `apps/discord_bot/creation/age_views.py::AgeChangeView` | the same class |
-| `sheet.characteristics` | the characteristics form | opener | `apps/discord_bot/sheet/views.py::CharacteristicsModal` | the same form |
-| `sheet.skill` | the skill form | opener | `apps/discord_bot/sheet/views.py::SkillModal` | the same form |
-| `sheet.resources` | the resources form | opener | `apps/discord_bot/sheet/views.py::ResourcesModal` | the same form |
-| `sheet.finish` | the sheet editor's second press of Finish | opener | `apps/discord_bot/sheet/views.py::EditorView` | `apps/discord_bot/sheet/views.py::EditorView` |
-| `sheet.roll` | the sheet editor's Roll button | opener | `apps/discord_bot/sheet/views.py::EditorView` | `apps/discord_bot/sheet/views.py::EditorView` |
-| `join.offer` | join a campaign with this investigator | opener | `apps/discord_bot/sheet/views.py::JoinOfferView` | the same class |
+| `sheet.characteristics` | the characteristics form | opener | `apps/discord_bot/sheet/editor_views.py::CharacteristicsModal` | the same form |
+| `sheet.skill` | the skill form | opener | `apps/discord_bot/sheet/editor_views.py::SkillModal` | the same form |
+| `sheet.resources` | the resources form | opener | `apps/discord_bot/sheet/editor_views.py::ResourcesModal` | the same form |
+| `sheet.finish` | the sheet editor's second press of Finish | opener | `apps/discord_bot/sheet/editor_views.py::EditorView` | `apps/discord_bot/sheet/editor_views.py::EditorView` |
+| `sheet.roll` | the sheet editor's Roll button | opener | `apps/discord_bot/sheet/editor_views.py::EditorView` | `apps/discord_bot/sheet/editor_views.py::EditorView` |
+| `join.offer` | join a campaign with this investigator | opener | `apps/discord_bot/campaigns/join_views.py::JoinOfferView` | the same class |
 | `join` | the Keeper approves or refuses a join request | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::RequestView` | the same class |
 | `console` | a Console confirmation before its write | opener_keeper, or opener outside a campaign | `apps/discord_bot/keeper/keeper_views.py::ask_confirmation` | `apps/discord_bot/keeper/keeper_views.py::restore_console` |
 | `keeper.adjust` | the Console's Adjust form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::AdjustModal` | the same form |

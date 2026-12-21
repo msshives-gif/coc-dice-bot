@@ -55,7 +55,7 @@ class DiscordLayerTests(unittest.TestCase):
         return self.cog.app_command.get_command(name)
 
     def create(self, user, name, guild=GUILD):
-        from apps.discord_bot.sheet.views import BioModal
+        from apps.discord_bot.sheet.editor_views import BioModal
         it = fake_interaction(user, guild)
         self.arun(self.sub("create").callback(self.cog, it))
         kind, (modal,), _ = it.response.calls[0]
@@ -78,7 +78,7 @@ class DiscordLayerTests(unittest.TestCase):
         return it.response.calls[0]
 
     def test_create_edit_and_check_flow(self):
-        from apps.discord_bot.sheet.views import CharacteristicsModal, SkillModal
+        from apps.discord_bot.sheet.editor_views import CharacteristicsModal, SkillModal
 
         panel = self.create(ALICE, "Ada")
         # first investigator auto-selected here
@@ -230,7 +230,7 @@ class DiscordLayerTests(unittest.TestCase):
         from apps.discord_bot.creation.creation_views import render_step
         from apps.discord_bot.creation.occupation_views import OccupationStepView
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.sheet.views import EditorView, render_panel
+        from apps.discord_bot.sheet.editor_views import EditorView, render_panel
 
         inv_id = self._draft_with_characteristics()
         ctx = Ctx(self.db, ALICE, GUILD)
@@ -354,7 +354,7 @@ class DiscordLayerTests(unittest.TestCase):
             self.assertTrue(kw["ephemeral"])
         # the editor routes Finish to Review and disables manual skill entry
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.sheet.views import render_panel
+        from apps.discord_bot.sheet.editor_views import render_panel
         panel = self.build(lambda: render_panel(Ctx(self.db, ALICE, GUILD), inv_id)[1])
         self.assertTrue(panel.skill_button.disabled)
         self.assertEqual(panel.finish_button.label, "Review & finish")

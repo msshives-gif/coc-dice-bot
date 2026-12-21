@@ -328,7 +328,7 @@ class KeeperDiscordTests(unittest.TestCase):
 
     def test_sheet_in_campaign_channel_shows_campaign_values(self):
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.sheet.views import render_panel
+        from apps.discord_bot.sheet.editor_views import render_panel
         from cocbot.campaigns.service import CampaignService
         cid = self.setup_campaign()
         with self.conn() as conn:

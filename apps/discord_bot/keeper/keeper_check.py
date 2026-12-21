@@ -47,7 +47,7 @@ def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id
     """The participant's sheet for a Keeper or assistant of the campaign (an active participant only): what the
     player's own sheet view shows (the campaign's values; the campaign note that tells the player how to change them is
     left out, and the panel shows the conditions). Refusals raise as CampaignService.entry's do."""
-    from apps.discord_bot.sheet.views import creation_notes_field, made_for_field, mark_ticks, with_own_language
+    from apps.discord_bot.sheet.sheet_embed import creation_notes_field, made_for_field, mark_ticks, with_own_language
     svc = CampaignService(conn)
     entry = svc.entry(actor_id, campaign_id, investigator_id)
     shown = with_own_language(entry.investigator)

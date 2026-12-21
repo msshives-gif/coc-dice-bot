@@ -79,11 +79,11 @@ class OwnedModal(announcer.Modal):
         return interaction.user.id == self.ctx.owner_id
 
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
-        from apps.discord_bot.sheet.views import render_panel
+        from apps.discord_bot.sheet.editor_views import render_panel
         return render_panel(self.ctx, self.investigator_id)    # type: ignore[arg-type]
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
-        from apps.discord_bot.sheet.views import show_stale
+        from apps.discord_bot.sheet.editor_views import show_stale
         if isinstance(error, StaleScreen):
             await show_stale(interaction, self.ctx, error.investigator_id, self.redraw)
             return
@@ -100,7 +100,7 @@ class OwnedModal(announcer.Modal):
                 check_current(svc.conn, self.investigator_id, self.rev)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.views import render_panel
+        from apps.discord_bot.sheet.editor_views import render_panel
         self.compare_first()
         question = hasattr(self, "question_id")
         try:
@@ -142,7 +142,7 @@ class OwnedModal(announcer.Modal):
         return None
 
     def created_screen(self, inv: Investigator) -> Tuple[discord.Embed, discord.ui.View]:
-        from apps.discord_bot.sheet.views import render_panel
+        from apps.discord_bot.sheet.editor_views import render_panel
         return render_panel(self.ctx, inv.id)
 
 
@@ -166,7 +166,7 @@ class OwnedView(announcer.View):
         raise CharacterError("no screen of its own to redraw")
 
     async def on_error(self, interaction: discord.Interaction, error: Exception, item) -> None:  # type: ignore[override]
-        from apps.discord_bot.sheet.views import show_stale
+        from apps.discord_bot.sheet.editor_views import show_stale
         if isinstance(error, StaleScreen):
             await show_stale(interaction, self.ctx, error.investigator_id, self.redraw)
             return

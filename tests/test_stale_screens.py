@@ -232,7 +232,7 @@ class ScreenTests(spec_tests.ScreenTests):
 
     def setUp(self):
         super().setUp()
-        from apps.discord_bot.sheet import views
+        from apps.discord_bot.sheet import editor_views as views
         from apps.discord_bot.sheet.characters_cog import CharacterCog
         self.V = views
         self.conns = []

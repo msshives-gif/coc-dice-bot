@@ -36,7 +36,7 @@ class CreationReviewTests(unittest.TestCase):
     def test_each_problem_has_a_button_to_its_screen_and_a_form_comes_back(self):
         from apps.discord_bot.creation.choices_form import ChoicesFormView
         from apps.discord_bot.creation.points_views import AllocationStepView
-        from apps.discord_bot.sheet.views import ReviewBioModal
+        from apps.discord_bot.sheet.editor_views import ReviewBioModal
         from cocbot.characters.experience import ExperienceService
         from cocbot.characters.service import InvestigatorService
         inv_id = self.seven(picks=1)

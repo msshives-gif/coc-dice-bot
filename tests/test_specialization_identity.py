@@ -251,7 +251,7 @@ class SpecializationIdentityScreenTests(spec_tests.ScreenTests):
 
     # the sheet's Skill form, /character skill and its autocomplete
     def test_sheet_skill_form_and_skill_command_refuse_the_family_and_name_new_ones(self):
-        from apps.discord_bot.sheet.views import SkillModal
+        from apps.discord_bot.sheet.editor_views import SkillModal
         from cocbot.characters.service import InvestigatorService, ValidationError
         for ruleset, owner in (("coc7e", ALICE), ("pulp", BOB)):
             inv_id = self.hero(ruleset, occupation=None, archetype="adventurer" if ruleset == "pulp" else None,

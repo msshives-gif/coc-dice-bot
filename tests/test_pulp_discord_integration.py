@@ -411,7 +411,7 @@ class IntegrationTests(unittest.TestCase):
 
     # --- a Pulp basic sheet says what was not checked -----------------------------------------
     def test_basic_finish_reads_the_campaign_count_again_at_confirmation(self):
-        from apps.discord_bot.sheet.views import render_panel
+        from apps.discord_bot.sheet.editor_views import render_panel
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvalidState
         cid = self.campaign()
@@ -429,7 +429,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(self.inv(iid).status, "draft")
 
     def test_basic_sheet_finish_says_what_is_not_checked(self):
-        from apps.discord_bot.sheet.views import render_panel
+        from apps.discord_bot.sheet.editor_views import render_panel
         iid = self.hero(archetype="beefcake", select=False)
         panel = self.build(lambda: render_panel(self.ctx(), iid)[1])
         _, _, kw = self.click(panel.finish_button.callback)

@@ -95,7 +95,7 @@ class CreationFlowUITests(unittest.TestCase):
         return kw
 
     def panel(self, inv_id, lang="en", **kw):
-        from apps.discord_bot.sheet.views import render_panel
+        from apps.discord_bot.sheet.editor_views import render_panel
         return self.build(lambda: render_panel(self.ctx(lang, **kw), inv_id))
 
     def step(self, inv_id, step=None, lang="en", **state):
@@ -141,7 +141,7 @@ class CreationFlowUITests(unittest.TestCase):
     # --- /character create goes into the guided flow ---------------------------------------
     def test_create_pulp_hero_opens_the_archetype_step(self):
         from apps.discord_bot.creation.pulp_creation_views import ArchetypeStepView
-        from apps.discord_bot.sheet.views import EditorView
+        from apps.discord_bot.sheet.editor_views import EditorView
         kw = self.create("Ada", "pulp")
         view, embed = kw["view"], kw["embed"]
         self.assertIsInstance(view, ArchetypeStepView)                   # not the sheet editor
@@ -161,7 +161,7 @@ class CreationFlowUITests(unittest.TestCase):
 
 
     def test_standard_7e_investigator_still_lands_on_the_sheet_editor(self):
-        from apps.discord_bot.sheet.views import EditorView
+        from apps.discord_bot.sheet.editor_views import EditorView
         kw = self.create("Bram", "coc7e")
         self.assertIsInstance(kw["view"], EditorView)
         self.assertIn("Rules: **Call of Cthulhu 7e**", kw["content"])

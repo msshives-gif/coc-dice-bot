@@ -452,7 +452,7 @@ class ReviewStepView(Question, StepView):
         await self.show(interaction, "review", content=self.t(f"reconciled_{action}", skill=name))
 
     async def _finish(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.views import refresh_panel
+        from apps.discord_bot.sheet.editor_views import refresh_panel
         if sum(self.unspent) and not self.confirm:
             content = self.t("unspent_confirm")
             if self.imported:           # the confirmation names the warnings it confirms
@@ -477,7 +477,8 @@ class ReviewStepView(Question, StepView):
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        from apps.discord_bot.sheet.views import finish_copy_line, offer_join
+        from apps.discord_bot.sheet.editor_views import finish_copy_line
+        from apps.discord_bot.campaigns.join_views import offer_join
         done = (render("b16i_finished", self.ctx.lang, name=inv.name, n=sum(self.unspent)) if self.imported
                 else creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp))   # not "checked"
         await refresh_panel(interaction, self.ctx, inv.id, content=done + finish_copy_line(inv, saved, self.ctx.lang))
@@ -566,7 +567,7 @@ class ReviewFixView(ReviewStepView):
             return inv_svc.get(self.ctx.owner_id, self.investigator_id)
 
     async def go(self, interaction: discord.Interaction, where: tuple) -> None:
-        from apps.discord_bot.sheet.views import ReviewBioModal
+        from apps.discord_bot.sheet.editor_views import ReviewBioModal
         kind = where[0]
         if kind == "step":
             await self.show(interaction, where[1], **where[2])
