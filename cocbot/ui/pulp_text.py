@@ -10,12 +10,11 @@ from __future__ import annotations
 
 import json
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
-from datetime import timezone
 
 from cocbot.campaigns import event_kinds as ek
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.characters.models import Investigator
-from cocbot.i18n import Msg, NamesByLang, label, localize, render
+from cocbot.i18n import Msg, NamesByLang, label, localize, render, timestamp
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
@@ -781,13 +780,8 @@ def recent_recovery_text(last, lang: str, *, campaign: Optional[str] = None, nam
     """The warning before a Luck recovery run again within twelve hours: when (Discord shows the time in the
     reader's own zone) and by whom the last one was made. ``last``: (created_at, user_id) from
     ``PulpService.last_recovery``."""
-    from datetime import datetime
     at, who = last
-    try:
-        stamp = int(datetime.strptime(at, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc).timestamp())
-        when, at_text = f"<t:{stamp}:R>", f"<t:{stamp}:f>"
-    except ValueError:
-        when, at_text = at, at
+    when, at_text = timestamp(at, "R"), timestamp(at)
     if campaign is not None:
         return render("lk_recent_campaign", lang, campaign=campaign, when=when, at=at_text, who=f"<@{who}>")
     return render("lk_recent_hero", lang, name=name, when=when, at=at_text, who=f"<@{who}>")

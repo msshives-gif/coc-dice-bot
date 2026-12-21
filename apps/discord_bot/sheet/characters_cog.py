@@ -16,7 +16,6 @@ from discord.ext import commands
 from apps.discord_bot.posts.panels import Ctx, service
 from apps.discord_bot.sheet.collection_views import ConfirmDeleteView, delete_warning, render_collection, scope_label
 from apps.discord_bot.sheet.editor_views import BioModal, render_panel
-from apps.discord_bot.sheet.sheet_embed import sheet_embed
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.characters.service import CharacterError, GLOBAL_SCOPE, guild_scope
 from cocbot.db.connection import get_conn
@@ -164,12 +163,12 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         try:
             inv = self._resolve(interaction, investigator, include_archived=True)
             ctx = self.ctx(interaction)
-            with service(ctx) as svc:
-                embed = sheet_embed(svc, inv, interaction.guild_id, ctx.channel_id, ctx.lang)
+            load = player_loader(ctx, inv.id, public=public)
+            embed = load("sheet")
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
             return
-        view = SheetPagesView(interaction.user.id, ctx.lang, player_loader(ctx, inv.id))
+        view = SheetPagesView(interaction.user.id, ctx.lang, load)
         # Remove the page buttons from a public sheet on timeout.
         hold(view, await interaction.response.send_message(embed=embed, view=view, ephemeral=not public))
 

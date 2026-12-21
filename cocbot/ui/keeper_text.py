@@ -6,7 +6,6 @@ viewer's `/language` preference, so it can be unit-tested without discord.py.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from typing import List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.campaigns import event_kinds as ek
@@ -14,7 +13,7 @@ from cocbot.campaigns.questions import WaitingQuestion
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.campaigns.service import RESOURCES, Event, ResourceChange, RosterEntry, resource_max, resource_value
 from cocbot.characters.service import ValidationError
-from cocbot.i18n import Msg, label, render, decode_msgs, localize
+from cocbot.i18n import Msg, label, render, decode_msgs, localize, timestamp
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import keeper_pulp_field, pulp_event_detail, rules_pulp_summary
 
@@ -118,23 +117,10 @@ class Screen:
 WAITING_PAGE = 6
 
 
-def _age(asked: datetime, now: datetime, lang: str) -> str:
-    minutes = int((now - asked).total_seconds() // 60)
-    days = minutes // (24 * 60)
-    if minutes < 1:
-        return render("wl_now", lang)
-    if minutes < 60:
-        return render("wl_minutes", lang, n=minutes)
-    if days == 0:
-        return render("wl_hours", lang, n=minutes // 60)
-    return render("wl_yesterday", lang) if days == 1 else render("wl_days", lang, n=days)
-
-
 def waiting_text(items: Sequence[WaitingQuestion], lang: str, start: int = 0) -> str:
     """One group on this page, with its own total and overflow."""
     if start >= len(items):
         return ""
-    now = datetime.now(timezone.utc)
     title = "wl_players" if items[0].player_roll else "wl_title"
     lines = ["**" + render(title, lang, n=len(items)) + "**"]
     for item in items[start:start + WAITING_PAGE]:
@@ -145,10 +131,8 @@ def waiting_text(items: Sequence[WaitingQuestion], lang: str, start: int = 0) ->
         if item.subject and item.kind != "payment":
             subject = " ".join(item.subject.split()).replace("`", "ʼ")
             phrase += " · `" + (subject if len(subject) <= 28 else subject[:27] + "…") + "`"
-        age = _age(item.asked_at, now, lang)
+        age = timestamp(item.asked_at, "R")
         roll = " · " + render("wl_roll", lang, n=item.roll_id) if item.roll_id else ""
-        if lang == "both" and len(phrase + age + roll) > 65:
-            age = _age(item.asked_at, now, "en")
         name = ""
         if item.name:
             clean = " ".join(item.name.split()).replace("`", "ʼ")
@@ -178,8 +162,8 @@ def roster_screen(campaign_name: str, entries: Sequence[RosterEntry], pending_co
 
 
 def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
-               skills: Optional[Mapping[str, Mapping[str, str]]] = None) -> str:
-    """One history line: '#12 · 2026-10-21 18:04 · @actor · Ada · HP 12 → 7 — reason'. ``skills``: skill names by
+               skills: Optional[Mapping[str, Mapping[str, str]]] = None, *, show_time: bool = True) -> str:
+    """One History line. The revert menu identifies it by number alone. ``skills``: skill names by
     language (cocbot.i18n.localized_names), so a sheet line names its skill in the reader's language."""
     params = {"old": ev.old_value or "", "new": ev.new_value or "", "ref": ev.reverts_event_id or "",
               "kind": ev.kind, "skill": ev.field or "", "field": ev.field or ""}      # a sheet line's field
@@ -283,8 +267,10 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     if ev.reverted_by_event_id is not None:
         text += render("ev_reverted_mark", lang)
     who = names.get(ev.investigator_id) if names and ev.investigator_id is not None else None
-    stamp = ev.created_at[:16].replace("T", " ")
-    parts = [f"#{ev.id}", stamp, mention(ev.actor_user_id)]
+    parts = [f"#{ev.id}"]
+    if show_time:
+        parts.append(timestamp(ev.created_at))
+    parts.append(mention(ev.actor_user_id))
     if who:
         parts.append(f"**{who}**")
     line = " · ".join(parts) + f" · {text}"

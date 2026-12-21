@@ -425,7 +425,7 @@ class ChangeModal(KeeperModal):
         self.what = self.add_text(label("fx18z_modal", ctx.lang, 45), required=True, max_length=80,
                                   placeholder=label("fx18z_example", ctx.lang, 100))
         self.value = self.add_text(label("fx18z_field", ctx.lang, 45), required=True, max_length=150,
-                                   placeholder=label("fx18z_value", ctx.lang, 100),
+                                   placeholder=label("keeper_change_value_example", ctx.lang, 100),
                                    description=label("hint_change_sheet_value", ctx.lang, 100))
         self.reason = self.add_text(label("kp_reason", ctx.lang, 45), max_length=200,
                                     placeholder=label("tr3_change_public", ctx.lang, 100))

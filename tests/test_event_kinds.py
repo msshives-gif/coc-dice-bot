@@ -261,7 +261,7 @@ class HistoryUpgradeTests(unittest.TestCase):
         self.assertEqual(tuple(score.fetchone()), ("keeper_talent", "60", "50"))
         for i, (*_, en, zh) in enumerate(CASES, 1):
             for lang, body in (("en", en), ("zh", zh)):
-                self.assertEqual(event_line(svc._event(1, i), lang), f"#{i} · 2026-01-15 12:00 · <@7> · {body}")
+                self.assertEqual(event_line(svc._event(1, i), lang), f"#{i} · <t:1768478400:f> · <@7> · {body}")
         self.assertEqual(migrate(db), [])
 
     def test_failure_after_first_update_rolls_back_guard_and_rows(self):

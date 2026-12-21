@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import logging
 from typing import List, Optional
-from datetime import timezone
 
 import discord
 
@@ -37,7 +36,7 @@ from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs, RequestGone, run_check
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render, Msg
+from cocbot.i18n import label, render, Msg, timestamp
 from cocbot.pulp import states as S
 from cocbot.pulp import states_std as S7, judged
 from cocbot.ui.keeper_text import mention
@@ -705,13 +704,8 @@ async def recovery_command(db_path: str, interaction: discord.Interaction) -> No
 
 def recent_text(last, campaign: str, lang: str) -> str:
     """The question before a second recovery post within twelve hours: when (in the reader's own zone) and by whom."""
-    from datetime import datetime
     at, who = last
-    try:
-        stamp = int(datetime.strptime(at, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc).timestamp())
-        when, at_text = f"<t:{stamp}:R>", f"<t:{stamp}:f>"
-    except ValueError:
-        when, at_text = at, at
+    when, at_text = timestamp(at, "R"), timestamp(at)
     return render("s3_rec_recent", lang, campaign=campaign, when=when, at=at_text, who=f"<@{who}>")
 
 

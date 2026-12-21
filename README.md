@@ -79,12 +79,15 @@ Built as a personal passion project to support real tabletop play rather than a 
   add, edit or remove any number up to 20, each shown with its skill's value, half and fifth). The sheet's first page
   shows money (spending level, cash and assets from Credit Rating, 1920s figures; cash and assets can be typed over),
   the first three weapons and, in a campaign, the fellow investigators. `/character view` and the Keeper's sheet
-  (`/keeper sheet`, the Console's **Sheet**) turn the same pages with buttons. None of it is HP, MP, Sanity or Luck,
-  so it can be edited from any channel (details: `docs/PULP.md`, "The rest of the sheet")
+  (`/keeper sheet`, the Console's **Sheet**) turn the same pages with buttons. You can edit these details from
+  any channel (see `docs/PULP.md`, "The rest of the sheet"). `/character view public:True` posts a snapshot
+  dated when drawn. Turning a page reads the sheet again and refreshes the date. After 15 minutes without
+  a page turn the buttons disappear and the last page stays posted.
 * **The sheet as a PDF** (this fork): `/character pdf` sends the investigator as Chaosium's official form-fillable sheet
   (standard or Pulp), filled in, privately; `/keeper pdf` sends a participant's to the Keeper. The reply lists what
   the sheet has no room for (skills past its lines, with their values; weapons past the third) and the portrait, which
-  is not placed. It needs the two blank sheets beside the bot: see "Sheet PDFs" below (limits: `docs/PULP.md` section 7)
+  is not placed. It names clipped text by the heading you see on the sheet, once per heading.
+  It needs the two blank sheets beside the bot: see "Sheet PDFs" below (limits: `docs/PULP.md` section 7)
 * **Importing a sheet** (this fork): `/character import` with a filled-in copy of one of those two sheets attached makes
   a new draft from it (never overwriting one); the reply and Review list what matched nothing and what breaks the
   creation rules, each with the screen that fixes it, and Finish keeps what is left as notes for the Keeper after one
@@ -117,7 +120,8 @@ Built as a personal passion project to support real tabletop play rather than a 
   (the Keeper's `/keeper rules improvement:` can give it to failed rolls instead, a house rule);
   `/character tick` sets or clears one by hand, the sheet marks them with 📈, and `/keeper development` (a campaign)
   or `/character development` (outside one) rolls them. Docs: [docs/ROLLS.md](docs/ROLLS.md), "Improvement"
-* `/rolls` (private) lists your recent checks; `/rolls roll:12` shows one with its dice and changes
+* `/rolls` (private) lists your recent checks. `/rolls roll:12` shows one with its dice and changes.
+  Discord shows roll times and campaign History in your time zone.
 
 ### Campaigns and the Keeper Console
 

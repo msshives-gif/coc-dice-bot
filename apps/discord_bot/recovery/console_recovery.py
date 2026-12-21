@@ -1,6 +1,8 @@
 """Rebuild pending Keeper Console confirmations and Sanity bouts after a restart."""
 from __future__ import annotations
 
+import re
+
 from apps.discord_bot.keeper.console_history import HistoryView
 from apps.discord_bot.keeper.keeper_views import AdjustModal, DetailView, ask_confirmation, render_detail
 from apps.discord_bot.keeper.roster_views import RequestView
@@ -8,6 +10,7 @@ from apps.discord_bot.posts import announcer
 from apps.discord_bot.posts.console_panels import t
 from cocbot.campaigns.service import CampaignService
 from cocbot.db.connection import get_conn
+from cocbot.i18n import timestamp
 
 
 def restore_console(conn, ctx, q):
@@ -16,6 +19,14 @@ def restore_console(conn, ctx, q):
     data = q["snapshot"]["data"]
     cid, iid, db = q["campaign_id"], q["investigator_id"], ctx.db_path
     if "event" in data:
+        # Old confirmations saved a UTC minute in the prompt. Update only the displayed
+        # event stamp in the loaded copy, leaving the reason and the stored question alone.
+        prompt = q["snapshot"]["prompt"]
+        if prompt:
+            prefix = f"#{data['event']} · "
+            q["snapshot"]["prompt"] = re.sub(
+                r"(?m)^([^#\n]*" + re.escape(prefix) + r")(\d{4}-\d\d-\d\d \d\d:\d\d)(?= · <@)",
+                lambda match: match[1] + timestamp(match[2]), prompt)
         names = {int(k): v for k, v in data["names"].items()}
         history = HistoryView(ctx, cid, iid, [], names, start=data["start"], prev=data["prev"])
         return resume(db, q, ctx.lang, lambda it: history._confirm_revert(it, data["event"]))

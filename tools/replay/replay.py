@@ -37,8 +37,6 @@ import discord
 # Keep SQL defaults, comparisons and Python deadlines on the same timeline.
 # A separate unpatched connection does SQLite's own formatting and date arithmetic.
 real_datetime = dt.datetime
-epoch = real_datetime(2026, 1, 15, 12, tzinfo=dt.timezone.utc)
-instant = epoch
 formatter = sqlite3.connect(":memory:")
 sqlite_open = sqlite3.connect
 
@@ -47,6 +45,11 @@ class Clock(real_datetime):
     @classmethod
     def now(cls, tz=None):
         return instant.astimezone(tz) if tz else instant.replace(tzinfo=None)
+
+
+# Embed.timestamp checks isinstance(value, datetime.datetime) after the clock is installed.
+epoch = Clock(2026, 1, 15, 12, tzinfo=dt.timezone.utc)
+instant = epoch
 
 
 def strftime(*args):

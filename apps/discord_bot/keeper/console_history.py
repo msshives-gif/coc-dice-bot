@@ -70,7 +70,8 @@ class HistoryView(OwnedView):
         if revertible:
             self.revert_select = discord.ui.Select(
                 placeholder=label("kp_pick_revert", ctx.lang, 150), row=0,
-                options=[discord.SelectOption(label=_plain(event_line(e, ctx.lang, names, skills))[:100], value=str(e.id))
+                options=[discord.SelectOption(label=_plain(event_line(e, ctx.lang, names, skills, show_time=False))[:100],
+                                              value=str(e.id))
                          for e in revertible])
             self.revert_select.callback = self._revert  # type: ignore[assignment]
             self.add_item(self.revert_select)

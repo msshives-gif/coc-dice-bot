@@ -497,17 +497,13 @@ class OccupationStepView(StepView):
             step = svc.next_step(inv)
             occ = svc.occupation_of(inv)
         name = _names(occ) if occ else inv.occupation
-        await self.show(interaction, step, content=self.t("ou_kept", name=name) + " " + next_line(step, self.ctx.lang))
+        await self.show(interaction, step, content=self.t("ou_kept", name=name))
 
     async def _search(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(OccupationSearchModal(self))
 
     async def _custom(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(HomebrewModal(self))
-
-
-def next_line(step: str, lang: str) -> str:
-    return render({"choices": "cf_next_choices", "allocation": "ou_next_points"}.get(step, "ou_next_review"), lang)
 
 
 class OccupationCardView(StepView):
@@ -554,7 +550,7 @@ class OccupationCardView(StepView):
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         name = _names(occ) if occ else inv.occupation
-        content = self.t("occ_set", name=name) + " " + next_line(step, self.ctx.lang)
+        content = self.t("occ_set", name=name)
         if kept and occ is not None:        # the typed title stays, and the reply says so
             content += "\n" + self.t("sw_p_title_kept", title=kept, rules=occupation_label(occ, self.ctx.lang))
         await self.show(interaction, step, content=content)

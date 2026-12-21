@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import List, Optional, Sequence, Tuple
 
 from cocbot.rolls.outcome import outcome
-from cocbot.i18n import Msg, render
+from cocbot.i18n import Msg, render, timestamp
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import luck_prompt_lines, data_lang, tag, talent_display
 from cocbot.rolls.combined import (dice_line, numbers, shown_numbers, subjects, tag as combined_tag, first_name,
@@ -113,7 +113,7 @@ def luck_prompt(status: LuckStatus, lang: str, campaign_name: Optional[str]) -> 
 
 def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None) -> str:
     """Show the final verdict, with a separate dice grade for a missed difficulty."""
-    stamp = roll.created_at[5:16].replace("T", " ")
+    stamp = timestamp(roll.created_at)
     who = f" · {roll.investigator_name}" if roll.investigator_name else ""
     diff = f" ({difficulty_name(roll.difficulty, lang)})" if roll.difficulty != "regular" else ""
     result = shown_numbers(roll, True)
@@ -209,11 +209,11 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
     if roll.rules_version:
         context.append(f"rules v{roll.rules_version}")
     context.append(render("rolls_private" if roll.private else "rolls_public", lang))
-    context.append(roll.created_at[:19].replace("T", " ") + " UTC")
+    context.append(timestamp(roll.created_at, "T"))  # date above, seconds here
     changes = [render("roll_luck_line", lang, cost=e.luck_before - e.luck_after,
                       natural=shown_numbers(roll, True) if c else f"{e.old_effective:02d}",
                       effective=shown_numbers(roll) if c else f"{e.new_effective:02d}", level=render(f"lvl_{e.new_level}", lang))
-               + f" · {e.created_at[11:19]}" for e in events] or [render("rolls_none", lang)]
+               + f" · {timestamp(e.created_at, 'T')}" for e in events] or [render("rolls_none", lang)]
     fields = [(render("rolls_dice", lang), dice_text), (render("rolls_context", lang), " · ".join(context)),
               (render("rolls_changes", lang), "\n".join(changes))]
     if getattr(roll, "combined", None) is not None:      # the same verdict the post shows

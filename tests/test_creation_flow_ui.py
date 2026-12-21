@@ -167,6 +167,24 @@ class CreationFlowUITests(unittest.TestCase):
         self.assertIsInstance(kw["view"], EditorView)
         self.assertIn("Rules: **Call of Cthulhu 7e**", kw["content"])
 
+    def test_taking_an_occupation_early_shows_the_save_and_the_missing_step(self):
+        from apps.discord_bot.sheet.editor_views import EditorView
+        from cocbot.characters.service import InvestigatorService
+
+        iid = self.seven(chars=False)
+        with self.conn() as conn:
+            InvestigatorService(conn).update_bio(ALICE, iid, age=35)
+        _, card = self.step(iid, "occupation", card="archaeologist")
+        _, _, taken = self.click(card.take_button.callback)
+        self.assertIn("Occupation set to **Archaeologist**", taken["content"])
+        self.assertIsInstance(taken["view"], EditorView)
+        with self.conn() as conn:
+            InvestigatorService(conn).set_characteristics(ALICE, iid, FULL)
+        _, occupations = self.step(iid, "occupation")
+        _, _, kept = self.click(occupations.keep_button.callback)
+        self.assertIn("Step 2 of 6: Age", kept["embed"].title)
+        self.assertNotIn("check and finish", kept["content"])
+
     def test_resume_commands_reopen_the_named_drafts_first_unfinished_step(self):
         from apps.discord_bot.creation.points_views import preview_screen
         from apps.discord_bot.sheet.editor_views import EditorView

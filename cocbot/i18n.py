@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 import sqlite3
 import json
+from datetime import datetime, timezone
 from cocbot.campaigns import event_kinds as ek
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
@@ -118,12 +119,11 @@ CATALOG: Dict[str, tuple] = {
         "修改这张已完成的角色卡会在本频道公布。"),
     "tr3_skill_public": ("0–200 · Changes are posted in this channel.",
         "0–200 · 修改会在本频道公布。"),
-    "tr3_adjust_public": ("Posts in this channel. For private changes use /keeper adjust quiet:True",
+    "tr3_adjust_public": ("Public. For privacy /keeper adjust quiet:True",
         "本频道会公布调整。私下调整请用 /keeper adjust quiet:True"),
-    "tr3_change_public": ("Posts in this channel. For private changes use /keeper change quiet:True",
+    "tr3_change_public": ("Public. For privacy /keeper change quiet:True",
         "本频道会公布修改。私下修改请用 /keeper change quiet:True"),
-    "tr3_condition_public": ("Conditions post here. For a private sheet edit use /keeper change quiet:True",
-        "状态会在此公布。私下修改角色卡请用 /keeper change quiet:True"),
+    "tr3_condition_public": ("Conditions post here.", "状态会在此公布。"),
     "tr3_checked": ("Occupation and skill points checked at Finish.",
         "完成时已核验职业和技能点数。"),
     "tr3_unchecked": ("Finished unchecked. Occupation and skill points were not verified.",
@@ -1186,7 +1186,7 @@ CATALOG: Dict[str, tuple] = {
     "pc_char_label": ("{key} (Pulp roll: {formula})", "{key}（低俗掷骰：{formula}）"),
     "pc_char_core_label": ("{key} core (roll: {formula})", "{key} 核心（掷骰：{formula}）"),
     "pc_quickfire_core": ("0-99 · quick-fire value: {value}", "0-99 · 快速创建数值：{value}"),
-    "pc_quickfire_other": ("0-99 · quick-fire values: {values}", "0-99 · 快速创建数值：{values}"),
+    "pc_quickfire_other": ("0-99 · Quick-fire {values}", "0-99 · 快速创建数值：{values}"),
     "pc_tal_intro": ("**Talents** are special knacks a pulp hero has. Choose **{n}**: pick from the four lists below "
                      "(Physical, Mental, Combat, Miscellaneous), or roll randomly (1D4 for the list, 1D10 for the "
                      "talent).",
@@ -2815,7 +2815,7 @@ CATALOG: Dict[str, tuple] = {
     "b2_base_label": ("Base (a new skill only)", "基础值（仅限新技能）"),
     "b2_base_ph": ("0-99: needed when the name is new", "0-99：名称为新时必填"),
     "b2_base_ph_default": ("0-99; blank: {n}", "0-99；留空：{n}"),
-    "b2_base_form_ph": ("A new Fighting, Firearms or custom skill: 0-99", "新的格斗、射击或自定义技能：0-99"),
+    "b2_base_form_ph": ("0-99 for new Fighting, Firearms or custom", "新的格斗、射击或自定义技能：0-99"),
     "b2_example_art_craft": ("e.g. Pottery, Sculpture", "例如：陶艺、雕塑"),
     "b2_example_science": ("e.g. Linguistics, Psychology", "例如：语言学、心理学"),
     "b2_example_fighting": ("e.g. Bayonet, Club", "例如：刺刀、棍棒"),
@@ -2906,7 +2906,7 @@ CATALOG: Dict[str, tuple] = {
     "xp_mythos_value": ("Cthulhu Mythos (1-99, agreed with Keeper)", "克苏鲁神话（1-99，与守秘人商定）"),
     "xp_mythos_ph": ("blank: roll {roll}", "留空：掷 {roll}"),
     "xp_believer": ("Believer? (yes / no)", "是否信徒？（是 / 否）"),
-    "xp_believer_ph": ("yes: lose that much Sanity; blank or no: keep it", "是：失去等量理智；留空或否：保留"),
+    "xp_believer_ph": ("Yes loses that much SAN. No or blank keeps it", "是：失去等量理智；留空或否：保留"),
     "xp_believer_bad": ("Answer yes or no for believer (`{text}` given).", "是否信徒请回答 是 或 否（填写的是 `{text}`）。"),
     "xp_sheet_title": ("Experience package", "经历背景"),
     "xp_sheet_san": ("Starting Sanity −{total} ({expr})", "初始理智 −{total}（{expr}）"),
@@ -3087,7 +3087,7 @@ CATALOG: Dict[str, tuple] = {
         "每行修改一项技能，提交后查看预览。“编辑单项技能”直接保存。"),
     # --- starting Luck; the PDF reply names the identity boxes it left blank ------------------------
     "lp2_luck_label": ("Starting Luck (blank: not known)", "初始幸运（留空：未知）"),
-    "lp2_luck_ph": ("Luck when the investigator was finished; Luck now: {luck}", "完成创建时的幸运；当前幸运：{luck}"),
+    "lp2_luck_ph": ("Luck at Finish (now {luck})", "完成创建时的幸运（现为 {luck}）"),
     "lp2_luck_bad": ("Starting Luck must be a whole number from 0 to 99 (`{text}` given).",
                      "初始幸运须为 0 到 99 的整数（填写的是 `{text}`）。"),
     "lp2_luck_started": ("(started at {n})", "（初始 {n}）"),
@@ -3490,7 +3490,7 @@ CATALOG: Dict[str, tuple] = {
                          "守秘人：若尚未在这次损失的第一条消息中掷出疯狂发作，请用 `/pulp table` 掷出。"),
     "ev_sanity_bout_again": ("Already insane ({new}): another bout of madness", "已处于疯狂（{new}）：又一次疯狂发作"),
     "in_field_creature": ("Creature (optional)", "怪物（可选）"),
-    "in_field_creature_hint": ("Blank: no creature. Named: losses to it are capped (p. 169)",
+    "in_field_creature_hint": ("Name it to cap SAN loss or leave blank",
                                "留空：不指定。填写：对它的理智损失有上限（第 169 页）"),
     "in_under": ("🧟 *{creature}*: **{name}** has now lost {now} of at most {cap} to them (Keeper Rulebook p. 169).",
                  "🧟 *{creature}*：**{name}** 至今因其损失 {now} 点理智，上限 {cap}（守秘人规则书第 169 页）。"),
@@ -3956,7 +3956,7 @@ CATALOG: Dict[str, tuple] = {
                      "结算给……（守秘人）"),
     "cb_armour_title": ("Armour between the attack and the target", "攻击与目标之间的护甲"),
     "cb_armour_field": ("Points 0-99: cover, hide, vest not on sheet", "护甲值 0-99：掩体、外皮、卡外护具"),
-    "cb_armour_ph": ("Cover, a monster's hide, a vest not on the sheet; sheet armour comes off at Apply too",
+    "cb_armour_ph": ("Extra only. Apply also counts sheet armour",
                      "掩体、怪物的外皮、角色卡上没有的防弹衣；角色卡上的护甲在结算时也会减去"),
     "cb_armour_after_apply": ("This damage was already applied: its armour cannot change now.",
                               "该伤害已结算：现在不能再修改护甲。"),
@@ -5030,9 +5030,9 @@ CATALOG: Dict[str, tuple] = {
                     "STR 60, CON 55, …（全部八项）"),
     "sw_p_m_ph_pb": ("{total} points, each {lo}-{hi}",
                     "共 {total} 点，每项 {lo}-{hi}"),
-    "sw_p_m_ph_qf": ("Use each of {array} once",
+    "sw_p_m_ph_qf": ("Each once · {array}",
                     "{array} 各用一次"),
-    "sw_p_m_ph_qf_pulp": ("Core {core} 90; the others take {array}",
+    "sw_p_m_ph_qf_pulp": ("{core} 90 · Others {array}",
                          "核心属性 {core} 为 90；其余为 {array}"),
     "sw_p_m_preview_title": ("{name}: {method} (not saved yet)",
                             "{name}：{method}（尚未保存）"),
@@ -5604,8 +5604,8 @@ CATALOG: Dict[str, tuple] = {
         "不记录弹药：{weapon} 来自武器列表，不在角色卡上。"),
     "b15a_w_capacity": ("Magazine {v}", "弹匣 {v}"),
     "b15a_w_tail_label": ("Attacks / ammo / malf. / impales / magazine", "次数 / 弹药 / 故障值 / 贯穿 / 弹匣"),
-    "b15a_w_tail_ph": ("Gun 1 (3);6;100;yes;6 · Club 1;;;no; · Leave unused slots empty, keeping the semicolons.",
-        "枪 1 (3);6;100;yes;6 · 棍 1;;;no; · 不用的位置留空，保留分号。"),
+    "b15a_w_tail_ph": ("Keep semicolons · 1;6;100;yes;6 or 1;;;no;",
+        "保留分号 · 1 (3);6;100;yes;6 或 1;;;no;"),
     "b15a_targets_ask": ("Two shots with a shotgun: at one target, or at two? One target: no penalty die, and both hits go to one participant. Two targets: the second shot takes a penalty die (Keeper Rulebook p. 405, Pulp Cthulhu p. 261). Nothing is rolled until you answer.",
         "用霰弹枪射击两次：射向同一个目标，还是两个目标？同一目标：没有惩罚骰，两次命中都给同一名参与者。两个目标：第二枪带一个惩罚骰（守秘人规则书第 405 页、Pulp 克苏鲁第 261 页）。回答之前不会掷骰。"),
     "b15a_btn_same": ("One target", "同一目标"),
@@ -6112,8 +6112,7 @@ CATALOG: Dict[str, tuple] = {
     "b16p1_note_other": ("other rulesets allowed", "允许其他规则集"),
     "b16p1_new_inv_title": ("New investigator", "新调查员"),
     "b16p1_bio_title": ("Biography — {name}", "背景 — {name}"),
-    "bio_occupation_example": ("Choose the occupation for skill points later under Occupation & skills.",
-        "稍后在“职业与技能”中选择分配技能点的职业。"),
+    "bio_occupation_example": ("Title only. Pick occupation later", "仅职称，稍后选职业"),
     "bio_age_example": ("15-89 is typical", "通常为 15-89 岁"),
     "sheet_chars_title": ("Characteristics — {name}", "属性 — {name}"),
     "sheet_char_roll": ("{stat} ({formula})",
@@ -7025,6 +7024,7 @@ CATALOG: Dict[str, tuple] = {
     "fx18z_cmd": ("Change a sheet · posted here unless quiet:True", "修改角色卡 · 默认在本频道公布，私下修改用 quiet:True"),
     "fx18z_what": ("Skill, characteristic or talent (e.g. talent Lucky)", "技能、属性或天赋（例如 天赋 Lucky）"),
     "fx18z_value": ("60, +5, -3 or for talents add, add Medium, remove", "60、+5、-3，天赋可用 添加、添加 Medium、移除"),
+    "keeper_change_value_example": ("60, +5, -3 · add, add Medium, remove", "60、+5、-3 · 添加、添加 Medium、移除"),
     "fx18z_modal": ("Skill, characteristic or talent", "技能、属性或天赋"),
     "fx18z_example": ("POW / talent Lucky / talent Psychic Power", "POW / 天赋 Lucky / 天赋 Psychic Power"),
     "fx18z_field": ("Value, change, add [choice] or remove", "数值、增减、添加 [选择] 或移除"),
@@ -7193,6 +7193,19 @@ def render(code: str, lang: str = DEFAULT_LANG, names: Optional[NamesByLang] = N
     if "\n" not in en and "\n" not in zh and len(en) + len(zh) + 3 <= 80:
         return f"{en} / {zh}"
     return f"{en}\n{zh}"
+
+
+def timestamp(at: str | datetime, style: str = "f") -> str:
+    """Discord renders timestamps in message text and embed bodies in each reader's zone.
+    Database times are UTC, including older rows without a zone suffix."""
+    if isinstance(at, str):
+        try:
+            at = datetime.fromisoformat(at)
+        except ValueError:
+            return "—"
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=timezone.utc)
+    return f"<t:{int(at.timestamp())}:{style}>"
 
 
 def label(code: str, lang: str, limit: int, names: Optional[NamesByLang] = None, *,

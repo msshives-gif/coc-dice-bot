@@ -40,7 +40,7 @@ accounts (A and B), and a fresh database (`COC_DB_PATH=data/test.sqlite3`).
 - [ ] `/character copy Harvey`: "Harvey (copy)" appears, not active, with the same sheet; change its HP and Harvey's stays. `/character copy Harvey name:Harvey` is refused (name taken).
 - [ ] In a campaign's channel (account B, not its Keeper), finish a draft: a **Join <campaign>** button follows; pressing it joins or sends the request as `/campaign join` would. Outside a campaign channel no button appears.
 - [ ] Restart the bot: investigators, skills and selections are unchanged; startup log reports "0 migration(s) applied".
-- [ ] `/character view public:True` posts the sheet visibly to the channel.
+- [ ] `/character view public:True` posts a dated snapshot. Edit the sheet, then turn a page. The page and its time refresh together. After 15 minutes of inactivity only the buttons disappear.
 - [ ] Archive a draft whose characteristics are all filled in but which was never finished; restore it: it is still a Draft.
 - [ ] With 11+ investigators (archived count too), `/character list show_archived:True` shows page buttons; Next/Previous work and nothing is cut off.
 
@@ -52,7 +52,7 @@ Use a fresh draft with characteristics entered (account A).
 - [ ] Editor shows **🧭 Occupation & skills**; on a draft without characteristics it explains they come first.
 - [ ] The Occupation step opens on its ways in, not on a list: **Browse by letter** (ranges of at most 25), **Search**, **Custom occupation**; a Pulp hero with an archetype also sees the archetype's suggestions first. After a letter or a search the message itself leads with what was found (the count and the names, or a bold "No occupation matches") and says to pick from the first menu. With an occupation held, it is shown at the top with the points balance and a **Keep** button.
 - [ ] **Search** finds by English (`doctor`) and Chinese (`医生`) names; a single match goes straight to its card.
-- [ ] Choosing **Accountant** shows its card and changes nothing: the occupation points this investigator would get (each option's number where the formula offers a choice), Credit Rating 30–70 with the money at each end, its skills with their values now, its choices in words, and the "not yet verified" note. **Back to the list** returns to the same list; **Take Accountant** sets it and says what comes next.
+- [ ] Choosing **Accountant** shows its card and changes nothing. Check the occupation points for each formula, Credit Rating 30–70 with the money at each end, skills with their current values, choices in words and the "not yet verified" note. **Back to the list** returns to the same list. **Take Accountant** confirms the save and opens the first unfinished step. With characteristics filled and Age pending, Take and Keep both show Age.
 - [ ] With occupation points spent, another occupation's card lists what would be returned and its button reads "Take … and return N points".
 - [ ] `/character occupation` autocompletes in English and Chinese and answers with the same card and buttons.
 - [ ] **Custom occupation**: name "Ghost Hunter", range `10-40`, formula `EDU*2+POW*2` → 8 free choices. A bad range (`40-10`) or formula (`EDU*3`) is rejected with a clear message. Account B cannot find A's custom occupation.

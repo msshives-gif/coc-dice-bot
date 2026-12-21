@@ -470,6 +470,35 @@ class NothingLostTests(KeeperAdjustBase):
 
 
 class RecordTests(KeeperAdjustBase):
+    def test_history_and_roll_times_render_in_the_readers_zone(self):
+        from apps.discord_bot.keeper.console_history import render_history
+        from apps.discord_bot.keeper.keeper_views import render_detail
+        from apps.discord_bot.play.rolls.roll_history import detail_embed, recent_embed
+        from apps.discord_bot.posts.panels import Ctx
+        from cocbot.campaigns.checks import plan_check
+        from cocbot.rolls.service import RollService
+
+        play.feed(3, 7)  # 73 against DEX 70
+        rolls = RollService(self.reader)
+        roll = rolls.roll_check(plan_check(self.reader, ALICE, GUILD, TABLE, "DEX"), ALICE,
+                                guild_id=GUILD, channel_id=TABLE)
+        rolls.spend_luck(ALICE, roll.id, "regular")
+        self.adjust(hp="-1")
+        ctx = Ctx(self.db, KEEPER, GUILD)
+        history, view = self.arun(NothingLostTests._make(lambda: render_history(ctx, self.cid, None)))
+        detail, _ = self.arun(NothingLostTests._make(lambda: render_detail(ctx, self.cid, self.ada_id)))
+        option = next(o for o in view.revert_select.options if "HP 24 → 23" in o.label)
+        self.assertTrue(option.label.startswith(f"#{option.value} "))
+        self.assertNotRegex(option.label, r"<t:|\d\d:\d\d")
+        click = self.it(KEEPER, TABLE)
+        self.arun(view._confirm_revert(click, int(option.value)))
+        check = detail_embed(self.db, ALICE, roll.id, "en")
+        for text in (history.description, detail.fields[-1].value, click.response.calls[0][2]["embed"].description,
+                     recent_embed(self.db, ALICE, "en").description, check.description,
+                     check.fields[1].value, check.fields[2].value):
+            self.assertRegex(text, r"<t:\d+:[fT]>")
+            self.assertNotRegex(text, r"\d\d:\d\d")
+
     def test_keeper_can_reverse_removing_a_talent_with_its_choice(self):
         from cocbot.campaigns.service import CampaignService
         self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "talent Fast Load", "add Handgun")

@@ -269,6 +269,9 @@ class StepView(OwnedView):
                    **state) -> None:
         """Draw a step in place. A state that carries unsaved values (UNSAVED) keeps this screen's revision with
         them, unless the caller gives ``rev`` (None after a write: the values were read again)."""
+        if step == "characteristics":  # Take or Keep before rolling: show the receipt where the player rolls
+            await self._to_sheet(interaction, content=content)
+            return
         if "rev" not in state and carries_unsaved(state):
             state["rev"] = getattr(self, "rev", None)
         try:
@@ -285,9 +288,9 @@ class StepView(OwnedView):
         with creation(self.ctx) as (_, svc):
             check_current(svc.conn, self.investigator_id, getattr(self, "rev", None))
 
-    async def _to_sheet(self, interaction: discord.Interaction) -> None:
+    async def _to_sheet(self, interaction: discord.Interaction, *, content: Optional[str] = None) -> None:
         from apps.discord_bot.sheet.editor_views import refresh_panel
-        await refresh_panel(interaction, self.ctx, self.investigator_id)
+        await refresh_panel(interaction, self.ctx, self.investigator_id, content=content)
 
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
         """The current version of this screen after it was refused as out of date: the same step and place on

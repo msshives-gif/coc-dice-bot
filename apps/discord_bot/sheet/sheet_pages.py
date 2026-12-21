@@ -104,14 +104,18 @@ def weapons_embed(conn, inv: Investigator, lang: str) -> discord.Embed:
 Loader = Callable[[str], discord.Embed]
 
 
-def player_loader(ctx: Ctx, investigator_id: int) -> Loader:
+def player_loader(ctx: Ctx, investigator_id: int, *, public: bool = False) -> Loader:
     def load(page: str) -> discord.Embed:
         from apps.discord_bot.sheet.sheet_embed import sheet_embed
         with service(ctx) as svc:
             inv = svc.get(ctx.owner_id, investigator_id)
             if page == "sheet":
-                return sheet_embed(svc, inv, ctx.guild_id, ctx.channel_id, ctx.lang)
-            return page_embed(svc.conn, inv, page, ctx.lang)
+                embed = sheet_embed(svc, inv, ctx.guild_id, ctx.channel_id, ctx.lang)
+            else:
+                embed = page_embed(svc.conn, inv, page, ctx.lang)
+        if public:
+            embed.timestamp = discord.utils.utcnow()
+        return embed
     load.db_path = ctx.db_path              # type: ignore[attr-defined]
     load.screen = ("view", investigator_id, ctx)
     return load

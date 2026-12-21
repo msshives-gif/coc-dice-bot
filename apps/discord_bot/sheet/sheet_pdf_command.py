@@ -36,10 +36,34 @@ def _listing(items: List[str], lang: str) -> str:
     return shown
 
 
-def _field_label(name: str, kind: str) -> str:
+_BOX_KEYS = {
+    **{field: f"b1_box_{key}" for key, field in sp.BACKSTORY_FIELDS.items()},
+    **dict.fromkeys(sp.STORY_FIELDS, "b1_story"),
+    **dict.fromkeys(sp.GEAR_FIELDS, "b1_gear"),
+    "investigator_name": "con1d_name", "investigator_occupation": "lp2_blank_occupation",
+    "investigator_age": "lp2_blank_age", "investigator_gender": "b1_pronouns",
+    "investigator_birthplace": "lp2_blank_birthplace", "investigator_residence": "lp2_blank_residence",
+    "investigator_archetype": "pc_btn_archetype", "investigator_talents": "rt_field",
+    "resources_spending_level": "u1_money_spending", "resources_cash": "b1_cash", "resources_assets": "b1_assets",
+    "skill_language_own_name": "con1d_own_language", "attribute_damage_bonus": "b16i_d_damage_bonus",
+}
+_WEAPON_KEYS = {"name": "b1_w_name", "damage": "b1_w_damage_what", "range": "b1_w_range_what",
+                "number_of_attacks": "b1_w_attacks_what", "ammo": "b1_w_ammo_what",
+                "malfunction": "con1d_weapon_malfunction"}
+
+
+def _field_label(name: str, kind: str, lang: str) -> str:
     if kind == "pulp" and name in ("investigator_birthplace", "investigator_residence"):    # printed the other way round
         name = "investigator_residence" if name == "investigator_birthplace" else "investigator_birthplace"
-    return re.sub(r"^(skill|investigator|attribute|background|resources|associates)_", "", name).replace("_", " ")
+    if name in _BOX_KEYS:
+        return render(_BOX_KEYS[name], lang)
+    if name.startswith("skill_"):
+        return render("table_skill", lang)
+    if name.startswith("associates_"):
+        return render("b1_fellows_title", lang)
+    if name.startswith("weapon_"):
+        return render(_WEAPON_KEYS.get(name.split("_", 2)[-1], "con1d_weapon"), lang)
+    return render("b1_btn_sheet", lang)
 
 
 def not_ready(kind: str, lang: str, folder=None) -> Optional[str]:
@@ -72,14 +96,23 @@ def notes(conn, values: sp.SheetValues, result: Optional[sp.FillResult], lang: s
         out.append(render("sp_note_weapons", lang, n=sp.WEAPON_ROWS, weapons=_listing(values.extra_weapons, lang)))
     if values.portrait:
         out.append(render("sp_note_portrait", lang))
+
+    def box_names(fields: Sequence[str]) -> dict:
+        return {c: _listing(list(dict.fromkeys(_field_label(f, values.kind, c) for f in fields)), c)
+                for c in ("en", "zh")}
+
     boxes = [f for f in result.cut if f not in result.shortened] if result is not None else []
     if boxes:           # boxes of several lines: their whole text stays in the field's value
-        out.append(render("sp_note_cut", lang, fields=_listing([_field_label(f, values.kind) for f in boxes], lang)))
+        out.append(render("sp_note_cut", lang, fields=box_names(boxes)))
     if result is not None and result.shortened:     # one-line values: given here in full
-        out.append(render("pdfx_note_shortened", lang, items="; ".join(
-            f"{_field_label(f, values.kind)}: {full}" for f, full in sorted(result.shortened.items()))))
+        def full_values(one: str) -> str:
+            grouped = {}
+            for field, full in sorted(result.shortened.items()):
+                grouped.setdefault(_field_label(field, values.kind, one), []).append(full)
+            return "; ".join(f"{heading}: {', '.join(texts)}" for heading, texts in grouped.items())
+        out.append(render("pdfx_note_shortened", lang, items={c: full_values(c) for c in ("en", "zh")}))
     if result is not None and result.unencodable:
-        out.append(render("sp_note_font", lang, fields=_listing([_field_label(f, values.kind) for f in result.unencodable], lang),
+        out.append(render("sp_note_font", lang, fields=box_names(result.unencodable),
                           file=sp.CJK_FONT_FILE))
     if values.blank:
         def items(one: str) -> str:         # in one language: each route once, with the boxes set there
