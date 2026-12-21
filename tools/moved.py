@@ -12,6 +12,8 @@ paths, one declaration per line (# comments). For example:
     ~ cocbot/a.py::module docstring
     ~ cocbot/a.py::Outer.method docstring
 
+Whole-module moves may create empty package initializers on the new path
+and retire empty or docstring-only initializers of vacated packages.
 Members follow their class, definitions follow their module. A more specific
 line takes precedence. A member declaration moves a definition in a class
 body. Its callers must still resolve to that definition. For a transfer
@@ -549,6 +551,26 @@ def collect(index, skip_docs, declarations):
     return nodes
 
 
+def package_markers(index, other, modules, retiring=False):
+    """Check the original bodies before stripping even a single import."""
+    parents = set()
+    for module in modules:
+        if "::" in module or module not in index.paths:
+            continue
+        while "." in module:
+            module = module.rpartition(".")[0]
+            parents.add(module)
+    for mod in sorted(parents - other.paths.keys()):
+        if not index.paths.get(mod, "").endswith("/__init__.py"):
+            continue
+        tree = index.trees[mod]
+        if retiring and any(m.startswith(mod + ".") for m in other.paths):
+            continue
+        if not tree.body or (retiring and len(tree.body) == 1 and ast.get_docstring(tree) is not None):
+            print("Retired" if retiring else "Created", "package marker", index.paths[mod])
+            yield mod
+
+
 def compare(before, after, moves, checked, added, gone, docs, problems, right):
     left = references(before)
     registered, aliases, export_edits, logger_uses = [], [], [], []
@@ -561,7 +583,10 @@ def compare(before, after, moves, checked, added, gone, docs, problems, right):
         if src in before.trees and ast.get_docstring(before.trees[src], clean=False) is not None:
             skip_docs.discard(dst)
     doc_edits = docstring_changes(before, after, moves, docs, left[0], right[0], problems)
-    old = collect(before, set(), gone)
+    retired = set(package_markers(before, after, moves, retiring=True))
+    sources.update(retired)
+    destinations.update(package_markers(after, before, moves.values()))
+    old = collect(before, retired, gone)
     new = collect(after, skip_docs, added)
     loggers = module_loggers(old, added, left[0], right[0])
     exports = defaultdict(dict)

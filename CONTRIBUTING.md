@@ -100,6 +100,11 @@ sequences. Use `--out .replay/upgrade.json` to inspect the replies and final sta
 
 ## Moving code
 
+For whole modules, run `python tools/rehome.py MANIFEST --json plan.json` from the checkout
+with only `old/path.py -> new/path.py` lines. Keep a BEFORE copy and its command tree and replay.
+Inspect the plan and the strings listed for hand review, then repeat with `--apply` and run the
+printed checks. Keep definition moves and splits separate.
+
 After any change under `tools/`, run `python tools/selfcheck.py`. It checks good and
 broken examples, then rechecks earlier moves from Git. Use `--quick` for examples alone.
 

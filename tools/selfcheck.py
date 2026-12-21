@@ -28,9 +28,9 @@ HISTORY = (
 )
 
 
-def run(tool, *args):
+def run(tool, *args, cwd=None):
     return subprocess.run([sys.executable, "-B", "-X", "utf8", TOOLS / tool, *args],
-                          capture_output=True, encoding="utf-8", timeout=120)
+                          capture_output=True, encoding="utf-8", timeout=120, cwd=cwd)
 
 
 def answer(case, result, expected, *messages):
@@ -272,6 +272,31 @@ def patches(root):
     yield answer("patch honest", run("patch_targets.py", src), 0, "inspect", "cocbot.game.roll")
 
 
+def rehome(root):
+    old, new = "cocbot/game.py", "cocbot/play/game.py"
+    caller = "cocbot/caller.py"
+    files = {old: "score = 1\n", caller: "import cocbot.game\nvalue = cocbot.game.score\n",
+             "tests/example.py": 'filter_name = "cocbot.game"\n'}
+    before = tree(root / "before", files)
+    after = tree(root / "after", files)
+    manifest = root / "manifest"
+    manifest.write_text(f"{old}::score -> {new}::score\n")
+    yield answer("rehome definition", run("rehome.py", manifest, "--apply", cwd=after),
+                 2, "only whole-module moves")
+    manifest.write_text(f"{old} -> {new}\n")
+    result = run("rehome.py", manifest, "--apply", cwd=after)
+    yield answer("rehome move", result, 0, "check by hand", "tests/example.py:1 cocbot.game")
+    expected = "import cocbot.play.game\nvalue = cocbot.play.game.score\n"
+    ok = ((after / caller).read_text() == expected
+          and (after / "tests/example.py").read_text() == files["tests/example.py"])
+    yield ok, ("PASS" if ok else "FAIL") + " rehome qualified use and untouched filter"
+    yield answer("rehome proof", run("moved.py", before, after, manifest), 0, "1 declared, 0 differences")
+    yield answer("rehome repeat", run("rehome.py", manifest, "--apply", cwd=after), 0, "nothing to do")
+    (after / "cocbot/play/__init__.py").write_text("import sys\n")
+    yield answer("rehome active initializer", run("moved.py", before, after, manifest),
+                 1, "added module cocbot/play/__init__.py")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--quick", action="store_true")
@@ -283,7 +308,7 @@ def main():
         print(line, flush=True)
 
     with tempfile.TemporaryDirectory() as folder:
-        for group in (moves, recordings, catalogues, imports, layers, patches):
+        for group in (moves, recordings, catalogues, imports, layers, patches, rehome):
             try:
                 for result in group(Path(folder) / group.__name__):
                     record(result)
