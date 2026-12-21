@@ -119,7 +119,8 @@ def render_campaign_choice(ctx: Ctx, investigator_id: int, origin: str = "editor
         lines.append(render("ha_campaign_more_hidden", lang, n=hidden))
     e = discord.Embed(title=render("ha_campaign_title", lang, name=inv.name)[:256], description="\n".join(lines)[:4096],
                       color=discord.Color.dark_gold())
-    return e, CampaignChoiceView(ctx, inv, listed, camp.id if camp is not None else None, origin)
+    from apps.discord_bot.screen_recovery import tag
+    return e, tag(CampaignChoiceView(ctx, inv, listed, camp.id if camp is not None else None, origin), "campaign", inv.id)
 
 
 class CampaignChoiceView(OwnedView):

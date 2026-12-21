@@ -68,6 +68,8 @@ def btn(ctx: Ctx, code: str, style=discord.ButtonStyle.secondary, emoji: Optiona
 # --- screens -----------------------------------------------------------------------------
 
 def _with_waiting(screen, view, items, start, rebuild):
+    from apps.discord_bot.screen_recovery import tag
+    tag(view, "console", getattr(view, "investigator_id", 0), view.campaign_id)
     embed = to_embed(screen)
     if not items:
         return embed, view
@@ -104,6 +106,7 @@ def _with_waiting(screen, view, items, start, rebuild):
 
         button.callback = page
         view.add_item(button)
+        tag(view, "console", getattr(view, "investigator_id", 0), view.campaign_id)
     return embed, view
 
 
@@ -901,6 +904,8 @@ class HistoryView(OwnedView):
             self.older_button.callback = self._goto(start + len(events), self.prev + (start,))  # type: ignore[assignment]
             self.add_item(self.newer_button)
             self.add_item(self.older_button)
+        from apps.discord_bot.screen_recovery import tag
+        tag(self, "history", investigator_id, campaign_id)
 
     def _goto(self, start: int, prev):
         async def cb(interaction: discord.Interaction) -> None:

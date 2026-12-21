@@ -169,6 +169,7 @@ class ReopenForm(announcer.View):
 
 def recover(db_path, user, channel, lang, *, custom=None, roll=None):
     """Only the original channel and the question's current audience can see the offer."""
+    sheet_hint = None
     with get_conn(db_path) as conn:
         if custom:
             parts = custom.split(":")
@@ -183,6 +184,15 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 return None, None
             keys = [int(parts[1])]
             linked = store.get(conn, keys[0])
+            if linked and linked["kind"].startswith("sheet."):
+                if not store.allowed(conn, linked, user, channel):
+                    return None, render("screen_gone", lang)
+                step = (linked["snapshot"]["data"] or {}).get("step")
+                creation = step in ("age", "occupation", "choices", "allocation", "review")
+                code = "screen_resume_creation" if creation else "screen_resume_edit"
+                sheet_hint = render(code, lang, id=linked["investigator_id"])
+                if linked["status"] != "open":
+                    return None, sheet_hint
             if linked and linked["kind"] == "keeper.adjust" and linked["status"] == "answered":
                 if not store.allowed(conn, linked, user, channel):
                     return None, None
@@ -197,9 +207,11 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 if any(r["channel_id"] is None for r in group):
                     return None, render("fxcc_party", lang)
                 if any(r["channel_id"] != str(channel) or r["status"] not in ("open", "answered") for r in group):
-                    return None, None
+                    return None, render("screen_party_closed", lang)
                 keys = [r["question_id"] for r in group if r["status"] == "open" and
                         store.allowed(conn, r, user, channel)][:1]
+                if not keys:
+                    return None, render("screen_party_closed", lang)
         else:
             keys = [r[0] for r in conn.execute("SELECT question_id FROM questions q WHERE roll_id=? AND "
                                                f"channel_id=? AND {store.OPEN_OR_APPLIED} ORDER BY question_id DESC",
@@ -252,13 +264,26 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                     continue
             finally:
                 _restoring.reset(token)
+            if custom and view is None and q["kind"].startswith("damage."):
+                from apps.discord_bot.combat_views import finished_damage
+                return None, finished_damage(db_path, user, channel, lang, question=q)
+            if sheet_hint and not view:
+                return None, sheet_hint
             if view and view.children:
+                if roll and q["kind"] == "damage.target":
+                    # Several split hits can leave copies of the same participant picker.
+                    if q["damage_id"] in shown:
+                        continue
+                    shown.add(q["damage_id"])
                 if isinstance(view, discord.ui.Modal):
                     view = ReopenForm(view, lang)
                     if q["kind"] in ("npc", "bonus"):
                         view.damage_buttons = view.children
                 view.question_kind = q["kind"]
-                found.append((view, q["snapshot"]["prompt"]))
+                prompt = q["snapshot"]["prompt"]
+                if sheet_hint:
+                    prompt = (prompt or render("con1c_recovered", lang)) + "\n" + sheet_hint
+                found.append((view, prompt))
         if roll and found and any(getattr(v, "question_kind", None) in ("fatal.pick", "fatal.rule", "therapy.month", "run.end", "tick")
                                   for v, _ in found):
             from apps.discord_bot.roll_views import roll_view

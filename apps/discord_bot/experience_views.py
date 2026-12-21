@@ -6,6 +6,8 @@ only: every rule is in cocbot.characters.experience.
 """
 from __future__ import annotations
 
+from apps.discord_bot.screen_recovery import tag, tag_form
+
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from apps.discord_bot import announcer
@@ -348,6 +350,7 @@ class DiscardConfirmView(announcer.View):
         keep.callback = self._keep  # type: ignore[assignment]
         self.add_item(go)
         self.add_item(keep)
+        tag(self, "allocation", parent.investigator_id, "package", ctx=parent.ctx)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         return await self.parent.interaction_check(interaction)
@@ -369,6 +372,7 @@ class MythosModal(OwnedModal):
         lang = parent.ctx.lang
         super().__init__(parent.ctx, label("xp_mythos_title", lang, 45), parent.investigator_id, rev=parent.rev)
         self.parent = parent
+        tag_form(self, parent)
         self.value = self.add_text(label("xp_mythos_value", lang, 45), max_length=2,
                                    placeholder=label("xp_mythos_ph", lang, 100, roll=xp.MYTHOS_SUGGESTED))
         if getattr(parent, "never_believer", False):     # the Scholar is never a believer, so the answer is not asked
@@ -399,6 +403,7 @@ class PackagePointsModal(OwnedModal):
         super().__init__(parent.ctx, label("xp_modal", lang, 45, left="—" if parent.left is None else parent.left),
                          parent.investigator_id, rev=parent.rev)
         self.parent = parent
+        tag_form(self, parent)
         self.inputs: Dict[str, Tuple[discord.ui.TextInput, int]] = {}
         for key in parent.keys:             # always the number of package points the skill is to hold (set)
             _, current, total = parent.values.get(key, (0, 0, 0))

@@ -16,6 +16,8 @@ question per prompted player so the same group can finish after a restart.
 """
 from __future__ import annotations
 
+from apps.discord_bot.screen_recovery import tag, tag_form
+
 import logging
 from types import SimpleNamespace
 from typing import Dict, List, Optional, Tuple
@@ -178,6 +180,7 @@ class LossModal(announcer.Modal):
     def __init__(self, panel: "ReadoutView"):
         from cocbot.campaigns.sanity_loss import MAX_LOSS_TEXT
         super().__init__(title=label("b15r_loss_title", panel.ctx.lang, 45))
+        tag_form(self, panel)
         self.panel = panel
         self.loss = self.add_text(label("rs3_field", panel.ctx.lang, 45), required=True, placeholder="0/1D6",
                                   max_length=MAX_LOSS_TEXT, default=panel.loss or None)
@@ -223,6 +226,7 @@ class AwardModal(announcer.Modal):
     def __init__(self, panel: "ReadoutView"):
         from cocbot.campaigns.sanity_loss import MAX_LOSS_TEXT
         super().__init__(title=label("fx17c3_luck_title" if panel.ro.luck else "b16n_award_title", panel.ctx.lang, 45))
+        tag_form(self, panel)
         self.panel = panel
         self.award = self.add_text(label("b16n_award_field", panel.ctx.lang, 45), required=True, placeholder="1D6",
                                    max_length=MAX_LOSS_TEXT, default=panel.award or None)
@@ -285,6 +289,7 @@ class ReadoutView(OwnedView):
             self.loss_button = self._button("b15r_btn_loss", self._set_loss, discord.ButtonStyle.secondary, "🧠")
         if ro.sanity or ro.luck:
             self.award_button = self._button("b16n_btn_award", self._set_award, discord.ButtonStyle.success, "🎁")
+        tag(self, "party")
 
     def _button(self, code: str, callback, style, emoji: str) -> discord.ui.Button:
         b = discord.ui.Button(label=label(code, self.ctx.lang, 80), style=style, emoji=emoji, row=3)
@@ -516,6 +521,8 @@ class PromptView(QuestionView):
         self.questions = {}
         if type(self) is PromptView and loss:
             self.prepare(channel, saved)
+        elif type(self) is PromptView:
+            tag(self, "prompt")
 
     def prepare(self, channel, saved, award=None):
         from dataclasses import asdict
@@ -1021,6 +1028,7 @@ class KeeperWhichView(QuestionView):
             discord.SelectOption(label=r.name[:100], value=r.user_id) for r in rows])
         self.select.callback = self._picked  # type: ignore[assignment]
         self.add_item(self.select)
+        self.select.custom_id = prompt_view.roll_button.custom_id
         self.used = False
 
     async def _picked(self, interaction: discord.Interaction) -> None:

@@ -6,7 +6,9 @@ or talent buttons, and a "Post it" button that posts it once in the campaign's c
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+from weakref import WeakValueDictionary
 from typing import Optional
 
 from apps.discord_bot import announcer
@@ -150,17 +152,43 @@ async def check_command(db_path: str, interaction: discord.Interaction, investig
     await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
 
+def recover_post(conn, db_path, user, channel, roll_id, name, lang):
+    """Only the roller can recover their private post, in the channel that received it."""
+    from cocbot.campaigns.concealed import concealed_campaign, POSTED
+    from cocbot.rolls.service import RollService
+    cid = concealed_campaign(conn, roll_id)
+    if cid is None:
+        return None
+    roll = RollService(conn)._get(roll_id)
+    if (not roll or str(roll.user_id) != str(user) or str(roll.channel_id) != str(channel)
+            or conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (POSTED, roll_id)).fetchone()):
+        return None
+    try:
+        CampaignService(conn).require_keeper(user, cid)
+    except CharacterError:
+        return None
+    return PostConcealedView(db_path, roll_id, cid, name, lang, publication_only=True)
+
+
+# The bot runs in one process. Serialize copies across the Discord send and its receipt.
+_posting = WeakValueDictionary()
+
+
 class PostConcealedView(announcer.View):
     """The Keeper's private result: "Post it" posts it in the campaign's channel, once (post_concealed decides)."""
 
-    def __init__(self, db_path: str, roll_id: int, campaign_id: int, keeper_name: str, lang: str):
+    def __init__(self, db_path: str, roll_id: int, campaign_id: int, keeper_name: str, lang: str,
+                 *, publication_only=False):
         super().__init__(timeout=PANEL_TIMEOUT)
         self.db_path, self.roll_id, self.campaign_id = db_path, roll_id, campaign_id
+        self.publication_only = publication_only
         self.keeper_name, self.lang = keeper_name, lang
         self.post_button = discord.ui.Button(label=label("ks_btn_post", lang, 80), style=discord.ButtonStyle.primary,
-                                             emoji="📢")
+                                             emoji="📢", custom_id=f"concealed:{roll_id}")
         self.post_button.callback = self._post  # type: ignore[assignment]
         self.add_item(self.post_button)
+        if publication_only:
+            return  # /rolls recovers the stored decisions separately.
         from apps.discord_bot.pulp_run_views import controls
         from cocbot.rolls.service import RollService
         from cocbot.rolls.luck_pow import available
@@ -174,6 +202,11 @@ class PostConcealedView(announcer.View):
                 draw(self)
 
     async def _post(self, interaction: discord.Interaction) -> None:
+        lock = _posting.setdefault((self.db_path, self.roll_id), asyncio.Lock())
+        async with lock:
+            await self._publish(interaction)
+
+    async def _publish(self, interaction: discord.Interaction) -> None:
         """Send first; the reveal is recorded and the button removed only once the post went out. A post that
         fails records nothing, keeps the button and says so once."""
         from apps.discord_bot.keeper_views import post_channel
@@ -181,6 +214,10 @@ class PostConcealedView(announcer.View):
         try:
             with get_conn(self.db_path) as conn:
                 roll = post_concealed(conn, interaction.user.id, self.roll_id, record=False)
+            if self.publication_only and (str(roll.user_id) != str(interaction.user.id)
+                                          or str(roll.channel_id) != str(getattr(interaction, "channel_id", None))):
+                await interaction.response.send_message(render("roll_not_found", ctx.lang), ephemeral=True)
+                return
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return

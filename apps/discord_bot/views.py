@@ -7,6 +7,8 @@ owner, even though panels are sent ephemerally.
 """
 from __future__ import annotations
 
+from apps.discord_bot.screen_recovery import tag
+
 import logging
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
@@ -257,6 +259,7 @@ class OwnedModal(announcer.Modal):
         self.ctx = ctx
         self.investigator_id = investigator_id
         self.from_panel = from_panel
+        tag(self, getattr(self, "page", "edit") if investigator_id else "create", investigator_id)
         self.rev = rev            # the revision of the values the form was filled with when it opened
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -566,6 +569,7 @@ class EditorView(Question, OwnedView):
             self.belief_button = discord.ui.Button(label=_label("fx17c3_choose", ctx.lang, 80), row=3)
             self.belief_button.callback = self._belief
             self.add_item(self.belief_button)
+        tag(self, "edit", inv.id)
 
     async def _belief(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.belief_views import choose
@@ -883,6 +887,7 @@ def render_collection(ctx: Ctx, show_archived: bool = False, page: int = 0) -> T
     list_page = build_list_page(shown, active.id if active else None, page, summary)
     live = [i for i in all_invs if not i.is_archived]  # at most MAX_LIVE_INVESTIGATORS (25)
     view = CollectionView(ctx, live, show_archived, list_page.page, list_page.pages)
+    tag(view, "list", detail="archived" if show_archived else "")
     return build_list_embed(list_page, hidden), view
 
 
@@ -952,7 +957,7 @@ def render_delete(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "Confi
         raise InvalidState("Only archived investigators can be deleted. Archive it first.")
     embed = discord.Embed(title=inv.name[:256], description=delete_warning(inv.name, ctx.lang)[:4096],
                           color=discord.Color.dark_red())
-    return embed, ConfirmDeleteView(ctx, inv)
+    return embed, tag(ConfirmDeleteView(ctx, inv), "delete", inv.id)
 
 
 class ConfirmDeleteView(OwnedView):

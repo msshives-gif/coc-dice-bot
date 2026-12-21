@@ -265,6 +265,17 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
         "ORDER BY q.asked_at, q.question_id",
         (campaign_id, *KEEPER_AUDIENCES, investigator_id, investigator_id))
     items = list(_roll_reminders(conn, campaign_id, investigator_id, keeper))
+    if keeper is not None:
+        from cocbot.campaigns.concealed import CONCEALED, POSTED
+        for r in conn.execute(
+                "SELECT r.* FROM campaign_events e JOIN rolls r ON e.ref_id=r.roll_id "
+                "JOIN campaigns c ON c.campaign_id=e.campaign_id AND c.status='active' "
+                "WHERE e.campaign_id=? AND e.kind=? AND r.user_id=? "
+                "AND (? IS NULL OR r.investigator_id=?) "
+                "AND NOT EXISTS (SELECT 1 FROM campaign_events p WHERE p.kind=? AND p.ref_id=e.ref_id)",
+                (campaign_id, CONCEALED, str(keeper), investigator_id, investigator_id, POSTED)):
+            items.append(WaitingQuestion("concealed", r["investigator_name"], datetime.fromisoformat(r["created_at"]),
+                                         r["guild_id"], r["channel_id"], None, r["roll_id"]))
     payments = dict(_payments(conn, campaign_id, investigator_id))
     repeats = set()
     for q in rows:

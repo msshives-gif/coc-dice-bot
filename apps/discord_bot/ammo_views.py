@@ -127,6 +127,8 @@ class ReloadView(announcer.View):
             back = discord.ui.Button(label=label("b1_btn_back", self.lang, 80))
             back.callback = self._back
             self.add_item(back)
+            from apps.discord_bot.screen_recovery import tag
+            tag(self, "weapons", self.investigator_id, ctx=self.sheet.ctx)
 
     async def _back(self, interaction):
         self.stop()
@@ -173,6 +175,9 @@ class SizeModal(announcer.Modal):
         super().__init__(title=label("fx18p_refill" if parent.uses else "b15a_size_title", parent.lang,
                                      45, weapon=parent.name[:30]))
         self.parent = parent
+        if parent.sheet:
+            from apps.discord_bot.screen_recovery import tag_form
+            tag_form(self, parent.sheet)
         field = "fx18p_size" if parent.uses else "b15a_size_field"
         self.size = self.add_text(label(field, parent.lang, 45), required=True, max_length=3,
                                   placeholder=label("b15a_size_ph", parent.lang, 100))

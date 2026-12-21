@@ -109,6 +109,9 @@ class ArrangeView(OwnedView):
         self.back_button.callback = self._back  # type: ignore[assignment]
         for b in (self.save_button, self.reset_button, self.back_button):
             self.add_item(b)
+        from apps.discord_bot.screen_recovery import tag
+        values = "".join(f"{self.pending[k]:02d}" for k in CHARACTERISTICS)
+        tag(self, "arrange", inv.id, f"{self.rev}.{values}")
 
     async def _on_pick(self, interaction: discord.Interaction) -> None:
         a, b = self.pick.values[0], self.pick.values[1]

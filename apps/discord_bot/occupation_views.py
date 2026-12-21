@@ -9,6 +9,8 @@ looked at (an id or a name, as /character occupation gives it), ``pending`` a cu
 """
 from __future__ import annotations
 
+from apps.discord_bot.screen_recovery import tag_form
+
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from apps.discord_bot import announcer
@@ -571,6 +573,7 @@ class OccupationSearchModal(announcer.Modal):
     def __init__(self, parent):
         lang = parent.ctx.lang
         super().__init__(title=label("occ_search_title", lang, 45), timeout=PANEL_TIMEOUT)
+        tag_form(self, parent)
         self.parent = parent
         self.query_input = self.add_text(label("occ_search_label", lang, 45), parent.query, max_length=40,
                                          placeholder=label("occ_search_example", lang, 100))
@@ -643,6 +646,7 @@ class HomebrewModal(announcer.Modal):
     def __init__(self, parent: StepView):
         lang = parent.ctx.lang
         super().__init__(title=label("hb_title", lang, 45), timeout=PANEL_TIMEOUT)
+        tag_form(self, parent)
         self.parent = parent
         self.name_input = self.add_text(label("hb_label_name", lang, 45), required=True, max_length=64)
         self.credit_input = self.add_text(label("hb_label_credit", lang, 45), required=True, max_length=7,

@@ -469,6 +469,8 @@ class ChoicesModal(announcer.Modal):
             label("cf_title_of", r.lang, TITLE_MAX, i=index + 1, n=len(forms))
         super().__init__(title=title, timeout=PANEL_TIMEOUT)
         self.parent, self.index = parent, index
+        from apps.discord_bot.screen_recovery import tag_form
+        tag_form(self, parent)
         self.parts: List[Part] = list(forms[index])
         self.inputs: List[discord.ui.Item] = []
         for part in self.parts:

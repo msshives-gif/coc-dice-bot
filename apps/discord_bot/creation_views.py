@@ -11,6 +11,8 @@ Text follows the player's display language (``Ctx.lang``: en / zh / both).
 """
 from __future__ import annotations
 
+from apps.discord_bot.screen_recovery import tag_form, tag_step
+
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple
@@ -198,7 +200,7 @@ def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
         target.ask(view.ctx.db_path, "sheet.step", "opener", user=view.ctx.owner_id, investigator=inv.id,
                    channel=view.ctx.channel_id, data=dict(guild=view.ctx.guild_id, rev=view.rev, step=step, state=state))
     view.drawn = (step, dict(state))    # type: ignore[attr-defined]
-    return view
+    return tag_step(view, inv.id, step, state)
 
 
 Pending = Tuple[Tuple, ...]   # (key, family, label[, base]): named on a screen, not saved yet (base: TYPED_BASE)
@@ -409,6 +411,7 @@ class SkillSearchModal(announcer.Modal):
     def __init__(self, parent: PickerMixin):
         lang = parent.ctx.lang
         super().__init__(title=label("picker_search_title", lang, 45), timeout=PANEL_TIMEOUT)
+        tag_form(self, parent)
         self.parent = parent
         self.query_input = self.add_text(label("picker_search_label", lang, 45),
                                          getattr(parent.picker, "query", "") or None, required=True, max_length=40,
@@ -810,6 +813,7 @@ class SpecNameModal(announcer.Modal):
     def __init__(self, parent: SpecNameView):
         lang = parent.ctx.lang
         super().__init__(title=label("spec_modal_title", lang, 45), timeout=PANEL_TIMEOUT)
+        tag_form(self, parent)
         self.parent = parent
         sug = specs.suggestions(parent.family)
         example = "spec_example_language" if parent.family == "language_foreign" else f"b2_example_{parent.family}"
@@ -1255,6 +1259,7 @@ class InterestPointsModal(announcer.Modal):
         value = skill_value(parent.ctx, parent.investigator_id, skill_key)
         tail = f" = {'?' if value is None else value}"       # the skill's value, not only its interest points
         super().__init__(title=name[:45 - len(tail)] + tail, timeout=PANEL_TIMEOUT)
+        tag_form(self, parent)
         self.parent, self.key, self.current = parent, skill_key, current
         code = "interest_modal_label_set" if parent.mode == MODE_SET else "interest_modal_label_add"
         field = label(code, lang, 45, current=current, left="—" if left is None else left)
@@ -1448,6 +1453,7 @@ class SkillEditModal(announcer.Modal):
         total = None if unknown else (base or 0) + o + i + parent.extra(skill_key)
         super().__init__(title=skill_total_label(name, total, None if unknown else base, lang, 45),
                          timeout=PANEL_TIMEOUT)
+        tag_form(self, parent)
         with creation(parent.ctx) as (inv_svc, svc):     # what is left, from the check (any screen may open it)
             check = svc.check_for(inv_svc.get(parent.ctx.owner_id, parent.investigator_id))
             left_o, left_i = check.occupation_remaining, check.interest_remaining

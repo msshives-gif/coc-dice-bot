@@ -6,6 +6,8 @@ Nothing here changes HP, MP, Sanity or Luck, so a participant edits all of it fr
 """
 from __future__ import annotations
 
+from apps.discord_bot.screen_recovery import tag
+
 from typing import Callable, Dict, List, Optional, Tuple
 
 from apps.discord_bot import announcer
@@ -108,6 +110,7 @@ def player_loader(ctx: Ctx, investigator_id: int) -> Loader:
                 return sheet_embed(svc, inv, ctx.guild_id, ctx.channel_id, ctx.lang)
             return page_embed(svc.conn, inv, page, ctx.lang)
     load.db_path = ctx.db_path              # type: ignore[attr-defined]
+    load.screen = ("view", investigator_id, ctx)
     return load
 
 
@@ -122,6 +125,7 @@ def keeper_loader(db_path: str, keeper_id: object, campaign_id: int, investigato
             entry = CampaignService(conn).entry(keeper_id, campaign_id, investigator_id)
             return page_embed(conn, entry.investigator, page, lang)
     load.db_path = db_path                  # type: ignore[attr-defined]
+    load.screen = ("keeper_sheet", investigator_id, campaign_id)
     return load
 
 
@@ -145,6 +149,12 @@ class SheetPagesView(announcer.View):
                                   style=discord.ButtonStyle.primary if key == page else discord.ButtonStyle.secondary)
             b.callback = self._go(key)  # type: ignore[assignment]
             self.add_item(b)
+        if hasattr(loader, "screen"):
+            screen, iid, arg = loader.screen
+            if screen == "view":
+                tag(self, screen, iid, page, ctx=arg)
+            else:
+                tag(self, screen, iid, arg)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if str(interaction.user.id) != str(self.viewer_id):
@@ -184,7 +194,7 @@ def render_story(ctx: Ctx, investigator_id: int, page: str = "backstory") -> Tup
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id)
         embed = page_embed(svc.conn, inv, page, ctx.lang)
-    return embed, StoryView(ctx, inv, page)
+    return embed, tag(StoryView(ctx, inv, page), page, inv.id)
 
 
 def render_weapons(ctx: Ctx, investigator_id: int, selected: Optional[int] = None) -> Tuple[discord.Embed, "WeaponsView"]:
@@ -193,7 +203,7 @@ def render_weapons(ctx: Ctx, investigator_id: int, selected: Optional[int] = Non
         embed = weapons_embed(svc.conn, inv, ctx.lang)
         weapons = sr.load_weapons(svc.conn, inv.id)
         names = _names(svc.conn, [w.skill_key for w in weapons], ctx.lang)
-    return embed, WeaponsView(ctx, inv, weapons, names, selected)
+    return embed, tag(WeaponsView(ctx, inv, weapons, names, selected), "weapons", inv.id, selected or "")
 
 
 async def open_story(interaction: discord.Interaction, ctx: Ctx, investigator_id: int, page: str = "backstory") -> None:
@@ -529,6 +539,8 @@ class MoneyModal(RestModal):
 class WeaponModal(RestModal):
     """Add a weapon (weapon None) or edit one. Attacks, ammo and malfunction share the last box (five boxes at most)."""
 
+    page = "weapons"
+
     def __init__(self, ctx: Ctx, inv: Investigator, weapon: Optional[sr.Weapon] = None):
         super().__init__(ctx, render("b1_form_weapon", ctx.lang, name=inv.name), inv)
         self.weapon = weapon
@@ -578,6 +590,8 @@ class WeaponModal(RestModal):
 
 class ArmourSheetModal(RestModal):
     """The investigator's own armour points (blank: none), saved with the weapons."""
+
+    page = "weapons"
 
     def __init__(self, ctx: Ctx, inv: Investigator):
         super().__init__(ctx, render("cb_form_armour", ctx.lang, name=inv.name), inv)

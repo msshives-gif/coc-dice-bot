@@ -9,6 +9,8 @@ checks (and the second Luck for 15-19) and shows each roll.
 """
 from __future__ import annotations
 
+from apps.discord_bot.screen_recovery import tag_form
+
 from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 
 from apps.discord_bot import announcer
@@ -221,6 +223,7 @@ class AgeSplitModal(announcer.Modal):
         lang = parent.ctx.lang
         super().__init__(title=label("ag_modal_title", lang, 45, n=band.take), timeout=PANEL_TIMEOUT)
         self.parent, self.band, self.chars = parent, band, dict(chars)
+        tag_form(self, parent)
         prefill = parent.sent or parent.split or age_rules.even_split(band, chars)
         self.inputs: Dict[str, discord.ui.TextInput] = {}
         for k in band.split:
@@ -248,6 +251,7 @@ class AgeModal(announcer.Modal):
     def __init__(self, parent: AgeStepView, age: Optional[int]):
         lang = parent.ctx.lang
         super().__init__(title=label("ag_age_modal_title", lang, 45), timeout=PANEL_TIMEOUT)
+        tag_form(self, parent)
         self.parent = parent
         self.age_input = self.add_text(label("ag_age_field", lang, 45), age, max_length=3)
 

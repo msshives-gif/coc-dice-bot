@@ -146,6 +146,8 @@ def waiting_text(items: Sequence[WaitingQuestion], lang: str, start: int = 0) ->
             phrase += " · `" + (subject if len(subject) <= 28 else subject[:27] + "…") + "`"
         age = _age(item.asked_at, now, lang)
         roll = " · " + render("wl_roll", lang, n=item.roll_id) if item.roll_id else ""
+        if item.kind == "concealed" and item.channel_id:
+            roll += f" · <#{item.channel_id}>"
         if lang == "both" and len(phrase + age + roll) > 65:
             age = _age(item.asked_at, now, "en")
         name = ""

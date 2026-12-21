@@ -474,6 +474,14 @@ def register_commands(bot: CocBot) -> None:
                                        show_luck=bool(getattr(view, "luck_button", None))))
         except CharacterError as e:
             if view is None and line is None:
+                from apps.discord_bot.combat_views import finished_damage
+                receipt = finished_damage(bot.db_path, interaction.user.id, getattr(interaction, "channel_id", None),
+                                          lang, roll=roll)
+                if receipt:
+                    from apps.discord_bot.sanity_day_views import send_parts
+                    await send_parts(interaction.response.send_message, interaction.followup.send, receipt, None,
+                                     ephemeral=True)
+                    return
                 await reply_error(interaction, e)
                 return
             from cocbot.i18n import render

@@ -120,6 +120,100 @@ class DeadButtonTests(unittest.TestCase):
         self.assertIn("confirmation expired", warning)
         self.assertIn("/keeper panel", pointer)
 
+    def test_concealed_post_survives_restart_but_only_one_copy_can_publish(self):
+        from apps.discord_bot.dead_buttons import reply
+        from apps.discord_bot.keeper_check import check_command
+        from apps.discord_bot.keeper_views import render_roster
+        from apps.discord_bot.views import Ctx
+
+        play.feed(7, 2)
+        original = play.it(KEEPER, TABLE)
+        self.t.arun(check_command(self.t.db, original, "Ada", "Handgun", "regular", 0, 0, None))
+        old = original.response.calls[0][2]["view"]
+        ctx = Ctx(self.t.db, KEEPER, GUILD, "en", TABLE)
+        self.assertIn("Post it", render_roster(ctx, self.t.cid)[0].description)
+        message = SimpleNamespace(created_at=utcnow(), embeds=[])
+        dead = play.it(KEEPER, TABLE, message=message)
+        dead.type = discord.InteractionType.component
+        dead.data = {"custom_id": old.post_button.custom_id}
+        self.t.arun(reply(self.bot, dead))
+        restored = dead.followup.calls[0][1]["view"]
+
+        def detail(actor, channel):
+            i = play.it(actor, channel)
+            self.t.arun(self.bot.tree.get_command("rolls").callback(i, old.roll_id))
+            return i.response.calls[0][2]
+
+        hidden = detail(ALICE, TABLE)
+        self.assertNotIn("embed", hidden)
+        self.assertNotIn("view", hidden)
+        self.assertNotIn("view", detail(KEEPER, TABLE + 1))
+        copy = detail(KEEPER, TABLE)["view"]
+        press = play.it(KEEPER, TABLE)
+        press.edit_original_response = mock.AsyncMock()
+        self.t.arun(restored.post_button.callback(press))
+        self.assertIn("27", press.followup.calls[0][1]["embed"].description)
+        again = play.it(KEEPER, TABLE)
+        self.t.arun(copy.post_button.callback(again))
+        self.assertIn("already been posted", play.text_of(again.response.calls[0]))
+        self.assertFalse(again.followup.calls)
+        self.assertNotIn("Post it", render_roster(ctx, self.t.cid)[0].description)
+
+    def test_split_shots_finish_after_restart(self):
+        with self.t.conn() as c:
+            c.execute("UPDATE investigator_weapons SET attacks='1 (3)' WHERE name='.38 revolver'")
+            c.commit()
+        shot = self.t.check("Handgun", 1, 2, 0, 5, 5, 0, 3, 7, shots=2, weapon=".38 revolver")
+        post = shot.response.calls[0][2]["view"]
+        rid = self.t.reader.execute("SELECT roll_id FROM combat_damage WHERE damage_id=?", (post.damage_id,)).fetchone()[0]
+
+        def pick(view, iid):
+            press = play.it(KEEPER, TABLE)
+            self.t.arun(view.apply_button.callback(press))
+            menu = press.response.calls[0][2]["view"]
+            menu.select._values = [str(iid)]
+            who = play.it(KEEPER, TABLE)
+            self.t.arun(menu.select.callback(who))
+            return who.response.calls[0][2].get("view")
+
+        def reopen():
+            i = play.it(KEEPER, TABLE)
+            self.t.arun(self.bot.tree.get_command("rolls").callback(i, rid))
+            return i.response.calls[0]
+
+        hits = pick(post, self.t.ada_id)
+        hits.select._values = ["1"]
+        self.t.arun(hits.select.callback(play.it(KEEPER, TABLE)))
+        pick(reopen()[2]["view"], self.t.erin_id)
+        finished = reopen()
+        self.assertNotIn("view", finished[2])
+        self.assertIn("Ada", play.text_of(finished))
+        self.assertIn("Erin", play.text_of(finished))
+
+    def test_expired_editor_reopens_the_named_draft_and_checks_ownership(self):
+        from apps.discord_bot.dead_buttons import reply
+        from apps.discord_bot.views import Ctx, render_panel
+        from cocbot.characters.service import InvestigatorService
+        with self.t.conn() as c:
+            draft = InvestigatorService(c).create(ALICE, "Morgan")
+        _, panel = render_panel(Ctx(self.t.db, ALICE, GUILD, "en", TABLE), draft.id)
+
+        def restart(uid):
+            old = SimpleNamespace(created_at=utcnow(), embeds=[])
+            press = play.it(uid, TABLE, message=old)
+            press.type = discord.InteractionType.component
+            press.data = {"custom_id": panel.bio_button.custom_id}
+            self.t.arun(reply(self.bot, press))
+            return press.followup.calls[0]
+
+        self.assertNotIn("embed", restart(ERIN)[1])
+        args, restored = restart(ALICE)
+        self.assertIn("/character edit", args[0])
+        self.assertIn("Morgan", restored["embed"].title)
+        press = play.it(ALICE, TABLE)
+        self.t.arun(restored["view"].bio_button.callback(press))
+        self.assertEqual("Morgan", press.response.calls[0][1][0].name_input.default)
+
     def test_reopen_failure_restores_rollers_push_and_luck_in_original_channel(self):
         self.t.put(iid=self.t.erin_id, hp=12)
         self.t.adjust(uid=ERIN, hp="-12")

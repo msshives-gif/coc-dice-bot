@@ -458,6 +458,8 @@ def preview_screen(ctx: Ctx, investigator_id: int, pool: str, *, text: Optional[
         view = PointsPreviewView(ctx, investigator_id, pool, text, outcome, reading, ready, source)
         view.rev = inv.rev if rev is None else rev           # type: ignore[attr-defined]
         view.drawn = ("allocation", {})                       # type: ignore[attr-defined]
+        from apps.discord_bot.screen_recovery import tag
+        tag(view, "allocation", investigator_id)
         return e, view
 
 
@@ -576,6 +578,8 @@ class PointsBoxModal(announcer.Modal):
         super().__init__(title=label(pool_code("title", pool), lang, 45, left="—" if left is None else left),
                          timeout=PANEL_TIMEOUT)
         self.parent, self.pool = parent, pool
+        from apps.discord_bot.screen_recovery import tag_form
+        tag_form(self, parent)
         field = "tr3_values" if pool == "quick" else "pts_box_label"
         example = None if pool == "quick" or (pool == "interest" and check.quick) else label("pts_box_ph", _lg(lang), 100)
         self.box = self.add_text(label(field, lang, 45), text[:BOX_MAX], max_length=BOX_MAX, placeholder=example,

@@ -130,7 +130,8 @@ def render_list(ctx: Ctx, investigator_id: int, kind: Optional[str] = None, quer
     e = discord.Embed(title=label("sw_d_list_title", ctx.lang, 256, name=inv.name), description=desc[:4096],
                       color=discord.Color.dark_teal())
     e.set_footer(text=render("sw_d_list_footer", ctx.lang))
-    return e, WeaponListView(ctx, inv, kind, query, found, picked)
+    from apps.discord_bot.screen_recovery import tag
+    return e, tag(WeaponListView(ctx, inv, kind, query, found, picked), "catalogue", inv.id)
 
 
 class WeaponListView(OwnedView):
@@ -222,6 +223,8 @@ class SearchModal(announcer.Modal):
 
     def __init__(self, parent: WeaponListView):
         super().__init__(title=label("sw_d_search_title", parent.ctx.lang, 45))
+        from apps.discord_bot.screen_recovery import tag_form
+        tag_form(self, parent)
         self.parent = parent
         self.text_input = self.add_text(label("sw_d_search_label", parent.ctx.lang, 45), required=True, max_length=60,
                                         placeholder=label("sw_d_search_ph", parent.ctx.lang, 100))

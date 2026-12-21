@@ -100,6 +100,9 @@ class TalentChoiceView(_Owned):
                                   style=discord.ButtonStyle.primary)
             b.callback = self._type  # type: ignore[assignment]
             self.add_item(b)
+        if not public:
+            from apps.discord_bot.screen_recovery import tag
+            tag(self, "talents", investigator_id)
 
     def _picked(self, sel: discord.ui.Select):
         async def cb(interaction: discord.Interaction) -> None:
@@ -119,6 +122,8 @@ class TalentChoiceModal(announcer.Modal):
 
     def __init__(self, parent: TalentChoiceView):
         super().__init__(title=data.talent(parent.talent_key).name[:45], timeout=PANEL_TIMEOUT)
+        from apps.discord_bot.screen_recovery import tag_form
+        tag_form(self, parent)
         from cocbot.pulp.service import CHOICE_TEXT_MAX
         from cocbot.specializations import LABEL_MAX, suggestions
         self.parent = parent
@@ -183,6 +188,9 @@ class ChooseTalentView(_Owned):
         self.pick = discord.ui.Select(placeholder=label("hc_choose_ph", lang, 150), options=options, row=0)
         self.pick.callback = self._picked  # type: ignore[assignment]
         self.add_item(self.pick)
+        if not public:
+            from apps.discord_bot.screen_recovery import tag
+            tag(self, "talents", investigator_id)
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         key = self.pick.values[0]

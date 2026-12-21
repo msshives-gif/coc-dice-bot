@@ -1812,6 +1812,34 @@ def armour_snapshot(d):
                 version=d.detail.get("luck_version"), hits=d.hits)
 
 
+def _shared_damage(d):
+    return d.detail.get("blast_yards") or d.detail.get("shots") or d.detail.get("targets", 1) > 1
+
+
+def finished_damage(db_path, user, channel, lang, *, roll=None, question=None):
+    """A Keeper can still see the final distribution when no picker remains."""
+    from cocbot.campaigns import questions
+    with get_conn(db_path) as conn:
+        if question is None:
+            row = conn.execute("SELECT question_id FROM questions WHERE roll_id=? AND channel_id=? "
+                               "AND kind='damage.post' ORDER BY question_id DESC LIMIT 1",
+                               (roll, str(channel))).fetchone()
+            question = questions.get(conn, row[0]) if row else None
+        if not question or not questions.allowed(conn, question, user, channel):
+            return None
+        try:
+            questions.check_subject(conn, question)
+        except CharacterError:
+            return None
+        d = C.damage_by_id(conn, question["damage_id"])
+        if not d or d.campaign_id != question["campaign_id"] or not _shared_damage(d):
+            return None
+        d, _ = C.standing_damage(conn, d)
+        if C.damage_complete(conn, d):
+            return damage_text(d, lang, luck=False, db_path=db_path)
+    return None
+
+
 def restore_damage(conn, db_path, q, lang):
     d = C.damage_by_id(conn, q["damage_id"])
     if not d or d.campaign_id != q["campaign_id"]:
@@ -1819,10 +1847,15 @@ def restore_damage(conn, db_path, q, lang):
     data, iid = q["snapshot"]["data"], q["investigator_id"]
     kind = q["kind"].split(".")[1]
     d, reverted = C.standing_damage(conn, d)
-    if kind == "post" and C.damage_complete(conn, d):
+    if C.damage_complete(conn, d):
         return None
     parent = DamageView(db_path, d.id, lang, recovery=True)
     parent.reverted.update(reverted)
+    if _shared_damage(d):
+        original = conn.execute("SELECT message_id FROM questions WHERE kind='damage.post' AND damage_id=? "
+                                "AND channel_id=? AND message_id IS NOT NULL ORDER BY question_id LIMIT 1",
+                                (d.id, q["channel_id"])).fetchone()
+        parent.original_id = original[0] if original else None
     if kind == "post":
         return parent
     if kind == "armour":
@@ -1840,15 +1873,22 @@ def restore_damage(conn, db_path, q, lang):
         return pending_choice(parent, lang, data["request"], pending, data["ring"])[0]
     if d.detail.get("luck_version") != data["version"] or d.hits != data["hits"]:
         return None
-    picker = ApplyPickView(parent, data["people"], lang, data.get("offset", 0))
+    people = data["people"]
+    if d.detail.get("blast_yards"):
+        people = [p for p in people if str(p[0]) not in d.detail.get("applied_hits", {})]
+        if not people or kind == "ring" and not any(p[0] == iid for p in people):
+            return None
+    picker = ApplyPickView(parent, people, lang, data.get("offset", 0))
     if kind == "target":
         return picker
     if kind == "ring":
         return BlastPickView(picker, d, iid)
     if kind == "auto":
-        return AutoTargetPickView(picker, d, iid, {int(k): v for k, v in data["groups"].items()})
+        groups = _target_hits(d, _hits_left(d))
+        return AutoTargetPickView(picker, d, iid, groups) if groups else None
     if kind == "hits":
-        return HitPickView(parent, d, data["left"], iid, lang, data["people"])
+        left = [n for n in _hits_left(d) if n in data["left"]]
+        return HitPickView(parent, d, left, iid, lang, people) if left else None
 
 
 def menu_data(d, people, **kwargs):
@@ -2348,6 +2388,23 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
     except discord.HTTPException:
         log.warning("Could not post applied damage %s", parent.damage_id)
         await interaction.followup.send(f"{render('pp_post_failed', lang)}\n{text}"[:2000], ephemeral=True)
+    if hasattr(parent, "original_id"):
+        # Never replace the public post with a private picker or lose a separate Tick.
+        message = getattr(parent, "original_post", None)
+        partial = getattr(getattr(interaction, "channel", None), "get_partial_message", None)
+        if not message and partial and parent.original_id:
+            message = partial(int(parent.original_id))
+        if message:
+            with get_conn(parent.db_path) as conn:
+                ammo = announcer.earlier_ammo(conn, f"damage:{parent.damage_id}")
+            damage = damage_text(parent._damage(), parent.lang, luck=False, db_path=parent.db_path)
+            body = "\n".join(filter(None, (ammo, damage)))
+            if len(body) <= 2000:
+                try:
+                    await message.edit(content=body)
+                except discord.HTTPException:
+                    log.warning("Could not update recovered damage post %s", parent.damage_id)
+        return
     # Apply stays on the post once every hit is applied: a hit whose hit-point line the History
     # reverts can be applied again from it (a press while nothing is free is refused in words)
     await parent.redraw(parent.message, interaction.followup.send)

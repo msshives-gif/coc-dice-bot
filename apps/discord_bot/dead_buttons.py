@@ -118,6 +118,20 @@ async def reply(client, interaction) -> None:
     view, line = recover(client.db_path, interaction.user.id, getattr(interaction, "channel_id", None), lang,
                          custom=str((interaction.data or {}).get("custom_id", "")))
     custom = str((interaction.data or {}).get("custom_id", "")).split(":")
+    if (not view and not line and interaction.type is discord.InteractionType.component
+            and (len(custom) == 1 or custom[0] == "concealed")):
+        # Checks sent before Post it had a stable id still have a numbered footer.
+        number = custom[1] if len(custom) == 2 and custom[0] == "concealed" else _roll_number(interaction.message)
+        if number and number.isdecimal() and len(number) <= 18:
+            from apps.discord_bot.keeper_check import recover_post
+            with get_conn(client.db_path) as conn:
+                view = recover_post(conn, client.db_path, interaction.user.id, interaction.channel_id,
+                                    int(number), interaction.user.display_name, lang)
+            if view:
+                line = render("con1c_recovered", lang) + " " + render("tr3_dead_roll", lang, id=number)
+        elif not number:
+            from apps.discord_bot.screen_recovery import legacy_hint
+            line = legacy_hint(interaction.message, lang)
     if (view and hasattr(view, "sanity_post_id") and interaction.message is not None
             and not getattr(getattr(interaction.message, "flags", None), "ephemeral", False)):
         view.sanity_post = interaction.message
@@ -148,7 +162,16 @@ async def reply(client, interaction) -> None:
                                        lang, action=custom[0], message=interaction.message)
                 if not view:
                     line = render("opposed_closed", lang)
+    if (view and getattr(view, "original_id", None) and interaction.message is not None
+            and str(interaction.message.id) == str(view.original_id)
+            and not getattr(getattr(interaction.message, "flags", None), "ephemeral", False)):
+        view.original_post = interaction.message
     controls = {"view": view} if view else {}
+    if custom[0] == "screen":
+        from apps.discord_bot.screen_recovery import recover as recover_screen
+        line, controls = recover_screen(client.db_path, interaction, custom, lang)
+        if why == "b16b_dead_form":
+            line = render("screen_unsaved", lang) + "\n" + line
 
     def specific(keeper) -> str:
         if why == "b16b_dead_form":
@@ -166,6 +189,8 @@ async def reply(client, interaction) -> None:
         return hint + "\n" + render(why, lang)
 
     def text() -> str:
+        if custom[0] == "screen":
+            return line
         from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
         with get_conn(client.db_path) as conn:
             svc = CampaignService(conn)
@@ -203,7 +228,16 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
         # Keep only questions from the concealed post itself (e.g. a run).
         if concealed_campaign(conn, roll_id) is not None:
             from apps.discord_bot.questions import recover
-            return recover(db_path, user_id, channel_id, lang, roll=roll_id)
+            from apps.discord_bot.keeper_check import recover_post
+            post = recover_post(conn, db_path, user_id, channel_id, roll_id, display_name, lang)
+            view, line = recover(db_path, user_id, channel_id, lang, roll=roll_id)
+            if not post or not view:
+                return post or view, line
+            offers = [(post, None), (view, line)]
+            try:
+                return Offers(offers), line
+            except ValueError:
+                return Pages(offers, lang), line
     view, line = _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang)
     with get_conn(db_path) as conn:
         svc = RollService(conn)
