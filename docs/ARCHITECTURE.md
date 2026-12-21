@@ -1,33 +1,8 @@
 # Architecture
 
-```
-apps/discord_bot/           Discord presentation only
-  main.py                   bot start-up, /roll, /check, error funnel
-  characters_cog.py         /character … slash commands
-  views.py                  modals, buttons, select menus (ownership re-checked)
-cocbot/
-  mechanics/                pure rules: dice, checks, derived stats, generation
-  characters/               domain
-    models.py               Investigator dataclass + derived accessors
-    service.py              InvestigatorService — the only ownership gate
-    check_target.py         "what number does /check roll against?"
-  db/                       SQLite access
-    connection.py           one connection factory (FKs on, Row factory)
-    migrate.py              versioned migration runner
-    repo_investigators.py   SQL for investigators (no permission logic)
-    repo_skill_defs.py      skill lookup (EN/ZH, aliases, keys)
-    legacy_import.py        non-destructive import of pre-006 data
-  occupations/              catalogue (JSON-synced + homebrew), rules.py (pure), service.py,
-                            zh_parser.py (development-time import from the Excel sheet)
-  ui/                       embed builders; sheet_text.py, creation_text.py and skill_picker.py
-                            are Discord-free
-  i18n.py                   message catalog (EN/ZH), Msg (localizable str), name lookups
-  preferences.py            per-user display language
-data/sql/NNN_*.sql|py       migrations (001–005 original, 006–007 new)
-tests/                      stdlib unittest, runnable with pytest
-```
-
-Dependencies point downwards only: `apps` → `cocbot.characters` → `cocbot.db` / `cocbot.mechanics`. Nothing in `cocbot.mechanics` or `cocbot.characters` imports `discord`.
+The decisions behind the code, and the data model they started from. Where things are today
+(the two layers, the modules for each moment of play, the exceptions to the layering) is in
+[CONTRIBUTING.md](../CONTRIBUTING.md), which links the pages for changing the code (`docs/code/`).
 
 ## Data model (migration 006)
 
@@ -183,7 +158,7 @@ History, a roll or a private note. Offline maintenance has no Discord destinatio
 For a plain edit, acknowledge privately if needed and leave delivery to `run`.
 For a public ruling or buttons, use `post` or attach a `Receipt` to the message
 and claim it after a successful send. For an edit, pass the target as `Receipt(message=message)`.
-An ephemeral edit cannot claim public delivery. Only `cocbot/ui/sheet_changes.lines` formats
+An ephemeral edit cannot claim public delivery. Only `cocbot/ui/sheet_changes.py::lines` formats
 these rows. Use the channel of the current interaction, even for a resumed question.
 `on_ready` retries pending rows and each interaction except `/report` retries its own channel.
 The startup sweep removes offline, unchanged, quiet and delivered rows older than 30 days.

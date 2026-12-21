@@ -213,27 +213,23 @@ Set `COC_DEFAULT_RULESET=pulp` to make new investigators and campaigns start as 
 
 ---
 
-## Project Structure
+## Where things are
 
-```
-coc-dice-bot/
-├─ apps/
-│  ├─ discord_bot/        # Discord layer: main.py, characters_cog.py, views.py
-│  └─ dashboard/          # (Optional, unfinished) web dashboard scaffold
-├─ cocbot/                # Core library (no Discord imports outside ui/)
-│  ├─ mechanics/          # Dice, checks, derived stats, characteristic generation
-│  ├─ characters/         # Investigator model, ownership service, /check resolution
-│  ├─ db/                 # Connection, migrations, repositories
-│  └─ ui/                 # Embed builders
-├─ data/
-│  ├─ sql/                # Versioned migrations (NNN_*.sql / NNN_*.py)
-│  └─ seed/               # Excel sources (optional, developer-only)
-├─ docs/                  # Audit, architecture, roadmap, manual test checklist
-├─ scripts/               # apply_sql.py (migrate), legacy import, Excel import
-└─ tests/                 # Automated tests
-```
+The rules and storage are in `cocbot/`, the Discord commands, posts and buttons in
+`apps/discord_bot/`, the migrations in `data/sql/`, the game data in `data/` and `data/pulp/`,
+the tests in `tests/`. To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): where
+each moment of play lives, how to run the tests, and the conventions for new code.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the data model and design decisions.
+## Documentation
+
+* **Players:** [docs/PLAYER_GUIDE.md](docs/PLAYER_GUIDE.md)
+* **Keepers:** [docs/KEEPER_GUIDE.md](docs/KEEPER_GUIDE.md), [docs/CAMPAIGNS.md](docs/CAMPAIGNS.md)
+* **Which readings of the rules the bot takes:** [docs/PULP.md](docs/PULP.md),
+  [docs/ROLLS.md](docs/ROLLS.md), [docs/OCCUPATIONS.md](docs/OCCUPATIONS.md)
+* **Running the bot:** [Setup & Installation](#setup--installation) below, and
+  [docs/TEST_BOT.md](docs/TEST_BOT.md) for a private test copy
+* **Changing the code:** [CONTRIBUTING.md](CONTRIBUTING.md)
+* **How it was built** (briefs, reviews, fix rounds): [docs/audit/](docs/audit/README.md)
 
 ---
 
@@ -460,10 +456,13 @@ Pulp Cthulhu:
 
 ## Adding a New Language
 
-Language support is data-driven. Add a new numbered migration, e.g.
-`data/sql/008_seed_i18n_ja.sql`, that inserts only into `skill_def_i18n` and
-`skill_def_aliases` (copy the shape of `004_seed_i18n_en.sql`). It is applied
-automatically on the next start or `python scripts/apply_sql.py`.
+The bot speaks English and Chinese. Adding a third language is a code change, not only data:
+the bot's own text is in `cocbot/i18n.py` (English and Chinese for every entry), the languages
+`/language` offers are `cocbot/i18n.py::LANGS`, and skill lookup searches the languages in
+`cocbot/db/repo_skill_defs.py::SUPPORTED_LANGS`. Skill names and aliases for the new language
+go in a new migration that inserts into `skill_def_i18n` and `skill_def_aliases` (copy the shape
+of `data/sql/004_seed_i18n_en.sql`), numbered 101 or above: numbers below 100 belong to the
+original project ([AGENTS.md](AGENTS.md), "Migrations").
 
 ---
 

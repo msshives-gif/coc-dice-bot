@@ -1,0 +1,418 @@
+# What survives a restart
+
+This page is for anyone changing or adding a button, menu or form, who needs to know what still works
+after the bot restarts and how to make a new control come back.
+
+The short version: nothing that lives in Discord's view objects survives. What survives is what is in the
+database. A press on a dead control is caught, answered privately, and, when the press belongs to a stored
+question, given a fresh copy of the same control that answers the same stored row.
+
+## What does not survive
+
+- **Every view and form.** The bot registers no persistent views: there is no `add_view`,
+  `add_dynamic_items`, `DynamicItem` or `on_interaction` anywhere in `apps/`. `setup_hook`
+  (`apps/discord_bot/main.py::CocBot.setup_hook`) runs migrations, adds the cogs and syncs commands, nothing
+  more. A view built with `timeout=None` (`apps/discord_bot/pulp_amnesia.py::AmnesiaView`) lasts only as long as
+  the process.
+- **Plain buttons.** A button that is not a stored question, and is not one of the id-carrying buttons listed
+  under "A press on a dead control", does nothing after a restart. Pressing one makes the bot take **every**
+  button off that post (`edit_message(view=None)`), including any stored-question buttons on the same post,
+  and send the presser a private line: "The bot restarted. Keep the original result, don't reroll." plus a
+  hint. The hint is `/rolls roll:<n>` when the post carries a roll footer (or a `roll:<n>:` custom id), and
+  otherwise the general line to use `/rolls roll:<number>` or ask the Keeper. A Keeper or assistant of the
+  channel's campaign gets no roll hint, only the pointer to **Waiting on you** in `/keeper panel`.
+- **Forms half filled in.** A form submitted after a restart is lost: the reply is "Reopen the form. It
+  expired without saving." When the form was a stored question, a **Reopen form** button comes with it.
+- **Buttons that expired without a restart.** These get the same treatment, with "Button expired" instead
+  of "The bot restarted". `apps/discord_bot/dead_buttons.py::_why` tells the two apart by comparing the post's
+  time with `CocBot.b16b_started_at`, set when the process starts.
+- **In-memory state.** Module-level registries of live posts, used to edit a post again later:
+  `apps/discord_bot/roll_views.py::_public_rolls`, `apps/discord_bot/combat_views.py::_damage_posts`,
+  `apps/discord_bot/pulp_next.py::_wound_posts`, `apps/discord_bot/sanity_day_views.py::_int_posts`. After a
+  restart a later change cannot redraw those old posts. A view's `message` (set by
+  `apps/discord_bot/pulp_next.py::hold`) is gone too, so an old post's buttons are not removed when their time
+  would have run out: they stay visible until someone presses one. The creation screens' per-player display
+  choices (`apps/discord_bot/creation_views.py::_SHOW_ALL`, `apps/discord_bot/creation_views.py::_MODE`) reset.
+  `apps/discord_bot/announcer.py::_active` (sheet deliveries in progress) is empty again; their rows are still
+  `pending` in the database and the start-up sweep posts them.
+- **Controls the project accepts as memory-only.** They are listed in `docs/PULP.md` section 7: for example
+  the weapon-pick question on a concealed check, the ammunition Reload and shotgun questions, and an opposed
+  comparison's **Spend Luck** (recovered for each side's roller through `/rolls`, see below).
+
+## The time windows
+
+Two sorts of limit are mixed here. The roll windows are checked against the roll's stored time, so a restart
+never extends them: a rebuilt Luck, Push or tick control still refuses after 30 minutes. The damage post, weapon
+pick, Reload, panel and development limits are a view's `timeout`, held in memory: they end the original
+post's buttons, and a copy rebuilt later starts a timeout of its own. The waiting-list, expiry and outbox
+limits are ages read from the database.
+
+| What | How long | Where it is set |
+|---|---|---|
+| Luck, Push, the skill tick, an opposed roll's answer and Luck, Reduce with Luck, after-roll talents | 30 minutes from the roll | `cocbot/rolls/rules.py::LUCK_WINDOW_SECONDS` (also `cocbot/rolls/opposed.py::OPPOSED_WINDOW_SECONDS`, `cocbot/rolls/improvement.py::TICK_WINDOW_SECONDS`, `cocbot/campaigns/sanity_loss.py::WINDOW_SECONDS`) |
+| The damage post's view (Armour, Apply) | 30 minutes | `apps/discord_bot/combat_views.py::DAMAGE_WINDOW` |
+| Unapplied damage in the Console's waiting list | 2 hours from the question | `cocbot/campaigns/questions.py::keeper_waiting` |
+| Opposed, failed-push and involuntary-Sanity reminders in the waiting list | 30 minutes from the roll | `cocbot/campaigns/questions.py::_roll_reminders` |
+| Weapon pick, Reload and shotgun questions (memory only) | 10 minutes | `apps/discord_bot/weapon_pick_views.py::PICK_WINDOW`, `apps/discord_bot/ammo_views.py::WINDOW` |
+| Private panels and their forms | 15 minutes (a Discord interaction token's life) | `apps/discord_bot/views.py::PANEL_TIMEOUT` |
+| A development phase's post | 12 hours | `apps/discord_bot/improvement_views.py::DEVELOPMENT_WINDOW_SECONDS` |
+| A stored question left open | 60 days, then marked `stale` with answer `expired` | `cocbot/campaigns/questions.py::expire`, run in `on_ready` |
+| Delivered sheet-change rows | deleted after 30 days; pending rows never | `cocbot/db/sheet_outbox.py::prune` |
+
+The Keeper's talent pick request (`apps/discord_bot/roll_views.py::KeeperPickView`) keeps its own 30-minute
+clock in memory (`posted_at`). When it is rebuilt, `rebuild` moves that clock back by the time since the
+question was asked.
+
+## What survives, and how
+
+### Stored questions
+
+A stored question is one row in the `questions` table (`data/sql/183_questions.sql`; migration 193 adds only
+the index `questions_by_channel`). It holds:
+
+- `kind`: what is asked (the table below). The names are stored and frozen: see [stored names](stored-names.md).
+- `snapshot`: JSON with `data` (everything needed to draw the control again), `prompt` (the text shown with it),
+  `premises`, `sets` and `amounts` (the values the answer depends on), and for the campaign confirmations a
+  `roster`.
+- `audience`: who may answer. `cocbot/campaigns/questions.py::allowed` reads it. In every case the press must
+  come from the channel the question was asked in. `opener` is the person it was asked of (and, in a campaign,
+  still a member); `opener_keeper` is that person if they still hold a Keeper role; `keeper` is any Keeper or
+  assistant of the campaign; `either` is the person asked or a Keeper; `member` is any member; `rollers` is
+  either roller of an opposed roll outside a campaign.
+- the subject's ids (`campaign_id`, `investigator_id`, `roll_id`, `damage_id`, `event_id`, `condition_id`,
+  `bout_id`), `channel_id`, `message_id`, `user_id`.
+- `status`: `open`, `answered`, `stale` (the subject changed, or expired) or `withdrawn` (replaced or closed).
+
+The rules side is `cocbot/campaigns/questions.py`, and only it decides whether a question can be answered.
+`cocbot/campaigns/questions.py::ask` is the only `INSERT INTO questions`, and only
+`apps/discord_bot/questions.py::Question.ask` calls it. The Discord side is `apps/discord_bot/questions.py`:
+
+- `apps/discord_bot/questions.py::Question.ask` stores the row (or, while a copy is being rebuilt, reuses the
+  existing one) and tags every control's custom id as `question:<question_id>:<suffix>`
+  (`apps/discord_bot/questions.py::Question.tag`). The custom id is what brings a press back to the row.
+- `apps/discord_bot/questions.py::Question.present` sends the control and records its prompt, channel and
+  message. `apps/discord_bot/questions.py::posted` records the message of a view sent another way;
+  `apps/discord_bot/pulp_next.py::hold` calls it.
+- `apps/discord_bot/questions.py::Question.answering` wraps `cocbot/campaigns/questions.py::answering`: one
+  `BEGIN IMMEDIATE` transaction that re-reads the row, checks the audience, the channel and the subject
+  (`cocbot/campaigns/questions.py::check`), yields the connection for the writes and marks the row answered.
+  The first of two competing copies wins; the second is told "This button has been used already." A subject
+  that changed closes the row as `stale` and the presser is told why.
+- `apps/discord_bot/questions.py::Decision` stores one decision for a few controls on a shared post that
+  carries several decisions.
+
+### Question kinds
+
+Every kind the code asks, 94 of them. "Asked in" is where `ask` is called with that kind; "Rebuilt as" is what
+`apps/discord_bot/questions.py::rebuild` builds for it. Five prefixes are built at run time, so a search for the
+whole literal misses them: `"campaign." + kind`, `"damage." + kind`, `"run." + kind`, and the pass-through kinds
+of `apps/discord_bot/combat_views.py::damage_form` (`npc`, `bonus`),
+`apps/discord_bot/improvement_views.py::participant_question` (`develop`, `self_help`) and
+`apps/discord_bot/pulp_table_next.py::TableNextView` (`table`, `table.mark`).
+
+A **Resume** in the last column means `rebuild` returns `apps/discord_bot/questions.py::resume`: one Resume
+button that re-checks the row and then calls the named function, which asks the question again under the same
+id. A form is never sent straight back: `recover` wraps it in a **Reopen form** button
+(`apps/discord_bot/questions.py::ReopenForm`), because Discord only opens a form in answer to a press.
+
+| Kind | What it asks | Audience | Asked in | Rebuilt as |
+|---|---|---|---|---|
+| `sheet.step` | a creation screen waiting on a choice | opener | `apps/discord_bot/creation_views.py::_drawn` | `apps/discord_bot/creation_views.py::render_step` |
+| `sheet.ruleset` | switch a draft between 7e and Pulp | opener | `apps/discord_bot/pulp_creation_views.py::RulesetView` | the same class |
+| `sheet.method` | save, edit or go back on a characteristics method's preview | opener | `apps/discord_bot/char_methods.py::MethodPreview` | the same class |
+| `sheet.undo_age` | undo the applied age band, or keep the age | opener | `apps/discord_bot/age_views.py::AgeChangeView` | the same class |
+| `sheet.characteristics` | the characteristics form | opener | `apps/discord_bot/views.py::CharacteristicsModal` | the same form |
+| `sheet.skill` | the skill form | opener | `apps/discord_bot/views.py::SkillModal` | the same form |
+| `sheet.resources` | the resources form | opener | `apps/discord_bot/views.py::ResourcesModal` | the same form |
+| `sheet.finish` | the sheet editor's second press of Finish | opener | `apps/discord_bot/views.py::EditorView` | `apps/discord_bot/views.py::EditorView` |
+| `sheet.roll` | the sheet editor's Roll button | opener | `apps/discord_bot/views.py::EditorView` | `apps/discord_bot/views.py::EditorView` |
+| `join.offer` | join a campaign with this investigator | opener | `apps/discord_bot/views.py::JoinOfferView` | the same class |
+| `join` | the Keeper approves or refuses a join request | opener_keeper | `apps/discord_bot/keeper_views.py::RequestView` | the same class |
+| `console` | a Console confirmation before its write | opener_keeper, or opener outside a campaign | `apps/discord_bot/keeper_views.py::ask_confirmation` | `apps/discord_bot/keeper_views.py::restore_console` |
+| `keeper.adjust` | the Console's Adjust form | opener_keeper | `apps/discord_bot/keeper_views.py::AdjustModal` | the same form |
+| `keeper.change` | the Console's Change sheet form | opener_keeper | `apps/discord_bot/keeper_views.py::ChangeModal` | the same form, once it has been seen |
+| `keeper.condition` | the Console's Condition form | opener_keeper | `apps/discord_bot/keeper_views.py::ConditionModal` | the same form |
+| `campaign.leave` | confirm leaving a campaign | opener | `apps/discord_bot/campaign_cog.py::_confirm_command` | Resume, `apps/discord_bot/campaign_cog.py::confirm_leave` |
+| `campaign.remove` | confirm removing a player | opener_keeper | `apps/discord_bot/campaign_cog.py::_confirm_command` | Resume, `apps/discord_bot/campaign_cog.py::confirm_remove` |
+| `campaign.end` | confirm ending a campaign | opener_keeper | `apps/discord_bot/campaign_cog.py::confirm_end` | Resume, `apps/discord_bot/campaign_cog.py::confirm_end` |
+| `campaign.luck` | confirm the Keeper's campaign Luck recovery | opener_keeper | `apps/discord_bot/pulp_views.py::confirm_then_post` | Resume, `apps/discord_bot/pulp_views.py::keeper_luck_recovery` |
+| `spend` | confirm a Pulp Luck spend | opener | `apps/discord_bot/pulp_views.py::confirm_then_post` | Resume, `apps/discord_bot/pulp_views.py::start_spend` |
+| `personal.luck` | confirm a hero's own Luck recovery | opener | `apps/discord_bot/pulp_cog.py::confirm_recovery` | Resume, `apps/discord_bot/pulp_cog.py::confirm_recovery` |
+| `typed.zero` | the ruling for a typed hit at 0 HP | keeper | `apps/discord_bot/adjust_commands.py::hit_choice` | `apps/discord_bot/adjust_commands.py::restore_adjustment` |
+| `typed.resist` | Insane Constitution before a typed hit | either | `apps/discord_bot/adjust_commands.py::hit_choice` | `apps/discord_bot/adjust_commands.py::restore_adjustment` |
+| `magic` | confirm a magic-point shortfall before a typed adjustment | opener_keeper or opener | `apps/discord_bot/magic_views.py::MagicChoice` | the same class |
+| `personal` | the ruling for a hit at 0 HP outside a campaign | opener | `apps/discord_bot/zero_hit.py::personal_offer` | `apps/discord_bot/zero_hit.py::ZeroChoice` |
+| `undo` | undo a personal hit at 0 HP | opener | `apps/discord_bot/zero_hit.py::PersonalUndo` | the same class |
+| `luck` | which difficulty to buy with Luck | opener | `apps/discord_bot/roll_views.py::LuckConfirmView` | the same class |
+| `push` | the line saying how the roll is pushed | opener | `apps/discord_bot/roll_views.py::PushModal` | the same form |
+| `tick` | tick the skill for improvement | opener | `apps/discord_bot/improvement_views.py::tick_button` | `apps/discord_bot/roll_views.py::LuckButtonView` |
+| `roll.effect` | apply a talent part to the roll | opener | `apps/discord_bot/roll_views.py::LuckButtonView` | `apps/discord_bot/roll_views.py::LuckButtonView` |
+| `personal.heal` | heal with this roll outside a campaign | opener | `apps/discord_bot/roll_views.py::LuckButtonView` | `apps/discord_bot/roll_views.py::LuckButtonView` |
+| `psychic.pay` | pay a psychic power's magic-point cost | opener | `apps/discord_bot/roll_views.py::LuckButtonView` | `apps/discord_bot/roll_views.py::LuckButtonView` |
+| `roll.bout` | the Keeper rolls the bout a roll calls for | keeper | `apps/discord_bot/roll_views.py::LuckButtonView` | `apps/discord_bot/roll_views.py::LuckButtonView` |
+| `therapy.recorded` | treat a patient with a Psychoanalysis roll | opener | `apps/discord_bot/roll_views.py::roll_view` | `apps/discord_bot/roll_views.py::roll_view` |
+| `talent` | the Keeper picks a declared talent part's effect before the roll | either | `apps/discord_bot/roll_views.py::KeeperPickView` | the same class |
+| `psychic.amount` | the amount of a varying psychic cost | opener | `apps/discord_bot/pulp_next.py::PsychicAmountModal` | the same form |
+| `psychic` | roll CON for a cost above the magic points left | opener | `apps/discord_bot/pulp_psychic.py::PsychicConView` | the same class |
+| `psychic.hit` | settle the hit-point part of a psychic cost first | opener | `apps/discord_bot/pulp_psychic.py::with_cost` | Resume, re-running the parent question's own callback |
+| `tie` | spend Luck to win an opposed tie | opener | `apps/discord_bot/opposed_views.py::TieLuckView` | the same class |
+| `defence` | did the defender dodge or fight back | keeper, or rollers outside a campaign | `apps/discord_bot/opposed_views.py::DefenceView` | the same class |
+| `swap` | the other side was the attacker | keeper, or rollers | `apps/discord_bot/opposed_views.py::add_swap_button` | the same function |
+| `npc` | the dice of a non-player character's damage | keeper | `apps/discord_bot/combat_views.py::damage_form` | `apps/discord_bot/combat_views.py::NpcDamageModal` |
+| `bonus` | a non-player character's damage bonus | either | `apps/discord_bot/combat_views.py::damage_form` | `apps/discord_bot/combat_views.py::BonusModal` |
+| `damage.post` | the damage post's Apply | keeper | `apps/discord_bot/combat_views.py::damage_question` | `apps/discord_bot/combat_views.py::restore_damage` (a `DamageView`) |
+| `damage.armour` | the Armour form on a damage post | keeper | `apps/discord_bot/combat_views.py::damage_question` | `apps/discord_bot/combat_views.py::restore_damage` (an `ArmourModal`) |
+| `damage.target` | whom the damage is applied to | keeper | `apps/discord_bot/combat_views.py::damage_question` | `apps/discord_bot/combat_views.py::restore_damage` (an `ApplyPickView`) |
+| `damage.ring` | a blast target's distance | keeper | `apps/discord_bot/combat_views.py::damage_question` | `apps/discord_bot/combat_views.py::restore_damage` (a `BlastPickView`) |
+| `damage.auto` | the target of an automatic-fire group | keeper | `apps/discord_bot/combat_views.py::damage_question` | `apps/discord_bot/combat_views.py::restore_damage` (an `AutoTargetPickView`) |
+| `damage.hits` | which hits go to the chosen person | keeper | `apps/discord_bot/combat_views.py::damage_question` | `apps/discord_bot/combat_views.py::restore_damage` (a `HitPickView`) |
+| `damage.zero` | the ruling for applied hits at 0 HP | keeper | `apps/discord_bot/combat_views.py::pending_choice` | `apps/discord_bot/combat_views.py::restore_damage` |
+| `damage.resist` | Insane Constitution before an applied hit | either | `apps/discord_bot/combat_views.py::pending_choice` | `apps/discord_bot/combat_views.py::restore_damage` |
+| `tough` | Tough Guy: pay for or apply a soak | either | `apps/discord_bot/pulp_tough_guy.py::ToughGuyButtons` | `apps/discord_bot/pulp_tough_guy.py::ToughGuyView` |
+| `receipt` | enter the damage a Tough Guy receipt reduces | opener | `apps/discord_bot/pulp_next.py::SoakView` | the same class |
+| `wound` | Insane Constitution before a personal wound | either | `apps/discord_bot/pulp_failures.py::wound_choice` | the same function |
+| `preview` | the private wound preview's CON check | either | `apps/discord_bot/pulp_failures.py::con_view` | the same function |
+| `injury` | Insane Constitution before a roll's injury | either | `apps/discord_bot/pulp_failures.py::injury_choice` | the same function |
+| `apply.injury` | apply the injury a failed roll caused | either on a CON roll, else keeper | `apps/discord_bot/pulp_failures.py::injury_button` | `apps/discord_bot/roll_views.py::LuckButtonView` |
+| `con.wound` | roll CON after an applied Pulp wound | either | `apps/discord_bot/pulp_next.py::WoundNextView` | the same class |
+| `conscious` | stay conscious with Luck | opener | `apps/discord_bot/pulp_next.py::ConsciousView` | the same class |
+| `round` | stay conscious for the next round | either | `apps/discord_bot/pulp_views.py::NextRoundView` | the same class |
+| `con.dying` | roll CON while dying, or avoid death | either | `apps/discord_bot/pulp_next.py::DyingView` | the same class |
+| `san.roll` | roll Sanity after avoiding death | opener | `apps/discord_bot/pulp_next.py::SanityRollView` | the same class |
+| `con.major` | roll CON for a Major Wound (7e) | either | `apps/discord_bot/wound_views.py::MajorConView` | the same class |
+| `con.standard` | roll CON while dying (7e) | either | `apps/discord_bot/wound_views.py::StdDyingView` | the same class |
+| `con.hourly` | the hourly CON roll when stabilised | either | `apps/discord_bot/wound_views.py::StabilisedView` | the same class |
+| `heal` | whom a First Aid or Medicine roll heals | opener | `apps/discord_bot/pulp_next.py::HealPickView` | the same class |
+| `heal.again` | heal the same injuries a second time anyway | opener | `apps/discord_bot/pulp_next.py::_AgainView` | the same class |
+| `wake` | the Keeper's Wakes up on a heal's post | keeper | `apps/discord_bot/pulp_next.py::WakeView` | the same class |
+| `fatal.pick` | which patient a fatal First Aid outcome concerns | opener | `apps/discord_bot/pulp_next.py::FatalPickView` | the same class |
+| `fatal.rule` | the Keeper's ruling on that outcome | keeper | `apps/discord_bot/pulp_next.py::FatalChoiceView` | the same class |
+| `rest` | a day's rest for the campaign | keeper | `apps/discord_bot/wound_views.py::RestDayView` | the same class |
+| `week` | a week's recovery roll | either on the post, opener for the dice menu | `apps/discord_bot/wound_views.py::RecoveryView`, `apps/discord_bot/wound_views.py::RecoveryDiceView` | `apps/discord_bot/wound_views.py::RecoveryDiceView` in both cases |
+| `therapy` | the patient of a Psychoanalysis roll | opener | `apps/discord_bot/pulp_next.py::PatientPickView` | the same class |
+| `therapy.month` | treat anyway inside the month | opener | `apps/discord_bot/pulp_next.py::_TreatAgainView` | the same class |
+| `run.verdict` | the Keeper's verdict on a talent run's roll | keeper | `apps/discord_bot/pulp_run_views.py::controls` | `apps/discord_bot/pulp_run_views.py::controls` |
+| `run.end` | end a talent run | either | `apps/discord_bot/pulp_run_views.py::controls` | `apps/discord_bot/pulp_run_views.py::controls` |
+| `int` | roll INT for temporary insanity | either | `apps/discord_bot/sanity_day_views.py::SanityButtons` | `apps/discord_bot/sanity_day_views.py::SanityView` |
+| `mythos` | the Mythos caused this loss | keeper | `apps/discord_bot/sanity_day_views.py::SanityButtons` | `apps/discord_bot/sanity_day_views.py::SanityView` |
+| `san.bout` | the Keeper rolls the bout of madness | keeper | `apps/discord_bot/sanity_day_views.py::SanityButtons` | `apps/discord_bot/sanity_day_views.py::SanityView` |
+| `belief.first` | become a believer after a first-hand encounter | either | `apps/discord_bot/sanity_day_views.py::SanityButtons` | `apps/discord_bot/sanity_day_views.py::SanityView` |
+| `recovery` | the Keeper ends an insanity | keeper | `apps/discord_bot/sanity_day_views.py::RecoveryOffers` | the same class |
+| `loss` | the Keeper enters a Sanity loss | keeper | `apps/discord_bot/sanity_loss_views.py::SanityLossModal` | the same form |
+| `reduce` | confirm the price of Reduce with Luck | opener | `apps/discord_bot/sanity_loss_views.py::ReduceView` | Resume, `apps/discord_bot/sanity_loss_views.py::ReduceView` |
+| `bout` | is the bout over, before a loss is written | keeper | `apps/discord_bot/sanity_loss_views.py::BoutQuestionView` | depends on the snapshot, see below |
+| `belief` | confirm becoming a believer | opener | `apps/discord_bot/belief_views.py::ConfirmBelief` | the same class |
+| `belief.luck` | pay Luck while becoming a believer | opener | `apps/discord_bot/belief_views.py::convert` | a button built in `rebuild` that calls `apps/discord_bot/belief_views.py::convert` |
+| `amnesia` | the Amnesia post: talents return, or the Crisis Luck roll | opener or either | `apps/discord_bot/pulp_amnesia.py::AmnesiaView` | the same class |
+| `table` | apply a Pulp table result to a hero | keeper, or opener outside a campaign | `apps/discord_bot/pulp_table_next.py::TableNextView` | `apps/discord_bot/pulp_table_next.py::restore_table` |
+| `table.mark` | add a table result as a condition | keeper or opener | `apps/discord_bot/pulp_table_next.py::TableNextView` | `apps/discord_bot/pulp_table_next.py::restore_table` |
+| `table.hit` | the hit decision that applying a table result raises | either, keeper or opener | `apps/discord_bot/pulp_table_next.py::TableNextView` | `apps/discord_bot/pulp_table_next.py::restore_table`, then its hit offer |
+| `san.add` | add the insane talent an insanity offers | opener | `apps/discord_bot/pulp_table_next.py::insane_talent_view` | `apps/discord_bot/pulp_table_next.py::restore_insane_talent` |
+| `party` | one prompted player's roll on a party prompt | either | `apps/discord_bot/party_views.py::PromptView` | `apps/discord_bot/party_views.py::PromptView` or `apps/discord_bot/party_views.py::AwardPromptView` |
+| `develop` | roll a participant's improvements | either | `apps/discord_bot/improvement_views.py::DevelopmentView` | the same class |
+| `self_help` | self-help, or skip it, in the development phase | either | `apps/discord_bot/improvement_views.py::SelfHelpView` | the same class |
+
+`bout` is one kind with seven origins. `BoutQuestionView` is built from the Sanity-loss form, a typed
+adjustment, a Console form, a Pulp Luck spend, a table result, a Psychoanalysis treatment and becoming a
+believer, and `rebuild` tells them apart by which key the snapshot's `data` has, tested in this order:
+`typed` (`apps/discord_bot/adjust_commands.py::restore_adjustment`), `console`
+(`apps/discord_bot/keeper_views.py::restore_console`), `belief` (built in `rebuild`), `spend`
+(`apps/discord_bot/pulp_views.py::restore_sanity_bout`), `table`
+(`apps/discord_bot/pulp_table_next.py::restore_table`), `loss` (the loss form under a new `BoutQuestionView`),
+`therapy` (a `PatientPickView` under one). A new origin needs its own key and its own branch, placed so that
+an earlier test does not catch it first.
+
+Several rebuilds return nothing when the subject has moved on: a sheet question whose sheet revision changed,
+a Tough Guy offer whose payment changed, a roll question whose roll has a newer `state_version`, a damage post
+already applied in full. The presser then gets the plain dead-button reply.
+
+### A press on a dead control
+
+1. `apps/discord_bot/main.py::CocBot.dispatch` sees every `interaction` event. In the same synchronous call
+   in which discord.py handed the press to its view store, it calls
+   `apps/discord_bot/dead_buttons.py::catch`.
+2. `apps/discord_bot/dead_buttons.py::answered` repeats discord.py's own lookup (dynamic items, then the
+   view stored under the message's id, then under no id; forms by custom id). This reads private
+   discord.py 2.7.1 structures. Anything unexpected reads as "cannot tell", and the bot then says nothing.
+   Only a definite "no live view takes this" goes on.
+3. `apps/discord_bot/dead_buttons.py::reply` runs as its own task. It calls
+   `apps/discord_bot/questions.py::recover` with the custom id, which recognises three patterns:
+   - `question:<question_id>:<suffix>`: a stored question, rebuilt as below.
+   - `san.reduce:<roll>:<event>`: Reduce with Luck on a posted Sanity loss, rebuilt from the loss record by
+     `apps/discord_bot/sanity_loss_views.py::recover_reduction`. The loss itself is the offer; only confirming
+     the price is a question (`reduce`).
+   - `san.talent:<event>:<roll>`: the insane-talent button on a loss post, rebuilt by
+     `apps/discord_bot/sanity_day_views.py::recover_talent` from the `mythos` question of that event.
+4. `reply` also handles opposed rolls, whose buttons carry the roll id (`against:<roll>:<suffix>` and
+   `opposed_luck:<roll>:<suffix>`): `apps/discord_bot/opposed_views.py::recover_control` gives the presser a
+   private copy of the answer button or their own side's Luck. For posts older than these ids (a custom id
+   with no colon), it reads the roll number from the embed footer, or finds it through a `tick`, `swap` or
+   `defence` question on that message.
+5. The answer is always private. For a stored question, a `san.*` id or an opposed id, the post's buttons are
+   left as they are and the reply carries the fresh control with "Recovered after restart or timeout.", or a
+   line saying why the offer no longer stands. When nothing can be recovered (the question is closed, or the
+   presser may not answer it), the reply is the plain restart text. For anything else, the buttons are taken off the post first,
+   as described under "What does not survive". A Keeper's reply ends with the pointer to **Waiting on you**.
+
+### Rebuilding a stored question
+
+`apps/discord_bot/questions.py::recover` loads the row, checks the audience and the channel with
+`cocbot/campaigns/questions.py::allowed`, checks the subject with
+`cocbot/campaigns/questions.py::check_subject`, and calls `apps/discord_bot/questions.py::rebuild`.
+
+The contract that makes a copy answer the original row: `recover` sets the context variable `_restoring` to
+the row, and `rebuild` calls the same constructor the original post used, with arguments made from the
+snapshot and the row's ids only. When that constructor calls `self.ask(...)` with the same kind,
+`Question.ask` finds the row in `_restoring`, inserts nothing, takes the stored `data` and the stored
+`question_id`, and tags the controls with it. Any number of copies can exist; the first answer closes the
+row for all of them.
+
+So the constructor must be callable from stored data alone: no Discord objects, no in-memory state, nothing
+that only the original command knew. A parent view built only to give a child its context asks with a
+different kind, and `Question.ask` leaves it untagged.
+
+A few kinds are re-asked through a Resume button instead (`apps/discord_bot/questions.py::resume`), when the
+original flow is a function that sends its own prompt rather than a view class. Several open questions at
+once (from `/rolls`) are put on one post by `apps/discord_bot/questions.py::Offers`, or paged one at a time by
+`apps/discord_bot/questions.py::Pages` when they would need more than Discord's five rows.
+
+Some `recover` rules are specific to one kind, and a new kind may need one: an answered `keeper.adjust` that
+forwarded to a further question (its answer is `next:<id>`) recovers that further question; a `keeper.change`
+form that was never seen says to open a new form; a `party` question recovers the first open row of the
+prompt's group that the presser may answer; for `con.major` and `con.wound` the view's `validate_press` runs before the copy is
+offered.
+
+### `/rolls roll:N`
+
+`/rolls` is registered in `apps/discord_bot/main.py::register_commands`. With a roll number it calls
+`apps/discord_bot/dead_buttons.py::damage_again` and shows the roll's detail privately with whatever controls
+come back. The reply is private; a control pressed from it posts as the original would have. Controls come
+back only in the roll's own channel, and only to someone allowed to press them: the roller, a Keeper of the
+campaign, or a question's own audience. Only the roller sees the roll's detail embed. Anyone else who gets
+controls gets a line in its place (`fx16a_rolls_keeper` for a Keeper, `con1c_on_roll` otherwise); anyone
+with no controls gets the ordinary "not found" refusal.
+
+What it gathers, in this order:
+
+1. Every open question on that roll in this channel (`recover` with `roll=`), with copies of the same
+   question shown once. An applied `damage.post` counts too, because History can undo an application. For
+   the roller, Luck and Push questions are skipped when the roll is not on a post: step 3 rebuilds those
+   from the roll's current state.
+2. When there is no open question, `_stored_controls` rebuilds the roll's own post view
+   (`apps/discord_bot/roll_views.py::roll_view` with `recovery=True`) for a public campaign roll, or the
+   **Roll damage** buttons of an attack whose damage was never rolled, refusing when the damage would be
+   refused. A comparison's damage comes from the opposed result.
+3. For the roller, live Push, Luck, Heal and Treat buttons
+   (`apps/discord_bot/roll_views.py::LuckButtonView`) when the roll is still eligible for them now. The
+   30-minute window still applies.
+4. For one side of an opposed roll, that side's answer or Luck through `recover_control`.
+
+A roll in a Keeper's concealed campaign check gets only its own questions (step 1). When nothing at all is
+found for a Sanity roll, the Reduce with Luck offer is tried.
+
+### The Keeper Console's waiting list
+
+`cocbot/campaigns/questions.py::keeper_waiting` builds **Waiting on you** in `/keeper panel` and on one
+investigator's page (`apps/discord_bot/keeper_views.py::render_roster`,
+`apps/discord_bot/keeper_views.py::render_detail`), so a Keeper can find what is open after a restart without
+pressing anything. It reads the database only and never rebuilds a view. It lists:
+
+- open questions whose audience is `keeper`, `either` or `member` and whose subject still stands, in the
+  order they were asked, with a link to the post when the question has a public message;
+- damage still owed (remapped to `blast_shares` or `hits_left` where a blast or a partial application left
+  some), for two hours;
+- open Tough Guy payments, even those paid without a question;
+- for 30 minutes after the roll, opposed rolls the Keeper can still answer, failed pushed rolls and failed
+  involuntary Sanity rolls.
+
+`cocbot/ui/keeper_text.py::waiting_text` names each item with the text key `wl_` plus the kind with dots
+turned into underscores. There is no fallback: a kind in the list without its `wl_` key raises and breaks the
+panel. `cocbot/campaigns/questions.py::WaitingQuestion.player_roll` puts player rolls (`con.*`, `int`, `party`,
+`week`, `develop`, `preview`) in a group of their own.
+
+### The sheet outbox
+
+Sheet changes are recorded in `sheet_outbox` in the same transaction as the change (migration 185,
+`cocbot/db/sheet_outbox.py`) and posted with the interaction's reply by `apps/discord_bot/announcer.py::run`.
+[Writes](writes.md) covers how rows are written. For a restart what matters is that a change whose post never
+went out stays `pending`. `apps/discord_bot/main.py::CocBot.on_ready` first marks open questions older than 60
+days stale (`cocbot/campaigns/questions.py::expire`), then runs `apps/discord_bot/announcer.py::sweep`. The
+sweep deletes delivered rows older than 30 days (`cocbot/db/sheet_outbox.py::prune`) and posts every pending
+batch to its channel with a late label. Each later interaction, except `/report`, also sweeps the pending rows
+of its own channel. A crash between Discord accepting a message and the row being marked delivered can repeat
+that message.
+
+## Adding a button: the checklist
+
+**Does it have to be a stored question?** Yes, if pressing it writes game state (a sheet, HP, MP, Sanity,
+Luck, a condition, a roll's verdict, campaign membership) or settles a decision someone is waiting on.
+`tests/test_questions.py` enforces this structurally: every `View` or `Modal` subclass in `apps/discord_bot/`
+must descend from `Question` or be named in its `EXCEPTIONS`, with a reason a reviewer accepts. The
+exceptions are menus, navigation, pickers and forms that lead to a question. A control that writes state and
+is still kept in memory on purpose is a known limit: put it in `docs/PULP.md` section 7. The buttons on a
+roll's own post (Luck, Push, Roll damage) are the one family rebuilt from the roll record by `/rolls roll:N`
+instead of being stored.
+
+**How to make it one:**
+
+1. Base the class on `apps/discord_bot/questions.py::QuestionView` or
+   `apps/discord_bot/questions.py::QuestionModal` (or mix in `apps/discord_bot/questions.py::Question`). For
+   one decision among several on a shared post, wrap its buttons in `apps/discord_bot/questions.py::Decision`.
+2. After the controls are added, call `self.ask(db_path, "<kind>", "<audience>", data=..., ...)`
+   (`apps/discord_bot/questions.py::Question.ask`).
+   - The kind is new and is stored for good: see [stored names](stored-names.md).
+   - Pick the audience from `cocbot/campaigns/questions.py::allowed`.
+   - Put in `data` everything `rebuild` needs, as plain JSON. A dataclass stored with `asdict` is read back
+     with `Cls(**d)`, which freezes its field names.
+   - Pass the subject's ids (`campaign`, `investigator`, `roll`, `damage`, `event`, `condition`, `bout`), so
+     `check_subject` refuses once the subject is gone.
+   - Pass `premises`, `sets`, `amounts` or `typed` for values the answer depends on (`docs/ARCHITECTURE.md`,
+     "Questions awaiting an answer").
+   - Pass `tx=` when the question must be created inside the caller's transaction.
+3. Send it with `apps/discord_bot/questions.py::Question.present`, or make sure
+   `apps/discord_bot/questions.py::posted` (or `apps/discord_bot/pulp_next.py::hold`) records the message. The
+   channel is recorded at `ask`, and a press from any other channel is refused.
+4. In each callback, do every read and write that settles the answer on the connection from
+   `with self.answering(interaction, answer) as tx:` (`apps/discord_bot/questions.py::Question.answering`),
+   and send the reply after the block. Optional checks go in `validate_press(tx, q)`.
+5. Add a branch to `apps/discord_bot/questions.py::rebuild` that calls the same constructor from `q`'s
+   snapshot and ids, and returns None when the subject no longer allows the offer. A Discord-free check that
+   belongs to the kind goes in `cocbot/campaigns/questions.py::check`.
+6. If the audience is `keeper`, `either` or `member`, add the text key `wl_<kind with _ for .>` in English and
+   Chinese to `cocbot/i18n.py`. A player roll also goes in `WaitingQuestion.player_roll`. If the Keeper's part
+   can end while a player's button stays open, add the rule to
+   `cocbot/campaigns/questions.py::_keeper_offer`.
+7. Add the kind to the table above and to [stored names](stored-names.md).
+
+**How to test it.** Write a test for the restart path when the button guards something later work could
+break: a wrong rebuild fails quietly, because the presser just sees a dead button.
+
+- `tests/test_buttons_after_restart.py` is the test of the dead-press path itself. Its `setUp` makes a
+  campaign attack with a revolver (through `tests/test_weapon_combat.py`), keeps the old **Roll damage**
+  custom id, and builds a new `CocBot` on the same database: the process after the restart. Its tests check
+  that:
+  - a press that a live view takes is answered once, by that view, even when the view stops before its first
+    await;
+  - a dead press loses the post's buttons and gets one private reply that names the restart and
+    `/rolls roll:`;
+  - a Keeper's dead form and an expired `/adjust` confirmation end with the Console pointer;
+  - `/rolls roll:N` gives back Push, Luck, Heal, Tick and the stored attack's **Roll damage**, only in the
+    original channel, and offers none of them again once used. Damage rolled again spends no second round.
+
+  It has no list of kinds, so a new kind is not added to a table there. It gets a test method of its own,
+  here or in its feature's test file, that makes the question live through the real command or press, kills
+  the view, presses the old custom id through `apps/discord_bot/dead_buttons.py::reply` (or the gateway path
+  `ConnectionState.parse_interaction_create`, as the first test does), presses the recovered control, and
+  checks that the write happened once and that a second copy is refused. Working examples of the "kill the
+  view" step: the new `CocBot` in this file's `setUp`, `restart` and `dead` in `tests/test_opposed_rolls.py`,
+  `restart` in `tests/test_sanity_bout_triggers.py` (which stops the view and records its message with
+  `posted`). Calling `apps/discord_bot/questions.py::recover` directly with `custom=` or `roll=` is the
+  shorter form many feature tests use.
+- `tests/test_questions.py` fails when a new view or form class is neither a question nor a reviewed
+  exception.
+- The replay, `python tools/replay/replay.py <source dir> <output file>` (see
+  [CONTRIBUTING](../../CONTRIBUTING.md)), has a restart family that cuts a restart into every kind of scripted
+  sequence. Record the code before and after the change into the git-ignored `.replay/` folder and compare the
+  two with `python tools/replay/diff.py a b` (what the table sees) and `tools/replay/cmp_tables.py` (what the
+  database holds). A pure refactoring must leave the recording identical; a new button must explain every
+  difference. A button that no scripted sequence presses is not exercised by the replay.

@@ -1,0 +1,287 @@
+# Stored names
+
+For anyone about to rename a constant, a field, a key or a prefix: this page lists the names the bot writes to the
+database or to Discord and reads back later, so they must not be renamed.
+
+## Why these names are frozen
+
+A row written today is read by tomorrow's code, and a message posted today keeps its buttons for as long as Discord
+keeps the message. If the code renames a value that old rows or old posts still carry, the reader no longer finds it.
+Depending on the reader, that is a crash, a wrong answer or a silent loss.
+
+Three things make a rename expensive:
+
+- **Append-only tables.** Triggers refuse any change to `campaign_events` (`trg_campaign_events_no_edit` in
+  `data/sql/013_campaigns.sql`), `pulp_events` (`trg_pulp_events_no_update` in `data/sql/100_pulp.sql`) and
+  `roll_events` (`trg_roll_events_no_update` in `data/sql/014_rolls.sql`). A migration cannot simply `UPDATE` old
+  rows to a new name: it has to drop the trigger, rewrite the rows and create the trigger again. `AGENTS.md` says to
+  keep `pulp_events` append-only, so for that table the only way is a reader that accepts both names.
+- **Names compiled into the stored schema.** Triggers, views and CHECK constraints live in the database file. An
+  applied migration never runs again, so editing it changes nothing in an existing database.
+- **Posts already in Discord.** Their custom ids and footer text stay as they were posted.
+
+The safe pattern is to keep the old name and, if a new one is wanted, make every reader accept both. An example in
+the code: `cocbot/campaigns/sanity_bouts.py::_pick_codes` maps the old condition name `acromania` to its current
+table entry, because old conditions and History rows still carry it.
+
+What is not stored: class names and module names (no pickles; `Msg.__reduce__` in `cocbot/i18n.py` turns a message
+into plain text). One surprise: `apps/discord_bot/combat_views.py::_button_kind` compares view class names as strings
+(`"MajorConView"`, `"StabilisedView"`, `"DyingView"`, `"StdDyingView"`), so renaming one of those classes silently
+changes which line a damage post closes with.
+
+## The families
+
+Each family says where the name is written, where it is read, one example, and where the full list lives.
+
+### Migration numbers
+
+- **Written:** `schema_migrations(version, name)`, by `cocbot/db/migrate.py::migrate`.
+- **Read:** `cocbot/db/migrate.py::applied_versions` reads only `version`; `migrate` skips a file whose number is
+  in that set.
+- **Rule:** the three-digit number is frozen; the descriptive part of the file name may change (the stored `name`
+  is never compared). Changing a number re-runs that migration on every database. Two files with one number raise
+  `RuntimeError` in `cocbot/db/migrate.py::discover`. Upstream owns numbers below 100, this fork 100 and up, and
+  `data/sql/100_pulp.sql` must never be edited (`AGENTS.md`).
+- **Example:** `183_questions.sql` is version 183.
+
+### SQL functions that triggers call
+
+- **Written:** migration `data/sql/185_sheet_outbox.py` creates triggers `sheet_<table>_<INSERT|UPDATE|DELETE>`
+  that call `sheet_write(...)`, and trigger `sheet_history` on `campaign_events` that calls `sheet_event(...)`.
+- **Registered:** `cocbot/db/sheet_outbox.py::install` registers both with `create_function`;
+  `cocbot/db/connection.py::connect` calls it on every connection the project opens.
+- **Rule:** renaming either Python-side name makes every write that fires one of these triggers fail with "no such
+  function": updates to a ready investigator, and inserts, updates and deletes of its skills, ticks, talents,
+  weapons, conditions and carried marks, and every History row that names an investigator and a field (other than `roll` rows). A plain `sqlite3.connect` lacks the
+  functions for the same reason (`docs/ARCHITECTURE.md`, "Hand repairs").
+- **Example:** `SELECT sheet_write('investigators', NEW.investigator_id, ...)`.
+
+### Column names and kinds inside stored triggers and views
+
+- The 185 sheet triggers name their columns twice: in `UPDATE OF <columns>` and as quoted `json_object` keys. Those
+  keys become `sheet_outbox.field` (see `cocbot/db/sheet_outbox.py::_changes`) and then the text key
+  `con1d_<field>` when the change is posted (`cocbot/ui/sheet_changes.py::_part`). A renamed column needs the
+  triggers created again, and `con1d_<old name>` must stay as long as rows with the old field exist: pending rows
+  never age out (`cocbot/db/sheet_outbox.py::prune`).
+- `sheet_history` compares event kinds: `NEW.kind <> 'roll'` and `NEW.kind IN ('sanity_insanity',
+  'sanity_withdrawn', 'psy_halved')`.
+- `data/sql/179_development_roll_order.sql` has a trigger on `kind = 'development_phase'`.
+- `data/sql/181_campaign_scores.sql` creates the view `campaign_score_history`, which reads `field='talent'` and
+  the JSON keys `SAN` and `cthulhu_mythos` of `keeper_talent_changes.effects`.
+- **Full list:** the migrations under `data/sql/`.
+
+### Campaign event kinds (`campaign_events.kind`)
+
+- **Written:** `cocbot/campaigns/service.py::CampaignService._log` and
+  `cocbot/campaigns/sheet_log.py::log_sheet_change`; the kind `game_day` also by `data/sql/118_sanity_day.sql`. Pulp
+  Luck spends are logged as `pulp_<pulp_events kind>` (`cocbot/campaigns/service.py::CampaignService.pulp_change_in_tx`).
+- **Read:** SQL filters on `kind` across `cocbot/` and `apps/`, Python comparisons of `ev.kind` (for example the
+  revert code in `cocbot/campaigns/service.py`), the triggers above, and the History renderer
+  `cocbot/ui/keeper_text.py::event_line`.
+- **Rule:** no CHECK; the kinds are string constants spread over the modules that log them (grep `_log(` and
+  `log_sheet_change(`). Several kinds carry work labels and look like text keys, and seven of them **are** text
+  keys: `event_line` renders `fx18z_story`, `fx18z_key`, `fx18w_understanding`, `fx18v_pow`, `fx18q_treated`,
+  `fx17c2_died` and `fx17c2_spared` with `render(ev.kind, ...)`, so renaming one of those catalogue keys crashes
+  History for every campaign holding such a row. Every other kind is shown through `ev_<kind>`, which falls back to
+  `ev_other` when the key is missing.
+- **Example:** `b3_sheet_skill` (`cocbot/campaigns/sheet_log.py::SHEET_SKILL`), shown by `ev_b3_sheet_skill`.
+
+### Values inside campaign events that are parsed back
+
+`campaign_events.field`, `old_value` and `new_value` are not only shown: some readers test or parse them.
+
+- `field` is a closed vocabulary that readers compare: resources `hp`, `mp`, `san`, `luck`; `condition`, `talent`,
+  `believer`, `pow`, `hit`, `absorbed`, `insane_understanding`; story box keys on `fx18z_story`; judged kinds
+  (`dying`, `con`, `major_con`, `hourly`, `psychic`, from `cocbot/pulp/judged.py`) on `judged_roll` and
+  `judged_undone`.
+- `hp_hit.old_value` `kill` or `ignore` selects `fx18w_kill` / `fx18w_ignore` in `event_line`.
+- `dying_roll.new_value` `held`, `died` or `stale` selects the History line in `event_line`.
+- `judged_roll.new_value` `failed` or `held`; `judged_undone.old_value` is how it was undone (for example `luck`, `push`, `talent`):
+  `apps/discord_bot/pulp_next.py::judged_lines` builds `sw_w_how_<how>`, `sw_w_undone_<kind>` and
+  `sw_w_failed_<kind>` / `sw_w_held_<kind>` from them.
+- `sanity_int.new_value` is `#<roll id> success|failure` (written by
+  `cocbot/campaigns/sanity_day.py::int_result`); `cocbot/campaigns/sanity_day.py::int_record` finds it again with
+  `new_value LIKE '#<roll id> %'`.
+- `sanity_bout` / `pulp_bout` `new_value` is `<table key or title>: <entry name>`
+  (`cocbot/campaigns/sanity_bouts.py::log_bout`); `cocbot/campaigns/sanity_bouts.py::bout_result` splits it at the
+  last `": "` and looks both halves up in `data/pulp/tables.json`. Renaming a table key or an entry name in that file
+  orphans old rows.
+- `concealed_roll.new_value` is stored message JSON (see "Text keys in stored rows" below).
+- `rules` events carry `CampaignRules.to_json()` in `old_value` and `new_value`.
+- `log_sheet_change` writes `—` for "none".
+
+### Pulp event kinds, details and request ids (`pulp_events`)
+
+- **Kinds:** the CHECK in `data/sql/100_pulp.sql` (`scratch`, `avoid_death`, `ignore_fumble`, `halve_sanity`,
+  `stay_conscious`, `talent_spend`, `recover_luck`, `recover_luck_campaign`, `heal`). No later migration rebuilds the
+  table. Written by `cocbot/pulp/service.py::PulpService._apply`,
+  `cocbot/pulp/service.py::PulpService.recover_luck_campaign` and `cocbot/combat.py::give_back_heavy_hitter`.
+- **`detail_json`:** the field names of `cocbot/pulp/service.py::PulpActionResult` except `event_id`, `replayed` and
+  `states` (`_DETAIL_FIELDS`). `cocbot/pulp/service.py::_result_from_row` rebuilds the dataclass from the keys it
+  still knows, so a renamed field does not crash: old rows lose that value without a word. SQL also reads
+  `$.heal_kind` (`cocbot/pulp/spend_warnings.py::heal_notes`), and `cocbot/ui/pulp_text.py::heal_text` builds
+  `pp_heal_<heal_kind>`.
+- **`request_id` (idempotency keys):** UNIQUE, and matched again to make a repeated press do nothing. The formats are
+  frozen, because a changed format lets a retried request act twice:
+  - the request id itself for one action (`cocbot/pulp/service.py::PulpService._replay`);
+  - `<request>#<investigator id>` for each row of a campaign Luck recovery (`CAMPAIGN_REQUEST_SEP` in
+    `cocbot/pulp/service.py`);
+  - `hh_back:<event id>` for giving back a Heavy Hitter payment (`HH_BACK_KEY` in `cocbot/combat.py`);
+  - `nb_fumble:<roll id>` and `nb_heal:<roll id>` (`apps/discord_bot/pulp_next.py::fumble_key`,
+    `apps/discord_bot/pulp_next.py::heal_key`); `cocbot/combat.py::_ignored` parses the roll id back out of
+    `nb_fumble:`.
+- **Example:** kind `heal`, detail `{"heal_kind": "first_aid", ...}`.
+
+### Roll event kinds and success-level names
+
+- **`roll_events.kind`:** CHECK `IN ('luck_spent')` (`data/sql/014_rolls.sql`). Written by
+  `cocbot/rolls/service.py::RollService.spend_luck` and `cocbot/rolls/opposed.py::spend_tie_luck`; read by
+  `apps/discord_bot/roll_views.py::settled_already`. `request_id` is UNIQUE here too.
+- **Success levels:** `rolls.natural_level`, `rolls.effective_level`, `roll_events.old_level` and `new_level` hold
+  **member names** of `cocbot/mechanics/checks.py::SuccessLevel` (`FUMBLE`, `FAIL`, `SUCCESS`, `HARD`, `EXTREME`,
+  `CRITICAL`), written as `.name`. `cocbot/rolls/rules.py::level_from_name` accepts a member name or a value, so the
+  values (`"Hard Success"`) may change but the member names may not: every old roll would fail to load. The names
+  also build the text keys `lvl_<NAME>` (for example in `cocbot/ui/roll_text.py`), which nothing guards.
+- **`rolls.difficulty`:** CHECK-bounded (`regular`, `hard`, `extreme`), builds `diff_<difficulty>`.
+- **Example:** a Luck spend writes `old_level='FAIL'`, `new_level='SUCCESS'`; `/rolls` shows `lvl_SUCCESS`.
+
+### Question kinds and their snapshots (`questions`)
+
+A stored question is a decision posted with buttons that must still work after a restart (see
+[restart](restart.md)).
+
+- **Kinds:** written by `cocbot/campaigns/questions.py::ask`, reached through
+  `apps/discord_bot/questions.py::Question.ask`. No CHECK: the full list is the set of `kind` arguments to `.ask(`
+  calls, plus three built prefixes: `"campaign." + kind` (`apps/discord_bot/campaign_cog.py`), `"damage." + kind`
+  (`apps/discord_bot/combat_views.py`) and `"run." + kind` (`apps/discord_bot/pulp_run_views.py`).
+- **Read:** `apps/discord_bot/questions.py::recover` and `apps/discord_bot/questions.py::rebuild` dispatch on the
+  kind, often with `startswith("con.")`, `"sheet."`, `"keeper."`, `"damage."`, `"fatal"`, `"heal"`, so a renamed
+  prefix silently changes the routing. `cocbot/ui/keeper_text.py::waiting_text` renders `"wl_" + kind` with dots
+  turned into underscores, unguarded: a kind with no `wl_` key crashes the Keeper Console waiting list while such a
+  question is open. Open questions expire after 60 days (`cocbot/campaigns/questions.py::expire`).
+- **Other columns:** `audience` (`opener`, `opener_keeper`, `keeper`, `either`, `member`, `rollers`; read by
+  `cocbot/campaigns/questions.py::allowed`, where an unknown value falls to the owner-only branch); `status` CHECK
+  (`open`, `answered`, `stale`, `withdrawn`); `answer` values read back: `applied`, `expired`, `next:<question id>`
+  (written for a forwarded form, followed by `recover`).
+- **Snapshot JSON:** `{"data", "prompt", "premises", "sets", "amounts"}` (built in `Question.ask`), plus `roster`
+  (`cocbot/campaigns/questions.py::ask`). Keys read back include `data.group` (SQL
+  `json_extract(snapshot,'$.data.group')` in `cocbot/campaigns/questions.py::party_group`), `data.users`,
+  `data.version`, `data.seen`, `data.difficulty` (builds `diff_<difficulty>`) and `premises.hp`. `prompt` is the
+  posted text, stored as sent and never re-rendered.
+- **Dataclass fields:** `rebuild` re-creates these classes with `Cls(**data[...])`, so their field names are stored:
+  `cocbot/campaigns/party.py::Row` and `cocbot/campaigns/party.py::Readout`;
+  `cocbot/campaigns/sanity_day.py::DayState`, `cocbot/campaigns/sanity_day.py::Insanity` and
+  `cocbot/campaigns/sanity_day.py::News` (in `apps/discord_bot/questions.py::_news`);
+  `cocbot/campaigns/belief.py::Price`; `apps/discord_bot/pulp_tough_guy.py::About`;
+  `cocbot/pulp/amnesia.py::Suspension`; `cocbot/campaigns/service.py::Condition`;
+  `apps/discord_bot/roll_views.py::CheckArgs` with its nested `cocbot/combat_pick.py::Pick`;
+  `cocbot/pulp/states.py::Held`; `cocbot/pulp/roll_talents.py::Choice`. A renamed field makes recovery raise
+  `TypeError`; a removed one drops data.
+- **Example:** kind `talent`, asked in `apps/discord_bot/roll_views.py::KeeperPickView.__init__` with
+  `asdict(args)` of a `CheckArgs`; its Console line is `wl_talent`.
+
+### Condition keys
+
+- **`campaign_conditions.state_key`, `carried_marks.state_key`:** `dying`, `dead`, `unconscious_zero`,
+  `unconscious_con`, `major_wound`, `stabilised` (`cocbot/pulp/states.py::KEYS`).
+- **`bot_key`:** `indefinite`, `temporary`, `permanent` (`cocbot/campaigns/sanity_day.py`), `mythos_hardened`
+  (`cocbot/campaigns/hardened.py::HARDENED`), `talents_suspended` (`cocbot/pulp/amnesia.py::KEY`).
+- **`carried` / `carried_marks.detail`:** `{}` or `{"con_made": 1}` (`cocbot/campaigns/carried.py::CON_MADE`).
+- **Read:** `cocbot/pulp/states.py::held`, `cocbot/pulp/states.py::condition_name` (builds `s1_state_*`,
+  `s3_state_*`, `s2_cond_<bot_key>`, `fx18k_temporary`, `tr2_temporary_hour`, `b16n_cond_hardened`, `am_cond_*`
+  after a membership test, so an unknown key falls back to the label), SQL `bot_key IN (...)` in several views, and
+  the sheet outbox, whose `detail` for a condition is the JSON `[state_key, bot_key]`.
+- **Labels parsed back:** `campaign_conditions.label` is English text written by the bot, and some readers parse it:
+  `cocbot/pulp/amnesia.py::rounds_of` takes the number out of `Talents suspended (<n> rounds)`
+  (`LABEL_ROUNDS`); `condition_name` takes the hours of a temporary insanity from the first number in the label;
+  `cocbot/campaigns/sanity_bouts.py::explained_condition` matches `phobia` / `mania` heads (and their Chinese
+  forms) and the entry names of the bout tables. Changing those label formats breaks the reading of old rows.
+- **Example:** a Pulp hero at 0 HP gets `state_key='dying'`, label `Dying`, shown as `s1_state_dying`.
+- These tables have no append-only trigger, so a data migration can rewrite them; it must also rewrite pending
+  `sheet_outbox.detail` rows, and it cannot touch the labels already in `campaign_events`.
+
+### Dataclass fields stored as JSON
+
+- **`campaign_rules.rules_json`, `rolls.rules_json`, the `rules` event:** `cocbot/campaigns/rules.py::CampaignRules`
+  field names plus `"schema": 1`. Read by `cocbot/campaigns/rules.py::from_json`, which calls `validate`: an
+  unknown key raises `RulesError` (`rules_unknown`), so a renamed field crashes the loading of every old roll and
+  rule set that stored it (`cocbot/rolls/service.py` loads each roll's rules).
+  **Omitted fields have a meaning:** `CampaignRules.to_json` leaves out every fork field that holds its default
+  (only the four upstream fields are always written), and a missing field reads as the default of the code that
+  reads it. Changing a default therefore changes the rules of every stored campaign and roll that relied on it.
+- **`rolls.sanity_loss_json`:** fields of `cocbot/campaigns/sanity_loss.py::SanityLoss`, rebuilt with
+  `SanityLoss(**d)` in `cocbot/campaigns/sanity_loss.py::stored`. SQL reads `$.event_id` and `$.creature`.
+- **`rolls.psychic_cost_json`:** fields of `cocbot/pulp/psychic.py::Payment` minus `replayed`, rebuilt with
+  `Payment(**d)` in `cocbot/pulp/psychic.py::stored`. SQL reads and sets `$.con`, `$.hp_part` and `$.con_roll`.
+- **`pulp_events.detail_json`:** `PulpActionResult`, above (silent loss rather than a crash).
+- **`questions.snapshot`:** the classes listed under question kinds.
+- A renamed or removed field of `SanityLoss` or `Payment` raises `TypeError` on read.
+
+### Request keys
+
+- **`combat_damage.request_key`:** `dmg:<roll id>:<key>` (`apps/discord_bot/combat_views.py::roll_damage`),
+  `auto:<request>` (`apps/discord_bot/combat_views.py::auto_fire_roll`), `shots:<request>` (`apps/discord_bot/combat_views.py::shots_roll`). `cocbot/combat.py` and
+  `cocbot/combat_ammo.py` find rows again with `LIKE 'dmg:%'`, `'auto:%'`, `'shots:%'`; a renamed prefix hides old
+  rows from those queries.
+- **`sheet_outbox.attack`:** `damage:<damage id>`, passed to `apps/discord_bot/announcer.py::post` and looked up by
+  `apps/discord_bot/announcer.py::earlier_ammo` to keep the first ammunition line when an attack is edited.
+
+### Custom-id prefixes on posted buttons
+
+There are no persistent views: after a restart every press reaches `apps/discord_bot/dead_buttons.py::reply`, which
+reads the custom id. These formats are parsed, so posts already in Discord need them for as long as they exist:
+
+| Prefix | Made in | Parsed in |
+|---|---|---|
+| `question:<question id>:<suffix>` | `apps/discord_bot/questions.py::Question.tag` | `apps/discord_bot/questions.py::recover` |
+| `roll:<roll id>:<suffix>` | `apps/discord_bot/pulp_next.py::tell_luck_unseen` | `apps/discord_bot/dead_buttons.py::reply` |
+| `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/combat_luck_views.py::side_buttons` | `apps/discord_bot/dead_buttons.py::reply` |
+| `san.reduce:<roll id>:<event id>` | `apps/discord_bot/sanity_loss_views.py::ReduceView.__init__` | `apps/discord_bot/questions.py::recover` |
+| `san.talent:<event id>:<roll id or 0>` | `apps/discord_bot/sanity_day_views.py::SanityButtons.__init__` | `apps/discord_bot/questions.py::recover` |
+| `tr3_adjust:<interaction id>:set` or `:cancel` | `apps/discord_bot/adjust_commands.py::player_command` | `apps/discord_bot/dead_buttons.py::reply` (an expiry reply only) |
+
+Every other component has the random id discord.py gives it. `questions.message_id` is used for jump links and,
+in `dead_buttons.reply`, to find the opposed roll behind an old post whose buttons carry no prefix.
+
+### Posted text read back
+
+`apps/discord_bot/dead_buttons.py::_roll_number` reads the roll number from an embed footer that ends with the
+English or Chinese text of `b16p1_w_roll_no` (`Roll #<id>` / `检定 #<id>`). Rewording that key breaks the hint for
+old posts; it only drives a hint, never permission.
+
+### Text keys in stored rows
+
+- **Stored message JSON.** `cocbot/i18n.py::encode_msgs` stores a list of messages as
+  `[{"msg": key, "params": {...}, "text": English}]`, with nested messages stored the same way and dicts as
+  `{"dict": {...}}`; `cocbot/i18n.py::decode_msgs` turns them back into messages. Columns that hold it:
+  `investigators.creation_notes` (written at Finish by `cocbot/characters/service.py::InvestigatorService._finalize`
+  and by the sheet import, read by `apps/discord_bot/views.py::creation_notes_field`), the `notes` of
+  `investigators.imported_sheet` (`cocbot/export/sheet_import.py::stored_notes`), and `campaign_events.new_value`
+  of `concealed_roll` (`cocbot/campaigns/concealed.py::concealed_check`, read in `event_line`). A key that is gone,
+  or a parameter that no longer fits, does not crash: that message falls back to its stored English text, and loses
+  its Chinese and bilingual rendering for good. A nested message falls back on its own; the outer one still renders.
+- **Keys built from stored values.** Many screens build a key from a stored value (`wl_<question kind>`,
+  `con1d_<field>`, `lvl_<level>`, `b1_box_<box>` and more). A literal search does not find these uses. The list,
+  with which ones are guarded, is in [text keys](text-keys.md#keys-built-from-stored-values).
+
+### Enum-like columns with a CHECK
+
+Many TEXT columns are bounded by a CHECK in their table definition, for example `investigators.status` (`draft`,
+`ready`, `archived`), `user_preferences.language` (`en`, `zh`, `both`), `campaign_members.role` (`keeper`,
+`assistant`, `player`, which builds `kp_role_<role>`), `rolls.luck_scope`, `subject_kind`, `difficulty`,
+`sheet_outbox.delivery`. Changing a value needs a table rebuild, as `data/sql/015_rolls_target_range.py` does for
+`rolls`. **Full list:** `CHECK` in `data/sql/`.
+
+### Keys from data files stored in rows
+
+Skill keys (`investigator_skills`, `investigator_ticks`, `rolls.subject_key`, weapons), talent keys
+(`investigator_talents`, `roll_talents`, `keeper_talent_changes`, `pulp_events.detail_json`), occupation and
+archetype keys, story box keys (`investigators.backstory`, `cocbot/characters/sheet_rest.py::BACKSTORY_KEYS`) and
+bout table keys and entry names come from `data/` files or seed migrations and are stored as they are. Renaming one
+in a data file orphans the rows that hold it.
+
+## What was not traced
+
+The keys inside `investigators.experience_json`, `investigators.char_rolls`, `rolls.dice_json` and most of the
+keys of `combat_damage.detail_json` were not listed field by field. Treat them as frozen too: they
+are read back with `.get` or by name, and some feed built text keys (`fx13c_off_*`, `sw_c_*`, `cb_share_*`).

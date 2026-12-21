@@ -1,0 +1,139 @@
+# Who may write what
+
+This page is for someone whose change writes a hero's values, a roll, a stored question or a sheet
+change, and who needs to know which function to go through, which test will object, and where the
+transaction begins and ends.
+
+The short rules in [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) still hold:
+[roll outcomes](../ARCHITECTURE.md#roll-outcomes), [taking a hit](../ARCHITECTURE.md#taking-a-hit),
+[questions awaiting an answer](../ARCHITECTURE.md#questions-awaiting-an-answer) and
+[announcing finished sheet changes](../ARCHITECTURE.md#announcing-finished-sheet-changes). This page
+says how far the code keeps them. One check traced end to end, with its writes, is in
+[a-check](a-check.md).
+
+## The writers
+
+| What | The writer | Guard test |
+|------|-----------|------------|
+| Hit points (`investigators.hp_current`) | `cocbot/campaigns/hits.py::apply`. `cocbot/campaigns/hits.py::change` and `cocbot/campaigns/hits.py::sheet_update` call it. Use `cocbot/campaigns/hits.py::plan` for a preview or a question. `apply` raises if it is not inside a write transaction | `tests/test_hp_writer.py` |
+| Magic points (`mp_current`) | **No single writer.** In a campaign most writes go through `cocbot/campaigns/service.py::CampaignService._set_value` (for example `cocbot/campaigns/quick_adjust.py::keeper_adjust`). On a personal sheet they go through `cocbot/db/repo_investigators.py::update`, either from a sheet edit (`cocbot/characters/service.py::InvestigatorService.set_resources`, which ends in `hits.sheet_update`) or directly (a psychic power's cost in `cocbot/pulp/psychic.py`) | none |
+| Sanity (`san_current`) | **No single writer.** `CampaignService._set_value` writes it in a campaign and then runs `cocbot/campaigns/hardened.py::after_change`. Others call `repo_investigators.update` directly, which skips that step: `cocbot/campaigns/belief.py::convert`, `cocbot/campaigns/keeper_talents.py::revert`, `cocbot/characters/experience.py`, `cocbot/characters/service.py::InvestigatorService._set_skill`, `cocbot/pulp/service.py::PulpService._finish`, `cocbot/rolls/improvement.py::develop`. `cocbot/pulp/service.py::PulpService._apply` writes it in raw SQL on a personal sheet | none |
+| Luck (`investigators.luck`) | **No single writer.** Each writer is a guarded `UPDATE` that also checks that Luck still holds the value it read: `cocbot/rolls/service.py::RollService._spend` (personal sheet), `cocbot/campaigns/service.py::CampaignService.spend_luck_in_tx` (a Luck spend on a campaign roll), `cocbot/campaigns/service.py::CampaignService.pulp_change_in_tx` and `PulpService._apply` (Pulp spends; each records a `pulp_events` row), `cocbot/rolls/opposed.py::spend_tie_luck`, `cocbot/combat.py::give_back_heavy_hitter`, `CampaignService._set_value` (Keeper adjustments), and `repo_investigators.update` from a sheet edit | none |
+| Conditions (`campaign_conditions`, `carried_marks`) | **No single writer.** `campaign_conditions` rows are added, removed or relabelled by SQL in eleven files under `cocbot/`, among them `cocbot/campaigns/service.py::CampaignService._insert_condition` and `cocbot/campaigns/service.py::CampaignService.remove_condition`, `cocbot/pulp/states.py::_add` and `cocbot/pulp/states.py::_remove`, `cocbot/pulp/states_std.py::_add`, `cocbot/campaigns/hardened.py::add`, `cocbot/pulp/amnesia.py::suspend`, `cocbot/campaigns/sanity_day.py::_set`, and `cocbot/campaigns/carried.py`; `carried_marks` (a personal sheet's marks) has writers of its own. `grep -rnE "campaign_conditions\|carried_marks" cocbot` finds them all | `tests/test_sheet_outbox.py` checks only that every change is recorded for the sheet announcer, not who makes it |
+| Roll verdicts (`rolls`, `roll_events`) | A roll row is inserted only by `cocbot/rolls/service.py::RollService.roll_check` and `cocbot/rolls/service.py::RollService.insert_replacement` (a talent applied after the roll, a push). Its result changes only by a Luck spend: `RollService._spend`, and `spend_tie_luck` for an opposed tie. Database triggers in `data/sql/014_rolls.sql` refuse deleting a roll, changing its dice, target, difficulty or natural result, lowering `luck_spent`, or changing the Luck spent or the effective number without raising `state_version` (`trg_rolls_immutable`, `trg_rolls_no_delete`); they also refuse updating or deleting `roll_events`. Other updates of `rolls` touch only side columns (`sanity_loss_json`, `psychic_cost_json`, `opposed_of`). Readers take the verdict from `cocbot/rolls/outcome.py::outcome` | `tests/test_roll_outcome.py` (reads only) |
+| Stored questions (`questions`) | `cocbot/campaigns/questions.py::ask` inserts. `cocbot/campaigns/questions.py::answering` settles one, and `cocbot/campaigns/questions.py::finish` records how. `withdraw_forms`, `expire` and `revise` in the same file close or update others. `apps/discord_bot/questions.py` adds the prompt and the message id after posting (`Question.present`, `posted`). Two writers outside these files close questions themselves: `cocbot/campaigns/lifecycle.py::end` marks a campaign's open questions stale, and `cocbot/campaigns/sanity_day.py::int_result` marks other open `int` questions of the same encounter answered | `tests/test_questions.py` (Discord classes only) |
+| The sheet outbox (`sheet_outbox`) | Rows are written only by the SQL function `sheet_write`, which `cocbot/db/sheet_outbox.py::install` registers on every connection and migration 185's triggers call. `sheet_event`, also from `install`, links a History event to its row. Delivery state is changed only by `apps/discord_bot/announcer.py::_mark`. Old rows are removed by `cocbot/db/sheet_outbox.py::prune` | `tests/test_sheet_outbox.py` |
+
+Where there is no single writer, a new write follows the writer nearest to it in kind, and in a
+campaign logs a History event with `cocbot/campaigns/service.py::CampaignService._log`. A new sheet
+table or column also needs a trigger: see the sheet outbox test below.
+
+## What the guard tests enforce
+
+All four scan the source or the schema. None of them proves that a callback behaves correctly.
+
+**`tests/test_hp_writer.py`** parses every `.py` file under `apps/`, `cocbot/`, `scripts/` and `data/`
+(migrations under `data/sql/` are skipped) and fails on anything that looks like a write of
+`hp_current`. That means a SQL string that assigns it or inserts it into `investigators`, a dict key, a
+subscript or attribute assignment, a `hp_current=` keyword, a `setattr`, `COLUMNS["hp"]`, or
+`_set_value(…, …, "hp")`. It also follows a local name bound to `"hp_current"` inside one function. It
+cannot follow the key through mappings, helpers or SQL built at run time. The failure says to use
+`cocbot.campaigns.hits.apply`. Its exceptions:
+
+- whole files: `cocbot/campaigns/hits.py` (the writer), `cocbot/campaigns/creation.py`,
+  `cocbot/db/legacy_import.py` and `cocbot/export/sheet_import.py` (creating or importing a sheet is not
+  play);
+- four methods in `cocbot/characters/service.py` that are not scanned at all: `_switch_plan`, `_finalize`,
+  `copy` and `_set_resources`. `_set_resources` only builds the HP column into a mapping. The write goes
+  through `InvestigatorService._write`, which calls `hits.sheet_update`. Its caller `set_resources` calls
+  `refuse_if_playing` first;
+- in `cocbot/db/repo_investigators.py`, the keyword `hp_current=row["hp_current"]`, which only reads a row
+  into the dataclass.
+
+`CampaignService._set_value` also refuses `"hp"` at run time, with a `ValueError`.
+
+**`tests/test_roll_outcome.py`** fails when any file under `apps/`, `cocbot/`, `scripts/` or `data/` reads
+one of `met`, `effective_level`, `succeeded`, `headline` or `natural_met`. It looks for an attribute, a
+literal subscript, a `getattr` with a literal name, or importing `succeeded` from a module ending in
+`augment`. The failure says to use `cocbot.rolls.outcome.outcome(roll)`. The only exceptions are
+`cocbot/rolls/service.py` (it stores the levels, and `Roll.met` and `Roll.headline` call `outcome`) and
+`cocbot/rolls/outcome.py`. It checks reads, not writes: an `UPDATE rolls SET effective_level` in a string is
+not seen. It cannot see a verdict rebuilt from the dice, the target or the natural level.
+
+**`tests/test_questions.py`** collects every class under `apps/discord_bot/`. A class with a discord.py
+`View` or `Modal` among its bases (directly or through other classes in the folder) must also have a base
+that descends from `apps/discord_bot/questions.py::Question`, for example `QuestionView`, `QuestionModal`
+or `Decision`, unless it is listed in `EXCEPTIONS`. The listed classes do not settle game state, or they
+forward to a question on another view. `EXCEPTIONS` is keyed by the file's name without `.py`, not its
+path, and lists class names separated by spaces. It holds 27 files and 82 classes, for example
+`"keeper_check": "PostConcealedView"`, `"opposed_views": "OpposedModal"`,
+`"party_views": "ReadoutView LossModal AwardModal"`, `"questions": "Offers ReopenForm Pages"` and
+`"announcer": "View Modal"` (the bases themselves). Moving or renaming an exempt class means editing this
+table. The test cannot tell whether a callback actually uses `answering`, and it does not see bases
+attached at run time or under another name.
+
+**`tests/test_sheet_outbox.py`**, first test (`test_sheet_writes_have_triggers`): on a freshly built
+database, every table whose name starts with `investigator`, plus `campaign_conditions` and
+`carried_marks`, must have triggers named `sheet_<table>_<INSERT|UPDATE|DELETE>` (only `UPDATE` for
+`investigators`) that call `sheet_write(` and pass every column of the table outside the exception lists below: as `NEW.<column>` for an
+insert, `OLD.<column>` for a delete, and both for an update.
+It has three exception lists:
+
+- tables left out: `investigator_quick_values`, `investigator_occupation_picks` and
+  `investigator_skill_points`, which only drafts use;
+- columns of creation input that may be missing from a trigger: `creation_step`,
+  `creation_campaign_id`, `creation_validated`, `skill_point_stat`, `creation_talents`, `core_pending`,
+  `char_rolls`, `creation_notes`, `experience_package`, `experience_json`, `experience_san`, `age_band`,
+  `imported_sheet`, `quick_skills`, `occupation_id`;
+- bookkeeping columns: `investigator_id`, `owner_user_id`, `status`, `status_before_archive`,
+  `created_at`, `campaign_id`, `from_campaign_id`, `added_by`, `removed_by`, `state_source`, `carried`,
+  `carried_at`, `detail`, `added_at`, `updated_at`, `archived_at`, `rev`, `improvement_mark`, `source`,
+  `roll_id`, `kind`.
+
+A failure lists where the missing column appears in the code. The other two tests in the file drive
+real handlers and check delivery: a skill edit inside and outside a campaign, then a slash command, a
+button, a select and a form each posting their change, retry after a crash, late delivery by the
+start-up sweep, private and quiet changes, and a private roll whose Luck change is still announced.
+
+## Where transactions begin and end
+
+Find the openers with `grep -rn "BEGIN IMMEDIATE" apps cocbot scripts` and
+`grep -rn "one_tx(" apps cocbot`. There are several patterns, and one call path can mix them.
+
+- **The hand-rolled writer.** `if conn.in_transaction: conn.commit()`, then `BEGIN IMMEDIATE`, write,
+  commit or roll back. It appears inline (`RollService.spend_luck`, `cocbot/pulp/service.py::PulpService._run`,
+  `cocbot/campaigns/concealed.py::concealed_check`, `cocbot/campaigns/sanity_day.py::assess`, the judges in
+  `cocbot/pulp/states.py`) and as small private copies:
+  `cocbot/pulp/roll_talents.py::RollTalentService._begin`, `_begin` in `cocbot/rolls/opposed.py`,
+  `cocbot/rolls/improvement.py` and `cocbot/campaigns/wounds.py`, and `_tx` in `cocbot/pulp/amnesia.py`. On a
+  plain connection the first line commits whatever the caller had not committed yet.
+- **One transaction for several writers.** `cocbot/pulp/one_tx.py::one_tx` issues one `BEGIN IMMEDIATE`
+  and yields a `cocbot/pulp/one_tx.py::Shared` connection. On it a writer's `BEGIN` becomes a savepoint,
+  its commit releases the savepoint and its rollback undoes only its own writes. Everything commits when
+  the block ends, and an exception rolls it all back. Inside it, `in_transaction` is false until a nested
+  `BEGIN`, so the hand-rolled writers nest without committing early. `one_tx(conn, dry=True)` always rolls
+  back.
+- **Answering a stored question.** `cocbot/campaigns/questions.py::answering` is `one_tx` plus the
+  question's checks before the yield and `finish` after it. `apps/discord_bot/questions.py::Question.answering`
+  wraps it and also installs `cocbot/db/connection.py::using_connection`, so any helper in the block that
+  calls `get_conn` for the same database gets the transaction's connection instead of a new one. Send
+  to Discord only after the block has closed.
+- **Writers that join the caller's transaction.** Some functions write without opening or committing:
+  `RollService.roll_check(commit=False)`, `CampaignService.record_roll(commit=False)`,
+  `CampaignService.spend_luck_in_tx`, `CampaignService.pulp_change_in_tx`, `CampaignService._set_value`,
+  `CampaignService._log`, `cocbot/campaigns/questions.py::ask`, and `hits.apply`, which raises
+  `RuntimeError` when no write transaction is open.
+- **The campaign service's unit of work.** `cocbot/campaigns/service.py::CampaignService._tx` returns a
+  `_Transaction` that commits on success and rolls back on an exception. It issues no `BEGIN`, so the
+  transaction is the deferred one `sqlite3` starts at the first write.
+- **`with get_conn(path) as conn, conn:`** uses `sqlite3`'s own context manager, which commits at the end
+  of the block (for example `cocbot/campaigns/questions.py::expire` at start-up, and
+  `apps/discord_bot/announcer.py::_mark`).
+- **Small commits of their own.** `Question.ask` without a `tx`, `Question.present` and `posted` open a
+  connection through `get_conn` and commit one small write. Inside an answering block `get_conn` hands
+  them the block's `Shared` connection, where that commit does nothing, so they join the block.
+  `cocbot/combat.py::record_range` commits on the connection it is given.
+
+The sheet outbox rows are written by triggers on whatever connection makes the change, so they commit or
+roll back with it. Every connection must come from `cocbot/db/connection.py::connect` (through `get_conn`),
+which registers `sheet_write` and `sheet_event`. A plain `sqlite3` connection fails on a sheet write.

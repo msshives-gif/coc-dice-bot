@@ -1,0 +1,120 @@
+# Changing the code
+
+For anyone about to change this bot's code, person or coding agent: read this page first.
+
+The bot is a Discord dice bot for Call of Cthulhu 7th edition and Pulp Cthulhu. Players keep
+their investigators in Discord, roll checks against them, and play in campaigns that a Keeper
+runs from a private console. Everything is stored in one SQLite database, and every rule the
+bot applies is listed with its book page in `docs/PULP.md` and `docs/ROLLS.md`.
+
+The rules that are easy to break (no rulebook text, migration numbers, `pulp_events`, secrets,
+one running copy, pushing) are in [AGENTS.md](AGENTS.md). Read them; they are not repeated here.
+
+## The two layers
+
+- `cocbot/` holds the rules and the storage: dice, checks, investigators, campaigns, Pulp, the
+  text catalogue, the database. It has no Discord in it, with four exceptions today:
+  `cocbot/ui/check_embed_old.py` and `cocbot/ui/sheet_embed.py` import `discord` to build
+  embeds, and `cocbot/combat_skill.py` imports two naming helpers from the Discord layer inside
+  functions (`apps/discord_bot/main.py::specialization_title` in
+  `cocbot/combat_skill.py::switched`, `apps/discord_bot/improvement_views.py::skill_name` in
+  `cocbot/combat_skill.py::_name`).
+- `apps/discord_bot/` holds what Discord sees: the slash commands, the posts, their buttons and
+  forms. `apps/discord_bot/main.py` starts the bot (`apps/discord_bot/main.py::CocBot`) and
+  registers the free commands; the command groups are cogs.
+- `cocbot/ui/` sits between them: text and layout for posts and screens, without Discord objects
+  (except the two embed files above). Many `cocbot/` feature modules also import from it.
+- `apps/dashboard/` is an unfinished web scaffold. Nothing uses it.
+
+Inside each layer the modules are flat and large, and they import each other freely, mostly
+from inside functions. Do not read the package names as a strict hierarchy.
+
+## Where each moment of play lives
+
+| Moment | Rules and storage | Discord |
+|---|---|---|
+| Rolling a check | `cocbot/campaigns/checks.py`, `cocbot/characters/check_target.py`, `cocbot/rolls/service.py`, `cocbot/rolls/outcome.py`, `cocbot/pulp/roll_talents.py` | `apps/discord_bot/main.py` (`/check`), `apps/discord_bot/roll_views.py` |
+| A fight | `cocbot/combat.py`, `cocbot/combat_pick.py`, `cocbot/combat_ammo.py`, `cocbot/combat_luck.py` | `apps/discord_bot/combat_views.py`, `apps/discord_bot/weapon_pick_views.py` |
+| Wounds and healing | `cocbot/campaigns/hits.py`, `cocbot/campaigns/wounds.py`, `cocbot/pulp/states.py`, `cocbot/pulp/states_std.py` | `apps/discord_bot/wound_views.py`, `apps/discord_bot/zero_hit.py` |
+| Sanity | `cocbot/campaigns/sanity_loss.py`, `cocbot/campaigns/sanity_day.py`, `cocbot/campaigns/sanity_bouts.py` | `apps/discord_bot/sanity_loss_views.py`, `apps/discord_bot/sanity_day_views.py` |
+| Creating an investigator | `cocbot/characters/service.py`, `cocbot/occupations/service.py`, `cocbot/pulp/service.py` | `apps/discord_bot/views.py`, `apps/discord_bot/creation_views.py`, `apps/discord_bot/pulp_creation_views.py`, `apps/discord_bot/points_views.py`, `apps/discord_bot/review_views.py` |
+| The sheet | `cocbot/ui/sheet_text.py`, `cocbot/characters/sheet_rest.py`, `cocbot/export/sheet_pdf.py`, `cocbot/export/sheet_import.py` | `apps/discord_bot/views.py` (the editor), `apps/discord_bot/sheet_rest_views.py`, `apps/discord_bot/sheet_pdf_command.py` |
+| The Keeper Console | `cocbot/campaigns/service.py`, `cocbot/ui/keeper_text.py` | `apps/discord_bot/keeper_views.py`, `apps/discord_bot/keeper_check.py` |
+| Campaigns | `cocbot/campaigns/service.py`, `cocbot/campaigns/rules.py` | `apps/discord_bot/campaign_cog.py` (`/campaign` and `/keeper`) |
+| Pulp table actions | `cocbot/pulp/service.py`, `cocbot/pulp/rules.py` | `apps/discord_bot/pulp_cog.py`, `apps/discord_bot/pulp_views.py`, `apps/discord_bot/pulp_next.py` |
+
+Every command, its handler and its service: [docs/code/commands.md](docs/code/commands.md).
+One check followed from the command to its buttons and back: [docs/code/a-check.md](docs/code/a-check.md).
+
+## The pages for changing the code
+
+- [docs/code/commands.md](docs/code/commands.md): every slash command, where it is registered,
+  the handler, the service and the test file.
+- [docs/code/a-check.md](docs/code/a-check.md): one `/check` from the command to the post and back.
+- [docs/code/writes.md](docs/code/writes.md): who may write hit points, magic points, Sanity,
+  Luck, conditions, roll verdicts, questions and the sheet outbox, the tests that enforce it, and
+  where transactions begin and end.
+- [docs/code/restart.md](docs/code/restart.md): what survives a restart, and the checklist for
+  adding a button.
+- [docs/code/stored-names.md](docs/code/stored-names.md): names written to the database or to
+  Discord, which must never be renamed.
+- [docs/code/text-keys.md](docs/code/text-keys.md): the text catalogue and an index of its key
+  families.
+- [docs/code/release.md](docs/code/release.md): shipping a change to the live bot.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the data model and the design decisions.
+
+## Tests
+
+Run `python -m pytest -q` from the project's virtual environment. The suite ends with its wall
+time against a budget (`BUDGET_SECONDS` in `tests/conftest.py`) and its slowest test files.
+Over budget means tests to cut or set-up to share. Tests get a database from
+`tests/helpers.py::fresh_db`, which copies one bootstrapped database. While you work, run the
+test files your change touches; run the whole suite once per batch, before a push.
+`tests/test_docs.py` runs `tools/docs_check.py`, which checks that every link, backticked
+path and `file.py::name` in the docs (outside `docs/audit/`) exists: when you move or rename
+code, it names the pages to fix.
+
+When to write a test at all, and when to delete one: [AGENTS.md](AGENTS.md), "Pace and tests".
+
+## The replay
+
+The replay plays about 2,500 scripted table sequences through an offline Discord client with
+seeded dice and a fixed clock: hits, questions, rolls, creation, sheet editing, joining, the PDF
+exchange, and a restart cut into every kind of sequence. It records what the table would see
+and what the database holds.
+
+- `python tools/replay/replay.py <source dir> <output file>` records one tree of the code
+  (about 150 seconds). Two runs of the same code give byte-identical files.
+- `python tools/replay/diff.py a b` lists what the table would see differently between two
+  recordings; `python tools/replay/cmp_tables.py a b` lists what the database holds differently.
+- Recordings go in the git-ignored `.replay/` folder. Never commit one.
+- A refactoring must leave the recording identical. A behaviour change must explain every
+  difference.
+
+## Conventions for new code
+
+These apply to new code. Existing names are not renamed wholesale.
+
+- **Names say what a thing does.** Modules, functions and text keys are named for what they do,
+  never for the piece of work that added them: no `fx18`, `b16`, `_next`, `_old`.
+- **Text keys.** Every user-facing string lives in `cocbot/i18n.py`. A new key is
+  `<moment>_<what>` (for example `sanity_loss_title`), with the English and the Chinese side by
+  side. Existing text keys are frozen, as is every stored name:
+  [docs/code/stored-names.md](docs/code/stored-names.md) and
+  [docs/code/text-keys.md](docs/code/text-keys.md).
+- **Imports go at the top of the file.** An import inside a function stays only for a real import
+  cycle, an optional dependency or deliberate start-up timing, with a short comment saying which.
+- **`cocbot` never imports `apps` or `discord`.** The four exceptions that exist today are named
+  under "The two layers"; do not add a fifth.
+- **Forms.** A form field is added with `apps/discord_bot/announcer.py::Modal.add_text`.
+- **Buttons.** A button that must still work after a restart is a stored question:
+  [docs/code/restart.md](docs/code/restart.md).
+- **The sheet.** Every sheet change goes through the writers named in
+  [docs/code/writes.md](docs/code/writes.md): hit points only through
+  `cocbot/campaigns/hits.py::apply`, a roll's result only through `cocbot/rolls/service.py`.
+  Magic points, Sanity, Luck and conditions have several writers today; a new write follows the
+  nearest one in kind and does not add another route.
+- **Commands.** Register a command through `apps/discord_bot/announcer.py` (its `Tree.command`
+  or `command`), so that sheet changes it makes are delivered:
+  [docs/code/commands.md](docs/code/commands.md).
+- **Schema changes** go in a new migration, 101 and up ([AGENTS.md](AGENTS.md), "Migrations").
