@@ -80,6 +80,11 @@ def _investigator(conn, investigator_id: int):
     return repo_investigators.get(conn, investigator_id)
 
 
+def _name_of_conn(conn, investigator_id: int) -> str:
+    inv = _investigator(conn, investigator_id)
+    return inv.name if inv is not None else f"#{investigator_id}"
+
+
 def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = False,
                 bonus: Optional[str] = None, npc=None) -> Tuple[C.Damage, bool]:
     """Return the damage row and whether this call rolled it, once per attack.

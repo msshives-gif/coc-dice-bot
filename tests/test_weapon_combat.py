@@ -1,4 +1,4 @@
-"""Weapon damage, armour, range and automatic fire (cocbot.combat, cocbot.combat_damage, cocbot.combat_sets, apps/discord_bot/combat_views.py).
+"""Weapon damage, armour, range and automatic fire (cocbot.combat, cocbot.combat_damage, cocbot.combat_apply, cocbot.combat_sets, apps/discord_bot/combat_views.py).
 
 Expected values are worked out by hand from the dice fed in and the Keeper Rulebook (pp. 103-116, docs/ROLLS.md
 "Combat"): Ada (Pulp, STR 60 + SIZ 65 = 125: damage bonus +1D4) and Erin (Pulp, 24 hit points) in Masks.
@@ -263,7 +263,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertIn("1D3 max 3 + DB 1D2 max 2 = **5**", whip)
 
     def test_absorbed_shot_can_be_reassigned_after_a_later_wound(self):
-        from apps.discord_bot.combat_views import apply_damage
+        from cocbot.combat_apply import apply_damage
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.sheet_rest import SheetRestService
         shot = self.check("Handgun", 1, 3, weapon=".38 revolver")

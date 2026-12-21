@@ -29,6 +29,7 @@ import discord
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
+from cocbot import combat_apply as CA
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
@@ -382,7 +383,7 @@ class ToughGuyButtons:
             rows = [(1, d.hits[0]["total"] // share[3], h.full, h.full - h.off, res) for h, res in out]
         else:
             rows = [(h.n, d.hits[h.n - 1]["total"], h.full, h.full - h.off, res) for h, res in out]
-        a = CV.Applied(d, name, None, rows, self.about.campaign_id, iid)
+        a = CA.Applied(d, name, None, rows, self.about.campaign_id, iid)
         text, view = CV.applied_post(self.db_path, a, lang, f"b15t:{interaction.id}")
         if view is None and all(not res or not res.states for _, res in out):
             return line, None

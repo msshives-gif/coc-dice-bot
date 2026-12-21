@@ -265,7 +265,7 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.values()[0], 20)
         # Ada opens a payment on a pending hit that is then applied whole to someone else (Erin,
         # straight to the service): Confirm refuses and takes no Luck
-        from apps.discord_bot.combat_views import apply_damage
+        from cocbot.combat_apply import apply_damage
         other = brawl(1, 1)
         asked = press(other, "Tough Guy (10 Luck)")
         with self.conn() as c:

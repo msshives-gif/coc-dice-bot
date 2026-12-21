@@ -5,7 +5,8 @@ from typing import List, Optional, Sequence
 
 from cocbot import combat as C
 from cocbot import weapon_list as WL
-from cocbot.combat_damage import _investigator
+from cocbot.combat_apply import BLAST_RINGS
+from cocbot.combat_damage import _name_of_conn
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.rolls.outcome import outcome
@@ -192,9 +193,6 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reve
 
 def _damage_weapon(d, lang):
     return render("fx18x_attack", lang) if d.detail.get("typed_attack") else _weapon_label(d.weapon_name, lang)
-
-
-BLAST_RINGS = {1: "fx18x_full", 2: "fx18x_half", 4: "fx18x_quarter"}
 
 
 def _blast_lines(d, lang):
@@ -608,8 +606,3 @@ def _applied_hit_lines(det: dict, lang: str) -> List[str]:
     parts = [render("fx13c_applied_one", lang, shot=hits[int(n) - 1].get("shot", n) if int(n) <= len(hits) else n,
                     name=v[1]) for n, v in sorted(applied.items(), key=lambda kv: int(kv[0]))]
     return [render("fx13c_applied_hits", lang, list=" · ".join(parts))]
-
-
-def _name_of_conn(conn, investigator_id: int) -> str:
-    inv = _investigator(conn, investigator_id)
-    return inv.name if inv is not None else f"#{investigator_id}"
