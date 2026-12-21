@@ -10,7 +10,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from apps.discord_bot.keeper.campaign_cog import CampaignCog, KeeperCog
+from apps.discord_bot.campaigns.campaign_cog import CampaignCog
+from apps.discord_bot.keeper.keeper_cog import KeeperCog
 from apps.discord_bot.sheet.characters_cog import CharacterCog
 from apps.discord_bot.play.luck.pulp_cog import PulpCog
 from apps.discord_bot.posts.panels import reply_error, Ctx

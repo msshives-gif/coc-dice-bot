@@ -1,3 +1,5 @@
+local apps.discord_bot.campaigns.campaign_cog -> discord.keeper
+local apps.discord_bot.campaigns.campaign_confirmations -> discord.keeper
 local apps.discord_bot.campaigns.join_views -> discord.keeper
 local apps.discord_bot.creation.arrange_views -> discord.sheet
 local apps.discord_bot.creation.campaign_choice_views -> discord.sheet
@@ -6,7 +8,7 @@ local apps.discord_bot.creation.creation_views -> discord.sheet
 local apps.discord_bot.creation.experience_views -> discord.sheet
 local apps.discord_bot.creation.pulp_creation_views -> discord.sheet
 local apps.discord_bot.creation.review_views -> discord.sheet
-local apps.discord_bot.keeper.campaign_cog -> discord.main
+local apps.discord_bot.keeper.keeper_cog -> discord.main
 local apps.discord_bot.keeper.keeper_views -> discord.recovery
 local apps.discord_bot.play.combat.ammo_views -> discord.sheet
 local apps.discord_bot.play.combat.pulp_tough_guy -> discord.keeper
@@ -15,9 +17,7 @@ local apps.discord_bot.play.luck.pulp_cog -> discord.keeper
 local apps.discord_bot.play.sanity.belief_views -> discord.keeper
 local apps.discord_bot.play.sanity.pulp_failures -> discord.keeper
 local apps.discord_bot.play.sanity.pulp_table_next -> discord.recovery
-local apps.discord_bot.play.sanity.sanity_day_views -> discord.keeper
 local apps.discord_bot.play.sanity.sanity_day_views -> discord.recovery
-local apps.discord_bot.play.wounds.wound_views -> discord.keeper
 local apps.discord_bot.posts.announcer -> discord.play
 local apps.discord_bot.posts.panels -> discord.sheet
 local apps.discord_bot.posts.post_views -> discord.play

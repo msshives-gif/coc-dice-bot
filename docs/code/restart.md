@@ -137,9 +137,9 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `keeper.adjust` | the Console's Adjust form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::AdjustModal` | the same form |
 | `keeper.change` | the Console's Change sheet form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::ChangeModal` | the same form, once it has been seen |
 | `keeper.condition` | the Console's Condition form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::ConditionModal` | the same form |
-| `campaign.leave` | confirm leaving a campaign | opener | `apps/discord_bot/keeper/campaign_cog.py::_confirm_command` | Resume, `apps/discord_bot/keeper/campaign_cog.py::confirm_leave` |
-| `campaign.remove` | confirm removing a player | opener_keeper | `apps/discord_bot/keeper/campaign_cog.py::_confirm_command` | Resume, `apps/discord_bot/keeper/campaign_cog.py::confirm_remove` |
-| `campaign.end` | confirm ending a campaign | opener_keeper | `apps/discord_bot/keeper/campaign_cog.py::confirm_end` | Resume, `apps/discord_bot/keeper/campaign_cog.py::confirm_end` |
+| `campaign.leave` | confirm leaving a campaign | opener | `apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command` | Resume, `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_leave` |
+| `campaign.remove` | confirm removing a player | opener_keeper | `apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command` | Resume, `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_remove` |
+| `campaign.end` | confirm ending a campaign | opener_keeper | `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_end` | Resume, `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_end` |
 | `campaign.luck` | confirm the Keeper's campaign Luck recovery | opener_keeper | `apps/discord_bot/play/luck/pulp_views.py::confirm_then_post` | Resume, `apps/discord_bot/play/luck/pulp_views.py::keeper_luck_recovery` |
 | `spend` | confirm a Pulp Luck spend | opener | `apps/discord_bot/play/luck/pulp_views.py::confirm_then_post` | Resume, `apps/discord_bot/play/luck/pulp_views.py::start_spend` |
 | `personal.luck` | confirm a hero's own Luck recovery | opener | `apps/discord_bot/play/luck/pulp_cog.py::confirm_recovery` | Resume, `apps/discord_bot/play/luck/pulp_cog.py::confirm_recovery` |

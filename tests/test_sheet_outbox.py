@@ -84,7 +84,9 @@ def test_finished_editor_saves_and_refreshes_inside_and_outside_a_campaign():
 def test_all_interactions_and_recovery():
     discord = pytest.importorskip("discord")
     from apps.discord_bot.posts import announcer
-    from apps.discord_bot.main import CocBot, CharacterCog, CampaignCog, KeeperCog, PulpCog, register_commands
+    from apps.discord_bot.campaigns.campaign_cog import CampaignCog
+    from apps.discord_bot.keeper.keeper_cog import KeeperCog
+    from apps.discord_bot.main import CocBot, CharacterCog, PulpCog, register_commands
 
     async def exercise(path, iid):
         bot = CocBot(path)

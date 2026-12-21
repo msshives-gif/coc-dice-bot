@@ -67,12 +67,12 @@ def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id
 
 
 def _ctx(db_path: str, interaction: discord.Interaction):
-    from apps.discord_bot.keeper.campaign_cog import _ctx as campaign_ctx
+    from apps.discord_bot.campaigns.campaign_context import _ctx as campaign_ctx
     return campaign_ctx(db_path, interaction)
 
 
 def _resolve(conn, interaction: discord.Interaction, investigator: str, campaign: Optional[str]):
-    from apps.discord_bot.keeper.campaign_cog import resolve_campaign
+    from apps.discord_bot.campaigns.campaign_context import resolve_campaign
     svc = CampaignService(conn)
     camp = resolve_campaign(svc, interaction.user.id, getattr(interaction, "channel_id", None), campaign,
                             KEEPER_ROLES)

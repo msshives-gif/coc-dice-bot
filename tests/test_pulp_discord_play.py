@@ -78,7 +78,8 @@ def masks(conn, ada_id, pulp=True):
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class PulpDiscordTests(unittest.TestCase):
     def setUp(self, seed=heroes, *, in_memory=False):
-        from apps.discord_bot.keeper.campaign_cog import CampaignCog, KeeperCog
+        from apps.discord_bot.campaigns.campaign_cog import CampaignCog
+        from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.play.luck.pulp_cog import PulpCog
 

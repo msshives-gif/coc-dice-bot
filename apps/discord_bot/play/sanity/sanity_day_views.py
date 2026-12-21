@@ -957,7 +957,7 @@ def day_text(conn, campaign_id: int, keeper_id: object, number: int, rows, lang:
 
 async def day_command(db_path: str, interaction: discord.Interaction) -> None:
     """/keeper day: in a campaign channel, a Keeper or assistant begins a new game day, posted there."""
-    from apps.discord_bot.keeper.campaign_cog import _ctx
+    from apps.discord_bot.campaigns.campaign_context import _ctx
     ctx = _ctx(db_path, interaction)
     channel = getattr(interaction, "channel_id", None)
     try:

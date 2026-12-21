@@ -42,7 +42,8 @@ def d100(*values):
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class RollDiscordTests(unittest.TestCase):
     def setUp(self):
-        from apps.discord_bot.keeper.campaign_cog import CampaignCog, KeeperCog
+        from apps.discord_bot.campaigns.campaign_cog import CampaignCog
+        from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.main import CocBot, register_commands
         from cocbot.characters.service import InvestigatorService
         from cocbot.db.bootstrap import bootstrap

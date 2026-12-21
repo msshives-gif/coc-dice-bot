@@ -291,7 +291,8 @@ class DiscordTests(unittest.TestCase):
         self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "coc7e"})
         self.env.start()
         self.addCleanup(self.env.stop)
-        from apps.discord_bot.keeper.campaign_cog import CampaignCog, KeeperCog
+        from apps.discord_bot.campaigns.campaign_cog import CampaignCog
+        from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.sheet.characters_cog import CharacterCog
         from apps.discord_bot.main import CocBot, register_commands
         from cocbot.db.bootstrap import bootstrap

@@ -46,7 +46,7 @@ class JoinOfferView(Question, OwnedView):
 
     def _joiner(self, campaign_id: int, question):
         async def join(interaction: discord.Interaction) -> None:
-            from apps.discord_bot.keeper.campaign_cog import join_action
+            from apps.discord_bot.campaigns.campaign_cog import join_action
             from apps.discord_bot.keeper.keeper_views import announce
             try:
                 with question.answering(interaction, campaign_id) as conn:

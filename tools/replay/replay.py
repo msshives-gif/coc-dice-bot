@@ -105,7 +105,10 @@ def bot_module(stem):
 
 CocBot, register_commands = bot_module("main").CocBot, bot_module("main").register_commands
 CharacterCog = bot_module("characters_cog").CharacterCog
-CampaignCog, KeeperCog = bot_module("campaign_cog").CampaignCog, bot_module("campaign_cog").KeeperCog
+campaign_cog = bot_module("campaign_cog")
+CampaignCog = campaign_cog.CampaignCog
+# Older checkouts kept both groups in campaign_cog.
+KeeperCog = getattr(campaign_cog, "KeeperCog", None) or bot_module("keeper_cog").KeeperCog
 PulpCog = bot_module("pulp_cog").PulpCog
 dead_buttons = bot_module("dead_buttons")
 from cocbot.campaigns.service import CampaignService

@@ -76,7 +76,7 @@ async def _still_here(db_path, interaction, ro, lang) -> bool:
 
 def _read(db_path: str, interaction, what: str) -> Readout:
     """The readout for this channel's campaign: a Keeper or assistant of it, in its channel (refusals raise)."""
-    from apps.discord_bot.keeper.campaign_cog import resolve_campaign
+    from apps.discord_bot.campaigns.campaign_context import resolve_campaign
     channel = getattr(interaction, "channel_id", None)
     with get_conn(db_path) as conn:
         svc = CampaignService(conn)

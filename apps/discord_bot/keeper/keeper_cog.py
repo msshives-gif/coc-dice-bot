@@ -1,0 +1,485 @@
+"""The /keeper commands for running a campaign and opening the Keeper Console."""
+from __future__ import annotations
+
+from typing import List, Optional, Sequence
+
+import discord
+from discord import app_commands
+
+from apps.discord_bot.campaigns.campaign_confirmations import confirm_end, confirm_remove
+from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, _Base, _send, resolve_campaign
+from apps.discord_bot.keeper.adjust_commands import DESCRIBE as ADJUST_DESCRIBE, investigator_choices, keeper_command
+from apps.discord_bot.keeper.change_options import _closest_what, change_choices
+from apps.discord_bot.keeper.keeper_views import announce, ask_confirmation, render_roster
+from apps.discord_bot.keeper.rule_options import (
+    FUMBLE_CHOICES, FUMBLE_COST_CHOICES, IMPROVEMENT_CHOICES, LUCK_CAP_CHOICES,
+    PULP_ONLY_RULES, RULESET_CHOICES, TALENT_PICK_CHOICES, rules_changes,
+)
+from apps.discord_bot.posts import announcer
+from apps.discord_bot.posts.panels import reply_error
+from cocbot.campaigns.creation import heroes_over_talents
+from cocbot.campaigns.keeper_sheet import keeper_change
+from cocbot.campaigns.lifecycle import rename as rename_campaign, check_end
+from cocbot.campaigns.quick_adjust import find_investigator
+from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService
+from cocbot.characters.service import CharacterError, NotFound
+from cocbot.db.connection import get_conn
+from cocbot.db.repo_investigators import get as repo_get
+from cocbot.i18n import Msg, render
+from cocbot.preferences import get_language
+from cocbot.pulp.low_hp import keeper_set_low_hp
+from cocbot.pulp.states import unfit_line
+from cocbot.rulesets import PULP, default_ruleset
+from cocbot.ui.keeper_text import mention, rules_summary
+from cocbot.ui.pulp_text import notes_text, ruleset_name
+
+
+CHECK_DIFFICULTIES = [app_commands.Choice(name="Regular", value="regular"),      # as /check's
+                      app_commands.Choice(name="Hard", value="hard"),
+                      app_commands.Choice(name="Extreme", value="extreme")]
+
+
+class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console for campaigns you run"):
+    def _resolve(self, interaction: discord.Interaction, campaign: Optional[str], roles=KEEPER_ROLES) -> Campaign:
+        with get_conn(self.db_path) as conn:
+            return resolve_campaign(CampaignService(conn), interaction.user.id,
+                                    getattr(interaction, "channel_id", None), campaign, roles)
+
+    @announcer.command(name="panel", description="Open the private Keeper Console")
+    @app_commands.describe(campaign=CAMPAIGN_DESC)
+    async def panel(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
+        ctx = self.ctx(interaction)
+        try:
+            camp = self._resolve(interaction, campaign)
+            embed, view = render_roster(ctx, camp.id)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+    @announcer.command(name="invite", description="Invite a player (or approve their pending request)")
+    @app_commands.describe(user="Player to invite", campaign=CAMPAIGN_DESC)
+    async def invite(self, interaction: discord.Interaction, user: discord.User,
+                     campaign: Optional[str] = None) -> None:
+        ctx = self.ctx(interaction)
+        notes: Sequence[Msg] = ()
+        try:
+            camp = self._resolve(interaction, campaign)
+            with get_conn(self.db_path) as conn:
+                svc = CampaignService(conn)
+                pending = {m.user_id: inv for m, inv in svc.pending(interaction.user.id, camp.id)}
+                status = svc.invite(interaction.user.id, camp.id, user.id)
+                inv = pending.get(str(user.id))
+                if status == "active" and inv is not None:     # approved a request: its notes
+                    notes = svc.join_warnings(camp.id, inv)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        if status == "invited":
+            text = render("kp_invited", ctx.lang, user=mention(user.id), campaign=camp.name)
+        else:                                           # the hero who joins is named
+            text = render("cs_k_invite_approved", ctx.lang, user=mention(user.id), campaign=camp.name,
+                          name=inv.name if inv else "?")
+        if notes:
+            text += "\n" + notes_text(notes, ctx.lang)
+        await _send(interaction, text[:2000])
+        if status == "invited":                         # the player is told
+            post = render("un_post_invited", ctx.lang, keeper=mention(interaction.user.id), user=mention(user.id),
+                          campaign=camp.name)
+        else:
+            post = render("un_post_approved", ctx.lang, user=mention(user.id), name=inv.name if inv else "?",
+                          campaign=camp.name)
+            low = [n for n in notes if getattr(n, "code", None) in ("cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]
+            if low:
+                post += "\n" + notes_text(low, ctx.lang)
+        await announce(interaction, self.db_path, camp.id, post, ctx.lang)
+
+    @announcer.command(name="remove", description="Remove a player from a campaign")
+    @app_commands.describe(user="Player to remove", reason="Reason (kept in the campaign history)",
+                           campaign=CAMPAIGN_DESC)
+    async def remove(self, interaction: discord.Interaction, user: discord.User, reason: Optional[str] = None,
+                     campaign: Optional[str] = None) -> None:
+        ctx = self.ctx(interaction)
+        try:
+            camp = self._resolve(interaction, campaign)
+            with get_conn(self.db_path) as conn:
+                CampaignService(conn).members(interaction.user.id, camp.id)   # Keeper roles, before asking
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+
+        await confirm_remove(interaction, ctx, camp, user, reason)
+
+    @announcer.command(name="assistant", description="Grant or revoke assistant Keeper (primary Keeper only)")
+    @app_commands.describe(user="User", enabled="True to grant, False to revoke", campaign=CAMPAIGN_DESC)
+    async def assistant(self, interaction: discord.Interaction, user: discord.User, enabled: bool,
+                        campaign: Optional[str] = None) -> None:
+        ctx = self.ctx(interaction)
+        try:
+            camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
+            with get_conn(self.db_path) as conn:
+                CampaignService(conn).set_assistant(interaction.user.id, camp.id, user.id, enabled)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        code = "kp_assistant_added" if enabled else "kp_assistant_removed"
+        await _send(interaction, render(code, ctx.lang, user=mention(user.id), campaign=camp.name))
+
+    @announcer.command(name="channel", description="Link or unlink this channel (primary Keeper only)")
+    @app_commands.describe(link="True to link this channel, False to unlink it", campaign=CAMPAIGN_DESC)
+    async def channel(self, interaction: discord.Interaction, link: bool, campaign: Optional[str] = None) -> None:
+        ctx = self.ctx(interaction)
+        try:
+            camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
+            with get_conn(self.db_path) as conn:
+                svc = CampaignService(conn)
+                if link:
+                    svc.link_channel(interaction.user.id, camp.id, ctx.channel_id, guild_id=interaction.guild_id)
+                else:
+                    svc.unlink_channel(interaction.user.id, camp.id, ctx.channel_id)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        code = "kp_channel_linked" if link else "kp_channel_unlinked"
+        await _send(interaction, render(code, ctx.lang, campaign=camp.name))
+
+    @announcer.command(name="rules", description="Show or change campaign rules (changes: primary Keeper only)")
+    @app_commands.describe(critical_max="Rolls at or under this are criticals (1 = RAW, up to 5)",
+                           fumble="Fumble rule",
+                           luck_spending="Optional rule: players may spend Luck to lower a roll",
+                           campaign=CAMPAIGN_DESC,
+                           ruleset="Standard 7e or Pulp Cthulhu (roll rules and Pulp Luck spends)",
+                           luck_cap="Pulp option: most Luck one roll may take",
+                           talents="Pulp option: talents per hero at creation (book: 2)",
+                           certain_death="Pulp option: allow Avoiding Certain Death",
+                           halve_sanity="Pulp option: allow halving a Sanity loss with Luck",
+                           fumble_cost="Pulp option: Luck to ignore a fumble or malfunction",
+                           other_rulesets="Let investigators of another ruleset join (their sheet, this campaign's rolls)",
+                           skill_cap="Highest starting skill value at creation (30-200; 0 = no cap; default 80)",
+                           talent_pick="Pulp: who picks the effect of Scary, Shadow and Handy (default the Keeper)",
+                           improvement="Which skill rolls offer an improvement tick (default: successes, the book's rule)",
+                           packages="Investigators may take an experience package at creation (default yes)",
+                           age="Standard 7e: the age table changes characteristics at creation (default yes)",
+                           low_hp="Pulp option: low-pulp hit points, (CON+SIZ)/10, for drafts made for it (default no)",
+                           mythos_hardened="Mythos Hardened: Cthulhu Mythos above Sanity halves every later loss (default no)",
+                           modern="Modern-day game: offer Computer Use and Electronics (default no: 1920s and Pulp)")
+    @app_commands.choices(fumble=FUMBLE_CHOICES, ruleset=RULESET_CHOICES,
+                          luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES, talent_pick=TALENT_PICK_CHOICES,
+                          improvement=IMPROVEMENT_CHOICES)
+    async def rules(self, interaction: discord.Interaction,
+                    critical_max: Optional[app_commands.Range[int, 1, 5]] = None,
+                    fumble: Optional[app_commands.Choice[str]] = None,
+                    campaign: Optional[str] = None,
+                    luck_spending: Optional[bool] = None,
+                    ruleset: Optional[app_commands.Choice[str]] = None,
+                    luck_cap: Optional[app_commands.Choice[int]] = None,
+                    talents: Optional[app_commands.Range[int, 0, 4]] = None,
+                    certain_death: Optional[bool] = None,
+                    halve_sanity: Optional[bool] = None,
+                    fumble_cost: Optional[app_commands.Choice[int]] = None,
+                    other_rulesets: Optional[bool] = None,
+                    skill_cap: Optional[app_commands.Range[int, 0, 200]] = None,
+                    talent_pick: Optional[app_commands.Choice[str]] = None,
+                    improvement: Optional[app_commands.Choice[str]] = None,
+                    packages: Optional[bool] = None,
+                    age: Optional[bool] = None,
+                    low_hp: Optional[bool] = None,
+                    mythos_hardened: Optional[bool] = None,
+                    modern: Optional[bool] = None) -> None:
+        ctx = self.ctx(interaction)
+        pulp = {"ruleset": ruleset.value if ruleset else None, "luck_cap": luck_cap.value if luck_cap else None,
+                "pulp_talents": talents, "pulp_avoid_death": certain_death, "pulp_halve_san": halve_sanity,
+                "pulp_fumble_cost": fumble_cost.value if fumble_cost else None,
+                "allow_other_ruleset": other_rulesets, "skill_cap": skill_cap,     # skill_cap
+                "talent_pick": talent_pick.value if talent_pick else None,
+                "improvement_on": improvement.value if improvement else None,
+                "experience_packages": packages,
+                "age_modifiers": age,
+                "pulp_low_hp": low_hp,
+                "mythos_hardened": mythos_hardened,
+                "modern_game": modern}
+        changing = (critical_max is not None or fumble is not None
+                    or luck_spending is not None or any(v is not None for v in pulp.values()))
+        try:
+            camp = self._resolve(interaction, campaign, (ROLE_KEEPER,) if changing else KEEPER_ROLES)
+            with get_conn(self.db_path) as conn:
+                svc = CampaignService(conn)
+                before, removed, unfit = None, (), []
+                hardened_now: list = []
+                if changing:
+                    _, before = svc.rules(interaction.user.id, camp.id)
+                    # turning a Pulp-only setting off is never refused; turning one on is refused
+                    # when the command leaves the campaign on standard 7e, in words true for where it stands now
+                    pulp_only = [f for f in PULP_ONLY_RULES if pulp.get(f)]      # off: False, or 0 (ours)
+                    if pulp_only and (ruleset.value if ruleset else before.ruleset) != PULP:
+                        # refused in words, nothing stored or announced
+                        from cocbot.characters.service import ValidationError
+                        what = {c: ", ".join(render(f"sw_k_rule_{f}", c) for f in pulp_only) for c in ("en", "zh")}
+                        raise ValidationError(Msg("cs_k_rules_pulp_only" if before.ruleset != PULP
+                                                  else "fxclp_rules_pulp_only_switch", what=what, campaign=camp.name))
+                    version, current = svc.set_rules(
+                        interaction.user.id, camp.id, critical_max=critical_max,
+                        fumble=fumble.value if fumble else None,
+                        luck_spending=luck_spending, **pulp)
+                    removed = svc.last_marks_removed            # marks the new ruleset has no rules for
+                    unfit = svc.last_unfit                      # marks that no longer fit the sheet
+                    hardened_now = list(svc.last_hardened)      # marked as the option came on
+                else:
+                    version, current = svc.rules(interaction.user.id, camp.id)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        text = render("kp_rules_now", ctx.lang, campaign=camp.name, version=version,
+                      rules={c: rules_summary(current, c) for c in ("en", "zh")})
+        ended = camp.status != "active"
+        if ended:                                       # an ended campaign says so
+            text += "\n" + render("cs_k_rules_ended", ctx.lang, campaign=camp.name, id=camp.id)
+        elif current.ruleset == PULP or current.allow_other_ruleset:     # a plain 7e campaign reads as before
+            text += "\n" + render("pp_kp_rules_other_on" if current.allow_other_ruleset else "pp_kp_rules_other_off",
+                                  ctx.lang, ruleset={c: ruleset_name(current.ruleset, c) for c in ("en", "zh")})
+        if before is not None and luck_spending is None and current.luck_spending and not before.luck_spending:
+            # Luck spending came on without the Keeper setting it: only the move to Pulp does that
+            # (book p. 60), so say why
+            text += "\n" + render("pp_kp_rules_luck_on", ctx.lang)
+        if talents is not None and current.ruleset == PULP:      # finished heroes above the new number
+            with get_conn(self.db_path) as conn:
+                over = heroes_over_talents(conn, camp.id, current.pulp_talents)
+            if over:
+                text += "\n" + render("sw_o_talents_heroes_over", ctx.lang, n=current.pulp_talents) + "".join(
+                    f"\n• {name} ({have})" for name, have in over)
+        if low_hp is not None and before is not None and current.pulp_low_hp != before.pulp_low_hp:
+            # finished heroes keep their own hit points until the Keeper applies the setting to each
+            with get_conn(self.db_path) as conn:
+                svc = CampaignService(conn)
+                differ = [inv.name for inv in (repo_get(conn, p.investigator_id) for p in svc.active_participants(camp.id))
+                          if inv is not None and inv.is_pulp and bool(inv.low_pulp_hp) != current.pulp_low_hp]
+            if differ:
+                text += "\n" + render("sw_p_rules_low_hp_heroes", ctx.lang) + "".join(f"\n• {n}" for n in differ)
+        if removed:             # one name a line, so a long roster splits at a line, nothing cut
+            both = {n for n, _, _ in unfit} & set(removed)     # then "Unconscious stays" is not said
+            if current.ruleset != PULP:                        # marks 7e cannot have produced
+                code = "sw_w_marks_unfit_7e"
+            else:
+                code = "fx3_marks_removed" if both else "fx_x_marks_removed"
+            text += "\n" + render(code, ctx.lang) + "".join(f"\n• {n}" for n in removed)
+        if unfit:
+            text += "".join("\n" + unfit_line(n, hp, keys, ctx.lang) for n, hp, keys in unfit)
+        if hardened_now:        # Cthulhu Mythos already above Sanity when the option came on
+            text += "\n" + render("b16n_rules_hardened_now", ctx.lang) + "".join(f"\n• {n}" for n in hardened_now)
+        from apps.discord_bot.play.sanity.sanity_day_views import send_parts
+        await send_parts(interaction.response.send_message, interaction.followup.send, text, None, ephemeral=True)
+        if before is not None and before != current:        # the table hears what changed, in one line
+            post = render("sw_k_rules_post", ctx.lang, keeper=mention(interaction.user.id), campaign=camp.name,
+                          changes={c: rules_changes(before, current, c) for c in ("en", "zh")})
+            await announce(interaction, self.db_path, camp.id, post, ctx.lang)
+
+    @announcer.command(name="luck_recovery", description="Roll Luck recovery for every investigator (Pulp: session start; 7e: after a session)")
+    @app_commands.describe(campaign=CAMPAIGN_DESC)
+    async def luck_recovery(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
+        from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
+        ctx = self.ctx(interaction)
+        try:
+            camp = self._resolve(interaction, campaign)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        await keeper_luck_recovery(interaction, ctx, camp)
+
+    @announcer.command(name="development", description="Open the development phase: each player rolls their ticked skills")
+    @app_commands.describe(campaign=CAMPAIGN_DESC)
+    async def development(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
+        from apps.discord_bot.play.rolls.improvement_views import keeper_development
+        ctx = self.ctx(interaction)
+        try:
+            camp = self._resolve(interaction, campaign)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        await keeper_development(interaction, ctx, camp)
+
+    @announcer.command(name="day", description="Begin a new game day: Sanity lost today starts again (posted here)")
+    async def day(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.play.sanity.sanity_day_views import day_command
+        await day_command(self.db_path, interaction)
+
+    @announcer.command(name="rest", description="Give the latest game day's rest (natural healing), as the button on /keeper day's post")
+    async def rest(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.play.wounds.wound_views import rest_command
+        await rest_command(self.db_path, interaction)
+
+    @announcer.command(name="recovery", description="Standard 7e: post the week's recovery rolls for Major Wounds (posted here)")
+    async def recovery(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.play.wounds.wound_views import recovery_command
+        await recovery_command(self.db_path, interaction)
+
+    # the body is apps.discord_bot.keeper.adjust_commands (the one writer: cocbot.campaigns.quick_adjust)
+    @announcer.command(name="adjust", description="Change an investigator's HP, MP, SAN or Luck (posted in its channel)")
+    @app_commands.describe(investigator="Investigator in the campaign", quiet=render("sfb_quiet", "both"),
+                           campaign=CAMPAIGN_DESC, **ADJUST_DESCRIBE)
+    async def adjust(self, interaction: discord.Interaction, investigator: str, hp: Optional[str] = None,
+                     mp: Optional[str] = None, san: Optional[str] = None, luck: Optional[str] = None,
+                     reason: Optional[str] = None, quiet: bool = False, campaign: Optional[str] = None) -> None:
+        await keeper_command(self.db_path, interaction, investigator, hp, mp, san, luck, reason, quiet, campaign)
+
+    @adjust.autocomplete("investigator")
+    async def _adjust_investigators(self, interaction: discord.Interaction, current: str):
+        return await investigator_choices(self.db_path, interaction, current)
+
+    # the bodies are apps.discord_bot.keeper.keeper_check
+    @announcer.command(name="low_hp", description="Pulp: apply or remove low-pulp hit points for one finished hero (posted here)")
+    @app_commands.describe(investigator="Investigator in the campaign",
+                           on="Yes: (CON+SIZ)/10 hit points (Pulp Cthulhu p. 42); no: the usual (CON+SIZ)/5",
+                           campaign=CAMPAIGN_DESC)
+    async def low_hp(self, interaction: discord.Interaction, investigator: str, on: bool,
+                     campaign: Optional[str] = None) -> None:
+        ctx = self.ctx(interaction)
+        channel = getattr(interaction, "channel_id", None)
+        try:
+            camp = self._resolve(interaction, campaign, KEEPER_ROLES)
+            with get_conn(self.db_path) as conn:
+                svc = CampaignService(conn)
+                iid = find_investigator(svc, interaction.user.id, camp.id, investigator)
+                res = keeper_set_low_hp(conn, interaction.user.id, camp.id, iid, on)
+                here = svc.campaign_for_channel(channel)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        if not here or here.id != camp.id or not announcer.Receipt().ids:
+            await _send(interaction, render("kp_applied", ctx.lang))
+        if res.clamped is not None:
+            await announcer.post(interaction, render("fx13p_low_hp_clamped", ctx.lang, kept=res.clamped, hp=res.hp_after))
+
+    @announcer.command(name="sheet", description="See a participant's whole sheet (only you see it)")
+    @app_commands.describe(investigator="Investigator in the campaign", campaign=CAMPAIGN_DESC)
+    async def sheet(self, interaction: discord.Interaction, investigator: str, campaign: Optional[str] = None) -> None:
+        from apps.discord_bot.keeper.keeper_check import sheet_command
+        await sheet_command(self.db_path, interaction, investigator, campaign)
+
+    @announcer.command(name="check", description="Roll a check for a participant that only you see")
+    @app_commands.describe(investigator="Investigator in the campaign", subject="Skill or characteristic",
+                           difficulty="Required difficulty (default Regular)", bonus="Bonus dice",
+                           penalty="Penalty dice", campaign=CAMPAIGN_DESC)
+    @app_commands.choices(difficulty=CHECK_DIFFICULTIES)
+    async def check(self, interaction: discord.Interaction, investigator: str, subject: str,
+                    difficulty: Optional[app_commands.Choice[str]] = None,
+                    bonus: app_commands.Range[int, 0] = 0,
+                    penalty: app_commands.Range[int, 0] = 0,
+                    campaign: Optional[str] = None) -> None:
+        from apps.discord_bot.keeper.keeper_check import check_command
+        await check_command(self.db_path, interaction, investigator, subject,
+                            difficulty.value if difficulty else "regular", bonus, penalty, campaign)
+
+    # the party readout and its roll prompts (apps.discord_bot.keeper.party_views)
+    @announcer.command(name="party", description="The party's numbers for one skill or characteristic, high to low (private), with roll prompts")
+    @app_commands.describe(what="Skill or characteristic, Luck or SAN (as /check names them)")
+    async def party(self, interaction: discord.Interaction, what: str) -> None:
+        from apps.discord_bot.keeper.party_views import party_command
+        await party_command(self.bot, self.db_path, interaction, what)
+
+    async def _party_what(self, interaction: discord.Interaction, current: str):
+        """/check's own list of subjects, with no investigator's values (the campaign's ruleset here)."""
+        from apps.discord_bot.main import subject_choices
+        with get_conn(self.db_path) as conn:
+            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            svc = CampaignService(conn)
+            here = svc.campaign_for_channel(getattr(interaction, "channel_id", None))
+            rules = svc.channel_rules(here.id)[1] if here is not None else None
+            return subject_choices(conn, lang, current or "", None, rules.ruleset if rules else default_ruleset(),
+                                   stat_names=True, modern_game=rules.modern_game if rules else False)
+
+    @announcer.command(name="pdf", description="Get a participant's sheet as a filled PDF (only you see it)")
+    @app_commands.describe(investigator="Investigator in the campaign", campaign=CAMPAIGN_DESC)
+    async def pdf(self, interaction: discord.Interaction, investigator: str, campaign: Optional[str] = None) -> None:
+        from apps.discord_bot.sheet.sheet_pdf_command import keeper_pdf
+        await keeper_pdf(self.db_path, interaction, investigator, campaign)
+
+    # one skill or characteristic of a participant (cocbot.campaigns.keeper_sheet)
+    @announcer.command(name="change", description=render("fx18z_cmd", "en"))
+    @app_commands.describe(investigator="Investigator in the campaign", what=render("fx18z_what", "en"),
+                           value=render("fx18z_value", "en"), reason="Why (kept in the campaign history)",
+                           quiet=render("sfb_quiet", "both"), campaign=CAMPAIGN_DESC)
+    async def change(self, interaction: discord.Interaction, investigator: str, what: str, value: str,
+                     reason: Optional[str] = None, quiet: bool = False, campaign: Optional[str] = None) -> None:
+        from apps.discord_bot.keeper.keeper_views import change_ruling
+        ctx = self.ctx(interaction)
+        try:
+            with get_conn(self.db_path) as conn:
+                svc = CampaignService(conn)
+                camp = resolve_campaign(svc, interaction.user.id, ctx.channel_id, campaign, KEEPER_ROLES)
+                iid = find_investigator(svc, interaction.user.id, camp.id, investigator)
+                res = keeper_change(conn, interaction.user.id, camp.id, iid, what, value, reason, quiet=quiet)
+                text = change_ruling(conn, res, ctx.lang)
+                here = svc.campaign_for_channel(ctx.channel_id)
+        except NotFound as e:
+            closest = _closest_what(self.db_path, e, ctx.lang)
+            if closest is None:
+                await reply_error(interaction, e, ctx)
+            else:
+                from apps.discord_bot.posts.panels import error_text
+                await _send(interaction, error_text(e, ctx) + "\n" + closest)
+            return
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        if not quiet and (not here or here.id != camp.id):
+            await _send(interaction, render("kp_applied", ctx.lang))
+        receipt = announcer.Receipt(interaction)
+        if quiet or text:
+            await announcer.post(interaction, text, receipt=receipt)
+        if not receipt.text and not interaction.response.is_done():
+            await _send(interaction, render("kp_applied", ctx.lang))
+
+    async def _change_what(self, interaction: discord.Interaction, current: str):
+        """`/keeper change`'s what: the participant's characteristics and skills (as /check
+        offers them), then the other skills of its ruleset."""
+        return change_choices(self.db_path, interaction, current)
+
+    # rename and end (archive) a campaign, primary Keeper only (cocbot.campaigns.lifecycle)
+    @announcer.command(name="rename", description="Rename a campaign (primary Keeper only; posted in its channel)")
+    @app_commands.describe(name="The new name", campaign=CAMPAIGN_DESC)
+    async def rename(self, interaction: discord.Interaction, name: str, campaign: Optional[str] = None) -> None:
+        ctx = self.ctx(interaction)
+        try:
+            camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
+            with get_conn(self.db_path) as conn:
+                old, camp = rename_campaign(conn, interaction.user.id, camp.id, name,
+                                            getattr(interaction, "guild_id", None))
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        await _send(interaction, render("sw_k_renamed", ctx.lang, old=old, new=camp.name))
+        await announce(interaction, self.db_path, camp.id,
+                       render("sw_k_renamed_post", ctx.lang, keeper=mention(interaction.user.id), old=old,
+                              new=camp.name), ctx.lang)
+
+    @announcer.command(name="end", description="End (archive) a campaign: its investigators are released (asks first)")
+    @app_commands.describe(campaign=CAMPAIGN_DESC)
+    async def end(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
+        from apps.discord_bot.posts.announcer import post_channel
+        ctx = self.ctx(interaction)
+        try:
+            camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
+            with get_conn(self.db_path) as conn:
+                camp, names = check_end(conn, interaction.user.id, camp.id)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        await confirm_end(interaction, ctx, camp, names)
+
+    sheet.autocomplete("investigator")(_adjust_investigators)
+    low_hp.autocomplete("investigator")(_adjust_investigators)
+    check.autocomplete("investigator")(_adjust_investigators)
+    pdf.autocomplete("investigator")(_adjust_investigators)
+    change.autocomplete("investigator")(_adjust_investigators)
+    change.autocomplete("what")(_change_what)
+    party.autocomplete("what")(_party_what)
+
+    for _cmd in (panel, invite, remove, luck_recovery, development, adjust, sheet, check, pdf, change, low_hp):
+        _cmd.autocomplete("campaign")(_Base.keeper_campaigns)
+    for _cmd in (assistant, channel, rename, end):
+        _cmd.autocomplete("campaign")(_Base.primary_campaigns)
+    rules.autocomplete("campaign")(_Base.keeper_campaigns)
+    del _cmd
+
+
+__all__: List[str] = ["KeeperCog", "ask_confirmation"]

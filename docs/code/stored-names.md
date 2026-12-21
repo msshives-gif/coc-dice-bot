@@ -187,7 +187,7 @@ A stored question is a decision posted with buttons that must still work after a
 
 - **Kinds:** written by `cocbot/campaigns/questions.py::ask`, reached through
   `apps/discord_bot/posts/questions.py::Question.ask`. No CHECK: the full list is the set of `kind` arguments to `.ask(`
-  calls, plus three built prefixes: `"campaign." + kind` (`apps/discord_bot/keeper/campaign_cog.py`), `"damage." + kind`
+  calls, plus three built prefixes: `"campaign." + kind` (`apps/discord_bot/campaigns/campaign_confirmations.py`), `"damage." + kind`
   (`apps/discord_bot/play/combat/combat_views.py`) and `"run." + kind` (`apps/discord_bot/play/combat/pulp_run_views.py`).
 - **Read:** `apps/discord_bot/recovery/question_recovery.py::recover` and `apps/discord_bot/recovery/question_recovery.py::rebuild` dispatch on the
   kind, often with `startswith("con.")`, `"sheet."`, `"keeper."`, `"damage."`, `"fatal"`, `"heal"`, so a renamed

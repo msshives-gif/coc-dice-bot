@@ -37,7 +37,7 @@ DESCRIBE["reason"] = render("tr3_reason", "both")
 
 
 def _ctx(db_path: str, interaction: discord.Interaction):
-    from apps.discord_bot.keeper.campaign_cog import _ctx as campaign_ctx
+    from apps.discord_bot.campaigns.campaign_context import _ctx as campaign_ctx
     return campaign_ctx(db_path, interaction)
 
 
@@ -283,7 +283,7 @@ async def _player_write(db_path: str, interaction: discord.Interaction, ctx, use
 async def keeper_command(db_path: str, interaction: discord.Interaction, investigator: str, hp: Optional[str],
                          mp: Optional[str], san: Optional[str], luck: Optional[str], reason: Optional[str],
                          quiet: bool, campaign: Optional[str]) -> None:
-    from apps.discord_bot.keeper.campaign_cog import resolve_campaign
+    from apps.discord_bot.campaigns.campaign_context import resolve_campaign
     ctx = _ctx(db_path, interaction)
     channel = getattr(interaction, "channel_id", None)
     raw = {"hp": hp, "mp": mp, "san": san, "luck": luck}
@@ -612,7 +612,7 @@ async def post_result(db_path: str, interaction: discord.Interaction, res, lang:
 async def investigator_choices(db_path: str, interaction: discord.Interaction,
                                current: str) -> List[app_commands.Choice[str]]:
     """The campaign's active participants by name (the value is the investigator's id), for its Keepers only."""
-    from apps.discord_bot.keeper.campaign_cog import resolve_campaign
+    from apps.discord_bot.campaigns.campaign_context import resolve_campaign
     ref = getattr(getattr(interaction, "namespace", None), "campaign", None)
     try:
         with get_conn(db_path) as conn:

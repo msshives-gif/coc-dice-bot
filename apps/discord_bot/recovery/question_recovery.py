@@ -459,7 +459,7 @@ def rebuild(conn, db_path, q, lang):
             return resume(db_path, q, lang, lambda it: confirm_recovery(it, ctx, inv, last, data["request"]))
         return None
     if kind in ("campaign.leave", "campaign.remove", "campaign.end"):
-        from apps.discord_bot.keeper import campaign_cog as camps
+        from apps.discord_bot.campaigns import campaign_confirmations as camps
         camp = CampaignService(conn)._campaign(cid)
         if kind == "campaign.leave":
             callback = lambda it: camps.confirm_leave(it, ctx, camp)

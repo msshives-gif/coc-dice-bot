@@ -56,7 +56,8 @@ def text_of(call):
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class IntegrationTests(unittest.TestCase):
     def setUp(self):
-        from apps.discord_bot.keeper.campaign_cog import CampaignCog, KeeperCog
+        from apps.discord_bot.campaigns.campaign_cog import CampaignCog
+        from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.sheet.characters_cog import CharacterCog
         from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.play.luck.pulp_cog import PulpCog

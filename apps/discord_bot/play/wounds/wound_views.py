@@ -437,7 +437,7 @@ class RestDayView(QuestionView):
 async def rest_command(db_path: str, interaction: discord.Interaction) -> None:
     """/keeper rest: in a campaign channel, a Keeper gives the latest game day's rest (as the button on /keeper day's
     post does, once per day)."""
-    from apps.discord_bot.keeper.campaign_cog import _ctx
+    from apps.discord_bot.campaigns.campaign_context import _ctx
     ctx = _ctx(db_path, interaction)
     with get_conn(db_path) as conn:
         camp = CampaignService(conn).campaign_for_channel(getattr(interaction, "channel_id", None))
@@ -669,7 +669,7 @@ async def _post_recovery(db_path: str, first, rest, keeper_id: object, lang: str
 async def recovery_command(db_path: str, interaction: discord.Interaction) -> None:
     """/keeper recovery: in a campaign channel, a Keeper posts the week's recovery rolls there. Posted again within
     twelve hours, it names the last post (when, by whom) and asks "Post it again" first."""
-    from apps.discord_bot.keeper.campaign_cog import _ctx
+    from apps.discord_bot.campaigns.campaign_context import _ctx
     ctx = _ctx(db_path, interaction)
     channel = getattr(interaction, "channel_id", None)
     try:
