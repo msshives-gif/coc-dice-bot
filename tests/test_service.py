@@ -7,7 +7,8 @@ import unittest
 
 from cocbot.characters.collection import MAX_LIVE_INVESTIGATORS
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import Conflict, InvalidState, NotFound, ValidationError
+from cocbot.errors import InvalidState, NotFound, ValidationError
+from cocbot.characters.errors import Conflict
 from cocbot.ui.sheet_text import build_sheet_text
 from tests.helpers import SeqRandom, fresh_db
 

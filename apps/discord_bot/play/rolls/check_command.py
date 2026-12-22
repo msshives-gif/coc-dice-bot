@@ -38,7 +38,7 @@ from cocbot.characters.sheet_values import load_weapons
 from cocbot.combat_dual import with_args
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
-from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
+from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
 from cocbot.pulp.roll_talent_service import RollStored
 from cocbot.pulp.roll_talents import declare_choices, settle_choices, combined_choices
 from cocbot.rolls.check_run import CheckArgs, run_check

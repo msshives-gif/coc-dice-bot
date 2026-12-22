@@ -14,8 +14,8 @@ from cocbot import specializations as specs
 from cocbot.characters import experience as xp
 from cocbot.characters.experience import ExperienceService, PackageRejected
 from cocbot.errors import CharacterError, ValidationError
-from cocbot.db.repo_skill_defs import resolve_skill
-from cocbot.i18n import Msg, render, skill_names
+from cocbot.i18n import Msg, render
+from cocbot.db.repo_skill_defs import resolve_skill, skill_names
 from cocbot.occupations import catalogue
 from cocbot.occupations.rules import CTHULHU_MYTHOS, MODE_SET
 from cocbot.occupations.allocation import ArchetypeRejected, BatchRejected

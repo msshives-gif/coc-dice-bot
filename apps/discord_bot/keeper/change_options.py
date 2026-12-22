@@ -15,8 +15,8 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import STAT_LABELS
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.db.repo_skill_defs import search_skills
-from cocbot.i18n import Msg, render, skill_names_by_lang
+from cocbot.i18n import Msg, render
+from cocbot.db.repo_skill_defs import search_skills, skill_names_by_lang
 from cocbot.occupations.choices import all_skill_keys
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.specializations import held

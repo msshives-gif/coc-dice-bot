@@ -26,7 +26,8 @@ from cocbot.characters.skill_bases import skill_bases
 from cocbot.db import repo_investigators as repo
 from cocbot.db.channel_links import linked_channel
 from cocbot.errors import InvalidState, NotFound, ValidationError
-from cocbot.i18n import Msg, render, skill_names
+from cocbot.i18n import Msg, render
+from cocbot.db.repo_skill_defs import skill_names
 from cocbot.rulesets import PULP, default_ruleset
 from cocbot.specializations import names_for
 

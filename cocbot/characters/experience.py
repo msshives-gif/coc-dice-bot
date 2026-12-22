@@ -28,7 +28,8 @@ from cocbot.characters.service import InvestigatorService
 from cocbot.errors import InvalidState, ValidationError
 from cocbot.config import private_path, settings
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg, skill_names
+from cocbot.i18n import Msg
+from cocbot.db.repo_skill_defs import skill_names
 from cocbot.pulp.data import expand_skills
 from cocbot.pulp import data as pulp_data
 from cocbot import specializations as specs

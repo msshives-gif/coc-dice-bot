@@ -8,7 +8,8 @@ from types import SimpleNamespace
 from cocbot import combat_fire, combat_hits
 from cocbot import combat as C
 from cocbot.errors import InvalidState
-from cocbot.i18n import Msg, render, skill_names                   # the skill named in each language
+from cocbot.i18n import Msg, render
+from cocbot.db.repo_skill_defs import skill_names     # the skill named in each language
 from cocbot.rolls.check_run import args_pick
 from cocbot.rolls.outcome import outcome
 from cocbot.skill_names import specialization_title

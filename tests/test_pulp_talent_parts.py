@@ -11,6 +11,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE as MAX
 from cocbot.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
@@ -229,7 +230,6 @@ class TalentCommandTests(_PlayHelpers):
         self.assertEqual(self.stored_bp(), 0)
 
     def test_at_the_dice_limit_one_line_says_not_added(self):
-        from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE as MAX
         self.skill("Spot Hidden", 60)
         self.give("keen_vision")
         desc = self.check(play.ALICE, "spot_hidden", 3, *([7] * (MAX + 1)), bp=MAX)["embed"].description

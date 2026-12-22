@@ -135,3 +135,10 @@ CAPACITY_MAX = 999
 
 def one_use(value: object) -> bool:
     return str(value).strip().casefold() in ("one use", "one-use", "single use", "single-use", "1 use", "一次", "一次性")
+
+
+def damage_bonus_of(inv) -> Optional[str]:
+    """The investigator's damage bonus as the sheet shows it (`+1D4`, `-1`, `0`); None without STR or SIZ."""
+    if inv is None:
+        return None
+    return inv.derived().damage_bonus

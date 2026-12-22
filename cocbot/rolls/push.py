@@ -15,7 +15,7 @@ from cocbot.campaigns.sanity_int import int_later
 from cocbot.rolls.outcome import outcome
 from cocbot.errors import InvalidState
 from cocbot.i18n import Msg, age_seconds
-from cocbot.mechanics.dice import roll_d100_bonus_penalty_candidates
+from cocbot.mechanics.check_dice import roll_d100_bonus_penalty_candidates
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import Roll, RollService
 

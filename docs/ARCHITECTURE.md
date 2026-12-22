@@ -13,6 +13,22 @@ switch games. `cocbot/game.py::Game` describes identity, settings and paths, var
 schema, connection functions, content, commands, restart work and texts. Texts load before
 settings and command labels. The bot resolves every `module:thing` before login.
 
+The description supplies the following inputs to shared tools.
+
+- `Game.dice_terms` names a function that returns a mapping from lowercase words to
+  `cocbot/rolls/expression.py::NamedTerm`. Each entry gives a label key and one signed
+  number or dice expression, or a refusal. Pass `None` to learn the words before reading
+  a sheet. Only a valid expression using a word needs the character lookup.
+  `cocbot/campaigns/checks.py::dice_terms` gets `db` from
+  `cocbot/characters/sheet_values.py::damage_bonus_of`. Typed NPC damage uses the same
+  parser and refuses named terms. `Game.adjust_digits` limits each number read by
+  `cocbot/campaigns/adjust_parse.py::parse_adjust`, excluding its sign.
+- `Texts.locale_prefixes` maps Discord locales to catalogue columns. The first column is
+  the fallback and only a pair offers `both`. `Texts.names` supplies names for
+  `name_params` and `variant_params` identifies message fields that use `Game.variants`.
+  Call of Cthulhu supplies skill names from `cocbot/db/repo_skill_defs.py` and formats
+  occupations in `cocbot/occupations/catalogue.py::occupation_name`.
+
 Run each game from its own folder as its own service, ideally under a separate OS user.
 Give a new game its own settings file with a literal token, its prefixed `APPLICATION_ID`
 from Discord’s developer portal and a database path under its own data directory. An inherited
@@ -40,7 +56,7 @@ without loading the sheet editor.
 
 | In import order | What to look for |
 |---|---|
-| Event kinds, text, errors, configuration | `cocbot/event_kinds.py` supplies stored History names, including keys for `cocbot/catalogue.py`. `cocbot/i18n.py` renders the texts. Both `cocbot/errors.py` and `cocbot/config.py` use catalogue messages. |
+| Event kinds, text, errors, configuration | `cocbot/event_kinds.py` supplies stored History names, including keys for `cocbot/catalogue.py`. `cocbot/i18n.py` renders the texts. `cocbot/errors.py` defines shared exceptions. Investigator-specific refusals live in `cocbot/characters/errors.py`. |
 | Database, mechanics, characters | `cocbot/db/one_tx.py` nests writers with savepoints. `cocbot/characters/skill_bases.py` computes skill bases. `cocbot/characters/sheet_values.py` reads the rest of the sheet. `cocbot/characters/sheet_log.py` records edits in History. |
 | Posts, campaigns, creation | `cocbot/ui/post_text.py` splits posts. Campaigns own membership and rules. Creation owns the occupation catalogues. |
 | Bootstrap | `cocbot/bootstrap.py::bootstrap` applies migrations before syncing the standard and Pulp occupation catalogues. |
@@ -317,6 +333,10 @@ Implemented in M3B1; design in `ROLLS.md`. `rolls` stores one immutable record p
 
 ### Roll outcomes
 
+`cocbot/mechanics/dice.py` owns the random source and raw throws.
+`cocbot/mechanics/check_dice.py` chooses a result from bonus or penalty dice and
+`cocbot/mechanics/checks.py` supplies the success levels.
+
 Only `cocbot/rolls/outcome.py` decides whether a roll passed and at what level. After Luck,
 a push, a replacement or a Keeper ruling, load the current attempt through `RollService` and use
 `outcome(roll)` for both presentation and follow-ups. History evaluates each attempt separately.
@@ -352,6 +372,11 @@ that question and settle the form in one transaction before sending the prompt.
 Submitting a form withdraws older copies of the same kind for that user and hero.
 Applying the last hit or blast share closes the stored `damage.post` question.
 The Apply button stays visible in case History reverts a hit.
+
+When fight controls share a post with shorter actions,
+`apps/discord_bot/play/combat/talent_run_controls.py::controls` supplies their lifetime
+from `cocbot/pulp/runs.py::QUIET_SECONDS`. At timeout
+`apps/discord_bot/posts/post_views.py::drop_buttons` keeps those buttons for the remaining interval.
 
 ### Announcing finished sheet changes
 

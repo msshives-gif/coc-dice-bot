@@ -17,7 +17,8 @@ from cocbot.characters.models import Investigator
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.export import sheet_pdf as sp
-from cocbot.i18n import render, skill_names
+from cocbot.i18n import render
+from cocbot.db.repo_skill_defs import skill_names
 from cocbot.specializations import names_for
 from cocbot.rolls.improvement import ticked
 from cocbot.campaigns.service import CampaignService

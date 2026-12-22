@@ -20,7 +20,8 @@ from cocbot.db.one_tx import one_tx
 from cocbot.characters.models import Investigator
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render, skill_names
+from cocbot.i18n import label, render
+from cocbot.db.repo_skill_defs import skill_names
 from apps.discord_bot.posts.screen_tags import tag, tag_form
 
 

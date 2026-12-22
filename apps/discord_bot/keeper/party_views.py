@@ -27,7 +27,7 @@ from cocbot.characters.check_target import CheckTargetError
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
-from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
+from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
 
 TEXT_MAX = 2000
 DIFFICULTIES = ("regular", "hard", "extreme")

@@ -22,7 +22,8 @@ import discord
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render, skill_names
+from cocbot.i18n import label, render
+from cocbot.db.repo_skill_defs import skill_names
 from cocbot.pulp import data
 from cocbot.pulp.service import PulpService
 from cocbot.pulp.talents import CHOICE_TEXT_MAX

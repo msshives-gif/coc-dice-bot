@@ -13,6 +13,7 @@ import unittest
 from collections import Counter
 from fractions import Fraction
 
+from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE as MAX, bp_candidates_from
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
 
@@ -88,7 +89,6 @@ class DiceArithmeticTests(unittest.TestCase):
 
     @staticmethod
     def _fresh(n):
-        from cocbot.mechanics.dice import bp_candidates_from
         out = Counter()
         for ones in range(10):
             for tens in itertools.product(range(10), repeat=abs(n) + 1):
@@ -220,7 +220,6 @@ class TalentRollTests(_Helpers):
     # --- automatic effects recorded with the roll; the message reads the rows -----------------------------
     def test_automatic_die_is_recorded_and_the_message_is_built_from_the_rows(self):
         from apps.discord_bot.play.rolls.check_post import roll_embed
-        from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE as MAX
         from cocbot.rolls.service import RollService
         self.skill("Spot Hidden", 60)
         self.give("keen_vision")

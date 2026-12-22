@@ -8,7 +8,8 @@ import os
 import unittest
 
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import InvalidState, NotFound, UnspentPoints, ValidationError
+from cocbot.errors import InvalidState, NotFound, ValidationError
+from cocbot.characters.errors import UnspentPoints
 from cocbot.bootstrap import bootstrap
 from cocbot.db.connection import connect
 from cocbot.occupations import catalogue

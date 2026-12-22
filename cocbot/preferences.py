@@ -4,13 +4,19 @@ from __future__ import annotations
 import sqlite3
 from typing import Optional
 
+from cocbot import startup
 from cocbot.i18n import DEFAULT_LANG, LANGS
 
 
 def language_from_locale(locale: Optional[object]) -> str:
-    """Default for users who never chose: Chinese for zh-* Discord clients, else English."""
+    """Match a Discord locale or fall back to the first catalogue column."""
     value = str(getattr(locale, "value", locale) or "").lower()
-    return "zh" if value.startswith("zh") else DEFAULT_LANG
+    texts = startup.current().texts
+    if len(texts.languages) > 1:
+        for prefix, lang in texts.locale_prefixes.items():
+            if value.startswith(prefix):
+                return lang
+    return DEFAULT_LANG
 
 
 def get_language(conn: sqlite3.Connection, user_id: object, locale: Optional[object] = None) -> str:

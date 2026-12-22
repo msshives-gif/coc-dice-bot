@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Dict, Mapping, Optional
 
+from cocbot import startup
 from cocbot.errors import ValidationError
 from cocbot.i18n import Msg
 
@@ -18,7 +19,7 @@ def parse_adjust(raw: Mapping[str, str], current: Mapping[str, Optional[int]]) -
             continue
         sign = text[0] if text[0] in "+-" else ""
         digits = text[1:] if sign else text
-        if not (digits.isascii() and digits.isdigit()) or len(digits) > 3:     # ASCII digits only
+        if not (digits.isascii() and digits.isdigit()) or len(digits) > startup.current().adjust_digits:
             raise ValidationError(Msg("adjust_invalid", field=field.upper()))
         n = int(digits)
         if sign:

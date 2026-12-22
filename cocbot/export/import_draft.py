@@ -9,7 +9,8 @@ from cocbot.campaigns import carried
 from cocbot.errors import CharacterError, ValidationError, NotFound
 from cocbot.characters import sheet_edit, sheet_values as sr
 from cocbot.export import sheet_pdf as sp
-from cocbot.i18n import Msg, encode_msgs, render, occupation_name
+from cocbot.i18n import Msg, encode_msgs, render
+from cocbot.occupations.catalogue import occupation_name
 from cocbot.db.one_tx import one_tx
 from cocbot.rulesets import COC7E, PULP
 from cocbot.mechanics import generation

@@ -34,7 +34,9 @@ All command errors that escape a callback reach one handler, the `tree.error` fu
 `apps/discord_bot/main.py::register_commands`, which calls `apps/discord_bot/posts/replies.py::reply_error`.
 Use `replies.language` for the presser, `replies.private` for a private answer and `replies.error_text`
 when the refusal belongs inside a screen. Public and private messages share `replies.send_parts`.
-Use the shared exceptions in `cocbot/errors.py` for investigator errors.
+Use `cocbot/errors.py` for shared refusals and stale screens.
+`cocbot/characters/errors.py` holds `Conflict`, `AgeChangeAsks` and `UnspentPoints`.
+The number of digits in an adjustment comes from `cocbot/coc.py::GAME`.
 `cocbot/ui/post_text.py::split_message` breaks long replies at line ends where possible.
 `cocbot/ui/post_text.py::split_groups` keeps related lines together and repeats the heading
 when a group spans messages.
@@ -165,7 +167,7 @@ define the handlers for `/report` and `/language`. The same file wires autocompl
 | Command | Handler | Does the work | Test | Restart |
 |---|---|---|---|---|
 | /report | inner `report_bug` | `cocbot/bug_reports.py::report`, `cocbot/report_context.py::share_text` | `tests/test_bug_reports.py` | No |
-| /roll | `roll` in `apps/discord_bot/play/rolls/roll_command.py::register_roll` | `apps/discord_bot/play/rolls/roll_command.py::roll_terms`, `cocbot/rolls/expression.py::parse`, `cocbot/rolls/expression.py::roll` | `tests/test_roll_terms.py` | No |
+| /roll | `roll` in `apps/discord_bot/play/rolls/roll_command.py::register_roll` | `apps/discord_bot/play/rolls/roll_command.py::roll_terms`, `cocbot/campaigns/checks.py::dice_terms`, `cocbot/rolls/expression.py::parse`, `cocbot/rolls/expression.py::roll` | `tests/test_roll_terms.py` | No |
 | /check | `check`, then `plain_check` in `apps/discord_bot/play/rolls/check_command.py::register_check` | `cocbot/rolls/check_run.py::run_check`, `cocbot/campaigns/checks.py::plan_check`, `cocbot/pulp/roll_talent_service.py::RollTalentService.check` | `tests/test_roll_discord.py` (37 test files call `/check`) | See below |
 | /rolls | `rolls` in `apps/discord_bot/play/rolls/roll_history.py::register_rolls` | `apps/discord_bot/play/rolls/roll_history.py::recent_embed`, `apps/discord_bot/play/rolls/roll_history.py::detail_embed`, `apps/discord_bot/recovery/dead_buttons.py::recover_roll_controls` | `tests/test_roll_discord.py` | It is a restart route itself: `roll:N` attaches the roll's stored questions and live Luck and Push again |
 | /language | inner `language` | `cocbot/preferences.py::set_language` | `tests/test_discord_layer.py` | No |

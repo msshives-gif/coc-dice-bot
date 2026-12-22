@@ -1,7 +1,7 @@
 import unittest
 
+from cocbot.db.repo_skill_defs import skill_display_names, skill_names
 from cocbot.characters.service import InvestigatorService
-from cocbot.db.repo_skill_defs import skill_display_names
 from cocbot.occupations import catalogue
 from cocbot.occupations.service import CreationService
 from cocbot.occupations.choices import load_picks
@@ -35,7 +35,6 @@ class CreationTextTests(unittest.TestCase):
 
     def test_detail_content_and_embed_limits(self):
         from dataclasses import replace
-        from cocbot.i18n import skill_names
 
         accountant = catalogue.find(self.conn, ALICE, "accountant")
         detective = catalogue.find(self.conn, ALICE, "private_investigator")

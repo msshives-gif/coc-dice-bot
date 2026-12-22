@@ -1,7 +1,7 @@
 import random
 import unittest
 
-from cocbot.mechanics import dice, generation
+from cocbot.mechanics import check_dice, dice, generation
 from cocbot.mechanics.checks import CheckRules, SuccessLevel as S, success_level
 from cocbot.mechanics.derived import (
     compute_derived,
@@ -54,34 +54,34 @@ class DiceTests(unittest.TestCase):
     def test_bonus_takes_lowest_penalty_highest(self):
         # ones=3, tens: 7, 1
         dice.set_rng(SeqRandom([3, 7, 1]))
-        r = dice.roll_d100_bonus_penalty_candidates(1)
+        r = check_dice.roll_d100_bonus_penalty_candidates(1)
         self.assertEqual(r.candidates, [73, 13])
         self.assertEqual(r.chosen, 13)
         dice.set_rng(SeqRandom([3, 7, 1]))
-        self.assertEqual(dice.roll_d100_bonus_penalty_candidates(-1).chosen, 73)
+        self.assertEqual(check_dice.roll_d100_bonus_penalty_candidates(-1).chosen, 73)
 
     def test_double_zero_is_100(self):
         dice.set_rng(SeqRandom([0, 0]))
-        self.assertEqual(dice.roll_d100_bonus_penalty_candidates(0).chosen, 100)
+        self.assertEqual(check_dice.roll_d100_bonus_penalty_candidates(0).chosen, 100)
         # with a bonus die, 00 tens + 0 ones -> 100, but tens 1 -> 10
         dice.set_rng(SeqRandom([0, 0, 1]))
-        r = dice.roll_d100_bonus_penalty_candidates(1)
+        r = check_dice.roll_d100_bonus_penalty_candidates(1)
         self.assertEqual(r.candidates, [100, 10])
         self.assertEqual(r.chosen, 10)
 
     def test_check_details_only_reports_candidates_with_bp(self):
         dice.set_rng(SeqRandom([5, 4]))
-        result, cands = dice.d100_check_details(50, 0)
+        result, cands = check_dice.d100_check_details(50, 0)
         self.assertEqual((result.roll, result.level, cands), (45, S.SUCCESS, None))
         dice.set_rng(SeqRandom([5, 4, 0]))
-        result, cands = dice.d100_check_details(50, 1)
+        result, cands = check_dice.d100_check_details(50, 1)
         self.assertEqual(result.roll, 5)
         self.assertEqual(cands, [45, 5])
         self.assertEqual(result.level, S.EXTREME)
 
     def test_bp_guard(self):
         with self.assertRaises(ValueError):
-            dice.roll_d100_bonus_penalty_candidates(dice.MAX_BONUS_PENALTY_DICE + 1)
+            check_dice.roll_d100_bonus_penalty_candidates(check_dice.MAX_BONUS_PENALTY_DICE + 1)
 
     def test_parse_and_roll(self):
         dice.set_rng(SeqRandom([4, 6]))

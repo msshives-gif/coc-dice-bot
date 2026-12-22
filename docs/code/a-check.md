@@ -8,6 +8,11 @@ talent part that costs Luck. The post offers an Apply button for another talent 
 button, and the player presses Spend Luck. Who may write each value, and the guard tests, are in
 [writes](writes.md). What survives a restart is in [restart](restart.md).
 
+For the throw itself, `cocbot/mechanics/check_dice.py::roll_d100_bonus_penalty_candidates`
+draws the units digit before the tens digits from `cocbot/mechanics/dice.py::roll_d10`.
+`cocbot/mechanics/check_dice.py::bp_candidates_from` also reads dice already on the table
+when a talent changes the choices.
+
 Two things to know before reading the hops:
 
 - Every connection comes from `cocbot/db/connection.py::get_conn`. Python's `sqlite3` starts a deferred

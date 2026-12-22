@@ -14,6 +14,7 @@ import sqlite3
 from dataclasses import dataclass, replace
 from typing import List, Optional, Tuple
 
+from cocbot.mechanics.check_dice import bp_candidates_from, roll_d100_bonus_penalty_candidates
 from cocbot.rolls.outcome import combined_grade, outcome
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.i18n import Msg, render
@@ -39,7 +40,6 @@ class Combined:
 
 def draw(bp, also):
     """One units die. Each side uses only the first 1 + abs(net) tens, even when it goes first."""
-    from cocbot.mechanics.dice import bp_candidates_from, roll_d100_bonus_penalty_candidates
     other = bp if also.bp is None else also.bp
     dice = roll_d100_bonus_penalty_candidates(max(abs(bp), abs(other)))
 

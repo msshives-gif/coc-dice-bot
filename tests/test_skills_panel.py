@@ -12,6 +12,7 @@ import os
 import tempfile
 import unittest
 
+from cocbot.db.repo_skill_defs import skill_names
 from tests.fakes import HAVE_DISCORD, fake_interaction
 from tests.test_pulp_discord_creation import check_embed_limits, check_view_limits
 
@@ -188,7 +189,6 @@ class PanelScreenTests(unittest.TestCase):
 
     def test_show_all_lists_every_skill_of_the_ruleset_once_and_is_per_player(self):
         from cocbot.db.connection import get_conn
-        from cocbot.i18n import skill_names
         from cocbot.occupations.choices import all_skill_keys
         embed, view = self.step()
         self.assertEqual(view.all_button.label, "Show all skills")

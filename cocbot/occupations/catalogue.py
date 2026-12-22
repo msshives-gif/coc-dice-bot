@@ -12,7 +12,7 @@ import re
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from cocbot.config import PREFIX, private_path, setting, settings
 from cocbot.i18n import Msg
@@ -497,3 +497,12 @@ __all__ = [
     "count_visible", "create_homebrew", "find", "get", "group_keys", "offered", "parse_formula_choice", "search",
     "sync_all", "sync_builtin", "visible_to", "configured_pulp_catalogue_path",
 ]
+
+
+def occupation_name(occ: Any, lang: str) -> str:
+    en, zh = occ.name_en, (occ.name_zh or occ.name_en)
+    if lang == "zh":
+        return zh
+    if lang == "both" and zh != en:
+        return f"{en} / {zh}"
+    return en

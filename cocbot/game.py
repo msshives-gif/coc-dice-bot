@@ -29,6 +29,10 @@ class Commands:
 class Texts:
     languages: dict[str, str]  # in catalogue column order, default first
     entries: str
+    locale_prefixes: dict[str, str] = field(default_factory=dict)  # first matching prefix wins
+    names: str | None = None  # (connection) -> language -> key -> display name
+    name_params: set[str] = field(default_factory=set)
+    variant_params: dict[str, tuple[str, ...]] = field(default_factory=dict)
     defaults: str | None = None
     replaces: dict[str, tuple[str, ...]] = field(default_factory=dict)
     singular: dict[str, str] = field(default_factory=dict)
@@ -50,6 +54,8 @@ class Game:
     load_content: str | None
     commands: Commands
     texts: Texts
+    adjust_digits: int
+    dice_terms: str | None = None  # (character or None) -> word -> expression.NamedTerm
     variant_aliases: dict[str, str] = field(default_factory=dict)
     issues_url: str = ""
     issue_link: str | None = None
@@ -57,7 +63,8 @@ class Game:
     def resolve_startup(self) -> None:
         """Fail before login if any part of the selected installation is missing."""
         commands = self.commands
-        for name in (self.texts.entries, self.texts.defaults, *self.schema.functions,
+        for name in (self.texts.entries, self.texts.defaults, self.texts.names, self.dice_terms,
+                     *self.schema.functions,
                      self.load_content, self.issue_link, *commands.groups, *commands.free,
                      commands.dead_press, *commands.after_ready):
             if name is not None:

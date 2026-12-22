@@ -29,8 +29,9 @@ def controls(conn, roll, db_path, lang, opposed=None):
     def add(view):
         from apps.discord_bot.posts.questions import Decision
         ruling, ending = Decision(), Decision()
+        view.run_timeout = runs.QUIET_SECONDS
         if not view.children:
-            view.timeout = runs.QUIET_SECONDS
+            view.timeout = view.run_timeout
 
         def button(key, style, hit=None):
             action = label(key, lang, 80)

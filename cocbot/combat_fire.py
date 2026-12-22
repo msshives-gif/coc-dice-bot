@@ -6,6 +6,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
+from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
 from cocbot.combat import BARREL_SKILL, parse_formula, weapon_default
 
 AUTO_SKILLS = ("submachine_gun", "machine_gun")
@@ -186,7 +187,6 @@ def volley_dice(index: int, bonus_penalty: int, difficulty: str = "regular") -> 
     (typed, a point-blank band, a talent's or a run's), less one for each volley before it; only what
     is left past two penalty dice raises the difficulty (Keeper Rulebook p. 116: a further roll adds a penalty die or
     takes away a bonus die). None: past Critical, it cannot hit."""
-    from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
     net = min(MAX_BONUS_PENALTY_DICE, int(bonus_penalty) - int(index))
     steps = 0
     if net < -2:

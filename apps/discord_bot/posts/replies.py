@@ -11,7 +11,8 @@ from cocbot.errors import CharacterError
 from cocbot.db.channel_links import in_thread
 from cocbot.db.sheet_outbox import current
 from cocbot.db.connection import PathLike, get_conn
-from cocbot.i18n import Msg, localized_names, localize, render
+from cocbot import startup
+from cocbot.i18n import DEFAULT_LANG, Msg, localized_names, localize, render
 from cocbot.preferences import get_language, language_from_locale
 from cocbot.ui.ruleset_text import readable_rulesets
 from cocbot.ui.post_text import split_message
@@ -37,10 +38,10 @@ def error_text(err: Exception, lang: str, db_path: PathLike | None) -> str:
     names = None
     if isinstance(payload, Msg):
         payload = readable_rulesets(payload)
-        if lang == "en":
-            # Msg already contains the English spelling supplied by the rules.
+        if lang == DEFAULT_LANG:
+            # Msg already contains the default spelling supplied by the rules.
             return f"⚠️ {payload}"
-        if db_path is not None:
+        if db_path is not None and startup.current().texts.names:
             try:
                 with get_conn(db_path) as conn:
                     names = localized_names(conn)
@@ -55,7 +56,7 @@ async def reply_error(interaction: discord.Interaction, err: Exception, db_path:
         # private() logs its own failed sends and does not raise, so this one came from somewhere else.
         log.warning("Discord refused a send or an edit", exc_info=err)
         return
-    lang = "en"
+    lang = DEFAULT_LANG
     if isinstance(err, CharacterError):
         try:
             lang = language(db_path, interaction)

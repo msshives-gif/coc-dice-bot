@@ -27,7 +27,8 @@ from cocbot.characters.models import Investigator, STATUS_DRAFT
 from cocbot.characters.collection import check_current
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, render, skill_names
+from cocbot.i18n import Msg, label, render
+from cocbot.db.repo_skill_defs import skill_names
 from cocbot.mechanics import generation
 from cocbot.pulp import data as pulp_data, rules as pulp_rules
 from cocbot.pulp.service import PulpService

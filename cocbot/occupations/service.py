@@ -11,7 +11,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from cocbot.campaigns.creation import creation_rules, creation_talent_problems, talents_in_force
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import SKILL_MAX
-from cocbot.errors import InvalidState, UnspentPoints, ValidationError
+from cocbot.errors import InvalidState, ValidationError
+from cocbot.characters.errors import UnspentPoints
 from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill, skill_display_names
 from cocbot.i18n import Msg, render

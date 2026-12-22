@@ -35,7 +35,7 @@ from cocbot.db.channel_links import thread_parent
 from cocbot.db.sheet_outbox import current
 from cocbot.i18n import Msg, age_seconds, render
 from cocbot.mechanics.checks import SuccessLevel
-from cocbot.mechanics.dice import D100BPCandidates, roll_d100_bonus_penalty_candidates
+from cocbot.mechanics.check_dice import D100BPCandidates, MAX_BONUS_PENALTY_DICE, roll_d100_bonus_penalty_candidates
 from cocbot.rulesets import PULP
 from cocbot.campaigns.sanity_int import int_later
 from cocbot.rolls.outcome import Context, outcome, read_context
@@ -219,7 +219,6 @@ def _stored_dice(dice, readings, capped=False, raw_bp=None, other_bp=None, *, pa
     # snapshot must suffice to check the link from another channel after restart.
     if parent is not None:
         data["thread_parent"] = parent
-    from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
     for key, count in (("raw_bp", raw_bp), ("other_bp", other_bp)):
         if count is not None and abs(count) > MAX_BONUS_PENALTY_DICE:
             data[key] = count

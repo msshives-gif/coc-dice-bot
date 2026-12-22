@@ -23,7 +23,8 @@ from apps.discord_bot.posts.panels import Ctx, OwnedModal
 from cocbot import specializations as specs
 from cocbot.characters import experience as xp
 from cocbot.errors import CharacterError
-from cocbot.i18n import Msg, label, localize, render, skill_names
+from cocbot.i18n import Msg, label, localize, render
+from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.rules import MODE_SET
 from cocbot.occupations.choices import load_package_points
 from cocbot.characters.skill_bases import skill_bases

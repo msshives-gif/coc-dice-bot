@@ -12,6 +12,7 @@ from weakref import WeakValueDictionary
 from typing import Optional
 from types import SimpleNamespace
 
+from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
 from cocbot import event_kinds as ek
 from apps.discord_bot.posts.channels import destination, post_channels
 from apps.discord_bot.posts.post_views import hold
@@ -91,7 +92,6 @@ def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: o
 async def check_command(db_path: str, interaction: discord.Interaction, investigator: str, subject: str,
                         difficulty: str, bonus: int, penalty: int, campaign: Optional[str]) -> None:
     ctx = campaign_command_context(db_path, interaction)
-    from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
     if max(abs(bonus or 0), abs(penalty or 0)) > MAX_BONUS_PENALTY_DICE:
         await replies.private(interaction, render("fx18w_dice", ctx.lang))
         return

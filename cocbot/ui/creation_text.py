@@ -10,8 +10,8 @@ import re
 import json
 from typing import List, Mapping, Optional, Sequence, Tuple
 
-from cocbot.i18n import localize, render, occupation_name
-from cocbot.occupations.catalogue import Occupation, SlotDef
+from cocbot.i18n import localize, render
+from cocbot.occupations.catalogue import Occupation, SlotDef, occupation_name
 from cocbot.occupations.rules import AllocationChange, BatchResult, Budget, CreationCheck, SkillRow, named_slot
 from cocbot.occupations.rules import FAMILY_MEMBERS, slot_picks, weapon_families
 from cocbot.characters.sheet_values import money_for

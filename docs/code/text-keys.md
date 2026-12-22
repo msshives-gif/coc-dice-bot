@@ -8,6 +8,8 @@ and what each existing key family is.
 `cocbot/catalogue.py::CATALOG` maps text keys to pairs of `(English, Chinese)`. The
 two texts are `str.format` templates with the same `{placeholders}`. Display languages are `en`, `zh` and `both`
 (`cocbot/i18n.py::LANGS`); a user's choice is stored in `user_preferences.language`.
+`cocbot/preferences.py::language_from_locale` uses the prefixes in `cocbot/coc.py::GAME`
+when the user has no preference. A one-column catalogue always uses that column.
 
 - `cocbot/i18n.py::render` takes a key, a language and the parameters and returns the text. It looks the key up
   with `CATALOG[key]`, so a missing key raises `KeyError`. With `both` it renders each language. If the two are the
@@ -23,6 +25,10 @@ two texts are `str.format` templates with the same `{placeholders}`. Display lan
 - Parameters are rendered in the target language too: a `Msg` parameter is rendered recursively, a list of
   messages becomes a bulleted list, a dict `{"en": ..., "zh": ...}` gives each language its own value, and a
   `skill` parameter holding a skill key is replaced by the skill's name in that language.
+  `cocbot/i18n.py::localized_names` calls the game's provider,
+  `cocbot/db/repo_skill_defs.py::skill_names_by_lang`. For a single display column or
+  bilingual list use `cocbot/db/repo_skill_defs.py::skill_names`. Occupation labels use
+  `cocbot/occupations/catalogue.py::occupation_name`.
 - Two surprises in `cocbot/i18n.py::_render_one`: when `n == 1` it swaps `group_too_many` for `fx18u_group_one` and
   `ha_list_count` for `fx18u_skill_one`, and `_PARAM_DEFAULTS` fills the `book`, `others` and `boost` parameters of
   some quick-fire messages (mostly `b15c_*`) so that messages stored before those parameters existed still render.
@@ -215,7 +221,7 @@ family missing from `WHAT` prints `(not described)`.
 | `pulp_` | 27 | `cocbot/pulp/luck_preview.py`, `cocbot/pulp/service.py`, `cocbot/pulp/insane_failures.py` and 31 more | Pulp service refusals |
 | `push_` | 18 | `cocbot/rolls/push.py`, `apps/discord_bot/play/rolls/roll_views.py`, `cocbot/ui/roll_text.py` and 4 more | pushing a roll |
 | `qa_` | 8 | `cocbot/campaigns/quick_adjust.py`, `apps/discord_bot/keeper/adjust_commands.py`, `cocbot/ui/quick_adjust_text.py` and 5 more | `/adjust` quick changes |
-| `rd_` | 6 | `cocbot/rolls/expression.py`, `apps/discord_bot/play/rolls/roll_command.py`, `cocbot/combat_damage.py` | `/roll` dice expressions |
+| `rd_` | 6 | `cocbot/campaigns/checks.py::dice_terms`, `cocbot/rolls/expression.py`, `apps/discord_bot/play/rolls/roll_command.py`, `cocbot/combat_damage.py` | `/roll` dice expressions |
 | `reconcile_` | 7 | `apps/discord_bot/creation/review_views.py`, `cocbot/occupations/allocation.py`, `cocbot/characters/experience.py` and 3 more | creation: hand-entered values to convert or discard |
 | `rep_` | 64 | `cocbot/report_context.py`, `cocbot/bug_reports.py`, `apps/discord_bot/coc_commands.py` | `/report` bug reports and the reports script |
 | `roll_` | 8 | `cocbot/ui/roll_text.py`, `cocbot/rolls/service.py`, `cocbot/campaigns/questions.py` and 11 more | roll posts: required difficulty, Luck line |
@@ -252,7 +258,7 @@ family missing from `WHAT` prints `(not described)`.
 
 4322 keys in 263 families; 178 rows of their own, 85 merged into other.
 
-`cocbot/ui/ruleset_text.py::readable_rulesets` expands ruleset codes in campaign notes before rendering.
+`cocbot/ui/ruleset_text.py::readable_rulesets` expands the fields named in `cocbot/coc.py::RULESET_PARAMS` using the selected game’s variants, both in campaign notes and in `apps/discord_bot/posts/replies.py::error_text`.
 
 ## Keys built from stored values
 

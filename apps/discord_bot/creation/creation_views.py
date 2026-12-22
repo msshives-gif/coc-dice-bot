@@ -27,7 +27,8 @@ from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import check_current
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, localized_names, render, skill_names
+from cocbot.i18n import Msg, label, localized_names, render
+from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.service import CreationService
 
 STEPS = ("occupation", "choices", "allocation", "review")

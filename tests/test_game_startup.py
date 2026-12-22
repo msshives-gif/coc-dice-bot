@@ -268,6 +268,7 @@ def test_broken_installation_before_run(tmp_path, monkeypatch):
     with patch.object(main.CocBot, "run") as run, patch.object(main, "get_conn") as opened:
         for broken in (replace(game, load_content=missing), replace(game, schema=replace(game.schema, functions=(missing,))),
                        replace(game, texts=replace(game.texts, entries=missing)),
+                       replace(game, texts=replace(game.texts, names=missing)), replace(game, dice_terms=missing),
                        replace(game, texts=replace(game.texts, defaults=missing)), replace(game, issue_link=missing),
                        *(replace(game, commands=replace(game.commands, **{attr: (missing,)}))
                          for attr in ("groups", "free", "after_ready")),

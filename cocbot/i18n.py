@@ -44,8 +44,8 @@ DEFAULT_LANG = LANGS[0]
 
 NamesByLang = Mapping[str, Mapping[str, str]]   # {"en": {key: name}, "zh": {key: name}}
 
-# Params holding canonical skill keys, localized at render time.
-_SKILL_PARAMS = {"skill"}
+# Parameters whose values are keys in the game’s display names.
+_SKILL_PARAMS = startup.current().texts.name_params
 _KEY_LIKE = re.compile(r"[a-z0-9_]+")
 
 
@@ -237,37 +237,7 @@ def decode_msgs(raw: Optional[str]) -> List[object]:
 
 # --- names --------------------------------------------------------------------------------
 
-def skill_names_by_lang(conn: sqlite3.Connection) -> Dict[str, Dict[str, str]]:
-    out: Dict[str, Dict[str, str]] = {"en": {}, "zh": {}}
-    for key, lang, name in conn.execute(
-        "SELECT sd.key, i.lang, i.name FROM skill_defs sd JOIN skill_def_i18n i ON i.skill_id = sd.skill_id "
-        "WHERE i.lang IN ('en', 'zh')"
-    ):
-        out[lang][key] = name
-    return out
-
-
-def skill_names(conn: sqlite3.Connection, lang: str) -> Dict[str, str]:
-    """Display name per skill key in ``lang``; bilingual is 'English · 中文'."""
-    by = skill_names_by_lang(conn)
-    keys = [r[0] for r in conn.execute("SELECT key FROM skill_defs")]
-    out = {}
-    for k in keys:
-        en = by["en"].get(k) or fallback_name(k)
-        zh = by["zh"].get(k) or en
-        out[k] = zh if lang == "zh" else (f"{en} · {zh}" if lang == "both" and zh != en else en)
-    return out
-
-
 def localized_names(conn: sqlite3.Connection) -> Dict[str, Dict[str, str]]:
-    """Names usable as ``names`` for render(): both languages."""
-    return skill_names_by_lang(conn)
-
-
-def occupation_name(occ: Any, lang: str) -> str:
-    en, zh = occ.name_en, (occ.name_zh or occ.name_en)
-    if lang == "zh":
-        return zh
-    if lang == "both" and zh != en:
-        return f"{en} / {zh}"
-    return en
+    """Ask the selected game for the names used by render()."""
+    provider = startup.current().texts.names
+    return resolve(provider)(conn) if provider else {}

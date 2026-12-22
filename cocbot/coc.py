@@ -8,11 +8,15 @@ PARAM_DEFAULTS = {c: QUICK_DEFAULTS for c in ("b15c_err_unfit", "b15c_err_unassi
                                              "b15c_how", "b15c_how_text", "b15c_ou_points", "fx15c_switch_text",
                                              "b16p2_quick_kept")}
 
+RULESET_PARAMS = {"join_ruleset_mismatch": ("hero", "campaign"), "join_ruleset_mixed": ("hero", "campaign"),
+                  "rules_ruleset_mixed": ("ruleset",)}
+
 GAME = Game(
     key="coc", title="Call of Cthulhu 7e",
     env_prefix="COC_", env_file=".env", data_dir="data", db_default="data/coc_bot.sqlite3",
     first_migration="001_core_schema.sql",
     variants={"coc7e": "pp_ruleset_coc7e", "pulp": "pp_ruleset_pulp"},
+    adjust_digits=3, dice_terms="cocbot.campaigns.checks:dice_terms",
     default_variant="coc7e", variant_aliases={"coc7": "coc7e"},
     roles={"keeper": "kp_role_keeper", "assistant": "kp_role_assistant", "player": "kp_role_player"},
     issues_url="https://github.com/msshives-gif/coc-dice-bot/issues/new",
@@ -35,6 +39,8 @@ GAME = Game(
     ),
     texts=Texts(
         languages={"en": "English", "zh": "简体中文"},
+        locale_prefixes={"zh": "zh"}, variant_params=RULESET_PARAMS,
+        names="cocbot.db.repo_skill_defs:skill_names_by_lang", name_params={"skill"},
         entries="cocbot.catalogue:CATALOG", defaults="cocbot.coc:PARAM_DEFAULTS",
         singular={"group_too_many": "fx18u_group_one", "ha_list_count": "fx18u_skill_one"},
     ),

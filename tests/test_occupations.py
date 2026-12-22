@@ -8,7 +8,8 @@ from pathlib import Path
 
 from cocbot.characters.check_target import resolve_check_target
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import InvalidState, NotFound, UnspentPoints, ValidationError
+from cocbot.errors import InvalidState, NotFound, ValidationError
+from cocbot.characters.errors import UnspentPoints
 from cocbot.bootstrap import bootstrap
 from cocbot.db.connection import connect
 from cocbot.db.migrate import MIGRATIONS_DIR

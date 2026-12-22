@@ -181,12 +181,12 @@ def _not_winner(conn, roll, now=None) -> Msg:
 def _npc_detail(conn, roll, formula, impales, last_bonus):
     """Use /roll's grammar and limits. The Keeper identifies the bonus so an impale repeats only weapon terms."""
     try:
-        parsed = expression.parse(formula)
+        parsed = expression.parse(formula, expression.named_terms())
     except expression.ExpressionError as e:
         if e.msg.code == "rd_invalid":
             raise InvalidState(Msg("fx18x_invalid")) from e
         raise InvalidState(e.msg) from e
-    if expression.needs_damage_bonus(parsed) or (last_bonus and len(parsed) < 2):
+    if expression.needs_character(parsed) or (last_bonus and len(parsed) < 2):
         raise InvalidState(Msg("fx18x_bonus_error"))
     terms = [C.Term(t.sign, "num" if t.kind == "number" else t.kind, t.count, t.sides, t.value) for t in parsed]
     bonus = [terms.pop()] if last_bonus else []

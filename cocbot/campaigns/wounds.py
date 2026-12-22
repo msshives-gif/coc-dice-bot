@@ -32,7 +32,7 @@ from cocbot.campaigns.records import resource_max, resource_value
 from cocbot.campaigns.service import CampaignService
 from cocbot.errors import InvalidState, NotFound
 from cocbot.i18n import Msg, render
-from cocbot.mechanics import dice
+from cocbot.mechanics import check_dice, dice
 from cocbot.mechanics.checks import CheckResult, SuccessLevel, success_level
 from cocbot.pulp import states as S, rules as R
 
@@ -272,7 +272,7 @@ def roll_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
             raise InvalidState(Msg("resource_unknown_max", field="HP"))
         if roll is None:
             rules = svc.channel_rules(campaign_id)[1].to_check_rules()
-            d = dice.roll_d100_bonus_penalty_candidates(int(bp))
+            d = check_dice.roll_d100_bonus_penalty_candidates(int(bp))
             chosen, candidates = d.chosen, tuple(d.candidates) if bp else ()
             result = outcome(CheckResult(chosen, con, success_level(chosen, con, rules)))
         else:

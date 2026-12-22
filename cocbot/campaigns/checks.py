@@ -30,8 +30,10 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTarget, resolve_check_target
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
+from cocbot.characters.sheet_values import damage_bonus_of
 from cocbot.errors import InvalidState
 from cocbot.i18n import Msg, render
+from cocbot.rolls.expression import NamedTerm
 from cocbot.rulesets import PULP, default_ruleset
 
 
@@ -127,6 +129,15 @@ def roller_investigator(conn: sqlite3.Connection, user_id: object, guild_id: Opt
                         channel_id: Optional[object]) -> Optional[Investigator]:
     """The investigator /check would roll with here (the campaign's for a participant), for /roll's `db`."""
     return _scope(conn, user_id, guild_id, channel_id)[2]
+
+
+def dice_terms(inv: Investigator | None) -> dict[str, NamedTerm]:
+    """Name every term even without a sheet, so syntax errors still come first."""
+    bonus = damage_bonus_of(inv)
+    if bonus is None:
+        reason = Msg("rd_no_investigator") if inv is None else Msg("rd_no_str_siz", name=inv.name)
+        return {"db": NamedTerm("rd_db", refusal=reason)}
+    return {"db": NamedTerm("rd_db", bonus)}
 
 
 def plan_check(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],

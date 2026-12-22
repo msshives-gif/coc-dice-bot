@@ -9,29 +9,24 @@ from cocbot.campaigns.checks import refuse_hidden_roll, roller_investigator
 from cocbot.db.channel_links import in_thread
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import render
+from cocbot.i18n import DEFAULT_LANG, render
 from cocbot.rolls import expression
 
 
 def roll_terms(db_path: str, interaction, expr: str) -> str:
-    """/roll's line (each term's dice, then the total), or its refusal starting with "❌ ". `db` is the
-    damage bonus of the investigator /check would use here."""
+    """Read a character only when a valid expression uses a named term."""
     channel_id = getattr(interaction, "channel_id", None)
-    with get_conn(db_path) as conn:
-        lang = replies.language(conn, interaction)
-        try:
-            terms = expression.parse(expr)
-        except expression.ExpressionError as e:
-            return f"❌ {render(e.msg.code, lang, **e.msg.params)}"
-        bonus = None
-        if expression.needs_damage_bonus(terms):
-            inv = roller_investigator(conn, interaction.user.id, interaction.guild_id, channel_id)
-            if inv is None:
-                return f"❌ {render('rd_no_investigator', lang)}"
-            bonus = expression.damage_bonus_of(inv)
-            if bonus is None:
-                return f"❌ {render('rd_no_str_siz', lang, name=inv.name)}"
-    rolled, total = expression.roll(terms, bonus, lang)
+    try:
+        with get_conn(db_path) as conn:
+            lang = replies.language(conn, interaction)
+            named = expression.named_terms()
+            terms = expression.parse(expr, named)
+            if expression.needs_character(terms):
+                inv = roller_investigator(conn, interaction.user.id, interaction.guild_id, channel_id)
+                named = expression.named_terms(inv)
+        rolled, total = expression.roll(terms, named, lang)
+    except expression.ExpressionError as e:
+        return f"❌ {render(e.msg.code, lang, **e.msg.params)}"
     return expression.line(expr, rolled, total, lang)
 
 
@@ -60,4 +55,4 @@ def register_roll(bot) -> None:
             if not in_thread():
                 raise
             # An expression has no stored roll or game effect.
-            await replies.private(interaction, replies.error_text(exc, "en", bot.db_path))
+            await replies.private(interaction, replies.error_text(exc, DEFAULT_LANG, bot.db_path))

@@ -26,7 +26,7 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render, Msg
 from apps.discord_bot.play.combat.appearance import ask_appearance
 from cocbot.pulp.roll_talents import KeeperPicks
-from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
+from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
 from cocbot.rolls.opposed import (OPPOSED_WINDOW_SECONDS, Opposed, answer, answered, start, tie_luck,
                                   spend_tie_luck, choose_defence, swap_attacker)
 from cocbot.rolls.service import Roll, RollService

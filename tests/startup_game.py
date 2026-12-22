@@ -9,27 +9,44 @@ from cocbot.game import Commands, Game, Schema, Texts
 from cocbot.startup import choose
 
 folder = Path(sys.argv[1])
-entries = {"hello": ("Greet the table",), "word": ("Welcome",)}
+entries = {"hello": ("Greet the table",), "word": ("Welcome",), "other": ("Farewell",),
+           "wrong": ("Expected {mode}",), "ability": ("Use {gift}",),
+           "rd_invalid": ("Unknown term",), "charm": ("Charm",), "adjust_invalid": ("Bad {field}",)}
 choose(Game(
     key="greetings", title="Greetings", env_prefix="GREET_", env_file=str(folder / "settings"),
     data_dir=str(folder), db_default=str(folder / "unused"), first_migration="001_greetings.sql",
-    variants={"plain": "word"}, default_variant="plain", roles={},
+    variants={"plain": "word", "bye": "other"}, default_variant="plain", roles={},
+    adjust_digits=2, dice_terms="__main__:terms",
     schema=Schema((str(folder),), ("__main__:install",)), load_content="__main__:seed",
     commands=Commands(groups=(), free=("__main__:register",), after_ready=("__main__:ready",)),
-    texts=Texts(languages={"en": "English"}, entries="__main__:entries"),
+    texts=Texts(languages={"xx": "Table"}, entries="__main__:entries",
+                variant_params={"wrong": ("mode",)}, names="__main__:names", name_params={"gift"}),
 ))
 
 from cocbot.config import settings
 from apps.discord_bot import main
+from apps.discord_bot.posts.replies import error_text
 from cocbot import combat, weapon_list
+from cocbot.campaigns.adjust_parse import parse_adjust
 from cocbot.characters import experience
 from cocbot.db.connection import get_conn
 from cocbot.export import sheet_pdf
-from cocbot.i18n import LANGS, render
+from cocbot.errors import ValidationError
+from cocbot.i18n import LANGS, Msg, localized_names, render
 from cocbot.occupations import catalogue
+from cocbot.preferences import language_from_locale
 from cocbot.pulp import data
+from cocbot.rolls import expression
 
 description = render("hello")  # like a command that builds labels at import time
+
+
+def terms(character):
+    return {"charm": expression.NamedTerm("charm", character.charm if character else "0")}
+
+
+def names(conn):
+    return {"xx": {"talk": conn.execute("SELECT message FROM greetings").fetchone()[0]}}
 
 
 def install(conn, path):
@@ -44,6 +61,7 @@ def seed(conn, settings, log):
 def register(bot):
     with get_conn(bot.db_path) as conn:
         assert conn.execute("SELECT message FROM greetings").fetchone()[0] == "Welcome"
+        assert render("ability", "xx", localized_names(conn), gift="talk") == "Use Welcome"
 
     @bot.tree.command(name="hello", description=description, announce=False)
     async def hello(interaction):
@@ -67,7 +85,25 @@ async def start():
     assert combat._WEAPONS_FILE == folder / "combat_weapons.json"
     assert weapon_list._FILE == folder / "combat_weapon_list.json"
     assert experience.packages() == ()
-    assert LANGS == ("en",)
+    assert LANGS == ("xx",)
+    assert all(language_from_locale(locale) == "xx" for locale in (None, "en-US", SimpleNamespace(value="zh-CN")))
+    assert error_text(ValidationError(Msg("wrong", mode="bye")), "xx", None) == "⚠️ Expected Farewell"
+    try:
+        parse_adjust({"coins": "+100"}, {"coins": 3})
+    except ValidationError as exc:
+        assert str(exc) == "Bad COINS"
+    else:
+        raise AssertionError("Ignored the game's digit limit")
+    named = expression.named_terms()
+    parsed = expression.parse("2-CHARM", named)
+    rolled, total = expression.roll(parsed, expression.named_terms(SimpleNamespace(charm="-1d1")), "xx")
+    assert total == 3 and rolled[1].shown == "Charm -1d1 [1]"
+    try:
+        expression.parse("db", named)
+    except expression.ExpressionError as exc:
+        assert str(exc) == "Unknown term"
+    else:
+        raise AssertionError("A different game's term was accepted")
     bot = main.CocBot()
     bot._connection.user = SimpleNamespace(id=123)
     bot.login = bot.connect = bot.http.request = AsyncMock(side_effect=RuntimeError("offline"))

@@ -22,7 +22,8 @@ from cocbot.rolls.outcome import outcome
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs, run_check
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render, fallback_name, skill_names_by_lang, Msg, localize
+from cocbot.i18n import label, render, fallback_name, Msg, localize
+from cocbot.db.repo_skill_defs import skill_names_by_lang
 from cocbot.rulesets import PULP
 from cocbot.pulp.psychic import (FAILED, costs, paid, held_power, offer, CON, VARIES, AlreadyPaid, pay, AMOUNT_MAX,
                                  needs_amount, CLOSED, PASSED, PENDING, power_failed, stored, pending_gate,

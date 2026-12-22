@@ -1,28 +1,20 @@
-"""/roll's sums of terms (`1d3+1d4`, `1D10+1D6+2`, `1d8+db`), rolled term by term.
-
-Every `/roll` expression comes here, `d20` and `2d6-1` too, and shows each term's dice before the total (the owner,
-2026-12-18: "don't bias toward keeping things familiar"). The parser here is /roll's own: nothing else
-calls it (`/check` reads no dice expression; the Sanity loss has its own parser).
-
-A term is dice (`d6`, `2d6`, any case), a whole number, or `db`: the rolling investigator's damage bonus
-(`damage_bonus_and_build`), a number or dice, possibly negative. Half a damage bonus (`db/2`) is not offered: nothing in
-the code or the docs says how half of a dice bonus is rolled.
-"""
+"""Sums of dice, whole numbers and game-supplied terms for /roll and typed damage."""
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import List, Mapping, Tuple
 
-from cocbot.i18n import Msg, render
+from cocbot import startup
+from cocbot.game import resolve
+from cocbot.i18n import DEFAULT_LANG, Msg, render
 from cocbot.mechanics import dice
 
 MAX_TERMS = 10                 # a technical guard, as dice.MAX_DICE_COUNT is
 MAX_NUMBER = 100000            # a whole-number term
 MAX_TEXT = 200
 
-_TERM = re.compile(r"\s*([+-])\s*(?:(\d*)d(\d+)|(\d+)|(db))\s*", re.IGNORECASE)
-_DB = re.compile(r"^([+-]?)(?:(\d+)d(\d+)|(\d+))$", re.IGNORECASE)
+_TERM = re.compile(r"\s*([+-])\s*(?:(\d*)d(\d+)|(\d+)|([^\W\d_]+))\s*", re.IGNORECASE)
 
 
 class ExpressionError(ValueError):
@@ -34,19 +26,33 @@ class ExpressionError(ValueError):
 
 
 @dataclass(frozen=True)
+class NamedTerm:
+    """A label key and one signed number or dice term, or the reason it is unavailable."""
+    label: str
+    value: str = ""
+    refusal: Msg | None = None
+
+
+def named_terms(character=None) -> dict[str, NamedTerm]:
+    provider = startup.current().dice_terms
+    return resolve(provider)(character) if provider else {}
+
+
+@dataclass(frozen=True)
 class Term:
     sign: int                  # +1 or -1
-    kind: str                  # "dice" | "number" | "db"
+    kind: str                  # "dice" | "number" | "named"
     count: int = 0
     sides: int = 0
     value: int = 0
+    word: str = ""
     typed_count: bool = True   # `2d6` (True) or `d6` (False), for the display
 
 
 @dataclass(frozen=True)
 class RolledTerm:
     term: Term
-    shown: str                 # `1d8 [5]`, `2`, `DB 1d4 [3]`, `DB -1` (no sign: the line puts it in front)
+    shown: str                 # the line puts the outer sign in front
     total: int                 # signed
 
 
@@ -54,7 +60,7 @@ def _limits() -> Msg:
     return Msg("rd_limits", terms=MAX_TERMS, dice=dice.MAX_DICE_COUNT, sides=dice.MAX_DIE_SIDES, number=MAX_NUMBER)
 
 
-def parse(expr: str) -> List[Term]:
+def parse(expr: str, named: Mapping[str, NamedTerm]) -> List[Term]:
     """The terms of ``expr``; ExpressionError when it is not a sum of terms or passes a limit."""
     text = str(expr or "").strip()
     if not text or len(text) > MAX_TEXT:
@@ -77,7 +83,10 @@ def parse(expr: str) -> List[Term]:
                 raise ExpressionError(_limits())
             terms.append(Term(sign, "number", value=int(m.group(4))))
         else:
-            terms.append(Term(sign, "db"))
+            word = m.group(5).casefold()
+            if word not in named:
+                raise ExpressionError(Msg("rd_invalid"))
+            terms.append(Term(sign, "named", word=word))
     if len(terms) > MAX_TERMS:
         raise ExpressionError(_limits())
     for t in terms:
@@ -96,32 +105,27 @@ def _check_dice(terms: List[Term]) -> None:
         raise ExpressionError(_limits())
 
 
-def needs_damage_bonus(terms: List[Term]) -> bool:
-    return any(t.kind == "db" for t in terms)
+def needs_character(terms: List[Term]) -> bool:
+    return any(t.word for t in terms)
 
 
-def damage_bonus_of(inv) -> Optional[str]:
-    """The investigator's damage bonus as the sheet shows it (`+1D4`, `-1`, `0`); None without STR or SIZ."""
-    if inv is None:
-        return None
-    return inv.derived().damage_bonus
+def _parts(term: NamedTerm) -> Tuple[int, int, int, int]:
+    """Read the sign, count, sides and number before drawing any dice."""
+    if term.refusal is not None:
+        raise ExpressionError(term.refusal)
+    # A value is a single signed term. It cannot refer to another sheet term.
+    parts = parse(term.value, {})
+    if len(parts) != 1:
+        raise ExpressionError(Msg("rd_invalid"))
+    part = parts[0]
+    return part.sign, part.count, part.sides, part.value
 
 
-def _db_parts(db: str) -> Tuple[int, int, int, int]:
-    """(sign, count, sides, number) of a damage bonus: `+1D4` is (1, 1, 4, 0), `-1` is (-1, 0, 0, 1)."""
-    m = _DB.match(str(db).strip())
-    if not m:
-        raise ValueError(f"unreadable damage bonus {db!r}")
-    sign = -1 if m.group(1) == "-" else 1
-    if m.group(2) is not None:
-        return sign, int(m.group(2)), int(m.group(3)), 0
-    return sign, 0, 0, int(m.group(4))
-
-
-def roll(terms: List[Term], damage_bonus: Optional[str], lang: str) -> Tuple[List[RolledTerm], int]:
+def roll(terms: List[Term], named: Mapping[str, NamedTerm], lang: str) -> Tuple[List[RolledTerm], int]:
     """Roll every term in order (the dice from cocbot.mechanics.dice); (the terms as shown, the total)."""
     out: List[RolledTerm] = []
-    db_label = render("rd_db", "en" if lang == "both" else lang)     # the line is one line in both languages
+    # As before, a sheet term doesn't consume the typed expression's dice allowance.
+    values = {t.word: _parts(named[t.word]) for t in terms if t.word}
     for t in terms:
         if t.kind == "dice":
             rolled = dice.roll_dice(t.count, t.sides)
@@ -130,19 +134,20 @@ def roll(terms: List[Term], damage_bonus: Optional[str], lang: str) -> Tuple[Lis
         elif t.kind == "number":
             out.append(RolledTerm(t, str(t.value), t.sign * t.value))
         else:
-            s, count, sides, number = _db_parts(damage_bonus)
+            label = render(named[t.word].label, DEFAULT_LANG if lang == "both" else lang)
+            s, count, sides, number = values[t.word]
             if count:
                 rolled = dice.roll_dice(count, sides)
-                shown = f"{db_label} {'-' if s < 0 else ''}{count}d{sides} [{', '.join(map(str, rolled))}]"
+                shown = f"{label} {'-' if s < 0 else ''}{count}d{sides} [{', '.join(map(str, rolled))}]"
                 out.append(RolledTerm(t, shown, t.sign * s * sum(rolled)))
             else:
-                shown = f"{db_label} {'-' if s < 0 and number else ''}{number}"
+                shown = f"{label} {'-' if s < 0 and number else ''}{number}"
                 out.append(RolledTerm(t, shown, t.sign * s * number))
     return out, sum(r.total for r in out)
 
 
 def line(expr: str, rolled: List[RolledTerm], total: int, lang: str) -> str:
-    """The line, like ``🎲 1d8+db → 1d8 [5] + DB 1d4 [3] = **8**`` (a negative total as rolled: the Keeper decides the minimum)."""
+    """Display the typed expression, the signed terms and the total."""
     parts = []
     for i, r in enumerate(rolled):
         if i == 0:

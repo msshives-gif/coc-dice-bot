@@ -21,6 +21,8 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+from cocbot.mechanics.check_dice import d100_check_details
+from cocbot.mechanics.dice import roll_dice
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import (
     SELF_HELP_SUCCEEDED as DONE,
@@ -118,7 +120,6 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
     in words, nothing rolled. offered_text: that box's text when the button was offered; text
     replaced in the same box since (and starred again) is another connection, refused the same way."""
     from cocbot.campaigns.sanity_day import INDEFINITE
-    from cocbot.mechanics.dice import d100_check_details, roll_dice
     svc = CampaignService(conn)
     if conn.in_transaction:
         conn.commit()

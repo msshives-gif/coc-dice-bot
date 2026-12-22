@@ -10,7 +10,8 @@ from typing import Dict, Iterator, List, Optional, Tuple
 
 from cocbot.characters.models import STATUS_ARCHIVED, STATUS_DRAFT, STATUS_READY, Investigator
 from cocbot.db import repo_investigators as repo
-from cocbot.errors import Conflict, InvalidState, NotFound, StaleScreen, ValidationError
+from cocbot.errors import InvalidState, NotFound, StaleScreen, ValidationError
+from cocbot.characters.errors import Conflict
 from cocbot.i18n import Msg
 from cocbot.specializations import drop_unused
 

@@ -13,6 +13,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE as MAX
 from tests.helpers import SeqRandom, prepared_db
 from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse
 
@@ -219,7 +220,6 @@ class PulpDiscordTests(unittest.TestCase):
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Spot Hidden", 60)
         self.give("keen_vision")
-        from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE as MAX
         kw = self.check(ALICE, "spot_hidden", 3, *([7] * (MAX + 1)), bp=MAX)   # already at the limit: stays
         self.assertIn(f"most bonus dice allowed ({MAX})", kw["embed"].description)
         with self.conn() as c:

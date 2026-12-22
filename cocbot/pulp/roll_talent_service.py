@@ -21,11 +21,13 @@ import dataclasses
 from dataclasses import dataclass, field, replace
 from typing import Dict, FrozenSet, Optional, Sequence, Tuple
 
+from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE as M
 from cocbot import event_kinds as ek
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.errors import InvalidState
 from cocbot.i18n import Msg, age_seconds
 from cocbot.mechanics import dice as D
+from cocbot.mechanics import check_dice
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
 from cocbot.db.one_tx import Shared
@@ -102,7 +104,6 @@ def _auto_die(plan: CheckPlan, net: int, talents_on: bool, conn=None) -> Tuple[i
 def _within(net: int) -> int:
     """The net dice held to the roll's limit, once every bonus and penalty die has been counted (a
     bonus die cancels a penalty die before any is dropped)."""
-    from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE as M
     return max(-M, min(M, int(net)))
 
 
@@ -524,7 +525,7 @@ class RollTalentService:
             if net != old.bonus_penalty:
                 extra = D.roll_d10() if old.bonus_penalty >= 0 else None
                 tens, net = R.applied_tens(tens, old.bonus_penalty, effect, extra)
-            dice = D.bp_candidates_from(int(old.dice["ones"]), tens, net)
+            dice = check_dice.bp_candidates_from(int(old.dice["ones"]), tens, net)
             new_id = self.rolls.insert_replacement(old, dice, net, difficulty, raw_bp=raw)
             self._insert(new_id, talent_key, part_id, "applied", effect, 0, old.id, user_id, request_id)
             from cocbot.rolls.improvement import withdraw_unearned      # the replaced roll's tick

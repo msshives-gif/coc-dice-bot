@@ -5,7 +5,9 @@ import unittest
 
 from cocbot.characters.service import InvestigatorService
 from cocbot.catalogue import CATALOG
-from cocbot.i18n import Msg, label, localize, localized_names, occupation_name, render, skill_names
+from cocbot.i18n import Msg, label, localize, localized_names, render
+from cocbot.occupations.catalogue import occupation_name
+from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations import catalogue
 from cocbot.occupations.rules import MODE_ADD, MODE_SET
 from cocbot.occupations.allocation import BatchRejected

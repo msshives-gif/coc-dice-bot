@@ -10,7 +10,6 @@ import discord
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.channels import THREADS, destination, post_channels
 from cocbot.i18n import render
-from cocbot.pulp.runs import QUIET_SECONDS
 
 log = logging.getLogger(__name__)
 
@@ -70,11 +69,11 @@ async def drop_buttons(view) -> None:
     from apps.discord_bot.posts.questions import has_open_question
     if has_open_question(view):
         return
-    # The fight can outlast Luck, Apply and the other actions on the same post.
+    # A group of buttons can outlast the rest of the post.
     keep = None
     if getattr(view, "run_buttons", None):
-        if view.timeout and view.timeout < QUIET_SECONDS:
-            keep = announcer.View(timeout=QUIET_SECONDS - view.timeout)
+        if view.timeout and view.timeout < view.run_timeout:
+            keep = announcer.View(timeout=view.run_timeout - view.timeout)
             for button in view.run_buttons:
                 view.remove_item(button)
                 keep.add_item(button)

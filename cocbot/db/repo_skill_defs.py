@@ -3,9 +3,10 @@ from __future__ import annotations
 import re
 import sqlite3
 from dataclasses import dataclass
-from typing import Iterable, List, Optional, Sequence
+from typing import Dict, Iterable, List, Optional, Sequence
 
 from cocbot.db.connection import get_conn
+from cocbot.i18n import fallback_name
 
 SUPPORTED_LANGS: Sequence[str] = ("en", "zh")
 
@@ -211,4 +212,26 @@ def search_skills(conn: sqlite3.Connection, prefix: str, limit: int = 25, lang: 
         elif r["zh"] and lang != "en":
             label = f"{label} / {r['zh']}"
         out.append((r["key"], label))
+    return out
+
+
+def skill_names_by_lang(conn: sqlite3.Connection) -> Dict[str, Dict[str, str]]:
+    out: Dict[str, Dict[str, str]] = {"en": {}, "zh": {}}
+    for key, lang, name in conn.execute(
+        "SELECT sd.key, i.lang, i.name FROM skill_defs sd JOIN skill_def_i18n i ON i.skill_id = sd.skill_id "
+        "WHERE i.lang IN ('en', 'zh')"
+    ):
+        out[lang][key] = name
+    return out
+
+
+def skill_names(conn: sqlite3.Connection, lang: str) -> Dict[str, str]:
+    """Display name per skill key in ``lang``; bilingual is 'English · 中文'."""
+    by = skill_names_by_lang(conn)
+    keys = [r[0] for r in conn.execute("SELECT key FROM skill_defs")]
+    out = {}
+    for k in keys:
+        en = by["en"].get(k) or fallback_name(k)
+        zh = by["zh"].get(k) or en
+        out[k] = zh if lang == "zh" else (f"{en} · {zh}" if lang == "both" and zh != en else en)
     return out
