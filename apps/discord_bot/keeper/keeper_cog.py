@@ -17,6 +17,7 @@ from apps.discord_bot.keeper.rule_options import (
     PULP_ONLY_RULES, RULESET_CHOICES, TALENT_PICK_CHOICES, rules_changes,
 )
 from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts.channels import LINKABLE, THREADS, LinkTarget, at_channel
 from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.creation import heroes_over_talents
 from cocbot.campaigns.keeper_sheet import keeper_change
@@ -24,6 +25,7 @@ from cocbot.campaigns.lifecycle import rename as rename_campaign, check_end
 from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService
 from cocbot.errors import CharacterError, NotFound
+from cocbot.db.channel_links import linked_channel, thread_parent
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_investigators import get as repo_get
 from cocbot.i18n import Msg, render
@@ -134,22 +136,55 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
         await replies.private(interaction, render(code, ctx.lang, user=mention(user.id), campaign=camp.name))
 
     @announcer.command(name="channel", description="Link or unlink this channel (primary Keeper only)")
-    @app_commands.describe(link="True to link this channel, False to unlink it", campaign=CAMPAIGN_DESC)
-    async def channel(self, interaction: discord.Interaction, link: bool, campaign: Optional[str] = None) -> None:
+    @app_commands.describe(link="True to link this channel, False to unlink it", campaign=CAMPAIGN_DESC,
+                           target="Channel, forum or thread in this server (defaults to here)")
+    async def channel(self, interaction: discord.Interaction, link: bool, campaign: Optional[str] = None,
+                      target: Optional[app_commands.Transform[object, LinkTarget]] = None) -> None:
         ctx = self.ctx(interaction)
+        place = ctx.channel_id
+        parent = thread_parent(place)
+        if target is not None:
+            guild = getattr(target, "guild_id", None) or getattr(getattr(target, "guild", None), "id", None)
+            if not interaction.guild_id or guild != interaction.guild_id or getattr(target, "type", None) not in LINKABLE:
+                await replies.private(interaction, render("channel_unresolved", ctx.lang))
+                return
+            place = target.id
+            parent = target.parent_id if target.type in THREADS else None
+        inherited = None
+        removed = False
         try:
             camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
             with get_conn(self.db_path) as conn:
                 svc = CampaignService(conn)
                 if link:
-                    svc.link_channel(interaction.user.id, camp.id, ctx.channel_id, guild_id=interaction.guild_id)
+                    svc.link_channel(interaction.user.id, camp.id, place, guild_id=interaction.guild_id)
                 else:
-                    svc.unlink_channel(interaction.user.id, camp.id, ctx.channel_id)
+                    try:
+                        svc.unlink_channel(interaction.user.id, camp.id, place)
+                        removed = True
+                    except NotFound as error:
+                        # An inherited-only link belongs to the parent. Never delete it here.
+                        effective = linked_channel(conn, place, parent)
+                        if (getattr(error.args[0], "code", None) != "channel_not_linked" or not effective
+                                or effective[0] != camp.id or effective[1] != str(parent)):
+                            raise
+                    if parent:
+                        inherited = svc.campaign_for_channel(place, parent_id=parent)
         except CharacterError as e:
-            await replies.reply_error(interaction, e, ctx.db_path)
+            if target is not None:
+                text = replies.error_text(e, ctx.lang, ctx.db_path)
+                await replies.private(interaction, f"<#{place}> {text}")
+            else:
+                await replies.reply_error(interaction, e, ctx.db_path)
             return
-        code = "kp_channel_linked" if link else "kp_channel_unlinked"
-        await replies.private(interaction, render(code, ctx.lang, campaign=camp.name))
+        lines = []
+        if link or removed:
+            code = "kp_channel_linked" if link else "kp_channel_unlinked"
+            lines.append(render(code, ctx.lang, channel=f"<#{place}>", campaign=camp.name))
+        if inherited:
+            lines.append(render("kp_channel_inherited", ctx.lang, channel=f"<#{place}>",
+                                parent=f"<#{parent}>", campaign=inherited.name))
+        await replies.private(interaction, "\n".join(lines))
 
     @announcer.command(name="rules", description="Show or change campaign rules (changes: primary Keeper only)")
     @app_commands.describe(critical_max="Rolls at or under this are criticals (1 = RAW, up to 5)",
@@ -324,6 +359,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
         await keeper_command(self.db_path, interaction, investigator, hp, mp, san, luck, reason, quiet, campaign)
 
     @adjust.autocomplete("investigator")
+    @at_channel(1)
     async def _adjust_investigators(self, interaction: discord.Interaction, current: str):
         return await investigator_choices(self.db_path, interaction, current)
 
@@ -375,6 +411,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
     async def party(self, interaction: discord.Interaction, what: str) -> None:
         await party_command(self.bot, self.db_path, interaction, what)
 
+    @at_channel(1)
     async def _party_what(self, interaction: discord.Interaction, current: str):
         """/check's own list of subjects, with no investigator's values (the campaign's ruleset here)."""
         with get_conn(self.db_path) as conn:
@@ -424,6 +461,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
         if not receipt.text and not interaction.response.is_done():
             await replies.private(interaction, render("kp_applied", ctx.lang))
 
+    @at_channel(1)
     async def _change_what(self, interaction: discord.Interaction, current: str):
         """`/keeper change`'s what: the participant's characteristics and skills (as /check
         offers them), then the other skills of its ruleset."""

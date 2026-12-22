@@ -230,7 +230,9 @@ A failed check can be pushed once: a second and last try at the same goal, for w
 * **Once.** `cocbot/rolls/push.py` decides every refusal in one function, for the button and for the form, and decides it again inside the `BEGIN IMMEDIATE` transaction that writes the pushed roll, from the stored rows: a second press, or the form sent again, is told the roll was already pushed and which roll is the result. No column was added: `attempt` and `parent_roll_id` were made for this in migration 014.
 * `/rolls` tags a pushed roll "pushed from #N" and its first roll "pushed as #M". A campaign roll is in the campaign's records as any roll is.
 
-A campaign hero rolling in an unlinked channel or thread can still push eligible personal checks. The post names the campaign in a server channel and omits it in a direct message. Campaign buttons on the roll require a linked channel. Keeper commands that accept a campaign number can still work elsewhere.
+Threads under a linked channel use its campaign unless the thread has its own link. Rolls stay in the thread. Open `/rolls` there to recover their buttons.
+
+A campaign hero rolling outside the campaign’s channels can still push eligible personal checks. The post names the campaign in a server channel and omits it in a direct message. Campaign buttons on the roll require a linked channel. Keeper commands that accept a campaign number can still work elsewhere.
 
 ## 9. Opposed rolls
 

@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from cocbot.campaigns.rules import RAW_PROFILE, CampaignRules, from_json
+from cocbot.db.channel_links import linked_channel
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.rulesets import PULP, normalize
 from cocbot.i18n import Msg
@@ -120,10 +121,7 @@ class CreationPlan:
 
 def channel_campaign(conn: sqlite3.Connection, channel_id: Optional[object]) -> Optional[CreationCampaign]:
     """The active campaign linked to the channel (None in a channel no campaign uses, or a direct message)."""
-    if channel_id is None:
-        return None
-    r = conn.execute("SELECT ch.campaign_id FROM campaign_channels ch JOIN campaigns c ON c.campaign_id=ch.campaign_id "
-                     "WHERE ch.channel_id=? AND c.status='active'", (str(channel_id),)).fetchone()
+    r = linked_channel(conn, channel_id)
     return campaign_for_creation(conn, int(r[0])) if r else None
 
 

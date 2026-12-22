@@ -31,6 +31,8 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.collection import check_current, playing_campaign, touch
 from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.db.connection import install_functions
+from cocbot.db.channel_links import thread_parent
+from cocbot.db.sheet_outbox import current
 from cocbot.i18n import Msg, age_seconds, render
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.mechanics.dice import D100BPCandidates, roll_d100_bonus_penalty_candidates
@@ -97,6 +99,7 @@ class Roll:
     combined: Optional[object] = None               # a combined roll's second subject (cocbot.rolls.combined)
 
     context: Context = Context()
+    thread_parent: Optional[str] = None
 
     @property
     def met(self) -> bool:
@@ -202,14 +205,20 @@ def _roll(r: sqlite3.Row, conn: Optional[sqlite3.Connection] = None) -> Roll:
         if roll.combined:
             roll = CR.on_read(roll)
         return dataclasses.replace(roll, context=read_context(conn, roll))
+    dice = json.loads(r[15])
+    parent = dice.pop("thread_parent", None)
     return Roll(int(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], int(r[11]), r[12], r[13],
-                int(r[14]), json.loads(r[15]), int(r[16]), level_from_name(r[17]), from_json(r[18]), r[19], r[20],
+                int(r[14]), dice, int(r[16]), level_from_name(r[17]), from_json(r[18]), r[19], r[20],
                 r[21], r[22], int(r[23]), int(r[24]), level_from_name(r[25]), int(r[26]), r[27], r[28],
-                opposed_of=None if r[29] is None else int(r[29]))
+                opposed_of=None if r[29] is None else int(r[29]), thread_parent=parent)
 
 
-def _stored_dice(dice, readings, capped=False, raw_bp=None, other_bp=None):
+def _stored_dice(dice, readings, capped=False, raw_bp=None, other_bp=None, *, parent=None):
     data = {"candidates": dice.candidates, "tens": dice.tens_candidates, "ones": dice.ones}
+    # A SAN roll has no question until the Keeper opens the form. Its immutable
+    # snapshot must suffice to check the link from another channel after restart.
+    if parent is not None:
+        data["thread_parent"] = parent
     from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
     for key, count in (("raw_bp", raw_bp), ("other_bp", other_bp)):
         if count is not None and abs(count) > MAX_BONUS_PENALTY_DICE:
@@ -268,7 +277,7 @@ class RollService:
         from cocbot.combat import chainsaw_level        # a chainsaw's doubled fumble range
         level = chainsaw_level(pick, dice.chosen, threshold(int(target.value), difficulty), check_rules, level)
         scope = luck_scope(plan)
-        dice_json, natural = _stored_dice(dice, readings, capped, raw_bp, other_bp)
+        dice_json, natural = _stored_dice(dice, readings, capped, raw_bp, other_bp, parent=thread_parent(channel_id))
         values = (str(user_id), inv.id if inv else None, inv.name if inv else None,
                   plan.campaign.id if plan.campaign else None,
                   None if channel_id is None else str(channel_id), None if guild_id is None else str(guild_id),
@@ -303,6 +312,8 @@ class RollService:
             if commit:
                 self.conn.rollback()
             raise
+        if req := current.get():
+            req.roll_id = roll_id
         return self._get(roll_id)  # type: ignore[return-value]
 
     def insert_replacement(self, old: Roll, dice: D100BPCandidates, bonus_penalty: int, difficulty: str, *,
@@ -324,7 +335,7 @@ class RollService:
         level = chainsaw_level(of_roll(self.conn, old.id), dice.chosen, threshold(int(old.target), difficulty),
                                old.rules.to_check_rules(), level)
         parent = pushed_from if pushed_from is not None else old.parent_roll_id
-        dice_json, natural = _stored_dice(dice, readings, raw_bp=raw_bp, other_bp=other_bp)
+        dice_json, natural = _stored_dice(dice, readings, raw_bp=raw_bp, other_bp=other_bp, parent=old.thread_parent)
         cur = self.conn.execute(
             "INSERT INTO rolls (user_id, investigator_id, investigator_name, campaign_id, channel_id, guild_id, "
             "luck_scope, subject_kind, subject_key, subject_label, target, base_value, difficulty, "
@@ -347,6 +358,8 @@ class RollService:
                        f"#{roll_id} {self._keeper_label(old)} {old.target} ({difficulty}): {dice.chosen:02d} {level.name.lower()}")
             self.campaigns._log(old.campaign_id, old.user_id, ek.ROLL, old.investigator_id, "roll", None,
                                 summary[:200], ref_id=roll_id)
+        if req := current.get():
+            req.roll_id = roll_id
         return roll_id
 
     def _keeper_label(self, old: Roll) -> str:

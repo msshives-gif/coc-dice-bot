@@ -6,6 +6,7 @@ from discord import app_commands
 
 from apps.discord_bot.posts import replies
 from cocbot.campaigns.checks import refuse_hidden_roll, roller_investigator
+from cocbot.db.channel_links import in_thread
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
@@ -53,4 +54,10 @@ def register_roll(bot) -> None:
         if hidden or text.startswith("❌ "):
             await replies.private(interaction, text)
             return
-        await interaction.response.send_message(text)
+        try:
+            await interaction.response.send_message(text)
+        except (discord.HTTPException, PermissionError) as exc:
+            if not in_thread():
+                raise
+            # An expression has no stored roll or game effect.
+            await replies.private(interaction, replies.error_text(exc, "en", bot.db_path))

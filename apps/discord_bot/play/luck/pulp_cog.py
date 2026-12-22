@@ -13,6 +13,7 @@ from typing import List, Optional
 from cocbot import event_kinds as ek
 from apps.discord_bot.play.wounds.adjust_post import post_result
 from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts.channels import at_channel
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -217,6 +218,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         await self._spend(interaction, "talent_spend", talent_key=talent.strip().lower())
 
     @talent_luck.autocomplete("talent")
+    @at_channel(1)
     async def _talent_luck_choices(self, interaction: discord.Interaction, current: str):
         inv = self._hero_or_none(interaction)
         cur = current.lower().strip()
@@ -409,6 +411,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         await send_result(interaction, text, public=True, parts=parts, view=view)
 
     @table.autocomplete("investigator")
+    @at_channel(1)
     async def _table_investigator_choices(self, interaction: discord.Interaction, current: str):
         return [app_commands.Choice(name=n, value=v) for n, v in target_choices(self.db_path, interaction, current)]
 
@@ -473,6 +476,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         await ask_choice(interaction, self.db_path, ctx.lang, hero.inv.id, change.talent_key, public=hero.ctx is not None)
 
     @talent_add.autocomplete("talent")
+    @at_channel(1)
     async def _talent_add_choices(self, interaction: discord.Interaction, current: str):
         ns_kind = getattr(getattr(interaction, "namespace", None), "kind", None)
         kind = getattr(ns_kind, "value", ns_kind) or "pulp"
@@ -500,6 +504,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         await self._talent_changed(interaction, hero, change, ctx, names)
 
     @talent_remove.autocomplete("talent")
+    @at_channel(1)
     async def _talent_remove_choices(self, interaction: discord.Interaction, current: str):
         inv = self._hero_or_none(interaction)
         cur = current.lower().strip()

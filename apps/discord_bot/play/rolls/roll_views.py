@@ -180,6 +180,8 @@ class RollActionsView(QuestionView):
                  treat: bool = False, psy_fumble: bool = False, damage: Sequence = (), fatal: bool = False, injury=None):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
+        self.post_channel_id = roll.channel_id
+        self.post_in_thread = bool(roll.thread_parent) or self.post_in_thread
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
         self.private = roll.private
         self.message = None         # the public message it is on (post_views.hold): its buttons go when time is up

@@ -234,7 +234,7 @@ def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime, *, decis
         raise InvalidState(Msg("rs3_reopen_reduced"))
     if roll.replaced_by is not None:
         raise InvalidState(Msg("rs3_replaced", id=roll.replaced_by))
-    here = svc.campaign_for_channel(roll.channel_id)
+    here = svc.campaign_for_channel(roll.channel_id, parent_id=roll.thread_parent)
     if here is None or here.id != roll.campaign_id:          # the roll's channel was unlinked since
         raise InvalidState(Msg("rs3_unlinked"))
     if entry_expired(roll, now):

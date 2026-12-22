@@ -11,6 +11,7 @@ from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.i18n import Msg, stored_time
 from cocbot.db.one_tx import one_tx
+from cocbot.db.channel_links import linked_channel, thread_parent
 
 
 # Unlike opener_keeper, these do not bind the decision to the person who opened it.
@@ -40,6 +41,9 @@ def ask(conn, kind, snapshot, audience, *, user=None, campaign=None, investigato
         row = conn.execute("SELECT channel_id FROM rolls WHERE roll_id=?", (roll,)).fetchone()
         if row:
             channel = row[0]
+    if parent := thread_parent(channel):
+        # Delivery can move an offer to a different channel. Bind the parent to this ID only.
+        snapshot["thread"] = {str(channel): parent}
     if kind == "sheet.roll":
         # A redraw of the very same offer shares its answer, including after restart.
         existing = conn.execute(
@@ -370,20 +374,20 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
     from cocbot.campaigns.sanity_loss import can_enter
     rows = conn.execute(
         "SELECT q.*, coalesce(i.name, r.investigator_name) AS name, "
-        "coalesce(c.guild_id, r.guild_id) AS guild_id, r.roll_id AS stored_roll, "
+        "r.guild_id AS guild_id, r.roll_id AS stored_roll, "
         "coalesce(q.investigator_id,r.investigator_id) AS subject_id "
         "FROM questions q LEFT JOIN rolls r ON r.roll_id=q.roll_id AND r.channel_id=q.channel_id "
-        "LEFT JOIN campaign_channels c ON c.campaign_id=q.campaign_id AND c.channel_id=q.channel_id "
         "LEFT JOIN investigators i ON i.investigator_id=coalesce(q.investigator_id,r.investigator_id) "
         f"WHERE q.campaign_id=? AND {OPEN_OR_APPLIED} AND (q.audience IN (?,?,?) "
         "OR (q.kind IN ('psychic.pay','psychic.amount','psychic','psychic.hit') "
-        "AND r.luck_scope='campaign' AND r.visibility='public' AND c.channel_id IS NOT NULL)) "
+        "AND r.luck_scope='campaign' AND r.visibility='public')) "
         "AND (? IS NULL OR coalesce(q.investigator_id,r.investigator_id)=?) "
         "ORDER BY utc_epoch(q.asked_at) NULLS LAST, q.question_id",
         (campaign_id, *KEEPER_AUDIENCES, investigator_id, investigator_id))
     items = list(_roll_reminders(conn, campaign_id, investigator_id, keeper))
     losses = {item.roll_id for item in items if item.kind in ("loss", "involuntary") and item.can_reopen}
     payments = dict(_payments(conn, campaign_id, investigator_id))
+    links = {}
     repeats = set()
     latest = {}
     for q in rows:
@@ -394,7 +398,15 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
         if (_player_roll(q["kind"]) or q["kind"] in ("mythos", "san.bout", "self_help", "talent")
                 or q["kind"].startswith("psychic")) and standing.refusal(conn, campaign_id, q["subject_id"]):
             continue
-        data = json.loads(q["snapshot"]).get("data") or {}
+        snapshot = json.loads(q["snapshot"])
+        place = (q["channel_id"], snapshot.get("thread", {}).get(q["channel_id"]))
+        if place not in links:
+            link = linked_channel(conn, *place)
+            links[place] = link if link and link[0] == int(campaign_id) else None
+        link = links[place]
+        if not link and q["audience"] not in KEEPER_AUDIENCES:
+            continue  # Only show a player's psychic cost while the post belongs to this campaign.
+        data = snapshot.get("data") or {}
         if not _keeper_offer(conn, q, data):
             continue
         kind = q["kind"]
@@ -455,7 +467,8 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
             reopen = reopen and may_roll_damage(conn, roll, keeper) and (
                 kind != "npc" or bool(damage_choices(conn, roll, opposed=True)))
         item = WaitingQuestion(kind, q["name"], stored_time(q["asked_at"]),
-                               q["guild_id"], q["channel_id"], _post_id(q, data), q["stored_roll"], subject, reopen)
+                               (link and link[2]) or q["guild_id"], q["channel_id"], _post_id(q, data),
+                               q["stored_roll"], subject, reopen)
         if kind in ("develop", "self_help"):
             latest[kind, q["investigator_id"]] = item  # Eligible rows arrive oldest first.
         else:
@@ -634,9 +647,11 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
             raise InvalidState(Msg("fxc_form_replaced"))
         if not q or q["status"] != "open":
             raise InvalidState(Msg("nb_used"))
-        if not allowed(tx, q, actor, channel):
-            if q["kind"] == "develop" and q["channel_id"] != str(channel):
+        if q["channel_id"] != (str(channel) if channel is not None else None):
+            if q["kind"] == "develop":
                 raise InvalidState(Msg("b3_dev_unlinked"))
+            raise InvalidState(Msg("screen_channel"))
+        if not allowed(tx, q, actor, channel):
             if q["kind"] == "roll.effect":
                 raise InvalidState(Msg("rt_apply_not_yours"))
             if q["audience"] == "keeper":

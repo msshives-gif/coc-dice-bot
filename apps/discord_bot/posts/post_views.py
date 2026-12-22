@@ -8,7 +8,7 @@ from typing import Optional
 import discord
 
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.channels import post_channel
+from apps.discord_bot.posts.channels import THREADS, destination, post_channels
 from cocbot.i18n import render
 from cocbot.pulp.runs import QUIET_SECONDS
 
@@ -23,16 +23,12 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
     stands whatever happens here: when the line cannot be posted (no channel, no permission, the channel gone), the
     person who acted is told privately that the other side was not notified. Returns whether it was posted."""
     here = getattr(interaction, "channel_id", None)
-    target = post_channel(db_path, campaign_id, here)
     try:
-        if target is None:
-            raise LookupError("no linked channel")
+        channel = await destination(interaction, post_channels(db_path, campaign_id, here))
         # a dying hero's or a Sanity loss's buttons, on the last message of a long post (send_parts)
-        if here is not None and str(here) == target:
+        if channel is None:
             await announcer.post(interaction, text, view, signed=True)
         else:
-            client = interaction.client
-            channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
             await replies.send_parts(channel.send, channel.send, text, view)
         return True
     except Exception:                                   # noqa: BLE001 - any failure: the action stands; say so
@@ -52,10 +48,14 @@ def hold(view, sent) -> None:
     if view is None or msg is None or not hasattr(msg, "edit") or not hasattr(msg, "id"):
         return
     from apps.discord_bot.posts.questions import posted
+    channel = getattr(msg, "channel", None)
+    if isinstance(view, announcer.View) and getattr(channel, "id", None) is not None:
+        if str(channel.id) != str(view.post_channel_id):
+            view.post_in_thread = getattr(channel, "type", None) in THREADS
+        view.post_channel_id = channel.id
     posted(view, msg)
     if getattr(getattr(msg, "flags", None), "ephemeral", False):
         return
-    channel = getattr(msg, "channel", None)
     partial = getattr(channel, "get_partial_message", None)      # edited with the bot's own token, at any time
     view.message = partial(msg.id) if partial is not None else msg
     if isinstance(view, announcer.View):

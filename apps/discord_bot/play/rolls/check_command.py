@@ -9,6 +9,7 @@ import discord
 from discord import app_commands
 
 from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts.channels import at_channel
 from apps.discord_bot.posts.post_views import hold
 from apps.discord_bot.play.rolls.after_roll import (after_read,
                                                     after_augment)
@@ -31,6 +32,7 @@ from cocbot.characters.check_target import (
 )
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import playing_campaign
+from cocbot.db.channel_links import thread_parent
 from cocbot.errors import CharacterError
 from cocbot.characters.sheet_values import load_weapons
 from cocbot.combat_dual import with_args
@@ -228,7 +230,15 @@ def register_check(bot) -> app_commands.Command:
         if not roll.private:
             changes.attach(embed)
         # Keep the public post so its buttons can be removed on timeout.
-        hold(view, await interaction.response.send_message(**kwargs))
+        try:
+            sent = await interaction.response.send_message(**kwargs)
+        except (discord.HTTPException, PermissionError):
+            if not thread_parent(channel_id):
+                raise
+            log.warning("Thread refused the saved check", exc_info=True)
+            await replies.private(interaction, f"⚠️ {render('kv_roll_stored', lang)}")
+            return
+        hold(view, sent)
         if not roll.private:
             changes.claim(attack=f"roll:{roll.id}")
         await after_check(bot.db_path, interaction, roll, lang, judged_now)
@@ -243,6 +253,7 @@ def register_check(bot) -> app_commands.Command:
 
 def register_check_autocompletes(bot, check: app_commands.Command) -> None:
     @check.autocomplete("weapon")
+    @at_channel(0)
     async def weapon_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """The roller's sheet weapons for the skill typed (all of them when it cannot be read), then
         the weapons list (a search of what is typed, else the weapons for the skill)."""
@@ -296,6 +307,7 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
         return await check_autocomplete(interaction, current)
 
     @check.autocomplete("target_or_skill")
+    @at_channel(0)
     async def check_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         if current.strip().isdigit():
             return [app_commands.Choice(name=f"Target {current.strip()}"[:100], value=current.strip()[:100])]
@@ -310,6 +322,7 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
                                    check_ruleset(conn, interaction.user.id, interaction.guild_id, channel_id))
 
     @check.autocomplete("declare")
+    @at_channel(0)
     async def declare_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """The hero's held talent parts that can act on a roll, for the subject typed when it resolves
         (every such part when it does not); declare-only parts and free ones."""

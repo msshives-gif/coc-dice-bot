@@ -26,6 +26,7 @@ from typing import Optional, Set
 import discord
 
 from apps.discord_bot.posts import replies
+from apps.discord_bot.posts.channels import at_channel
 from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
 from apps.discord_bot.keeper.adjust_commands import ADJUST_CONFIRM_PREFIX
 from apps.discord_bot.recovery import opposed_recovery
@@ -172,6 +173,7 @@ def _opposed_reply(db_path, interaction, custom, lang):
         return view, None if view else closed
 
 
+@at_channel(1, autocomplete=False)
 async def reply(client, interaction) -> None:
     try:
         lang = replies.language(client.db_path, interaction)

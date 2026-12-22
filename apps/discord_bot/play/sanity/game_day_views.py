@@ -15,6 +15,7 @@ from cocbot.campaigns.self_help import phase_event
 from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
+from cocbot.db.channel_links import in_thread
 from cocbot.i18n import Msg, label, render
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import mention
@@ -156,5 +157,11 @@ async def day_command(db_path: str, interaction: discord.Interaction) -> None:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
     from apps.discord_bot.play.wounds.rest_recovery_views import RestDayView
-    await announcer.post(interaction, text, RestDayView(db_path, ctx.lang, camp.id, day_event))
+    try:
+        await announcer.post(interaction, text, RestDayView(db_path, ctx.lang, camp.id, day_event))
+    except (discord.HTTPException, PermissionError):
+        if not in_thread():
+            raise
+        await replies.private(interaction, render("pp_post_failed", ctx.lang) + "\n" + text)
+        return
     await post_recovery(interaction, offers)

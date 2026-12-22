@@ -13,7 +13,8 @@ from typing import Optional
 from types import SimpleNamespace
 
 from cocbot import event_kinds as ek
-from apps.discord_bot.posts.channels import post_channel
+from apps.discord_bot.posts.channels import destination, post_channels
+from apps.discord_bot.posts.post_views import hold
 from apps.discord_bot.posts import announcer, replies
 import discord
 
@@ -181,7 +182,12 @@ class PostConcealedView(announcer.View):
         await interaction.response.defer()
         embed = _embed(self.db_path, roll, self.keeper_name, self.lang, "ks_posted_line", interaction.user.id)
         here = getattr(interaction, "channel_id", None)
-        target = post_channel(self.db_path, self.campaign_id, here)
+        try:
+            channel = await destination(interaction, post_channels(self.db_path, self.campaign_id, here))
+        except Exception:
+            log.info("campaign %s: no destination for concealed check", self.campaign_id, exc_info=True)
+            await replies.private(interaction, render("ks_not_posted", ctx.lang))
+            return
         from apps.discord_bot.play.combat.talent_run_controls import controls
         with get_conn(self.db_path) as conn:
             draw = controls(conn, roll, self.db_path, ctx.lang)
@@ -189,20 +195,17 @@ class PostConcealedView(announcer.View):
         buttons = {}
         if draw or pow_check:
             buttons["view"] = announcer.View(timeout=LUCK_WINDOW_SECONDS)
+            buttons["view"].display_name = self.keeper_name
         if draw:
             draw(buttons["view"])
         if pow_check:
             from apps.discord_bot.play.rolls.improvement_views import pow_button
             buttons["view"].add_item(pow_button(self.db_path, roll.id, ctx.lang, False))
         try:
-            if target is None:
-                raise LookupError("no linked channel")
-            if here is not None and str(here) == target:
-                await interaction.followup.send(embed=embed, **buttons)
+            if channel is None:
+                sent = await interaction.followup.send(embed=embed, wait=True, **buttons)
             else:
-                client = interaction.client
-                channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
-                await channel.send(embed=embed, **buttons)
+                sent = await channel.send(embed=embed, **buttons)
         except Exception:                               # noqa: BLE001 - logged; the Keeper is told, and can retry
             log.info("campaign %s: concealed check not posted", self.campaign_id, exc_info=True)
             try:
@@ -215,6 +218,7 @@ class PostConcealedView(announcer.View):
                 post_concealed(conn, interaction.user.id, self.roll_id)
         except CharacterError:                          # a press racing this one recorded it first
             log.info("campaign %s: concealed check %s already recorded as posted", self.campaign_id, self.roll_id)
+        hold(buttons.get("view"), sent)
         self.stop()
         try:
             await interaction.edit_original_response(content=render("ks_posted_done", ctx.lang), view=None)

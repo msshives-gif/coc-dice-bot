@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
 import discord
 
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx
-from apps.discord_bot.posts.channels import keeper_mention, post_channel
+from apps.discord_bot.posts.channels import destination, keeper_mention, post_channels
 from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.carried import leave_line
 from cocbot.campaigns.lifecycle import end as end_campaign, closing
@@ -22,20 +21,16 @@ from cocbot.rolls.improvement import ticks as held_ticks
 from cocbot.ui.keeper_text import mention
 
 
-async def _post_to(interaction: discord.Interaction, target: Optional[str], text: str, lang: str) -> None:
+async def _post_to(interaction: discord.Interaction, targets: list[str], text: str, lang: str) -> None:
     """One public line in a channel found before the action (a campaign that has ended has no channel
     left to look up); the actor is told privately when it could not be posted, as announce tells them.
     A text past 2,000 characters goes in parts split at line ends (cocbot.ui.post_text.split_message)."""
     try:
-        if target is None:
-            raise LookupError("no linked channel")
-        here = getattr(interaction, "channel_id", None)
-        if here is not None and str(here) == str(target):
+        channel = await destination(interaction, targets)
+        if channel is None:
             send = interaction.followup.send
             first = send if interaction.response.is_done() else interaction.response.send_message
         else:
-            client = interaction.client
-            channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
             first = send = channel.send
         await replies.send_parts(first, send, text, None, allowed_mentions=discord.AllowedMentions.none())
         return
@@ -125,7 +120,7 @@ async def confirm_end(interaction, ctx, camp, names):
         prompt += "\n" + render("cs_k_end_ticks", ctx.lang, who=", ".join(f"**{n}**" for n in ticking))
 
     async def confirm(it: discord.Interaction) -> None:
-        target = post_channel(ctx.db_path, camp.id, getattr(it, "channel_id", None))   # before it is unlinked
+        targets = post_channels(ctx.db_path, camp.id, getattr(it, "channel_id", None))   # before it is unlinked
         try:
             with view.answering(it, "end") as conn:
                 closed = closing(conn, camp.id)         # said in the end post
@@ -142,7 +137,7 @@ async def confirm_end(interaction, ctx, camp, names):
         post += "\n" + render("fx13k_ended_post_more", ctx.lang, closed=closed)
         if carries:                                 # sent in parts (_post_to), nothing cut
             post = "\n".join([post, *carries])
-        await _post_to(it, target, post, ctx.lang)
+        await _post_to(it, targets, post, ctx.lang)
 
     async def cancel(it: discord.Interaction) -> None:
         await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)

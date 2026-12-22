@@ -1,10 +1,12 @@
 # Keeper guide: running Pulp with the dice bot
 
-Use the campaign channel. “Only you” means a private reply. Button lifetimes vary. Press an expired button to recover a saved question.
+Use the campaign channel or a thread under it. Give the bot and everyone playing access to the thread. A thread linked separately uses its own campaign. “Only you” means a private reply. Button lifetimes vary. Press an expired button to recover a saved question.
 A button marked (Keeper) is yours; the bot refuses it to players.
 
 ## Before the first session
 - `/campaign create name:Blackwater ruleset:Pulp Cthulhu` in the channel you play in.
+- To use a whole forum, run `/keeper channel link:True target:#scenes` from the campaign channel in the same server. Use `link:False` to unlink it. Pick an individual post instead to give it a separate campaign. Without `target`, you link or unlink the place you are in.
+- Run commands inside a forum post. Keep a text channel or individual post linked for announcements from elsewhere. The bot cannot post to a forum or media channel directly.
 - `/keeper rules` shows the rules; an option changes one (`luck_spending:True`,
   `skill_cap:0` for no cap, `talents:`, `certain_death:`, `fumble_cost:`). Changes are posted.
 - `/keeper invite user:@Ada`; players `/campaign join`; in `/keeper panel`,

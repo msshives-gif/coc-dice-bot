@@ -28,6 +28,7 @@ from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import check_current, touch
 from cocbot.errors import CharacterError, InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
+from cocbot.db.channel_links import linked_channel
 from cocbot.i18n import Msg, localize, render, skill_names, timestamp_boundary
 from cocbot.db.one_tx import one_tx
 from cocbot.characters.skill_bases import skill_bases
@@ -354,12 +355,8 @@ class CampaignService:
             f"ORDER BY lower(c.name)", (str(actor_id), *roles)).fetchall()
         return [(self._campaign(int(r[0])), r[1]) for r in rows]  # type: ignore[misc]
 
-    def campaign_for_channel(self, channel_id: Optional[object]) -> Optional[Campaign]:
-        if channel_id is None:
-            return None
-        r = self.conn.execute("SELECT c.campaign_id FROM campaign_channels ch JOIN campaigns c "
-                              "ON c.campaign_id=ch.campaign_id WHERE ch.channel_id=? AND c.status='active'",
-                              (str(channel_id),)).fetchone()
+    def campaign_for_channel(self, channel_id: Optional[object], *, parent_id=None) -> Optional[Campaign]:
+        r = linked_channel(self.conn, channel_id, parent_id)
         return self._campaign(int(r[0])) if r else None
 
     def channels(self, actor_id: object, campaign_id: int) -> List[str]:

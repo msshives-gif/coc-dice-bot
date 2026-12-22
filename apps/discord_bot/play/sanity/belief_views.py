@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import discord
 
-from apps.discord_bot.posts.channels import post_channel
+from apps.discord_bot.posts.channels import post_channels
 from apps.discord_bot.posts import announcer, replies
 
 from apps.discord_bot.posts.questions import Question
@@ -43,7 +43,8 @@ async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, priv
         channel = interaction.channel_id
         if private_loss:
             # A Keeper can enter an adjustment privately from outside the campaign.
-            channel = post_channel(ctx.db_path, encounter.campaign_id, channel)
+            # Prove campaign membership only. Delivery goes through announce or the interaction.
+            channel = next(iter(post_channels(ctx.db_path, encounter.campaign_id, channel)), None)
             if channel is None:
                 raise InvalidState(Msg("fx17c3_channel"))
         offer = question or decision

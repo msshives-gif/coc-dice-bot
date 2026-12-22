@@ -9,7 +9,9 @@ import discord
 from discord import app_commands
 
 from apps.discord_bot.posts import replies
+from apps.discord_bot.posts.channels import FORUMS, channel_scope
 from apps.discord_bot.posts.response_watch import watch_response
+from cocbot.db.channel_links import current_channel, in_thread
 from cocbot.db.connection import get_conn
 from cocbot.db.sheet_outbox import current, prune, request
 from cocbot.i18n import render
@@ -196,6 +198,10 @@ async def sweep(path, *, it=None, bot=None):
         try:
             cid = int(batch[0]["channel_id"])
             target = None if it else bot.get_channel(cid) or await bot.fetch_channel(cid)
+            if getattr(target, "type", None) in FORUMS:
+                # Late receipts belong only to their original destination. Leave them pending.
+                log.warning("Cannot deliver a delayed sheet change to forum %s", cid)
+                continue
             await deliver(path, batch, it=it, channel=target, late=True)
         except Exception:
             log.warning("Could not deliver delayed sheet changes", exc_info=True)
@@ -203,16 +209,30 @@ async def sweep(path, *, it=None, bot=None):
             _active.discard(key)
 
 
-async def run(it, callback, *args, announce=True, **kwargs):
+async def run(it, callback, *args, announce=True, source_view=None, **kwargs):
     if current.get() is not None:
         return await callback(*args, **kwargs)
     watch_response(it)
     path = getattr(getattr(it, "client", None), "db_path", None)
-    with request(it.user.id, getattr(it, "channel_id", None), getattr(it, "locale", None),
-                 getattr(it, "id", None), path) as req:
+    here = getattr(it, "channel_id", None)
+    scope = await channel_scope(it)
+    if scope is None:
+        return await replies.private(it, render("channel_unresolved", replies.language(path, it)))
+    with scope, request(it.user.id, here, getattr(it, "locale", None), getattr(it, "id", None), path) as req:
+        # Inheriting a link must never make a thread's controls portable to its parent
+        # or siblings. Leave ordinary channels' own retry and refusal paths intact.
+        if source_view is not None and (source_view.post_in_thread or in_thread()):
+            origin = source_view.post_channel_id
+            if origin is not None and here is not None and str(here) != str(origin):
+                return await replies.private(it, render("screen_channel", replies.language(path, it)))
         _active.add(req.key)
         try:
             return await callback(*args, **kwargs)
+        except (discord.HTTPException, PermissionError) as exc:
+            if not in_thread():
+                raise
+            # A locked thread can refuse a public response but still accept a private one.
+            await replies.reply_error(it, exc, req.path)
         finally:
             try:
                 if req.path and announce:
@@ -228,11 +248,11 @@ async def run(it, callback, *args, announce=True, **kwargs):
                 _active.discard(req.key)
 
 
-def _entry(callback, index, *, announce=True):
+def _entry(callback, index, *, announce=True, view=None):
     @wraps(callback)
     async def wrapped(*args, **kwargs):
         it = args[index] if len(args) > index else kwargs["interaction"]
-        return await run(it, callback, *args, announce=announce, **kwargs)
+        return await run(it, callback, *args, announce=announce, source_view=view, **kwargs)
     wrapped.sheet_entry = True
     if inspect.isfunction(callback):
         wrapped.__signature__ = inspect.signature(callback, eval_str=True)
@@ -264,6 +284,8 @@ class View(discord.ui.View):
         """Called after hold attaches a public message to this view."""
 
     def __init__(self, *args, **kwargs):
+        self.post_channel_id = current_channel()
+        self.post_in_thread = in_thread()
         super().__init__(*args, **kwargs)
         for item in self.children:
             self._watch(item)
@@ -276,7 +298,7 @@ class View(discord.ui.View):
         callback = item.callback
         if getattr(callback, "sheet_entry", False):
             return
-        wrapped = _entry(callback, 0)
+        wrapped = _entry(callback, 0, view=self)
         wrapped.parent = self
         item.callback = wrapped
 

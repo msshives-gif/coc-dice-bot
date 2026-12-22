@@ -127,6 +127,7 @@ Built as a personal passion project to support real tabletop play rather than a 
 ### Campaigns and the Keeper Console
 
 * **/campaign create** makes a campaign and links the channel; a server can host several campaigns
+* Threads under a linked channel count too. Rolls and replies stay in the thread
 * Keepers invite players (**/keeper invite**) or approve their requests; players join with one of
   their own ready investigators (**/campaign join**). The investigator stays owned by the player
 * An investigator has one HP / MP / SAN / Luck, the same everywhere. It plays in one campaign at a

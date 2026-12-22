@@ -1,6 +1,6 @@
 # Player guide: the dice bot at the table
 
-Use the campaign channel. Results are public unless marked "only you". Button lifetimes vary. A thread has its own channel ID. Link it separately for campaign play.
+Use the campaign channel or a thread under it. Results are public unless marked "only you". Button lifetimes vary. Return to the thread to use its roll buttons.
 
 ## Before the first session
 - `/character create` opens a form; the editor then walks you through archetype, rolling,

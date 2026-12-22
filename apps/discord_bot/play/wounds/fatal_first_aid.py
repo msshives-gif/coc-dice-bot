@@ -67,7 +67,7 @@ def _fatal_patients(conn, roll):
     """One specific wound mark per patient. Standard First Aid leaves a temporary HP until Medicine."""
     svc = CampaignService(conn)
     cid = roll.campaign_id
-    here = svc.campaign_for_channel(roll.channel_id)
+    here = svc.campaign_for_channel(roll.channel_id, parent_id=roll.thread_parent)
     if (not here or here.id != cid or refusal(conn, cid, roll.investigator_id)
             or svc.channel_rules(cid)[1].ruleset != roll.rules.ruleset):
         return {}

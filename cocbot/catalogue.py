@@ -979,8 +979,14 @@ CATALOG: Dict[str, tuple] = {
                            "{user} 现为 **{campaign}** 的助理守秘人。"),
     "kp_assistant_removed": ("{user} is no longer an assistant Keeper of **{campaign}**.",
                              "{user} 不再是 **{campaign}** 的助理守秘人。"),
-    "kp_channel_linked": ("This channel is now linked to **{campaign}**.", "本频道已关联 **{campaign}**。"),
-    "kp_channel_unlinked": ("This channel is no longer linked to **{campaign}**.", "本频道已取消关联 **{campaign}**。"),
+    "kp_channel_linked": ("{channel} is now linked to **{campaign}**.", "{channel} 已关联 **{campaign}**。"),
+    "kp_channel_unlinked": ("{channel} is no longer linked to **{campaign}**.", "{channel} 已取消关联 **{campaign}**。"),
+    "kp_channel_inherited": ("{channel} uses **{campaign}** through its parent {parent}.",
+                             "{channel} 通过父频道 {parent} 关联到 **{campaign}**。"),
+    "channel_unresolved": ("I can’t verify this channel. Nothing was changed.", "无法确认此频道。未做任何更改。"),
+    "reply_refused": ("Discord refused the bot's reply here. Before trying again, check `/rolls` or the Console: "
+                      "it may already be saved.",
+                      "Discord 不允许机器人在这里回复。操作可能已保存，请先查看 `/rolls` 或守秘人控制台，再决定是否重试。"),
     "kp_rules_now": ("Rules for **{campaign}** — v{version}: {rules}", "**{campaign}** 的规则 — v{version}：{rules}"),
     # --- Pulp creation and actions (docs/PULP.md) -----------------------------------
     "pulp_over_limit": ("{skill} would be {total}; the bot stores skills up to {max} (a technical limit, "

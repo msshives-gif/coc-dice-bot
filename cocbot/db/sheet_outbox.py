@@ -19,6 +19,7 @@ class Request:
     path: str | None = None
     quiet: bool = False
     reason: str | None = None
+    roll_id: int | None = None
 
 
 current = ContextVar("sheet_request", default=None)

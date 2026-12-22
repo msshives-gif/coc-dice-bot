@@ -1,21 +1,115 @@
 """Choose a campaign channel and look up the primary Keeper."""
 from __future__ import annotations
 
+import logging
+from functools import wraps
 from typing import Optional
 
+import discord
+from discord import app_commands
+
+from apps.discord_bot.posts import replies
+from cocbot.db.channel_links import in_channel, linked_channel
 from cocbot.db.connection import get_conn
+from cocbot.i18n import render
 from cocbot.ui.keeper_text import mention
 
 
-def post_channel(db_path: str, campaign_id: int, here: Optional[object]) -> Optional[str]:
-    """Where a campaign's public line goes. No channel is stored as the main one: the channel the action happened in
-    when it is one of the campaign's, else the first linked; None when it has none."""
+THREADS = (discord.ChannelType.public_thread, discord.ChannelType.private_thread, discord.ChannelType.news_thread)
+FORUMS = (discord.ChannelType.forum, discord.ChannelType.media)
+LINKABLE = (discord.ChannelType.text, discord.ChannelType.news, *FORUMS, *THREADS)
+
+
+class LinkTarget(app_commands.Transformer):
+    """Keep the interaction's resolved IDs even if the bot has no cached channel."""
+    @property
+    def type(self):
+        return discord.AppCommandOptionType.channel
+
+    @property
+    def channel_types(self):
+        return list(LINKABLE)
+
+    async def transform(self, interaction, value):
+        return value
+
+
+async def channel_scope(interaction):
+    """A cache miss normally still gives us a Thread built from the interaction payload.
+    Use the ID, not Thread.parent, which requires the parent to be cached too.
+    """
+    channel = getattr(interaction, "channel", None)
+    here = getattr(interaction, "channel_id", None)
+    kind = getattr(channel, "type", None)
+    thread = kind in THREADS
+    parent = getattr(channel, "parent_id", None) if thread else None
+    if here and not parent and getattr(interaction, "guild_id", None) and (
+            isinstance(channel, discord.PartialMessageable) or thread):
+        client = getattr(interaction, "client", None)
+        if client is not None:
+            try:
+                resolved = client.get_channel(here)
+                if resolved is None or isinstance(resolved, discord.PartialMessageable):
+                    resolved = await client.fetch_channel(here)
+                thread = thread or getattr(resolved, "type", None) in THREADS
+                parent = getattr(resolved, "parent_id", None) if thread else None
+            except (discord.HTTPException, discord.InvalidData, PermissionError):
+                logging.getLogger(__name__).warning("Could not resolve channel %s", here, exc_info=True)
+    if thread and not parent:
+        path = getattr(getattr(interaction, "client", None), "db_path", None)
+        if not path:
+            return None
+        with get_conn(path) as conn:
+            if not linked_channel(conn, here):
+                return None
+    return in_channel(here, parent, thread=thread)
+
+
+def at_channel(index, *, autocomplete=True):
+    """Scope entry points outside the command, button and modal dispatcher."""
+    def decorate(callback):
+        @wraps(callback)
+        async def wrapped(*args, **kwargs):
+            it = args[index] if len(args) > index else kwargs["interaction"]
+            scope = await channel_scope(it)
+            if scope is None:
+                if autocomplete:
+                    return []
+                path = getattr(getattr(it, "client", None), "db_path", None)
+                return await replies.private(it, render("channel_unresolved", replies.language(path, it)))
+            with scope:
+                return await callback(*args, **kwargs)
+        return wrapped
+    return decorate
+
+
+def post_channels(db_path: str, campaign_id: int, here: Optional[object]) -> list[str]:
+    """Stay here for a local action. Otherwise snapshot the links in posting order, even before ending."""
     with get_conn(db_path) as conn:
-        linked = [r[0] for r in conn.execute("SELECT channel_id FROM campaign_channels WHERE campaign_id=? "
-                                             "ORDER BY utc_epoch(added_at) NULLS LAST, rowid", (int(campaign_id),))]
-    if not linked:
-        return None
-    return str(here) if here is not None and str(here) in linked else linked[0]
+        link = linked_channel(conn, here)
+        if link and link[0] == int(campaign_id):
+            return [str(here)]
+        return [r[0] for r in conn.execute("SELECT channel_id FROM campaign_channels WHERE campaign_id=? "
+                                          "ORDER BY utc_epoch(added_at) NULLS LAST, rowid", (int(campaign_id),))]
+
+
+async def destination(interaction, targets):
+    """None means use the interaction. Never send to a forum or invent a post in it."""
+    for target in targets:
+        if str(getattr(interaction, "channel_id", None)) == target:
+            if getattr(getattr(interaction, "channel", None), "type", None) in FORUMS:
+                continue
+            return None
+        client = getattr(interaction, "client", None)
+        if client is None:
+            break
+        try:
+            channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
+        except (discord.HTTPException, discord.InvalidData, PermissionError):
+            continue
+        if getattr(channel, "type", None) not in FORUMS and callable(getattr(channel, "send", None)):
+            return channel
+    raise LookupError("no linked message channel")
 
 
 def keeper_mention(conn, campaign_id: int) -> str:

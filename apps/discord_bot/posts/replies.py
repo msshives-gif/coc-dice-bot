@@ -8,8 +8,10 @@ from sqlite3 import Connection
 import discord
 
 from cocbot.errors import CharacterError
+from cocbot.db.channel_links import in_thread
+from cocbot.db.sheet_outbox import current
 from cocbot.db.connection import PathLike, get_conn
-from cocbot.i18n import Msg, localized_names, localize
+from cocbot.i18n import Msg, localized_names, localize, render
 from cocbot.preferences import get_language, language_from_locale
 from cocbot.ui.ruleset_text import readable_rulesets
 from cocbot.ui.post_text import split_message
@@ -48,7 +50,7 @@ def error_text(err: Exception, lang: str, db_path: PathLike | None) -> str:
 
 
 async def reply_error(interaction: discord.Interaction, err: Exception, db_path: PathLike | None) -> None:
-    if isinstance(err, discord.HTTPException):
+    if isinstance(err, discord.HTTPException) and not in_thread():
         # Not answered again (the interaction may be dead, or half an answer arrived), but never silent:
         # private() logs its own failed sends and does not raise, so this one came from somewhere else.
         log.warning("Discord refused a send or an edit", exc_info=err)
@@ -66,6 +68,20 @@ async def reply_error(interaction: discord.Interaction, err: Exception, db_path:
     ):
         # A later step can fail after the player has already seen a receipt. A defer alone isn't a receipt.
         log.exception("Discord error after answering the interaction", exc_info=err)
+        return
+    if in_thread() and isinstance(err, (discord.HTTPException, PermissionError)):
+        log.warning("Thread refused delivery", exc_info=err)
+        req = current.get()
+        lang = language(db_path, interaction)
+        if req and req.roll_id:
+            await private(interaction, f"⚠️ {render('kv_roll_stored', lang)}")
+            return
+        if req and req.path:
+            with get_conn(req.path) as conn:
+                if conn.execute("SELECT 1 FROM sheet_outbox WHERE interaction_id=? AND delivery='pending'",
+                                (req.key,)).fetchone():
+                    return  # The dispatcher's finally block delivers the actual changes, privately if needed.
+        await private(interaction, render("reply_refused", lang))
         return
     await private(interaction, error_text(err, lang, db_path))
 

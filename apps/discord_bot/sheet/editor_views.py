@@ -12,6 +12,7 @@ from typing import Optional, Tuple
 import discord
 
 from apps.discord_bot.posts import replies
+from apps.discord_bot.posts.channels import at_channel
 from apps.discord_bot.campaigns.join_views import offer_join
 from apps.discord_bot.creation.creation_views import finish_copy_line, render_step
 from apps.discord_bot.posts.panels import Ctx, OwnedModal, OwnedView, service
@@ -58,6 +59,7 @@ def render_panel(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "Editor
     return embed, EditorView(ctx, inv, in_campaign=in_campaign)
 
 
+@at_channel(0, autocomplete=False)
 async def show_stale(interaction: discord.Interaction, ctx: Ctx, investigator_id: int, redraw=None) -> None:
     """The one handler for a screen that was out of date (StaleScreen; docs/PULP.md "Out-of-date screens"):
     nothing was saved, the player is told so, and the current version of the same screen is drawn in its

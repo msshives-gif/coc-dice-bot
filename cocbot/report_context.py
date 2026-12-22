@@ -23,6 +23,24 @@ FILE_BYTES = 12 * 1024
 READER_LIMIT = 200
 
 
+def _posted_here(conn, roll, cid):
+    """Replay link changes in event order at the reveal, including competing direct links."""
+    posted = conn.execute("SELECT event_id FROM campaign_events WHERE kind=? AND ref_id=? AND campaign_id=?",
+                          (ek.CONCEALED_POST, roll.id, cid)).fetchone()
+    if not posted:
+        return False
+    for place in (roll.channel_id, roll.thread_parent):
+        if place is None:
+            continue
+        last = conn.execute(
+            "SELECT kind,campaign_id FROM campaign_events WHERE event_id<? "
+            "AND ((kind=? AND new_value=?) OR (kind=? AND old_value=?)) ORDER BY event_id DESC LIMIT 1",
+            (posted[0], ek.CHANNEL_LINK, place, ek.CHANNEL_UNLINK, place)).fetchone()
+        if last and last[0] == ek.CHANNEL_LINK:
+            return last[1] == cid
+    return False
+
+
 def _visibility(conn, roll, user, cid):
     if not roll.private:
         return "public"
@@ -30,13 +48,7 @@ def _visibility(conn, roll, user, cid):
     if campaign is not None:
         # A post made while this channel was unlinked went elsewhere. Use event order
         # at publication, even if the link changed again within the same millisecond.
-        if campaign == cid and conn.execute(
-            "SELECT 1 FROM campaign_events p WHERE p.kind=? AND p.ref_id=? AND p.campaign_id=? "
-            "AND (SELECT l.kind FROM campaign_events l WHERE l.campaign_id=p.campaign_id "
-            f"AND l.event_id<p.event_id AND ((l.kind='{ek.CHANNEL_LINK}' AND l.new_value=?) "
-            f"OR (l.kind='{ek.CHANNEL_UNLINK}' AND l.old_value=?)) ORDER BY l.event_id DESC LIMIT 1)='{ek.CHANNEL_LINK}'",
-            (ek.CONCEALED_POST, roll.id, cid, roll.channel_id, roll.channel_id)
-        ).fetchone():
+        if campaign == cid and _posted_here(conn, roll, cid):
             return "posted"
         if roll.user_id == user or (campaign == cid and CampaignService(conn).role_of(cid, user) in KEEPER_ROLES):
             return "concealed"

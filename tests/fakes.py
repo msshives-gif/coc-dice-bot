@@ -10,6 +10,10 @@ except ImportError:  # pragma: no cover
 GUILD = 900000000000000001
 
 
+def fake_thread(channel_id, parent_id, kind=None):
+    return SimpleNamespace(id=channel_id, parent_id=parent_id, type=kind or discord.ChannelType.public_thread)
+
+
 class FakeResponse:
     def __init__(self):
         self.calls = []

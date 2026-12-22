@@ -12,6 +12,14 @@ from typing import Iterable, List, Optional
 _TEMPLATES: dict = {}
 
 
+def in_thread(interaction, channel_id, parent_id, kind=None):
+    """Use any fixture's player, request and response objects in a thread."""
+    from tests.fakes import fake_thread
+    interaction.channel = fake_thread(channel_id, parent_id, kind)
+    interaction.channel_id = channel_id
+    return interaction
+
+
 def _template() -> bytes:
     """The bytes of one really bootstrapped database, built once per test process.
 

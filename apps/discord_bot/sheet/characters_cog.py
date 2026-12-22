@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import List, Optional
 
 from apps.discord_bot.posts import announcer, replies
+from apps.discord_bot.posts.channels import at_channel
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -79,6 +80,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     async def any_autocomplete(self, interaction: discord.Interaction, current: str):
         return await self._choices(interaction, current, archived=None)
 
+    @at_channel(1)
     async def skill_autocomplete(self, interaction: discord.Interaction, current: str):
         return self._skills(interaction, current, creation=False)
 
@@ -358,6 +360,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         await replies.private(interaction, delete_warning(inv.name, ctx.lang), view=ConfirmDeleteView(ctx, inv))
 
     # --- occupation-based creation ------------------------------
+    @at_channel(1)
     async def occupation_autocomplete(self, interaction: discord.Interaction, current: str):
         ref = getattr(getattr(interaction, "namespace", None), "investigator", None)
         try:
