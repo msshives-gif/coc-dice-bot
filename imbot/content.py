@@ -86,6 +86,8 @@ def _named(container, key, prefix="", cap=None, width=40, empty=False):
         _require(isinstance(row, dict), field, "expected an object")
         _known(row, _FIELDS[key], field)
         name = _text(row.get("name"), field+".name", width)
+        if key in ("characteristics", "skills", "specialisations"):
+            _require(":" not in name, field+".name", "colon is reserved for subject keys")
         _require(name.casefold() not in names, field+".name", f"duplicate {name}")
         names.add(name.casefold())
         yield row, f"{field} ({name})."
@@ -105,6 +107,7 @@ def validate(data):
     aliases = set()
     for row, field in _named(data, "characteristics"):
         short = _text(row.get("short"), field+"short", 12)
+        _require(":" not in short, field+"short", "colon is reserved for subject keys")
         for key in ("name", "short"):
             alias = row[key].casefold()
             _require(alias not in aliases, field+key, "duplicate characteristic or abbreviation")

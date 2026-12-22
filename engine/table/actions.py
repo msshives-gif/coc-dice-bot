@@ -313,9 +313,10 @@ def _resolve(context: Context, about: About, shown: Offer | OfferButton | Button
         results.check_selector(shown)
     viewer = Viewer(context.request.actor, context.request.action.character)
     expired = set()
+    declined = []
     try:
         available = results.offers_for(context.tx, about, viewer, place, context.now, context.request.channel,
-                                       expired=expired)
+                                       expired=expired, declined=declined)
     except results.DuplicateOfferKey as exc:
         logging.getLogger(__name__).exception("Invalid offers for %s", about)
         available = exc.available
@@ -327,11 +328,15 @@ def _resolve(context: Context, about: About, shown: Offer | OfferButton | Button
             continue
         if item.key == shown.key:
             if isinstance(shown, OfferButton):
-                if OfferButton.shown(about, item) == shown:
+                if shown.matches(about, item):
                     return item
             elif item == shown:
                 return item
     key = shown.offer if isinstance(shown, Button) else shown.key
+    if isinstance(shown, OfferButton):
+        for item in declined:
+            if item.immediate and item.key == key and shown.matches(about, item):
+                _refuse(item.unavailable)
     _refuse("expired" if key in expired else "out_of_date")
 
 
@@ -359,6 +364,8 @@ def _offer(context: Context, quote: Quote | None, shown: Offer | OfferButton | B
     results.check_selector(offer)
     if not in_time(context.now, offer.until):
         _refuse("expired")
+    if offer.unavailable is not None:
+        _refuse(offer.unavailable)
     # A compact button's remaining reads are checked after resolving its digest.
     if not isinstance(shown, (OfferButton, Button)) and (
             not set(offer.reads).issubset(seen) or (action.test is None and not offer.reads)):
@@ -612,6 +619,10 @@ def answer(path: PathLike, request: Request, about: About, offer: Offer | OfferB
         return start_test(path, request, typed.subject, typed.options, contest=about.id, shown=offer,
                           confirm=confirm, place=place, clock=clock, dice=dice)
     restored = isinstance(offer, Button)
+    if (isinstance(offer, Offer) and offer.immediate and any(v.kind == "sheet" for v in offer.reads)
+            and sum(v.kind == "test" and v.id == about.id for v in offer.reads) == 1):
+        # Full quotes follow the same comparison as their compact buttons.
+        offer = OfferButton.shown(about, offer)
     key = offer.offer if restored else offer.key
     expect = request.expect if restored else _include(request.expect, offer)
     data = asdict(typed)

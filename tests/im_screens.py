@@ -24,7 +24,7 @@ def populate(path):
         raw["skills"].append(dict(raw["skills"][0], name=f"Craft {i}", specialisations=[]))
     for i in range(75):
         raw["skills"][6+i%14]["specialisations"].append(
-            dict(name=f"Pattern {i}", restricted=False, requirement="", subject=False))
+            dict(name="Arc [A.B]-1" if i == 68 else f"Pattern {i}", restricted=False, requirement="", subject=False))
     for i in range(4):
         raw["difficulties"].append(dict(name=f"Weather {i}", modifier=i, default=False))
     for i in range(16):
@@ -127,6 +127,7 @@ async def command(bot, path, user=A, channel=HERE, block=None, **options):
 
 async def press(bot, page, label, user=A):
     it = message(bot, user=user)
+    it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
     await button(page["view"], label).callback(it)
     return it
 
@@ -333,18 +334,40 @@ async def contests(bot):
 
 
 async def outside(bot):
+    async def confirmed(question):
+        it = await press(bot, question, "Confirm")
+        msg = post(it)
+        assert msg.delivery == "channel" and msg.reference is None
+        kind, _, data = it.response.calls[0]
+        assert kind == "edit_message" and data["content"].startswith("Saved roll #")
+        return msg
+
     question = reply(await command(bot, "test", subject="Drumming", choose=12, no_spend=True))
     assert "Guild only." in question["body"] and "Burn one Fate" in question["body"]
-    one = post(await press(bot, question, "Confirm"))
+    one = await confirmed(question)
     assert "Chosen 12" in body(one.data) and names(one.data) == ["Set added SL"]
     assert "spending disabled" in body(one.data)
     assert pool() == (7, 3, 3)
     question = reply(await command(bot, "test", subject="Drumming"))
     assert "Roll anyway?" in question["body"] and "Burn" not in question["body"]
-    post(await press(bot, question, "Confirm"))
+    await confirmed(question)
+    fallback = message(bot, block="channel")
+    fallback.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    question = reply(await command(bot, "test", subject="Drumming"))
+    await button(question["view"], "Confirm").callback(fallback)
+    public = post(fallback)
+    assert fallback.attempts == [False, False] and public.delivery == "followup"
+    assert query("SELECT post FROM tests ORDER BY test_id DESC LIMIT 1") == [(str(public.id),)]
+    blocked = message(bot, block="public")
+    blocked.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    question = reply(await command(bot, "test", subject="Drumming"))
+    await button(question["view"], "Confirm").callback(blocked)
+    assert blocked.attempts == [False, False, True]
+    assert not blocked.sent and blocked.followup.calls[-1][1]["ephemeral"]
+    assert "private copy" in blocked.followup.calls[-1][0][0]
     question = reply(await command(bot, "test", subject="Spark", choose=13))
     assert "Burn" in question["body"] and "restricted" not in question["body"]
-    post(await press(bot, question, "Confirm"))
+    await confirmed(question)
     denied = reply(await command(bot, "test", subject="Spark", block="public"))
     assert "private copy" in denied["body"] and ADD in names(denied)
     with unittest.TestCase().assertLogs("engine", level="ERROR") as errors:
@@ -360,7 +383,7 @@ async def outside(bot):
     assert "start again" in reply(answer)["body"]
     assert pool() == (6, 2, 3)
     prompt = reply(await command(bot, "fate other", use="Anthem"))
-    await press(bot, prompt, "Confirm")
+    assert not (await press(bot, prompt, "Confirm")).sent
     assert pool() == (5, 1, 3)
     for source in ("now", "extra", "extra", "extra"):
         paid = reply(await command(bot, "fate other", use="Chorus", source=source))
@@ -371,13 +394,15 @@ async def outside(bot):
     assert "Start another session" in prompt["body"] and pool() == (5, 0, 0)
     bot = await restart(bot)
     for _ in range(2):
-        await click(bot, key(prompt, "Confirm"))
+        assert not (await click(bot, key(prompt, "Confirm"))).sent
     assert pool() == (5, 5, 0) and query("SELECT count(*) FROM events WHERE kind='session'") == [(1,)]
     copied = reply(await command(bot, "sheet", sheet=1, name="Cedar"))
     assert "Cedar" in copied["body"] and pool(3) == (5, 5, 0)
     assert "Choose your sheet" in reply(await command(bot, "test", subject="Spark"))["body"]
     collection = reply(await command(bot, "sheet"))
     assert "Cedar" in str(names(collection)) and "Birch" not in str(names(collection))
+    await several_sheets(bot)
+    await cross_roll_spending(bot)
     old = key(post(await command(bot, "test", sheet=3, subject="Spark")).data, ADD)
     prompt = reply(await press(bot, copied, "Delete"))
     await click(bot, key(prompt, "Confirm"))
@@ -407,6 +432,108 @@ async def outside(bot):
     assert "installed rules" in body(contest) and not names(contest)
     await long_post(bot)
     return bot
+
+
+async def several_sheets(bot):
+    it = message(bot)
+    it.namespace = SimpleNamespace(value=None, sheet=None)
+    suggest = bot.tree.get_command("test")._params["subject"].autocomplete
+    answer = bot.tree.get_command("answer")._params["subject"].autocomplete
+    for sheet, typed in (("Parkside", "park"), ("Spark", "spark"), ("Cedar", "spa")):
+        with get_conn(DB) as tx, tx:
+            tx.execute("UPDATE characters SET name=? WHERE character_id=3", (sheet,))
+        first = (await suggest(it, typed))[:2]
+        assert [c.name for c in first] == ["Spark · Amber (44)", f"Spark · {sheet} (44)"]
+    by_name = await answer(it, "ceDa")
+    assert len(by_name) == 25 and all("Cedar" in c.name for c in by_name)
+    with get_conn(DB) as tx, tx:
+        tx.execute("UPDATE im_sheets SET finished=0 WHERE character_id=3")
+    assert [c.name for c in await suggest(it, "Spark")] == ["Spark · Amber (44)"]
+    it.namespace.sheet = 3
+    assert not await answer(it, "Spark")
+    it.namespace.sheet = None
+    for command_name in ("test", "answer", "sheet"):
+        sheets = bot.tree.get_command(command_name)._params["sheet"].autocomplete
+        assert bool(await sheets(it, "Cedar")) == (command_name == "sheet")
+    with get_conn(DB) as tx, tx:
+        tx.execute("UPDATE im_sheets SET finished=1 WHERE character_id=3")
+        tx.execute("UPDATE characters SET name='Amber' WHERE character_id=3")
+    assert [c.name for c in await suggest(it, "Spark")] == ["Spark · Amber #1 (44)", "Spark · Amber #3 (44)"]
+    with get_conn(DB) as tx, tx:
+        tx.execute("UPDATE characters SET name='Cedar' WHERE character_id=3")
+        tx.execute("UPDATE im_characteristics SET score=52 WHERE character_id=3 AND short_name='Sp'")
+    choices = await suggest(it, "kITing")
+    assert [c.name for c in choices[:2]] == ["Kiting · Amber (44)", "Kiting · Cedar (52)"]
+    assert all("Kiting" in c.name and "Birch" not in c.name for c in choices)
+    assert len({c.value for c in choices}) == len(choices)
+    many = await suggest(it, "Pattern")
+    assert len(many) == 25 and all("Pattern" in c.name for c in many)
+    assert [c.name for c in (await suggest(it, "Pattern 7"))[:2]] == [
+        "Craft 7 (Pattern 7) · Amber (44)", "Craft 7 (Pattern 7) · Cedar (52)"]
+    selected = choices[1].value
+    it.namespace.sheet = 1
+    assert [c.name for c in await suggest(it, "Spark")] == ["Spark · 44"]
+    it.namespace.sheet = None
+    sent = post(await command(bot, "test", subject=selected))
+    assert "Cedar" in body(sent.data) and "Target 52" in body(sent.data)
+    denied = reply(await command(bot, "test", B, subject=selected))
+    assert "your sheets" in denied["body"]
+    first = post(await command(bot, "test", B, subject="Spark", opposed=True))
+    number = query("SELECT max(contest_id) FROM contests")[0][0]
+    second = (await answer(it, "Drumming"))[1]
+    assert second.name == "Drumming · Cedar (52)"
+    prompt = reply(await command(bot, "answer", contest=number, subject=second.value))
+    result = await press(bot, prompt, "Confirm")
+    msg = post(result)
+    assert msg.delivery == "channel" and msg.reference is None
+    assert "Cedar" in body(first.data) and "Target 52" in body(msg.data)
+    assert query("SELECT character_id FROM tests ORDER BY test_id DESC LIMIT 3") == [(3,), (2,), (3,)]
+    punctuated = (await suggest(it, "[A.B]-1"))[1]
+    posted = body(post(await command(bot, "test", subject=punctuated.value)).data)
+    assert "Craft 12" in posted and "A.B" in posted and "Cedar" in posted and "Target 52" in posted
+    with get_conn(DB) as tx, tx:
+        tx.execute("UPDATE characters SET name=? WHERE character_id=3", ("Cedar"*14,))
+        tx.execute("INSERT INTO im_specialisations(character_id,skill,name,subject,advances) VALUES (3,?,?,?,1)",
+                   ("Kiting", "S"*32, "T"*32))
+    row, = await suggest(it, "T"*32)
+    assert len(row.name) <= 100 and len(row.value) <= 100 and "Cedar" in row.name and row.name.endswith("(57)")
+    assert "Target 57" in body(post(await command(bot, "test", subject=row.value)).data)
+    with get_conn(DB) as tx, tx:
+        tx.execute("UPDATE characters SET name=? WHERE character_id=1", ("Cedar"*14,))
+        tx.execute("UPDATE im_characteristics SET score=44 WHERE character_id=3 AND short_name='Sp'")
+    twins = await suggest(it, "Pattern 69")
+    assert all(len(c.name) <= 100 for c in twins)
+    assert "#1" in twins[0].name and "#3" in twins[1].name
+    with get_conn(DB) as tx, tx:
+        tx.execute("UPDATE characters SET name='Amber' WHERE character_id=1")
+        tx.execute("UPDATE im_characteristics SET score=52 WHERE character_id=3 AND short_name='Sp'")
+
+
+async def cross_roll_spending(bot):
+    first, second, third = [post(await command(bot, "test", sheet=3, subject="Spark")) for _ in range(3)]
+    add = key(second.data, ADD)
+    burn = key(third.data, BURN)
+    form = reply(await click(bot, burn))
+    decision = reply(await submit(bot, form, "7"))
+    assert "5/5/0" in decision["body"]
+    await click(bot, key(first.data, "Reroll · 1 ordinary Fate"))
+    assert pool(3) == (5, 4, 0)
+    paid = reply(await click(bot, add))
+    assert "bought +1" in body(paid) and "bought +1" in body(second.data)
+    assert "out of date" in reply(await click(bot, add))["body"]
+    stale = reply(await click(bot, burn))
+    assert isinstance(stale, dict) and "out of date" in stale["body"]
+    assert "out of date" in reply(await press(bot, decision, "Confirm"))["body"]
+    assert pool(3) == (5, 3, 0) and "Chosen" not in body(third.data)
+    old = key(third.data, ADD)
+    for _ in range(3):
+        await click(bot, key(first.data, ADD))
+    assert pool(3) == (5, 0, 0)
+    refused = reply(await click(bot, old))
+    assert "Not enough Fate" in refused["body"] and pool(3) == (5, 0, 0)
+    assert "bought +0" in body(third.data)
+    prompt = reply(await command(bot, "fate session", sheet=3))
+    await press(bot, prompt, "Confirm")
 
 
 async def waiting_answer(bot):

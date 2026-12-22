@@ -11,7 +11,7 @@ from engine.table.contracts import Change
 from engine.text.i18n import render
 from imbot.content import content
 from imbot.rolls import COUNT_LIMIT, KINDS, MODIFIER_LIMIT, SL_LIMIT
-from imbot.subjects import VALUE_LIMIT
+from imbot.subjects import VALUE_LIMIT, finished_sheets, split_selection
 
 
 PositiveID = app_commands.Range[int, 1]
@@ -36,19 +36,28 @@ def _only_sheet(it):
         return rows[0][0] if len(rows) == 1 else None
 
 
+def _sheet_choices(rows, current):
+    return [app_commands.Choice(name=f"#{n} · {name}", value=n)
+            for n, name in rows if current.casefold() in f"{n} {name}".casefold()][:25]
+
+
 async def _sheets(it, current: str):
     with get_conn(it.client.db_path) as tx:
         rows = tx.execute("SELECT character_id, name FROM characters WHERE owner=? ORDER BY character_id",
                           (str(it.user.id),))
-        return [app_commands.Choice(name=f"#{n} · {name}", value=n)
-                for n, name in rows if current.casefold() in f"{n} {name}".casefold()][:25]
+        return _sheet_choices(rows, current)
+
+
+async def _roll_sheets(it, current: str):
+    with get_conn(it.client.db_path) as tx:
+        return _sheet_choices(finished_sheets(tx, str(it.user.id)), current)
 
 
 async def _subjects(it, current: str):
     if it.namespace.value is not None:
         return []
     sheet = it.namespace.sheet if it.namespace.sheet is not None else _only_sheet(it)
-    return await rolls.suggestions(it, current, sheet) if sheet else []
+    return await rolls.suggestions(it, current, sheet)
 
 
 async def _contests(it, current: str):
@@ -63,8 +72,9 @@ async def _contests(it, current: str):
 
 
 async def _test(it, subject, sheet, value, contest, **options):
+    selected, subject = split_selection(subject)
     if value is None and sheet is None:
-        sheet = _only_sheet(it)
+        sheet = selected or _only_sheet(it)
         if sheet is None:
             return await replies.private(it, render("select_test"))
     return await rolls.start(it, subject, options, character=sheet, number=value, contest=contest)
@@ -98,7 +108,7 @@ def register(bot):
         kinds = [app_commands.Choice(name=render("kind_"+k), value=k) for k in KINDS]
         app_commands.describe(**options)(callback)
         app_commands.choices(difficulty=_choices(data.difficulties), kind=kinds)(callback)
-        return app_commands.autocomplete(subject=_subjects, sheet=_sheets)(callback)
+        return app_commands.autocomplete(subject=_subjects, sheet=_roll_sheets)(callback)
 
     @bot.tree.command(name="sheet", description="List or view sheets. Add a name to create or copy one.")
     @app_commands.describe(sheet="View this sheet, or copy it if you also supply a name.",

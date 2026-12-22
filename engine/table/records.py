@@ -52,6 +52,11 @@ class Offer:
     may: Literal["owner", "roller", "anyone"] = "owner"
     confirm: bool = False
     number: bool = False
+    unavailable: str | None = None
+
+    @property
+    def immediate(self) -> bool:
+        return self.key != "answer" and not self.confirm and not self.number
 
 
 @dataclass(frozen=True)

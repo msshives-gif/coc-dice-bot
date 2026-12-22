@@ -177,7 +177,7 @@ class Posts:
             return await replies.private(self.it, render("jr_unknown", self.lang))
         return sent
 
-    async def publish(self, number, match):
+    async def publish(self, number, match, *, from_private):
         data = self.draw(number, public=True)
         if not data:
             raise ValueError("Missing committed result")
@@ -185,11 +185,8 @@ class Posts:
         if data["view"] is None:
             del data["view"]
         try:
-            if it.response.is_done():
-                sent = await it.followup.send(wait=True, **data)
-            else:
-                sent = await it.response.send_message(**data)
-        except (discord.HTTPException, PermissionError):
+            sent = await interactions.send_public(it, from_private=from_private, **data)
+        except (discord.HTTPException, OSError):
             notice = render("jr_private", self.lang, id=number)
             if await self.private(number, notice, saved=True) is None:
                 raise RuntimeError("Private roll delivery failed")
@@ -251,7 +248,7 @@ class Posts:
         if failed and saved:
             await replies.private(self.it, render("jr_update_failed", self.lang, id=number))
 
-    async def committed(self, outcome, *, new, confirm):
+    async def committed(self, outcome, *, new, confirm, place):
         number = outcome.tests[0]
         if confirm:
             await interactions._dismiss(self.it, interactions._saved(outcome, self.lang))
@@ -265,7 +262,7 @@ class Posts:
         if new or previous:
             match = outcome.contests[0] if outcome.contests else None
             try:
-                await self.publish(number, match)
+                await self.publish(number, match, from_private=bool(confirm) or place == "private")
             finally:
                 if match:
                     await self.redraw(number, saved=True)

@@ -85,9 +85,9 @@ async def _refused(it, result, about):
     await replies.private(it, text)
 
 
-async def _saved(it, result, new, confirm):
+async def _saved(it, result, new, confirm, place="channel"):
     try:
-        await roll_posts.Posts(it, press).committed(result, new=new, confirm=confirm)
+        await roll_posts.Posts(it, press).committed(result, new=new, confirm=confirm, place=place)
     except Exception:
         log.exception("Display failed for saved roll request %s", it.id)
         try:
@@ -97,7 +97,7 @@ async def _saved(it, result, new, confirm):
             pass
 
 
-async def _run(it, operation, resume, about, *, new, confirm):
+async def _run(it, operation, resume, about, *, new, confirm, place):
     if confirm and confirm in it.client.cancelled_prompts:
         return await interactions.cancel(it, confirm)
     try:
@@ -108,7 +108,7 @@ async def _run(it, operation, resume, about, *, new, confirm):
         await replies.private(it, render("jr_failed", replies.language(it.client.db_path, it)))
         return
     if result.status in ("done", "replayed"):
-        await _saved(it, result, new, confirm)
+        await _saved(it, result, new, confirm, place)
     elif result.status == "needs":
         lang = replies.language(it.client.db_path, it)
         question = localize(result.need.text, lang)
@@ -132,7 +132,7 @@ async def start(it, subject, options, *, character=None, number=None, contest=No
                         shown=button, place=place, confirm=confirm, clock=time.time)
     resume = partial(start, subject=subject, options=options, character=character, number=number, contest=contest,
                      expect=expect, button=button, place=place)
-    return await _run(it, operation, resume, about, new=True, confirm=confirm)
+    return await _run(it, operation, resume, about, new=True, confirm=confirm, place=place)
 
 
 async def _answer(it, button, place, *, number=None, confirm=None):
@@ -142,7 +142,7 @@ async def _answer(it, button, place, *, number=None, confirm=None):
     operation = partial(actions.answer, it.client.db_path, request, about, button, Answer(number=number),
                         place=place, confirm=confirm, clock=time.time)
     resume = partial(_answer, button=button, place=place, number=number)
-    return await _run(it, operation, resume, about, new=False, confirm=confirm)
+    return await _run(it, operation, resume, about, new=False, confirm=confirm, place=place)
 
 
 async def recover(it, button=None):

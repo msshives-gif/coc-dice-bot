@@ -215,8 +215,19 @@ An unreadable history has no offers. A change uses a fresh quote under the lock
 and must include both test versions and the contest version after an answer.
 The game formats a position with its histories and evaluation time. Build
 `OfferButton` from the displayed offer. Pass the decoded button and the
-caller's sheet expectations to `answer`. The runner verifies the digest
-before using the reconstructed terms. Invitation checks take precedence.
+caller's sheet expectations to `answer`. The digest covers the target, key,
+label, price, deadline, permission, form and confirmation flags, and the
+identities and versions of all dependencies. For an immediate press the
+sheet IDs remain bound but their revisions can advance. Both test versions
+and the contest version stay bound. Under the write lock the runner checks
+the current quote and records the current revisions. Explicit expectations,
+forms, confirmations and invitations retain their full version checks.
+Invitation checks take precedence.
+
+A game can supply an otherwise identical quote with `unavailable` set to
+a refusal message when the payer runs short. The engine hides it and uses
+the message only for a matching immediate press. The message is excluded
+from the digest.
 
 Give each offer a distinct key, including payment alternatives. If keys clash,
 report `DuplicateOfferKey` to the developer. Show the result with the choices

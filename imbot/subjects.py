@@ -1,4 +1,5 @@
 """Search the same subjects that a locked roll can resolve."""
+from collections import Counter
 from dataclasses import replace
 
 from engine.table.contracts import Suggestion
@@ -70,11 +71,78 @@ def _subjects(tx, character, viewer, place, purpose):
                           "ask" if restriction else "yes", restriction or None), aliases
 
 
+def split_selection(text):
+    """Unpack an autocomplete choice. The journal still checks ownership."""
+    prefix, _, key = text.partition(":")
+    if prefix.startswith("@") and key.startswith(("stat:", "skill:", "spec:", "row:")):
+        digits = prefix[1:]
+        if len(digits) <= 19 and digits.isascii() and digits.isdecimal() and 0 < int(digits) < 2**63:
+            return int(digits), key
+    return None, text
+
+
+def _choice_label(subject, sheet, value, number=None):
+    suffix = f" ({value if value is not None else '—'})"
+    if number is not None:
+        suffix = f" #{number}" + suffix
+    room = 100 - len(suffix) - len(" · ")
+    if len(subject) + len(sheet) > room:
+        width = max(room // 2, room - len(sheet))
+        if len(subject) > width:
+            left = width // 2
+            subject = subject[:left] + "…" + subject[-(width - left - 1):]
+        if len(sheet) > room - len(subject):
+            sheet = sheet[:room - len(subject) - 1] + "…"
+    return f"{subject} · {sheet}{suffix}"
+
+
+def finished_sheets(tx, user):
+    return tx.execute("""
+        SELECT character_id, name FROM characters JOIN im_sheets USING(character_id)
+        WHERE owner=? AND finished=1 ORDER BY character_id
+    """, (user,))
+
+
+def _across_sheets(tx, query, viewer, place, purpose):
+    matches = []
+    counts = Counter()
+    for character, sheet in finished_sheets(tx, viewer.user):
+        owner = Viewer(viewer.user, character)
+        sheet_match = query in sheet.casefold()
+        for item, aliases in _subjects(tx, character, owner, place, purpose):
+            names = [name.casefold() for name in (item.label, *aliases)]
+            if query in names:
+                rank = 0
+            elif any(name.startswith(query) for name in names):
+                rank = 1
+            elif any(query in name for name in names):
+                rank = 2
+            elif sheet_match:
+                rank = 3
+            else:
+                continue
+            label = _choice_label(item.label, sheet, item.value)
+            counts[label] += 1
+            matches.append((rank, names[0], character, sheet, item, label))
+    matches.sort(key=lambda match: match[:2])
+    choices = []
+    for _, _, character, sheet, item, label in matches[:25]:
+        if counts[label] > 1:
+            label = _choice_label(item.label, sheet, item.value, character)
+        # A 19-digit ID plus the longest subject key fits in 91 characters.
+        choices.append(Suggestion(f"@{character}:{item.key}", label, None))
+    return tuple(choices)
+
+
 def suggest_subjects(tx, text, viewer, place, character, rules, purpose):
-    if character is None or not tx.execute("SELECT 1 FROM characters WHERE character_id=? AND owner=?",
-                                            (character, viewer.user)).fetchone():
-        return ()
     query = text.strip().casefold()
+    if character is None:
+        return _across_sheets(tx, query, viewer, place, purpose)
+    if not tx.execute("""
+        SELECT 1 FROM characters JOIN im_sheets USING(character_id)
+        WHERE character_id=? AND owner=? AND finished=1
+    """, (character, viewer.user)).fetchone():
+        return ()
     matches = []
     for item, aliases in _subjects(tx, character, viewer, place, purpose):
         if any(query in name.casefold() for name in (item.label, *aliases)):

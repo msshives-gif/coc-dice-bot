@@ -32,11 +32,25 @@ class OfferButton:
     digest: str
 
     @classmethod
-    def shown(cls, about: About, offer: Offer) -> OfferButton:
+    def shown(cls, about: About, offer: Offer, *, bind_revision=False) -> OfferButton:
         version, = (v.version for v in offer.reads if (v.kind, v.id) == (about.kind, about.id))
-        data = json.dumps([asdict(about), asdict(offer)], sort_keys=True, separators=(",", ":"), allow_nan=False)
+        terms = asdict(offer)
+        terms.pop("unavailable")
+        if offer.immediate and not bind_revision:
+            # Keep the sheet identity. The writer checks and records its live revision.
+            for read in terms["reads"]:
+                if read["kind"] == "sheet":
+                    del read["version"]
+        data = json.dumps([asdict(about), terms], sort_keys=True, separators=(",", ":"), allow_nan=False)
         digest = base64.urlsafe_b64encode(hashlib.sha256(data.encode()).digest()[:_DIGEST]).decode()
         return cls(about, version, offer.key, digest)
+
+    def matches(self, about: About, offer: Offer) -> bool:
+        if self == self.shown(about, offer):
+            return True
+        # Already posted buttons can still match their original, fully bound quote.
+        return (offer.immediate and any(v.kind == "sheet" for v in offer.reads)
+                and self == self.shown(about, offer, bind_revision=True))
 
     @property
     def target(self) -> Version:

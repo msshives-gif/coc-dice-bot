@@ -1,8 +1,9 @@
 # Imperium Maledictum on Discord
 
 This English bot records character sheets, tests, opposed results and Fate. Give it a separate
-Discord application and invite that bot with slash commands enabled. Install the project's
-Python dependencies. Work from the repository root.
+Discord application and invite that bot with slash commands enabled and the Send Messages
+and Send Messages in Threads permissions. Install the project's Python dependencies.
+Work from the repository root.
 
 1. Create a private UTF-8 file named `im.settings` here. Use one `KEY=value` per line.
    Put the application's bot token in `DISCORD_TOKEN` and its numeric application ID in
@@ -17,6 +18,7 @@ Python dependencies. Work from the repository root.
 
 Follow [the invented example](../tests/im_fixture.json) for the UTF-8 JSON object.
 Replace its sample data before play. Keep names unique within each list, ignoring case.
+Leave colons out of characteristic, skill and specialisation names and short codes.
 Use single lines without surrounding spaces. Unknown or duplicate fields stop startup.
 
 - `characteristics` holds nine objects with `name` and `short`, like Spark and Sp.

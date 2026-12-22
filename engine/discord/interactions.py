@@ -35,11 +35,32 @@ def _lines(it, outcome, viewer, place, lang):
     return text
 
 
-async def _publish(it, outcome, viewer, lang):
+async def send_public(it, *args, from_private=False, **data):
+    """Avoid a reply to a message that only the presser can see."""
+    flags = getattr(getattr(it, "message", None), "flags", None)
+    if from_private or getattr(flags, "ephemeral", False):
+        if not it.response.is_done():
+            try:
+                await it.response.defer()
+            except discord.HTTPException:
+                pass
+        channel = getattr(it, "channel", None)
+        if hasattr(channel, "send") and str(channel.id) == str(it.channel_id):
+            try:
+                return await channel.send(*args, **data)
+            except (discord.HTTPException, PermissionError):
+                # The interaction may still publish where the bot cannot send.
+                pass
+    if it.response.is_done():
+        return await it.followup.send(*args, wait=True, **data)
+    return await it.response.send_message(*args, **data)
+
+
+async def _publish(it, outcome, viewer, lang, *, confirmed):
     body = _lines(it, outcome, viewer, "channel", lang)
-    first = it.followup.send if it.response.is_done() else it.response.send_message
+    send = partial(send_public, it, from_private=confirmed)
     try:
-        sent = await replies.send_parts(first, it.followup.send, body, None, allowed_mentions=discord.AllowedMentions.none())
+        sent = await replies.send_parts(send, send, body, None, allowed_mentions=discord.AllowedMentions.none())
         if sent is None:
             raise RuntimeError("No public response")
         return
@@ -175,7 +196,7 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
         if public and result.status == "done":
             if confirm:
                 await _dismiss(it, _saved(result, lang))
-            await _publish(it, result, viewer, lang)
+            await _publish(it, result, viewer, lang, confirmed=bool(confirm))
             return
         text = _lines(it, result, viewer, "private", lang)
         screen, view = redraw(it, result) if redraw else ("", None)

@@ -164,12 +164,18 @@ def offers_for(tx, position, viewer, place, now):
     replaceable = can_replace(result, profile)
     if not detail.inputs.no_spend:
         rerolls = sum(entry.source == "thrown" for entry in test.history[1:])
-        for source in fate.sources(profile):
-            cost = price(plan(fate, (source,), profile))
+        sources = fate.sources(profile)
+        for source in ("now", "extra"):
+            if source not in sources and getattr(fate, source):
+                continue  # A different pool has priority under the stored ruling.
+            unavailable = None if source in sources else Msg("fate_short")
+            cost = ({"fate_"+source: -1},)
             if replaceable and allowed(rerolls+1, "R13", profile):
-                offers.append(Offer(cost, until, reads, "reroll_"+source, render("offer_reroll_"+source)))
+                offers.append(Offer(cost, until, reads, "reroll_"+source, render("offer_reroll_"+source),
+                                    unavailable=unavailable))
             if can_buy(detail, profile):
-                offers.append(Offer(cost, until, reads, "add_"+source, render("offer_add_"+source)))
+                offers.append(Offer(cost, until, reads, "add_"+source, render("offer_add_"+source),
+                                    unavailable=unavailable))
     if replaceable:
         try:
             burn = plan(fate, ("burn",), profile)

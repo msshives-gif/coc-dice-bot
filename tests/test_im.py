@@ -45,6 +45,8 @@ def test_content():
         for key, value, reason in (
             ("characteristics", [], "characteristics"),
             ("characteristics.1.short", "sp", "short"),
+            ("characteristics.1.short", "S:p", "colon"),
+            ("characteristics.1.name", "Arc:Tip", "colon"),
             ("skills.1.name", "WHISTLING", "name"),
             ("skills.1.name", "sPaRk", "name"),
             ("skills.1.name", "SP", "name"),
@@ -84,6 +86,17 @@ def test_content():
             with pytest.raises(SystemExit) as stop:
                 read_file(path)
             assert str(path) in str(stop.value) and reason in str(stop.value), key
+
+        # Both pairs would produce spec:Wing:Tip:Arc.
+        for parent, name, field in (("Wing:Tip", "Arc", "skills[0].name"),
+                                    ("Wing", "Tip:Arc", "specialisations[0].name")):
+            raw = json.loads(FIXTURE.read_text(encoding="utf8"))
+            raw["skills"][0]["name"] = parent
+            raw["skills"][0]["specialisations"][0]["name"] = name
+            path.write_text(json.dumps(raw), encoding="utf8")
+            with pytest.raises(SystemExit) as stop:
+                read_file(path)
+            assert field in str(stop.value) and "colon" in str(stop.value)
 
 
 def test_installations():

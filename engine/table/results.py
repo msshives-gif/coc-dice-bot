@@ -199,7 +199,7 @@ def check_selector(offer: Offer) -> None:
 
 
 def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int, channel: str,
-               *, expired: set[str] | None = None) -> tuple[Offer, ...]:
+               *, expired: set[str] | None = None, declined: list[Offer] | None = None) -> tuple[Offer, ...]:
     """Return only applicable offers and require all comparison inputs in their versions."""
     with _snapshot(tx):
         state = position(tx, about, now)
@@ -236,10 +236,14 @@ def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int,
                         continue
             elif offer.key != "answer" or offer.may != "anyone":
                 continue
-            if in_time(now, offer.until):
+            if not in_time(now, offer.until):
+                if expired is not None:
+                    expired.add(offer.key)
+            elif offer.unavailable is not None:
+                if declined is not None:
+                    declined.append(offer)
+            else:
                 found.append(offer)
-            elif expired is not None:
-                expired.add(offer.key)
         if repeated:
             raise DuplicateOfferKey(repeated, tuple(found))
         return tuple(found)

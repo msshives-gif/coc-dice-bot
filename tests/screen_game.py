@@ -515,15 +515,24 @@ async def decision_orders(bot, log):
     confirmed = interaction(bot)
     confirmations.append(button(view, "Confirm").custom_id)
     confirmed.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    confirmed.channel.send = AsyncMock()
     before = len(draws)
     result = await button(view, "Confirm").callback(confirmed)
     assert result.status == "done"
     assert confirmed.response.calls == [("edit_message", (), {"content": f"Saved roll #{result.tests[0]}.", "view": None})]
-    assert confirmed.followup.calls[0][0] == ("Posted stitch",)
+    assert not confirmed.followup.calls and confirmed.channel.send.await_count == 1
+    assert confirmed.channel.send.await_args.args == ("Posted stitch",)
+    assert "reference" not in confirmed.channel.send.await_args.kwargs
     repeated = interaction(bot)
     assert (await button(view, "Confirm").callback(repeated)).status == "replayed"
     assert answer(repeated)[0] == "Hidden stitch" and len(draws) == before + 1
     assert "already" in (await press(bot, view, "Cancel"))[0]
+    private = interaction(bot)
+    private.message = confirmed.message
+    private.channel.send = AsyncMock()
+    await interactions.perform(private, Action("wave", 2), weave, public=True)
+    assert private.response.is_done() and not private.followup.calls
+    assert private.channel.send.await_args.args == ("Posted stitch",)
     it = interaction(bot)
     await interactions.perform(it, Action("wave", 2), ask, preview=lambda ctx: (Expect(), need), public=True)
     _, lost = answer(it)
@@ -558,6 +567,7 @@ async def decision_orders(bot, log):
         it = interaction(bot)
         it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
         it.response.edit_message = AsyncMock(side_effect=failure)
+        it.channel.send = AsyncMock(side_effect=PermissionError())
         if blocked:
             send = it.followup.send
 

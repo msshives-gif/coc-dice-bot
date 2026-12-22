@@ -353,6 +353,16 @@ class Table(unittest.TestCase):
         assert balance(self.tx, 1) == (2, 1, 0)
         assert self.state(choice).result.detail.number == 5
 
+    def test_requote(self):
+        a = self.a
+        first, second = self.roll(a, 71), self.roll(a, 81)
+        quote = self.offers(a, second)["add_now"]
+        self.press(a, first, "add_now")
+        assert self.press(a, second, replace(quote, price=())).why == "out_of_date"
+        assert self.press(a, second, quote).status == "done"
+        assert balance(self.tx, 1) == (3, 1, 0)
+        assert self.state(second).result.detail.bought == 1
+
     def test_stale_selection_and_data(self):
         a = self.a
         prepared = r.Subject("stat", "stat:Sp", "Spark", 90, {})
@@ -597,6 +607,9 @@ class Table(unittest.TestCase):
         assert "0–4 advances." in why and "Nothing on this form was saved." in why
         assert "needs a subject" in self.edit(a, skill="Piping", specialisation="Tune", subject="-").why
         assert "blank" in self.edit(a, skill="Kiting", specialisation="Tails", subject="Tail").why
+        for name, subject in (("Tip:Arc", ""), ("Tune", "A:B")):
+            refused = self.edit(a, skill="Piping", specialisation=name, subject=subject)
+            assert refused.status == "refused" and "colons" in refused.why
         for name, subject in (("Solo", "-"), ("Duet", "")):
             note = receipt(self.edit(a, skill="Piping", specialisation=name, subject=subject))
             assert "custom specialisation" in note and "Subject" not in note

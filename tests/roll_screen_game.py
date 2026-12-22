@@ -5,7 +5,7 @@ import asyncio
 import logging
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import discord
 
@@ -195,7 +195,9 @@ def register(bot):
 
 
 class Message:
-    def __init__(self, data):
+    def __init__(self, data, delivery):
+        self.delivery = delivery
+        self.reference = data.get("reference")
         self.id = 7931 + len(messages)
         self.channel_id = HERE
         self.flags = SimpleNamespace(ephemeral=False)
@@ -219,34 +221,36 @@ def interaction(bot, user=A, channel=HERE, request=None, block=None):
     it.channel.get_partial_message = messages.__getitem__
     it.sent, it.attempts = [], []
 
-    def sender(send):
+    def sender(delivery, send=None):
         async def deliver(*args, **data):
             it.attempts.append(bool(data.get("ephemeral")))
             if block == "embed" and data.get("embed"):
                 raise discord.HTTPException(SimpleNamespace(status=400, reason="size"), "too long")
             if block == "denied" and data.get("embed"):
                 raise PermissionError()
-            if block == "both" or (block == "public" and not data.get("ephemeral")):
-                if block == "both":
+            denied = block == "both" or (block == "channel" and delivery == "channel")
+            if denied or (block == "public" and not data.get("ephemeral")):
+                if denied:
                     raise discord.Forbidden(SimpleNamespace(status=403, reason="blocked"), "blocked")
                 raise PermissionError()
             # Let a competing answer reach the lock while the first send is pending.
             await asyncio.sleep(0)
-            result = await send(*args, **data)
+            result = await send(*args, **data) if send else None
             if data.get("ephemeral"):
                 return result
             assert kit.query(f"SELECT 1 FROM receipts WHERE request='{it.id}'")
-            msg = Message(data)
+            msg = Message(data, delivery)
             if block == "ephemeral":
                 msg.flags.ephemeral = True
             if block == "elsewhere":
                 msg.channel_id += 1
             it.sent.append(msg)
-            return SimpleNamespace(resource=msg)
+            return msg if delivery == "channel" else SimpleNamespace(resource=msg)
         return deliver
 
-    it.response.send_message = sender(it.response.send_message)
-    it.followup.send = sender(it.followup.send)
+    it.response.send_message = sender("response", it.response.send_message)
+    it.followup.send = sender("followup", it.followup.send)
+    it.channel.send = sender("channel")
     return it
 
 
@@ -274,7 +278,8 @@ async def click(bot, custom, *, modal=False, component=2, **kw):
     it = interaction(bot, **kw)
     it.type = discord.InteractionType.modal_submit if modal else discord.InteractionType.component
     it.data = dict(custom_id=custom, component_type=component)
-    it.message = SimpleNamespace(id=478, flags=SimpleNamespace(ephemeral=custom.startswith(("c:", "x:"))))
+    private = custom.startswith(("c:", "x:", "jr:p:"))
+    it.message = SimpleNamespace(id=478, flags=SimpleNamespace(ephemeral=private))
     bot.dispatch("interaction", it)
     await asyncio.gather(*recovery._TASKS)
     assert not kit.missed
@@ -461,6 +466,19 @@ async def refusals(bot, log):
 
 
 async def delivery(bot, log):
+    prompt = reply(await spool(bot, "loop", user=B, sheet=2))
+    it = interaction(bot, B)
+    it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    refused = discord.NotFound(SimpleNamespace(status=404, reason="gone"), "gone")
+    it.response.edit_message = it.response.send_message = it.followup.send = AsyncMock(side_effect=refused)
+    it.response.defer = AsyncMock(side_effect=refused)
+    await kit.button(prompt["view"], "Confirm").callback(it)
+    it.response.defer.assert_awaited_once()
+    public, = it.sent
+    assert public.delivery == "channel" and public.reference is None
+    assert kit.query(f"SELECT post FROM tests WHERE request='{it.id}'") == [(str(public.id),)]
+    log.seen.clear()
+
     for reason in ("embed", "ephemeral", "elsewhere"):
         failed = await spool(bot, user=B, sheet=2, block=reason)
         n, post = kit.query("SELECT test_id, post FROM tests ORDER BY test_id DESC LIMIT 1")[0]
@@ -593,7 +611,9 @@ async def redraws(bot):
         private = await history(bot, number(), user=B)
         replacement = await click(bot, key(private, "Respin"), user=B)
         faults.clear()
-        assert replacement.sent
+        fresh, = replacement.sent
+        assert fresh.delivery == "channel" and fresh.reference is None
+        assert replacement.response.is_done()
         return await initial_send(**data)
 
     it = interaction(bot, B)
@@ -735,6 +755,7 @@ async def invitations(log):
                                          submit(bot, invite_c, "3", "late", "", "", user=C))
     assert len(draws) == n+1 and len(answered.sent) == 1
     second, = answered.sent
+    assert second.delivery == "channel" and second.reference is None and answered.response.is_done()
     assert refs() == [(str(first.id), str(second.id), 2)]
     assert "answered" in body(first.data) == body(second.data) and "Join" not in names(first.data)
     assert "inside" not in body(second.data)
@@ -810,6 +831,8 @@ async def invitations(log):
     await kit.button(direct["view"], "Confirm").callback(confirm)
     assert "answered" in body(last.data) and refs()[-1] == (str(last.id), str(confirm.sent[0].id), 2)
     assert confirm.response.calls[0][0] == "edit_message" and confirm.attempts == [False]
+    assert confirm.sent[0].delivery == "channel" and confirm.sent[0].reference is None
+    assert "Saved roll #7." in confirm.response.calls[0][2]["content"]
     assert kit.query("SELECT source FROM test_versions WHERE test_id=7") == [("chosen",)]
     before = count()
     assert "out of date" in reply(await click(bot, another, user=B))["body"]

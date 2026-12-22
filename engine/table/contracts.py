@@ -316,6 +316,8 @@ def offers_for(tx: Reader, position: Position, viewer: Viewer, place: Place, now
     """Quote decisions with unique keys per record, one per kind of point.
 
     Each quote includes its price, dependencies, right and deadline.
+    Set unavailable to a private refusal to omit an unaffordable choice
+    and explain a press on an earlier button with the same terms.
     The answer key only opens an invitation. Leave its price empty and
     confirm and number false. start_test sets the terms for the new side.
     """

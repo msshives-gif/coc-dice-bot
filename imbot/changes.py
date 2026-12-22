@@ -124,6 +124,8 @@ def _special(call, fields):
             if k in fields:
                 values[k] = (_number(fields[k], values[k] or 0, 0, 4) if k == "advances"
                              else _text(fields[k], 32))
+                if k in ("specialisation", "subject") and ":" in values[k]:
+                    raise InvalidEdit("subject_colon")
         parent = find_name(content().skills, values["skill"] or "")
         name, subject = values["specialisation"], values["subject"] or ""
         if subject == "-":
@@ -232,7 +234,7 @@ def make_change(call, change):
         key = str(exc)
         if key == "duplicate":
             return Outcome("refused", Msg("sheet_duplicate"))
-        if key in ("subject_required", "subject_unwanted"):
+        if key in ("subject_required", "subject_unwanted", "subject_colon"):
             return Outcome("refused", Msg(key))
         label = name_of(call.tx, "value", key, call.character, Viewer(call.actor), "private")
         if key.startswith("stat:"):

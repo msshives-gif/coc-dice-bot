@@ -88,6 +88,7 @@ ENGLISH = {
     "advance_range": "Enter 0–4 advances for {name}. Nothing on this form was saved.",
     "special_advance_range": "Enter 0–4 advances. Nothing on this form was saved.",
     "subject_required": "This specialisation needs a subject.",
+    "subject_colon": "Leave colons out of the specialisation name and subject.",
     "subject_unwanted": "Leave the subject blank for this specialisation.",
     "fate_sheet": "Fate needs a sheet.",
     "burn_extra": "Extra Fate cannot be burned. You need an available ordinary point.",
