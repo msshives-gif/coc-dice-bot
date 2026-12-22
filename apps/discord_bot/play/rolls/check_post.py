@@ -12,6 +12,7 @@ from apps.discord_bot.play.rolls.check_embed import CheckEmbedInput, build_check
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import rules_note
 from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.sanity_loss import can_offer, standing_loss
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import named_roll_for
 from cocbot.db.connection import get_conn
@@ -86,6 +87,11 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         outside = (render("check_other_channel", lang, name=roll.investigator_name or display_name, campaign=away.name)
                    if away and roll.guild_id is not None else outsider_line(conn, roll, display_name, lang))
         _, display = luck_and_talent_display(conn, roll)
+        # Resilient directs the Keeper to enter the loss. A preset can leave a
+        # re-entry button after a positive loss, or no button at all after zero.
+        if roll.luck_scope == "campaign" and any(h.talent == "resilient" for h in display.manual):
+            if not buttons or not can_offer(conn, roll) or standing_loss(conn, roll.id) is not None:
+                display = dataclasses.replace(display, manual=tuple(h for h in display.manual if h.talent != "resilient"))
         from apps.discord_bot.play.rolls.after_roll import result_lines as next_lines
         steps = next_lines(conn, roll, lang)                  # a next step taken on the roll
         from apps.discord_bot.play.rolls.after_roll import consequence_title

@@ -7,6 +7,8 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from cocbot.i18n import render
+from cocbot.pulp.service import PulpService
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
@@ -195,6 +197,46 @@ class PartyPromptTests(rs.KeeperAdjustBase):
                          [(str(ALICE), self.ada_id, "spot_hidden", "hard", 1)])
         self.assertIn("already", play.text_of(self.press(post, ALICE).response.calls[0]))
         self.assertEqual(len(self.q("SELECT roll_id FROM rolls")), 1)
+
+    def sanity_posts(self, resilient, loss, tens):
+        if resilient:
+            PulpService(self.reader).add_talent(ALICE, self.ada_id, "resilient", "pulp", "award")
+        panel = self.readout("SAN")
+        panel.loss, panel.picked = loss, [self.ada_id]
+        prompt = play.it(KEEPER, TABLE)
+        self.arun(panel._prompt_picked(prompt))
+        result = self.press(prompt.response.calls[0][2]["view"], ALICE, 0, tens)
+        roll = result.response.calls[0][2]
+        buttons = [b.label for b in getattr(roll.get("view"), "children", ())]
+        return roll["embed"].description, buttons, result.followup.calls
+
+    def test_preset_success_has_nothing_to_reduce(self):
+        for resilient in (False, True):
+            with self.subTest(resilient=resilient):
+                text, buttons, replies = self.sanity_posts(resilient, "0/1", 2)
+                (args, kw), = replies
+                self.assertIn("No Sanity lost: nothing was changed.", args[0])
+                self.assertNotIn("Sanity loss (Keeper)", buttons)
+                self.assertNotIn("Reduce with Luck", [b.label for b in getattr(kw.get("view"), "children", ())])
+                self.assertNotIn("Resilient", text)
+
+    def test_preset_failure_offers_reduction_on_the_loss_post(self):
+        for resilient in (False, True):
+            with self.subTest(resilient=resilient):
+                text, buttons, replies = self.sanity_posts(resilient, "0/1", 8)
+                (args, kw), = replies
+                self.assertIn("Loss: **1**", args[0])
+                self.assertNotIn("Sanity loss (Keeper)", buttons)
+                self.assertIn("Reduce with Luck", [b.label for b in kw["view"].children])
+                self.assertNotIn(render("pp_part_who_resilient_keeper", "en"), text)
+
+    def test_sanity_without_a_preset_keeps_the_keepers_button_and_resilient_hint(self):
+        for resilient in (False, True):
+            with self.subTest(resilient=resilient):
+                text, buttons, replies = self.sanity_posts(resilient, None, 2)
+                self.assertFalse(replies)
+                self.assertIn("Sanity loss (Keeper)", buttons)
+                self.assertEqual(render("pp_part_who_resilient_keeper", "en") in text, resilient)
 
     def test_a_sanity_prompt_enters_its_loss_for_the_roll_with_the_keeper_as_actor(self):
         # loss 1/1D6; Ada rolls 99 against SAN 45: a fumble (below 50, 96-100), so the failure side's maximum, 6, is lost
