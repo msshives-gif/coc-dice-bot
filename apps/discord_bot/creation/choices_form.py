@@ -4,8 +4,8 @@ The step shows every group the occupation leaves open, with what is picked and w
 **Fill in choices**, that opens a Discord form holding the groups: a radio group for "one of" a short list, a tick-box
 group for "exactly N of" one, a select menu for a longer list, a one-line text box for a slot that only needs a name.
 One submission saves every group in it through the same service call the one-group panels use
-(CreationService.set_slot_picks), all or nothing: the calls run on a connection whose commits are held back until
-the last one has gone through (_Held). A change that would return occupation points writes nothing at first: the
+(CreationService.set_slot_picks), all inside one transaction.
+A change that would return occupation points writes nothing at first: the
 step shows what would be returned, with Confirm and Cancel.
 
 What a form cannot hold stays on the one-group panel (choices_views.choices_panel), reached from a button named
@@ -26,6 +26,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from engine.storage.one_tx import one_tx
 from engine.discord import announcer, replies
 import discord
 
@@ -225,23 +226,6 @@ def choices_step(r, cf_draft: Draft = (), cf_refunds: Sequence[Tuple[str, int]] 
     return e, ChoicesFormView(r, p, tuple(cf_draft), tuple(cf_refunds), tuple(named_specs))
 
 
-class _Held:
-    """A connection whose commits are held back: the service calls of one form run on it one after another, and the
-    form's writes are committed together (commit_all) or rolled back together."""
-
-    def __init__(self, conn) -> None:
-        self._conn = conn
-
-    def commit(self) -> None:          # the service's own commit after each group: held
-        pass
-
-    def commit_all(self) -> None:
-        self._conn.commit()
-
-    def __getattr__(self, name):
-        return getattr(self._conn, name)
-
-
 @contextmanager
 def _service(ctx):
     with creation(ctx) as (_, svc):
@@ -404,9 +388,8 @@ class ChoicesFormView(StepView):
         hold, returned = False, []
         try:
             with _service(self.ctx) as plain:
-                held = _Held(plain.conn)
-                svc = CreationService(held)
-                try:
+                with one_tx(plain.conn) as held:
+                    svc = CreationService(held)
                     before = load_points(held, iid)
                     rev = getattr(self, "rev", None)
                     for slot in sorted(changed):
@@ -422,15 +405,10 @@ class ChoicesFormView(StepView):
                     returned = sorted((k, o - after.get(k, (0, 0))[0]) for k, (o, _) in before.items()
                                       if o > after.get(k, (0, 0))[0])
                     if shown is None and returned:
-                        plain.conn.rollback()      # shown first: nothing written
+                        held.discard()
                         hold = True
                     elif shown is not None and returned != sorted(tuple(x) for x in shown):
                         raise ChoicesChanged(Msg("group_stale"))
-                    else:
-                        held.commit_all()
-                except BaseException:
-                    plain.conn.rollback()
-                    raise
                 picks = load_picks(plain.conn, iid)
                 names = skill_names(plain.conn, self.ctx.lang)
         except CharacterError as e:          # ChoicesChanged too: nothing saved, the answers kept for the form

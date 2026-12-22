@@ -6,6 +6,7 @@ from contextvars import ContextVar
 
 import discord
 
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns import questions as store
 from engine.discord import announcer, post_views, replies
 from engine.storage.connection import get_conn, using_connection
@@ -49,7 +50,7 @@ class Question:
             writing = nullcontext(tx) if tx is not None else get_conn(db_path)
             if forward:
                 writing = parent[0].answering(parent[1], "forward")
-            with writing as conn:
+            with writing as conn, one_tx(conn):
                 request = current.get()
                 if ids.get("channel") is None and request is not None:
                     ids["channel"] = request.channel
@@ -77,8 +78,6 @@ class Question:
                 self.question_id = store.ask(conn, kind, snapshot, audience, **ids)
                 if forward:
                     conn.receipt = f"next:{self.question_id}"
-                elif tx is None:
-                    conn.commit()
         elif replay["kind"] == kind:
             self.question_id = replay["question_id"]
         else:
@@ -100,12 +99,11 @@ class Question:
             sent = await send(text, view=self, **options)
         msg = getattr(sent, "resource", sent)
         channel = getattr(interaction, "channel_id", None)
-        with get_conn(self.question_db) as conn:
+        with get_conn(self.question_db) as conn, one_tx(conn):
             conn.execute("UPDATE questions SET snapshot=json_set(snapshot,'$.prompt',?), "
                          "channel_id=coalesce(?,channel_id), message_id=coalesce(?,message_id) "
                          "WHERE question_id=? AND status='open'",
                          (text, channel, getattr(msg, "id", None), self.question_id))
-            conn.commit()
 
     def tag(self):
         for item in ([self] if isinstance(self, discord.ui.Modal) else self.children):
@@ -169,11 +167,10 @@ def posted(view, msg):
     if not getattr(msg, "id", None) or not getattr(view, "children", None):
         return
     for key in _offers(view):
-        with get_conn(key.question_db) as conn:
+        with get_conn(key.question_db) as conn, one_tx(conn):
             conn.execute("UPDATE questions SET message_id=?, channel_id=coalesce(?, channel_id) "
                          "WHERE question_id=? AND message_id IS NULL",
                          (str(msg.id), getattr(getattr(msg, "channel", None), "id", None), key.question_id))
-            conn.commit()
 
 
 class QuestionView(Question, announcer.View):

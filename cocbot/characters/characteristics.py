@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from typing import Dict, Iterator, Mapping, Optional
 
 from cocbot import event_kinds as ek
+from engine.storage.one_tx import one_tx
 from cocbot.characters.models import CHAR_COLUMNS, STATUS_DRAFT, STATUS_READY, Investigator
 from engine.errors import InvalidState, NotFound, ValidationError
 from engine.text.i18n import Msg, render
@@ -48,20 +49,12 @@ class Characteristics(Collection):
         Check staleness first even on a no-op. Only a real change calls _start_change and writes."""
         self.sheet_changed = False
         self.sheet_follow = self.hp_receipt = None
-        started = not self.conn.in_transaction
-        if started:
-            self.conn.execute("BEGIN IMMEDIATE")
-        try:
+        with one_tx(self.conn):
             inv = self.get(actor_id, investigator_id)
             check_current(self.conn, inv.id, expect_rev)
             if inv.is_archived:
                 raise NotFound("That investigator is archived.")
             yield inv
-            if started and not self.sheet_changed:
-                self.conn.commit()
-        except BaseException:
-            self.conn.rollback()
-            raise
 
     def _start_change(self, inv: Investigator) -> None:
         """Advance the revision once, before writing any sheet values."""
@@ -103,8 +96,8 @@ class Characteristics(Collection):
                 if column in changes:
                     log_sheet_change(self.conn, inv.id, inv.status, actor_id, ek.SHEET_CHARACTERISTIC, k,
                                      inv.characteristics.get(k), changes[column])
-            done = self._write(inv, changes, sync=True, actor=actor_id)
-        return self._follow(actor_id, inv, done)
+            self._write(inv, changes, sync=True, actor=actor_id)
+        return self._follow(actor_id, inv, self.get(actor_id, inv.id))
 
     def _follow(self, actor_id: object, before: Investigator, done: Investigator) -> Investigator:
         """A finished investigator's sheet change while it plays in a campaign is followed as a
@@ -151,7 +144,8 @@ class Characteristics(Collection):
             changes["age_band"] = None            # new numbers; the Age step is done again
             changes["char_rolls"] = arrangement.dump(inv.ruleset, core, {k: rolled[k] for k in CHARACTERISTICS})
             changes.update(_clamp_resources_for(inv, changes))
-            return self._write(inv, changes, sync=True)
+            self._write(inv, changes, sync=True)
+        return self.get(actor_id, inv.id)
 
     def reroll_core(self, actor_id: object, investigator_id: int, rng: Optional[random.Random] = None,
                     previous_core: Optional[str] = None, expect_rev: Optional[int] = None) -> Investigator:
@@ -160,10 +154,11 @@ class Characteristics(Collection):
         ``PulpService.set_archetype``), the old core is re-rolled on its standard dice too.
         Dice order: the new core's 1D6, then the old core's dice. Nothing else changes."""
         with self.writing(actor_id, investigator_id, expect_rev) as inv:
-            return self._reroll_core(inv, rng, previous_core)
+            self._reroll_core(inv, rng, previous_core)
+        return self.get(actor_id, inv.id)
 
     def _reroll_core(self, inv: Investigator, rng: Optional[random.Random],
-                     previous_core: Optional[str]) -> Investigator:
+                     previous_core: Optional[str]) -> None:
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("not_draft"))
         if not inv.is_pulp:
@@ -186,7 +181,7 @@ class Characteristics(Collection):
         changes["core_pending"] = 0
         changes["char_rolls"] = None          # a partial re-roll ends rearranging (cocbot.mechanics.arrangement)
         changes.update(_clamp_resources_for(inv, changes))
-        return self._write(inv, changes, sync=True)
+        self._write(inv, changes, sync=True)
 
     def arrange_characteristics(self, actor_id: object, investigator_id: int,
                                 values: Mapping[str, object], expect_rev: Optional[int] = None) -> Investigator:
@@ -197,9 +192,10 @@ class Characteristics(Collection):
         them (cocbot.mechanics.arrangement; docs/PULP.md, "Rearranging rolled characteristics").
         Luck is not part of it. Nothing is written on a refusal."""
         with self.writing(actor_id, investigator_id, expect_rev) as inv:   # then the rolls the screen showed
-            return self._arrange(inv, values)
+            self._arrange(inv, values)
+        return self.get(actor_id, inv.id)
 
-    def _arrange(self, inv: Investigator, values: Mapping[str, object]) -> Investigator:
+    def _arrange(self, inv: Investigator, values: Mapping[str, object]) -> None:
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("arr_draft_only"))
         rolls = arrangement.live_rolls(inv)
@@ -220,7 +216,7 @@ class Characteristics(Collection):
         from cocbot.characters.service import _age_after_numbers  # service inherits Characteristics
         _age_after_numbers(inv, changes)
         changes.update(_clamp_resources_for(inv, changes))
-        return self._write(inv, changes, sync=True)
+        self._write(inv, changes, sync=True)
 
     def keep_core(self, actor_id: object, investigator_id: int, core: str,
                   expect_rev: Optional[int] = None) -> Investigator:
@@ -229,9 +225,10 @@ class Characteristics(Collection):
         ``core`` is the characteristic the choice named (the Keep button's label); refused
         (``core_keep_changed``) when the hero's core is now another one, so an old panel settles nothing."""
         with self.writing(actor_id, investigator_id, expect_rev) as inv:   # then the core the button named
-            return self._keep_core(inv, core)
+            self._keep_core(inv, core)
+        return self.get(actor_id, inv.id)
 
-    def _keep_core(self, inv: Investigator, core: str) -> Investigator:
+    def _keep_core(self, inv: Investigator, core: str) -> None:
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("not_draft"))
         if not inv.is_pulp:
@@ -244,7 +241,7 @@ class Characteristics(Collection):
             raise InvalidState(Msg("core_keep_changed", stat=named or "-", now=core))
         if inv.characteristics.get(core) is None:
             raise InvalidState(Msg("core_keep_empty", stat=core))
-        return self._write(inv, {"core_pending": 0})
+        self._write(inv, {"core_pending": 0})
 
     def set_resources(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None,
                       **values: object) -> Investigator:
@@ -257,7 +254,8 @@ class Characteristics(Collection):
                 return inv
             self._carried_gain_refusal(inv, values)
             self._start_change(inv)
-            return self._write(inv, changes)
+            self._write(inv, changes)
+        return self.get(actor_id, inv.id)
 
     def _set_resources(self, inv: Investigator, values: Mapping[str, object]) -> Dict[str, object]:
         """Normalize the submitted fields to their stored values before comparing or writing."""

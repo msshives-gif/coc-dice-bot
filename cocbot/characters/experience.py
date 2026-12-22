@@ -377,42 +377,36 @@ class ExperienceService:
         return fresh
 
     def _save(self, actor_id: object, inv: Investigator, changes: Mapping[str, object],
-              state: Optional[dict] = None, undone: Optional[int] = None) -> Investigator:
+              state: Optional[dict] = None, undone: Optional[int] = None) -> None:
         """Save a package change. With ``state`` (taking one): the investigator is first written with no package and
         ``undone`` as its current Sanity, then with the package, and what that took from current Sanity is kept as
         state "san_taken" (module docstring)."""
-        try:
-            if state is not None:
-                before = self._write(inv, {"experience_package": None, "experience_san": 0,
-                                           "san_current": undone}).san
-                state.pop("san_taken", None)
-                after = self._write(inv, {**changes, "experience_json": json.dumps(state)}).san
-                state["san_taken"] = max(0, before - after) if before is not None and after is not None else 0
-                repo.update(self.conn, inv.id, {"experience_json": json.dumps(state)})
-            else:
-                self._write(inv, changes)
-            self.restored = {}
-            if self.restore and changes.get("experience_package") != MYTHOS:
-                for key, value in self.restore.items():     # the hand-entered value, as it was typed
-                    self.conn.execute(
-                        "INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value, source) "
-                        "VALUES (?, ?, '', ?, 'manual') ON CONFLICT(investigator_id, skill_key, specialization) DO "
-                        "UPDATE SET value=excluded.value, source='manual', "
-                        "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')", (inv.id, key, int(value)))
-                    self.restored[key] = int(value)
-            specs.drop_unused(self.conn)
-            self.conn.commit()
-        except Exception:
-            self.conn.rollback()
-            raise
-        return self.investigators.get(actor_id, inv.id)
+        if state is not None:
+            before = self._write(inv, {"experience_package": None, "experience_san": 0,
+                                       "san_current": undone}).san
+            state.pop("san_taken", None)
+            after = self._write(inv, {**changes, "experience_json": json.dumps(state)}).san
+            state["san_taken"] = max(0, before - after) if before is not None and after is not None else 0
+            repo.update(self.conn, inv.id, {"experience_json": json.dumps(state)})
+        else:
+            self._write(inv, changes)
+        self.restored = {}
+        if self.restore and changes.get("experience_package") != MYTHOS:
+            for key, value in self.restore.items():     # the hand-entered value, as it was typed
+                self.conn.execute(
+                    "INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value, source) "
+                    "VALUES (?, ?, '', ?, 'manual') ON CONFLICT(investigator_id, skill_key, specialization) DO "
+                    "UPDATE SET value=excluded.value, source='manual', "
+                    "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')", (inv.id, key, int(value)))
+                self.restored[key] = int(value)
+        specs.drop_unused(self.conn)
 
     def take(self, actor_id: object, investigator_id: int, choice: str,
              expect_rev: Optional[int] = None) -> Investigator:
         """Take (or change to) a package other than Mythos: 'police', 'war:officer'. Its Sanity roll is made the first
         time the package is taken on this investigator and kept; changing or dropping it gives its points and Sanity
         back."""
-        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+        with self.investigators.write_attempt(actor_id, investigator_id, expect_rev) as (inv, tx):
             self._gate(inv)
             key, _, var = str(choice).partition(":")
             p = package(key)
@@ -426,7 +420,7 @@ class ExperienceService:
                 raise ValidationError(age)
             state = _state(self.conn, inv.id)
             if inv.experience_package == p.key and state.get("variant") == (v.key if v else None):
-                self.conn.rollback()                      # already this package: nothing to write
+                tx.discard()
                 return inv
             san = self._undo(inv, state)
             rolls = state.setdefault("rolls", {})
@@ -435,8 +429,9 @@ class ExperienceService:
             loss = int(rolls[p.key]["total"])
             state["variant"] = v.key if v else None
             state.pop("mythos", None)
-            return self._save(actor_id, inv, {"experience_package": p.key, "experience_san": min(99, loss),
-                                              "san_current": self._lower(san, loss)}, state, san)
+            self._save(actor_id, inv, {"experience_package": p.key, "experience_san": min(99, loss),
+                                       "san_current": self._lower(san, loss)}, state, san)
+        return self.investigators.get(actor_id, inv.id)
 
     def take_mythos(self, actor_id: object, investigator_id: int, value: Optional[object], believer: bool,
                     expect_rev: Optional[int] = None) -> Investigator:
@@ -473,23 +468,25 @@ class ExperienceService:
             loss = n if believer else 0
             state["variant"] = None
             state["mythos"] = {"value": n, "believer": bool(believer), "roll": roll}
-            return self._save(actor_id, inv, {"experience_package": MYTHOS, "experience_san": loss,
-                                              "san_current": self._lower(san, loss)}, state, san)
+            self._save(actor_id, inv, {"experience_package": MYTHOS, "experience_san": loss,
+                                       "san_current": self._lower(san, loss)}, state, san)
+        return self.investigators.get(actor_id, inv.id)
 
     def drop(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
         """No package: its points and its Sanity back. The Sanity rolls stay, so taking one again reuses its roll."""
-        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+        with self.investigators.write_attempt(actor_id, investigator_id, expect_rev) as (inv, tx):
             if inv.status != STATUS_DRAFT:
                 raise InvalidState(Msg("xp_finished"))
             if not inv.experience_package:
-                self.conn.rollback()
+                tx.discard()
                 return inv
             state = _state(self.conn, inv.id)
             state["variant"] = None
             state.pop("mythos", None)
             san = self._undo(inv, state)
-            return self._save(actor_id, inv, {"experience_package": None, "experience_san": 0,
-                                              "experience_json": json.dumps(state), "san_current": san})
+            self._save(actor_id, inv, {"experience_package": None, "experience_san": 0,
+                                       "experience_json": json.dumps(state), "san_current": san})
+        return self.investigators.get(actor_id, inv.id)
 
     # --- the package's points ----------------------------------------------------------------------------------
     def preview_batch(self, inv: Investigator, proposals: Mapping[str, Optional[int]], mode: str = "set"):
@@ -534,7 +531,7 @@ class ExperienceService:
         pending: specializations named on the screen, defined in the same transaction."""
         from cocbot.db.repo_skill_defs import resolve_skill
         from cocbot.occupations.service import CreationService
-        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+        with self.investigators.write_attempt(actor_id, investigator_id, expect_rev) as (inv, tx):
             if inv.status != STATUS_DRAFT:
                 raise InvalidState(Msg("xp_finished"))
             specs.ensure_all(self.conn, pending)
@@ -547,10 +544,9 @@ class ExperienceService:
             result = self.preview_batch(inv, resolved, mode)
             if not result.ok:
                 raise PackageRejected(result)
-        if not result.changes:
-            self.conn.rollback()
-            return inv, result
-        try:
+            if not result.changes:
+                tx.discard()
+                return inv, result
             for ch in result.changes:
                 self.conn.execute("DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
                                   "AND source='manual' AND specialization=''", (inv.id, ch.key))
@@ -560,10 +556,8 @@ class ExperienceService:
                     (inv.id, ch.key, ch.new))
             self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
                               "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
-            return CreationService(self.conn)._commit_and_reload(actor_id, inv, "allocation"), result
-        except Exception:
-            self.conn.rollback()
-            raise
+            CreationService(self.conn)._sync(actor_id, inv, "allocation")
+        return self.investigators.get(actor_id, inv.id), result
 
 
 class PackageRejected(ValidationError):

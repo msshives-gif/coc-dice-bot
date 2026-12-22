@@ -7,6 +7,7 @@ from typing import Optional
 
 import discord
 
+from engine.storage.one_tx import one_tx
 from engine.discord.post_views import drop_buttons
 from apps.discord_bot.play.sanity.insane_talent_draw import talent_receipt
 from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, original_post
@@ -221,12 +222,11 @@ class ReduceView(QuestionView):
         return "\n".join([text, *lines]), news
 
     def _move_questions(self, message_id):
-        with get_conn(self.db_path) as conn:
+        with get_conn(self.db_path) as conn, one_tx(conn):
             for button in self.children:
                 if hasattr(button, "question"):
                     conn.execute("UPDATE questions SET message_id=? WHERE question_id=? AND status='open'",
                                  (message_id, button.question.question_id))
-            conn.commit()
 
     def _after_reduce(self, conn, actor, news) -> Optional[discord.ui.View]:
         """After the reduction, the post keeps its Sanity buttons (sanity_day_views) that still apply: Roll INT

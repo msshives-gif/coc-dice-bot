@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
 
 from cocbot import event_kinds as ek
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns.carried import in_force
 from cocbot.campaigns.membership import Forbidden
 from cocbot.campaigns.roster import CampaignContext
@@ -124,13 +125,9 @@ class PulpService(LuckPreview):
         the outcome (raising before anything is written), compare it with the confirmation's
         ``expect``, then write and apply it atomically. A replay answers before any of this.
         ``any_ruleset``: the action also runs under standard 7e rules (Luck recovery)."""
-        if self.conn.in_transaction:
-            self.conn.commit()
-        self.conn.execute("BEGIN IMMEDIATE")
-        try:
+        with one_tx(self.conn) as tx:
             prior = self._replay(request_id, actor_id, kind)
             if prior is not None:
-                self.conn.rollback()
                 return prior
             hero = self._resolve(actor_id, guild_id, channel_id)
             why = still(self.conn) if still is not None else None     # a button's reason, read again here
@@ -147,12 +144,7 @@ class PulpService(LuckPreview):
             self._check_expected(expect, hero, outcome, all_luck=kind == "avoid_death")
             result = self._apply(actor_id, hero, kind, request_id, outcome, expect_rev=expect_rev)
             if in_tx is not None:         # what the spend pays for, in this transaction or not at all
-                from engine.storage.one_tx import Shared
-                in_tx(Shared(self.conn), result.event_id)
-        except Exception:
-            self.conn.rollback()
-            raise
-        self.conn.commit()
+                in_tx(tx, result.event_id)
         return result
 
     @staticmethod
@@ -371,10 +363,7 @@ class PulpService(LuckPreview):
         """`/pulp wound` with apply, outside any campaign: the outcome of one hit (worked out on the HP read under
         the lock) and the HP now, lowered by ``damage`` (never below 0). Damage 0 writes nothing. A campaign
         participant's wound goes through /adjust's writer instead (apps/discord_bot/play/luck/pulp_cog.py)."""
-        if self.conn.in_transaction:
-            self.conn.commit()
-        self.conn.execute("BEGIN IMMEDIATE")
-        try:
+        with one_tx(self.conn):
             hero = self._resolve(actor_id, guild_id, channel_id)
             if hero.ctx is not None:                    # pragma: no cover - the cog sends participants to /adjust's writer
                 raise InvalidState(Msg("pulp_campaign_channel"))
@@ -388,10 +377,6 @@ class PulpService(LuckPreview):
             if r.question:
                 raise InvalidState(Msg("pulp_changed"))
             w, new = r.wound or R.wound_outcome(hero.inv.derived().hp_max, hero.inv.hp, 0), r.new
-        except Exception:
-            self.conn.rollback()
-            raise
-        self.conn.commit()
         return w, new
 
     # --- 2.9 Luck recovery ------------------------------------------------------------------------
@@ -466,10 +451,7 @@ class PulpService(LuckPreview):
         skipped and listed. The request is recorded once at campaign level (a
         'recover_luck_campaign' row holding the participants' event ids and the skipped ids), so a
         replay of ``request_id`` returns the first result, including when everyone was skipped."""
-        if self.conn.in_transaction:
-            self.conn.commit()
-        self.conn.execute("BEGIN IMMEDIATE")
-        try:
+        with one_tx(self.conn):
             camp = self.campaigns.require_keeper(actor_id, campaign_id)
             if request_id is not None:
                 row = self.conn.execute("SELECT * FROM pulp_events WHERE request_id = ?",
@@ -483,7 +465,6 @@ class PulpService(LuckPreview):
                     marks = ",".join("?" for _ in ids) or "NULL"
                     rows = self.conn.execute(f"SELECT * FROM pulp_events WHERE event_id IN ({marks}) "
                                              f"ORDER BY event_id", ids).fetchall()
-                    self.conn.rollback()
                     return CampaignRecovery(camp.id, tuple(_result_from_row(r, True) for r in rows),
                                             tuple(int(i) for i in detail.get("skipped", [])), replayed=True,
                                             dead=tuple(detail.get("dead", ())))
@@ -517,10 +498,6 @@ class PulpService(LuckPreview):
                 (str(actor_id), camp.id, CAMPAIGN_RECOVERY_KIND,
                  json.dumps(detail, sort_keys=True),
                  None if request_id is None else str(request_id)))
-        except Exception:
-            self.conn.rollback()
-            raise
-        self.conn.commit()
         return CampaignRecovery(camp.id, tuple(results), tuple(skipped), dead=tuple(dead))
 
 

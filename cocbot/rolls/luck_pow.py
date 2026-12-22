@@ -79,8 +79,6 @@ def improve(conn, actor, roll_id, request_id):
 def revert(svc, actor, ev, reason):
     """Inside CampaignService.revert's transaction. Read again after taking the write lock."""
     conn = svc.conn
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
     if svc._event(ev.campaign_id, ev.id).reverted_by_event_id is not None:
         raise InvalidState(Msg("already_reverted"))
     inv = svc.entry(actor, ev.campaign_id, ev.investigator_id).investigator

@@ -625,7 +625,8 @@ class PulpDiscordTests(unittest.TestCase):
             svc.set_occupation(ALICE, inv_id, "pulp_archaeologist")
             svc.set_pick(ALICE, inv_id, 7, 0, "astronomy")
             from cocbot.specializations import ensure       # the points go on a Lore specialization
-            svc.allocate(ALICE, inv_id, ensure(conn, "lore", "Dream"), interest_points=20)
+            with conn:
+                svc.allocate(ALICE, inv_id, ensure(conn, "lore", "Dream"), interest_points=20)
         embed, review = self.step(inv_id, "review")
         d = embed.description
         self.assertIn("Choose an archetype and its core characteristic.", d)

@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Optional, Sequence, Tuple
 
 from cocbot import event_kinds as ek
+from engine.storage.one_tx import one_tx
 from cocbot.event_kinds import AMNESIA_LUCK as LUCK_EVENT
 from engine.text.i18n import Msg
 from cocbot.pulp import data
@@ -162,24 +163,13 @@ def lift(svc, actor_id: object, s: Suspension) -> bool:
     return True
 
 
-def _tx(conn):
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-
-
 def set_from_bout(conn, actor_id: object, campaign_id: int, investigator_id: int,
                   rounds: Optional[int]) -> Suspension:
     """A bout's Amnesia came up for this participant: the condition set, in its own transaction."""
     from cocbot.campaigns.service import CampaignService
     svc = CampaignService(conn)
-    _tx(conn)
-    try:
+    with one_tx(conn):
         s = suspend(svc, actor_id, campaign_id, investigator_id, rounds)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return s
 
 
@@ -190,13 +180,8 @@ def end(conn, actor_id: object, condition_id: int) -> bool:
                      "condition_id=? AND bot_key=?", (int(condition_id), KEY)).fetchone()
     if r is None:
         return False
-    _tx(conn)
-    try:
+    with one_tx(conn):
         done = lift(CampaignService(conn), actor_id, _suspension(r))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return done
 
 
@@ -210,15 +195,10 @@ def crisis_roll(conn, actor_id: object, condition_id: int, roll_id: int, success
         return None
     s = _suspension(r)
     svc = CampaignService(conn)
-    _tx(conn)
-    try:
+    with one_tx(conn):
         svc._log(s.campaign_id, actor_id, LUCK_EVENT, s.investigator_id, "luck", None,
                  "success" if success else "failure", None, ref_id=int(roll_id))
         removed = lift(svc, actor_id, s) if success else False
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return removed
 
 

@@ -7,11 +7,12 @@ import logging
 import sqlite3
 import time
 from collections.abc import Callable
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from typing import Literal, Protocol
 
-from engine.rolling.dice import roll_dice
+from engine.rolling.dice import listen, roll_dice
 from engine.storage.connection import PathLike, get_conn, using_connection
 from engine.storage.one_tx import Shared, one_tx
 from engine.table import contracts, results
@@ -44,6 +45,9 @@ class _Cursor(sqlite3.Cursor):
 
 
 class _Locked(Shared):
+    def _require_transaction(self):
+        _require_lock(self._conn)
+
     def cursor(self):
         return self._conn.cursor(factory=_Cursor)
 
@@ -57,6 +61,9 @@ class _Locked(Shared):
         return self.cursor().executemany(*args)
 
 
+_running = ContextVar("journal_running", default=False)
+
+
 @contextmanager
 def _guard(conn: sqlite3.Connection):
     """Keep transaction control with one_tx. Nested writers use SQLITE_SAVEPOINT."""
@@ -66,9 +73,13 @@ def _guard(conn: sqlite3.Connection):
         return sqlite3.SQLITE_OK
 
     conn.set_authorizer(authorize)
+    active = [True]
+    token = _running.set(active)
     try:
         yield _Locked(conn)
     finally:
+        active.clear()
+        _running.reset(token)
         conn.set_authorizer(None)
 
 
@@ -100,6 +111,7 @@ class Context:
     now: int
     rules: Rules
     sheet: contracts.Values | None
+    scope: contracts.EventScope | None = None
 
     def confirmation(self, expect: Expect, need: Need, *, until: int | None = None,
                      offer: Offer | None = None, prompt: int | None = None) -> Confirmation:
@@ -136,7 +148,7 @@ def preview_input(context: Context, write: Callable[[Call], Outcome], expect: Ex
     if getattr(context.tx, "_preview_request", None) != context.request:
         raise JournalError("Preview outside its authorized request")
     context.tx._journal_request = req
-    journal = Journal(context.tx, req, context.now, context.rules.version)
+    journal = Journal(context.tx, req, context.now, context.rules.version, scope=context.scope)
     call = Call(req.request, req.actor, req.channel, req.action, expect, req.campaign,
                 rules=context.rules, now=context.now, confirmed=None, dice=no_dice, journal=journal, tx=context.tx)
     result = write(call)
@@ -280,6 +292,8 @@ def _receipt(outcome: Outcome) -> str:
 
 def _replay(receipt: str) -> Outcome:
     saved = json.loads(receipt)
+    if saved.get("status") == "refused":
+        return Outcome("refused", why=saved["why"], close_question=saved["close_question"])
     made = saved["made"]
     rows = {name: {int(k): v for k, v in mapping.items()} for name, mapping in made["rows"].items()}
     return Outcome("replayed", tests=tuple(saved["tests"]), contests=tuple(saved["contests"]),
@@ -336,7 +350,8 @@ def _resolve(context: Context, about: About, shown: Offer | OfferButton | Button
     if isinstance(shown, OfferButton):
         for item in declined:
             if item.immediate and item.key == key and shown.matches(about, item):
-                _refuse(item.unavailable)
+                redraw = (f"test:{about.id}",) if item.price and place == "channel" else ()
+                raise _Cancel(Outcome("refused", why=item.unavailable, redraw=redraw))
     _refuse("expired" if key in expired else "out_of_date")
 
 
@@ -391,6 +406,28 @@ def inspect_button(path: PathLike, request: Request, button: OfferButton, place:
         return prompt.args[0]
 
 
+def _sheets(reader, request, scope):
+    acting = request.action.character
+    ids = scope.subjects(acting) if scope else (() if acting is None else (acting,))
+    return {i: contracts.read_values(reader, i, None, Viewer(request.actor, acting), "private", "rule")
+            for i in ids}
+
+
+def _close_question(tx, request, scope, result, before):
+    """The runner alone may persist a mark on a refused action."""
+    if (getattr(tx, "_journal_failed", False) or not scope or not _valid_id(result.close_question)
+            or result != Outcome("refused", why=result.why, close_question=result.close_question)
+            or result.close_question != scope.question or tx.total_changes != before):
+        raise JournalError("Unexpected write on refusal")
+    mark = tx.execute("""
+        UPDATE questions SET status='stale', answered_by=?, answer=?,
+            ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        WHERE question_id=? AND status='open'
+    """, (request.actor, result.why, scope.question))
+    if mark.rowcount != 1 or tx.total_changes != before + 1:
+        raise JournalError("Expected one open question")
+
+
 def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | None, *,
         confirm: Button | None = None, preview: Preview | None = None, quote: Quote | None = None,
         shown: Offer | OfferButton | Button | None = None, place: Place = "channel",
@@ -399,9 +436,11 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
     """Run a synchronous writer. The preview callback must read the present
     state, including all conditions and numbers, from the locked database.
     """
+    if _running.get():
+        raise RuntimeError("Nested writers must use the existing call")
     try:
         with get_conn(path) as conn:
-            if isinstance(conn, Shared):
+            if isinstance(conn, Shared) or conn.in_transaction:
                 raise RuntimeError("Nested writers must use the existing call")
             with one_tx(conn), _guard(conn) as tx, using_connection(path, tx):
                 if saved := recorded(tx, request.request):
@@ -414,6 +453,7 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                     _refuse("unavailable")
                 now = int(clock())
                 invitation = None
+                scope = None
                 if isinstance(request.action.contest, int):
                     with _preview(conn, path, request) as reader:
                         invitation, opener = _invitation(reader, request, now)
@@ -423,7 +463,13 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                     if opener not in expect.versions:
                         request = replace(request, expect=replace(expect, versions=(*expect.versions, opener)))
                 else:
-                    _authorize(tx, request)
+                    action = request.action
+                    if (action.kind != "start_test" and action.test is None and action.contest is None
+                            and not action.offer and contracts.current().event_scope is not None):
+                        with _preview(conn, path, request) as reader:
+                            scope = contracts.event_scope(reader, request)
+                    if scope is None:
+                        _authorize(tx, request)
                 if confirm and not in_time(now, confirm.until):
                     _refuse("expired")
                 if not confirm and not in_time(now, request.expect.until):
@@ -432,11 +478,9 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 character = request.action.character
                 with _preview(conn, path, request) as reader:
                     rules = contracts.rules_in_force(reader, request.campaign, character)
-                    sheet = None
-                    if character is not None:
-                        sheet = contracts.read_values(reader, character, None, Viewer(request.actor, character),
-                                                      "private", "rule")
-                context = Context(tx, request, now, rules, sheet)
+                    opening = _sheets(reader, request, scope)
+                    sheet = opening.get(character)
+                context = Context(tx, request, now, rules, sheet, scope)
 
                 def check_expected(current):
                     def read_version(_tx, kind, number):
@@ -516,7 +560,8 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 throws = []
 
                 def throw(count: int, sides: int) -> list[int]:
-                    faces = dice(count, sides)
+                    with listen(None):  # recorded once below, including an injected source
+                        faces = dice(count, sides)
                     if count < 1 or len(faces) != count or any(type(f) is not int or not 1 <= f <= sides for f in faces):
                         raise InvalidSource("Invalid dice")
                     throws.append(Throw(sides, tuple(faces)))
@@ -524,12 +569,28 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
 
                 tx._journal_request = request
                 tx._journal_reader = lambda: _preview(conn, path, request)
-                journal = Journal(tx, request, now, rules.version, lambda: tuple(throws))
+                journal = Journal(tx, request, now, rules.version, lambda: tuple(throws), scope)
                 call = Call(request.request, request.actor, request.channel, request.action, request.expect,
                             request.campaign, rules=rules, now=now, confirmed=confirmed,
                             dice=throw, journal=journal, tx=tx)
-                result = write(call)
-                _require_lock(conn)
+                before = conn.total_changes
+                # Even changes not counted by SQLite (such as DDL) must not escape
+                # a refusal. Apply the one permitted mark outside this savepoint.
+                can_close = scope and scope.question is not None
+                with (one_tx(tx) if can_close else nullcontext()) as attempt:
+                    with listen(lambda sides, faces: throws.append(Throw(sides, faces))):
+                        result = write(call)
+                    _require_lock(conn)
+                    if attempt and result.close_question is not None:
+                        attempt.discard()
+                if result.close_question is not None:
+                    _close_question(tx, request, scope, result, before)
+                    receipt = json.dumps(dict(status="refused", why=result.why, close_question=result.close_question))
+                    tx.execute("INSERT INTO receipts(request, outcome, created_at, confirmation) VALUES (?, ?, ?, ?)",
+                               (request.request, receipt, now, confirm.encode() if confirm else None))
+                    if conn.total_changes != before + 2:
+                        raise JournalError("Unexpected write on refusal")
+                    return result
                 if result.status == "refused":
                     raise _Cancel(result)
                 if result.status == "needs":
@@ -553,12 +614,12 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 with _preview(conn, path, request) as reader:
                     _validate_results(reader, written, matches_written, now)
                 after = None
-                if sheet and tx.execute("SELECT 1 FROM events WHERE request=? AND pays IS NOT NULL",
-                                        (request.request,)).fetchone():
+                if scope or (sheet and tx.execute("SELECT 1 FROM events WHERE request=? AND pays IS NOT NULL",
+                                                  (request.request,)).fetchone()):
                     with _preview(conn, path, request) as reader:
-                        after = contracts.read_values(reader, character, None, Viewer(request.actor, character),
-                                                       "private", "rule")
-                tests, events, contests = journal.check(offered, sheet, agreed, after)
+                        closing = _sheets(reader, request, scope)
+                        after = closing if scope else closing[character]
+                tests, events, contests = journal.check(offered, opening if scope else sheet, agreed, after)
                 result = replace(result, tests=tests, events=events, contests=contests)
                 _require_lock(conn)
                 tx.execute("INSERT INTO receipts(request, outcome, created_at, confirmation) VALUES (?, ?, ?, ?)",

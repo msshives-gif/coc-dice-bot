@@ -9,6 +9,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Optional
 
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns import hardened as H
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.sanity_day import PERMANENT, SHOCK_IDS, _int, _reverted, _set, _source, shock_loss
@@ -58,10 +59,7 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
     """"The Mythos caused it", pressed by a Keeper or assistant: once per insanity."""
     svc = CampaignService(conn)
     permanent = False
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         if svc.role_of(campaign_id, actor_id) not in KEEPER_ROLES:
             raise InvalidState(Msg("nt_keeper_only"))
         r = conn.execute("SELECT investigator_id FROM campaign_events WHERE event_id=? AND campaign_id=? AND kind=?",
@@ -106,10 +104,6 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
                                      int(lowered), True).held
         # Cthulhu Mythos now above Sanity
         H.check(svc, campaign_id, iid, actor_id, source=gain_event)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return MythosResult(inv.name, gain, not before, cm_old, cm_new, int(max_old), int(max_new), san_old, fresh.san,
                         permanent, svc.channel_rules(campaign_id)[1].ruleset == "pulp")
 

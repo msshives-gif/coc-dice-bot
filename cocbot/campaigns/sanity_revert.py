@@ -9,6 +9,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns.hardened import undo_source
 from cocbot.campaigns.sanity_day import (
     INDEFINITE, INT_LOSS, PERMANENT, SHOCK_IDS, TEMPORARY, DayState, Insanity, News,
@@ -201,17 +202,10 @@ def rejudge(conn: sqlite3.Connection, actor_id: object, campaign_id: int, invest
             lang: str) -> Tuple[Settled, Optional[News]]:
     """A loss reduced with Luck: the day settled (settle_in_tx), then the loss is judged again (its post)."""
     svc = CampaignService(conn)
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         out = settle_in_tx(svc, actor_id, campaign_id, investigator_id, event_id)
         # Compare after withdrawing any Mythos gain tied to an insanity the reduction undid.
         undo_source(svc, campaign_id, investigator_id, actor_id, event_id, reduced=True)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return out, assess(conn, actor_id, campaign_id, investigator_id, event_id, lang)
 
 

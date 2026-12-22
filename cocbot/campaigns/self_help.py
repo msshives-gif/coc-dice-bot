@@ -21,6 +21,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+from engine.storage.one_tx import one_tx
 from cocbot.mechanics.check_dice import d100_check_details
 from engine.rolling.dice import roll_dice
 from cocbot import event_kinds as ek
@@ -121,10 +122,7 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
     replaced in the same box since (and starred again) is another connection, refused the same way."""
     from cocbot.campaigns.sanity_day import INDEFINITE
     svc = CampaignService(conn)
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         camp = svc._campaign(campaign_id)
         p = svc._participant(campaign_id, investigator_id)
         if camp is not None and camp.status != "active":
@@ -156,7 +154,6 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
         rules = svc.channel_rules(campaign_id)[1]
         if skip:
             svc._log(campaign_id, actor_id, SKIPPED, investigator_id)
-            conn.commit()
             return SelfHelp(camp.name, inv.id, inv.name, rules.ruleset, key, skipped=True)
         san = int(inv.san or 0)
         maximum = inv.derived().san_max
@@ -198,10 +195,6 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
                     svc._log(campaign_id, actor_id, ek.CONDITION_REMOVE, investigator_id, "condition", c.label, None,
                              None, ref_id=c.id)
                     ended = c.shown("en")
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return SelfHelp(camp.name, inv.id, inv.name, rules.ruleset, key, False, check.roll, tuple(candidates or ()),
                     san, success, die, gained, san, new, maximum, ev, ended, box, cleared, permanent, was_halved,
                     hardened_set)

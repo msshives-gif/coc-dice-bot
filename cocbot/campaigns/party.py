@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from cocbot import event_kinds as ek
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.records import resource_max, resource_value
 from cocbot.campaigns.service import CampaignService
@@ -110,28 +111,27 @@ def readout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, what: 
         raise ValidationError(Msg("b15r_need_subject"))
     rows: List[Row] = []
     first = None
-    error: Optional[CheckTargetError] = None
-    for entry in svc.roster(actor_id, camp.id):
-        inv = entry.investigator
-        try:
-            target = resolve_check_target(conn, actor_id, guild_id, raw, investigator=inv, ruleset=rules.ruleset)
-        except CheckTargetError as e:
-            error = error or e
-            target = None
-        if target is not None and target.investigator is None:          # a plain number names nobody's value
-            raise ValidationError(Msg("b15r_need_subject"))
-        if target is not None and first is None:
-            first = target
-        keys = keys_of(entry.conditions)
-        rows.append(Row(inv.id, inv.name, str(entry.participant.user_id),
-                        None if target is None else int(target.value), tuple(k for k in keys if k in DOWN),
-                        _marks(entry.conditions), "" if target is None else str(target.label), inv.believer))
-    if first is None:
-        if error is not None:
-            raise error
-        raise ValidationError(Msg("b15r_nobody"))
-    if conn.in_transaction:          # resolving an untrained specialization may define it; nothing is kept
-        conn.rollback()
+    with one_tx(conn, dry=True):
+        error: Optional[CheckTargetError] = None
+        for entry in svc.roster(actor_id, camp.id):
+            inv = entry.investigator
+            try:
+                target = resolve_check_target(conn, actor_id, guild_id, raw, investigator=inv, ruleset=rules.ruleset)
+            except CheckTargetError as e:
+                error = error or e
+                target = None
+            if target is not None and target.investigator is None:          # a plain number names nobody's value
+                raise ValidationError(Msg("b15r_need_subject"))
+            if target is not None and first is None:
+                first = target
+            keys = keys_of(entry.conditions)
+            rows.append(Row(inv.id, inv.name, str(entry.participant.user_id),
+                            None if target is None else int(target.value), tuple(k for k in keys if k in DOWN),
+                            _marks(entry.conditions), "" if target is None else str(target.label), inv.believer))
+        if first is None:
+            if error is not None:
+                raise error
+            raise ValidationError(Msg("b15r_nobody"))
     rows.sort(key=lambda r: (r.value is None, -(r.value or 0), r.name.casefold()))
     shown = first.label if len({r.label for r in rows if r.value is not None}) <= 1 else raw   # as typed
     return Readout(camp.id, camp.name, raw, shown, first.kind, str(first.key or ""), tuple(rows))

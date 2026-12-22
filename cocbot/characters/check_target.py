@@ -23,7 +23,7 @@ standard 7e) is an unknown skill, as before Pulp support existed.
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, Optional
 
 from cocbot.characters.models import Investigator
@@ -92,17 +92,27 @@ class CheckTarget:
     alias: str = ""                 # the named roll typed ("idea" for INT, "know" for EDU); "" otherwise
 
 
-def _untrained_specialization(conn: sqlite3.Connection, text: str, lang: str):
+def _untrained_specialization(conn: sqlite3.Connection, text: str, lang: str, pending):
     """(Keeper Rulebook pp. 54, 66-67): "/check Survival (Sea)" for a specialization no sheet names yet is
-    rolled at its family's base, whoever else has it. Its definition is made here (specializations.ensure, in the
-    caller's transaction: the roll's write commits it) and, with no use, goes again when a writer next tidies
-    definitions; a tick on the roll names it again (cocbot.rolls.improvement). Not for the families whose base is
+    rolled at its family's base, whoever else has it. A planner can carry the definition until the roll is agreed.
+    The next cleanup removes unused definitions. A tick can restore one (cocbot.rolls.improvement).
+    Not for the families whose base is
     typed by the person naming one (Fighting, Firearms, a custom skill): their base is not known."""
     parsed = specs.parse_name(conn, text)
     if parsed is None or parsed[0] in specs.TYPED_BASE:
         return None
     try:
-        key = specs.ensure(conn, *parsed)
+        if pending is None:
+            key = specs.ensure(conn, *parsed)
+        else:
+            key, label, exists = specs.prepare(conn, *parsed)
+            if not exists:
+                family = parsed[0]
+                parent = resolve_skill(family, lang=lang, conn=conn)
+                if parent is None:
+                    return None
+                pending.append((key, family, label))
+                return replace(parent, key=key, display_name=specs.spec_name(conn, family, label, lang))
     except ValidationError:
         return None
     return resolve_skill(key, lang=lang, conn=conn)
@@ -132,6 +142,7 @@ def resolve_check_target(
     raw: str,
     investigator: object = _ACTIVE,
     ruleset: Optional[str] = None,
+    pending=None,
 ) -> CheckTarget:
     text = (raw or "").strip()
     if not text:
@@ -169,8 +180,9 @@ def resolve_check_target(
     if is_own_language_name(inv, text) or names_own_language(conn, inv, text):   # "/check English", "/check
         skill = resolve_skill(OWN_LANGUAGE, lang=lang, conn=conn)   # Language (English)": the hero's own language
     else:
-        skill = resolve_skill(text, lang=lang, conn=conn) or _untrained_specialization(conn, text, lang)
-    if skill is None or not skill_offered(conn, in_force, skill.key):
+        skill = resolve_skill(text, lang=lang, conn=conn) or _untrained_specialization(conn, text, lang, pending)
+    offered = {k: family for k, family, _ in pending or ()}
+    if skill is None or not skill_offered(conn, in_force, offered.get(skill.key, skill.key)):
         raise CheckTargetError(Msg("ct_unknown", text=text))
 
     # Base value: plain, or derived from the investigator's characteristics.

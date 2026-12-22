@@ -62,8 +62,9 @@ def _table(conn):
     svc.add_condition(KEEPER, cid, iid, "GhostOrchid")
     with request(ALICE, TABLE, None):
         SheetRestService(conn).set_backstory(ALICE, iid, {"people": "CinderFox"})
-    plan = plan_check(conn, ALICE, GUILD, TABLE, "Language (OpalSwan)")
-    RollService(conn).roll_check(plan, ALICE, guild_id=GUILD, channel_id=TABLE)
+    with conn:
+        plan = plan_check(conn, ALICE, GUILD, TABLE, "Language (OpalSwan)")
+        RollService(conn).roll_check(plan, ALICE, guild_id=GUILD, channel_id=TABLE)
     posted = concealed.concealed_check(conn, KEEPER, cid, iid, "INT", channel_id=TABLE)
     concealed.post_concealed(conn, KEEPER, posted.id)
     return iid, cid, bob

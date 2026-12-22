@@ -19,6 +19,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
+from engine.storage.one_tx import one_tx
 from cocbot.event_kinds import (
     REST_DAY,
     WOUND_RECOVERY_POST as RECOVERY_POST,
@@ -40,12 +41,6 @@ from cocbot.pulp import states as S, rules as R
 REST_STD = 1                    # standard 7e: 1 hit point a day without a Major Wound (p. 120)
 # the dice of the week's roll: (key, bonus/penalty dice); what earns each is said in the select (p. 121)
 RECOVERY_DICE = (("none", 0), ("bonus1", 1), ("bonus2", 2), ("penalty1", -1))
-
-
-def _begin(conn: sqlite3.Connection) -> None:
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
 
 
 # --- a day's rest ---------------------------------------------------------------------------------------------
@@ -74,8 +69,7 @@ def day_rest(conn: sqlite3.Connection, actor_id: object, campaign_id: int, day_e
     campaign's latest (the button of an older day's post is refused; day_event None: the latest day, as
     /keeper rest gives it). lang: the history reason's language (the Keeper's)."""
     svc = CampaignService(conn)
-    _begin(conn)
-    try:
+    with one_tx(conn):
         svc.require_keeper(actor_id, campaign_id)
         ev_id, number = current_day(conn, campaign_id)
         if day_event is not None and int(ev_id) != int(day_event):
@@ -114,10 +108,6 @@ def day_rest(conn: sqlite3.Connection, actor_id: object, campaign_id: int, day_e
                 states += receipt.marks
                 rows.append(RestRow(inv.name, "healed", hp, new, top, quick_off=off))
         svc._log(campaign_id, actor_id, REST_DAY, new=number, ref_id=int(ev_id))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return RestResult(number, pulp, tuple(rows), tuple(states))
 
 
@@ -156,8 +146,7 @@ def post_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int) 
     """/keeper recovery: the post's event, each active participant with a Major Wound who is due the roll, whether the
     campaign plays Pulp, and those left out with why (not_due)."""
     svc = CampaignService(conn)
-    _begin(conn)
-    try:
+    with one_tx(conn):
         svc.require_keeper(actor_id, campaign_id)
         out: List[Wounded] = []
         left: List[Tuple[str, str]] = []
@@ -173,10 +162,6 @@ def post_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int) 
             out.append(Wounded(inv.id, inv.name, str(p.user_id), resource_value(inv, "hp"), resource_max(inv, "hp")))
         ev = svc._log(campaign_id, actor_id, RECOVERY_POST, new=len(out))
         pulp = S._pulp(svc, campaign_id)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return RecoveryPost(ev, tuple(out), pulp, tuple(left))
 
 
@@ -259,8 +244,7 @@ def roll_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
     any CON check): its result is settled here, and luck_resettle follows a Luck spend on it. None: the dice are drawn
     here, with nothing stored to spend Luck on."""
     svc = CampaignService(conn)
-    _begin(conn)
-    try:
+    with one_tx(conn):
         r = conn.execute("SELECT 1 FROM campaign_events WHERE event_id=? AND campaign_id=? AND kind=?",
                          (int(post_event), int(campaign_id), RECOVERY_POST)).fetchone()
         if r is None:
@@ -285,10 +269,6 @@ def roll_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
         mark = f" #{int(roll.id)}" if roll is not None else ""      # the roll Luck may change
         svc._log(campaign_id, actor_id, RECOVERY_ROLL, inv.id, "con", con, f"{chosen} ({level.value}){mark}",
                  ref_id=int(post_event))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return Recovery(inv.name, con, int(bp), chosen, candidates, result, gained, hp, new, top, tuple(states))
 
 
@@ -358,11 +338,9 @@ def luck_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str = 
     line = _recovery_line(conn, chain(conn, roll.id)[0]) if roll is not None else None
     if line is None:
         return None
-    _begin(conn)
-    try:
+    with one_tx(conn):
         if conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
                         (RECOVERY_LUCK, int(line[0]))).fetchone() is not None:
-            conn.rollback()
             return None
         stored = str(line[3])
         before_name = stored.split("(", 1)[1].split(")", 1)[0] if "(" in stored else ""
@@ -370,26 +348,19 @@ def luck_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str = 
         result = outcome(roll)
         after = result.regular_level
         if _HEALS.get(after, 0) <= _HEALS.get(before, 0):
-            conn.rollback()
             return None
         svc = CampaignService(conn)
         cid, iid = int(line[1]), int(line[2])
         p = svc._participant(cid, iid)
         if p is None or p.status != "active":
-            conn.rollback()
             return None
         inv = svc._view(p)
         hp, top = resource_value(inv, "hp"), resource_max(inv, "hp")
         if hp is None or top is None:
-            conn.rollback()
             return None
         gained = _recovery_dice(before, after)
         old, new, states = _heal(svc, actor_id, cid, iid, int(hp), int(top), gained, result.extreme, lang)
         svc._log(cid, actor_id, RECOVERY_LUCK, iid, "con", before.value, after.value, ref_id=int(line[0]))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return RecoveryLuck(inv.name, before, after, gained, old, new, int(top), tuple(states))
 
 

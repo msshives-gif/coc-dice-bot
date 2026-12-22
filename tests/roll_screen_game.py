@@ -147,10 +147,13 @@ def offers_for(tx, position, viewer, place, now):
         return (r.Offer(COST, end, refs, "redo", "Respin"),
                 r.Offer(COST, end, refs, "redo", "Wind"),
                 r.Offer(COST, end, refs, "lift", "Lift"))
-    return (r.Offer(COST, end, refs, "redo", "Respin"),
-            r.Offer(COST, end, refs, "lift", "Lift"),
+    empty = viewer.character and tx.execute("SELECT 1 FROM hems WHERE owner=? AND trim=0",
+                                             (viewer.character,)).fetchone()
+    shortage = Msg("no_trim") if empty else None
+    return (r.Offer(COST, end, refs, "redo", "Respin", unavailable=shortage),
+            r.Offer(COST, end, refs, "lift", "Lift", unavailable=shortage),
             r.Offer((), end, refs, "turn", "Turn", "roller"),
-            r.Offer(COST, end, refs, "pick", "Pick", confirm=True, number=True))
+            r.Offer(COST, end, refs, "pick", "Pick", confirm=True, number=True, unavailable=shortage))
 
 
 def answer(call, about, key, typed):
@@ -209,7 +212,7 @@ class Message:
     async def edit(self, **data):
         if self.blocked:
             raise self.blocked
-        self.data = data
+        self.data = {**self.data, **data}
         self.edits += 1
 
 
@@ -417,9 +420,29 @@ async def check():
         await delivery(bot, log)
         await questions(bot)
         await redraws(bot)
+        await last_payment(bot)
         assert not log.seen, log.seen
         await bot.close()
         limits()
+
+
+async def last_payment(bot):
+    with get_conn(kit.DB) as tx, tx:
+        tx.execute("UPDATE hems SET trim=1 WHERE owner=3")
+    first, = (await spool(bot, sheet=3, user=C)).sent
+    second, = (await spool(bot, sheet=3, user=C)).sent
+    original = first.data["embed"]
+    stale = key(first.data, "Respin")
+    await click(bot, key(second.data, "Lift"), user=C)
+    assert first.edits == 0 and "Lift" in names(first.data)
+    before = count(), len(draws), second.edits
+    first.blocked = discord.NotFound(SimpleNamespace(status=404, reason="gone"), "gone")
+    assert reply(await click(bot, stale, user=C))["body"] == "No trim."
+    first.blocked = None
+    assert reply(await click(bot, stale, user=C))["body"] == "No trim."
+    assert names(first.data) == ["Turn"] and first.edits == 1
+    assert first.data["embed"] is original
+    assert (count(), len(draws), second.edits) == before
 
 
 async def refusals(bot, log):

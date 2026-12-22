@@ -273,7 +273,7 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
             raw = str(getattr(getattr(interaction, "namespace", None), "target_or_skill", "") or "")
             try:
                 plan = plan_check(conn, interaction.user.id, interaction.guild_id,
-                                  getattr(interaction, "channel_id", None), raw)
+                                  getattr(interaction, "channel_id", None), raw, pending=[])
                 modern = P.modern_game(plan)
                 skill = plan.target.key if plan.target.kind == "skill" else None
                 inv = plan.target.investigator
@@ -336,7 +336,7 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
             plan = None
             if typed:
                 try:
-                    plan = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, typed)
+                    plan = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, typed, pending=[])
                 except (CheckTargetError, CharacterError):
                     plan = None
             if plan is not None:
@@ -363,7 +363,7 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
                 also = str(getattr(ns, "also", None) or "").strip()
                 if also and plan.target.investigator is not None:
                     try:
-                        second = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, also)
+                        second = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, also, pending=[])
                     except (CheckTargetError, CharacterError):
                         return []
                     found = list(combined_choices(inv.talents, plan.target, second.target, can_pay))

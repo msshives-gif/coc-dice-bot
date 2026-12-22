@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
 from cocbot import event_kinds as ek, specializations as specs
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.collection import touch
 from cocbot.characters.models import Investigator, STATUS_DRAFT
@@ -105,12 +106,13 @@ class HeroTalents(HeroCreation):
         if key in inv.talents:
             raise ValidationError(Msg("talent_already_held", key=catalogue[key].name))
         starts = self._start_gate(inv, [key])
-        try:
+        with one_tx(self.conn):
             touch(self.conn, inv.id, expect_rev)
             self._clear_base_values(inv, starts)
             repo.add_talent(self.conn, inv.id, key, kind, source)
             changes = self._apply_start(actor_id, inv, key)
-            fresh = self._finish(actor_id, inv, commit=False)
+            self._finish(actor_id, inv)
+            fresh = self.investigators.get(actor_id, inv.id)
             # A player award isn't revertible, but its scores belong to the same
             # timeline as a Keeper award. Skill pairs carry [value, source].
             effects = {k: [[a, None], [b, None]] for k, a, b in changes}
@@ -118,10 +120,6 @@ class HeroTalents(HeroCreation):
                 effects["SAN"] = [inv.san, fresh.san]
             award = ((key, kind, source, None), effects) if effects else None
             campaigns, marked = self._log_talent_change(actor_id, inv, catalogue[key].name, True, award)
-            self.conn.commit()
-        except Exception:                     # the revision too: nothing is kept (touch)
-            self.conn.rollback()
-            raise
         return TalentChange(fresh, key, kind, source, True, changes, campaigns, san_before=inv.san, san_after=fresh.san,
                             san_max=fresh.derived().san_max, hardened=marked)
 
@@ -139,7 +137,7 @@ class HeroTalents(HeroCreation):
         if row is None:
             raise NotFound(Msg("talent_not_held", key=key))
         before = dict(inv.skills)
-        try:
+        with one_tx(self.conn):
             touch(self.conn, inv.id, expect_rev)
             if key == R.PSYCHIC_TALENT:
                 from cocbot.pulp.psychic_points import leaving_power
@@ -150,10 +148,8 @@ class HeroTalents(HeroCreation):
             name = (data.talent(key).name if data.talent(key) else
                     R.insane_talents()[key].name if key in R.insane_talents() else key)
             campaigns, _ = self._log_talent_change(actor_id, inv, name, False)
-            fresh = self._finish(actor_id, inv)
-        except Exception:                     # the revision too: nothing is kept (touch)
-            self.conn.rollback()
-            raise
+            self._finish(actor_id, inv)
+        fresh = self.investigators.get(actor_id, inv.id)
         changes = tuple((k, before.get(k, 0), fresh.skills.get(k, 0)) for k in sorted(set(before) | set(fresh.skills))
                         if before.get(k, 0) != fresh.skills.get(k, 0))
         return TalentChange(fresh, key, row[1], row[2], False, changes, campaigns)
@@ -203,7 +199,7 @@ class HeroTalents(HeroCreation):
             raise ValidationError(Msg("hc_no_choice", talent=t.name if t else key))
         text = self.validate_choice(inv, t, value)
         before = getattr(held[key], "shown", None)
-        try:
+        with one_tx(self.conn):
             touch(self.conn, inv.id, expect_rev)
             if key == R.PSYCHIC_TALENT:
                 from cocbot.pulp.psychic_points import leaving_power
@@ -219,10 +215,6 @@ class HeroTalents(HeroCreation):
                     if camp is not None and camp.status == "active":
                         self.campaigns._log(camp.id, actor_id, ek.PULP_TALENT_CHOICE, inv.id, "talent",
                                             talent_display(held[key]) if before else t.name, talent_display(now))
-            self.conn.commit()
-        except Exception:                     # the revision too: nothing is kept (touch)
-            self.conn.rollback()
-            raise
         return fresh, key, before, now.shown or text
 
     def _apply_start(self, actor_id: object, inv: Investigator, key: str) -> Tuple[Tuple[str, int, int], ...]:

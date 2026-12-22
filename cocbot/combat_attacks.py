@@ -5,6 +5,7 @@ import json
 import sqlite3
 from typing import Optional
 
+from engine.storage.one_tx import one_tx
 from cocbot.rolls.outcome import outcome
 from engine.text.i18n import Msg
 from engine.errors import InvalidState
@@ -66,35 +67,31 @@ def give_back_heavy_hitter(conn: sqlite3.Connection, roll_ids, actor: object, wh
             continue
         before = int(inv[1])
         after = min(99, before + cost)
-        conn.execute("SAVEPOINT hh_back")
         try:
-            cur = conn.execute(
-                "INSERT OR IGNORE INTO pulp_events (user_id, investigator_id, campaign_id, kind, luck_before, luck_after, "
-                "detail_json, request_id) VALUES (?, ?, ?, 'talent_spend', ?, ?, ?, ?)",
-                (str(actor), int(roll.investigator_id), row[0], before, after,
-                 json.dumps({"talent_key": HH_KEY, "hh_back_of": int(event), "hh_back_why": why,
-                             "hh_back_roll": int(roll.id)}, sort_keys=True), HH_BACK_KEY.format(int(event))))
-            if not cur.rowcount:                         # given back already
-                conn.execute("RELEASE SAVEPOINT hh_back")
-                continue
-            back_id = int(cur.lastrowid)
-            if row[0] is not None:
-                from cocbot.campaigns.service import CampaignService
-                CampaignService(conn).pulp_change_in_tx(actor, int(row[0]), int(roll.investigator_id), "hh_back",
-                                                        before, after, pulp_event_id=back_id)
-            else:
-                from cocbot.characters.collection import touch
-                touch(conn, int(roll.investigator_id), None)
-                if conn.execute("UPDATE investigators SET luck=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                                "WHERE investigator_id=? AND luck=?",
-                                (after, int(roll.investigator_id), before)).rowcount != 1:
-                    raise ValueError("luck changed")
+            with one_tx(conn):
+                cur = conn.execute(
+                    "INSERT OR IGNORE INTO pulp_events (user_id, investigator_id, campaign_id, kind, luck_before, luck_after, "
+                    "detail_json, request_id) VALUES (?, ?, ?, 'talent_spend', ?, ?, ?, ?)",
+                    (str(actor), int(roll.investigator_id), row[0], before, after,
+                     json.dumps({"talent_key": HH_KEY, "hh_back_of": int(event), "hh_back_why": why,
+                                 "hh_back_roll": int(roll.id)}, sort_keys=True), HH_BACK_KEY.format(int(event))))
+                if not cur.rowcount:                         # given back already
+                    continue
+                back_id = int(cur.lastrowid)
+                if row[0] is not None:
+                    from cocbot.campaigns.service import CampaignService
+                    CampaignService(conn).pulp_change_in_tx(actor, int(row[0]), int(roll.investigator_id), "hh_back",
+                                                            before, after, pulp_event_id=back_id)
+                else:
+                    from cocbot.characters.collection import touch
+                    touch(conn, int(roll.investigator_id), None)
+                    if conn.execute("UPDATE investigators SET luck=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                                    "WHERE investigator_id=? AND luck=?",
+                                    (after, int(roll.investigator_id), before)).rowcount != 1:
+                        raise ValueError("luck changed")
         except Exception:
-            conn.execute("ROLLBACK TO SAVEPOINT hh_back")
-            conn.execute("RELEASE SAVEPOINT hh_back")
             out.append({"name": inv[0], "cost": cost, "failed": True})
             continue
-        conn.execute("RELEASE SAVEPOINT hh_back")
         out.append({"name": inv[0], "cost": cost, "before": before, "after": after})
     return out
 
@@ -237,7 +234,7 @@ def defence_of(conn: sqlite3.Connection, first_roll_id: int) -> Optional[str]:
 def set_defence(conn: sqlite3.Connection, first_roll_id: int, defence: str, actor: object) -> bool:
     """The Keeper's answer for an attack against a typed value, once (a second answer keeps the first). Whether it was
     stored now."""
-    cur = conn.execute("INSERT OR IGNORE INTO combat_defence (first_roll_id, defence, chosen_by) VALUES (?, ?, ?)",
-                       (int(first_roll_id), defence, str(actor)))
-    conn.commit()
+    with one_tx(conn):
+        cur = conn.execute("INSERT OR IGNORE INTO combat_defence (first_roll_id, defence, chosen_by) VALUES (?, ?, ?)",
+                           (int(first_roll_id), defence, str(actor)))
     return bool(cur.rowcount)

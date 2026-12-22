@@ -3361,6 +3361,8 @@ CATALOG: Dict[str, tuple] = {
     "ev_game_day": ("Day {new} began", "第 {new} 天开始"),
     "ev_sanity_insanity": ("Insanity: {new}", "疯狂：{new}"),
     "ev_sanity_int": ("INT roll {new}", "智力检定 {new}"),
+    "ev_sanity_int_after": ("Pushed INT roll succeeded", "孤注一掷的智力检定成功"),
+    "ev_sanity_int_success": ("INT roll succeeded", "智力检定成功"),
     "ev_sanity_mythos": ("The Mythos caused it: Cthulhu Mythos {old} → {new}", "由神话导致：克苏鲁神话 {old} → {new}"),
     "ev_sanity_mythos_san": ("SAN {old} → {new} (Maximum Sanity fell)", "理智 {old} → {new}（理智上限降低）"),
     # --- the Choices step as one form (apps/discord_bot/creation/choices_form.py) -----------------------
@@ -5789,6 +5791,8 @@ CATALOG: Dict[str, tuple] = {
         "💪 孤注一掷让体质检定 #{con} 成功了，因此 **{name}** 的心灵能力代价按它结算："),
     "b15j_battered_7e": ("🌀 The halving is the bout's, not a hit (Keeper Rulebook p. 159): no Major Wound, no CON roll, and the bot sets no wound mark. **{name}** comes round battered when the bout says. The Keeper can revert the change in the history.",
         "🌀 生命值减半来自这次疯狂发作，并非一次命中（《守秘人规则书》第 159 页）：不算重伤，不需体质检定，机器人也不设置任何伤势标记。**{name}** 按发作结果在之后醒来，遍体鳞伤。守秘人可以在历史记录中撤销这次改动。"),
+    "ev_pulp_augment_san": ("Skill augmentation: SAN {old} → {new}", "技能增强：理智 {old} → {new}"),
+    "ev_pulp_augment_no_cost": ("Skill augmentation: no SAN cost", "技能增强：未消耗理智"),
     "b15j_aug_reason": ("Insane skill augmentation: 1 SAN for the augmented use on roll #{id} (Pulp Cthulhu p. 79)",
         "疯狂技能增强：第 #{id} 号检定的增强使用失去 1 点理智（《Pulp Cthulhu》第 79 页）"),
     "b15j_aug_met": ("met",

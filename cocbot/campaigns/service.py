@@ -52,6 +52,12 @@ class CampaignService(CampaignChanges):
         if ev.kind == ek.ROLL and ev.ref_id is not None:     # what talents did to the roll
             from cocbot.pulp.roll_talents import keeper_record
             ev = dataclasses.replace(ev, roll_detail=keeper_record(self.conn, ev.ref_id))
+        if ev.kind == ek.SANITY_INT_AFTER and ev.new_value:
+            # Both Luck and a push record "#<roll id> success".
+            rid = ev.new_value.partition(" ")[0].removeprefix("#")
+            roll = self.conn.execute("SELECT attempt FROM rolls WHERE roll_id=?", (rid,)).fetchone()
+            if roll:
+                ev = dataclasses.replace(ev, int_attempt=roll[0])
         return ev
 
     def history(self, actor_id: object, campaign_id: int, investigator_id: Optional[int] = None,
@@ -163,13 +169,9 @@ class CampaignService(CampaignChanges):
         san_change = None
         capped_out = False
         with self._tx():
-            if ev.field == "hp" and not self.conn.in_transaction:
-                self.conn.execute("BEGIN IMMEDIATE")
             expected = ev.new_value
             linked = refund = None
             if (ev.field == "san" and ev.kind == ek.RESOURCE) or ev.belief_source is not None:
-                if not self.conn.in_transaction:
-                    self.conn.execute("BEGIN IMMEDIATE")
                 if self._event(campaign_id, ev.id).reverted_by_event_id is not None:
                     raise InvalidState(Msg("already_reverted"))
                 if ev.belief_source is None:
@@ -257,8 +259,6 @@ class CampaignService(CampaignChanges):
                                    None, reason, ref_id=ev.ref_id, reverts=ev.id)
             else:  # condition_remove
                 from cocbot.campaigns import sanity_day as SD, sanity_revert
-                if not self.conn.in_transaction:
-                    self.conn.execute("BEGIN IMMEDIATE")
                 ev = self._event(campaign_id, ev.id)
                 if ev.reverted_by_event_id is not None:
                     raise InvalidState(Msg("already_reverted"))
@@ -321,17 +321,13 @@ class CampaignService(CampaignChanges):
         """
         from cocbot.campaigns.sanity_revert import settle_in_tx
         cid, iid = ev.campaign_id, ev.investigator_id
-        self.conn.execute("SAVEPOINT sanity_ceiling")
-        try:
+        with one_tx(self.conn, dry=True):
             self._set_value(cid, iid, "san", old, actor_id)
             preview = self._log(cid, actor_id, ek.REVERT, iid, "san", current, old, reverts=ev.id)
             self.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id IN (?,?,?)",
                               (preview, ev.id, linked, refund))
             settle_in_tx(self, actor_id, cid, iid, ev.id)
             return resource_max(self._view(self._participant(cid, iid)), "san")
-        finally:
-            self.conn.execute("ROLLBACK TO sanity_ceiling")
-            self.conn.execute("RELEASE sanity_ceiling")
 
     def _arrived_kept(self, campaign_id: int, ev: Event) -> tuple:
         """A reverted line from before the investigator's latest join leaves the marks that arrived with

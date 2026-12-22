@@ -284,6 +284,7 @@ class Outcome:
     need: Need | None = None
     confirmation: Confirmation | None = None
     current: Result | Comparison | None = None
+    close_question: int | None = None
 
 
 @dataclass(frozen=True)
@@ -299,3 +300,7 @@ class Call(Request):
     @property
     def character(self) -> int | None:
         return self.action.character
+
+    @property
+    def authority(self) -> str:
+        return self.journal.scope.authority if self.journal.scope else super().authority

@@ -35,6 +35,7 @@ import unicodedata
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from engine.errors import ValidationError
+from engine.storage.one_tx import one_tx
 from engine.text.i18n import Msg, render
 
 # parent key -> (English family name used in "<Family> (<Label>)", short form for narrow tables,
@@ -419,6 +420,13 @@ def ensure(conn: sqlite3.Connection, parent_key: str, label: object, base: objec
             conn.execute("INSERT OR IGNORE INTO skill_def_aliases (lang, alias, skill_id) VALUES (?, ?, ?)",
                          (lang, alias, skill_id))
     return key
+
+
+def save_planned(conn, pending) -> None:
+    """Finish naming new skills before handing off to the roll writer."""
+    if pending:
+        with one_tx(conn):
+            ensure_all(conn, pending)
 
 
 def ensure_all(conn: sqlite3.Connection, pending: Optional[Sequence[Tuple[str, str, str]]]) -> None:

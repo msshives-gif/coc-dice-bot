@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 from cocbot import event_kinds as ek
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns.creation import CreationCampaign, campaign_for_creation, choosable_campaigns, latest_rules
 from cocbot.campaigns.membership import (
     Campaign,
@@ -72,23 +73,6 @@ class CampaignContext:
     rules_version: int
 
 
-class _Transaction:
-    """Commit on success, roll back on any exception (the service's unit of work)."""
-
-    def __init__(self, conn: sqlite3.Connection) -> None:
-        self.conn = conn
-
-    def __enter__(self):
-        return self.conn
-
-    def __exit__(self, exc_type, exc, tb) -> bool:
-        if exc_type is None:
-            self.conn.commit()
-        else:
-            self.conn.rollback()
-        return False
-
-
 class CampaignRoster(Membership):
     """Manage the roster and log changes on the membership connection. No subclass methods are needed."""
 
@@ -119,7 +103,7 @@ class CampaignRoster(Membership):
         return text or None
 
     def _tx(self):
-        return _Transaction(self.conn)
+        return one_tx(self.conn)
 
     # --- campaigns ---------------------------------------------------------------------
     def create(self, actor_id: object, name: object, channel_id: Optional[object] = None,
@@ -657,15 +641,14 @@ class CampaignRoster(Membership):
         """The campaign a draft is made for (None: no campaign). Drafts only, the owner only; a campaign the player
         may not choose here (not in creation_campaigns for this server and player) is refused. It changes no
         ruleset: the screen says so when the campaign plays another one. Compares the revision first."""
-        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+        with self.investigators.write_attempt(actor_id, investigator_id, expect_rev) as (inv, tx):
             if inv.status != STATUS_DRAFT:
                 raise InvalidState(Msg("not_draft"))
             cid = None if campaign_id is None else int(campaign_id)
             if cid is not None and cid not in {c.id for c in choosable_campaigns(self.conn, actor_id, guild_id)}:
                 raise NotFound(Msg("ha_campaign_not_choosable"))
             if cid == inv.creation_campaign_id:
-                self.conn.rollback()                  # the campaign it has already: nothing to write
+                tx.discard()
                 return inv
             repo.update(self.conn, inv.id, {"creation_campaign_id": cid})
-            self.conn.commit()
         return self.investigators.get(actor_id, inv.id)

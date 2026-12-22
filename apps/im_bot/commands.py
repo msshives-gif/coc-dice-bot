@@ -73,6 +73,8 @@ async def _contests(it, current: str):
 
 async def _test(it, subject, sheet, value, contest, **options):
     selected, subject = split_selection(subject)
+    if selected is not None and sheet is not None and selected != sheet:
+        return await replies.private(it, render("sheet_conflict", selected=selected, sheet=sheet))
     if value is None and sheet is None:
         sheet = selected or _only_sheet(it)
         if sheet is None:

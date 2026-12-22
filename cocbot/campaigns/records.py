@@ -43,6 +43,7 @@ class Event:
     cond_keys: Optional[Tuple[Optional[str], Optional[str]]] = None
     mp_before: Optional[int] = None
     belief_source: Optional[int] = None
+    int_attempt: Optional[str] = None
 
     @property
     def revertible(self) -> bool:

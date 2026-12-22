@@ -10,7 +10,7 @@ from cocbot.combat_damage import _name_of_conn
 from engine.text.i18n import Msg, render, stored_time
 from cocbot.rulesets import PULP
 from cocbot.pulp import tough_guy as TG
-from engine.storage.one_tx import Shared, one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns.questions import finish
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.service import CampaignService
@@ -149,7 +149,7 @@ def _claim_hits(conn, d, actor_id, investigator_id, name, hit_numbers, ring, spl
 def apply_damage(conn, actor_id, damage_id, investigator_id, *args, **kwargs):
     """Claim, payment, hits and their receipts stand or fall together."""
     with one_tx(conn) as tx:
-        result = _apply_damage(Shared(tx), actor_id, damage_id, investigator_id, *args, **kwargs)
+        result = _apply_damage(tx, actor_id, damage_id, investigator_id, *args, **kwargs)
         if C.damage_complete(tx, C.damage_by_id(tx, damage_id)):
             for row in tx.execute("SELECT question_id FROM questions WHERE damage_id=? AND kind='damage.post' "
                                   "AND status='open'", (damage_id,)).fetchall():

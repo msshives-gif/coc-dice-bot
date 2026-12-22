@@ -11,6 +11,8 @@ message in English, Chinese and both, within Discord's limits; and a database th
 Mocked interactions, a real temporary database (tests.test_pulp_discord_play's fixtures).
 """
 import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD, set_input
@@ -96,7 +98,8 @@ def _campaigns(conn):
     cid = play.masks(conn, ada_id)
     svc, inv = CampaignService(conn), InvestigatorService(conn)
     svc.set_assistant(KEEPER, cid, CAROL, True)
-    svc._set_member(cid, DORA, "player", "active")
+    with conn:
+        svc._set_member(cid, DORA, "player", "active")
     erin = inv.create(ERIN, "Erin", ruleset="pulp")
     PulpService(conn).set_archetype(ERIN, erin.id, "beefcake")
     inv.set_characteristics(ERIN, erin.id, play.FULL)
@@ -299,6 +302,28 @@ class WhoTests(KeeperAdjustBase):
                          ["Erin"])
         for uid in (ALICE, BOB, DORA):
             self.assertEqual(self.arun(investigator_choices(self.db, self.it(uid, TABLE), "")), [])
+
+    def test_shared_investigator_names_identify_the_players(self):
+        from cocbot.characters.service import InvestigatorService
+        svc = InvestigatorService(self.reader)
+        svc.update_bio(ALICE, self.ada_id, name="Erin")
+        i = self.it(KEEPER, TABLE)
+        members = {ALICE: SimpleNamespace(display_name="Alice")}
+        i.guild = SimpleNamespace(get_member=members.get,
+                                  fetch_member=AsyncMock(return_value=SimpleNamespace(display_name="Eve")))
+        choices = self.arun(self.keeper_cog._adjust_investigators(i, "er"))
+        self.assertEqual([(c.name, c.value) for c in choices],
+                         [(f"Erin #{self.ada_id} @Alice", str(self.ada_id)),
+                          (f"Erin #{self.erin_id} @Eve", str(self.erin_id))])
+
+        for owner, iid in ((ALICE, self.ada_id), (ERIN, self.erin_id)):
+            svc.update_bio(owner, iid, name="E" * 64)
+        members[ALICE].display_name = "A" * 32
+        i.guild.fetch_member.side_effect = TimeoutError()
+        first, second = self.arun(self.keeper_cog._adjust_investigators(i, ""))
+        self.assertLessEqual(len(first.name), 100)
+        self.assertTrue(first.name.endswith(f"#{self.ada_id} @" + "A" * 32))
+        self.assertTrue(second.name.endswith(f"#{self.erin_id} <@{ERIN}>"))
 
     def test_removed_player_no_longer_owes_con(self):
         from cocbot.campaigns.service import CampaignService
@@ -553,7 +578,8 @@ class RecordTests(KeeperAdjustBase):
         def posted_at(stamp):
             # Seed the actual SQLite defaults. Roll times are immutable once written.
             self.reader.create_function("strftime", 2, lambda fmt, when: stamp)
-            questions.ask(self.reader, "int", {"data": {}}, "either", campaign=self.cid, investigator=self.ada_id)
+            with self.reader:
+                questions.ask(self.reader, "int", {"data": {}}, "either", campaign=self.cid, investigator=self.ada_id)
             play.feed(3, 7)
             roll = rolls.roll_check(plan_check(self.reader, ALICE, GUILD, TABLE, "DEX"), ALICE,
                                     guild_id=GUILD, channel_id=TABLE)
@@ -653,6 +679,34 @@ class RecordTests(KeeperAdjustBase):
 
 
 class LineTests(KeeperAdjustBase):
+    def test_low_hp_receipt_uses_the_new_maximum(self):
+        from engine.text.preferences import set_language
+        set_language(self.reader, KEEPER, "both")
+        for start, on, en, zh in (
+            (24, True, "HP 24 → 12 of 12 (-12)", "HP 24 → 12，上限 12（-12）"),
+            (12, False, "HP 12 → 24 of 24 (+12)", "HP 12 → 24，上限 24（+12）"),
+            (11, True, "HP 11 → 1 of 12 (-10)", "HP 11 → 1，上限 12（-10）"),
+            (1, False, "HP 1 → 13 of 24 (+12)", "HP 1 → 13，上限 24（+12）"),
+        ):
+            self.put(hp=start)
+            call = self.keeper_cmd("low_hp", self.it(KEEPER, TABLE), "Ada", on)
+            with self.subTest(start=start):
+                self.assertEqual(self.shown(call), PUBLIC)
+                self.assertIn(en, play.text_of(call))
+                self.assertIn(zh, play.text_of(call))
+
+    def test_reverting_a_loss_returns_mythos_and_the_sanity_maximum(self):
+        from cocbot.campaigns import sanity_mythos
+        from cocbot.campaigns.service import CampaignService
+        from engine.discord.announcer import Receipt
+        from engine.storage.requests import request
+        self.kadjust(san="-9")
+        loss, onset = self.q("SELECT ref_id,event_id FROM campaign_events WHERE kind='sanity_insanity'")[0]
+        sanity_mythos.mythos(self.reader, KEEPER, self.cid, onset)
+        with request(KEEPER, TABLE, "en", path=self.db):
+            CampaignService(self.reader).revert(KEEPER, self.cid, loss)
+            self.assertIn("SAN 36 → 45 of 99 (+9)", Receipt().text)
+
     def wound_words(self, hp, damage):
         """What /pulp wound says about this hit, its outcome line (the source of the words)."""
         self.put(hp=hp)

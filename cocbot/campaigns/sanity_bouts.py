@@ -19,6 +19,7 @@ from typing import Optional, Tuple
 from dataclasses import replace
 
 from cocbot import event_kinds as ek
+from engine.storage.one_tx import one_tx
 from engine.text.i18n import Msg, render
 from cocbot.pulp import data
 from cocbot.rulesets import PULP
@@ -218,18 +219,10 @@ def claim_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inv
     presses on the loss's posts (its own, its INT roll's) cannot both roll one: False, a bout was recorded for this
     loss already (nothing written)."""
     svc = CampaignService(conn)
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         if bout_rolled(conn, ref_id):
-            conn.rollback()
             return False
         log_bout(svc, actor_id, int(campaign_id), int(investigator_id), table_key, entry_name, ref_id)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return True
 
 
@@ -239,10 +232,8 @@ def record_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: Optiona
     if campaign_id is None or investigator_id is None:
         return
     svc = CampaignService(conn)
-    if conn.in_transaction:
-        conn.commit()
-    log_bout(svc, actor_id, int(campaign_id), int(investigator_id), table_key, entry_name, ref_id)
-    conn.commit()
+    with one_tx(conn):
+        log_bout(svc, actor_id, int(campaign_id), int(investigator_id), table_key, entry_name, ref_id)
 
 
 def bout_result(stored: str) -> str:
@@ -317,20 +308,12 @@ def typed_loss_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id:
 def end_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, bout_event: int) -> bool:
     """The Keeper says the bout is over: recorded once (False: it was already)."""
     svc = CampaignService(conn)
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         svc.require_keeper(actor_id, campaign_id)
         if conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
                         (BOUT_OVER, int(bout_event))).fetchone() is not None:
-            conn.rollback()
             return False
         svc._log(campaign_id, actor_id, BOUT_OVER, investigator_id, "bout", None, None, ref_id=int(bout_event))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return True
 
 

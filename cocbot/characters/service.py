@@ -1,7 +1,7 @@
 """InvestigatorService creates and edits investigators, switches rulesets and validates Finish.
 
 Collection owns access and selection. Characteristics edits the numbers. Both use
-this service's _write to apply sheet changes and commit on the same connection."""
+this service's _write to apply sheet changes inside their transaction."""
 from __future__ import annotations
 
 import logging
@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace as _replace
 from typing import Dict, List, Mapping, Optional, Tuple
 
 from cocbot import event_kinds as ek, specializations as specs
+from engine.storage.one_tx import one_tx
 from cocbot.characters.models import CHAR_COLUMNS, STATUS_DRAFT, STATUS_READY, Investigator
 from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill, skill_display_names
@@ -176,10 +177,9 @@ class InvestigatorService(Characteristics):
                 fields["creation_campaign_id"] = int(creation_campaign_id)
         fields.update(self._clean_bio(bio, clean_ruleset))
         try:
-            new_id = repo.insert(self.conn, owner, fields)
-            self.conn.commit()
+            with one_tx(self.conn):
+                new_id = repo.insert(self.conn, owner, fields)
         except sqlite3.IntegrityError:
-            self.conn.rollback()
             raise Conflict(f"You already have an investigator named {clean_name!r}.") from None
         return self.get(owner, new_id)
 
@@ -224,15 +224,16 @@ class InvestigatorService(Characteristics):
                 undo = age_rules.undo_changes(inv, age_rules.record(inv) or {})
                 undo.update(_clamp_resources_for(inv, undo))
                 changes.update(undo)
-                return self._write(inv, changes, sync=True)
-            rec = age_rules.record(inv)
-            if "age" in changes and rec is not None and changes["age"] != rec.get("age"):
-                moved = {**rec, "age": changes["age"]}
-                if rec.get("state") == age_rules.SKIPPED:
-                    band = age_rules.band_for(changes["age"])
-                    moved["band"] = band.key if band else None
-                changes["age_band"] = json.dumps(moved)
-            return self._write(inv, changes)
+            else:
+                rec = age_rules.record(inv)
+                if "age" in changes and rec is not None and changes["age"] != rec.get("age"):
+                    moved = {**rec, "age": changes["age"]}
+                    if rec.get("state") == age_rules.SKIPPED:
+                        band = age_rules.band_for(changes["age"])
+                        moved["band"] = band.key if band else None
+                    changes["age_band"] = json.dumps(moved)
+            self._write(inv, changes, sync=ask is not None)
+        return self.get(actor_id, inv.id)
 
     # --- the Age step (cocbot.characters.age) ---------------------------------------------------------
     def apply_age(self, actor_id: object, investigator_id: int, split: Optional[Mapping[str, object]] = None,
@@ -255,7 +256,8 @@ class InvestigatorService(Characteristics):
                 raise ValidationError(Msg("ag_err_split", errors=errors))
             changes, _ = age_rules.apply_changes(inv, parsed, rng)
             changes.update(_clamp_resources_for(inv, changes))
-            return self._write(inv, changes, sync=True)
+            self._write(inv, changes, sync=True)
+        return self.get(actor_id, inv.id)
 
     def skip_age(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
         """Record that a draft's hand-typed characteristics already include age (Review shows it as a note)."""
@@ -268,8 +270,9 @@ class InvestigatorService(Characteristics):
             if not age_rules.hand_typed(inv):
                 raise InvalidState(Msg("ag_err_rolled"))
             band = age_rules.band_for(inv.age)
-            return self._write(inv, {"age_band": json.dumps({"state": age_rules.SKIPPED, "age": inv.age,
-                                                              "band": band.key if band else None})})
+            self._write(inv, {"age_band": json.dumps({"state": age_rules.SKIPPED, "age": inv.age,
+                                                       "band": band.key if band else None})})
+        return self.get(actor_id, inv.id)
 
     def undo_age(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
         """Put back what the Age step did (an applied band's changes; a skip is only forgotten)."""
@@ -282,7 +285,8 @@ class InvestigatorService(Characteristics):
             _refuse_blank_undo(inv, rec)
             changes = age_rules.undo_changes(inv, rec)
             changes.update(_clamp_resources_for(inv, changes))
-            return self._write(inv, changes, sync=True)
+            self._write(inv, changes, sync=True)
+        return self.get(actor_id, inv.id)
 
     @staticmethod
     def _age_draft(inv: Investigator) -> None:
@@ -375,35 +379,30 @@ class InvestigatorService(Characteristics):
         ``preview_switch_ruleset`` gives the same codes without writing (the same plan)."""
         from cocbot.occupations.choices import sync_allocated_skills
         conn = self.conn
-        with self.writing(actor_id, investigator_id, expect_rev):
+        with self.write_attempt(actor_id, investigator_id, expect_rev) as (_, tx):
             inv, plan = self._switch_plan(actor_id, investigator_id, ruleset)
-        if plan is None:
-            conn.rollback()                           # already that ruleset: nothing to write
-            return RulesetSwitch(inv, ())
-        try:
-            conn.execute("DELETE FROM investigator_talents WHERE investigator_id=?", (inv.id,))
-            conn.execute("UPDATE investigator_skill_points SET archetype_points=0 WHERE investigator_id=? "
-                         "AND archetype_points > 0", (inv.id,))
-            if plan.drop_occupation:
-                conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id,))
-                conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=?", (inv.id,))
-                conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))
-            for table in ("investigator_occupation_picks", "investigator_skill_points", "investigator_skills"):
-                conn.execute(f"DELETE FROM {table} WHERE investigator_id=? AND skill_key IN ({_OTHER_RULESET_SKILLS})",
-                             (inv.id, plan.ruleset))
-            conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
-                         "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
-            repo.update(conn, inv.id, plan.changes)
-            fresh = repo.get(conn, inv.id)
-            sync_allocated_skills(conn, fresh)       # drops talent starting-skill rows; new bases
-            drop_unused(conn)                        # specializations whose last points went
-            conn.commit()
-        except sqlite3.IntegrityError as e:
-            conn.rollback()
-            raise ValidationError(f"Rejected by the database: {e}") from None
-        except Exception:
-            conn.rollback()
-            raise
+            if plan is None:
+                tx.discard()
+                return RulesetSwitch(inv, ())
+            try:
+                conn.execute("DELETE FROM investigator_talents WHERE investigator_id=?", (inv.id,))
+                conn.execute("UPDATE investigator_skill_points SET archetype_points=0 WHERE investigator_id=? "
+                             "AND archetype_points > 0", (inv.id,))
+                if plan.drop_occupation:
+                    conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id,))
+                    conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=?", (inv.id,))
+                    conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))
+                for table in ("investigator_occupation_picks", "investigator_skill_points", "investigator_skills"):
+                    conn.execute(f"DELETE FROM {table} WHERE investigator_id=? AND skill_key IN ({_OTHER_RULESET_SKILLS})",
+                                 (inv.id, plan.ruleset))
+                conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
+                             "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
+                repo.update(conn, inv.id, plan.changes)
+                fresh = repo.get(conn, inv.id)
+                sync_allocated_skills(conn, fresh)       # drops talent starting-skill rows; new bases
+                drop_unused(conn)                        # specializations whose last points went
+            except sqlite3.IntegrityError as e:
+                raise ValidationError(f"Rejected by the database: {e}") from None
         return RulesetSwitch(self.get(actor_id, inv.id), plan.cleared)
 
     def set_talents_allowed(self, actor_id: object, investigator_id: int, allowed: object,
@@ -424,7 +423,8 @@ class InvestigatorService(Characteristics):
                 n = None
             if n is None or not lo <= n <= hi:
                 raise ValidationError(Msg("talents_allowed_range", lo=lo, hi=hi))
-            return self._write(inv, {"creation_talents": n})
+            self._write(inv, {"creation_talents": n})
+        return self.get(actor_id, inv.id)
 
     def set_low_pulp_hp(self, actor_id: object, investigator_id: int, enabled: bool,
                         expect_rev: Optional[int] = None) -> Investigator:
@@ -440,7 +440,8 @@ class InvestigatorService(Characteristics):
                 raise InvalidState(Msg("fx13p_low_hp_decided", campaign=creation_rules(self.conn, inv).campaign.name))
             changes: Dict[str, object] = {"low_pulp_hp": 1 if enabled else 0}
             changes.update(_clamp_resources_for(inv, changes))
-            return self._write(inv, changes)
+            self._write(inv, changes)
+        return self.get(actor_id, inv.id)
 
     def set_skill(self, actor_id: object, investigator_id: int, skill: str, value: object,
                   expect_rev: Optional[int] = None, base: object = None) -> Investigator:
@@ -456,6 +457,7 @@ class InvestigatorService(Characteristics):
         creation); with a value it also sets Language (Own), without one it changes only the name."""
         with self._editing(actor_id, investigator_id, expect_rev) as inv:
             own = specs.own_language_label(self.conn, skill)
+            name_only = own is not None and (value is None or str(value).strip() == "")
             if own is not None:
                 twins = specs.own_language_twins(self.conn, _replace(inv, own_language=own), [
                     *inv.skills, *(r[0] for r in self.conn.execute(
@@ -463,23 +465,25 @@ class InvestigatorService(Characteristics):
                         "skill_key FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id, inv.id)))])
                 if twins:       # the own language is not also a foreign one
                     raise ValidationError(specs.own_twin_msg(self.conn, _replace(inv, own_language=own), twins[0], True))
-                if value is None or str(value).strip() == "":
+                if name_only:
                     if own == inv.own_language:
                         return inv
                     self._start_change(inv)
-                    return self._write(inv, {"own_language": own})
+                    self._write(inv, {"own_language": own})
                 skill = specs.OWN_LANGUAGE
-            done = self._set_skill(inv, actor_id, skill, value, specs, base, own)
-            if not self.sheet_changed:
-                return inv
-        return self._follow(actor_id, inv, done)
+            if not name_only:
+                self._set_skill(inv, actor_id, skill, value, specs, base, own)
+                if not self.sheet_changed:
+                    return inv
+        done = self.get(actor_id, inv.id)
+        return done if name_only else self._follow(actor_id, inv, done)
 
     def _restricted_raise(self, why: Msg) -> None:
         """The authorized Keeper writer reports this same reason in the post instead."""
         raise ValidationError(Msg("fx17a2_refused", why=why))
 
     def _set_skill(self, inv: Investigator, actor_id: object, skill: str, value: object, specs,
-                   base: object = None, own: Optional[str] = None) -> Investigator:
+                   base: object = None, own: Optional[str] = None) -> None:
         # A refusal names the skill in the viewer's language, not in the language it was typed in (sd.display_name):
         # the English names here, the others when the message is shown; a specialization by spec_name. The
         # value's own refusals too (_skill_value).
@@ -523,7 +527,7 @@ class InvestigatorService(Characteristics):
             raise InvalidState(Msg("set_skill_during_creation", names, skill=shown))
         rename = own is not None and own != inv.own_language
         if not rename and inv.skills.get(sd.key) == n:
-            return inv
+            return
         if sd.key == "cthulhu_mythos" and n is not None and n > 99:
             raise ValidationError(Msg("skill_mythos_max", names, skill=sd.key))
         self._start_change(inv)
@@ -542,8 +546,6 @@ class InvestigatorService(Characteristics):
             if inv.san_current is not None and inv.san_current > san_max:
                 repo.update(self.conn, inv.id, {"san_current": san_max})
         specs.drop_unused(self.conn)          # a specialization whose last value went
-        self.conn.commit()
-        return self.get(actor_id, inv.id)
 
     def _carried_gain_refusal(self, inv: Investigator, values: Mapping[str, object]) -> None:
         """No Sanity gain while a carried Permanently insane mark holds (sanity_day.gain_refusal, which
@@ -577,8 +579,13 @@ class InvestigatorService(Characteristics):
         (occupation, interest, and archetype for a Pulp hero); when they are no longer those, nothing is
         saved (ChoicesChanged) and the confirmation is shown again. ``expect_rev``: the revision the screen
         was drawn from, compared first (StaleScreen)."""
-        with self.writing(actor_id, investigator_id, expect_rev) as inv:
-            done = self._finalize(inv, confirm_unspent, talents_allowed, expect_unspent)
+        with self.write_attempt(actor_id, investigator_id, expect_rev) as (inv, tx):
+            if inv.status == STATUS_READY:
+                self.finish_copy = None
+                tx.discard()
+                return inv
+            self._finalize(inv, confirm_unspent, talents_allowed, expect_unspent)
+        done = self.get(actor_id, inv.id)
         # the hero as created, kept among the archived ones. Only when this call finished it (a ready
         # hero never becomes a draft again, so once per investigator); a failure leaves the finish standing.
         self.finish_copy = None
@@ -586,16 +593,12 @@ class InvestigatorService(Characteristics):
             try:
                 self.finish_copy = self._save_created_copy(done)
             except Exception:
-                self.conn.rollback()
                 log.exception("Could not save the as-created copy of investigator %s", done.id)
                 self.finish_copy = False
         return done
 
     def _finalize(self, inv: Investigator, confirm_unspent: bool, talents_allowed: Optional[int],
-                  expect_unspent: Optional[Tuple[int, ...]]) -> Investigator:
-        if inv.status == STATUS_READY:
-            self.conn.rollback()                      # already finished: nothing to write
-            return inv
+                  expect_unspent: Optional[Tuple[int, ...]]) -> None:
         if not inv.is_complete:
             raise InvalidState("Still missing: " + ", ".join(inv.missing_characteristics) + ".")
         zero = zero_stops(inv)             # a hero who would start dead or permanently insane
@@ -662,10 +665,10 @@ class InvestigatorService(Characteristics):
         return self._write(inv, {"status": STATUS_READY, "creation_step": None, **talents})
 
     # --- internals -----------------------------------------------------------------
-    def _write(self, inv: Investigator, changes: Mapping[str, object], sync: bool = False, *, actor=None) -> Investigator:
+    def _write(self, inv: Investigator, changes: Mapping[str, object], sync: bool = False, *, actor=None) -> None:
         """The rest of a writer's transaction (``writing`` has compared and raised the revision): the
         investigator's columns and, with ``sync``, the allocation-based skill values (Dodge, Language (Own))
-        of a draft with an occupation, which follow the characteristics; then the commit."""
+        of a draft with an occupation, which follow the characteristics."""
         try:
             from cocbot.campaigns.hits import sheet_update
             self.hp_receipt = sheet_update(self.conn, inv, changes, actor or inv.owner_user_id,
@@ -673,11 +676,5 @@ class InvestigatorService(Characteristics):
             if sync and inv.occupation_id and inv.status == STATUS_DRAFT:
                 from cocbot.occupations.choices import sync_allocated_skills
                 sync_allocated_skills(self.conn, repo.get(self.conn, inv.id))
-            self.conn.commit()
         except sqlite3.IntegrityError as e:
-            self.conn.rollback()
             raise ValidationError(f"Rejected by the database: {e}") from None
-        except Exception:
-            self.conn.rollback()
-            raise
-        return self.get(inv.owner_user_id, inv.id)

@@ -141,7 +141,7 @@ def dice_terms(inv: Investigator | None) -> dict[str, NamedTerm]:
 
 
 def plan_check(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
-               channel_id: Optional[object], raw: str, hidden: bool = False, *, question_subject=None) -> CheckPlan:
+               channel_id: Optional[object], raw: str, hidden: bool = False, *, question_subject=None, pending=None) -> CheckPlan:
     if question_subject:
         # A wound or shock can be announced outside the campaign's linked channels.
         cid, iid = question_subject
@@ -154,9 +154,9 @@ def plan_check(conn: sqlite3.Connection, user_id: object, guild_id: Optional[obj
         camp, ctx, inv, version, rules = _scope(conn, user_id, guild_id, channel_id)
     _refuse_hidden(camp, ctx, hidden)
     if camp is None or rules is None:
-        target = resolve_check_target(conn, user_id, guild_id, raw, investigator=inv)
+        target = resolve_check_target(conn, user_id, guild_id, raw, pending=pending, investigator=inv)
         roller = target.investigator
         return CheckPlan(target, standalone_profile(roller.ruleset) if roller is not None else STANDALONE_PROFILE,
                          hidden=hidden)
-    target = resolve_check_target(conn, user_id, guild_id, raw, investigator=inv, ruleset=rules.ruleset)
+    target = resolve_check_target(conn, user_id, guild_id, raw, pending=pending, investigator=inv, ruleset=rules.ruleset)
     return CheckPlan(target, rules, camp, version, ctx, hidden)

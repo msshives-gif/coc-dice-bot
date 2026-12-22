@@ -196,7 +196,6 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                     svc._log(target.campaign_id, actor_id, ek.PULP_POW, inv.id, "pow", old, new, reason[:200])
                     follow_change(conn, actor_id, target.campaign_id, isvc, before,
                                         render("fxclp_table_reason", "en", old=old, new=new, reason=reason)[:200])
-                    conn.commit()
             if new == old:
                 lines.append(_pow_line(old, new, lang))
     def finish():

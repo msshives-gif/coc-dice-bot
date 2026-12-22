@@ -253,14 +253,12 @@ class OccupationChoices:
             raise InvalidState(Msg("choose_occupation_first"))
         return occ
 
-    def _commit_and_reload(self, actor_id: object, inv: Investigator, step: Optional[str] = None) -> Investigator:
+    def _sync(self, actor_id: object, inv: Investigator, step: Optional[str] = None) -> None:
         fresh = self.investigators.get(actor_id, inv.id)
         sync_allocated_skills(self.conn, fresh)
         if step:
             repo.update(self.conn, inv.id, {"creation_step": step})
         specs.drop_unused(self.conn)          # a specialization this change stopped using (docs/PULP.md)
-        self.conn.commit()
-        return self.investigators.get(actor_id, inv.id)
 
     # --- occupation ------------------------------------------------------------
     def has_occupation_progress(self, inv: Investigator) -> bool:
@@ -270,42 +268,39 @@ class OccupationChoices:
 
     def set_occupation(self, actor_id: object, investigator_id: int, occupation_ref: object,
                        force: bool = False, expect_rev: Optional[int] = None) -> Investigator:
-        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+        with self.investigators.write_attempt(actor_id, investigator_id, expect_rev) as (inv, tx):
             self._require_draft(inv)
             occ = catalogue.find(self.conn, actor_id, str(occupation_ref), ruleset=inv.ruleset)
             if occ is None:
                 raise NotFound(Msg("no_occupation_match", ref=repr(str(occupation_ref))))
-            return self._occupation(actor_id, inv, occ, force)
-
-    def _occupation(self, actor_id: object, inv: Investigator, occ: Occupation, force: bool) -> Investigator:
-        """The write of set_occupation, in the caller's transaction (touched already)."""
-        try:
             if inv.occupation_id == occ.id:
-                self.conn.rollback()              # the same occupation: nothing to write
+                tx.discard()
                 return inv
-            if inv.occupation_id and self.has_occupation_progress(inv) and not force:
-                raise InvalidState(Msg("confirm_occupation_change"))
-            self.conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id,))
-            self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))
-            self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0 WHERE investigator_id=?",
-                              (inv.id,))
-            self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? "
-                              "AND occupation_points=0 AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
-            # a title the player typed stays (the sheet shows it with this occupation's name); a blank one,
-            # or the name of the occupation chosen before, becomes this one's
-            typed = (inv.occupation or "").strip()
-            before = catalogue.get(self.conn, inv.occupation_id) if inv.occupation_id else None
-            from cocbot.ui.creation_text import is_catalogue_name, occupation_names
-            auto = (not typed or (before is not None and typed in occupation_names(before))
-                    or typed in occupation_names(occ)
-                    or is_catalogue_name(self.conn, typed))       # a catalogue name is never a typed title
-            self.kept_title = None if auto else typed
-            repo.update(self.conn, inv.id, {"occupation_id": occ.id, "skill_point_stat": None,
-                                            **({"occupation": occ.name_en[:100]} if auto else {})})
-            return self._commit_and_reload(actor_id, inv, "choices" if pick_positions(occ) else "allocation")
-        except Exception:
-            self.conn.rollback()
-            raise
+            self._occupation(actor_id, inv, occ, force)
+        return self.investigators.get(actor_id, inv.id)
+
+    def _occupation(self, actor_id: object, inv: Investigator, occ: Occupation, force: bool) -> None:
+        """The write of set_occupation, in the caller's transaction (touched already)."""
+        if inv.occupation_id and self.has_occupation_progress(inv) and not force:
+            raise InvalidState(Msg("confirm_occupation_change"))
+        self.conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id,))
+        self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))
+        self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0 WHERE investigator_id=?",
+                          (inv.id,))
+        self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? "
+                          "AND occupation_points=0 AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
+        # a title the player typed stays (the sheet shows it with this occupation's name); a blank one,
+        # or the name of the occupation chosen before, becomes this one's
+        typed = (inv.occupation or "").strip()
+        before = catalogue.get(self.conn, inv.occupation_id) if inv.occupation_id else None
+        from cocbot.ui.creation_text import is_catalogue_name, occupation_names
+        auto = (not typed or (before is not None and typed in occupation_names(before))
+                or typed in occupation_names(occ)
+                or is_catalogue_name(self.conn, typed))       # a catalogue name is never a typed title
+        self.kept_title = None if auto else typed
+        repo.update(self.conn, inv.id, {"occupation_id": occ.id, "skill_point_stat": None,
+                                        **({"occupation": occ.name_en[:100]} if auto else {})})
+        return self._sync(actor_id, inv, "choices" if pick_positions(occ) else "allocation")
 
     def create_homebrew(self, actor_id: object, investigator_id: int, name: str, credit_range: str,
                         formula: str, force: bool = False, expect_rev: Optional[int] = None) -> Investigator:
@@ -333,7 +328,8 @@ class OccupationChoices:
                 refusal = InvalidState(Msg("confirm_occupation_change"))
                 refusal.homebrew = (occ.name_en, f"{lo}-{hi}", str(formula))   # type: ignore[attr-defined]
                 raise refusal                     # ask first: rolled back, the occupation row too
-            return self._occupation(actor_id, inv, occ, True)
+            self._occupation(actor_id, inv, occ, True)
+        return self.investigators.get(actor_id, inv.id)
 
     # --- choices ---------------------------------------------------------------
     def set_pick(self, actor_id: object, investigator_id: int, slot_index: int, pick_index: int,
@@ -349,7 +345,6 @@ class OccupationChoices:
             if err:
                 raise ValidationError(err)
             old = picks.get((slot_index, pick_index))
-        try:
             self.conn.execute(
                 """
                 INSERT INTO investigator_occupation_picks (investigator_id, slot_index, pick_index, skill_key)
@@ -361,10 +356,8 @@ class OccupationChoices:
             if old and old != sd.key:
                 self._drop_occupation_points(inv.id, old, occ, {**picks, (slot_index, pick_index): sd.key})
             done = set(pick_positions(occ)) <= load_picks(self.conn, inv.id).keys()
-            return self._commit_and_reload(actor_id, inv, "allocation" if done else "choices")
-        except Exception:
-            self.conn.rollback()
-            raise
+            self._sync(actor_id, inv, "allocation" if done else "choices")
+        return self.investigators.get(actor_id, inv.id)
 
     def preview_slot_picks(self, inv: Investigator, slot_index: int, keys: Sequence[str],
                            pending: Sequence[Tuple[str, str, str]] = ()
@@ -430,8 +423,7 @@ class OccupationChoices:
                 saved = slot_picks(picks, slot_index)
                 if saved != tuple(expect[0]) or sorted(refunds) != sorted(tuple(r) for r in expect[1]):
                     raise ChoicesChanged(Msg("group_stale"))
-        removed = [k for pos, k in picks.items() if pos[0] == slot_index and k not in resolved]
-        try:
+            removed = [k for pos, k in picks.items() if pos[0] == slot_index and k not in resolved]
             self.conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=? AND slot_index=?",
                               (inv.id, slot_index))
             for p, key in enumerate(resolved):
@@ -442,10 +434,8 @@ class OccupationChoices:
             for k in removed:
                 self._drop_occupation_points(inv.id, k, occ, new_picks)
             done = set(pick_positions(occ)) <= new_picks.keys()
-            return self._commit_and_reload(actor_id, inv, "allocation" if done else "choices")
-        except Exception:
-            self.conn.rollback()
-            raise
+            self._sync(actor_id, inv, "allocation" if done else "choices")
+        return self.investigators.get(actor_id, inv.id)
 
     def _drop_occupation_points(self, investigator_id: int, skill_key: str, occ: Occupation, picks) -> None:
         if skill_key in occupation_skills(occ, picks):

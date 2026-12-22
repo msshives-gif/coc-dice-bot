@@ -480,16 +480,25 @@ async def several_sheets(bot):
     assert "your sheets" in denied["body"]
     first = post(await command(bot, "test", B, subject="Spark", opposed=True))
     number = query("SELECT max(contest_id) FROM contests")[0][0]
+    before = query("SELECT count(*) FROM tests")
+    conflicts = [await command(bot, "test", subject=selected, sheet=1),
+                 await command(bot, "answer", contest=number, subject=selected, sheet=1)]
+    assert not any(attempt.sent for attempt in conflicts), [len(attempt.sent) for attempt in conflicts]
+    for attempt in conflicts:
+        assert reply(attempt)["body"] == "Choose one sheet for both your subject (#3) and the sheet option (#1)."
+    assert query("SELECT count(*) FROM tests") == before
     second = (await answer(it, "Drumming"))[1]
     assert second.name == "Drumming · Cedar (52)"
-    prompt = reply(await command(bot, "answer", contest=number, subject=second.value))
+    automatic = reply(await command(bot, "answer", contest=number, subject=second.value))
+    prompt = reply(await command(bot, "answer", contest=number, subject=second.value, sheet=3))
+    assert automatic["body"] == prompt["body"]
     result = await press(bot, prompt, "Confirm")
     msg = post(result)
     assert msg.delivery == "channel" and msg.reference is None
     assert "Cedar" in body(first.data) and "Target 52" in body(msg.data)
     assert query("SELECT character_id FROM tests ORDER BY test_id DESC LIMIT 3") == [(3,), (2,), (3,)]
     punctuated = (await suggest(it, "[A.B]-1"))[1]
-    posted = body(post(await command(bot, "test", subject=punctuated.value)).data)
+    posted = body(post(await command(bot, "test", subject=punctuated.value, sheet=3)).data)
     assert "Craft 12" in posted and "A.B" in posted and "Cedar" in posted and "Target 52" in posted
     with get_conn(DB) as tx, tx:
         tx.execute("UPDATE characters SET name=? WHERE character_id=3", ("Cedar"*14,))
@@ -525,13 +534,19 @@ async def cross_roll_spending(bot):
     assert isinstance(stale, dict) and "out of date" in stale["body"]
     assert "out of date" in reply(await press(bot, decision, "Confirm"))["body"]
     assert pool(3) == (5, 3, 0) and "Chosen" not in body(third.data)
-    old = key(third.data, ADD)
-    for _ in range(3):
+    for _ in range(2):
         await click(bot, key(first.data, ADD))
+    assert pool(3) == (5, 1, 0)
+    a, b = [post(await command(bot, "test", sheet=3, subject="Spark")) for _ in range(2)]
+    number = query(f"SELECT test_id FROM tests WHERE post='{a.id}'")[0][0]
+    await click(bot, key(b.data, ADD))
     assert pool(3) == (5, 0, 0)
-    refused = reply(await click(bot, old))
+    assert a.edits == 0 and {ADD, BURN, "Reroll · 1 ordinary Fate"} <= set(names(a.data))
+    refused = reply(await click(bot, key(a.data, ADD)))
     assert "Not enough Fate" in refused["body"] and pool(3) == (5, 0, 0)
-    assert "bought +0" in body(third.data)
+    assert names(a.data) == ["Set added SL"] == names(reply(await command(bot, "rolls", number=number)))
+    assert "bought +0" in body(a.data) and "bought +1" in body(b.data)
+    assert ADD in names(third.data)
     prompt = reply(await command(bot, "fate session", sheet=3))
     await press(bot, prompt, "Confirm")
 

@@ -83,6 +83,8 @@ async def _refused(it, result, about):
             await posts.redraw(number)
             return
     await replies.private(it, text)
+    if about and about.kind == "test" and f"test:{about.id}" in result.redraw:
+        await posts.redraw(about.id, controls_only=True)
 
 
 async def _saved(it, result, new, confirm, place="channel"):

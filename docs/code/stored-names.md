@@ -86,16 +86,19 @@ Its identifying filename at version 001 belongs to the game. The engine owns
   refers to a previous version of this test. Only a chosen reading stores an
   integer in `chosen`. Adjustments leave all four source fields null.
 - `events` has `event_id`, `request`, `action`, `kind`, `character_id`, `actor`, `authority`
-  (`owner` or `anyone`), `reason`, `lines`, `follows`, `reads`, `reverts`, `pays`,
+  (`owner`, `anyone` or the role supplied by the game's
+  `engine/table/contracts.py::EventScope`), `reason`, `lines`, `follows`, `reads`, `reverts`, `pays`,
   `paid_test_id`, `paid_version`, `created_at`. Each line stores `key`, `old`, `new`,
   `asked`, `row`. Reads store `kind`, `id`, `version`. Only the indexed payment
   columns identify the test and version. Payment JSON holds `effect`, `payer`,
-  `beneficiary`, `source`, `lasting`, `also`.
+  `beneficiary`, `source`, `lasting`, `also`. The game owns the event kinds and
+  any additional role names. Both persist as supplied.
 - `event_causes` has `event_id`, `kind`, `record_id`, `version`. The count uses
   the index on `kind` and `record_id` to find the events for a test.
 - `receipts` has `request`, `outcome`, `created_at` and `confirmation`. The unique
   index `receipts_confirmation` covers non-null confirmation codes. Receipt JSON holds `status` (`done`), `tests`,
-  `contests`, `events`, `made` (`character` and `rows` by collection), `redraw`.
+  `contests`, `events`, `made` (`character` and `rows` by collection), `redraw`. A refusal that closes
+  a question stores `status` (`refused`), `why` and `close_question` (the question number).
 
 Journal installations reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
 for sheet controls (`jlist`, `jpage`, `jedit`, `jform`). The confirmation format

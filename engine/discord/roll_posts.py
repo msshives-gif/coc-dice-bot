@@ -12,6 +12,7 @@ import discord
 from engine.config import GAME
 from engine.discord import announcer, interactions, replies
 from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
 from engine.table import contracts, results
 from engine.table.confirmation import OfferButton
 from engine.table.records import About, Display, Viewer
@@ -90,8 +91,7 @@ class Posts:
 
     def draw(self, number, *, public=False, follow=False):
         """Both numbers resolve to the same comparison. Only the viewer's side gets full detail."""
-        with get_conn(self.path) as tx:
-            tx.execute("BEGIN")
+        with get_conn(self.path) as tx, one_tx(tx, dry=True):
             if not tx.execute("SELECT 1 FROM tests WHERE test_id=? AND channel=?", (number, self.channel)).fetchone():
                 return None
             replacement = tx.execute("SELECT test_id FROM tests WHERE replaces=? AND channel=?",
@@ -129,8 +129,7 @@ class Posts:
                         view=view if view.children else None, allowed_mentions=discord.AllowedMentions.none())
 
     async def recent(self):
-        with get_conn(self.path) as tx:
-            tx.execute("BEGIN")
+        with get_conn(self.path) as tx, one_tx(tx, dry=True):
             rows = tx.execute("SELECT test_id FROM tests WHERE roller=? AND channel=? "
                               "ORDER BY test_id DESC LIMIT 10", (self.user, self.channel)).fetchall()
             lines = [render("jr_recent", self.lang) if rows else render("jr_empty", self.lang)]
@@ -210,7 +209,7 @@ class Posts:
             if moved:
                 await self.redraw(number, saved=True)
 
-    async def redraw(self, number, *, saved=False):
+    async def redraw(self, number, *, saved=False, controls_only=False):
         # Serialize edits so a slow edit of an earlier reading cannot finish last.
         bot = self.it.client
         if not hasattr(bot, "roll_edits"):
@@ -226,7 +225,7 @@ class Posts:
                     (number, row[1]),)
             failed = False
             for side, post in targets:
-                if not post:
+                if not post or (controls_only and side != number):
                     continue
                 try:
                     data = self.draw(side, public=True)
@@ -237,6 +236,8 @@ class Posts:
                 try:
                     channel = getattr(self.it, "channel", None)
                     if data and hasattr(channel, "get_partial_message") and str(channel.id) == self.channel:
+                        if controls_only:
+                            data = {"view": data["view"]}
                         await channel.get_partial_message(int(post)).edit(**data)
                     else:
                         failed = True

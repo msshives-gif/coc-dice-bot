@@ -62,7 +62,8 @@ class TableTests(unittest.TestCase):
         with self.conn() as c:
             svc = CampaignService(c)
             svc.set_assistant(KEEPER, self.cid, CAROL, True)
-            svc._set_member(self.cid, DORA, "player", "active")           # a member, no hero in the campaign
+            with c:
+                svc._set_member(self.cid, DORA, "player", "active")           # a member, no hero in the campaign
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Intimidate", 50)
             InvestigatorService(c).select(ALICE, self.ada_id, None)      # Ada answers in a direct message too
             svc.link_channel(KEEPER, self.cid, SIDE, GUILD)               # a second channel of Masks

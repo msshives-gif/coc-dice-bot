@@ -4,9 +4,12 @@ import sqlite3
 import tempfile
 import unittest
 from contextlib import closing, contextmanager
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
+from cocbot import event_kinds as ek
+from cocbot.campaigns.records import Event
 from cocbot.event_kinds import PULP_HEAL, PULP_LUCK
 from cocbot.campaigns.service import CampaignService
 from engine.storage.connection import connect
@@ -84,6 +87,29 @@ CASES = (
      "低 Pulp 等级的生命值：最大生命值 24 → 12"),
 )
 MIGRATION = "195_event_kinds.py"
+
+
+def test_every_history_kind_has_english_and_chinese_text():
+    # Some kinds share a template or use the kind itself as the key. Exercise History's lookup.
+    kinds = {value for name, value in vars(ek).items()
+             if name.isupper() and isinstance(value, str) and name != "PULP_PREFIX"}
+    samples = {kind: (field, old, new) for _, kind, field, old, new, *_ in CASES}
+    events = []
+    for kind in sorted(kinds):
+        field, old, new = samples.get(kind, ("san", "45", "44"))
+        event = Event(1, 1, 1, "7", kind, field, old, new, None, 23, None, None, "")
+        events.append(event)
+        if kind == ek.SANITY_INT_AFTER:
+            events.append(replace(event, int_attempt="pushed"))
+        elif kind == ek.PULP_AUGMENT_SAN:
+            events.append(replace(event, old_value=None, new_value="insane"))
+    missing = []
+    for event in events:
+        for lang in ("en", "zh"):
+            body = event_line(event, lang, time_style=None).split(" · ", 2)[2]
+            if body.strip() in ("", event.kind):
+                missing.append((event.kind, lang))
+    assert not missing, f"Missing History text among {len(kinds)} kinds: {missing}"
 
 
 # File under cocbot, enclosing function, call, kind expression. One entry per call.

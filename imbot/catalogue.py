@@ -9,6 +9,7 @@ ENGLISH = {
     "sheets_empty": "No sheets yet. Use /sheet with a name to start one.",
     "select_sheet": "Choose your sheet by number. See /sheet to list or create sheets.",
     "select_test": "Choose your sheet by number or enter a value to roll without a sheet.",
+    "sheet_conflict": "Choose one sheet for both your subject (#{selected}) and the sheet option (#{sheet}).",
     "help_body": (
         "**Sheets**\nUse /sheet with a name to start. Edit the scores, advances and Fate, then Finish. "
         "Add specialisations one row at a time. Use the row number to edit and - to clear an optional subject. "

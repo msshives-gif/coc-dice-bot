@@ -104,23 +104,46 @@ uses `cocbot/characters/skill_bases.py::skill_bases` for any value the player ha
 Write through `cocbot/characters/sheet_edit.py::SheetRestService`. Its backstory and key connection
 edits use `cocbot/characters/sheet_log.py::log_sheet_change` in the same transaction.
 
-Find the openers with `grep -rn "BEGIN IMMEDIATE" apps cocbot engine scripts` and
-`grep -rn "one_tx(" apps cocbot engine`. There are several patterns, and one call path can mix them.
+Use `engine/storage/one_tx.py::one_tx` around a writer. It takes the write lock on an idle
+connection. Inside any transaction, even on a plain connection, it opens a savepoint and releases
+only that savepoint on success. An exception undoes the block. Use `dry=True` for a deferred preview that always rolls back, or call
+`discard()` on the yielded connection to abandon a no-op. `tools/transaction_writers.py` checks
+the game and Discord code for direct transaction control. It recognizes literal SQL and simple
+bindings. Review dynamic SQL and indirect calls by hand. Never await inside a writer.
 
-- **The hand-rolled writer.** `if conn.in_transaction: conn.commit()`, then `BEGIN IMMEDIATE`, write,
-  commit or roll back. It appears inline (`RollService.spend_luck`, `cocbot/pulp/service.py::PulpService._run`,
-  `cocbot/campaigns/concealed.py::concealed_check`, `cocbot/campaigns/sanity_day.py::assess`,
-  `cocbot/campaigns/sanity_mythos.py::mythos`, `cocbot/campaigns/sanity_revert.py::rejudge`, the judges in
-  `cocbot/pulp/con_checks.py`) and as small private copies:
-  `cocbot/pulp/roll_talent_service.py::RollTalentService._begin`, `_begin` in `cocbot/rolls/opposed.py`,
-  `cocbot/rolls/improvement.py` and `cocbot/campaigns/wounds.py`, and `_tx` in `cocbot/pulp/amnesia.py`. On a
-  plain connection the first line commits whatever the caller had not committed yet.
-- **One transaction for several writers.** `engine/storage/one_tx.py::one_tx` issues one `BEGIN IMMEDIATE`
-  and yields a `engine/storage/one_tx.py::Shared` connection. On it a writer's `BEGIN` becomes a savepoint,
-  its commit releases the savepoint and its rollback undoes only its own writes. Everything commits when
-  the block ends, and an exception rolls it all back. Inside it, `in_transaction` is false until a nested
-  `BEGIN`, so the hand-rolled writers nest without committing early. `one_tx(conn, dry=True)` always rolls
-  back.
+A normal exit from an owned `get_conn` block with a transaction still open raises an error.
+Never catch a database error from a bare statement and continue writing. SQLite may have rolled
+back the whole transaction. A raw connection or an existing cursor can silently start another
+one, bypassing the checks on `Shared`. To recover from an optional write, put it in a nested
+`one_tx` and catch the error outside that block so the helper can verify the undo first.
+Losing a savepoint or the transaction aborts the owner. For example, a failed refund with a clean
+undo leaves the Luck spend in place. Finish attempts a separate archive copy after saving the
+ready sheet. Even inside a stored answer, an ordinary copy failure now removes the entire
+incomplete copy and keeps the ready sheet and answer. A transaction loss undoes both.
+Choosing a draft's current occupation inside an outer block no longer advances the sheet revision.
+If judgement fails on a check without a supplied transaction, a new specialization now rolls back too. No caller uses that path.
+
+A standalone sheet edit finishes before it reloads the sheet for the reply. Reads used to
+calculate changes or write History stay inside. See [one check](a-check.md) for the independent
+steps of a roll, including naming a skill, storing the roll and settling follow-ups.
+
+For a journal action, `engine/table/actions.py::run` owns the transaction and checks for a
+receipt before it calls the game. A game can return an `engine/table/contracts.py::EventScope`
+from its `event_scope` callback for an action outside the test and offer flows. Resolve the
+affected sheets and prices from the callback's reader. Check the actor's rights in the game
+writer. Each permit covers one event, with any payment on the payer's own sheet. Include extra
+sheets in `characters` when only the game's tables change for them. Every required or optional
+price protects its balance, even when the charge is skipped. List keys in an event's `adjusts`
+to allow separate changes on its lines. These checks cover journal events for this request
+and payer balances. Games must use the journal API. Direct SQL and triggers inserting journal
+rows are outside the contract. Supply a unique request ID, such as the Discord interaction ID.
+The runner looks up receipts by that ID alone.
+
+To close a stale question on refusal, name it in the scope and return a refused outcome
+with `close_question` set to that number before writing anything. The runner marks the open
+question stale and saves a receipt that returns the same refusal on retry. It rejects extra
+changes, including trigger writes. Other refusals roll back the entire action.
+
 - **Answering a stored question.** `cocbot/campaigns/questions.py::answering` is `one_tx` plus the
   question's checks before the yield and `finish` after it. `apps/discord_bot/posts/questions.py::Question.answering`
   wraps it and also installs `engine/storage/connection.py::using_connection`, so any helper in the block that
@@ -131,20 +154,8 @@ Find the openers with `grep -rn "BEGIN IMMEDIATE" apps cocbot engine scripts` an
   `CampaignService.spend_luck_in_tx`, `CampaignService.pulp_change_in_tx`, `CampaignService._set_value`,
   `CampaignService._log`, `cocbot/campaigns/questions.py::ask`, and `hits.apply`, which raises
   `RuntimeError` when no write transaction is open.
-- **The campaign service's unit of work.** `cocbot/campaigns/roster.py::CampaignRoster._tx` returns a
-  `_Transaction` that commits on success and rolls back on an exception. It issues no `BEGIN`, so the
-  transaction is the deferred one `sqlite3` starts at the first write.
-- **`with get_conn(path) as conn, conn:`** uses `sqlite3`'s own context manager, which commits at the end
-  of the block (for example `cocbot/campaigns/questions.py::expire` at start-up, and
-  `cocbot/db/sheet_outbox.py::mark`).
-- **`with conn:` around an explicit `BEGIN IMMEDIATE`.** `cocbot/bug_reports.py::_save` saves a report this
-  way, in two transactions: the report with its private snapshot first, then the shareable file
-  (`bug_report_shares`), so a failure of the second loses only the file. `/report` waits at most a second for a
-  busy database (0.3 s for the file) and answers "not saved" rather than wait longer.
-- **Small commits of their own.** `Question.ask` without a `tx`, `Question.present` and `posted` open a
-  connection through `get_conn` and commit one small write. Inside an answering block `get_conn` hands
-  them the block's `Shared` connection, where that commit does nothing, so they join the block.
-  `cocbot/combat.py::record_range` commits on the connection it is given.
+- **Reports.** `cocbot/bug_reports.py::_save` uses two blocks so that a failure to make the
+  shareable file can leave the private report intact.
 
 The sheet outbox rows are written by triggers on whatever connection makes the change, so they commit or
 roll back with it. Every connection must come from `engine/storage/connection.py::connect` (through `get_conn`),

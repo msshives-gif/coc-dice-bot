@@ -4,6 +4,8 @@ See combat_hits for rolling one hit, combat_fire for volleys and shot limits,
 and combat_attacks for opposed attacks and Heavy Hitter payments."""
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import json
 import re
 import sqlite3
@@ -11,6 +13,7 @@ from dataclasses import dataclass, field, replace
 from typing import List, Optional, Tuple
 
 from cocbot import event_kinds as ek
+from engine.storage.one_tx import one_tx
 from engine.config import private_path, settings
 from cocbot.rolls.outcome import outcome
 from engine.rolling import dice
@@ -393,8 +396,8 @@ HH_KEY = "heavy_hitter"
 # --- stored rows ----------------------------------------------------------------------------------------------
 
 def record_range(conn: sqlite3.Connection, roll_id: int, band: str) -> None:
-    conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (int(roll_id), band))
-    conn.commit()
+    with one_tx(conn):
+        conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (int(roll_id), band))
 
 
 def range_of(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
@@ -582,19 +585,18 @@ def store_damage(conn: sqlite3.Connection, key: str, roll_id: Optional[int], use
                  campaign_id: Optional[int], investigator_id: Optional[int], weapon_name: str, detail: dict,
                  commit: bool = True) -> Tuple[Damage, bool]:
     """(the row, whether it is new). A key already stored keeps its first roll."""
-    cur = conn.execute("INSERT OR IGNORE INTO combat_damage (request_key, roll_id, user_id, campaign_id, "
-                       "investigator_id, weapon_name, detail_json) VALUES (?,?,?,?,?,?,?)",
-                       (key, roll_id, str(user_id), campaign_id, investigator_id, weapon_name,
-                        json.dumps(detail, ensure_ascii=False, sort_keys=True)))
-    new = bool(cur.rowcount)
-    if commit:
-        conn.commit()
+    with one_tx(conn) if commit else nullcontext():
+        cur = conn.execute("INSERT OR IGNORE INTO combat_damage (request_key, roll_id, user_id, campaign_id, "
+                           "investigator_id, weapon_name, detail_json) VALUES (?,?,?,?,?,?,?)",
+                           (key, roll_id, str(user_id), campaign_id, investigator_id, weapon_name,
+                            json.dumps(detail, ensure_ascii=False, sort_keys=True)))
+        new = bool(cur.rowcount)
     return damage_by_key(conn, key), new  # type: ignore[return-value]
 
 
 def set_armour(conn: sqlite3.Connection, damage_id: int, armour: Optional[int], actor: object) -> None:
-    conn.execute("UPDATE combat_damage SET armour=?, armour_by=? WHERE damage_id=?", (armour, str(actor), int(damage_id)))
-    conn.commit()
+    with one_tx(conn):
+        conn.execute("UPDATE combat_damage SET armour=?, armour_by=? WHERE damage_id=?", (armour, str(actor), int(damage_id)))
 
 
 def claim_apply(conn: sqlite3.Connection, damage_id: int, investigator_id: int, actor: object) -> bool:

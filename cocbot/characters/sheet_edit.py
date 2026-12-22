@@ -232,7 +232,8 @@ class SheetRestService:
                        changes: Mapping[str, object]) -> Investigator:
         svc = self.investigators
         with svc.writing(actor_id, investigator_id, expect_rev) as inv:
-            return svc._write(inv, dict(changes))
+            svc._write(inv, dict(changes))
+        return svc.get(actor_id, inv.id)
 
     def set_backstory(self, actor_id: object, investigator_id: int, values: Mapping[str, object],
                       expect_rev: Optional[int] = None) -> Investigator:
@@ -265,7 +266,8 @@ class SheetRestService:
                 changes["key_connection"] = None
                 self.key_emptied = shown
                 log_sheet_change(self.conn, inv.id, inv.status, actor_id, ek.SHEET_KEY_CONNECTION, "key_connection", marked, None)
-            return svc._write(inv, changes)
+            svc._write(inv, changes)
+        return svc.get(actor_id, inv.id)
 
     def set_key_connection(self, actor_id: object, investigator_id: int, box: Optional[str],
                            expect_rev: Optional[int] = None) -> Investigator:
@@ -278,7 +280,8 @@ class SheetRestService:
                 raise ValidationError(Msg("sw_p_key_empty", box=Msg("b1_box_" + box)))
             log_sheet_change(self.conn, inv.id, inv.status, actor_id, ek.SHEET_KEY_CONNECTION, "key_connection",
                              load(self.conn, inv.id).key_connection, box)
-            return svc._write(inv, {"key_connection": box})
+            svc._write(inv, {"key_connection": box})
+        return svc.get(actor_id, inv.id)
 
     def set_story(self, actor_id: object, investigator_id: int, text: object,
                   expect_rev: Optional[int] = None) -> Investigator:
@@ -410,7 +413,8 @@ class SheetRestService:
             if n != 1:
                 raise ValidationError(Msg("b1_weapon_gone"))
             drop_unused(self.conn)              # a weapon is a use of the specialization it names
-            return svc._write(inv, {})
+            svc._write(inv, {})
+        return svc.get(actor_id, inv.id)
 
 
 __all__ = ["BACKSTORY_FORMS", "SheetRestService", "split_weapon_tail", "split_weapon_tail4",

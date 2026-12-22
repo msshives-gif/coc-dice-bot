@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass, replace
 from functools import wraps
 
 from engine.storage.one_tx import Shared
-from engine.table.contracts import Reader, Values, allocate
+from engine.table.contracts import EventScope, Reader, Values, allocate
 from engine.table.records import Price, Request, Scalar, Source, Throw, Version
 
 
@@ -160,6 +160,11 @@ class Journal:
     now: int
     rules_version: int
     _dice: Callable[[], tuple[Throw, ...]] = tuple
+    scope: EventScope | None = None
+
+    @property
+    def throws(self) -> tuple[Throw, ...]:
+        return self._dice()
 
     @_operation
     def __post_init__(self):
@@ -169,7 +174,7 @@ class Journal:
     @_operation
     def start(self, name: str, variant: str, limit: int) -> Journal | None:
         """Only allocation can bind a new sheet to the current action."""
-        if self.request.action.character is not None or self.tx._journal_request != self.request:
+        if self.scope or self.request.action.character is not None or self.tx._journal_request != self.request:
             raise UnauthorizedRecord("This action already has a character")
         number = allocate(self.tx, self.request.actor, name, variant, limit)
         if number is None:
@@ -178,9 +183,12 @@ class Journal:
         self.tx._journal_request = bound
         return replace(self, request=bound)
 
-    def _authorize(self, character):
-        # Additional table rights must explicitly permit a different character.
-        if self.request != self.tx._journal_request or character != self.request.action.character:
+    def _authorize(self, character, kind=None):
+        allowed = character == self.request.action.character
+        if self.scope:
+            allowed = kind is not None and any(
+                (p.kind, p.character) == (kind, character) for p in self.scope.required + self.scope.optional)
+        if self.request != self.tx._journal_request or not allowed:
             raise UnauthorizedRecord("No authority for this character")
 
     @_operation
@@ -242,7 +250,8 @@ class Journal:
               follows: int | None = None, causes: tuple[Version, ...] = (), reads: tuple[Version, ...] = (),
               reverts: int | None = None, pays: Pays | None = None) -> int:
         req = self.request
-        self._authorize(character_id)
+        self._authorize(character_id, kind)
+        authority = self.scope.authority if self.scope else req.authority
         first, = self.tx.execute("SELECT min(event_id) FROM events WHERE request=?", (req.request,)).fetchone()
         if follows is not None and self.tx.execute(
                 "SELECT 1 FROM events WHERE event_id=? AND request<>?", (follows, req.request)).fetchone() is None:
@@ -268,7 +277,7 @@ class Journal:
             INSERT INTO events(request, action, kind, character_id, actor, authority, reason, lines,
                                follows, reads, reverts, pays, paid_test_id, paid_version, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (req.request, first, kind, character_id, req.actor, req.authority, reason,
+        """, (req.request, first, kind, character_id, req.actor, authority, reason,
               json.dumps(lines, default=asdict), follows, json.dumps(reads, default=asdict), reverts,
               json.dumps(metadata) if pays else None, test, version, self.now)).lastrowid
         self.tx.executemany("INSERT INTO event_causes(event_id, kind, record_id, version) VALUES (?, ?, ?, ?)",
@@ -376,8 +385,9 @@ class Journal:
         return tests, self._contests(tests)
 
     @_operation
-    def check(self, offered: Price | None, before: Values | None,
-              confirmed: Price | None, after: Values | None) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
+    def check(self, offered: Price | None, before: Values | dict[int, Values] | None,
+              confirmed: Price | None, after: Values | dict[int, Values] | None
+              ) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
         """Inspect the actual writes, so a rolled-back savepoint contributes nothing."""
         key = (self.request.request,)
         missing = self.tx.execute("""
@@ -395,13 +405,33 @@ class Journal:
 
         events = {}
         payments = {}
-        for event, character, pays, test, version, lines in self.tx.execute("""
-                SELECT event_id, character_id, pays, paid_test_id, paid_version, lines
-                FROM events WHERE request=? ORDER BY event_id""", key):
+        rows = self.tx.execute("""
+                SELECT event_id, character_id, pays, paid_test_id, paid_version, lines, kind, actor, authority
+                FROM events WHERE request=? ORDER BY event_id""", key).fetchall()
+        required = list(self.scope.required) if self.scope else []
+        optional = list(self.scope.optional) if self.scope else []
+        adjustments = {}
+        for event, character, pays, test, version, lines, kind, actor, authority in rows:
             event_lines = tuple(Line(**v) for v in json.loads(lines))
             events[event] = character, event_lines
             if pays is not None:
                 payments[event] = _Payment(Pays(**json.loads(pays), test=test, version=version), event_lines)
+            if self.scope:
+                if (actor, authority) != (self.request.actor, self.scope.authority):
+                    raise UnauthorizedRecord(event)
+                if event in payments and payments[event].pays.beneficiary not in before:
+                    raise UnauthorizedRecord(event)
+                price = payments[event].changes() if event in payments else None
+                choices = [p for p in required + optional if (p.kind, p.character) == (kind, character)]
+                if not choices:
+                    raise UnauthorizedRecord(event)
+                permit = next((p for p in choices if p.price == price), None)
+                if permit is None:
+                    raise WrongPrice(event)
+                (required if permit in required else optional).remove(permit)
+                adjustments[event] = permit.adjusts
+        if required or (self.scope and versions):
+            raise UnauthorizedRecord("Incomplete or unexpected records")
 
         claims = Counter(event for _, _, ids in versions.values() for event in ids)
         for event, payment in payments.items():
@@ -436,18 +466,33 @@ class Journal:
                 raise WrongPrice("Action payments differ from the agreed price")
         if versions and payments and (len(versions) != 1 or any(p.pays.test is None for p in payments.values())):
             raise WrongPayment("A payment must name the version written by this action")
-        self._check_debits(events, payments, before, after)
+        if self.scope:
+            protected = {}
+            for permit in self.scope.required + self.scope.optional:
+                if permit.price:
+                    protected.setdefault(permit.character, set()).update(permit.price)
+            for event, payment in payments.items():
+                if payment.pays.payer != events[event][0]:
+                    raise UnsettledDebit(payment.pays.payer)
+            for payer, keys in protected.items():
+                group = {i: p for i, p in payments.items() if p.pays.payer == payer}
+                self._check_debits(payer, events, group, before.get(payer), after.get(payer), keys, adjustments)
+        else:
+            self._check_debits(self.request.action.character, events, payments, before, after)
         return tuple(versions), tuple(events), self._contests(versions)
 
-    def _check_debits(self, events: dict[int, tuple[int | None, tuple[Line, ...]]],
-                      payments: dict[int, _Payment], before: Values | None, after: Values | None) -> None:
-        if not payments:
+    def _check_debits(self, character, events: dict[int, tuple[int | None, tuple[Line, ...]]],
+                      payments: dict[int, _Payment], before: Values | None, after: Values | None,
+                      protected=(), adjustments=None) -> None:
+        if not payments and not protected:
             return
-        character = self.request.action.character
         if before is None or after is None or character is None:
             raise UnsettledDebit("Missing payer")
         balances = {(v.key, v.row): v.now for v in before.items}
-        paid = set()
+        actual = {(v.key, v.row): v.now for v in after.items}
+        paid = {key for key in balances.keys() | actual.keys() if key[0] in protected}
+        if any(key not in balances or key not in actual for key in paid):
+            raise UnsettledDebit("Changed balance rows")
         for event, payment in payments.items():
             if payment.pays.payer != character or events[event][0] != character or not payment.lines:
                 raise UnsettledDebit(payment.pays.payer)
@@ -458,12 +503,16 @@ class Journal:
             for line in lines:
                 key = (line.key, line.row)
                 if key not in paid:
+                    if line.key in protected:
+                        raise UnsettledDebit(key)
                     continue
+                if (protected and event not in payments and line.new != line.old
+                        and line.key not in adjustments[event]):
+                    raise UnsettledDebit(key)
                 if (type(line.old) is not int or type(line.new) is not int
                         or balances.get(key) != line.old or (event in payments and line.new == line.old)):
                     raise UnsettledDebit(key)
                 balances[key] = line.new
-        actual = {(v.key, v.row): v.now for v in after.items}
         for key in paid:
             if actual.get(key) != balances[key]:
                 raise UnsettledDebit(key)

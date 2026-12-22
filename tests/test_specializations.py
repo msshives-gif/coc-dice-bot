@@ -17,6 +17,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+from engine.storage.one_tx import one_tx
 from tests.helpers import fresh_db, prepared_db
 
 try:
@@ -474,7 +475,7 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(self.points(a)[0]["survival__jungle"], (0, 15))
         self.assertIn("Survival (Jungle)", kw["content"])
         # the hero's own specialization is in the picker now; another player's is not
-        with self.conn() as conn:
+        with self.conn() as conn, one_tx(conn):
             from cocbot.specializations import ensure
             ensure(conn, "survival", "Mountain")
         _, view = self.step(a, "allocation", picking=True, query="survival")
@@ -522,7 +523,7 @@ class ScreenTests(unittest.TestCase):
         from cocbot.occupations.service import CreationService
         from cocbot.specializations import ensure
         a = self.hero()
-        with self.conn() as conn:
+        with self.conn() as conn, conn:
             mandarin = ensure(conn, "language_foreign", "Mandarin")
             ensure(conn, "language_foreign", "Basque")                    # someone else's
             svc = CreationService(conn)
@@ -549,7 +550,7 @@ class ScreenTests(unittest.TestCase):
         self.assertNotIn("language_foreign__basque", [c.value for c in self.arun(auto(it, "basq"))])
         # a specialization picked but holding no points: offered at its base
         b = self.hero(owner=BOB)
-        with self.conn() as conn:
+        with self.conn() as conn, conn:
             CreationService(conn).set_pick(BOB, b, ANTIQUARIAN_LANGUAGE_SLOT, 0, ensure(conn, "language_foreign",
                                                                                          "Basque"))
         it = fake_interaction(BOB)

@@ -26,6 +26,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+from engine.storage.one_tx import one_tx
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.hits import dead
 from cocbot.campaigns.quick_adjust import quick_adjust
@@ -333,10 +334,7 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
             if _hold_pending(conn, lambda: context(CampaignService(conn)), cost, record):
                 return out[0]
         raise InvalidState(Msg("ps_busy"))
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         _gate(conn, user_id, _roll(conn, roll_id))
         inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id).inv
         if inv.id != roll.investigator_id:
@@ -351,10 +349,6 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
             touch(conn, inv.id)
             repo.update(conn, inv.id, {"mp_current": new})
         record(inv, None, old, new)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return out[0]
 
 
@@ -364,19 +358,11 @@ class _Short(Exception):
 
 def _hold_pending(conn: sqlite3.Connection, context, cost: int, record) -> bool:
     """Record a pending or closed cost under the lock. Retry if the hero can now pay it."""
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         ctx, mp = context()
         if cost <= mp and not dead(conn, ctx.campaign.id, ctx.investigator.id):
-            conn.rollback()
             return False
         record(ctx.investigator, ctx.campaign.id, mp, mp)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return True
 
 
@@ -504,10 +490,7 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
         res = quick_adjust(conn, user_id, resolve, raw, reason=reason or None, after=after,
                            source="psychic", planned=receipt)
         return dataclasses.replace(out[0], result=res)
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         pending_gate(conn, user_id, roll_id)
         inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id).inv
         if inv.id != p.investigator_id:
@@ -529,10 +512,6 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
             repo.update(conn, inv.id, values)
         q = settled(mp, values["mp_current"], hp_old, hp_new)
         _replace(conn, q)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return Settled(q)
 
 
@@ -617,13 +596,9 @@ def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, c
         res = quick_adjust(conn, user_id, resolve, {"hp": f"-{receipt.damage}"}, reason=reason or None,
                            after=after, source="psychic", planned=receipt)
         return dataclasses.replace(out[0], result=res)
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         q0 = stored(conn, p.roll_id)
         if q0 is None or q0.con != FAILED:
-            conn.rollback()
             return None
         inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id).inv
         if inv.id != p.investigator_id:
@@ -635,10 +610,6 @@ def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, c
                        expected={"hp": receipt.old}, planned=receipt, touch=True).new
         q = settled(hp_old, hp_new)
         _replace(conn, q, FAILED)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return Settled(q)
 
 

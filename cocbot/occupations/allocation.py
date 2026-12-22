@@ -134,7 +134,7 @@ class SkillAllocation(OccupationChoices):
         longer are those, nothing is saved (ChoicesChanged) and the confirmation is shown again.
         ``expect_rev``: the revision the screen was drawn from, compared before anything else (StaleScreen).
         """
-        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+        with self.investigators.write_attempt(actor_id, investigator_id, expect_rev) as (inv, tx):
             self._require_draft(inv)
             if expect is not None:
                 now = load_points(self.conn, inv.id)
@@ -151,10 +151,9 @@ class SkillAllocation(OccupationChoices):
             result = self.preview_batch(inv, resolved, mode)
             if not result.ok:
                 raise BatchRejected(result)       # the revision and any definition rolled back (writing)
-        if not result.changes:
-            self.conn.rollback()                  # nothing to save (a specialization named for nothing is not kept)
-            return inv, result
-        try:
+            if not result.changes:
+                tx.discard()
+                return inv, result
             self._hold_skill_mode(inv)
             for ch in result.changes:
                 # a hand-entered value equal to base carries no information
@@ -179,10 +178,8 @@ class SkillAllocation(OccupationChoices):
                         """,
                         (inv.id, ch.key, o, i),
                     )
-            return self._commit_and_reload(actor_id, inv, "allocation"), result
-        except Exception:
-            self.conn.rollback()
-            raise
+            self._sync(actor_id, inv, "allocation")
+        return self.investigators.get(actor_id, inv.id), result
 
     # --- Pulp archetype points (docs/PULP.md 1.13) ------------------------------------
     def _pulp_draft(self, actor_id: object, investigator_id: int) -> Investigator:
@@ -224,7 +221,7 @@ class SkillAllocation(OccupationChoices):
         """Apply archetype-point edits atomically (all or none); raises BatchRejected-like
         ``ArchetypeRejected`` when any edit or the final budget breaks the rules. ``pending``: as in
         allocate_batch."""
-        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+        with self.investigators.write_attempt(actor_id, investigator_id, expect_rev) as (inv, tx):
             if not self._require_draft(inv).is_pulp:
                 raise InvalidState(Msg("pulp_only"))
             specs.ensure_all(self.conn, pending)
@@ -237,10 +234,9 @@ class SkillAllocation(OccupationChoices):
             result = self.preview_archetype_batch(inv, resolved, mode)
             if not result.ok:
                 raise ArchetypeRejected(result)   # the revision and any definition rolled back (writing)
-        if not result.changes:
-            self.conn.rollback()                  # nothing to save (a specialization named for nothing is not kept)
-            return inv, result
-        try:
+            if not result.changes:
+                tx.discard()
+                return inv, result
             for ch in result.changes:
                 # a hand-entered value equal to base carries no information (as in allocate_batch)
                 self.conn.execute("DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
@@ -255,10 +251,8 @@ class SkillAllocation(OccupationChoices):
                 )
             self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
                               "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
-            return self._commit_and_reload(actor_id, inv, "allocation"), result
-        except Exception:
-            self.conn.rollback()
-            raise
+            self._sync(actor_id, inv, "allocation")
+        return self.investigators.get(actor_id, inv.id), result
 
     # --- formula choice ------------------------------------------------------------
     def set_formula_stat(self, actor_id: object, investigator_id: int, stat: Optional[str],
@@ -274,7 +268,6 @@ class SkillAllocation(OccupationChoices):
                                               occupation={"en": occ.name_en, "zh": occ.name_zh or occ.name_en},
                                               stats=", ".join(alts) or "—"))
             repo.update(self.conn, inv.id, {"skill_point_stat": stat})
-            self.conn.commit()
         return self.investigators.get(actor_id, inv.id)
 
     # --- the quick-fire skill step (cocbot.pulp.quick_skills; Pulp Cthulhu p. 41) -------------------
@@ -320,53 +313,48 @@ class SkillAllocation(OccupationChoices):
                 raise NotFound(Msg("no_manual_value", names, skill=sd.key))
             value = manual[sd.key]
             if action == "discard":
-                try:
-                    self.conn.execute("DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
-                                      "AND source='manual' AND specialization=''", (inv.id, sd.key))
-                    return self._commit_and_reload(actor_id, inv)
-                except Exception:
-                    self.conn.rollback()
-                    raise
-            if action != "convert":
-                raise ValidationError(Msg("reconcile_action"))
-            if not skill_offered(self.conn, inv.ruleset, sd.key):
-                raise ValidationError(Msg("skill_not_in_ruleset", names, skill=sd.key))
-
-            base = skill_bases(self.conn, inv).get(sd.key)
-            if base is None:
-                raise InvalidState(Msg("base_unknown", names, skill=sd.key))
-            if sd.key == CTHULHU_MYTHOS:
-                raise ValidationError(Msg("mythos_cannot_convert"))
-            why = gate_refusal(self.conn, inv, sd.key, names) if value > int(base) else None
-            if why is not None:
-                raise ValidationError(why)
-            # archetype points already on the skill are part of the value
-            arch_on = _extra_points(self.conn, inv).get(sd.key, 0)      # archetype and package points
-            needed = value - int(base) - arch_on
-            if needed < 0:
-                if arch_on:
-                    raise ValidationError(Msg("below_base_arch", names, skill=sd.key, value=value, base=base, arch=arch_on))
-                raise ValidationError(Msg("below_base", names, skill=sd.key, value=value, base=base))
-            points = load_points(self.conn, inv.id)
-            cur_o, cur_i = points.get(sd.key, (0, 0))
-            spent_o = sum(o for k, (o, _) in points.items() if k != sd.key)
-            spent_i = sum(i for k, (_, i) in points.items() if k != sd.key)
-            ob, ib = self._budget_totals(inv, occ, points)
-            picks = load_picks(self.conn, inv.id)
-            use_o = 0
-            if sd.key in occupation_skills(occ, picks) and ob is not None and not QS.applies(inv, self.conn):   # values
-                use_o = max(0, min(needed, ob - spent_o))
-            use_i = needed - use_o
-            cap = self.creation_cap(inv)
-            if inv.is_pulp:   # archetype points count; no 99 cap (docs/PULP.md 1.13, 1.15)
-                err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i),
-                                       skill_max=SKILL_MAX, archetype_points=arch_on, cap=cap)
+                self.conn.execute("DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
+                                  "AND source='manual' AND specialization=''", (inv.id, sd.key))
             else:
-                err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i),
-                                       archetype_points=arch_on, cap=cap)
-            if err:
-                raise ValidationError(Msg("convert_failed", names, skill=sd.key, value=value, reason=err))
-            try:
+                if action != "convert":
+                    raise ValidationError(Msg("reconcile_action"))
+                if not skill_offered(self.conn, inv.ruleset, sd.key):
+                    raise ValidationError(Msg("skill_not_in_ruleset", names, skill=sd.key))
+
+                base = skill_bases(self.conn, inv).get(sd.key)
+                if base is None:
+                    raise InvalidState(Msg("base_unknown", names, skill=sd.key))
+                if sd.key == CTHULHU_MYTHOS:
+                    raise ValidationError(Msg("mythos_cannot_convert"))
+                why = gate_refusal(self.conn, inv, sd.key, names) if value > int(base) else None
+                if why is not None:
+                    raise ValidationError(why)
+                # archetype points already on the skill are part of the value
+                arch_on = _extra_points(self.conn, inv).get(sd.key, 0)      # archetype and package points
+                needed = value - int(base) - arch_on
+                if needed < 0:
+                    if arch_on:
+                        raise ValidationError(Msg("below_base_arch", names, skill=sd.key, value=value, base=base, arch=arch_on))
+                    raise ValidationError(Msg("below_base", names, skill=sd.key, value=value, base=base))
+                points = load_points(self.conn, inv.id)
+                cur_o, cur_i = points.get(sd.key, (0, 0))
+                spent_o = sum(o for k, (o, _) in points.items() if k != sd.key)
+                spent_i = sum(i for k, (_, i) in points.items() if k != sd.key)
+                ob, ib = self._budget_totals(inv, occ, points)
+                picks = load_picks(self.conn, inv.id)
+                use_o = 0
+                if sd.key in occupation_skills(occ, picks) and ob is not None and not QS.applies(inv, self.conn):   # values
+                    use_o = max(0, min(needed, ob - spent_o))
+                use_i = needed - use_o
+                cap = self.creation_cap(inv)
+                if inv.is_pulp:   # archetype points count; no 99 cap (docs/PULP.md 1.13, 1.15)
+                    err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i),
+                                           skill_max=SKILL_MAX, archetype_points=arch_on, cap=cap)
+                else:
+                    err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i),
+                                           archetype_points=arch_on, cap=cap)
+                if err:
+                    raise ValidationError(Msg("convert_failed", names, skill=sd.key, value=value, reason=err))
                 self._hold_skill_mode(inv)
                 self.conn.execute("DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
                                   "AND source='manual' AND specialization=''", (inv.id, sd.key))
@@ -379,7 +367,5 @@ class SkillAllocation(OccupationChoices):
                     """,
                     (inv.id, sd.key, use_o, use_i),
                 )
-                return self._commit_and_reload(actor_id, inv)
-            except Exception:
-                self.conn.rollback()
-                raise
+            self._sync(actor_id, inv)
+        return self.investigators.get(actor_id, inv.id)

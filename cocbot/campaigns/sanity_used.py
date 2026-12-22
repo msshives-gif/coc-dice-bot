@@ -18,6 +18,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+from engine.storage.one_tx import one_tx
 from cocbot.event_kinds import DEVELOPMENT_PHASE
 from engine.text.i18n import render
 
@@ -151,16 +152,12 @@ def development_phase(conn: sqlite3.Connection, actor_id: object, campaign_id: i
     from cocbot.campaigns.service import CampaignService
     from cocbot.db import repo_investigators as repo
     svc = CampaignService(conn)
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         recent = conn.execute(
             "SELECT 1 FROM campaign_events WHERE campaign_id=? AND kind=? AND reverted_by_event_id IS NULL AND "
             "julianday('now') - julianday(utc_epoch(created_at), 'unixepoch') < ?",
             (int(campaign_id), DEVELOPMENT_PHASE, PHASE_WINDOW_SECONDS / 86400.0)).fetchone()
         if recent is not None:
-            conn.rollback()
             return False, []
         before = {iid: tallies(conn, campaign_id, iid) for iid in investigator_ids}
         svc._log(campaign_id, actor_id, DEVELOPMENT_PHASE)
@@ -171,10 +168,6 @@ def development_phase(conn: sqlite3.Connection, actor_id: object, campaign_id: i
             for t in before[iid]:
                 if t.lost > 0:
                     rows.append(PhaseRow(inv.name if inv else "?", t.name, t.lost, after[t.key].lost, t.cap))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return True, rows
 
 

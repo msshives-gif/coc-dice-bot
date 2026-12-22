@@ -12,6 +12,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Callable, Optional
 
+from engine.storage.one_tx import one_tx
 from cocbot.event_kinds import CONCEALED_ROLL as CONCEALED, CONCEALED_POST as POSTED
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
@@ -31,10 +32,7 @@ def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int
     transaction; refusals (Keeper roles, active participant, the subject) write nothing. ``title``: the /check label
     step (a specialization named in the viewer's language)."""
     svc = CampaignService(conn)
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         entry = svc.entry(actor_id, campaign_id, investigator_id)       # Keeper roles; an active participant
         camp = svc.require_keeper(actor_id, campaign_id)
         version, rules = svc.channel_rules(camp.id)
@@ -56,10 +54,6 @@ def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int
                    difficulty=Msg(f"diff_{roll.difficulty}"), natural=f"{roll.natural:02d}",
                    level=Msg(f"lvl_{outcome(roll).level.name}"))
         svc._log(camp.id, actor_id, CONCEALED, inv.id, "roll", None, encode_msgs([line]), ref_id=roll.id)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return roll
 
 
@@ -74,10 +68,7 @@ def post_concealed(conn: sqlite3.Connection, actor_id: object, roll_id: int, rec
     """"Post it": a Keeper or assistant of its campaign makes a concealed check public, once. Logs ``concealed_post``;
     a second press is refused (InvalidState) and writes nothing. ``record=False``: the same refusals, nothing written
     (asked before the post is sent; the post is recorded only once it went out)."""
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         campaign_id = concealed_campaign(conn, roll_id)
         if campaign_id is None:
             raise NotFound(Msg("roll_not_found"))
@@ -88,13 +79,8 @@ def post_concealed(conn: sqlite3.Connection, actor_id: object, roll_id: int, rec
             raise InvalidState(Msg("ks_already_posted"))
         roll = RollService(conn)._get(roll_id)
         if not record:
-            conn.rollback()
             return roll  # type: ignore[return-value]
         svc._log(campaign_id, actor_id, POSTED, roll.investigator_id, "roll", None, f"#{roll.id}", ref_id=roll.id)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return roll  # type: ignore[return-value]
 
 

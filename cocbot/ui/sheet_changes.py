@@ -70,6 +70,12 @@ def net_changes(changes):
             key += (row["new_value"] or row["old_value"],)
         first = net.get(key, row)
         net[key] = {**row, "old_value": first["old_value"]}
+    # A later write in the same action can change the cap after the resource was recorded.
+    for field in RESOURCES:
+        current_row = net.get((field, None))
+        maximum = net.get((field + "_max", None))
+        if current_row and maximum:
+            current_row["maximum"] = maximum["new_value"]
     return [r for r in net.values() if r["old_value"] != r["new_value"]], len(net) == len(changes)
 
 

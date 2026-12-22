@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from typing import Optional
 
 from cocbot import event_kinds as ek
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns.sanity_int import int_later
 from cocbot.rolls.outcome import outcome
 from engine.errors import InvalidState
@@ -154,10 +155,7 @@ def push(svc: RollService, user_id: object, roll_id: int, line: str) -> PushOutc
     if not str(line or "").strip():
         raise InvalidState(Msg("push_line_needed"))
     conn = svc.conn
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         first = svc.get(user_id, roll_id)
         from cocbot.campaigns.standing import require_roll  # an ended campaign, a hero gone
         require_roll(conn, first)
@@ -188,10 +186,6 @@ def push(svc: RollService, user_id: object, roll_id: int, line: str) -> PushOutc
         _psychic_line(svc, user_id, new_id)
         from cocbot.pulp.insane_failures import record_push
         record_push(conn, svc._get(new_id))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return PushOutcome(svc._get(new_id), svc._get(first.id))  # type: ignore[arg-type]
 
 

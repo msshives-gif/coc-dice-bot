@@ -86,7 +86,7 @@ def pinned(db_path: str, roller: object, original, subject: str) -> tuple:
     try:
         with get_conn(db_path) as conn:
             plan = plan_check(conn, roller, getattr(original, "guild_id", None), getattr(original, "channel_id", None),
-                              subject)
+                              subject, pending=[])
     except Exception:                                   # noqa: BLE001 - not rollable now: nothing matches
         return None, None
     return _pin_of(plan)

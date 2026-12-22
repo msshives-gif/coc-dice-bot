@@ -7,6 +7,8 @@ that disappear from the JSON are marked retired, never deleted.
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import json
 import re
 import sqlite3
@@ -14,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from engine.storage.one_tx import one_tx
 from engine.config import PREFIX, private_path, setting, settings
 from engine.text.i18n import Msg
 from cocbot.occupations.zh_parser import CATEGORY_OPTIONS
@@ -221,9 +224,10 @@ def sync_all(conn: sqlite3.Connection, sources: Sequence[Tuple[str, Path]]) -> L
     disabled) retires nothing. Returns (scope, entries, retired) per source.
     """
     out: List[Tuple[str, int, int]] = []
-    try:
-        for scope, path in sources:
-            keys = _upsert_file(conn, path)
+    files = [(scope, _read_file(path)) for scope, path in sources]
+    with one_tx(conn):
+        for scope, data in files:
+            keys = _upsert_file(conn, data)
             where, args = _scope_sql(scope)
             marks = ",".join("?" for _ in keys) or "''"
             retired = conn.execute(
@@ -231,17 +235,17 @@ def sync_all(conn: sqlite3.Connection, sources: Sequence[Tuple[str, Path]]) -> L
                 f"AND key NOT IN ({marks})", (*args, *keys)
             ).rowcount
             out.append((scope, len(keys), retired))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return out
 
 
-def _upsert_file(conn: sqlite3.Connection, path: Path) -> List[str]:
+def _read_file(path: Path) -> dict:
     data = json.loads(path.read_text(encoding="utf-8"))
     if data.get("schema") != 1:
         raise CatalogueError(f"unsupported catalogue schema {data.get('schema')}")
+    return data
+
+
+def _upsert_file(conn: sqlite3.Connection, data: dict) -> List[str]:
     keys = []
     for o in data["occupations"]:
         _validate_entry(conn, o)
@@ -478,17 +482,16 @@ def create_homebrew(conn: sqlite3.Connection, owner_user_id: object, name: str,
         key = f"{base}_{n}"
     slots = [{"kind": "any", "count": HOMEBREW_SKILL_COUNT, "options": [],
               "source_zh": "", "note": "custom occupation: any 8 skills agreed with your Keeper"}]
-    cur = conn.execute(
-        """
-        INSERT INTO occupations (key, source, owner_user_id, name_en, name_zh, credit_min, credit_max,
-                                 skill_points_json, slots_json, issues_json)
-        VALUES (?, 'homebrew', ?, ?, NULL, ?, ?, ?, ?, ?)
-        """,
-        (key, str(owner_user_id), name, credit_min, credit_max, json.dumps(list(formula)),
-         json.dumps(slots), json.dumps(["homebrew: confirm with your Keeper"])),
-    )
-    if commit:
-        conn.commit()
+    with one_tx(conn) if commit else nullcontext():
+        cur = conn.execute(
+            """
+            INSERT INTO occupations (key, source, owner_user_id, name_en, name_zh, credit_min, credit_max,
+                                     skill_points_json, slots_json, issues_json)
+            VALUES (?, 'homebrew', ?, ?, NULL, ?, ?, ?, ?, ?)
+            """,
+            (key, str(owner_user_id), name, credit_min, credit_max, json.dumps(list(formula)),
+             json.dumps(slots), json.dumps(["homebrew: confirm with your Keeper"])),
+        )
     return get(conn, cur.lastrowid)  # type: ignore[return-value]
 
 

@@ -7,6 +7,7 @@ from typing import Optional
 import discord
 from discord import app_commands
 
+from engine.storage.one_tx import one_tx
 from apps.discord_bot.play.rolls import check_command, roll_history
 from engine.discord import announcer, replies
 # Load the whole restart path during setup so a broken import fails before the first press.
@@ -75,7 +76,7 @@ def register_language(bot) -> None:
 
 
 async def expire_questions(bot) -> None:
-    with get_conn(bot.db_path) as conn, conn:
+    with get_conn(bot.db_path) as conn, one_tx(conn):
         expire(conn)
 
 

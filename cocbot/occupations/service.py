@@ -407,7 +407,7 @@ class CreationService(SkillAllocation):
                          pending: Sequence[Tuple[str, str, str]] = (), expect_rev: Optional[int] = None) -> Investigator:
         """Save quick-fire values (preview_quick): all of them or none (QuickRejected). Stored as occupation points,
         the value less the skill's base, so every reader of points sees them."""
-        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+        with self.investigators.write_attempt(actor_id, investigator_id, expect_rev) as (inv, tx):
             self._require_draft(inv)
             specs.ensure_all(self.conn, pending)
             resolved: Dict[str, int] = {}
@@ -419,10 +419,9 @@ class CreationService(SkillAllocation):
             result = self.preview_quick(inv, resolved)
             if result.errors:
                 raise QuickRejected(result)
-        if not result.changes and not result.write_held:
-            self.conn.rollback()
-            return inv
-        try:
+            if not result.changes and not result.write_held:
+                tx.discard()
+                return inv
             self._hold_skill_mode(inv)
             self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))
             self.conn.executemany("INSERT INTO investigator_quick_values (investigator_id, skill_key, value) "
@@ -436,10 +435,8 @@ class CreationService(SkillAllocation):
                     (inv.id, key, new_o))
             self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
                               "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
-            return self._commit_and_reload(actor_id, inv, "allocation")
-        except Exception:
-            self.conn.rollback()
-            raise
+            self._sync(actor_id, inv, "allocation")
+        return self.investigators.get(actor_id, inv.id)
 
     def switch_to_quick(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
         """A draft on the quick-fire array that holds ordinary points takes the quick-fire step: its occupation
@@ -454,7 +451,6 @@ class CreationService(SkillAllocation):
         with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:   # the choice kept
             repo.update(self.conn, inv.id, {"quick_skills": 1})
             self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))
-            self.conn.commit()
         return self.investigators.get(actor_id, investigator_id)
 
 

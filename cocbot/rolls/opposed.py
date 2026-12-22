@@ -12,6 +12,8 @@ from dataclasses import dataclass, replace
 from typing import Callable, Optional, Tuple
 
 from cocbot import combat_attacks
+from engine.storage.one_tx import one_tx
+from cocbot.specializations import save_planned
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.membership import KEEPER_ROLES
@@ -20,7 +22,6 @@ from engine.text.i18n import Msg, age_seconds
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import Roll, RollService
-from engine.storage.one_tx import Shared
 
 OPPOSED_WINDOW_SECONDS = LUCK_WINDOW_SECONDS        # the window of a roll's other buttons
 # critical over extreme over hard over regular over a failure or a fumble (Keeper Rulebook pp. 90-91)
@@ -136,11 +137,9 @@ def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_
     as it stands); the result judged again."""
     from cocbot.characters.collection import touch
     conn = svc.conn
-    _begin(conn)
-    try:
+    with one_tx(conn):
         if request_id is not None and conn.execute("SELECT 1 FROM roll_events WHERE request_id=?",
                                                    (str(request_id),)).fetchone():
-            conn.rollback()
             return answered(svc, first_id)  # type: ignore[return-value]
         out = answered(svc, first_id)
         if out is None:
@@ -179,10 +178,6 @@ def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_
         from cocbot.rolls.improvement import withdraw_unearned      # Luck spent: no tick from this roll
         withdraw_unearned(conn, roll.id)
         back, hh = _other_side(conn, out, roll, user_id, "tie")
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     now = answered(svc, first_id)
     if now is None:
         return now  # type: ignore[return-value]
@@ -233,12 +228,6 @@ def _result(svc: RollService, first_id: int, second_id: int, already: bool = Fal
     return Opposed(first, second, winner, by, already, case, attacker.id, assumed)  # type: ignore[arg-type,union-attr]
 
 
-def _begin(conn) -> None:
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-
-
 def _refuse_kind(plan: CheckPlan, bp: int) -> None:
     """Not a Sanity or Luck check: neither is opposed (and a Sanity check keeps the Keeper's loss button)."""
     from cocbot.rolls.service import check_typed_dice
@@ -268,7 +257,7 @@ def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonu
     if open_run and open_run != "insane_appearance" and plan.target.kind == "characteristic":
         # Both sides already own a transaction. Nest the usual declaration,
         # including the die limit and the one failure draw, inside it.
-        return RollTalentService(Shared(svc.conn), clock=svc.clock).check(
+        return RollTalentService(svc.conn, clock=svc.clock).check(
             plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=bonus_penalty,
             talents_on=talents, declare=open_run).roll
     if pick is not None:
@@ -300,7 +289,7 @@ def declared_run(conn, plan: CheckPlan, declare: Optional[str], keeper_picked=Fa
 
 def start(svc: RollService, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
           channel_id: Optional[object] = None, bonus_penalty: int = 0, talents: bool = True, pick=None,
-          declare: Optional[str] = None, keeper_picked=False) -> Roll:
+          declare: Optional[str] = None, keeper_picked=False, pending=None) -> Roll:
     """Roll and store the first side (regular difficulty, never private), marked as starting an opposed roll.
     ``pick``, the weapon picked before it (cocbot.combat_pick). ``declare`` (declared_run)."""
     if plan.private:
@@ -308,15 +297,11 @@ def start(svc: RollService, plan: CheckPlan, user_id: object, *, guild_id: Optio
     _refuse_kind(plan, bonus_penalty)
     refuse_shot(svc.conn, plan)
     conn = svc.conn
-    _begin(conn)
-    try:
+    save_planned(conn, pending)
+    with one_tx(conn):
         open_run = declared_run(conn, plan, declare, keeper_picked)
         roll = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, talents, pick, open_run)
         conn.execute("UPDATE rolls SET opposed_of=roll_id WHERE roll_id=?", (roll.id,))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return svc._get(roll.id)  # type: ignore[return-value]
 
 
@@ -348,14 +333,12 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
     is a non-player character's value: only a Keeper or assistant there may type one. ``pick``, the
     weapon the answering side picked before it (fighting back)."""
     conn = svc.conn
-    _begin(conn)
-    try:
+    with one_tx(conn):
         first = svc._get(first_id)
         if first is None or first.opposed_of != first.id:
             raise NotFound(Msg("po_not_found"))
         done = answered(svc, first.id)
         if done is not None:
-            conn.rollback()
             return done
         if str(user_id) == first.user_id:
             raise InvalidState(Msg("po_own"))
@@ -374,10 +357,6 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
         open_run = declared_run(conn, plan, declare, keeper_picked)      # Insanely hard to hit on the Dodge
         second = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, pick=pick, open_run=open_run)
         conn.execute("UPDATE rolls SET opposed_of=? WHERE roll_id=?", (first.id, second.id))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return _result(svc, first.id, second.id)
 
 
@@ -411,16 +390,11 @@ def swap_attacker(svc: RollService, first_id: int, user_id: object) -> Tuple[Opp
         raise InvalidState(Msg("fx12b_swap_not_here"))
     if C.damage_rolled(conn, out.first.id) or C.damage_rolled(conn, out.second.id):
         raise InvalidState(Msg("fx12b_swap_damage_done"))
-    _begin(conn)
-    try:
+    with one_tx(conn):
         new = combat_attacks.swap_attacker(conn, first_id, user_id)
         for rid in (out.first.id, out.second.id):
             withdraw_unearned(conn, rid)
         hh = combat_attacks.give_back_heavy_hitter(conn, (out.first.id, out.second.id), user_id, "swap") if new else []
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     now = answered(svc, first_id)
     return (replace(now, hh_back=tuple(hh)) if now is not None and hh else now), new  # type: ignore[return-value]
 

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import List, Optional
 
 from cocbot import event_kinds as ek
+from engine.storage.one_tx import one_tx
 from cocbot.event_kinds import PULP_AUGMENT_SAN as SAN_EVENT
 from cocbot.rolls.outcome import outcome
 from engine.text.i18n import render, Msg
@@ -119,16 +120,9 @@ def settle(conn, roll, actor_id: object):
     if _insane(conn, cid, iid):
         from cocbot.campaigns.service import CampaignService
         svc = CampaignService(conn)
-        if conn.in_transaction:
-            conn.commit()
-        conn.execute("BEGIN IMMEDIATE")
-        try:
+        with one_tx(conn):
             if settled(conn, roll.id) is None:
                 svc._log(cid, actor_id, SAN_EVENT, iid, "san", None, INSANE, ref_id=int(roll.id))
-        except Exception:
-            conn.rollback()
-            raise
-        conn.commit()
         return None
 
     def resolve(svc):

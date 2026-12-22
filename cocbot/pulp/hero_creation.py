@@ -5,6 +5,7 @@ import dataclasses
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from engine.storage.one_tx import one_tx
 from cocbot.characters.collection import touch
 from cocbot.characters.models import Investigator, STATUS_DRAFT
 from cocbot.db import repo_investigators as repo
@@ -53,8 +54,8 @@ class HeroCreation:
             raise InvalidState(Msg("pulp_only"))
         return inv
 
-    def _finish(self, actor_id: object, inv: Investigator, *, commit=True) -> Investigator:
-        """Re-sync allocation-backed skills, lower stored SAN above the new maximum, commit."""
+    def _finish(self, actor_id: object, inv: Investigator) -> None:
+        """Re-sync allocation-backed skills, lower stored SAN above the new maximum within the writer."""
         fresh = self.investigators.get(actor_id, inv.id)
         sync_allocated_skills(self.conn, fresh)
         fresh = self.investigators.get(actor_id, inv.id)
@@ -62,9 +63,6 @@ class HeroCreation:
         if fresh.san_current is not None and san_max is not None and fresh.san_current > san_max:
             repo.update(self.conn, inv.id, {"san_current": san_max})
         drop_unused(self.conn)                 # a specialization whose last points went (docs/PULP.md)
-        if commit:
-            self.conn.commit()
-        return self.investigators.get(actor_id, inv.id)
 
     def _drop_archetype_points(self, inv: Investigator, keep: Sequence[str]) -> Tuple[Tuple[str, int], ...]:
         dropped = tuple((k, v) for k, v in sorted(load_archetype_points(self.conn, inv.id).items()) if k not in keep)
@@ -105,16 +103,14 @@ class HeroCreation:
             # a core chosen or moved over a filled value was not rolled as the core (docs/PULP.md 1.3);
             # the same core keeps its flag.
             changes["core_pending"] = 1 if inv.characteristics.get(chosen) is not None else 0
-        try:
+        with one_tx(self.conn):
             touch(self.conn, inv.id, expect_rev)
             # the skills the new archetype allows, by the one definition (its specializations included)
             keep = archetype_skill_keys(self.conn, dataclasses.replace(inv, archetype_key=arch.key))
             dropped = self._drop_archetype_points(inv, keep)
             repo.update(self.conn, inv.id, changes)
-            fresh = self._finish(actor_id, inv)
-        except Exception:                     # the revision too: nothing is kept (touch)
-            self.conn.rollback()
-            raise
+            self._finish(actor_id, inv)
+        fresh = self.investigators.get(actor_id, inv.id)
         return ArchetypeResult(fresh, arch.key, chosen, dropped,
                                core_unrolled=moved and inv.characteristics.get(chosen) is not None,
                                core_reroll=reroll, previous_core=old_core if moved else None)
@@ -124,14 +120,12 @@ class HeroCreation:
         """Remove the archetype and core characteristic; all archetype points go with them."""
         self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
         inv = self._pulp(actor_id, investigator_id, draft=True)
-        try:
+        with one_tx(self.conn):
             touch(self.conn, inv.id, expect_rev)
             dropped = self._drop_archetype_points(inv, ())
             repo.update(self.conn, inv.id, {"archetype_key": None, "core_characteristic": None, "core_pending": 0})
-            fresh = self._finish(actor_id, inv)
-        except Exception:                     # the revision too: nothing is kept (touch)
-            self.conn.rollback()
-            raise
+            self._finish(actor_id, inv)
+        fresh = self.investigators.get(actor_id, inv.id)
         return ArchetypeResult(fresh, None, None, dropped)
 
     # --- talents ---------------------------------------------------------------------------------
@@ -178,7 +172,7 @@ class HeroCreation:
             if k in others:
                 raise ValidationError(Msg("talent_already_held", key=known[k].name))
         starts = self._start_gate(inv, [k for k in keys if k not in inv.talents])
-        try:
+        with one_tx(self.conn):
             touch(self.conn, inv.id, expect_rev)
             self._clear_base_values(inv, starts)
             notes = {k: n for k, _, _, n in held}           # a talent kept keeps its choice
@@ -186,10 +180,8 @@ class HeroCreation:
                               "AND source='creation'", (inv.id,))
             for k in keys:
                 repo.add_talent(self.conn, inv.id, k, "pulp", "creation", notes.get(k))
-            fresh = self._finish(actor_id, inv)
-        except Exception:                     # the revision too: nothing is kept (touch)
-            self.conn.rollback()
-            raise
+            self._finish(actor_id, inv)
+        fresh = self.investigators.get(actor_id, inv.id)
         arch = data.archetype(fresh.archetype_key) if fresh.archetype_key else None
         problems, warnings = R.talent_problems(keys, arch, allowed, bound)
         return TalentsResult(fresh, tuple(keys), tuple(problems), tuple(warnings))

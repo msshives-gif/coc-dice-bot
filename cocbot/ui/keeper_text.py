@@ -209,6 +209,10 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     elif ev.kind == ek.DYING_ROLL and ev.new_value == "stale":     # the Dying mark no longer fitted
         params["new"] = {c: render("fx_x_ev_dying_stale", c, hp=ev.old_value) for c in ("en", "zh")}
     code = f"ev_{ev.kind}"
+    if ev.kind == ek.SANITY_INT_AFTER and ev.int_attempt != "pushed":
+        code = "ev_sanity_int_success"
+    elif ev.kind == ek.PULP_AUGMENT_SAN and ev.old_value is None:
+        code = "ev_pulp_augment_no_cost"
     if ev.kind == ek.SHEET_STORY:
         text = render(ev.kind, lang, box=render("b1_box_" + ev.field, lang),
                       old=escape_markdown(ev.old_value), new=escape_markdown(ev.new_value))

@@ -17,6 +17,8 @@
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import dataclasses
 import json
 import sqlite3
@@ -25,6 +27,7 @@ from datetime import datetime, timezone
 from typing import Callable, List, Optional, Tuple
 
 from cocbot import event_kinds as ek
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
@@ -285,7 +288,7 @@ class RollService:
                   target.base_value if target.detail == "trained" else None, difficulty,
                   int(bonus_penalty), dice_json, natural, level.name, plan.rules.to_json(),
                   plan.rules_version, "private" if plan.private else "public", natural, level.name)
-        try:
+        with one_tx(self.conn) if commit else nullcontext():
             cur = self.conn.execute(
                 "INSERT INTO rolls (user_id, investigator_id, investigator_name, campaign_id, channel_id, guild_id, "
                 "luck_scope, subject_kind, subject_key, subject_label, target, base_value, difficulty, "
@@ -305,12 +308,6 @@ class RollService:
                 summary = (CR.history(self._get(roll_id)) if also else
                            f"#{roll_id} {target.label} {target.value} ({difficulty}): {dice.chosen:02d} {level.name.lower()}")
                 self.campaigns.record_roll(plan.context, summary, roll_id=roll_id, commit=False)
-            if commit:
-                self.conn.commit()
-        except Exception:
-            if commit:
-                self.conn.rollback()
-            raise
         if req := current.get():
             req.roll_id = roll_id
         return self._get(roll_id)  # type: ignore[return-value]
@@ -499,15 +496,8 @@ class RollService:
     def spend_luck(self, user_id: object, roll_id: int, difficulty: str, *, request_id: Optional[object] = None,
                    expected_version: Optional[int] = None, expect_rev: Optional[int] = None) -> SpendResult:
         """Spend the Luck needed to reach ``difficulty`` on the caller's own roll. All or nothing."""
-        if self.conn.in_transaction:
-            self.conn.commit()
-        self.conn.execute("BEGIN IMMEDIATE")
-        try:
+        with one_tx(self.conn):
             result = self._spend(user_id, roll_id, difficulty, request_id, expected_version, expect_rev)
-        except Exception:
-            self.conn.rollback()
-            raise
-        self.conn.commit()
         return result
 
     def _spend(self, user_id, roll_id, difficulty, request_id, expected_version, expect_rev=None) -> SpendResult:

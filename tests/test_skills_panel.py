@@ -116,7 +116,8 @@ class PanelScreenTests(unittest.TestCase):
             svc.set_occupation(ALICE, hero.id, str(occ.id))
             svc.set_slot_picks(ALICE, hero.id, 7, ["navigate"])
             from cocbot.specializations import ensure       # the occupation's Language is named
-            svc.set_slot_picks(ALICE, hero.id, 3, [ensure(conn, "language_foreign", "Latin")])
+            with conn:
+                svc.set_slot_picks(ALICE, hero.id, 3, [ensure(conn, "language_foreign", "Latin")])
             svc.allocate_batch(ALICE, hero.id, {"archaeology": (50, None), "spot_hidden": (30, 10),
                                                 "credit_rating": (25, None), "dodge": (None, 20),
                                                 "climb": (None, 10)})

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from cocbot import event_kinds as ek
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns.carried import in_force
 from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators as repo
@@ -202,10 +203,7 @@ def begin_day(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> T
     """/keeper day: a Keeper or assistant begins the campaign's next game day; every participant's total starts again
     from their Sanity now. Returns the day's number and each active participant's SAN."""
     svc = CampaignService(conn)
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         svc.require_keeper(actor_id, campaign_id)
         _, number = current_day(conn, campaign_id)
         svc._log(campaign_id, actor_id, GAME_DAY, new=number + 1)
@@ -215,10 +213,6 @@ def begin_day(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> T
             inv = repo.get(conn, p.investigator_id)
             if inv is not None:
                 out.append(DayRow(inv.name, p.user_id, inv.san, inv.derived().san_max))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return number + 1, out
 
 
@@ -319,10 +313,7 @@ def assess(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investi
     if event_id is None:
         return None
     svc = CampaignService(conn)
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         r = conn.execute("SELECT kind, field, old_value, new_value FROM campaign_events WHERE event_id=? AND "
                          "campaign_id=? AND investigator_id=?", (int(event_id), int(campaign_id),
                                                                  int(investigator_id))).fetchone()
@@ -330,7 +321,6 @@ def assess(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investi
         p = svc._participant(campaign_id, investigator_id)
         inv = repo.get(conn, int(investigator_id))
         if old is None or new is None or new >= old or p is None or inv is None:
-            conn.rollback()
             return None
         ruleset = svc.channel_rules(campaign_id)[1].ruleset
         found, st, left = _judge(svc, actor_id, campaign_id, investigator_id, int(event_id), old, new, lang)
@@ -343,10 +333,6 @@ def assess(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investi
                                        log=not part_of_bout)
         total = left + (loss_left(conn, source) if source else 0)
         typed = int_due(conn, campaign_id, investigator_id) == int(event_id)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return News(int(campaign_id), int(investigator_id), inv.name, str(p.user_id), ruleset, int(event_id), total,
                 old - left, st, tuple(found), rolled, again, first, typed)
 

@@ -105,12 +105,12 @@ def regular_only(target) -> bool:
     return getattr(target, "kind", None) == "characteristic" and str(getattr(target, "key", "")).upper() in NO_DICE_SUBJECTS
 
 
-def combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang: str):
+def combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang: str, pending=None):
     """(the plan to roll, its cocbot.rolls.combined.Combined) for /check also:, refused in words
     (InvalidState) when the two cannot make a combined roll. A psychic power named second is rolled first, so its cost
     is asked as for any roll of it."""
     other = specialization_title(conn, plan_check(conn, user_id, guild_id, channel_id, str(args.also),
-                                                  hidden=args.hidden), lang)
+                                                  hidden=args.hidden, pending=pending), lang, pending)
     check_typed_dice(other.target, args.bonus_penalty)
     with_ = CR.not_with(bullets=args.bullets, shots=args.shots > 1, range=args.range, weapon=args.weapon)
     if with_ is not None:
@@ -155,19 +155,21 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
     roll by an investigator with no weapon picked or named raises PickNeeded, rolling nothing."""
     # A button that judges the roll in the same transaction supplies its one_tx connection.
     with (get_conn(db_path) if tx is None else nullcontext(tx)) as conn, ExitStack() as stack:
+        pending = []
         plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden,
-                          question_subject=question_subject)
+                          question_subject=question_subject, pending=pending)
         if tx is None and (judge_hit or (judge_dying and plan.target.key in ("CON", "INT") and plan.context is not None)):
             conn = stack.enter_context(one_tx(conn))
+            pending = []
             plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden,
-                              question_subject=question_subject)
+                              question_subject=question_subject, pending=pending)
         if pin is not None:
             verify_request(conn, plan, pin, picker)
-        plan = specialization_title(conn, plan, lang)
+        plan = specialization_title(conn, plan, lang, pending)
         check_typed_dice(plan.target, args.bonus_penalty)
         also = None
         if args.also and str(args.also).strip():    # the second subject, read and checked before the dice
-            plan, also = combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang)
+            plan, also = combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang, pending)
         bonus_penalty, difficulty = args.bonus_penalty, args.difficulty
         if regular_only(plan.target) or (judge_dying and also is None and
                                          waiting(conn, plan, args.target_or_skill, args.prompted)):
@@ -189,7 +191,7 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
         out = RollTalentService(conn).check(
             plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=bonus_penalty,
             difficulty=difficulty, talents_on=args.talents, declare=declare if declare is not None else args.declare,
-            request_id=request_id, keeper_picked=keeper_picked, pick=pick, also=also)
+            request_id=request_id, keeper_picked=keeper_picked, pick=pick, also=also, pending=pending)
         if args.range and getattr(out, "roll", None) is not None:
             combat.record_range(conn, out.roll.id, args.range)
         if judge_hit and getattr(out, "roll", None) is not None:

@@ -12,6 +12,7 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from cocbot import event_kinds as ek
 from cocbot import report_context
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns import carried, questions, sanity_day, sanity_int, standing
 from cocbot.campaigns.checks import _scope
 from cocbot.campaigns.rules import STANDALONE_PROFILE
@@ -316,8 +317,7 @@ def _save(conn, user, guild, channel, lang, text, roll):
     if len(text) > TEXT_LIMIT:
         return Reply(render("rep_long", lang, limit=TEXT_LIMIT))
     channel = str(channel) if channel is not None else None
-    with conn:
-        conn.execute("BEGIN IMMEDIATE")
+    with one_tx(conn):
         recent = conn.execute(
             "SELECT round(20 - (utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) - utc_epoch(created_at)), 3) FROM bug_reports "
             "WHERE reporter_id=? AND utc_epoch(created_at) > utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-20 seconds')) "
@@ -339,8 +339,7 @@ def _save(conn, user, guild, channel, lang, text, roll):
     kind = place(guild, campaign_id)
     try:
         conn.execute("PRAGMA busy_timeout=300")  # the file is optional: do not spend the reply's time waiting for it
-        with conn:
-            conn.execute("BEGIN IMMEDIATE")
+        with one_tx(conn):
             row = conn.execute("SELECT report_id, created_at, reporter_id, investigator_id, version, ruleset, roll_id, "
                                "language FROM bug_reports WHERE report_id=?", (number,)).fetchone()
             campaign, _, inv, _, rules = _scope(conn, user, guild, channel)

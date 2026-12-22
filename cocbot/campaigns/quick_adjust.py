@@ -16,6 +16,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Callable, List, Mapping, Optional, Tuple
 
+from engine.storage.one_tx import one_tx
 from engine.storage.requests import typed
 from cocbot import event_kinds as ek
 from cocbot.campaigns.membership import KEEPER_ROLES, Campaign
@@ -112,10 +113,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
     is written as typed. For HP, hp_ref identifies the original hit on recalculation so the
     treatment period still starts on that day."""
     svc = CampaignService(conn)
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         camp, inv = resolve(svc)
         if expected:
             check_resources(inv, expected)
@@ -226,10 +224,6 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         if after is not None:
             after(svc, camp, inv, tuple(changes))
         hardened_set = lost and H.check(svc, camp.id, inv.id, actor_id)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     if prior_hp:
         changes = [*prior_hp.changes, *changes]
         states = prior_hp.states + states

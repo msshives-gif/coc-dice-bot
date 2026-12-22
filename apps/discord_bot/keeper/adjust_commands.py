@@ -1,7 +1,9 @@
 """Campaign adjustments use one writer. Only explicit quiet changes stay private."""
 from __future__ import annotations
 
+import asyncio
 import logging
+from collections import Counter
 from typing import List, Optional
 from types import SimpleNamespace
 
@@ -23,6 +25,7 @@ from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render, Msg
 from engine.storage.one_tx import Shared, one_tx
+from engine.table.console_text import mention
 from engine.text.post_text import escape_markdown
 from cocbot.campaigns.sanity_bouts import typed_loss_bout, end_bout
 from engine.rolling.adjust import parse_adjust
@@ -518,6 +521,22 @@ def restore_adjustment(conn, db, q, lang):
     return view
 
 
+async def _choice_player(interaction, uid):
+    """Choices are plain text. Resolve the refusal's mention without holding up autocomplete."""
+    guild = getattr(interaction, "guild", None)
+    client = getattr(interaction, "client", None)
+    player = guild.get_member(uid) if guild else None
+    if not player and client:
+        player = client.get_user(uid)
+    fetch = getattr(guild, "fetch_member", None) or getattr(client, "fetch_user", None)
+    if not player and fetch:
+        try:
+            player = await asyncio.wait_for(fetch(uid), timeout=1)
+        except (discord.HTTPException, OSError, asyncio.TimeoutError):
+            pass
+    return f"@{player.display_name}" if player else mention(uid)
+
+
 async def investigator_choices(db_path: str, interaction: discord.Interaction,
                                current: str) -> List[app_commands.Choice[str]]:
     """The campaign's active participants by name (the value is the investigator's id), for its Keepers only."""
@@ -532,8 +551,19 @@ async def investigator_choices(db_path: str, interaction: discord.Interaction,
     except CharacterError:
         return []
     cur = (current or "").strip().casefold()
-    return [app_commands.Choice(name=e.investigator.name[:100], value=str(e.investigator.id))
-            for e in roster if not cur or cur in e.investigator.name.casefold()][:25]
+    matches = [e for e in roster if not cur or cur in e.investigator.name.casefold()][:25]
+    counts = Counter(e.investigator.name[:100] for e in matches)
+
+    async def choice(entry):
+        inv = entry.investigator
+        name = inv.name[:100]
+        if counts[name] > 1:
+            player = await _choice_player(interaction, int(entry.participant.user_id))
+            suffix = f" #{inv.id} {player}"
+            name = name[:100 - len(suffix)] + suffix
+        return app_commands.Choice(name=name, value=str(inv.id))
+
+    return await asyncio.gather(*(choice(e) for e in matches))
 
 
 def register_adjust(bot) -> None:

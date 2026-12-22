@@ -9,6 +9,7 @@ looked at (an id or a name, as /character occupation gives it), ``pending`` a cu
 """
 from __future__ import annotations
 
+from engine.storage.one_tx import one_tx
 from engine.discord.screen_tags import tag_form
 
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -594,12 +595,11 @@ def homebrew_values(svc, owner_id: object, name: str, credit: str, formula: str)
     if lo is None:
         raise ValidationError(Msg("credit_range_format"))
     try:
-        occ = catalogue.create_homebrew(svc.conn, owner_id, name, lo, hi, catalogue.parse_formula_choice(formula),
-                                        commit=False)
+        with one_tx(svc.conn, dry=True):
+            occ = catalogue.create_homebrew(svc.conn, owner_id, name, lo, hi, catalogue.parse_formula_choice(formula),
+                                            commit=False)
     except catalogue.CatalogueError as e:
         raise ValidationError(e.args[0] if e.args else str(e)) from None
-    finally:
-        svc.conn.rollback()
     return occ.name_en, f"{lo}-{hi}", str(formula)
 
 

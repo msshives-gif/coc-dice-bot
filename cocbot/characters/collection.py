@@ -8,6 +8,7 @@ import sqlite3
 from contextlib import contextmanager
 from typing import Dict, Iterator, List, Optional, Tuple
 
+from engine.storage.one_tx import one_tx
 from cocbot.characters.models import STATUS_ARCHIVED, STATUS_DRAFT, STATUS_READY, Investigator
 from cocbot.db import repo_investigators as repo
 from engine.errors import InvalidState, NotFound, StaleScreen, ValidationError
@@ -52,8 +53,6 @@ def touch(conn: sqlite3.Connection, investigator_id: int, expect: Optional[int] 
     row = conn.execute("SELECT rev FROM investigators WHERE investigator_id = ?", (iid,)).fetchone()
     if not write and row is not None and (expect is None or int(row[0]) == int(expect)):
         return
-    if write:
-        conn.rollback()
     if row is None or expect is None:
         raise NotFound("Investigator not found in your collection.")
     raise StaleScreen(iid, int(expect), int(row[0]))
@@ -205,23 +204,26 @@ class Collection:
         """The first statement of every writer (docs/PULP.md "Out-of-date screens"): whose investigator it is
         (ownership only), then the revision (``touch``), before any check of its present state, so an
         out-of-date screen is told so before anything else. Whatever is refused inside rolls the revision
-        back with everything else; the body commits what it writes."""
-        inv = self.get(actor_id, investigator_id)
-        touch(self.conn, inv.id, expect_rev)
-        try:
+        back with everything else."""
+        with self.write_attempt(actor_id, investigator_id, expect_rev, include_archived) as (inv, _):
+            yield inv
+
+    @contextmanager
+    def write_attempt(self, actor_id, investigator_id, expect_rev=None, include_archived=False):
+        """Like writing, with a handle to discard the revision on a no-op."""
+        with one_tx(self.conn) as tx:
+            inv = self.get(actor_id, investigator_id)
+            touch(self.conn, inv.id, expect_rev)
             if inv.is_archived and not include_archived:
                 raise NotFound("That investigator is archived.")
-            yield inv
-        except BaseException:
-            self.conn.rollback()
-            raise
+            yield inv, tx
 
     def _save_created_copy(self, inv: Investigator) -> Investigator:
         name = copy_name(inv.name, AS_CREATED_SUFFIX)
-        new_id = repo.copy_investigator(self.conn, inv.id, {
-            "name": name, "status": STATUS_ARCHIVED, "status_before_archive": STATUS_READY,
-            "archived_at": _now(self.conn)})
-        self.conn.commit()
+        with one_tx(self.conn):
+            new_id = repo.copy_investigator(self.conn, inv.id, {
+                "name": name, "status": STATUS_ARCHIVED, "status_before_archive": STATUS_READY,
+                "archived_at": _now(self.conn)})
         return self.get(inv.owner_user_id, new_id)
 
     def copy(self, actor_id: object, investigator_id: int, name: Optional[object] = None) -> Investigator:
@@ -240,10 +242,9 @@ class Collection:
         if repo.name_taken(self.conn, src.owner_user_id, clean):
             raise Conflict(Msg("un_copy_name_taken", name=clean))
         try:
-            new_id = repo.copy_investigator(self.conn, src.id, {"name": clean, "status": status})
-            self.conn.commit()
+            with one_tx(self.conn):
+                new_id = repo.copy_investigator(self.conn, src.id, {"name": clean, "status": status})
         except sqlite3.IntegrityError:
-            self.conn.rollback()
             raise Conflict(Msg("un_copy_name_taken", name=clean)) from None
         return self.get(actor_id, new_id)
 
@@ -258,21 +259,22 @@ class Collection:
             raise InvalidState(Msg("in_campaign", name=inv.name, campaigns=", ".join(r[0] for r in rows)))
 
     def archive(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
-        with self.writing(actor_id, investigator_id, expect_rev, include_archived=True) as inv:
+        with self.write_attempt(actor_id, investigator_id, expect_rev, include_archived=True) as (inv, tx):
             if inv.is_archived:
-                self.conn.rollback()              # archived already: nothing to write
+                tx.discard()
                 return inv
             self._ensure_not_in_campaign(inv)
             # trigger trg_investigators_archive_clears_active removes active slots
-            return self._write(
+            self._write(
                 inv,
                 {"status": STATUS_ARCHIVED, "status_before_archive": inv.status, "archived_at": _now(self.conn)},
             )
+        return self.get(actor_id, inv.id)
 
     def restore(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
-        with self.writing(actor_id, investigator_id, expect_rev, include_archived=True) as inv:
+        with self.write_attempt(actor_id, investigator_id, expect_rev, include_archived=True) as (inv, tx):
             if not inv.is_archived:
-                self.conn.rollback()              # not archived: nothing to write
+                tx.discard()
                 return inv
             if repo.count_live(self.conn, inv.owner_user_id) >= MAX_LIVE_INVESTIGATORS:
                 raise Conflict(f"You already have {MAX_LIVE_INVESTIGATORS} live investigators.")
@@ -281,7 +283,8 @@ class Collection:
             # Restore exactly the status it had; never infer "ready" from completeness.
             status = inv.status_before_archive if inv.status_before_archive in (STATUS_DRAFT, STATUS_READY) \
                 else STATUS_DRAFT
-            return self._write(inv, {"status": status, "status_before_archive": None, "archived_at": None})
+            self._write(inv, {"status": status, "status_before_archive": None, "archived_at": None})
+        return self.get(actor_id, inv.id)
 
     def delete(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> None:
         """Permanent deletion. Only archived investigators can be deleted."""
@@ -291,7 +294,6 @@ class Collection:
             self._ensure_not_in_campaign(inv)
             repo.delete(self.conn, inv.id)
             drop_unused(self.conn)            # specializations only this investigator used
-            self.conn.commit()
 
     # --- active selection --------------------------------------------------------
     def select(self, actor_id: object, investigator_id: int, guild_id: Optional[object] = None,
@@ -304,7 +306,6 @@ class Collection:
             if displaced is not None and displaced != inv.id:
                 touch(self.conn, displaced)
             repo.set_active(self.conn, inv.owner_user_id, scope, inv.id)
-            self.conn.commit()
         return self.get(actor_id, inv.id)
 
     def clear_selection(self, actor_id: object, guild_id: Optional[object] = None,
@@ -320,13 +321,9 @@ class Collection:
         existed = scope in ids
         if not existed:
             return False                      # nothing selected there: nothing to write
-        touch(self.conn, ids[scope], expect_rev)
-        try:
+        with one_tx(self.conn):
+            touch(self.conn, ids[scope], expect_rev)
             repo.clear_active(self.conn, str(actor_id), scope)
-            self.conn.commit()
-        except Exception:
-            self.conn.rollback()
-            raise
         return existed
 
 

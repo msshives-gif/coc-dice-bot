@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Optional
 
 from cocbot import event_kinds as ek
+from engine.storage.one_tx import one_tx
 from cocbot.event_kinds import DYING_ROLL
 from cocbot.rolls.outcome import outcome
 from cocbot.pulp import rules as R
@@ -30,22 +31,17 @@ def judge_dying_roll(conn, roll, force: bool = False) -> Optional[str]:
             or (getattr(roll, "luck_scope", None) != "campaign" and not force) or roll.campaign_id is None
             or roll.investigator_id is None or getattr(roll, "combined", None) is not None):
         return None
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         svc = CampaignService(conn)
         p = svc._participant(roll.campaign_id, roll.investigator_id)
         done = dying_roll_outcome(conn, roll.id)
         if (done is not None or p is None or p.status != "active" or not _pulp(svc, roll.campaign_id)
                 or DYING not in held(conn, roll.campaign_id, roll.investigator_id)):
-            conn.rollback()
             return done
         keys, hp, _name = drop_unfit(svc, roll.campaign_id, roll.investigator_id, roll.user_id)
         if DYING in keys:               # Dying above 0 hit points no longer fits; nothing is judged
             svc._log(roll.campaign_id, roll.user_id, DYING_ROLL, roll.investigator_id, "con", hp, STALE,
                      ref_id=int(roll.id))
-            conn.commit()
             return STALE
         from cocbot.pulp import judged
         status = "held" if outcome(roll).regular_passed else "died"
@@ -53,10 +49,6 @@ def judge_dying_roll(conn, roll, force: bool = False) -> Optional[str]:
                  ref_id=int(roll.id))
         judged.judge(svc, roll, judged.DYING, roll.campaign_id, roll.investigator_id,
                      lambda: dying_failed(svc, roll.campaign_id, roll.investigator_id, roll.user_id))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return status
 
 
@@ -128,19 +120,11 @@ def judge_con_roll(conn, roll) -> Optional[str]:
             or roll.investigator_id is None or roll.replaced_by is not None
             or getattr(roll, "combined", None) is not None):     # never a combined roll
         return None
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         svc = CampaignService(conn)
         cid, iid = int(roll.campaign_id), int(roll.investigator_id)
         hit = None if J.judged(conn, roll.id) is not None else con_roll_due(conn, cid, iid)
         if hit is None:
-            conn.rollback()
             return None
         J.judge(svc, roll, J.CON, cid, iid, lambda: con_failed(svc, cid, iid, roll.user_id, hit))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return "held" if outcome(roll).regular_passed else "failed"

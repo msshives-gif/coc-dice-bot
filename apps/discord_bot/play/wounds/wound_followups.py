@@ -7,6 +7,7 @@ import logging
 
 import discord
 
+from engine.storage.one_tx import one_tx
 from apps.discord_bot.play.rolls.followup_checks import con_roll_for, post_check_roll
 from engine.discord import announcer, replies
 from apps.discord_bot.play.once_views import PlayFollowupView, post_followup
@@ -257,15 +258,8 @@ async def drop_stale(interaction, view):
 def write_states(db_path: str, fn):
     """One state writer (cocbot.pulp.states) in its own transaction; returns its changes."""
     with get_conn(db_path) as conn:
-        if conn.in_transaction:
-            conn.commit()
-        conn.execute("BEGIN IMMEDIATE")
-        try:
+        with one_tx(conn):
             out = fn(CampaignService(conn))
-        except Exception:
-            conn.rollback()
-            raise
-        conn.commit()
     return out
 
 

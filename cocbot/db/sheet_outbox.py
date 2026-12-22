@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from engine.storage.one_tx import one_tx
 from engine.storage import requests
 from engine.storage.connection import get_conn
 from engine.text.preferences import get_language
@@ -148,7 +149,7 @@ def install(conn, path=None):
 
 def mark(path, ids, delivery, late=False, attack=None):
     if ids:
-        with get_conn(path) as conn, conn:
+        with get_conn(path) as conn, one_tx(conn):
             conn.executemany("UPDATE sheet_outbox SET delivery=?,late=?,"
                              "attack=CASE WHEN field IN ('weapon_ammo','weapon_loaded_one') THEN ? END "
                              "WHERE id=? AND delivery='pending'",

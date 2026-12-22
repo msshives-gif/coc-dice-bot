@@ -8,11 +8,11 @@ from cocbot.specializations import names_for
 from cocbot.db.repo_skill_defs import skill_display_names
 
 
-def specialization_title(conn, plan: CheckPlan, lang: str) -> CheckPlan:
+def specialization_title(conn, plan: CheckPlan, lang: str, pending=()) -> CheckPlan:
     """A specialization's check is titled with its name in the viewer's language, whatever language it
     was typed in (cocbot.specializations.spec_name)."""
     key = plan.target.key
-    name = names_for(conn, [key], lang, investigator=plan.target.investigator).get(key) if key else None
+    name = names_for(conn, [key], lang, pending=pending or (), investigator=plan.target.investigator).get(key) if key else None
     if name is None:
         return plan
     return dataclasses.replace(plan, target=dataclasses.replace(plan.target, label=name))

@@ -1,0 +1,201 @@
+"""A small game with a shared workshop. No campaign or sheet services are involved."""
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
+from dataclasses import replace
+from pathlib import Path
+import tempfile
+from threading import Barrier
+
+import pytest
+
+from engine.launch import current
+from engine.rolling import dice
+from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
+from engine.table import contracts
+from engine.table.actions import preview_input, run
+from engine.table.confirmation import Button
+from engine.table.contracts import EventPermit, EventScope, Value, Values
+from engine.table.journal import JournalError, Line, Pays, UnauthorizedRecord, UnsettledDebit, WrongPrice
+from engine.table.records import Action, Need, Outcome, Request, Rules, Throw
+from tests.helpers import SeqRandom
+
+
+def rules(tx, campaign, character):
+    return Rules({}, 1)
+
+
+def values(tx, character, keys, viewer, place, purpose):
+    revision, balance = tx.execute("SELECT revision, tokens FROM characters JOIN wallets USING(character_id) "
+                                   "WHERE character_id=?", (character,)).fetchone()
+    return Values(revision, (Value("tokens", balance, balance, revision),))
+
+
+def scope(tx, request):
+    if request.action.kind != "shop":
+        return None
+    costs = tx.execute("SELECT character_id, fee FROM wallets WHERE shop=? ORDER BY character_id",
+                       (request.campaign,)).fetchall()
+    return EventScope("manager", tuple(EventPermit("fee", i, {"tokens": -fee}) for i, fee in costs),
+                      optional=(EventPermit("note", 1), EventPermit("delivery", 3, {"tokens": -1}),
+                                EventPermit("credit", 1, adjusts=("tokens",))), question=7)
+
+
+def journal_tables(conn):
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='receipts'").fetchone():
+        conn.executescript((Path(__file__).resolve().parents[1] / "engine/schema/010_journal.sql").read_text("utf8"))
+        conn.commit()
+
+
+@pytest.fixture
+def workshop(monkeypatch):
+    game = replace(current(), key="workshop", title="Workshop", event_scope=__name__ + ":scope",
+                   rules_in_force=__name__ + ":rules", read_values=__name__ + ":values")
+    monkeypatch.setattr(contracts, "current", lambda: game)
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "workshop.db"
+        with get_conn(path) as conn:
+            journal_tables(conn)
+            conn.executescript("""
+                CREATE TABLE wallets (character_id INTEGER PRIMARY KEY, shop INTEGER, tokens INTEGER, fee INTEGER);
+                CREATE TABLE questions (question_id INTEGER PRIMARY KEY, status TEXT, answer TEXT,
+                                        answered_by TEXT, ended_at TEXT);
+                INSERT INTO questions VALUES (7,'open',NULL,NULL,NULL), (8,'open',NULL,NULL,NULL);
+                INSERT INTO characters(owner,name,variant) VALUES ('A','Red','x'), ('B','Blue','x'), ('C','Green','x');
+                INSERT INTO wallets VALUES (1,4,10,2), (2,4,8,3), (3,5,7,1);
+            """)
+            yield path, conn, Request("collect", "M", "c", Action("shop"), campaign=4)
+
+
+def collect(call, fault=None):
+    assert call.authority == "manager"
+    for i, old, fee in ((1, 10, 2), (2, 8, 3)):
+        with one_tx(call.tx) as tx:
+            tx.execute("UPDATE wallets SET tokens=tokens-? WHERE character_id=?", (fee, i))
+            if fault == "missing" and i == 2:
+                continue
+            if fault == "balance" and i == 2:
+                tx.execute("UPDATE wallets SET tokens=0 WHERE character_id=2")
+            if fault == "price" and i == 2:
+                fee = 1
+            payer = 1 if fault == "payer" else i
+            call.journal.event("fee", i, lines=(Line("tokens", old, old - fee),),
+                               pays=Pays("entry", payer, i, "wallet", False))
+    if fault == "other":
+        call.journal.event("note", 2)
+    if fault in ("note", "credit"):
+        call.tx.execute("UPDATE wallets SET tokens=9 WHERE character_id=1")
+        call.journal.event(fault, 1, lines=(Line("tokens", 8, 9),))
+    if fault == "silent":
+        call.tx.execute("UPDATE wallets SET tokens=6 WHERE character_id=3")
+    if fault == "extra":
+        call.journal.event("note", 1)
+        call.journal.event("note", 1)
+    return Outcome("done")
+
+
+def test_only_the_authorized_events(workshop):
+    path, conn, req = workshop
+    before = conn.serialize()
+    for fault, error in (("other", UnauthorizedRecord), ("missing", UnauthorizedRecord),
+                         ("payer", UnsettledDebit), ("price", WrongPrice), ("balance", UnsettledDebit),
+                         ("extra", UnauthorizedRecord), ("note", UnsettledDebit), ("silent", UnsettledDebit)):
+        with pytest.raises(error):
+            run(path, req, lambda call: collect(call, fault))
+        assert conn.serialize() == before
+
+    def confirm(call):
+        assert call.authority == "manager"
+        if not call.confirmed:
+            return Outcome("needs", need=Need(("fee",), "Collect?", {}, ({"tokens": -2}, {"tokens": -3})))
+        return collect(call, "credit")
+
+    req = replace(req, actor="17", channel="22")
+    button = Button.shown(run(path, req, confirm).confirmation)
+    result = run(path, req, confirm, confirm=button, preview=lambda ctx: preview_input(ctx, confirm, req.expect))
+    assert result.status == "done"
+    assert conn.execute("SELECT tokens FROM wallets WHERE character_id=1").fetchone()[0] == 9
+    assert run(path, req, None).status == "replayed"
+
+
+def test_two_connections(workshop):
+    path, conn, req = workshop
+    start = Barrier(2)
+
+    def press():
+        start.wait(timeout=10)
+        return run(path, req, collect)
+
+    with ThreadPoolExecutor(2) as pool:
+        results = [pool.submit(press) for _ in range(2)]
+    a, b = (future.result() for future in results)
+    assert {a.status, b.status} == {"done", "replayed"}
+    assert a.events == b.events and len(a.events) == 2
+    assert [r[0] for r in conn.execute("SELECT tokens FROM wallets ORDER BY character_id")] == [8, 5, 7]
+    assert [tuple(r) for r in conn.execute("SELECT character_id,authority FROM events ORDER BY event_id")] == [
+        (1, "manager"), (2, "manager")]
+    assert conn.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
+
+
+def test_refusal(workshop):
+    path, conn, req = workshop
+    before = conn.serialize()
+    stale = Outcome("refused", why="changed", close_question=7)
+
+    def edited(call):
+        call.tx.execute("DELETE FROM wallets")
+        return stale
+
+    def caught(call):
+        with one_tx(call.tx) as inner:
+            with pytest.raises(UnauthorizedRecord):
+                replace(call.journal, tx=inner).event("note", 3)
+        return stale
+
+    for writer in (edited, caught, lambda call: replace(stale, close_question=8)):
+        with pytest.raises(JournalError):
+            run(path, req, writer)
+        assert conn.serialize() == before
+    assert run(path, req, lambda call: stale) == stale
+    assert run(path, req, collect) == stale
+    assert [tuple(r) for r in conn.execute("SELECT status,answered_by FROM questions ORDER BY question_id")] == [
+        ("stale", "M"), ("open", None)]
+    assert conn.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
+
+
+def test_legacy_dice_and_nested_calls(workshop):
+    path, conn, req = workshop
+    rng = dice.current_rng()
+
+    saved = []
+
+    def write(call):
+        saved.extend((copy_context(), dice.current_rng(), call.journal))
+        with pytest.raises(RuntimeError, match="Nested"):
+            run(path, req, collect)
+        dice.roll_d100_raw()
+        call.dice(2, 6)
+        dice.current_rng().randint(1, 8)
+        dice.parse_and_roll("1d4")
+        assert call.journal.throws == (Throw(10, (0,)), Throw(10, (9,)), Throw(6, (2, 4)),
+                                       Throw(8, (6,)), Throw(4, (3,)))
+        call.journal.event("note", 1)
+        return collect(call)
+
+    try:
+        dice.set_rng(SeqRandom([0, 9, 2, 4, 6, 3, 1, 2]))
+        assert run(path, req, write).status == "done"
+        context, observer, journal = saved
+        record = journal.throws
+        context.run(dice.roll_d10)
+        assert context.run(run, path, req, None).status == "replayed"
+
+        def later(call):
+            observer.randint(1, 6)
+            assert not call.journal.throws
+            return Outcome("refused")
+
+        context.run(run, path, replace(req, request="later"), later)
+        assert journal.throws == record
+    finally:
+        dice.set_rng(rng)

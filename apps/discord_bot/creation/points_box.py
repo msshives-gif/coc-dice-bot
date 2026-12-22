@@ -6,6 +6,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from engine.storage.one_tx import one_tx
 from apps.discord_bot.creation.creation_display import fit, skill_values
 from apps.discord_bot.creation.creation_views import StepContext, creation
 from apps.discord_bot.posts.panels import Ctx
@@ -345,45 +346,44 @@ def evaluate(svc, inv, pool: str, proposals: dict, pending: Sequence[tuple] = ()
     out = Outcome(pool, dict(proposals), tuple(pending))
     conn = svc.conn
     try:
-        specs.ensure_all(conn, pending)
-        total = _totals(conn, inv)
-        if pool == "quick":           # the quick-fire values
-            res = svc.preview_quick(inv, proposals)
-            for key, old, new in res.changes:
-                t = total(key)
-                out.changes.append(Change(key, t, None if t is None else t + new - old, [("quick", new - old)]))
-            done = {ch.key for ch in out.changes}
-            for key, before, after in res.moved:        # a value taken by a skill that keeps its base
-                if key not in done:
+        with one_tx(conn, dry=True):
+            specs.ensure_all(conn, pending)
+            total = _totals(conn, inv)
+            if pool == "quick":           # the quick-fire values
+                res = svc.preview_quick(inv, proposals)
+                for key, old, new in res.changes:
                     t = total(key)
-                    out.changes.append(Change(key, t, t, [], (before, after)))
-            names = skill_names(conn, "en")
-            out.notes = [Msg("fx17a3_move", names, skill=k, value=v, base=res.bases[k])
-                         for k, v in res.held.items() if v and k not in proposals]
-        elif pool in ("occupation", "interest", BOTH):
-            res = svc.preview_batch(inv, proposals, MODE_SET)
-            for ch in res.changes:
-                deltas = [(p, ch.new[i] - ch.old[i]) for i, p in enumerate(("occupation", "interest"))
-                          if ch.new[i] != ch.old[i]]
-                t = total(ch.key)
-                out.changes.append(Change(ch.key, t, None if t is None else t + sum(d for _, d in deltas), deltas))
-                out.expect[ch.key] = tuple(ch.old[i] if ch.new[i] != ch.old[i] else None for i in (0, 1))
-            for i, p in enumerate(("occupation", "interest")):
-                if pool in (p, BOTH) and res.budgets[i] is not None:
-                    out.balances.append((p, res.budgets[i], res.spent_before[i], res.spent_after[i]))
-        else:
-            res = (svc.preview_archetype_batch(inv, proposals, MODE_SET) if pool == "archetype"
-                   else ExperienceService(conn).preview_batch(inv, proposals, MODE_SET))
-            for ch in res.changes:
-                t = total(ch.key)
-                out.changes.append(Change(ch.key, t, None if t is None else t + ch.new - ch.old,
-                                          [(pool, ch.new - ch.old)]))
-            out.balances.append((pool, res.budget, res.spent_before, res.spent_after))
-        out.errors = list(res.errors)
+                    out.changes.append(Change(key, t, None if t is None else t + new - old, [("quick", new - old)]))
+                done = {ch.key for ch in out.changes}
+                for key, before, after in res.moved:        # a value taken by a skill that keeps its base
+                    if key not in done:
+                        t = total(key)
+                        out.changes.append(Change(key, t, t, [], (before, after)))
+                names = skill_names(conn, "en")
+                out.notes = [Msg("fx17a3_move", names, skill=k, value=v, base=res.bases[k])
+                             for k, v in res.held.items() if v and k not in proposals]
+            elif pool in ("occupation", "interest", BOTH):
+                res = svc.preview_batch(inv, proposals, MODE_SET)
+                for ch in res.changes:
+                    deltas = [(p, ch.new[i] - ch.old[i]) for i, p in enumerate(("occupation", "interest"))
+                              if ch.new[i] != ch.old[i]]
+                    t = total(ch.key)
+                    out.changes.append(Change(ch.key, t, None if t is None else t + sum(d for _, d in deltas), deltas))
+                    out.expect[ch.key] = tuple(ch.old[i] if ch.new[i] != ch.old[i] else None for i in (0, 1))
+                for i, p in enumerate(("occupation", "interest")):
+                    if pool in (p, BOTH) and res.budgets[i] is not None:
+                        out.balances.append((p, res.budgets[i], res.spent_before[i], res.spent_after[i]))
+            else:
+                res = (svc.preview_archetype_batch(inv, proposals, MODE_SET) if pool == "archetype"
+                       else ExperienceService(conn).preview_batch(inv, proposals, MODE_SET))
+                for ch in res.changes:
+                    t = total(ch.key)
+                    out.changes.append(Change(ch.key, t, None if t is None else t + ch.new - ch.old,
+                                              [(pool, ch.new - ch.old)]))
+                out.balances.append((pool, res.budget, res.spent_before, res.spent_after))
+            out.errors = list(res.errors)
     except CharacterError as e:
         out.errors = [e.args[0] if e.args else str(e)]
-    finally:
-        conn.rollback()
     return out
 
 

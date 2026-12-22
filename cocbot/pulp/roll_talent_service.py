@@ -21,6 +21,8 @@ import dataclasses
 from dataclasses import dataclass, field, replace
 from typing import Dict, FrozenSet, Optional, Sequence, Tuple
 
+from engine.storage.one_tx import one_tx
+from cocbot.specializations import save_planned
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE as M
 from cocbot import event_kinds as ek
 from cocbot.campaigns.checks import CheckPlan
@@ -30,7 +32,6 @@ from engine.rolling import dice as D
 from cocbot.mechanics import check_dice
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
-from engine.storage.one_tx import Shared
 from engine.text.preferences import get_language
 from cocbot.ui.talent_text import talent_display
 from cocbot.pulp.roll_talents import (
@@ -144,11 +145,6 @@ class RollTalentService:
         inv = repo.get(self.conn, int(investigator_id))
         return tuple(inv.talents) if inv is not None else ()
 
-    def _begin(self) -> None:
-        if self.conn.in_transaction:
-            self.conn.commit()
-        self.conn.execute("BEGIN IMMEDIATE")
-
     # --- declared before the roll -----------------------------------------------------------------------
     def resolve_declare(self, plan: CheckPlan, text: str, talents: Optional[Sequence[str]] = None, *,
                         net: Optional[int] = None, difficulty: str = "regular", keeper_picked: bool = False
@@ -226,7 +222,7 @@ class RollTalentService:
               channel_id: Optional[object] = None, bonus_penalty: int = 0, difficulty: str = "regular",
               talents_on: bool = True, declare: Optional[str] = None,
               request_id: Optional[object] = None, expect_rev: Optional[int] = None,
-              keeper_picked: bool = False, pick=None, also=None) -> CheckOutcome:
+              keeper_picked: bool = False, pick=None, also=None, pending=None) -> CheckOutcome:
         """/check: the declared part (if any) acts on the roll being made, then the automatic talent die as
         before (at most one, within the limit), then the roll is made; Luck paid, roll and talent rows are written
         in one transaction. A replayed interaction returns the roll it made. A part paid from the personal sheet's
@@ -295,8 +291,8 @@ class RollTalentService:
                            auto_keys=(tuple(h.talent for h in auto), tuple(h.talent for h in second_auto)))
         from cocbot.pulp import runs as RUNS            # a talent whose die lasts across rolls
         run_open = declared[0].talent if declared is not None and RUNS.run_key(declared[0].talent) else None
-        self._begin()
-        try:
+        save_planned(self.conn, pending)
+        with one_tx(self.conn):
             if declared is not None:
                 # held and usable, decided again on the talents as they stand inside the transaction
                 try:
@@ -335,10 +331,6 @@ class RollTalentService:
                 from cocbot.pulp.insane_failures import record
                 record(self.conn, roll, declared[0].talent, declared[0].part)
             self._psychic_line(roll, user_id)
-        except Exception:
-            self.conn.rollback()
-            raise
-        self.conn.commit()
         return _after_commit(roll.id, lambda: CheckOutcome(self.rolls._get(roll.id)))
 
     def roll_auto(self, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
@@ -381,7 +373,7 @@ class RollTalentService:
         """Settle augmentation inside the caller's roll, set or contest transaction."""
         from cocbot.pulp import augment
         from cocbot.campaigns import sanity_day
-        tx = Shared(self.conn)
+        tx = self.conn
         augment.settle(tx, roll, user_id)
         event = augment.san_line(tx, roll)
         if event is not None:
@@ -504,11 +496,9 @@ class RollTalentService:
               request_id: Optional[object] = None) -> ApplyOutcome:
         """Apply a free manual part to the caller's roll: a NEW roll row with the changed dice or difficulty and a
         talent row naming the roll it replaces, in one transaction. Raises NotFound for anyone but the roller."""
-        self._begin()
-        try:
+        with one_tx(self.conn):
             prior = self._prior(request_id, user_id, "applied")
             if prior is not None:
-                self.conn.rollback()
                 if prior.replaces_roll_id != int(roll_id):
                     raise InvalidState(Msg("roll_changed"))
                 return ApplyOutcome(self.rolls._get(prior.roll_id), int(roll_id), replayed=True)
@@ -530,11 +520,6 @@ class RollTalentService:
             self._insert(new_id, talent_key, part_id, "applied", effect, 0, old.id, user_id, request_id)
             from cocbot.rolls.improvement import withdraw_unearned      # the replaced roll's tick
             withdrawn = withdraw_unearned(self.conn, old.id)
-        except Exception:
-            if self.conn.in_transaction:
-                self.conn.rollback()
-            raise
-        self.conn.commit()
         return _after_commit(new_id, lambda: ApplyOutcome(self.rolls._get(new_id), old.id,
                                                           tick_withdrawn=withdrawn))
 

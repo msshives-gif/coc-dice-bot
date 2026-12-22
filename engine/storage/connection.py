@@ -46,10 +46,12 @@ _borrowed = ContextVar("borrowed_connection", default=None)
 @contextmanager
 def using_connection(db_path, conn):
     """Let synchronous helpers for this same database join a caller's unit of work."""
-    token = _borrowed.set((str(db_path), conn))
+    loan = [str(db_path), conn]
+    token = _borrowed.set(loan)
     try:
         yield
     finally:
+        loan.clear()  # A copied context can outlive the caller.
         _borrowed.reset(token)
 
 
@@ -62,5 +64,7 @@ def get_conn(db_path: Optional[PathLike] = None) -> Iterator[sqlite3.Connection]
     conn = connect(db_path)
     try:
         yield conn
+        if conn.in_transaction:
+            raise RuntimeError("Closing a connection with an unfinished transaction")
     finally:
         conn.close()

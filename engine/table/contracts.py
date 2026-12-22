@@ -1,15 +1,17 @@
 """Typed entry points for the selected game's optional sheet and subject functions."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, replace
 from sqlite3 import Connection
+from types import MappingProxyType
 from typing import Literal
 
 from engine.launch import current
 from engine.storage.one_tx import Shared
 from engine.table.records import (
     About, Action, Answer, Call, Comparison, Contest, Display, Made, Need, Offer, Option,
-    Options, Outcome, Place, Position, Result, Rules, Scalar, Subject, Test, Viewer,
+    Options, Outcome, Place, Position, Request, Result, Rules, Scalar, Subject, Test, Viewer,
 )
 
 Reader = Connection | Shared
@@ -135,6 +137,51 @@ class Change:
     def action(self) -> Action:
         """Bind every edit, including the row and blank input, to a confirmation."""
         return Action(self.kind, self.target, data=asdict(self))
+
+
+@dataclass(frozen=True)
+class EventPermit:
+    """One event. A price requires a payment by this character for these changes."""
+    kind: str
+    character: int | None
+    price: Mapping[str, int] | None = None
+    adjusts: tuple[str, ...] = ()  # balances this event may change independently of charges
+
+    def __post_init__(self):
+        if self.price is not None:
+            object.__setattr__(self, "price", MappingProxyType(dict(self.price)))
+
+
+@dataclass(frozen=True)
+class EventScope:
+    """The game checks the actor's rights. Each permit can be used once.
+
+    The caller supplies a globally unique request ID (the interaction ID on Discord).
+    The runner checks journal events for that request and the payers' balances.
+    Every listed price protects its keys even if an optional event is omitted.
+    An unpriced event needs an explicit adjustment grant to move a protected key.
+    This catches mistakes in games using the journal API. Games and their triggers
+    must never insert journal records directly.
+    """
+    authority: str
+    required: tuple[EventPermit, ...]
+    optional: tuple[EventPermit, ...] = ()
+    characters: tuple[int, ...] = ()  # additional sheets affected outside the journal
+    question: int | None = None
+
+    def subjects(self, acting: int | None) -> tuple[int, ...]:
+        targets = (p.character for p in self.required + self.optional)
+        return tuple(dict.fromkeys(i for i in (acting, *self.characters, *targets) if i is not None))
+
+
+def event_scope(tx: Reader, request: Request) -> EventScope | None:
+    """Resolve permissions under the lock. None keeps normal journal authorization."""
+    if current().event_scope is None:
+        return None
+    scope = _read("event_scope", tx, request)
+    if scope is not None and (not isinstance(scope, EventScope) or not scope.authority):
+        raise ValueError("Expected an event scope with authority")
+    return scope
 
 
 def _function(field_name: str):

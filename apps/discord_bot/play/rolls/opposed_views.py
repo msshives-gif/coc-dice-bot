@@ -24,6 +24,7 @@ from cocbot.characters.check_target import CheckTargetError
 from engine.errors import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs, PickNeeded, args_pick
 from engine.storage.connection import get_conn
+from cocbot.specializations import save_planned
 from engine.text.i18n import label, localize, render, Msg
 from apps.discord_bot.play.combat.appearance import ask_appearance
 from cocbot.pulp.roll_talents import KeeperPicks
@@ -45,10 +46,10 @@ from cocbot.combat_attacks import defence_of
 log = logging.getLogger(__name__)
 
 
-def opposed_check_plan(user_id, guild_id, channel_id, raw: str, lang: str):
+def opposed_check_plan(user_id, guild_id, channel_id, raw: str, lang: str, pending=None):
     """The plan /check makes for this person here (their own investigator, or a typed number)."""
     def make(conn):
-        return specialization_title(conn, plan_check(conn, user_id, guild_id, channel_id, raw), lang)
+        return specialization_title(conn, plan_check(conn, user_id, guild_id, channel_id, raw, pending=pending), lang, pending)
     return make
 
 
@@ -61,7 +62,8 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
     channel_id = getattr(interaction, "channel_id", None)
     try:
         with get_conn(db_path) as conn:
-            plan = opposed_check_plan(interaction.user.id, interaction.guild_id, channel_id, args.target_or_skill, lang)(conn)
+            pending = []
+            plan = opposed_check_plan(interaction.user.id, interaction.guild_id, channel_id, args.target_or_skill, lang, pending)(conn)
             from cocbot.rolls.opposed import refuse_shot
             refuse_shot(conn, plan)             # before the weapon question, nothing rolled
             if plan.target.kind == "numeric" and (args.weapon or args.pick):
@@ -70,7 +72,7 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
             roll = start(RollService(conn), plan, interaction.user.id, guild_id=interaction.guild_id,
                          channel_id=channel_id, bonus_penalty=args.bonus_penalty,
                          talents=getattr(args, "talents", True) is not False, pick=pick,   # talents:False
-                         declare=args.declare)
+                         declare=args.declare, pending=pending)
     except KeeperPicks as k:
         await ask_appearance(db_path, interaction, args, lang, k)
         return
@@ -248,7 +250,8 @@ class OpposedModal(announcer.Modal):
         channel_id = getattr(interaction, "channel_id", None)
         try:
             with get_conn(p.db_path) as conn:
-                plan = opposed_check_plan(interaction.user.id, interaction.guild_id, channel_id, args.target_or_skill, lang)
+                pending = [] if args.pick is None else None
+                plan = opposed_check_plan(interaction.user.id, interaction.guild_id, channel_id, args.target_or_skill, lang, pending)
                 pick = args.pick
                 if pick is None:
                     try:
@@ -261,6 +264,7 @@ class OpposedModal(announcer.Modal):
                             raise PickNeeded(first_plan)
                     except (CharacterError, CheckTargetError):
                         pass                        # the answer below refuses it in its own words
+                save_planned(conn, pending)
                 out = answer(RollService(conn), p.roll_id, interaction.user.id, plan,
                              guild_id=interaction.guild_id, channel_id=channel_id, bonus_penalty=bp, pick=pick,
                              declare=args.declare)

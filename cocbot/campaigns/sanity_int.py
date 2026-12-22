@@ -10,6 +10,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns.records import resource_value
 from cocbot.campaigns.sanity_day import (
     INT_LOSS, SHOCK_IDS, TEMPORARY, Insanity, News, _label_lang, _reverted, _set, _source,
@@ -65,10 +66,7 @@ def int_result(conn: sqlite3.Connection, user_id: object, news: News, roll_id: i
     """The INT roll's result read for the player, once per loss: a failure, no insanity; a success, temporarily
     insane for 1D10 hours (rolled here) and the condition set."""
     svc = CampaignService(conn)
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         check_int(conn, user_id, news, keeper)
         svc._log(news.campaign_id, user_id, INT_ROLL, news.investigator_id, "int", None,
                  f"#{int(roll_id)} {'success' if success else 'failure'}", ref_id=news.event_id)
@@ -86,10 +84,6 @@ def int_result(conn: sqlite3.Connection, user_id: object, news: News, roll_id: i
             hours = dice.roll_dice(1, 10)[0]
             insanity = _set(svc, user_id, news.campaign_id, news.investigator_id, TEMPORARY,
                             render("s2_cond_temporary", _label_lang(lang), hours=hours), news.event_id, False)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return IntResult(bool(success), int(roll_id), hours, insanity)
 
 

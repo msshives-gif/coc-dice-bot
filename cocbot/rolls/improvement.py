@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Dict, Optional, Tuple
 
 from cocbot import event_kinds as ek, specializations as specs
+from engine.storage.one_tx import one_tx
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.models import STATUS_READY, Investigator
 from cocbot.characters.service import SKILL_MAX
@@ -222,12 +223,6 @@ def withdraw_unearned(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     return "+".join(str(r[1]) for r in gone)     # a combined roll's skills, "+"-joined
 
 
-def _begin(conn: sqlite3.Connection) -> None:
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-
-
 def _named_again(conn: sqlite3.Connection, roll: Roll) -> None:
     """A specialization rolled untrained ("/check Survival (Sea)": cocbot.characters.check_target) has a
     definition only while something uses it, so another writer may have tidied it away since the roll; its tick, the
@@ -278,8 +273,7 @@ def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
                    now: Optional[datetime] = None) -> Tuple[Roll, bool]:
     """The roller's Tick press: (the roll, whether it set the tick now; False: it was already ticked). Others get
     NotFound (RollService.get)."""
-    _begin(conn)
-    try:
+    with one_tx(conn):
         roll = RollService(conn).get(user_id, roll_id)
         from cocbot.campaigns.standing import require_roll  # an ended campaign, a hero gone
         require_roll(conn, roll)
@@ -299,10 +293,6 @@ def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
             new = _mark(conn, inv, key, True, roll.id) or new      # type: ignore[arg-type]
         if new:
             touch(conn, inv.id)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return roll, new
 
 
@@ -326,7 +316,6 @@ def set_tick(conn: sqlite3.Connection, actor_id: object, investigator_id: int, s
         if why is not None:
             raise ValidationError(why)
         changed = _mark(conn, inv, sd.key, on)
-        conn.commit()
     return svc.get(actor_id, inv.id), sd.key, changed
 
 
@@ -363,8 +352,7 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
     transaction. Outside a campaign only the owner, and not while it plays in one (its campaign's phase does it); in a
     campaign only in a channel linked to it (``channel_id``: where the press was made), by its player or one of the
     campaign's Keepers, while it is an active participant there."""
-    _begin(conn)
-    try:
+    with one_tx(conn):
         inv = repo.get(conn, int(investigator_id))
         if inv is None or inv.is_archived:
             raise NotFound(Msg("b3_dev_not_found"))
@@ -393,7 +381,6 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
         marks = ticked(conn, inv.id)
         sources = ticks(conn, inv.id)
         if not marks:
-            conn.commit()
             return Development(inv, (), campaign_id=campaign_id)
         touch(conn, inv.id)
         sources = ticks(conn, inv.id)
@@ -436,10 +423,6 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
                     svc._set_value(campaign_id, inv.id, "san", after, actor_id, source=ev)
                 else:
                     repo.update(conn, inv.id, {"san_current": after})
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return Development(inv, tuple(gains), before, after, campaign_id, tuple(skipped), maximum, held)
 
 

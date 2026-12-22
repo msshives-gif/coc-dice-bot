@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 from cocbot import combat_fire, combat_hits
 from cocbot import combat as C
+from engine.storage.one_tx import one_tx
 from engine.errors import InvalidState
 from engine.text.i18n import Msg, render
 from cocbot.db.repo_skill_defs import skill_names     # the skill named in each language
@@ -75,10 +76,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                                           weapon.impales if weapon else None, weapon.damage if weapon else None,
                                           ruleset=plan.rules.ruleset)
     svc = RollTalentService(conn)
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         volleys_out, hits, fired, stopped, extreme_any, hit_count = [], [], 0, 0, False, 0
         wasted = 0
         if targets > 1:
@@ -173,10 +171,6 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         _with_run(conn, detail)                          # the run the volleys were part of
         dmg, new = C.store_damage(conn, key, first_roll, user_id, _plan_campaign(plan), inv.id,
                                   weapon.name if weapon else "", detail, commit=False)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return dmg, plan, new
 
 
@@ -302,10 +296,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     share, share_src = combat_hits.share_why(fam, terms or [], weapon.name, weapon.db_share, skill=pick.skill)
     bonus = C.db_terms(inv.derived().damage_bonus, share)
     svc = RollTalentService(conn)
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with one_tx(conn):
         rows, hits, fired, stopped, first_roll, set_run = [], [], 0, 0, None, None
         for i in range(1, n + 1):
             shot_bp = bp                                 # held to the limit after the talents' dice
@@ -389,10 +380,6 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
         _with_run(conn, detail)                          # the run the shots were part of
         dmg, new = C.store_damage(conn, key, first_roll, user_id, _plan_campaign(plan), inv.id,
                                   weapon.name, detail, commit=False)
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
     return dmg, plan, new
 
 

@@ -88,7 +88,8 @@ def change(svc, actor, camp, inv, key, value, reason):
         if key == rules.PSYCHIC_TALENT and leaving_power(hero, None):
             warning = Msg("fx17w_funded", skill=chosen(hero.talents))
         repo.remove_talent(conn, iid, key)
-    fresh = pulp._finish(hero.owner_user_id, hero)
+    pulp._finish(hero.owner_user_id, hero)
+    fresh = pulp.investigators.get(hero.owner_user_id, iid)
     shown = talent_display(next(t for t in (fresh if adding else hero).talents if t == key))
     after = _values(conn, iid)
     changes = {k: [before.get(k), after.get(k)] for k in before.keys() | after.keys()
@@ -123,8 +124,6 @@ def check_later_changes(conn, ev, key):
 def revert(svc, actor, ev, reason):
     """Check the named holding and just the values changed by this edit under the write lock."""
     conn, iid = svc.conn, ev.investigator_id
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
     svc.entry(actor, ev.campaign_id, iid)
     if svc._event(ev.campaign_id, ev.id).reverted_by_event_id:
         raise InvalidState(Msg("already_reverted"))
