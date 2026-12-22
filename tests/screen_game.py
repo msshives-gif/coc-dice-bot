@@ -1,0 +1,719 @@
+"""Pleatworks commands and their offline Discord exercise, in their own interpreter."""
+import asyncio
+from dataclasses import replace
+from itertools import count
+import logging
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import AsyncMock, patch
+
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
+for package in ("apps", "cocbot"):
+    sys.modules[package] = None
+
+import discord
+from fakes import fake_interaction, fake_thread, set_input
+from engine.game import Commands, Game, Schema, Texts
+from engine.launch import choose
+
+root = Path(sys.argv[1])
+(root / "settings").write_text("DISCORD_TOKEN=offline\nPLEAT_APPLICATION_ID=837\n", encoding="utf8")
+(root / "001_pleats.sql").write_text("""
+    CREATE TABLE hems (id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER, fringe TEXT, trim TEXT, sewn INTEGER);
+""", encoding="utf8")
+entries = {"tucked": ("Tucked",), "sheets_value": ("Thread",)}
+game = Game(
+    key="pleats", title="Pleatworks", env_prefix="PLEAT_", env_file=str(root / "settings"),
+    data_dir=str(root), db_default=str(root / "shelf.db"), first_migration="001_pleats.sql",
+    variants={"tucked": "tucked"}, default_variant="tucked", roles={}, adjust_digits=2,
+    commands=Commands((), ("__main__:register",), dead_press="__main__:unknown"),
+    texts=Texts({"en": "English"}, "__main__:entries"), schema=Schema((str(root), "engine/schema")),
+    load_content=None, read_values="__main__:values", rules_in_force="__main__:rules",
+    start_sheet="__main__:start", copy_sheet="__main__:copy", forget_sheet="__main__:forget",
+    make_change="__main__:edit", sheet_forms="__main__:forms", value_list="__main__:definitions",
+    creation_state="__main__:state", finish_sheet="__main__:finish", tell="__main__:tell",
+    name_of="__main__:name", sheet_view="__main__:page", restore_screen="__main__:restore",
+    sheet_storage="__main__:storage",
+)
+choose(game)
+
+from engine.discord import announcer, channels, interactions, recovery, replies, sheets
+from engine.discord.bot import GameBot
+from engine.storage.channel_links import linked_channel
+from engine.storage.connection import get_conn
+from engine.storage.requests import prune
+from engine.table import contracts as c
+from engine.table.confirmation import Button
+from engine.table.journal import Line
+from engine.table.records import Action, Expect, Made, Need, Outcome, Rules
+from engine.text import neutral
+from engine.text.i18n import render
+from engine.text.preferences import language_from_locale
+
+USER, CHANNEL = 2**64-1, 2**64-2
+DB = str(root / "shelf.db")
+requests = count(8429)
+restored = []
+shows = []
+draws = []
+missed = []
+viewers = []
+changes = []
+faults = {}
+raises = TestCase().assertRaisesRegex
+
+
+def unknown(bot, it):
+    missed.append(it.id)
+
+
+def rules(tx, campaign, character):
+    return Rules({}, 38)
+
+
+def storage():
+    return (c.Storage("hems", "owner", ("fringe", "trim"), True, True),)
+
+
+def forms():
+    return (c.Form("pleat", "draft", (c.FormField("fringe", "Leave bare"), c.FormField("trim", "No trim"))),)
+
+
+def definitions():
+    return (c.Definition("fringe", "text"), c.Definition("trim", "counter", entry="signed"))
+
+
+def name(tx, kind, key, owner, viewer, place):
+    return {"pleat": "Pleat", "fringe": "Fringe"}.get(key)
+
+
+def values(tx, character, keys, viewer, place, purpose):
+    rev, fringe, trim = tx.execute("SELECT revision, fringe, trim FROM characters JOIN hems ON hems.owner=character_id "
+                                    "WHERE character_id=?", (character,)).fetchone()
+    if purpose == "edit":
+        assert tx._conn.in_transaction
+        assert keys == ("fringe", "trim") and place == "private"
+    if purpose in faults:
+        return faults[purpose]
+    return c.Values(rev, (c.Value("fringe", fringe, fringe, rev), c.Value("trim", trim, trim, rev)))
+
+
+def start(call, name, variant):
+    if faults.get("ask") and not call.confirmed:
+        return Outcome("needs", need=Need(("trim",), "Start?", {}))
+    call.tx.execute("INSERT INTO hems(owner, fringe, trim, sewn) VALUES (?, 'baste', 'ruffle', 0)", (call.character,))
+    return Outcome("done")
+
+
+def copy(call, source, target):
+    if faults.get("ask") and not call.confirmed:
+        return Outcome("needs", need=Need(("trim",), "Copy?", {}))
+    old, = call.tx.execute("SELECT id FROM hems WHERE owner=?", (source,)).fetchone()
+    new = call.tx.execute("INSERT INTO hems(owner, fringe, trim, sewn) SELECT ?, fringe, trim, sewn FROM hems "
+                          "WHERE owner=?", (target, source)).lastrowid
+    return Outcome("done", made=Made(rows={"hems": {old: new}}))
+
+
+def forget(call, character):
+    assert call.confirmed
+    call.tx.execute("DELETE FROM hems WHERE owner=?", (character,))
+    return Outcome("done", redraw=("list",))
+
+
+def edit(call, change):
+    if change.kind == "tack":
+        if not call.confirmed:
+            return Outcome("needs", need=Need(("pin",), "Tack?", {}))
+        call.journal.event("tack", change.target)
+        return Outcome("done")
+    old, prior = call.tx.execute("SELECT fringe, trim FROM hems WHERE owner=?", (call.character,)).fetchone()
+    changes.append(change.fields)
+    fields = {e.key: e for e in change.fields}
+    fringe = fields.get("fringe", c.Edit("fringe", "set", old))
+    trim = fields.get("trim", c.Edit("trim", "set", prior))
+    if "trim" in fields:
+        assert trim.value
+    if fringe.value == "knot" and not call.confirmed:
+        return Outcome("needs", need=Need(("snag",), f"Tie {old}?", {"was": old}))
+    call.tx.execute("UPDATE hems SET fringe=?, trim=? WHERE owner=?", (fringe.value, trim.value, call.character))
+    call.tx.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (call.character,))
+    call.journal.event("pleat", call.character, lines=(Line("fringe", old, fringe.value),))
+    return Outcome("done", redraw=(f"sheet:{call.character}",))
+
+
+def state(tx, character):
+    fringe, trim, sewn = tx.execute("SELECT fringe, trim, sewn FROM hems WHERE owner=?", (character,)).fetchone()
+    if sewn:
+        return c.Creation(("sew",), None)
+    length = len(fringe + trim)
+    need = Need(("kink", "curl"), f"Kink and curl over {length} loops?", {"loops": length})
+    return c.Creation((), "sew", need=need)
+
+
+def finish(call):
+    current = state(call.tx, call.character)
+    if current.next is None:
+        return Outcome("refused", why="Already sewn.")
+    if call.confirmed is None:
+        return Outcome("needs", need=current.need)
+    assert call.confirmed.need == current.need
+    call.tx.execute("UPDATE hems SET sewn=1 WHERE owner=?", (call.character,))
+    call.tx.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (call.character,))
+    return Outcome("done")
+
+
+def page(tx, character, key, viewer, place):
+    if faults.get("page") == "blank":
+        return c.Page("", (), (" ",), "", ())
+    if faults.get("page") == "malformed":
+        return c.Page("Hem", (), "wrong", "", ())
+    if faults.get("page"):
+        raise ValueError("Cannot draw")
+    assert place == "private" and viewer.character == character
+    row, fringe, trim, sewn = tx.execute("SELECT id, fringe, trim, sewn FROM hems WHERE owner=?", (character,)).fetchone()
+    return c.Page(f"Hem {row}", (("Fringe", fringe),), (trim, "Sewn" if sewn else "Loose"),
+                  key or "edge", ("edge", "seam"))
+
+
+def restore(tx, key, hint, viewer, place):
+    restored.append((key, viewer.character, hint))
+    return c.Screen(key, {"index": int(hint)})
+
+
+def weave(call):
+    draws.append(call.request)
+    number = call.journal.reserve("twist", "Swirl")
+    call.journal.reading(number, call.dice(1, 43), (), ())
+    call.journal.event("thread", call.character)
+    return Outcome("done")
+
+
+def tell(tx, result, viewer, place):
+    viewers.append(viewer)
+    if "tell" in faults:
+        if faults["tell"] == "raise":
+            raise ValueError("Cannot tell")
+        return faults["tell"]
+    if result.status == "refused":
+        assert place == "refusal"
+        return ()
+    assert viewer.user == str(USER)
+    if result.tests:
+        assert tx.execute("SELECT 1 FROM tests JOIN receipts USING(request) WHERE test_id=?", result.tests).fetchone()
+        shows.append(place)
+        return ("Hidden stitch" if place == "private" else "Posted stitch",)
+    return ("Stitched",)
+
+
+def register(bot):
+    sheets.register_change(bot, "tack")
+
+    @bot.tree.command(name="tack", description="Tack cloth")
+    async def tack(interaction, number: int):
+        await sheets.change(interaction, c.Change("tack", number, (), ""))
+
+    @bot.tree.command(name="unfold", description="Unfold cloth")
+    async def unfold(interaction):
+        await sheets.start(interaction, "Batiste", "tucked", limit=2)
+
+    @bot.tree.command(name="folds", description="Find cloth")
+    async def folds(interaction):
+        await sheets.collection(interaction)
+
+    @bot.tree.command(name="double", description="Double cloth")
+    async def double(interaction, number: int):
+        await sheets.copy(interaction, number, "Voile", limit=2)
+
+    @bot.tree.command(name="twirl", description="Twirl cloth")
+    async def twirl(interaction, number: int):
+        await interactions.perform(interaction, Action("twirl", number), weave, public=True)
+
+
+def query(sql):
+    with get_conn(DB) as tx:
+        return [tuple(row) for row in tx.execute(sql)]
+
+
+def saved():
+    return query("SELECT id, fringe, trim, sewn, revision FROM hems JOIN characters ON hems.owner=character_id"), \
+        query("SELECT request FROM receipts ORDER BY request")
+
+
+async def boot():
+    bot = GameBot(DB)
+    bot._connection.user = SimpleNamespace(id=837)
+    bot.http.request = AsyncMock(side_effect=AssertionError("offline"))
+    bot.tree.sync = AsyncMock(return_value=[])
+    await bot.setup_hook()
+    await bot.on_ready()
+    bot.http.request.assert_not_awaited()
+    return bot
+
+
+def interaction(bot, user=USER, channel=CHANNEL, request=None):
+    it = fake_interaction(user)
+    it.id = request or next(requests)
+    it.client, it.channel_id = bot, channel
+    it.channel = fake_thread(channel, None)
+    return it
+
+
+def answer(it):
+    (method, args, options), = it.response.calls
+    if method == "send_modal":
+        return args[0]
+    assert method == "send_message" and options["ephemeral"]
+    return args[0], options.get("view")
+
+
+def button(view, label):
+    item, = [item for item in view.children if item.label == label]
+    assert len(item.custom_id) <= 100
+    return item
+
+
+async def press(bot, view, label, **kwargs):
+    it = interaction(bot, **kwargs)
+    if await view.interaction_check(it):
+        await button(view, label).callback(it)
+    return answer(it)
+
+
+async def command(bot, key, *args, **kwargs):
+    it = interaction(bot, **kwargs)
+    await bot.tree.get_command(key).callback(it, *args)
+    return answer(it)
+
+
+async def stale(bot, custom, *, modal=False, **kwargs):
+    it = interaction(bot, **kwargs)
+    it.type = discord.InteractionType.modal_submit if modal else discord.InteractionType.component
+    it.data = {"custom_id": custom, "component_type": 2}
+    bot.dispatch("interaction", it)
+    await asyncio.gather(*recovery._TASKS)
+    assert not missed
+    return answer(it)
+
+
+async def submit(bot, modal, fringe, trim, request=None):
+    for (_, _, control), value in zip(modal.inputs, (fringe, trim)):
+        set_input(control, value)
+    it = interaction(bot, request=request)
+    await modal.on_submit(it)
+    return answer(it)
+
+
+async def refused(bot, both=False):
+    it = interaction(bot)
+    attempts = []
+    send = it.response.send_message
+
+    async def refuse(*args, **kwargs):
+        attempts.append(kwargs.get("ephemeral", False))
+        if both:
+            raise discord.Forbidden(SimpleNamespace(status=403, reason="closed"), "closed")
+        if not kwargs.get("ephemeral"):
+            raise PermissionError("closed")
+        return await send(*args, **kwargs)
+
+    it.response.send_message = refuse
+    await bot.tree.get_command("twirl").callback(it, 1)
+    assert attempts == ([False, True, True] if both else [False, True]) and shows[-2:] == ["channel", "private"]
+    assert draws.count(str(it.id)) == 1
+    assert query(f"SELECT test_id FROM tests WHERE request='{it.id}'") == [(len(draws),)]
+    if not both:
+        assert answer(it)[0].splitlines() == ["I couldn’t post in this channel. Only you can see test #1.",
+                                              "Hidden stitch"]
+
+
+class Log(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.seen = []
+
+    def emit(self, record):
+        self.seen.append(record.getMessage())
+
+
+async def boundaries(bot, view, listing, form):
+    for show in (sheets.show, sheets.edit):
+        it = interaction(bot, user=753)
+        if show is sheets.edit:
+            await show(it, 1, "pleat")
+        else:
+            await show(it, 1)
+        assert "available" in answer(it)[0]
+    for wrong, word in ((dict(user=753), "available"), (dict(channel=827), "channel")):
+        live = interaction(bot, **wrong)
+        assert not await view.interaction_check(live)
+        assert word in answer(live)[0]
+        assert word in (await stale(bot, listing.children[0].custom_id, **wrong))[0]
+        # Give the other user authority on the current sheet, but no right to this open form.
+        with get_conn(DB) as tx, tx:
+            tx.execute("UPDATE characters SET owner=?", (str(wrong.get("user", USER)),))
+        before = saved()
+        it = interaction(bot, **wrong)
+        await form.on_submit(it)
+        assert word in answer(it)[0] and saved() == before
+        with get_conn(DB) as tx, tx:
+            tx.execute("UPDATE characters SET owner=?", (str(USER),))
+    with raises(ValueError, "only a character"):
+        await sheets.change(interaction(bot), c.Change("tack", 1, (), "spill"))
+    huge = Button("delete", 2**63, "", None, str(USER), str(CHANNEL), 2**32-1, bytes(12), 1)
+    with raises(ValueError, "target"):
+        huge.encode()
+    # The wire format cannot carry this target. Exercise the recovery check independently.
+    with patch.object(Button, "decode", return_value=huge):
+        assert "available" in (await stale(bot, "x:delete::invalid"))[0]
+    parts = view.children[0].custom_id.split(":")
+    parts[5] = "ab"
+    for position, invalid in ((1, "jform"), (2, "+7"), (3, "+1"), (3, "01"), (3, "0"),
+                              (4, f"{USER}.000000000"), (4, f"{USER}.+1"), (5, "")):
+        altered = parts.copy()
+        altered[position] = invalid
+        assert "available" in (await stale(bot, ":".join(altered)))[0]
+    assert "available" in (await stale(bot, form.custom_id))[0]
+    assert "available" in (await stale(bot, view.children[0].custom_id, modal=True))[0]
+    assert not restored
+    for purpose in ("edit", "rule"):
+        for bad in (None, 42, c.Values(False, ()), c.Values(49, ()), c.Values(0, (None,))):
+            faults[purpose] = bad
+            with raises(ValueError, "read_values"):
+                if purpose == "edit":
+                    await sheets.edit(interaction(bot), 1, "pleat")
+                else:
+                    await sheets.delete(interaction(bot), 1)
+        del faults[purpose]
+    faults["page"] = "blank"
+    it = interaction(bot)
+    await sheets.show(it, 1)
+    assert answer(it) == ("This is no longer available.", None)
+    faults.clear()
+    it = interaction(bot)
+    send = it.response.send_message
+
+    async def private_only(*args, **kwargs):
+        if not kwargs.get("ephemeral"):
+            raise PermissionError("blocked")
+        return await send(*args, **kwargs)
+
+    it.response.send_message = private_only
+    await announcer.run(it, announcer.post, it, "Ribbon")
+    assert answer(it)[0].endswith("\nRibbon")
+
+
+async def delivery_errors(bot, log):
+    # This is a pre-commit thread error, separate from the silent successful fallback.
+    it = interaction(bot)
+    await announcer.run(it, replies.reply_error, it, PermissionError("blocked"), DB)
+    assert "reply" in answer(it)[0]
+    for bad in ("raise", None, 27, "   ", (), (9,)):
+        faults["tell"] = bad
+        it = interaction(bot)
+        result = await interactions.perform(it, Action("weave", 2), weave, public=True)
+        assert answer(it)[0] == f"Saved test #{result.tests[0]}."
+        assert str(it.id) in log.seen[-1]
+    faults["tell"] = "  "
+    it = interaction(bot)
+    await sheets.copy(it, 2, "Blank", limit=20)
+    assert answer(it)[0] == "Saved." and str(it.id) in log.seen[-1]
+    faults["tell"] = "One line"
+    it = interaction(bot)
+    await interactions.perform(it, Action("weave", 2), weave)
+    assert answer(it)[0] == "One line"
+    faults.clear()
+    for error in (TimeoutError, OSError):
+        it = interaction(bot)
+        send = it.response.send_message
+
+        async def reject(*args, **kwargs):
+            if not kwargs.get("ephemeral"):
+                raise error()
+            return await send(*args, **kwargs)
+
+        it.response.send_message = reject
+        outcome = await interactions.perform(it, Action("weave", 2), weave, public=True)
+        assert answer(it)[0] == f"Saved test #{outcome.tests[0]}."
+        assert str(it.id) in log.seen[-1]
+    for bad in ("broken", "malformed"):
+        faults["page"] = bad
+        it = interaction(bot)
+        await sheets.copy(it, 2, bad, limit=20)
+        assert answer(it)[0] == "Saved." and str(it.id) in log.seen[-1]
+    faults.clear()
+    _, prompt = await command(bot, "tack", 2)
+    it = interaction(bot)
+    it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    it.response.edit_message = AsyncMock(side_effect=discord.Forbidden(SimpleNamespace(status=403, reason="gone"), "gone"))
+    await button(prompt, "Confirm").callback(it)
+    assert answer(it)[0] == "Saved." and str(it.id) in log.seen[-1]
+
+
+async def decision_orders(bot, log):
+    faults["ask"] = True
+    confirmations = []
+    for creating in (True, False):
+        it = interaction(bot)
+        if creating:
+            await sheets.start(it, "Mesh", "tucked", limit=20)
+        else:
+            await sheets.copy(it, 2, "Braid", limit=20)
+        _, view = answer(it)
+        confirmations.append(button(view, "Confirm").custom_id)
+        text, _ = await press(bot, view, "Confirm")
+        after = saved()
+        assert "Stitched" in text
+        assert (await press(bot, view, "Confirm"))[0] == text and saved() == after
+        assert "already" in (await press(bot, view, "Cancel"))[0]
+        if creating:
+            number, = query("SELECT character_id FROM characters WHERE name='Mesh'")[0]
+    faults.clear()
+    with get_conn(DB) as tx, tx:
+        tx.execute("UPDATE hems SET trim='-4' WHERE owner=?", (number,))
+    it = interaction(bot)
+    await sheets.edit(it, number, "pleat")
+    modal = answer(it)
+    signed = modal.children[1].component
+    assert not signed.default and signed.placeholder == (
+        "Now -4. A number sets it. Use + or - to change it, or =-8 to set it to -8.")
+    before = saved(), len(changes)
+    set_input(signed, "+3")
+    text, controls = await submit(bot, modal, "baste", "")
+    assert controls and "-4" in text and (saved(), len(changes)) == before
+    for fringe, trim, expected in (("cord", "", (c.Edit("fringe", "set", "cord"),)),
+                                   ("cord", "=-8", (c.Edit("trim", "set", "-8"),)),
+                                   ("cord", "-2", (c.Edit("trim", "subtract", "2"),)),
+                                   ("cord", "+8", (c.Edit("trim", "add", "8"),)),
+                                   ("cord", "8", (c.Edit("trim", "set", "8"),)),
+                                   ("", "", (c.Edit("fringe", "clear", ""),))):
+        it = interaction(bot)
+        await sheets.edit(it, number, "pleat")
+        await submit(bot, answer(it), fringe, trim)
+        assert changes[-1] == expected
+    need = Need(("snag",), "Weave?", {})
+
+    def ask(call):
+        return weave(call) if call.confirmed else Outcome("needs", need=need)
+
+    it = interaction(bot)
+    await interactions.perform(it, Action("wave", 2), ask, preview=lambda ctx: (Expect(), need), public=True)
+    _, view = answer(it)
+    confirmed = interaction(bot)
+    confirmations.append(button(view, "Confirm").custom_id)
+    confirmed.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    before = len(draws)
+    result = await button(view, "Confirm").callback(confirmed)
+    assert result.status == "done"
+    assert confirmed.response.calls == [("edit_message", (), {"content": f"Saved test #{result.tests[0]}.", "view": None})]
+    assert confirmed.followup.calls[0][0] == ("Posted stitch",)
+    repeated = interaction(bot)
+    assert (await button(view, "Confirm").callback(repeated)).status == "replayed"
+    assert answer(repeated)[0] == "Hidden stitch" and len(draws) == before + 1
+    assert "already" in (await press(bot, view, "Cancel"))[0]
+    it = interaction(bot)
+    await interactions.perform(it, Action("wave", 2), ask, preview=lambda ctx: (Expect(), need), public=True)
+    _, lost = answer(it)
+    restart = await boot()
+    snapshot = saved()
+    again, _ = await stale(restart, button(lost, "Confirm").custom_id)
+    assert again == "This action is no longer available. Please start again."
+    for code in confirmations:
+        replay, _ = await stale(restart, code)
+        assert "Stitched" in replay or "Hidden stitch" in replay
+        assert saved() == snapshot
+    await restart.close()
+
+    refused_edit = discord.Forbidden(SimpleNamespace(status=403, reason="gone"), "gone")
+    cancel = interaction(bot)
+    cancel.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    cancel.response.edit_message = AsyncMock(side_effect=refused_edit)
+    await button(lost, "Cancel").callback(cancel)
+    assert answer(cancel) == ("Cancelled.", None)
+    assert (await press(bot, lost, "Confirm"))[0] == "Cancelled." and saved() == snapshot
+
+    for failure, blocked in ((refused_edit, False), (TimeoutError(), False), (refused_edit, True)):
+        it = interaction(bot)
+        await interactions.perform(it, Action("wave", 2), ask, preview=lambda ctx: (Expect(), need), public=True)
+        _, view = answer(it)
+        it = interaction(bot)
+        it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+        it.response.edit_message = AsyncMock(side_effect=failure)
+        if blocked:
+            send = it.followup.send
+
+            async def only_private(*args, **kwargs):
+                if not kwargs.get("ephemeral"):
+                    raise PermissionError("closed")
+                return await send(*args, **kwargs)
+
+            it.followup.send = only_private
+        before = len(draws)
+        result = await button(view, "Confirm").callback(it)
+        assert result.status == "done" and len(draws) == before + 1
+        assert answer(it)[0] == f"Saved test #{result.tests[0]}." and str(it.id) in log.seen[-1]
+        (args, options), = it.followup.calls
+        if blocked:
+            assert options["ephemeral"] and "couldn’t post" in args[0] and "Hidden stitch" in args[0]
+        else:
+            assert not options.get("ephemeral") and args == ("Posted stitch",)
+
+
+async def check():
+    log = Log()
+    logging.getLogger("engine").addHandler(log)
+    bot = await boot()
+    assert not game.facilities.outbox and not game.facilities.questions
+    assert not query("SELECT name FROM sqlite_master WHERE name IN ('sheet_outbox', 'questions', 'campaigns')")
+    with get_conn(DB) as tx:
+        assert not linked_channel(tx, CHANNEL) and not channels.gm_mention(tx, 7)
+        prune(tx)
+    assert channels.post_channels(DB, 7, CHANNEL) == []
+    await announcer.sweep(DB, bot=bot)
+    text, view = await command(bot, "unfold")
+    assert "Hem 1" in text
+    assert "available" in (await press(bot, view, "Edit", user=983))[0]
+    assert "available" in (await command(bot, "double", 1, user=983))[0]
+    assert viewers[-1].character is None
+    live = interaction(bot)
+    live.type = discord.InteractionType.component
+    live.data = {"custom_id": button(view, "Next").custom_id, "component_type": 2}
+    live.message = SimpleNamespace(id=383)
+    bot._connection.store_view(view, live.message.id)
+    bot.dispatch("interaction", live)
+    assert not recovery._TASKS and not missed
+    await button(view, "Next").callback(live)
+    assert "seam" in answer(live)[0]
+    view.stop()
+    _, listing = await command(bot, "folds")
+    _, view = await press(bot, listing, "#1 Batiste")
+    _, second = await press(bot, view, "Next")
+    _, editor = await press(bot, view, "Edit")
+    form = await press(bot, editor, "Pleat")
+    await boundaries(bot, view, listing, form)
+    assert [item.component.default for item in form.children] == ["baste", None]
+    assert form.children[1].text == "Thread"
+    before = saved()
+    submit_id = next(requests)
+    _, edited = await submit(bot, form, "flax", "tuft", submit_id)
+    after = saved()
+    replay, reopened = await stale(bot, form.custom_id, modal=True, request=submit_id)
+    assert "Stitched" in replay and "flax" in replay and reopened and "start again" not in replay
+    assert saved() == after
+    assert after[0] == [(1, "flax", "tuft", 0, 1)] and len(after[1]) == len(before[1]) + 1
+    assert (await submit(bot, form, "flax", "tuft", submit_id))[0].startswith("Stitched")
+    assert saved() == after
+    text, decision = await press(bot, edited, "Finish")
+    assert text == "Kink and curl over 8 loops?" and [b.label for b in decision.children] == ["Confirm", "Cancel"]
+    assert saved() == after
+    cancel = interaction(bot)
+    cancel.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    await button(decision, "Cancel").callback(cancel)
+    assert cancel.response.calls == [("edit_message", (), {"content": "Cancelled.", "view": None})]
+    assert "Cancelled" in (await press(bot, decision, "Confirm"))[0] and saved() == after
+    _, decision = await press(bot, edited, "Finish")
+    for wrong in (dict(user=983), dict(channel=372)):
+        assert "available" in (await press(bot, decision, "Cancel", **wrong))[0]
+        assert "available" in (await press(bot, decision, "Confirm", **wrong))[0]
+    assert saved() == after
+    form = await press(bot, editor, "Pleat")
+    _, typed = await submit(bot, form, "knot", "")
+    assert saved() == after
+    _, edited = await submit(bot, form, "burlap", "")
+    assert "burlap" in (await submit(bot, form, "flax", "tuft", submit_id))[0]
+    current, controls = await submit(bot, form, "reset", "")
+    assert "changed" in current and "burlap" in current and controls
+    new = saved()
+    assert new[0] == [(1, "burlap", "tuft", 0, 2)]
+    text, fresh = await press(bot, decision, "Confirm")
+    assert "10 loops?" in text and "changed" in text and saved() == new
+    _, tack = await command(bot, "tack", 1)
+    await refused(bot)
+    await bot.close()
+    bot = await boot()
+    assert log.seen == [], log.seen
+    snapshot = saved()
+    for control, word, expected in ((listing, "Your sheets", ("list", None, "0")),
+                                    (edited, "burlap", ("page", 1, "0")),
+                                    (second, "seam", ("page", 1, "1")),
+                                    (editor, "Edit", ("edit", 1, "0"))):
+        text, restored_view = await stale(bot, control.children[0].custom_id)
+        assert word in text and restored_view and restored[-1] == expected
+    assert "start again" in (await stale(bot, form.custom_id, modal=True))[0]
+    assert restored[-1] == ("form", 1, "0")
+    assert "available" in (await stale(bot, form.custom_id, modal=True, user=743))[0]
+    assert "start again" in (await stale(bot, button(typed, "Confirm").custom_id))[0]
+    code = button(fresh, "Confirm").custom_id
+    expired = replace(Button.decode(code), until=1).encode()
+    assert "expired" in (await stale(bot, expired))[0] and saved() == snapshot
+    assert "Stitched" in (await stale(bot, button(tack, "Confirm").custom_id))[0]
+    assert "Stitched" in (await stale(bot, button(tack, "Confirm").custom_id))[0]
+    assert "already" in (await stale(bot, button(tack, "Cancel").custom_id))[0]
+    assert query("SELECT kind FROM events WHERE kind='tack'") == [("tack",)]
+    _, reopened = await stale(bot, editor.children[0].custom_id)
+    _, updated = await submit(bot, await press(bot, reopened, "Pleat"), "knot", "")
+    live_request = next(requests)
+    assert "knot" in (await press(bot, updated, "Confirm", request=live_request))[0]
+    typed_id = button(updated, "Confirm").custom_id
+    applied = saved()
+    await bot.close()
+    bot = await boot()
+    assert "knot" in (await stale(bot, typed_id, request=live_request))[0] and saved() == applied
+    assert "Stitched" in (await stale(bot, button(tack, "Confirm").custom_id))[0] and saved() == applied
+    text, revised = await stale(bot, code)
+    assert "8 loops?" in text and saved() == applied
+    code = button(revised, "Confirm").custom_id
+    assert "Sewn" in (await stale(bot, code))[0]
+    assert saved()[0] == [(1, "knot", "tuft", 1, 4)]
+    assert "Hem 2" in (await command(bot, "double", 1))[0]
+    assert "limit" in (await command(bot, "unfold"))[0]
+    assert len(saved()[0]) == 2
+    await refused(bot, both=True)
+    assert log.seen == [f"Display failed for committed request {draws[-1]}"], log.seen
+    _, reopened = await stale(bot, edited.children[0].custom_id)
+    text, decision = await press(bot, reopened, "Delete")
+    assert "Batiste" in text
+    history = [query(f"SELECT {column}, character_id FROM {table}")
+               for column, table in (("test_id", "tests"), ("event_id", "events"))]
+    await bot.close()
+    bot = await boot()
+    delete_id = button(decision, "Confirm").custom_id
+    await stale(bot, delete_id)
+    assert query("SELECT character_id FROM characters") == [(2,)]
+    assert all(history) and history == [query(f"SELECT {column}, character_id FROM {table}")
+                                       for column, table in (("test_id", "tests"), ("event_id", "events"))]
+    assert "Stitched" in (await stale(bot, code))[0]
+    unrelated = interaction(bot)
+    unrelated.type, unrelated.data = discord.InteractionType.component, {"custom_id": "pleat:old", "component_type": 2}
+    bot.dispatch("interaction", unrelated)
+    assert missed == [unrelated.id]
+    missed.clear()
+    bot.dead_press = None
+    assert "available" in (await stale(bot, "pleat:old"))[0]
+    await delivery_errors(bot, log)
+    await decision_orders(bot, log)
+    await bot.close()
+
+
+def limits():
+    it = interaction(None)
+    for key in sheets.SCREENS:
+        controls = sheets.Controls(it)
+        controls.add("Hem", sheets.collection)
+        sheets._tag(controls, it, key, 2**63-1, 99999999)
+        custom = controls.children[0].custom_id
+        assert len(custom) <= 100 and f"{USER}.99999999:" in custom
+    for kind in ("finish", "delete", "edit", "p"*30):
+        button_id = Button(kind, 2**63-1, "", -(2**63), str(USER), str(CHANNEL), 2**32-1, bytes(12), 2**32-1).encode()
+        assert len(button_id) <= 100 and len("x" + button_id[1:]) <= 100
+    for locale in (discord.Locale.american_english, discord.Locale.chinese, None):
+        lang = language_from_locale(locale)
+        for key, default in neutral.ENGLISH.items():
+            if key.startswith(("sheets_", "action_")):
+                expected = "Thread" if key == "sheets_value" else default.format(name="Flax", id=381, value=-4)
+                assert render(key, lang, name="Flax", id=381, value=-4) == expected
+
+
+limits()
+asyncio.run(check())

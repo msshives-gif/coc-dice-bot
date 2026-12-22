@@ -4,6 +4,31 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from importlib import import_module
+from os import listdir, path as paths
+
+
+_SHEETS = ("value_list", "sheet_forms", "read_values", "creation_state", "start_sheet",
+           "finish_sheet", "copy_sheet", "forget_sheet", "sheet_view", "restore_screen",
+           "name_of", "make_change", "tell")
+_CONTRACTS = (*_SHEETS, "sheet_storage", "rules_in_force", "suggest_subjects",
+              "resolve_subject", "announced_changes")
+
+
+def is_engine_schema(folder: str) -> bool:
+    engine = paths.dirname(__file__)
+    path = paths.join(paths.dirname(engine), folder)
+    return paths.normcase(paths.realpath(path)) == paths.normcase(paths.realpath(paths.join(engine, "schema")))
+
+
+def check_migration(name: str, engine: bool):
+    digits, separator, _ = name.partition("_")
+    if not (separator and digits.isdecimal() and name.endswith((".sql", ".py"))):
+        return
+    if len(digits) != 3 or not digits.isascii():
+        raise RuntimeError(f"Invalid migration {name}. Expected a three-digit version.")
+    if digits == "000" or engine != ("002" <= digits <= "099"):
+        allowed = "002-099" if engine else "001 or 100-999"
+        raise RuntimeError(f"Invalid migration {name}. Expected version {allowed}.")
 
 
 def resolve(name: str):
@@ -42,6 +67,12 @@ class Texts:
 
 
 @dataclass(frozen=True)
+class Facilities:
+    questions: bool
+    outbox: bool
+
+
+@dataclass(frozen=True)
 class Game:
     key: str
     title: str
@@ -66,6 +97,36 @@ class Game:
     sheet_lines: str | None = None  # (connection, rows, *, late, asked, standalone) -> (text, ids) pairs
     mark_changes: str | None = None  # (path, ids, delivery, late, attack)
     loggers: str | None = None  # module name -> logger name
+    # Signatures and data for these callbacks live in engine.table.contracts.
+    value_list: str | None = None
+    sheet_storage: str | None = None
+    sheet_forms: str | None = None
+    read_values: str | None = None
+    creation_state: str | None = None
+    start_sheet: str | None = None
+    finish_sheet: str | None = None
+    copy_sheet: str | None = None
+    forget_sheet: str | None = None
+    sheet_view: str | None = None
+    restore_screen: str | None = None
+    name_of: str | None = None
+    rules_in_force: str | None = None
+    suggest_subjects: str | None = None
+    resolve_subject: str | None = None
+    make_change: str | None = None
+    tell: str | None = None
+    announced_changes: str | None = None
+
+    @property
+    def uses_journal(self) -> bool:
+        return not self.first_install and any(map(is_engine_schema, self.schema.folders))
+
+    @property
+    def facilities(self) -> Facilities:
+        return Facilities(
+            questions=bool(self.commands.posted or self.commands.has_open_question),
+            outbox=bool(self.sheet_lines and self.mark_changes),
+        )
 
     def targets(self):
         """Yield field paths and references in startup order, without importing anything."""
@@ -88,6 +149,12 @@ class Game:
                     yield f"{path}[{index}]", name
             elif value is not None:
                 yield path, value
+        for path in _CONTRACTS:
+            name = getattr(self, path)
+            if name is not None:
+                if not isinstance(name, str):
+                    raise SystemExit(f"{self.title} field {path} = {name!r} must be a name.")
+                yield path, name
 
     def resolve_target(self, path: str, name: str):
         """Report the same field for early text and logger loads as for pre-login checks."""
@@ -109,8 +176,31 @@ class Game:
             return module
         return self.resolve_target("loggers", self.loggers).get(module, module)
 
+    def _check_schema(self):
+        shared = tuple(map(is_engine_schema, self.schema.folders))
+        if sum(shared) > 1:
+            raise SystemExit(f"{self.title} field schema.folders repeats the engine schema.")
+        if not any(shared):
+            for field_name in _CONTRACTS:
+                if getattr(self, field_name) is not None:
+                    raise SystemExit(f"{self.title} field {field_name} requires engine/schema in schema.folders.")
+        else:
+            required = _SHEETS if self.commands.groups or self.commands.free else ()
+            for field_name in ("rules_in_force", *required):
+                if not getattr(self, field_name):
+                    raise SystemExit(f"{self.title} needs field {field_name} for the journal.")
+        root = paths.dirname(paths.dirname(__file__))
+        for folder, engine in zip(self.schema.folders, shared):
+            try:
+                for name in sorted(listdir(paths.join(root, folder))):
+                    check_migration(name, engine)
+            except (OSError, RuntimeError) as exc:
+                raise SystemExit(f"{self.title} field schema.folders: {exc}") from None
+
     def resolve_startup(self) -> None:
         """Fail before login if any part of the selected installation is missing."""
+        if not self.first_install:
+            self._check_schema()
         if (self.sheet_lines is None) != (self.mark_changes is None):
             raise SystemExit(f"{self.title} needs both sheet_lines = {self.sheet_lines!r} "
                              f"and mark_changes = {self.mark_changes!r} for sheet delivery.")

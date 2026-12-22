@@ -35,7 +35,9 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 
 | Moment | Rules and storage | Discord |
 |---|---|---|
+| Writing for a game that uses the shared journal | Use `engine/table/actions.py::run` for the transaction, `engine/table/records.py` for inputs and outcomes, `engine/table/confirmation.py` for confirmation IDs, `engine/table/contracts.py` for game callbacks and `engine/table/journal.py` for test and event writes. | — |
 | Finding the campaign for a channel or thread | `engine/storage/channel_links.py` | `engine/discord/channels.py` |
+| Running journal actions and reopening private sheets | `engine/text/neutral.py` (default wording) | `engine/discord/interactions.py` (delivery and confirmation), `engine/discord/sheets.py` (screens and forms), `engine/discord/recovery.py` (old controls) |
 | Engine package initializers | `engine/__init__.py`, `engine/rolling/__init__.py`, `engine/storage/__init__.py`, `engine/text/__init__.py`, `engine/table/__init__.py` | `engine/discord/__init__.py` |
 | Rolling dice | `engine/rolling/dice.py` (throws), `engine/rolling/expression.py` (sums), `cocbot/campaigns/checks.py::dice_terms` and `cocbot/characters/sheet_values.py::damage_bonus_of` (the investigator’s dice) | `apps/discord_bot/play/rolls/roll_command.py` (`/roll`) |
 | Rolling a check | `cocbot/mechanics/check_dice.py` (bonus and penalty dice), `cocbot/mechanics/checks.py` (success levels), `cocbot/rolls/push.py`, `cocbot/ui/roll_text.py`, `cocbot/rolls/check_run.py`, `cocbot/campaigns/checks.py`, `cocbot/characters/check_target.py`, `cocbot/skill_names.py`, `cocbot/rolls/service.py`, `cocbot/rolls/outcome.py`, `cocbot/pulp/roll_talents.py` (records and choices), `cocbot/pulp/roll_talent_service.py` (check and apply), `cocbot/ui/roll_talent_text.py` | `apps/discord_bot/play/rolls/check_command.py` (`/check`), `apps/discord_bot/play/rolls/check_subjects.py` (shared with `/keeper party`), `apps/discord_bot/play/rolls/keeper_pick_views.py`, `apps/discord_bot/play/rolls/check_post.py`, `apps/discord_bot/play/rolls/roll_views.py`, `apps/discord_bot/play/rolls/luck_views.py`, `engine/discord/replies.py`, `apps/discord_bot/play/rolls/check_embed.py`, `apps/discord_bot/play/rolls/after_roll.py`, `apps/discord_bot/play/rolls/failed_casting.py`, `apps/discord_bot/play/rolls/roll_actions.py`, `apps/discord_bot/play/rolls/followup_checks.py`, `apps/discord_bot/play/rolls/judged_undo.py`, `apps/discord_bot/play/rolls/psychic_costs.py` |
@@ -269,4 +271,7 @@ These apply to new code. Existing names are not renamed wholesale.
 - **Commands.** Register a command through `engine/discord/announcer.py` (its `Tree.command`
   or `command`), so that sheet changes it makes are delivered:
   [docs/code/commands.md](docs/code/commands.md).
-- **Schema changes** go in a new migration, 101 and up ([AGENTS.md](AGENTS.md), "Migrations").
+- **Schema changes** for Call of Cthulhu go in a new migration, 101 and up ([AGENTS.md](AGENTS.md), "Migrations").
+  Other installations list the game's folder first. Use 001 for its identifying migration
+  and 100 or higher for its later files. Reserve 002 through 099 for `engine/schema/`.
+  Keep schema changes in the folder that owns the tables.

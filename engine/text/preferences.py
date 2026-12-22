@@ -7,6 +7,8 @@ from typing import Optional
 from engine import launch
 from engine.text.i18n import DEFAULT_LANG, LANGS
 
+_AVAILABLE = launch.current().first_install or launch.current().uses_journal
+
 
 def language_from_locale(locale: Optional[object]) -> str:
     """Match a Discord locale or fall back to the first catalogue column."""
@@ -20,6 +22,8 @@ def language_from_locale(locale: Optional[object]) -> str:
 
 
 def get_language(conn: sqlite3.Connection, user_id: object, locale: Optional[object] = None) -> str:
+    if not _AVAILABLE:
+        return language_from_locale(locale)
     row = conn.execute("SELECT language FROM user_preferences WHERE user_id=?", (str(user_id),)).fetchone()
     if row and row[0] in LANGS:
         return row[0]
@@ -27,10 +31,14 @@ def get_language(conn: sqlite3.Connection, user_id: object, locale: Optional[obj
 
 
 def has_language(conn: sqlite3.Connection, user_id: object) -> bool:
+    if not _AVAILABLE:
+        return False
     return conn.execute("SELECT 1 FROM user_preferences WHERE user_id=?", (str(user_id),)).fetchone() is not None
 
 
 def set_language(conn: sqlite3.Connection, user_id: object, language: str) -> str:
+    if not _AVAILABLE:
+        raise ValueError("Language preferences require the shared schema")
     language = str(language).lower()
     if language not in LANGS:
         raise ValueError(f"language must be one of {', '.join(LANGS)}")

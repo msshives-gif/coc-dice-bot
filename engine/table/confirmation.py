@@ -1,0 +1,74 @@
+"""Transport the identity of a decision and a digest of the original display."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import re
+import struct
+from dataclasses import asdict, dataclass
+
+from engine.table.records import Confirmation
+
+# For distinct prompts with identical terms in the same second, include a
+# discriminator from the originating request. Use the spare high target bit
+# for the number flag. Base85 leaves room for both action codes.
+_PROMPT = struct.Struct(">QQQIqI")
+_CHOSEN = 1 << 63
+_DIGEST = 12
+
+
+def fingerprint(parts: Confirmation) -> bytes:
+    encoded = json.dumps(asdict(parts), sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(encoded.encode()).digest()[:_DIGEST]
+
+
+@dataclass(frozen=True)
+class Button:
+    kind: str
+    target: int | None
+    offer: str
+    number: int | None
+    actor: str
+    channel: str
+    until: int
+    digest: bytes
+    prompt: int
+
+    @classmethod
+    def shown(cls, parts: Confirmation) -> Button:
+        action = parts.action
+        return cls(action.kind, action.test or action.character, action.offer, action.number,
+                   parts.actor, parts.channel, parts.until, fingerprint(parts), parts.prompt)
+
+    def encode(self) -> str:
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+", self.kind) or not re.fullmatch(r"[a-zA-Z0-9_-]*", self.offer):
+            raise ValueError("Invalid action code")
+        if not 0 < self.prompt < 2**32:
+            raise ValueError("Invalid prompt number")
+        if self.target is not None and not 0 < self.target < _CHOSEN:
+            raise ValueError("Invalid confirmation target")
+        target = (self.target or 0) | (_CHOSEN if self.number is not None else 0)
+        data = _PROMPT.pack(int(self.actor), int(self.channel), target, self.until, self.number or 0, self.prompt)
+        payload = base64.b85encode(data + self.digest).decode()
+        value = f"c:{self.kind}:{self.offer}:{payload}"
+        if len(value) > 100:
+            raise ValueError("Action codes exceed the button limit")
+        return value
+
+    @classmethod
+    def decode(cls, value: str) -> Button:
+        if len(value) > 100:
+            raise ValueError("Oversized confirmation")
+        _, kind, offer, payload = value.split(":")
+        data = base64.b85decode(payload)
+        if len(data) != _PROMPT.size + _DIGEST:
+            raise ValueError("Invalid confirmation length")
+        actor, channel, target, until, number, prompt = _PROMPT.unpack_from(data)
+        chosen = target & _CHOSEN
+        target &= _CHOSEN - 1
+        button = cls(kind, target or None, offer, number if chosen else None,
+                     str(actor), str(channel), until, data[-_DIGEST:], prompt)
+        if button.encode() != value:
+            raise ValueError("Invalid confirmation")
+        return button

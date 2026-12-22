@@ -58,6 +58,40 @@ Each family says where the name is written, where it is read, one example, and w
   `data/sql/100_pulp.sql` must never be edited (`AGENTS.md`).
 - **Example:** `183_questions.sql` is version 183.
 
+### Optional journal
+
+`engine/schema/010_journal.sql` shares the separate game's migration ledger.
+Its identifying filename at version 001 belongs to the game. The engine owns
+002 through 099 and the game owns 100 and above.
+
+- `engine/schema/002_preferences.sql` provides `user_preferences` with `user_id`,
+  `language` and `updated_at`. Language codes come from the selected catalogue.
+- `characters` has `character_id`, `owner`, `name`, `variant`, `revision`.
+- `tests` has `test_id`, `request`, `roller`, `character_id`, `typed_name`, `subject`,
+  `label`, `channel`, `rules_version`, `replaces`, `created_at`.
+- `test_versions` has `test_id`, `version`, `request`, `kind` (`reading` or `adjust`),
+  `record`, `price`, `paid_by`, `created_at`. The latest version is the highest
+  number for that test. The game owns the JSON in `record`.
+- `events` has `event_id`, `request`, `action`, `kind`, `character_id`, `actor`, `authority`
+  (`owner` or `anyone`), `reason`, `lines`, `follows`, `reads`, `reverts`, `pays`,
+  `paid_test_id`, `paid_version`, `created_at`. Each line stores `key`, `old`, `new`,
+  `asked`, `row`. Reads store `kind`, `id`, `version`. Only the indexed payment
+  columns identify the test and version. Payment JSON holds `effect`, `payer`,
+  `beneficiary`, `source`, `lasting`, `also`.
+- `event_causes` has `event_id`, `kind`, `record_id`, `version`. The count uses
+  the index on `kind` and `record_id` to find the events for a test.
+- `receipts` has `request`, `outcome`, `created_at` and `confirmation`. The unique
+  index `receipts_confirmation` covers non-null confirmation codes. Receipt JSON holds `status` (`done`), `tests`,
+  `contests`, `events`, `made` (`character` and `rows` by collection), `redraw`.
+
+Journal installations reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
+for sheet controls (`jlist`, `jpage`, `jedit`, `jform`). The confirmation format
+in `engine/table/confirmation.py` carries the kind, offer and encoded fields.
+The Base85 payload includes a prompt number derived from the original request
+so equal terms shown in the same second can be answered separately.
+Keep the binary field order and
+the JSON field names used by `fingerprint` stable for outstanding confirmations.
+
 ### SQL functions that triggers call
 
 - **Written:** migration `data/sql/185_sheet_outbox.py` creates triggers `sheet_<table>_<INSERT|UPDATE|DELETE>`

@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 from engine import launch
 from engine.game import resolve
+from engine.text import neutral
 
 
 def _load_texts():
@@ -56,7 +57,7 @@ def _render_one(code: str, lang: str, params: Mapping[str, Any], names: Optional
     if params.get("n") == 1:
         code = launch.current().texts.singular.get(code, code)
     params = {**_PARAM_DEFAULTS.get(code, {}), **params}
-    template = CATALOG[code][LANGS.index(lang)]
+    template = CATALOG[code][LANGS.index(lang)] if code in CATALOG else neutral.template(code, lang)
     names_l = (names or {}).get(lang) or {}
     names_en = (names or {}).get(DEFAULT_LANG) or {}
     values = {}
@@ -170,7 +171,7 @@ class Msg(str):
     params: Dict[str, Any]
 
     def __new__(cls, code: str, names: Optional[Mapping[str, str]] = None, **params: Any) -> "Msg":
-        if code not in CATALOG:
+        if code not in CATALOG and code not in neutral.ENGLISH:
             raise KeyError(code)
         obj = super().__new__(cls, _render_one(code, DEFAULT_LANG, params, {DEFAULT_LANG: names or {}}))
         obj.code = code

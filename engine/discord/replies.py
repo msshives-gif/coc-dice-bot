@@ -79,7 +79,7 @@ async def reply_error(interaction: discord.Interaction, err: Exception, db_path:
         if req and req.roll_id:
             await private(interaction, f"⚠️ {render('kv_roll_stored', lang)}")
             return
-        if req and req.path and GAME.sheet_lines:
+        if req and req.path and GAME.facilities.outbox:
             with get_conn(req.path) as conn:
                 if conn.execute("SELECT 1 FROM sheet_outbox WHERE interaction_id=? AND delivery='pending'",
                                 (req.key,)).fetchone():
@@ -97,7 +97,7 @@ async def private(interaction: discord.Interaction, text: str, view: discord.ui.
 
 
 async def edit_private(interaction: discord.Interaction, text: str, view: discord.ui.View | None = None, *,
-                       clear_embed: bool = False):
+                       clear_embed: bool = False, log_failure: bool = True):
     """Replace a private prompt, clearing its old controls. Send overflow privately."""
     edit = interaction.edit_original_response if interaction.response.is_done() else interaction.response.edit_message
 
@@ -106,10 +106,12 @@ async def edit_private(interaction: discord.Interaction, text: str, view: discor
             return await edit(content=part, view=view, embed=None)
         return await edit(content=part, view=view)
 
-    return await send_parts(replace, interaction.followup.send, text, view, track=False, ephemeral=True)
+    return await send_parts(replace, interaction.followup.send, text, view, track=False, ephemeral=True,
+                            log_failure=log_failure)
 
 
-async def send_parts(first, rest, text: str, view: discord.ui.View | None, *, parts=None, track=True, **options):
+async def send_parts(first, rest, text: str, view: discord.ui.View | None, *, parts=None, track=True,
+                     log_failure=True, **options):
     """Return the last send with the controls. Private delivery failures return None. Public failures propagate."""
     # Resolve before sending. JoinedView depends on the announcer, which also uses this sender.
     hold = resolve("engine.discord.post_views:hold")
@@ -130,7 +132,8 @@ async def send_parts(first, rest, text: str, view: discord.ui.View | None, *, pa
         except discord.HTTPException:
             if not options.get("ephemeral"):
                 raise
-            log.exception("Could not send a private reply")
+            if log_failure:
+                log.exception("Could not send a private reply")
             return None
         # A private copy of a public control must not replace its original message or question ID.
         if track and view is not None:

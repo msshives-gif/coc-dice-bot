@@ -2,6 +2,8 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from engine.launch import current
+
 
 _place = ContextVar("place", default=(None, None, False))
 
@@ -36,7 +38,7 @@ def linked_channel(conn, channel_id, parent_id=None):
     A Console elsewhere can supply the parent saved with the roll or question. Look up
     both links afresh so unlinking and relinking take effect on the next action.
     """
-    if channel_id is None:
+    if channel_id is None or not current().first_install:
         return None
     for candidate in (channel_id, thread_parent(channel_id) or parent_id):
         if candidate is not None:

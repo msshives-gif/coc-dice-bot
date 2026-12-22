@@ -6,6 +6,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from uuid import uuid4
 
+from engine.launch import current as game
+
 
 @dataclass
 class Request:
@@ -44,6 +46,8 @@ def typed(reason, quiet=False):
 
 def prune(conn):
     """Keep undelivered changes regardless of age."""
+    if not game().facilities.outbox:
+        return
     conn.execute("DELETE FROM sheet_outbox WHERE delivery <> 'pending' "
                  "AND created_at < strftime('%s','now','-30 days')")
 

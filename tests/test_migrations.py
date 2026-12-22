@@ -53,13 +53,18 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT name FROM names").fetchone()[0], "Survivor")
 
     def test_overlapping_migration_folders_stop_before_ledger_creation(self):
-        with tempfile.TemporaryDirectory() as folder, closing(connect(":memory:")) as conn:
-            (Path(folder) / "001_other.sql").touch()
-            other = replace(runner.GAME, first_install=False, first_migration="001_other.sql")
-            with patch.object(runner, "GAME", other), patch.object(runner, "_FOLDERS", (MIGRATIONS_DIR, Path(folder))):
-                with self.assertRaisesRegex(RuntimeError, "Duplicate migration version 1"):
-                    migrate(conn)
-            self.assertFalse(_tables(conn))
+        other = replace(runner.GAME, first_install=False, first_migration="001_other.sql")
+        for first, second in (("a", "b"), ("b", "a")):
+            with self.subTest(first=first), tempfile.TemporaryDirectory() as folder, closing(connect(":memory:")) as conn:
+                own, extra = Path(folder) / first, Path(folder) / second
+                own.mkdir()
+                extra.mkdir()
+                (own / "001_other.sql").touch()
+                (extra / "001_extra.sql").touch()
+                with patch.object(runner, "GAME", other), patch.object(runner, "_FOLDERS", (own, extra)):
+                    with self.assertRaisesRegex(RuntimeError, "Duplicate migration version 1"):
+                        migrate(conn)
+                self.assertFalse(_tables(conn))
 
     def test_fresh_database(self):
         conn = connect(":memory:")

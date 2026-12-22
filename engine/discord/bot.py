@@ -23,6 +23,9 @@ class GameBot(commands.Bot):
     def __init__(self, db_path: Optional[str] = None) -> None:
         GAME.resolve_startup()
         self.dead_press = resolve(GAME.commands.dead_press) if GAME.commands.dead_press else None
+        self.screen_press = resolve("engine.discord.recovery:catch") if GAME.uses_journal else None
+        self.sheet_changes = set()
+        self.cancelled_prompts = set()
         intents = discord.Intents.default()
         # no message the bot sends notifies anyone (none relies on it; names chosen by users, such as a
         # hero named "@everyone", are shown as text only)
@@ -37,7 +40,8 @@ class GameBot(commands.Bot):
         # the same synchronous call in which discord.py handed the press to its view store
         if event_name == "interaction" and args:
             response_watch.watch_response(args[0])
-            if self.dead_press:
+            handled = self.screen_press and self.screen_press(self, args[0])
+            if not handled and self.dead_press:
                 self.dead_press(self, args[0])
         super().dispatch(event_name, *args, **kwargs)
 

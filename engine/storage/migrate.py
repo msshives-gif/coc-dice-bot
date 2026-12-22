@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Callable, List, Optional
 
 from engine.config import GAME, repo_root
+from engine.game import check_migration, is_engine_schema
 
 _FOLDERS = tuple(repo_root() / folder for folder in GAME.schema.folders)
 MIGRATIONS_DIR = _FOLDERS[0]  # tools and old-version fixtures use this path
@@ -47,6 +48,8 @@ def discover(directory: Path | None = None) -> List[Migration]:
     seen = {}
     folders = _FOLDERS if directory is None else (directory,)
     for p in sorted(file for folder in folders for file in folder.iterdir()):
+        if not GAME.first_install:
+            check_migration(p.name, is_engine_schema(str(p.parent)))
         m = _NAME_RE.match(p.name)
         if not m:
             continue
@@ -138,7 +141,7 @@ def migrate(
         return _apply(conn, discover(directory), done, log)
 
     migrations = discover(directory)
-    if not migrations or migrations[0].name != GAME.first_migration:
+    if not migrations or migrations[0].version != 1 or migrations[0].name != GAME.first_migration:
         raise SystemExit(f"Missing first migration for {GAME.title}. Expected {GAME.first_migration}.")
     if initialized:
         return _apply(conn, migrations, applied_versions(conn), log)

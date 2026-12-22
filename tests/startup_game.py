@@ -31,7 +31,7 @@ choose(Game(
 
 from engine.config import settings
 from engine.discord.bot import GameBot, check_default_variant
-from engine.discord.replies import error_text
+from engine.discord.replies import error_text, language
 from engine.rolling.adjust import parse_adjust
 from engine.storage.connection import get_conn
 from engine.errors import ValidationError
@@ -128,6 +128,7 @@ async def start():
         send = AsyncMock()
         interaction = SimpleNamespace(client=bot, user=SimpleNamespace(id=1), channel_id=2,
                                       id=3, response=SimpleNamespace(send_message=send))
+        assert language(bot.db_path, interaction) == "xx"
         await bot.tree.get_command("hello").callback(interaction)
         send.assert_awaited_once_with("Welcome")
         await bot.on_ready()

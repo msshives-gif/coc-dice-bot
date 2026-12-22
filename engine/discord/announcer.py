@@ -54,7 +54,7 @@ class Receipt:
     def __init__(self, it=None, *, character_id=None, fields=None, asked=None, message=None):
         self.req = req = current.get()
         self.text, self.ids = "", []
-        if not req or not req.path or not GAME.sheet_lines:
+        if not req or not req.path or not GAME.facilities.outbox:
             return
         if message is not None and (req.quiet or not _visible(req, message)):
             return  # leave private and off-channel edits out of public delivery
@@ -101,6 +101,10 @@ async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=No
         await replies.send_parts(_sender(it), it.followup.send, body, view, ephemeral=quiet,
                          allowed_mentions=discord.AllowedMentions.none())
     except (discord.HTTPException, PermissionError):
+        if fallback and not quiet and not GAME.facilities.outbox:
+            lang = replies.language(receipt.req.path if receipt.req else None, it)
+            return await replies.private(it, render("con1d_private", lang) + "\n" + body, view,
+                                         allowed_mentions=discord.AllowedMentions.none())
         if not fallback or quiet or not receipt.ids:
             raise
         # The actor can still see the ruling if the channel refused the post.
@@ -149,7 +153,7 @@ async def deliver(path, rows, *, it=None, channel=None, late=False):
 
 
 async def sweep(path, *, it=None, bot=None):
-    if not GAME.sheet_lines:
+    if not GAME.facilities.outbox:
         return
     channel = getattr(it, "channel_id", None)
     if it and channel is None:
@@ -215,7 +219,7 @@ async def run(it, callback, *args, announce=True, source_view=None, **kwargs):
             await replies.reply_error(it, exc, req.path)
         finally:
             try:
-                if req.path and announce and GAME.sheet_lines:
+                if req.path and announce and GAME.facilities.outbox:
                     with get_conn(req.path) as conn:
                         rows = conn.execute("SELECT * FROM sheet_outbox WHERE interaction_id=? "
                                             "AND delivery='pending' ORDER BY id", (req.key,)).fetchall()

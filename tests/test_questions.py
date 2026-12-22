@@ -3,6 +3,15 @@ import ast
 from pathlib import Path
 
 
+# These controls belong to the optional journal. Navigation is rebuilt from IDs,
+# and the action runner checks revisions and receipts without a stored question.
+JOURNAL_CONTROLS = {
+    ("engine/discord/interactions.py", "Decision"),
+    ("engine/discord/sheets.py", "Controls"),
+    ("engine/discord/sheets.py", "SheetForm"),
+}
+
+
 # Outside the resource/condition workflows, or forwarding to a question on another view.
 EXCEPTIONS = {
     "announcer": "View Modal",
@@ -67,6 +76,8 @@ def test_discord_question_bases():
     questions = descendants("Question")
     errors = []
     for path, cls, bases in classes:
+        if (path.relative_to(root).as_posix(), cls.name) in JOURNAL_CONTROLS:
+            continue
         if bases & ui and not bases & questions and cls.name not in EXCEPTIONS.get(path.stem, "").split():
             errors.append(f"{path.relative_to(root)}:{cls.lineno} {cls.name} needs a question base or a reviewed exemption")
     assert not errors, "\n".join(errors)

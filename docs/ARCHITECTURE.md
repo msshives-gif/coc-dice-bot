@@ -93,17 +93,14 @@ The description supplies the following inputs to shared tools.
   `cocbot/ui/sheet_changes.py` and `cocbot/db/sheet_outbox.py::mark`.
   Omit both to run without the sheet outbox. Games that enable delivery must supply
   `sheet_outbox`. Startup does not check for this table.
-- Each game supplies `user_preferences` and `campaign_channels`. Channel lookup also joins
-  `campaigns`. `engine/discord/channels.py::gm_mention` looks in `campaign_members` for
-  `keeper`, Call of Cthulhu's stored role.
-- Supply `screen_channel`, `channel_unresolved`, `reply_refused`, `kv_roll_stored`,
-  `con1d_private` and `un_not_notified`. Missing tables or texts can prevent a thread
-  refusal or error reply from reaching the player. Post reasons use `roll_footer`,
-  `fx17d2_reason` and `fx18x_npc_reason`. Dice expressions use `rd_invalid`, `rd_limits`,
-  `rd_result` and the game's named-term labels and refusals. Adjustments use
-  `adjust_invalid` and `resource_unknown_max`. Supply the variant labels in `Game.variants`.
-  Only the first installation uses `sfc_env_file_missing` and, for its test kit, `kit_activity`, `kit_id`,
-  `kit_mismatch` and `kit_start`.
+- The shared schema includes `user_preferences`. Without that schema a separate
+  installation uses the Discord locale and can't save language choices. Only the
+  first installation uses `campaign_channels`, `campaigns` and `campaign_members`.
+  Other installations use the channel of the interaction, including in threads.
+- `engine/text/neutral.py` supplies English defaults for shared messages. Rendering
+  looks in the game's catalogue first. Keep the same format parameters when
+  overriding an entry. Supply the game's variant labels, names for its dice terms,
+  game-specific refusals and command text.
 - `Commands.posted` records a control's message before the private-message check.
   `Commands.has_open_question` can keep its buttons on timeout. Both are optional.
   The game supplies any longer timeout on the view itself.
@@ -142,6 +139,103 @@ service’s private paths, shared or linked migration files or folders, or missi
 a plausible ledger. Keep files separate. A failed first start may leave directories and a
 database. Retry an empty ledger directly. If cleanup is needed, an operator must inspect and
 remove the leftovers manually.
+
+## Optional action journal
+
+For a separate installation, list the game's migration folder first. Its identifying
+migration is 001. The game owns versions 100 and up. Versions 002 through 099
+belong to `engine/schema/`, even when the game omits that folder. All the folders
+share one ledger. An upgrade can apply a newly added engine migration after a
+game migration that would follow it on a fresh install. Engine migrations must
+touch only engine tables. Game migrations must never alter an engine table.
+The first installation keeps its own migration sequence.
+
+Including `engine/schema/` requires `Game.rules_in_force`. Journal contracts
+require that folder. A journal installation registering Discord commands
+also registers sheet recovery and needs the sheet callbacks and `tell`.
+Startup checks these requirements and the migration numbers before login.
+The journal provides
+character identities, a history of test readings and adjustments, events and request receipts.
+The game owns the sheet values and increments `characters.revision` on every change.
+The engine reads this column under lock and checks that `read_values` agrees.
+
+`engine/table/actions.py::run` takes the write lock and looks for a completed request.
+A retry returns its saved IDs for a fresh display. For a new request the runner checks
+ownership and channel, then the expected values and versions or the confirmation.
+Times are whole UTC epoch seconds. The entire deadline second counts.
+The writer gets one time, one dice source and the open transaction. SQLite denies
+transaction control during the call but allows savepoints. A refusal or a request
+for confirmation discards the transaction.
+For success the runner checks the journal, saves the receipt and commits before returning.
+
+1. Every reservation must acquire a reading before any adjustment.
+2. A request can advance each test only once.
+3. Each test payment belongs to exactly one version created in this request.
+4. Each payment ID on a version must point back to it within the request.
+5. Each payment's changes must match its individual share of the price.
+6. All payments together must match the agreed price and pay the resulting version when one is written.
+7. Follow all changes to paid fields from the opening values to the final sheet balances.
+
+Changing a previous test requires an offer. A replacement closes the original
+to further offers. The runner checks the versions behind
+the quote and its deadline. A confirmation lasts at most thirty minutes and ends
+with the offer if sooner. Rebuild its terms from current data on a press. All
+payments together must match what the person confirmed, even without an offer.
+
+An event lists the results it depends on in `event_causes`. The test stays closed while
+any such consequence stands, excluding its own payments. Eligibility checks in
+`reads` leave the test open. A closed test can have further consequences.
+Removing a sheet preserves its historical numbers.
+
+### Discord commands using the journal
+
+The game's command modules choose the command names and options. They call
+`engine/discord/sheets.py` for private sheets. Pass a collection limit to
+`start` and `copy`. Use `collection` or `show` for navigation. The first page
+uses an empty page key and heads the ordered list of pages. A draft has a
+next creation step. A form can specify that step, `draft`, `ready` or `always`
+in `when`. Use `edit` to open a form by key. Plain fields show their stored
+values. Signed fields open empty with the current value in the placeholder.
+Use `=-8` to set a value to negative eight and `-8` to subtract eight.
+An empty signed field leaves the value alone. Submitting no changes reopens
+the sheet without a write. The game interprets plain blanks and validates the edits
+together. `name_of` supplies form and value captions. `sheet_storage` describes
+the tables for tools and does no work on a press.
+
+`engine/discord/interactions.py::perform` passes the interaction ID, user and
+channel to the runner. After it returns, `tell` renders the outcome for the
+audience. A refused public send gets a new private rendering. A sheet redraw
+can name `sheet:<id>`, `edit:<id>` or `list`. A retry reads the current page.
+
+`engine/discord/recovery.py` lets live views handle their own controls. After a
+restart, `restore_screen` receives `list`, `page`, `edit` or `form` and a decimal
+position starting at zero. It returns a screen with an optional `index` or
+reports that the screen is gone. A lost form reopens the editor for fresh input.
+Finishing and deletion can be confirmed using the button alone. For a change
+that takes only a character, call `register_change` when registering commands
+so its confirmation can also survive restart. A typed change lasts only as
+long as its view. The runner checks for a receipt even when that input is gone.
+To check fresh terms for a form, the writer runs without dice inside a savepoint
+whose changes are discarded. Keep side effects inside the supplied transaction.
+
+### Journal limits
+
+The journal protects against mistakes in game callbacks. It trusts game code
+to leave the SQLite authorizer in place, keep triggers off journal tables and
+use the journal for all writes to its records. The game owns a reading's
+contents. The journal checks that the reading exists without requiring proof
+of a fresh throw.
+During `copy_sheet` the journal is bound to the source sheet, so the game cannot record an event on the new sheet.
+
+The receipt records a completed confirmation. Pressing Confirm again replays
+that answer. Cancel removes the controls and blocks further presses in memory.
+Cancellation leaves no database entry. After a restart it relies on Discord
+having removed the buttons. The shared controls reserve `c:`, `x:` and
+`screen:j…`.
+
+For an installation without questions or an outbox, routine startup, play
+and successful private fallback produce no engine warnings or errors.
+Informational startup messages remain enabled.
 
 ## Rules and storage
 
