@@ -134,10 +134,8 @@ def main() -> int:
     try:
         try:
             check_database(conn)
-        except sqlite3.DatabaseError as exc:
-            # Let run() report a non-database file on the offending statement as before.
-            if exc.sqlite_errorcode != sqlite3.SQLITE_NOTADB:
-                raise
+        except sqlite3.DatabaseError:
+            pass      # run() reports it on the offending statement, as before (not a database, locked, damaged)
         if args.sql:
             results = []
             for statement in args.sql:

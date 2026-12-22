@@ -5,6 +5,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import tempfile
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
@@ -20,6 +21,13 @@ from cocbot.bug_reports import issue_link
 from cocbot.db import connection, migrate as runner
 from cocbot.db.connection import connect
 from tests.helpers import fresh_db
+
+
+@pytest.fixture
+def tmp_path():
+    """A folder of this test's own, as the other test files make theirs (not pytest's shared temporary root)."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        yield Path(folder).resolve()
 
 
 def test_separate_game(tmp_path):

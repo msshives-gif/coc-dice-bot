@@ -50,8 +50,10 @@ Each family says where the name is written, where it is read, one example, and w
 - **Written:** `schema_migrations(version, name)`, by `cocbot/db/migrate.py::migrate`.
 - **Read:** `cocbot/db/migrate.py::applied_versions` reads only `version`; `migrate` skips a file whose number is
   in that set.
-- **Rule:** the three-digit number is frozen; the descriptive part of the file name may change (the stored `name`
-  is never compared). Changing a number re-runs that migration on every database. Two files with one number raise
+- **Rule:** the three-digit number is frozen; the descriptive part of the file name may change, with one
+  exception: `001_core_schema.sql` must never be renamed, because `cocbot/db/migrate.py::check_database`
+  compares the stored `name` of the lowest recorded migration with it and refuses the database when they
+  differ. Changing a number re-runs that migration on every database. Two files with one number raise
   `RuntimeError` in `cocbot/db/migrate.py::discover`. Upstream owns numbers below 100, this fork 100 and up, and
   `data/sql/100_pulp.sql` must never be edited (`AGENTS.md`).
 - **Example:** `183_questions.sql` is version 183.
