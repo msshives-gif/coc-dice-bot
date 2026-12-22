@@ -59,6 +59,7 @@ class Game:
     variant_aliases: dict[str, str] = field(default_factory=dict)
     issues_url: str = ""
     issue_link: str | None = None
+    first_install: bool = False
 
     def resolve_startup(self) -> None:
         """Fail before login if any part of the selected installation is missing."""

@@ -5,6 +5,78 @@ import base64
 import os
 import re
 from pathlib import Path
+from threading import Lock
+from typing import NamedTuple
+
+from engine.game import Game
+
+
+class ReservedNames(NamedTuple):
+    env_file: str
+    data_dir: str
+    env_prefix: str
+    first_migration: str
+
+
+RESERVED = ReservedNames(".env", "data", "COC_", "001_core_schema.sql")
+
+_lock = Lock()
+_owner: Game | None = None
+_offered: Game | None = None
+_game: Game | None = None
+
+
+def reserve_first_install(game: Game) -> None:
+    """Bind the reserved names to one description. Copying its fields grants no privileges."""
+    global _owner
+    with _lock:
+        names = ReservedNames(game.env_file, game.data_dir, game.env_prefix, game.first_migration)
+        if not game.first_install or names != RESERVED or (_owner is not None and game is not _owner):
+            raise SystemExit(f"{game.title} cannot claim the first installation.")
+        _owner = game
+
+
+def _check_installation(game: Game) -> None:
+    if game.first_install:
+        if game is not _owner:
+            raise SystemExit(f"{game.title} cannot claim the first installation.")
+    elif not re.fullmatch(r"[\w.-]+", game.first_migration) or game.first_migration.endswith("."):
+        raise SystemExit(f"{game.title} needs a plain first migration filename.")
+    elif game.first_migration.casefold() == RESERVED.first_migration.casefold():
+        raise SystemExit(f"{game.title} needs a distinct first migration filename.")
+    elif game.env_prefix.casefold() == RESERVED.env_prefix.casefold():
+        raise SystemExit(f"{game.title} needs its own settings prefix.")
+
+
+def choose(game: Game) -> None:
+    """An explicit choice wins over an unread package offer."""
+    global _game
+    with _lock:
+        if _game is not None and _game is not game:
+            raise RuntimeError("Choose the game before importing texts, settings or commands.")
+        _check_installation(game)
+        _game = game
+
+
+def offer(game: Game) -> None:
+    """Importing a package must leave a launcher free to choose until the first read."""
+    global _offered
+    with _lock:
+        if not game.first_install:
+            raise SystemExit(f"{game.title} must call choose(game). Only the first installation may offer a game.")
+        _check_installation(game)
+        if _game is None:
+            _offered = game
+
+
+def current() -> Game:
+    global _game
+    with _lock:
+        if _game is None:
+            if _offered is None:
+                raise SystemExit("No game chosen. Call choose(game) before importing texts, settings or commands.")
+            _game = _offered
+        return _game
 
 
 def os_path(path: Path) -> Path:

@@ -12,7 +12,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from cocbot.i18n import render  # noqa: E402
-from engine.launch import names_original, os_path, same_file, token_bot_id, valid_id  # noqa: E402
+from engine.launch import RESERVED, names_original, os_path, same_file, token_bot_id, valid_id  # noqa: E402
 
 TEST_DATABASE_ID = 0x434F4354  # "COCT" in SQLite's application_id header field
 
@@ -20,7 +20,8 @@ TEST_DATABASE_ID = 0x434F4354  # "COCT" in SQLite's application_id header field
 def check_file(path: Path) -> None:
     path = os_path(path)
     try:
-        if names_original(path, ROOT / ".env") or same_file(path, ROOT / ".env"):
+        live = ROOT / RESERVED.env_file
+        if names_original(path, live) or same_file(path, live):
             raise SystemExit(render("kit_live_file"))
         if path.is_file():
             return
@@ -42,7 +43,7 @@ def check_settings(settings) -> None:
     if not os.getenv("COC_DB_PATH", "").strip() or str(path).lower().startswith(("file:", ":memory:")):
         raise SystemExit(render("kit_db"))
     try:
-        if same_file(path, ROOT / "data" / "coc_bot.sqlite3"):
+        if same_file(path, ROOT / RESERVED.data_dir / "coc_bot.sqlite3"):
             raise SystemExit(render("kit_db"))
         prepare_database(path)
     except (OSError, RuntimeError, sqlite3.Error):

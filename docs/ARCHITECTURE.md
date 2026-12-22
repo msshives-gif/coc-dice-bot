@@ -12,17 +12,35 @@ standard library and earlier or same-rank engine modules. Only `engine/discord/`
 discord.py. `tools/layers.py` rejects imports of any game or app from the engine, including
 local and type-only imports. Engine imports have no exceptions in `tools/layers_allowed.txt`.
 
-`engine/game.py` defines the description a launcher supplies. `engine/launch.py` checks
-paths and bot IDs. `engine/rolling/dice.py` supplies raw throws, `engine/storage/one_tx.py`
+`engine/game.py` defines the description a launcher supplies. `engine/launch.py` holds the
+interpreter's game selection and checks paths and bot IDs. `engine/rolling/dice.py` supplies raw throws, `engine/storage/one_tx.py`
 nests writes with savepoints and `engine/storage/channel_links.py` finds a channel's campaign.
 `engine/discord/response_watch.py` times the first reply. More shared code can move here
 as its game-specific dependencies move into the description or stay with the game.
 
 ## Which game runs
 
-A launcher that names no game runs Call of Cthulhu (`cocbot/coc.py::GAME`). A new launcher
-must call `cocbot/startup.py::choose` before importing Discord features. Settings cannot
-switch games. `engine/game.py::Game` describes identity, settings and paths, variants, roles,
+The engine has no default game. A launcher calls `engine/launch.py::choose` with its
+description before importing texts, settings or commands. `cocbot/startup.py` exposes
+the same functions. Importing either `cocbot/` or `apps/discord_bot/` offers
+`cocbot/coc.py::GAME` so the service, scripts and tools can start directly. An offer
+leaves room for an explicit choice until the first call to `engine/launch.py::current`.
+That call accepts the offer if needed, or stops if there is no game. Once chosen,
+only the same description can be chosen again. Settings cannot switch games.
+Only the first installation may call `offer(game)`, so every other launcher must call `choose(game)`.
+
+The first installation is the existing Call of Cthulhu service. Its package registers
+the one description allowed to set `Game.first_install`. The field defaults to false.
+`engine/launch.py::RESERVED` keeps its settings filename `.env`, data directory `data`,
+settings prefix `COC_` and first migration `001_core_schema.sql` reserved even when
+another launcher starts first. The first migration must be a plain filename and the
+reservation ignores letter case. The ledger still requires the exact filename.
+
+Run first imports on one thread and never reload `engine.launch` or `cocbot`.
+Registration checks the reserved names and trusts the first caller. Then `choose` and
+`offer` reject copies by identity. A copy registered first blocks the real package.
+
+`engine/game.py::Game` describes identity, settings and paths, variants, roles,
 schema, connection functions, content, commands, restart work and texts. Texts load before
 settings and command labels. The bot resolves every `module:thing` before login.
 

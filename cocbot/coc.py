@@ -12,7 +12,7 @@ RULESET_PARAMS = {"join_ruleset_mismatch": ("hero", "campaign"), "join_ruleset_m
                   "rules_ruleset_mixed": ("ruleset",)}
 
 GAME = Game(
-    key="coc", title="Call of Cthulhu 7e",
+    key="coc", title="Call of Cthulhu 7e", first_install=True,
     env_prefix="COC_", env_file=".env", data_dir="data", db_default="data/coc_bot.sqlite3",
     first_migration="001_core_schema.sql",
     variants={"coc7e": "pp_ruleset_coc7e", "pulp": "pp_ruleset_pulp"},

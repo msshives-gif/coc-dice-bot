@@ -55,7 +55,7 @@ class MigrationTests(unittest.TestCase):
     def test_overlapping_migration_folders_stop_before_ledger_creation(self):
         with tempfile.TemporaryDirectory() as folder, closing(connect(":memory:")) as conn:
             (Path(folder) / "001_other.sql").touch()
-            other = replace(runner.GAME, first_migration="001_other.sql")
+            other = replace(runner.GAME, first_install=False, first_migration="001_other.sql")
             with patch.object(runner, "GAME", other), patch.object(runner, "_FOLDERS", (MIGRATIONS_DIR, Path(folder))):
                 with self.assertRaisesRegex(RuntimeError, "Duplicate migration version 1"):
                     migrate(conn)

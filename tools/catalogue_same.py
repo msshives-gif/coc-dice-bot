@@ -73,6 +73,10 @@ def snapshot(side):
             continue
         if not callable(value) and not isinstance(value, ModuleType):
             data[key] = freeze(value)
+    # Older trees expose these through i18n. Keep comparing them under the same key.
+    if "_QUICK_DEFAULTS" not in data and Path("cocbot/coc.py").is_file():
+        from cocbot.coc import QUICK_DEFAULTS
+        data["_QUICK_DEFAULTS"] = freeze(QUICK_DEFAULTS)
     for key, pair in catalogue.CATALOG.items():
         if not isinstance(pair, tuple) or len(pair) != 2 or not all(isinstance(v, str) for v in pair):
             raise ValueError(f"invalid language pair for {key}")

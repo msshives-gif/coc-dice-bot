@@ -14,7 +14,6 @@ from cocbot.bootstrap import bootstrap
 from cocbot.db.connection import get_conn
 from engine.game import resolve
 from cocbot.i18n import render
-from cocbot.startup import DEFAULT
 from apps.discord_bot.posts import announcer, replies
 from engine.discord import response_watch
 
@@ -45,10 +44,10 @@ class CocBot(commands.Bot):
 
     async def setup_hook(self) -> None:
         # login() has set self.user. The gateway is still closed, and sync would affect the logged-in app.
-        expected = kit_bot_id() if GAME is DEFAULT else settings.APPLICATION_ID
+        expected = kit_bot_id() if GAME.first_install else settings.APPLICATION_ID
         if expected is not None:
             if self.user is None or str(self.user.id) != expected:
-                if GAME is not DEFAULT:
+                if not GAME.first_install:
                     actual = self.user.id if self.user else "unknown"
                     await self.close()
                     raise SystemExit(f"Logged in as {actual}, expected {expected} for {GAME.title}. Stopping before setup.")
@@ -58,7 +57,7 @@ class CocBot(commands.Bot):
                     log.error(render("kit_id"))
                 await self.close()
                 return
-            if GAME is DEFAULT:
+            if GAME.first_install:
                 log.info(render("kit_start", path=self.db_path))
 
         # Schema is always brought up to date before any command can run.
@@ -83,7 +82,7 @@ class CocBot(commands.Bot):
             # Discord refused the upload (2026-12-19: a description one character too long kept the bot down). It keeps
             # the last set it accepted, so the bot starts and answers the commands Discord still lists; fix and restart.
             log.error("Discord REFUSED the command upload; the bot runs on with the commands of the last upload: %s", e)
-        if GAME is DEFAULT and uploaded and settings.DISCORD_GUILD_ID:
+        if GAME.first_install and uploaded and settings.DISCORD_GUILD_ID:
             guild = discord.Object(id=int(settings.DISCORD_GUILD_ID))
             try:
                 self.tree.clear_commands(guild=guild)

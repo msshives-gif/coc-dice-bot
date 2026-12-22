@@ -11,8 +11,8 @@ except ImportError:  # offline tools and installations without the optional depe
     dotenv_values = load_dotenv = None
 
 from cocbot.i18n import render
-from engine.launch import names_original, os_path, same_file, token_bot_id, valid_id
-from cocbot.startup import DEFAULT, current
+from engine.launch import RESERVED, names_original, os_path, same_file, token_bot_id, valid_id
+from cocbot.startup import current
 
 GAME = current()
 PREFIX = GAME.env_prefix
@@ -23,10 +23,18 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
+def _reserved_file(path: Path) -> bool:
+    """Neither file of another installation may double as either of the original files."""
+    settings_path = os.getenv(RESERVED.env_prefix + "ENV_FILE", "").strip()
+    db_path = os.getenv(RESERVED.env_prefix + "DB_PATH")
+    return (names_original(path, repo_root() / RESERVED.env_file)
+            or any(same_file(path, Path(p)) for p in (settings_path, db_path) if p))
+
+
 def _load_dotenv() -> dict[str, str]:
     """Only the original launcher accepts an inherited token or an optional file."""
     path = repo_root() / GAME.env_file
-    if GAME is DEFAULT:
+    if GAME.first_install:
         named = os.getenv(PREFIX + "ENV_FILE", "").strip()
         if named and not Path(named).is_file():
             raise SystemExit(render("sfc_env_file_missing", path=named))
@@ -37,9 +45,8 @@ def _load_dotenv() -> dict[str, str]:
     # Use the declared file alone. Do not let dotenv search parents, expand an
     # inherited secret or silently prefer one already in the process.
     try:
-        reserved = os.getenv(DEFAULT.env_prefix + "ENV_FILE", "").strip()
-        if (path.is_symlink() or names_original(path, repo_root() / DEFAULT.env_file)
-                or (reserved and os_path(path).resolve() == os_path(Path(reserved)).resolve())):
+        if (path.is_symlink() or _reserved_file(path)
+                or os_path(path).resolve().is_relative_to((repo_root() / RESERVED.data_dir).resolve())):
             raise SystemExit(f"{GAME.title} needs its own settings file.")
         if not path.is_file():
             raise SystemExit(f"{GAME.title} settings file is missing: {path}")
@@ -68,15 +75,15 @@ _file = _load_dotenv()
 
 def setting(name: str, default: str = "") -> str:
     """Only the original deployment takes values from the process environment."""
-    if GAME is DEFAULT:
+    if GAME.first_install:
         return os.getenv(name, default)
     return _file.get(name, default)
 
 
 def _data_dir() -> Path:
     root = repo_root() / GAME.data_dir
-    if GAME is not DEFAULT:
-        original = (repo_root() / DEFAULT.data_dir).resolve()
+    if not GAME.first_install:
+        original = (repo_root() / RESERVED.data_dir).resolve()
         resolved = os_path(root).resolve()
         if resolved.is_relative_to(original) or original.is_relative_to(resolved):
             raise SystemExit(f"{GAME.title} needs a separate data directory.")
@@ -85,7 +92,7 @@ def _data_dir() -> Path:
 
 def private_path(path: Path) -> Path:
     """Keep other deployments' files under their own data directory, including through links."""
-    if GAME is not DEFAULT:
+    if not GAME.first_install:
         path = os_path(path)
         root = _data_dir().resolve()
         if (not path.resolve().is_relative_to(root) or path.is_symlink()
@@ -95,11 +102,10 @@ def private_path(path: Path) -> Path:
 
 
 def database_path(path: str) -> str:
-    if GAME is DEFAULT or path == ":memory:":
+    if GAME.first_install or path == ":memory:":
         return path
     target = private_path(Path(path))
-    reserved = os.getenv(DEFAULT.env_prefix + "DB_PATH")
-    if (target.resolve() == _data_dir().resolve() or (reserved and same_file(target, Path(reserved)))
+    if (target.resolve() == _data_dir().resolve() or _reserved_file(target)
             or same_file(target, repo_root() / GAME.env_file)):
         raise SystemExit(f"{GAME.title} needs its own database path.")
     target = target.resolve()
@@ -110,7 +116,7 @@ def database_path(path: str) -> str:
 
 def kit_bot_id() -> Optional[str]:
     """A stray blank test ID must not turn the live service into a test instance."""
-    raw = os.getenv(PREFIX + "TEST_BOT_ID") if GAME is DEFAULT else None
+    raw = os.getenv(PREFIX + "TEST_BOT_ID") if GAME.first_install else None
     return raw if raw is not None and raw.strip() else None
 
 
@@ -137,7 +143,7 @@ class Settings:
     APPLICATION_ID: Optional[str] = field(default_factory=lambda: _file.get(PREFIX + "APPLICATION_ID"))
     # Optional: a development guild for instant slash-command sync. Never required.
     DISCORD_GUILD_ID: Optional[int] = field(default_factory=lambda: _optional_int(
-        "DISCORD_GUILD_ID" if GAME is DEFAULT else PREFIX + "DISCORD_GUILD_ID"))
+        "DISCORD_GUILD_ID" if GAME.first_install else PREFIX + "DISCORD_GUILD_ID"))
     ISSUES_URL: str = field(default_factory=lambda: setting(PREFIX + "ISSUES_URL", GAME.issues_url).strip())
 
     DEFAULT_RULESET: str = field(default_factory=lambda: setting(GAME.variant_env).strip() or GAME.default_variant)

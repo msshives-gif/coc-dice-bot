@@ -6,20 +6,23 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
 from apps.discord_bot import main
-from cocbot import config, startup
+from cocbot import coc, config, startup
 from cocbot.bootstrap import bootstrap
 from cocbot.bug_reports import issue_link
 from cocbot.db import connection, migrate as runner
 from cocbot.db.connection import connect
+from engine import launch
 from tests.helpers import fresh_db
 
 
@@ -55,9 +58,10 @@ def test_separate_game(tmp_path):
 
 @pytest.fixture
 def game(monkeypatch, tmp_path):
-    game = replace(startup.DEFAULT, title="Greetings", env_prefix="GREET_", env_file=str(tmp_path / "settings"),
+    game = replace(coc.GAME, key="greetings", title="Greetings", first_install=False,
+                   env_prefix="GREET_", env_file=str(tmp_path / "settings"),
                    data_dir=str(tmp_path), first_migration="001_greetings.sql")
-    monkeypatch.setattr(config, "DEFAULT", replace(startup.DEFAULT, env_file="original.settings"))
+    monkeypatch.setattr(config, "RESERVED", launch.RESERVED._replace(env_file="original.settings"))
     monkeypatch.setattr(config, "GAME", game)
     monkeypatch.setattr(config, "PREFIX", game.env_prefix)
     monkeypatch.delenv("DISCORD_TOKEN", raising=False)
@@ -65,14 +69,63 @@ def game(monkeypatch, tmp_path):
     return game
 
 
-def test_choose_once_before_imports(game, monkeypatch):
-    monkeypatch.setattr(startup, "_game", None)
+def test_first_install_owns_reserved_names(game, monkeypatch):
+    owner = coc.GAME
+    assert owner.first_install
+    assert launch.RESERVED == (owner.env_file, owner.data_dir, owner.env_prefix, owner.first_migration)
+    monkeypatch.setattr(launch, "_game", None)
+    for select in (startup.choose, startup.offer):
+        with pytest.raises(SystemExit, match="first installation"):
+            select(replace(owner, key=game.key))
+    with pytest.raises(SystemExit, match="settings prefix"):
+        startup.choose(replace(game, env_prefix=owner.env_prefix))
     with pytest.raises(SystemExit, match="distinct first migration"):
-        startup.choose(replace(game, first_migration=startup.DEFAULT.first_migration))
-    startup.choose(game)
+        startup.choose(replace(game, first_migration=owner.first_migration.upper()))
+    for name in ("folder/001_other.sql", r"folder\001_other.sql", "001_core_schema.sql."):
+        with pytest.raises(SystemExit, match="plain first migration filename"):
+            startup.choose(replace(game, first_migration=name))
+    assert startup.current() is owner
     with pytest.raises(RuntimeError, match="Choose the game before importing"):
-        startup.choose(startup.DEFAULT)
+        startup.choose(game)
+
+
+def test_choose_once_before_imports(game, monkeypatch):
+    monkeypatch.setattr(launch, "_game", None)
+    monkeypatch.setattr(launch, "_offered", None)
+    with pytest.raises(SystemExit, match="No game chosen"):
+        startup.current()
+    startup.offer(coc.GAME)
+    startup.offer(coc.GAME)
+    with pytest.raises(SystemExit, match=r"Greetings must call choose\(game\)"):
+        startup.offer(game)
+    startup.choose(game)
+    startup.choose(game)
+    startup.offer(coc.GAME)
+    with pytest.raises(RuntimeError, match="Choose the game before importing"):
+        startup.choose(coc.GAME)
     assert startup.current() is game
+
+
+def test_first_read_during_choice(game, monkeypatch):
+    monkeypatch.setattr(launch, "_game", None)
+    startup.offer(coc.GAME)
+    checking, read_done = Event(), Event()
+
+    class Prefix(str):
+        def casefold(self):
+            # Give a concurrent reader a chance to take the offer during validation.
+            checking.set()
+            read_done.wait(0.05)
+            return super().casefold()
+
+    game = replace(game, env_prefix=Prefix(game.env_prefix))
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        choice = worker.submit(startup.choose, game)
+        assert checking.wait(2)
+        first = startup.current()
+        read_done.set()
+        choice.result()
+    assert first is startup.current() is game
 
 
 def test_settings_are_private(game, tmp_path, monkeypatch):
@@ -89,6 +142,23 @@ def test_settings_are_private(game, tmp_path, monkeypatch):
     monkeypatch.setattr(config, "GAME", game)
     path.touch()
     (tmp_path / "linked").hardlink_to(path)
+    with pytest.raises(SystemExit, match="needs its own settings file"):
+        config._load_dotenv()
+
+
+def test_settings_and_database_cannot_trade_places(game, tmp_path, monkeypatch):
+    path = Path(game.env_file)
+    path.write_text("DISCORD_TOKEN=offline\nGREET_APPLICATION_ID=123\n", encoding="utf-8")
+    monkeypatch.setenv("COC_DB_PATH", str(path))
+    with pytest.raises(SystemExit, match="needs its own settings file"):
+        config._load_dotenv()
+    monkeypatch.delenv("COC_DB_PATH")
+    db = tmp_path / "book.db"
+    monkeypatch.setenv("COC_ENV_FILE", str(db))
+    with pytest.raises(SystemExit, match="needs its own database path"):
+        connect(db)
+    assert not db.exists()
+    monkeypatch.setattr(config, "RESERVED", config.RESERVED._replace(data_dir=str(tmp_path)))
     with pytest.raises(SystemExit, match="needs its own settings file"):
         config._load_dotenv()
 
@@ -114,7 +184,7 @@ def test_credentials_come_from_the_file(game, monkeypatch):
 
 def test_private_data_and_database(game, tmp_path, monkeypatch):
     original = tmp_path / "original"
-    monkeypatch.setattr(config, "DEFAULT", replace(config.DEFAULT, data_dir=str(original)))
+    monkeypatch.setattr(config, "RESERVED", config.RESERVED._replace(data_dir=str(original)))
     for folder in (tmp_path, original, original / "nested"):
         monkeypatch.setattr(config, "GAME", replace(game, data_dir=str(folder)))
         with pytest.raises(SystemExit, match="separate data directory"):

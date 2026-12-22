@@ -29,7 +29,6 @@ from pathlib import Path
 from typing import Callable, List, Optional
 
 from cocbot.config import GAME, repo_root
-from cocbot.startup import DEFAULT
 
 _FOLDERS = tuple(repo_root() / folder for folder in GAME.schema.folders)
 MIGRATIONS_DIR = _FOLDERS[0]  # tools and old-version fixtures use this path
@@ -67,12 +66,12 @@ def check_database(conn: sqlite3.Connection) -> bool:
         return False
     tables = {name for kind, name in objects if kind == "table"}
     if "schema_migrations" not in tables:
-        if GAME is DEFAULT:  # Old installers and hand-built character tables have no ledger.
+        if GAME.first_install:  # Old installers and hand-built character tables have no ledger.
             return False
         raise SystemExit(f"Cannot identify this nonempty database for {GAME.title}. No migration ledger.")
 
     columns = {row[1].lower(): row for row in conn.execute("PRAGMA main.table_info(schema_migrations)")}
-    if GAME is DEFAULT:
+    if GAME.first_install:
         # Leave partial layouts to the original migrator, including its handling of malformed tables.
         if not {"version", "name"} <= columns.keys():
             return False
@@ -80,7 +79,7 @@ def check_database(conn: sqlite3.Connection) -> bool:
         raise SystemExit(f"Invalid migration ledger for {GAME.title}.")
     first = conn.execute("SELECT version, name FROM main.schema_migrations ORDER BY version LIMIT 1").fetchone()
     if first is None:
-        if GAME is DEFAULT:
+        if GAME.first_install:
             return False
         # A failed first migration can leave just the runner's empty ledger.
         if (len(objects) == 1 and len(columns) == 3 and columns["version"][2] == "INTEGER"
@@ -91,7 +90,7 @@ def check_database(conn: sqlite3.Connection) -> bool:
     if first[1] != GAME.first_migration:
         raise SystemExit(f"Wrong database for {GAME.title}. Expected first migration {GAME.first_migration}, "
                          f"found {first[1]!r}.")
-    if GAME is not DEFAULT and (first[0] != int(GAME.first_migration[:3]) or tables == {"schema_migrations"}):
+    if not GAME.first_install and (first[0] != int(GAME.first_migration[:3]) or tables == {"schema_migrations"}):
         raise SystemExit(f"Incomplete first migration for {GAME.title}.")
     return True
 
@@ -133,7 +132,7 @@ def migrate(
     """Apply all pending migrations. Returns the names that were applied."""
     log = log or (lambda _msg: None)
     initialized = check_database(conn)
-    if GAME is DEFAULT:
+    if GAME.first_install:
         _ensure_table(conn)
         done = applied_versions(conn)
         return _apply(conn, discover(directory), done, log)
