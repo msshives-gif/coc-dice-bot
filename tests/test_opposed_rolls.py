@@ -21,7 +21,9 @@ class OpposedRollsTests(unittest.TestCase):
     conn = base.RollDiscordTests.conn
 
     def setUp(self):
-        base.RollDiscordTests.setUp(self)
+        # A real file: the restart tests here must still meet SQLite's file locks (a read left open while
+        # another connection commits fails on a file and passes on the named in-memory copy).
+        base.RollDiscordTests.setUp(self, in_memory=False)
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             svc = InvestigatorService(c)

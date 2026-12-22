@@ -65,6 +65,7 @@ class IntegrationTests(unittest.TestCase):
 
         self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "coc7e"})
         self.env.start()
+        self.addCleanup(self.env.stop)     # also when set-up fails after this line
         from tests.helpers import prepared_db
         self.db, _ = self.enterContext(prepared_db(in_memory=True))
         self.loop = asyncio.new_event_loop()
@@ -84,7 +85,6 @@ class IntegrationTests(unittest.TestCase):
         except Exception:
             pass
         self.loop.close()
-        self.env.stop()
 
     # --- helpers ---------------------------------------------------------------------------------
     def arun(self, coro):

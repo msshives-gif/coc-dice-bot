@@ -10,7 +10,8 @@ loaded by pytest.
 
 A folder that is already there is not asked for again. The bot makes sure of its database's folder on
 every connection (about 25,000 times in a run); on Windows a refused ``mkdir`` costs twenty times
-the look that shows the folder is there. The outcome of ``Path.mkdir`` is the same in every case.
+the look that shows the folder is there. With the default mode the outcome of ``Path.mkdir`` is the
+same; any other mode goes to the real one.
 
 The suite also prints where its time went, by test file, so growth is seen when it happens.
 """
@@ -36,7 +37,7 @@ def _connect_without_disk_waits(*args, **kwargs):
 
 
 def _mkdir_unless_there(self, mode=0o777, parents=False, exist_ok=False):
-    if exist_ok and os.path.isdir(self):
+    if exist_ok and mode == 0o777 and os.path.isdir(self):
         return
     _real_mkdir(self, mode, parents, exist_ok)
 

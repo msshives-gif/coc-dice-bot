@@ -62,6 +62,7 @@ class PulpDiscordTests(unittest.TestCase):
     def setUp(self):
         self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "coc7e"})
         self.env.start()
+        self.addCleanup(self.env.stop)     # also when set-up fails after this line
         from apps.discord_bot.sheet.characters_cog import CharacterCog
         from tests.helpers import prepared_db
         self.db, _ = self.enterContext(prepared_db(in_memory=True))
@@ -77,7 +78,6 @@ class PulpDiscordTests(unittest.TestCase):
         except Exception:
             pass
         self.loop.close()
-        self.env.stop()
 
     def arun(self, coro):
         return self.loop.run_until_complete(coro)
