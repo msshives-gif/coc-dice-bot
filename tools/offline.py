@@ -15,9 +15,10 @@ def child(script, root, *args):
                               capture_output=True, timeout=120)
 
 
-def isolate():
+def isolate(*, read_settings=False):
     sys.path.insert(0, str(Path.cwd()))
-    sys.modules["dotenv"] = None
+    if not read_settings:
+        sys.modules["dotenv"] = None
 
     def offline(event, args):
         if event in {"socket.connect", "socket.sendto", "socket.getaddrinfo", "socket.gethostbyname"}:

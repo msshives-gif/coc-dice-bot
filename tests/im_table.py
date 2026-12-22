@@ -1,0 +1,767 @@
+"""Offline IM journal scenarios. Run by test_im with a temporary installation."""
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from functools import partial
+from itertools import count
+import json
+import os
+from pathlib import Path
+from string import Formatter
+import sys
+from threading import Barrier
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from engine.launch import choose
+from imbot.game import GAME
+
+assert not {"discord", "engine.config", "cocbot"}.intersection(sys.modules)
+root = Path(sys.argv[1])
+fixture = Path(__file__).with_name("im_fixture.json")
+settings = root / "settings"
+settings.write_text(f"DISCORD_TOKEN=offline\nIM_APPLICATION_ID=432\nIM_CONTENT_FILE={fixture}\n", encoding="utf8")
+
+def temporary_connection(conn, path):
+    conn.execute("PRAGMA synchronous = OFF")
+
+
+game = replace(GAME, env_file=str(settings), data_dir=str(root), db_default=str(root / "main.db"),
+               schema=replace(GAME.schema, functions=("__main__:temporary_connection",)))
+choose(game)
+game.resolve_startup()
+
+from engine.bootstrap import bootstrap
+from engine.config import checked_input_path
+from engine.storage.connection import connect, get_conn
+from engine.table import actions, contracts as c, records as r, results
+from engine.table.confirmation import Button, OfferButton
+from engine.text.i18n import render
+from engine.text.preferences import language_from_locale
+from imbot.catalogue import ENGLISH
+from imbot.sheet import balance
+from imbot.rules import PROFILE
+
+
+with get_conn() as db:
+    assert bootstrap(db) == ["001_im_sheet.sql", "002_preferences.sql", "010_journal.sql"]
+    assert bootstrap(db) == []
+    assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='investigators'").fetchone()
+with get_conn(root / "other.db") as db:
+    with unittest.TestCase().assertRaisesRegex(SystemExit, "Wrong database"):
+        bootstrap(db)
+    assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='im_sheets'").fetchone()
+assert not {"cocbot", "apps.discord_bot"}.intersection(sys.modules)
+from engine.discord.roll_posts import _display
+
+A, B, C = "101", "202", "303"
+CHANNEL = "909"
+ids = count()
+
+
+def request(viewer, action=None):
+    return r.Request(str(next(ids)), viewer.user, CHANNEL, action or r.Action("roll", viewer.character))
+
+
+def dice(face):
+    def throw(n, sides):
+        assert (n, sides) == (2, 10) and face is not None
+        return [face // 10 or 10, face % 10 or 10]
+    return throw
+
+
+def seal(outcome):
+    assert outcome.status == "needs", outcome
+    return Button.decode(Button.shown(outcome.confirmation).encode())
+
+
+class Table(unittest.TestCase):
+    def setUp(self):
+        self.path = root / (self._testMethodName+".db")
+        self.path.write_bytes((root / "main.db").read_bytes())
+        self.tx = connect(self.path)
+        self.addCleanup(self.tx.close)
+        self.a = self.create(A, 38)
+
+    def create(self, owner, value=None):
+        req = request(r.Viewer(owner), r.Action("start"))
+        result = actions.run(self.path, req, lambda call: c.start_sheet(call, "Blue", "im", limit=5))
+        viewer = r.Viewer(owner, result.made.character)
+        if value:
+            self.edit(viewer, **{"stat:Sp": value})
+            ask = self.finish(viewer)
+            assert self.finish(viewer, seal(ask)).status == "done"
+        return viewer
+
+    def finish(self, who, button=None):
+        req = request(who, r.Action("finish", who.character))
+        return actions.run(self.path, req, c.finish_sheet, confirm=button, clock=lambda: 100,
+                           preview=lambda ctx: actions.preview_input(ctx, c.finish_sheet, req.expect))
+
+    def edit(self, who, kind="edit", data=None, confirm=None, receipt=None, **values):
+        fields = tuple(c.Edit(k, "set" if v != "" else "clear", str(v)) for k, v in values.items())
+        change = c.Change(kind, who.character, fields, "", data or {})
+        writer = partial(c.make_change, change=change)
+        req = request(who, change.action())
+        if receipt is not None:
+            req = replace(req, request=receipt)
+        return actions.run(self.path, req, writer, confirm=confirm, clock=lambda: 100,
+                           preview=lambda ctx: actions.preview_input(ctx, writer, ctx.request.expect))
+
+    def start(self, who, face, subject="Spark", contest=None, value=None, now=100, confirm=None,
+              req=None, **opts):
+        if req is None:
+            req = request(who, r.Action("roll", who.character, number=value,
+                                        typed_name=subject if who.character is None else None))
+        return actions.start_test(self.path, req, subject, opts, contest=contest, clock=lambda: now,
+                                  dice=dice(face), confirm=confirm)
+
+    def roll(self, *args, **kwargs):
+        outcome = self.start(*args, **kwargs)
+        assert outcome.status == "done", outcome
+        return r.About("test", outcome.tests[0])
+
+    def state(self, about, now=105):
+        return results.position(self.tx, about, now)
+
+    def offers(self, who, about, now=105):
+        return {q.key: q for q in results.offers_for(self.tx, about, who, "channel", now, CHANNEL)}
+
+    def press(self, who, about, key, number=None, face=None, now=105, confirm=None, req=None):
+        if isinstance(key, str):
+            key = OfferButton.shown(about, self.offers(who, about, now)[key])
+            key = OfferButton.decode(key.encode())
+        return actions.answer(self.path, req or request(who), about, key, r.Answer(number=number),
+                              confirm=confirm, dice=dice(face), clock=lambda: now)
+
+    def show(self, about, who=None):
+        display = c.show_result(self.tx, self.state(about), who or self.a, "private", "full")
+        return "\n".join(display.lines)
+
+    def test_text(self):
+        for locale in ("de", "zh-CN", None):
+            lang = language_from_locale(locale)
+            assert lang == "en"
+            for key, template in ENGLISH.items():
+                fields = {field: 2 for _, field, _, _ in Formatter().parse(template) if field}
+                assert render(key, lang, **fields).strip()
+        assert c.check_options()[0].default == "Cloudy"
+        for form in c.sheet_forms():
+            assert c.name_of(self.tx, "form", form.key, 1, self.a, "private")
+            keys = tuple(f.key for f in form.fields)
+            items = c.read_values(self.tx, 1, keys, self.a, "private", "edit").items
+            assert all(any(v.key == k and v.row is None for v in items) for k in keys)
+            assert all(c.name_of(self.tx, "value", k, 1, self.a, "private") for k in keys)
+        assert c.restore_screen(self.tx, "edit", "2", self.a, "private").state["index"] == 2
+
+    def test_input_paths(self):
+        outside = root / "outside"
+        outside.write_text("{}", encoding="utf8")
+        with patch.dict(os.environ, COC_ENV_FILE=str(outside), COC_DB_PATH=str(root / "old.db")):
+            for path in (outside, root / "old.db", fixture.parent / ".." / "data" / "book.json"):
+                with self.assertRaisesRegex(SystemExit, "IM_CONTENT_FILE"):
+                    checked_input_path(path, "IM_CONTENT_FILE")
+        assert checked_input_path(outside, "IM_CONTENT_FILE") == outside.resolve()
+        alias = root / "linked"
+        alias.hardlink_to(outside)
+        with self.assertRaisesRegex(SystemExit, "IM_CONTENT_FILE"):
+            checked_input_path(alias, "IM_CONTENT_FILE")
+
+    def test_sheet(self):
+        who = self.create(B)
+        ask = self.finish(who)
+        assert ask.need.shown == {"count": 9}
+        assert self.edit(who, **{"stat:Sp": 101}).status == "refused"
+        changed = self.edit(who, **{"stat:Sp": 65, "dominant_hand": "left", "talents": "Tune"})
+        assert "60" in " ".join(c.tell(self.tx, changed, who, "private"))
+        fresh = self.finish(who, seal(ask))
+        assert fresh.need.shown == {"count": 8}
+        self.finish(who, seal(fresh))
+        assert "Tide" in self.start(who, None, "Chiming").why
+        assert "Chiming" in self.start(who, None, "Lilt").why
+        assert self.edit(who, **{"steps:Whistling": 5}).status == "refused"
+        assert self.edit(who, skill="Piping", specialisation="Tune").status == "refused"
+        assert self.edit(who, skill="Piping", specialisation="Tune", subject="Wind", advances=5).status == "refused"
+        for subject in ("Wind", "Rain"):
+            assert self.edit(who, skill="Piping", specialisation="Tune", subject=subject, advances=2).status == "done"
+        assert self.edit(who, skill="pIPING ", specialisation="tune", subject=" WIND ").status == "refused"
+        assert self.start(who, None, "Tune").need.reasons == ("restricted",)
+        rules = c.rules_in_force(self.tx, None, who.character)
+        item, = c.suggest_subjects(self.tx, "rain", who, "private", who.character, rules, "check")
+        assert item.shown == 75 and "Piping" in item.label
+        original = self.roll(who, 66, item.key)
+        self.edit(who, **{"stat:Sp": 40, "steps:Piping": 1})
+        assert self.state(original).result.detail.target == 75
+        assert self.state(self.roll(who, 22, "Rain")).result.detail.target == 55
+        assert self.state(self.roll(who, 22, "Piping")).result.detail.target == 45
+        self.edit(who, row_id=item.key.split(":")[1], advances=3)
+        assert self.state(self.roll(who, 22, "Rain")).result.detail.target == 60
+        assert self.edit(who, skill="Piping", specialisation="Invented", advances=1).status == "done"
+        assert self.edit(who, **{"stat:Sp": ""}).status == "done"
+        assert "Spark" in self.start(who, None, "Rain").why
+        copy = actions.run(self.path, request(who), lambda call: c.copy_sheet(call, "Red", limit=4))
+        mapping = copy.made.rows["im_specialisations"]
+        assert len(mapping) == 3 and not mapping.keys() & set(mapping.values())
+        clone = r.Viewer(B, copy.made.character)
+        self.edit(clone, remove_id=next(iter(mapping.values())))
+        self.edit(clone, **{"stat:Sp": 45})
+        assert self.state(self.roll(clone, 11, "Rain")).result.detail.target == 65
+        assert self.start(who, None, "Rain").status == "refused"
+        page = c.sheet_view(self.tx, clone.character, "", clone, "private")
+        assert any("Rain" in str(c.sheet_view(self.tx, clone.character, k, clone, "private")) for k in page.pages)
+        actions.run(self.path, request(who), c.forget_sheet)
+        assert self.state(original).result.detail.number == 66
+        assert not self.offers(who, original)
+        assert not self.tx.execute("PRAGMA foreign_key_check").fetchall()
+
+    def test_finish_complete_and_restriction(self):
+        who = self.create(B)
+        self.edit(who, **{k.key: 45 for k in c.value_list() if k.kind == "stat"})
+        assert self.finish(who).status == "done"
+        assert self.start(who, None, "Tune").need.reasons == ("restricted",)
+        assert self.start(who, None, "Drumming").need.reasons == ("restricted",)
+        ask = self.start(who, None, "Beats", choose=33)
+        assert ask.need.reasons == ("restricted", "burn")
+        for wrong in (replace(request(who), channel="12"), replace(request(who), actor=C)):
+            assert self.start(who, None, "Beats", choose=33, confirm=seal(ask), req=wrong).status == "refused"
+        assert balance(self.tx, who.character) == (3, 3, 0)
+        test = self.roll(who, None, "Beats", choose=33, confirm=seal(ask))
+        assert "manifesting" in self.show(test, who)
+        self.edit(who, **{"steps:Drumming": 1})
+        assert self.state(self.roll(who, 47, "Drumming")).result.passed
+        self.edit(who, skill="Drumming", specialisation="Beats", advances=1)
+        assert self.state(self.roll(who, 51, "Beats")).result.passed
+
+    def test_points(self):
+        who = self.a
+        assert balance(self.tx, 1) == (3, 3, 0)
+        change = self.edit(who, fate_now=4, fate_extra=1, fate_total=2)
+        assert balance(self.tx, 1) == (2, 2, 1)
+        assert "reduced" in " ".join(c.tell(self.tx, change.events, who, "private"))
+        assert self.edit(who, "fate_other", {"use": "Chorus"}).status == "refused"
+        song = {"use": "Chorus", "source": "extra"}
+        paid = self.edit(who, "fate_other", song, receipt="sing")
+        assert self.edit(who, "fate_other", song, receipt="sing").status == "replayed"
+        assert "Sing together." in c.tell(self.tx, paid, who, "private")
+        assert balance(self.tx, 1) == (2, 2, 0)
+        ask = self.edit(who, "fate_other", {"use": "Anthem"})
+        self.edit(who, "fate_other", {"use": "Anthem"}, seal(ask), receipt="anthem")
+        assert self.edit(who, "fate_other", {"use": "Anthem"}, seal(ask), receipt="anthem").status == "replayed"
+        assert balance(self.tx, 1) == (1, 1, 0)
+        test = self.roll(who, 81, buy=1)
+        assert not ({"add_now", "burn", "reroll_now"} & self.offers(who, test).keys())
+        assert self.start(who, None, choose=1).status == "refused"
+        self.edit(who, fate_extra=1)
+        assert set(self.offers(who, test)) == {"keep", "correct", "add_extra"}
+        assert self.edit(r.Viewer(B, 1), "session").status == "refused"
+        ask = self.edit(who, "session")
+        self.edit(who, "session", confirm=seal(ask))
+        assert balance(self.tx, 1) == (1, 1, 1)
+        self.press(who, test, "add_now")
+        assert balance(self.tx, 1) == (1, 0, 1)
+        self.edit(who, fate_now=0, fate_extra=0, fate_total=0)
+        assert balance(self.tx, 1) == (0, 0, 0)
+
+    def test_sources_and_retries(self):
+        a = self.a
+        self.edit(a, fate_total=8, fate_now=8, fate_extra=2)
+        for options in (dict(choose=5, buy=1), dict(choose=5, buy_extra=1), dict(buy=1, no_spend=True),
+                        dict(advantage=-1), dict(choose=0), dict(choose=101), dict(buy=9), dict(modifier=True)):
+            assert self.start(a, None, **options).status == "refused"
+        req = request(a)
+        t = self.roll(a, 94, "Kiting", req=req, buy=2, buy_extra=1, disadvantage=2, added=-1)
+        assert self.start(a, None, req=req).status == "replayed"
+        assert balance(self.tx, 1) == (8, 6, 1)
+        assert self.state(t).result.detail.number == 49
+        assert self.show(t).count("Spent") == 3
+        offers = self.offers(a, t)
+        assert set(offers) == {"reroll_now", "reroll_extra", "add_now", "add_extra", "burn", "keep", "correct"}
+        self.press(a, t, "keep")
+        assert self.state(t).result.detail.number == 94
+        self.press(a, t, "reverse")
+        assert self.state(t).result.detail.number == 49
+        assert self.press(a, t, offers["add_now"]).status == "refused"
+        for key, face in (("add_now", None), ("reroll_extra", 83), ("add_now", None)):
+            req = request(a)
+            quote = self.offers(a, t)[key]
+            done = self.press(a, t, quote, face=face, req=req)
+            assert done.status == "done"
+            repeat = self.press(a, t, quote, req=req)
+            assert repeat.status == "replayed" and repeat.events == done.events
+        assert balance(self.tx, 1) == (8, 4, 0)
+        self.press(a, t, "keep")
+        state = self.state(t)
+        assert state.test.history[-1].rereads == 5
+        assert state.result.detail.number == 83 and state.result.detail.final.score == -4
+        assert not any(k.startswith("reroll") for k in self.offers(a, t))
+        self.press(a, t, "correct", -2, now=120)
+        assert self.state(t).result.detail.final.score == -5
+        assert self.state(t).result.detail.added == (("typed", -2), ("fate", 1), ("fate", 1))
+        assert self.state(t).last_roll_or_choice_at == 105
+        assert self.press(a, t, "burn", 101).status == "refused"
+        ask = self.press(a, t, "burn", 44)
+        button = seal(ask)
+        req = request(a)
+        self.press(a, t, button, 44, confirm=button, req=req)
+        assert self.press(a, t, button, 44, confirm=button, req=req).status == "replayed"
+        assert self.state(t).result.detail.number == 44
+        assert self.state(t).result.detail.final.score == -1
+        assert set(self.offers(a, t)) == {"add_now", "correct"}
+        assert "Fumble" in self.show(t)
+        self.press(a, t, "correct", -1)
+        assert str(self.state(t).result.detail.final) == "+0"
+        self.press(a, t, "add_now")
+        assert str(self.state(t).result.detail.final) == "+1"
+        assert balance(self.tx, 1) == (7, 2, 0)
+
+    def test_limits(self):
+        a = self.a
+        t = self.roll(a, 99, no_spend=True, advantage=1)
+        assert set(self.offers(a, t)) == {"correct", "burn"}
+        assert "Automatic Fumble" in self.show(t)
+        u = self.roll(a, 100, modifier=70)
+        assert "add_now" not in self.offers(a, u)
+        v = self.roll(a, 46, modifier=6, added=-1)
+        self.press(a, v, "add_now")
+        assert str(self.state(v).result.detail.final) == "+0"
+        self.press(a, v, "correct", 0)
+        assert str(self.state(v).result.detail.final) == "+1"
+        w = self.roll(a, 11, difficulty="stormy", modifier=2, advantage=2)
+        assert self.state(w).result.detail.target == 37
+        assert "keep" not in self.offers(a, w)
+        assert "keep" not in self.offers(a, self.roll(a, 15, disadvantage=1))
+        ordinary = self.roll(a, 91, advantage=1)
+        self.press(a, ordinary, "keep")
+        self.press(a, ordinary, "reverse")
+        assert self.state(ordinary).result.detail.number == 19
+
+    def test_repeat_payment(self):
+        a = self.a
+        self.edit(a, fate_extra=1)
+        t = self.roll(a, 71)
+        for key, face in (("reroll_now", 85), ("add_extra", None)):
+            req = request(a)
+            offer = self.offers(a, t)[key]
+            assert self.press(a, t, offer, req=req, face=face).status == "done"
+            assert self.press(a, t, offer, req=req).status == "replayed"
+        assert self.state(t).result.detail.number == 85
+        assert balance(self.tx, 1) == (3, 2, 0)
+        burn = seal(self.start(a, None, choose=5))
+        req = request(a)
+        choice = self.roll(a, None, choose=5, req=req, confirm=burn)
+        assert self.start(a, None, choose=5, req=req, confirm=burn).status == "replayed"
+        assert balance(self.tx, 1) == (2, 1, 0)
+        assert self.state(choice).result.detail.number == 5
+
+    def test_stale_selection_and_data(self):
+        a = self.a
+        prepared = r.Subject("stat", "stat:Sp", "Spark", 90, {})
+        test = self.roll(a, 41, prepared)
+        assert self.state(test).result.detail.target == 38
+        self.edit(a, **{"stat:Sp": ""})
+        assert "Spark" in self.start(a, None, prepared).why
+        self.tx.execute("UPDATE tests SET rules_version=2 WHERE test_id=?", (test.id,))
+        assert not self.offers(a, test)
+        assert self.state(test).result.passed == "waiting"
+        text = self.show(test)
+        assert "installed rules" in text and "4 / 1" in text
+        self.tx.execute("INSERT INTO im_skills VALUES (1,'Vanished',2)")
+        with self.assertRaisesRegex(SystemExit, "skills.name.*Vanished"):
+            bootstrap(self.tx)
+
+    def test_post_levels(self):
+        def drawn(about):
+            embed = _display(self.tx, self.state(about), r.Viewer(""), "channel", "post", "en")
+            return [s for s in embed.description.splitlines() if "typed" in s]
+
+        for face, expected in ((46, "-0"), (41, "+0"), (17, "+3"), (65, "-2")):
+            single = self.roll(self.a, face, modifier=6)
+            pair = self.roll(self.a, face, modifier=6, contest="open")
+            self.roll(r.Viewer(B), face, "Glimmer", value=44, contest=self.state(pair).contest.id)
+            for about, count in ((single, 1), (pair, 2)):
+                lines = drawn(about)
+                assert len(lines) == count and all(line.startswith(expected+" SL,") and
+                                                   f"**{expected} SL ·" in line for line in lines), lines
+            assert "Blue" in self.show(single) and "<@101>" in self.show(single)
+
+    def test_access_and_kind(self):
+        a = self.a
+        assert self.start(a, None, "Rhythm").need.text.count("Guild only.") == 1
+        self.edit(a, skill="Drumming", specialisation="Beats", advances=1)
+        self.roll(a, 22, "Beats")
+        self.edit(a, **{"steps:Drumming": 1})
+        assert self.start(a, None, "Rhythm").need.text.count("Guild only.") == 1
+        self.edit(a, skill="Drumming", specialisation="Custom", subject="Oak")
+        self.roll(a, 22, "Oak")
+        assert self.edit(a, row_id=2, subject="-").status == "done"
+        assert self.tx.execute("SELECT subject FROM im_specialisations WHERE specialisation_id=2").fetchone()[0] == ""
+        assert self.start(a, None, "Oak").status == "refused"
+        self.roll(a, 22, "Custom")
+        self.edit(a, row_id=1, advances=0)
+        notice = self.start(a, None, "Beats").need.text
+        assert "Ask the guild" in notice and "Guild only." not in notice
+        for key, label in (("attack", "Attack"), ("manifesting", "manifesting"), ("ordinary", "Double")):
+            post = self.show(self.roll(r.Viewer(B), 33, value=44, kind=key))
+            assert label in post and ("Critical" in post) == (key != "ordinary")
+        assert "difficulty" in self.start(a, None, difficulty="Fog").why
+        assert "remove" in self.edit(a, remove_id=88).why
+        self.edit(a, fate_now=0, fate_extra=1)
+        assert "buy_extra" in self.start(a, None, buy=1).why
+
+    def test_switches(self):
+        a = self.a
+        alternatives = {1: False, 2: "floor", 3: "sum", 5: True, 6: False, 7: False, 8: False, 9: False,
+                        11: 1, 12: 1, 13: 2, 14: False, 15: True, 16: False, 17: False, 18: True,
+                        19: False, 20: True, 21: "first", 24: 7, 25: 7, 27: False}
+        for n, value in alternatives.items():
+            with self.subTest(ruling=n), patch.dict(PROFILE, {"R"+str(n): value}):
+                self.edit(a, fate_now=4, fate_total=4, fate_extra=1)
+                expected = (4, 4, 1)
+                if n in (1, 2, 3, 5, 6):
+                    face, opts, level = {
+                        1: (96, {"added": 10}, "+4"), 2: (50, {"modifier": -45}, "-6"),
+                        3: (4, {"added": -5}, "+0"), 5: (33, {}, "+0"), 6: (33, {}, "+0"),
+                    }[n]
+                    if n == 6:
+                        self.edit(a, **{"steps:Drumming": 1})
+                        level = "+1"
+                    t = self.roll(a, face, "Drumming" if n == 6 else "Spark", **opts)
+                    if n == 3:
+                        assert "add_now" not in self.offers(a, t)
+                    if n in (5, 6):
+                        assert ("Critical" in self.show(t)) == (n == 5)
+                elif n in (7, 8, 9):
+                    t = self.roll(a, 41, modifier=3 if n == 7 else 7, contest="open")
+                    self.roll(r.Viewer(B), {7: 46, 8: 41, 9: 16}[n], value=44, contest=self.state(t).contest.id)
+                    assert self.state(t).comparison.winner == "second"
+                    if n == 9:
+                        assert "burn" not in self.offers(a, t)
+                    level = "+0"
+                elif n == 11:
+                    assert self.start(a, None, buy=2).status == "refused"
+                    assert balance(self.tx, 1) == expected
+                    continue
+                elif n in (12, 13, 14, 21, 24, 25, 27):
+                    t = self.roll(a, 81, added=1, contest="open" if n == 25 else None)
+                    level = "-4"
+                    if n in (12, 13, 14):
+                        key = "add_now" if n == 12 else "reroll_now"
+                        assert self.press(a, t, key, face=74).status == "done"
+                        expected = (4, 3, 1)
+                        level = "-3" if n == 12 else "-4" if n == 14 else "-3"
+                        assert (key in self.offers(a, t)) == (n == 13)
+                    elif n == 21:
+                        assert "add_extra" not in self.offers(a, t)
+                    elif n == 24:
+                        assert not self.offers(a, t, 108)
+                    elif n == 25:
+                        assert self.state(t, 108).comparison.state == "expired"
+                    else:
+                        self.edit(a, "session", confirm=seal(self.edit(a, "session")))
+                        assert "add_now" not in self.offers(a, t)
+                else:
+                    if n in (19, 20):
+                        self.edit(a, fate_now=0)
+                    options = {"choose": 19, "disadvantage": 1, "contest": "open"}
+                    if n == 18:
+                        options["buy_extra"] = 1
+                        assert not next(x for x in c.check_options() if x.key == "choose").conflicts
+                    if n == 17:
+                        options["choose"] = 81
+                    t = self.roll(a, None, confirm=seal(self.start(a, None, **options)), **options)
+                    assert self.state(t).comparison.promised == ("first",)
+                    expected = {18: (3, 3, 0), 19: (3, 0, 1), 20: (4, 0, 0)}.get(n, (3, 3, 1))
+                    level = "-6" if n == 15 else "+2"
+                    if n == 15:
+                        assert "19 → 91" in self.show(t) and "burn" not in self.offers(a, t)
+                    if n == 16:
+                        assert "add_now" not in self.offers(a, t)
+                    if n == 17:
+                        assert self.press(a, t, "reroll_now", face=22).status == "done"
+                        level, expected = "+1", (3, 2, 1)
+                assert balance(self.tx, 1) == expected
+                assert str(self.state(t).result.detail.final) == level
+            # Reopening after the active policy changed must give the same verdict.
+            if n != 11:
+                assert str(self.state(t).result.detail.final) == level
+                if n == 8:
+                    assert "higher unmodified value" in self.show(t)
+                if n == 15:
+                    assert "burn" not in self.offers(a, t)
+
+    def test_deadlines(self):
+        a, b = self.a, self.create(B, 47)
+        t = self.roll(a, 81, contest="open")
+        match = r.About("contest", 1)
+        assert self.offers(b, match, 1900)["answer"].until == 1900
+        self.press(a, t, "reroll_now", face=52, now=1900)
+        assert self.state(match, 1900).result.state == "open"
+        late = self.state(match, 1901).result
+        assert late.state == "expired" and late.winner is late.margin is late.sides[1] is None
+        assert self.start(b, None, contest=1, now=1901).why == "expired"
+        assert not self.offers(b, match, 1901)
+        burn = self.offers(a, t, 3700)["burn"]
+        assert burn.until == 3700
+        assert self.press(a, t, burn, 5, now=3701).status == "refused"
+        ask = self.press(a, t, burn, 5, now=3700)
+        assert self.press(a, t, burn, 5, now=3701, confirm=seal(ask)).why == "expired"
+        assert self.press(a, t, burn, 5, now=3700, confirm=seal(ask)).status == "done"
+        assert self.state(match, 3701).result.promised == ("first",)
+        post = _display(self.tx, self.state(match, 3701), r.Viewer(""), "channel", "post", "en")
+        assert "stands alone" in post.description and "promised" not in post.description
+        t = self.roll(a, 69, contest="open")
+        self.roll(b, 11, contest=2, now=1900)
+        assert self.offers(a, t, 3700)["add_now"].until == 3700
+        assert not self.offers(a, t, 3701)
+
+    def test_same_second(self):
+        a = self.a
+        with patch.dict(PROFILE, R27=False):
+            for before in (0, 1, 2):
+                tests = [self.roll(a, 63) for _ in range(before)]
+                self.edit(a, "session", confirm=seal(self.edit(a, "session")))
+                tests.extend(self.roll(a, 74) for _ in range(2-before))
+                assert ["add_now" in self.offers(a, t) for t in tests] == (
+                    [True, True], [False, True], [False, False])[before]
+
+    def test_profile_evolution(self):
+        t = self.roll(self.a, 97, added=12)
+        for profile in ({"R8": False}, {"R99": "old", "R1": True}, {"R99": 0, "R1": False}):
+            with self.tx:
+                self.tx.execute("UPDATE test_versions SET record=json_set(record, '$.profile', json(?))",
+                                (json.dumps(profile),))
+            with patch.dict(PROFILE, R1=False):
+                assert self.state(t).result.passed == (profile.get("R1") is False)
+        with self.tx:
+            self.tx.execute("UPDATE test_versions SET record=json_set(record, '$.profile.R1', 'yes')")
+        assert not self.state(t).reads
+
+    def test_hidden_history(self):
+        a, b = self.a, self.create(B, 40)
+        first = self.roll(a, 82, contest="open")
+        second = self.roll(b, 74, contest=1)
+        self.press(a, first, "reroll_now", face=86)
+        self.press(b, second, "reroll_now", face=71)
+        with self.tx:
+            self.tx.execute("UPDATE tests SET rules_version=777 WHERE test_id=2")
+        for viewer, private in ((a, "8 / 2"), (b, "7 / 4"), (r.Viewer(C), "")):
+            text = self.show(first, viewer)
+            assert "8 / 6" in text and "7 / 1" in text
+            assert [face for face in ("8 / 2", "7 / 4") if face in text] == ([private] if private else [])
+        public = _display(self.tx, self.state(first), a, "channel", "post", "en").description
+        assert "8 / 2" not in public and "7 / 4" not in public
+        line = _display(self.tx, self.state(second), b, "private", "line", "en").description
+        assert len(line.splitlines()) == 1 and "Unsupported" in line
+
+    def test_topics(self):
+        a = self.a
+        for i in range(3):
+            for text in ("Tune", "Piping (Tune)", "Tune (West)", "Piping (Tune · West)"):
+                ask = self.start(a, None, text)
+                assert ask.need.subject.value == 38 and "Ask the guild" in ask.need.text
+                if "West" in text:
+                    assert "West" in self.show(self.roll(a, 51, text, confirm=seal(ask)))
+            if i < 2:
+                name = ("East", "South")[i]
+                self.edit(a, skill="Piping", specialisation="Tune", subject=name, advances=i+1)
+                for text in (f"Tune ({name})", f"Tune ({name} )", f"tune ( {name.upper()} )",
+                             f"Piping (Tune ·  {name.lower()} )"):
+                    result = self.roll(a, 41, text)
+                    assert self.state(result).result.detail.target == (43, 48)[i]
+                    assert f"Piping (Tune · {name})" in self.show(result)
+        for key, label in (("skill:Kiting", "Kiting"), ("row:1", "Piping (Tune · East)")):
+            post = self.show(self.roll(r.Viewer(A), 17, key, value=55))
+            assert label in post and key not in post
+        assert self.start(r.Viewer(B), None, "row:1", value=55).status == "refused"
+
+    def test_automatic(self):
+        for face, modifier, added, text in ((3, -70, 0, "01–05 always passes."), (97, 70, 0, "96–00 always fails."),
+                                            (4, 0, -8, "01–05 always passes."), (99, 0, 9, "96–00 always fails.")):
+            post = self.show(self.roll(self.a, face, modifier=modifier, added=added))
+            assert text in post and "before SL adjustments" not in post
+        assert "01–05" not in self.show(self.roll(self.a, 4))
+        with patch.dict(PROFILE, R1=False):
+            changed = self.roll(self.a, 97, modifier=70, added=1)
+            low = self.roll(self.a, 3, modifier=-70, added=-1)
+        assert "before SL adjustments" in self.show(changed) and self.state(changed).result.passed
+        assert "before SL adjustments" in self.show(low) and not self.state(low).result.passed
+
+    def test_messages(self):
+        a = self.a
+        def receipt(result):
+            return " ".join(c.tell(self.tx, result, a, "private"))
+
+        assert "1–100" in self.edit(a, **{"stat:Sp": 0}).why
+        assert "0–4 advances for Kiting" in self.edit(a, **{"steps:Kiting": 5}).why
+        why = self.edit(a, skill="Piping", specialisation="Tune", advances=5).why
+        assert "0–4 advances." in why and "Nothing on this form was saved." in why
+        assert "needs a subject" in self.edit(a, skill="Piping", specialisation="Tune", subject="-").why
+        assert "blank" in self.edit(a, skill="Kiting", specialisation="Tails", subject="Tail").why
+        for name, subject in (("Solo", "-"), ("Duet", "")):
+            note = receipt(self.edit(a, skill="Piping", specialisation=name, subject=subject))
+            assert "custom specialisation" in note and "Subject" not in note
+        self.edit(a, row_id=1, subject="Oak")
+        assert "Subject cleared." in receipt(self.edit(a, row_id=1, subject="-"))
+        assert self.tx.execute("SELECT subject FROM im_specialisations").fetchone()[0] == ""
+        assert "Removed specialisation #1." in receipt(self.edit(a, remove_id=1))
+        row = self.tx.execute("SELECT * FROM im_characteristics").fetchone()
+        assert "short_name" in row.keys() and (row["short_name"], row["score"]) == ("Sp", 38)
+        assert "/rolls" in receipt(self.edit(a, fate_extra=1))
+        assert "/rolls" not in receipt(self.edit(a, "session", confirm=seal(self.edit(a, "session"))))
+        assert "/rolls" not in receipt(self.edit(a, fate_total=5))
+        assert "/rolls" in receipt(self.edit(a, fate_now=4))
+        assert "/rolls" in receipt(self.edit(a, "session", confirm=seal(self.edit(a, "session"))))
+        for k in ("advantage", "disadvantage", "buy", "buy_extra"):
+            assert "0 to 100" in self.start(a, None, **{k: -1}).why
+        for first, second in (("buy", "choose"), ("buy_extra", "no_spend")):
+            why = self.start(a, None, **{first: 1, second: True if second == "no_spend" else 4}).why
+            assert first in why and second in why
+        assert "needs a sheet" in self.start(r.Viewer(B), None, value=33, choose=4).why
+        assert "1000" in self.start(r.Viewer(B), None, value=1001).why
+        for option, value in (("added", -101), ("advantage", 101), ("modifier", 1001)):
+            assert option in self.start(a, None, **{option: value}).why
+        assert "added" in self.press(a, self.roll(a, 44), "correct", 101).why
+        self.edit(a, fate_now=0)
+        assert "cannot be burned" in self.start(a, None, choose=4).why
+        assert "cannot be burned" in self.edit(a, "fate_other", {"use": "Anthem"}).why
+        assert "Choose Extra" in self.edit(a, "fate_other", {"use": "Chorus", "source": "now"}).why
+        draft = self.create(A)
+        done = self.finish(draft, seal(self.finish(draft)))
+        assert "Sheet finished." in receipt(done)
+
+    def test_two_burns(self):
+        a, b = self.a, self.create(B, 38)
+        ask = self.start(a, None, choose=4, contest="open")
+        first = self.roll(a, None, choose=4, contest="open", confirm=seal(ask))
+        match = r.About("contest", 1)
+        assert self.state(match).result.promised == ("first",)
+        second = self.roll(b, 5, contest=1)
+        duel = self.state(match).result
+        assert (duel.winner, duel.margin) == ("first", 1)
+        assert duel.sides[1].passed and duel.sides[1].counts_as_failed
+        ask = self.press(b, second, "burn", 4)
+        self.press(b, second, "burn", 4, confirm=seal(ask))
+        final = self.state(match).result
+        assert final.promised == ("first", "second") and final.winner == "gm"
+        assert "GM" in self.show(first)
+        assert not any(s.counts_as_failed for s in final.sides)
+
+    def test_typed_sides(self):
+        a, b = r.Viewer(B), r.Viewer(C)
+        first = self.roll(a, 64, "Red", value=44, advantage=1, contest="open")
+        second = self.roll(b, 74, "Blue", value=44, advantage=1, contest=1)
+        for who, test, face in ((a, first, 64), (b, second, 74)):
+            assert set(self.offers(who, test)) == {"correct", "keep"}
+            self.press(who, test, "keep")
+            assert self.state(test).result.detail.number == face
+            self.press(who, test, "reverse")
+        self.press(a, first, "correct", 1)
+        assert self.state(first).comparison.winner == "first"
+        assert self.start(a, None, value=39, buy=1).status == "refused"
+
+    def test_recompare(self):
+        a, b = self.a, self.create(B, 60)
+        t = self.roll(a, 35, modifier=16, contest="open")
+        u = self.roll(b, 29, contest=1)
+        assert self.state(t).comparison.margin == 2
+        assert self.state(t).result.counts_as_failed
+        stale = seal(self.press(a, t, "burn", 1))
+        self.press(b, u, "add_now")
+        assert self.press(a, t, stale, 1, confirm=stale).why == "out_of_date"
+        old = seal(self.press(a, t, "burn", 1))
+        self.roll(a, 17, buy=1)
+        assert self.press(a, t, old, 1, confirm=old).why == "out_of_date"
+        self.press(a, t, "reroll_now", face=12)
+        assert self.state(u).comparison.margin == 1
+        assert "add_now" in self.offers(b, u)
+        old_add = self.offers(b, u)["add_now"]
+        prompt = self.press(a, t, "burn", 1)
+        self.press(a, t, "burn", 1, confirm=seal(prompt))
+        assert self.press(b, u, old_add).why == "out_of_date"
+        self.press(b, u, "add_now")
+        assert self.state(u).comparison.winner == "first" and self.state(u).comparison.margin == 1
+        assert not self.state(u).result.closed
+        assert "12" not in self.show(u, b)
+        assert "12" in self.show(u, a)
+
+    def test_contest_edges(self):
+        a, b = self.a, self.create(B, 44)
+        first = self.roll(a, 41, modifier=6, contest="open")
+        second = self.roll(b, 46, contest=1)
+        assert self.state(first).comparison.by == "zero"
+        self.press(a, first, "correct", -1)
+        self.press(b, second, "correct", -3)
+        assert self.state(first).comparison.winner == "first"
+        assert "reroll_now" in self.offers(a, first)
+        self.press(b, second, "correct", -1)
+        assert self.state(first).comparison.winner == "gm"
+        self.roll(a, 17, contest="open")
+        u = self.roll(b, 25, contest=2)
+        assert self.state(u).comparison.by == "skill"
+
+    def test_competing(self):
+        a, b = self.a, self.create(B, 47)
+        first = self.roll(a, 52, contest="open")
+        contest = r.About("contest", 1)
+        invitation = self.offers(b, contest)["answer"]
+        gate = Barrier(2, timeout=5)
+
+        def answer(i):
+            gate.wait()
+            if i:
+                return self.start(b, 27, contest=1, buy=1)
+            return actions.start_test(self.path, request(b), "Spark", {"buy": 1}, contest=1,
+                                      shown=invitation, clock=lambda: 101, dice=dice(27))
+
+        with ThreadPoolExecutor(2) as workers:
+            done, late = sorted(workers.map(answer, range(2)), key=lambda out: out.status)
+            assert late.why == "already_answered" and late.current == self.state(contest).result
+            assert balance(self.tx, b.character) == (3, 2, 0)
+            second = r.About("test", done.tests[0])
+            pairs = [(a, first), (b, second)]
+            options = [self.offers(who, test)["add_now"] for who, test in pairs]
+
+            def change(i):
+                gate.wait()
+                return self.press(*pairs[i], options[i])
+
+            done, late = sorted(workers.map(change, range(2)), key=lambda out: out.status)
+            assert done.status == "done" and late.why == "out_of_date"
+        assert self.tx.execute("SELECT count(*) FROM events WHERE pays IS NOT NULL").fetchone()[0] == 2
+
+    def test_rollback(self):
+        def crash(count, sides):
+            raise RuntimeError("interrupted")
+
+        with self.assertRaisesRegex(RuntimeError, "interrupted"):
+            actions.start_test(self.path, request(self.a), "Spark", {"buy": 2}, dice=crash)
+        assert balance(self.tx, 1) == (3, 3, 0)
+        assert not self.tx.execute("SELECT 1 FROM tests").fetchall()
+        assert not self.tx.execute("SELECT 1 FROM events WHERE pays IS NOT NULL").fetchall()
+        test = self.roll(self.a, 26, buy=2)
+        row = self.tx.execute("SELECT price,paid_by FROM test_versions").fetchone()
+        assert json.loads(row[0]) == [{"fate_now": -1}]*2 and len(json.loads(row[1])) == 2
+        assert self.state(test).result.detail.target == 48
+
+    def test_consequences(self):
+        t = self.roll(self.a, 51, contest="open")
+        b = self.create(B, 44)
+        u = self.roll(b, 26, contest=1)
+        refs = (r.Version("test", t.id, 1), r.Version("test", u.id, 1))
+
+        def log(causes=(), undo=None):
+            def writer(call):
+                call.journal.event("sample", call.character, causes=causes, reverts=undo)
+                return r.Outcome("done")
+            return actions.run(self.path, request(self.a), writer).events[0]
+
+        one, two = log(refs), log(refs[:1])
+        assert not self.offers(self.a, t) and not self.offers(b, u)
+        log(undo=one)
+        assert self.offers(b, u) and not self.offers(self.a, t)
+        log(undo=two)
+        assert self.offers(self.a, t)
+
+
+if __name__ == "__main__":
+    unittest.main(argv=[sys.argv[0]])

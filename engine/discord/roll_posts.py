@@ -102,7 +102,7 @@ class Posts:
                                          (number, self.channel)).fetchone()
             now = int(time.time())
             state = results.position(tx, About("test", number), now)
-            if not state.test:
+            if not state.histories:
                 raise results.Unreadable(number)
             match = state.contest
             own = next((t for t in state.histories if t.roller == self.user), None)
@@ -114,6 +114,8 @@ class Posts:
             private = not public and own is not None
             embed = _display(tx, state, viewer if private else PUBLIC, "private" if private else "channel",
                              "full" if private else "post", self.lang)
+            if not state.reads:
+                return dict(content=None, embed=embed, view=None, allowed_mentions=discord.AllowedMentions.none())
             view = Controls(timeout=900)
             warnings = []
             if replacement:
@@ -136,9 +138,9 @@ class Posts:
             for number, in rows:
                 try:
                     state = results.position(tx, About("test", number), now)
-                    if not state.test:
+                    if not state.histories:
                         raise results.Unreadable(number)
-                    item = _display(tx, state, _viewer(tx, state.test), "private", "line", self.lang)
+                    item = _display(tx, state, _viewer(tx, state.test or state.histories[0]), "private", "line", self.lang)
                     text = item.description or item.title or item.footer.text
                     if not text:
                         raise results.Unreadable(number)
@@ -209,9 +211,9 @@ class Posts:
                     UNION ALL SELECT 1 FROM tests WHERE replaces=? LIMIT 1
                 """, (number, number)).fetchone()
             if moved:
-                await self.redraw(number)
+                await self.redraw(number, saved=True)
 
-    async def redraw(self, number):
+    async def redraw(self, number, *, saved=False):
         # Serialize edits so a slow edit of an earlier reading cannot finish last.
         bot = self.it.client
         if not hasattr(bot, "roll_edits"):
@@ -225,6 +227,7 @@ class Posts:
                 match = results.contest(tx, row[0], int(time.time())) if row[0] else None
                 targets = ((match.first, match.first_post), (match.second, match.second_post)) if match else (
                     (number, row[1]),)
+            failed = False
             for side, post in targets:
                 if not post:
                     continue
@@ -232,15 +235,21 @@ class Posts:
                     data = self.draw(side, public=True)
                 except Exception:
                     log.exception("Could not redraw roll %s on post %s for request %s", side, post, self.it.id)
-                    continue
-                if not data:
+                    failed = True
                     continue
                 try:
                     channel = getattr(self.it, "channel", None)
-                    if hasattr(channel, "get_partial_message") and str(channel.id) == self.channel:
+                    if data and hasattr(channel, "get_partial_message") and str(channel.id) == self.channel:
                         await channel.get_partial_message(int(post)).edit(**data)
-                except (discord.HTTPException, PermissionError, OSError):
-                    continue
+                    else:
+                        failed = True
+                except (discord.HTTPException, OSError, LookupError):
+                    failed = True
+                except Exception:
+                    log.exception("Could not edit post %s for request %s", post, self.it.id)
+                    failed = True
+        if failed and saved:
+            await replies.private(self.it, render("jr_update_failed", self.lang, id=number))
 
     async def committed(self, outcome, *, new, confirm):
         number = outcome.tests[0]
@@ -259,12 +268,12 @@ class Posts:
                 await self.publish(number, match)
             finally:
                 if match:
-                    await self.redraw(number)
+                    await self.redraw(number, saved=True)
                 if previous:
-                    await self.redraw(previous)
+                    await self.redraw(previous, saved=True)
         else:
             try:
                 if await self.private(number, saved=True) is None:
                     raise RuntimeError("Private roll reply failed")
             finally:
-                await self.redraw(number)
+                await self.redraw(number, saved=True)

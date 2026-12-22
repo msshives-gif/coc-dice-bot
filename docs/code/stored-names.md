@@ -115,6 +115,37 @@ choices use `jr:p:` before an encoded `OfferButton`. A `jrf:` modal has a
 random 32-digit hexadecimal suffix. Confirmation kinds `answer`, `answer_p`
 and `start_test` identify public choices, private choices and new rolls respectively.
 
+### Imperium Maledictum
+
+`imbot/schema/001_im_sheet.sql` shares the journal's `characters.character_id`. All
+four tables use `character_id` for ownership and follow deletion of that identity.
+Journal references survive deletion.
+
+| Table | Remaining columns and meaning |
+| --- | --- |
+| `im_sheets` | `finished` distinguishes an accepted sheet from a draft even with missing scores. `dominant_hand`, `talents` and `notes` hold entered text. `fate_total` is refill capacity, `fate_now` the remaining ordinary balance and `fate_extra` a separate balance. |
+| `im_characteristics` | `short_name` is the content abbreviation. `score` is the entered value. A missing row means blank. |
+| `im_skills` | `name` is the content name. `advances` counts steps, defaulting to zero for a missing row. |
+| `im_specialisations` | `specialisation_id` is never reused. `skill` identifies the parent. `name` and `subject` distinguish entries under it, with an empty subject for an unqualified name. `advances` counts only this row's steps. |
+
+Changing a content abbreviation or skill name requires migrating its references.
+The game enforces case-insensitive row identity on trimmed input. Copies get new
+row numbers. Journal edits use `stat:` and `steps:` prefixes and the row fields
+`skill`, `specialisation`, `subject`, `advances`. Test keys use `stat:`, `skill:`,
+`spec:`, `row:` or `typed`. The variant and game key are both `im`.
+
+Rules version 1 records `typed`, `profile` (ruling keys), `character` (the displayed
+name on a sheet roll), `session_event` (latest session event ID at the start of a
+sheet roll, zero if absent) and `inputs` (the fields of `imbot/rules.py::Inputs`).
+Older rows without a profile use the initial version 1 defaults.
+Subsequent records use `keep` for digit order, `typed` for replacement and `buy`
+for a paid increment. New throws and selections have an empty payload and use
+the shared reading columns. Event kinds include `finish`, `correct`, `session` and
+`payment`. Sources are `now`, `extra` and `burn`. Effects are `advantage`, `add`,
+`reroll`, `choose` or the recorded external use, whose reminder travels in `also`.
+Offer keys are `answer`, `correct`, `keep`, `reverse`, `burn`, `add_now`, `add_extra`,
+`reroll_now` and `reroll_extra`.
+
 ### SQL functions that triggers call
 
 - **Written:** migration `data/sql/185_sheet_outbox.py` creates triggers `sheet_<table>_<INSERT|UPDATE|DELETE>`

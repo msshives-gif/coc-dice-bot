@@ -3,6 +3,8 @@
 A Discord bot for **Call of Cthulhu 7th Edition**, focused on rules accuracy, clarity, and extensibility.
 Built as a personal passion project to support real tabletop play rather than a novelty dice roller.
 
+For the separate Imperium Maledictum bot, see [its setup guide](docs/im-setup.md).
+
 ---
 
 ## Features

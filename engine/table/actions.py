@@ -234,7 +234,8 @@ def _invitation(tx: Shared, req: Request, now: int):
     current = results.position(tx, About("contest", number), now)
     if not current.reads:
         raise _Cancel(Outcome("refused", "unknown", current=current.result))
-    return match
+    opener = current.histories[0]
+    return match, Version("test", opener.id, opener.version)
 
 
 def _validate_results(tx, tests, contests, now):
@@ -311,8 +312,10 @@ def _resolve(context: Context, about: About, shown: Offer | OfferButton | Button
     if isinstance(shown, Offer):
         results.check_selector(shown)
     viewer = Viewer(context.request.actor, context.request.action.character)
+    expired = set()
     try:
-        available = results.offers_for(context.tx, about, viewer, place, context.now, context.request.channel)
+        available = results.offers_for(context.tx, about, viewer, place, context.now, context.request.channel,
+                                       expired=expired)
     except results.DuplicateOfferKey as exc:
         logging.getLogger(__name__).exception("Invalid offers for %s", about)
         available = exc.available
@@ -328,7 +331,8 @@ def _resolve(context: Context, about: About, shown: Offer | OfferButton | Button
                     return item
             elif item == shown:
                 return item
-    _refuse("out_of_date")
+    key = shown.offer if isinstance(shown, Button) else shown.key
+    _refuse("expired" if key in expired else "out_of_date")
 
 
 def _offer(context: Context, quote: Quote | None, shown: Offer | OfferButton | Button | None, place: Place) -> Offer | None:
@@ -405,7 +409,12 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 invitation = None
                 if isinstance(request.action.contest, int):
                     with _preview(conn, path, request) as reader:
-                        invitation = _invitation(reader, request, now)
+                        invitation, opener = _invitation(reader, request, now)
+                    # Rebuild the same dependencies under lock when confirming. A change
+                    # to the opening reading need not change the invitation itself.
+                    expect = request.expect
+                    if opener not in expect.versions:
+                        request = replace(request, expect=replace(expect, versions=(*expect.versions, opener)))
                 else:
                     _authorize(tx, request)
                 if confirm and not in_time(now, confirm.until):

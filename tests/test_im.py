@@ -1,0 +1,126 @@
+"""Validate installation data and exercise the live contracts in a separate process."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+import pytest
+
+from engine.bootstrap import bootstrap
+from engine.storage.connection import connect
+from imbot.content import read_file
+from imbot.rules import Level
+from tests.helpers import fresh_db
+
+
+FIXTURE = Path(__file__).with_name("im_fixture.json")
+
+
+def test_content():
+    data = read_file(FIXTURE)
+    assert data.default == "Cloudy"
+    assert data.band_name(Level(0, True)) == "Dew"
+    assert data.band_name(Level(0, False)) == "Soot"
+    assert data.band_name(Level(-4, False)) == "Sand"
+    assert data.band_name(Level(8, True)) == "Silver"
+    assert data.band_name(Level(25, True)) == "Gold"
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "missing.json"
+        with pytest.raises(SystemExit, match="missing.json"):
+            read_file(path)
+        path.write_text("{", encoding="utf8")
+        with pytest.raises(SystemExit, match="line 1"):
+            read_file(path)
+        path.write_text('{"skills":[{"kind":1,"kind":2}]}', encoding="utf8")
+        with pytest.raises(SystemExit, match=r"skills\[0\]\.kind"):
+            read_file(path)
+        path.write_text(json.dumps({"first\nsecond\t": True}), encoding="utf8")
+        with pytest.raises(SystemExit) as stop:
+            read_file(path)
+        assert len(str(stop.value).splitlines()) == 1 and r"first\nsecond\t" in str(stop.value)
+        for key, value, reason in (
+            ("characteristics", [], "characteristics"),
+            ("characteristics.1.short", "sp", "short"),
+            ("skills.1.name", "WHISTLING", "name"),
+            ("skills.1.name", "sPaRk", "name"),
+            ("skills.1.name", "SP", "name"),
+            ("skills.0.specialisations.0.ignored", True, "ignored"),
+            ("typo", 1, "typo"),
+            ("difficulties.0.modifier", 1001, "modifier"),
+            ("skills.0.kind", "unknown", "kind"),
+            ("skills.0.characteristic", "absent", "characteristic"),
+            ("skills.2.requirement", "", "requirement"),
+            ("skills.1.restricted", 1, "restricted"),
+            ("skills.1.specialisations.0.subject", "yes", "subject"),
+            ("skills.2.specialisations.0.requirement", "a\nb", "requirement"),
+            ("difficulties.1.modifier", True, "modifier"),
+            ("difficulties.1.modifier", 2.5, "modifier"),
+            ("difficulties.0.default", True, "default"),
+            ("difficulties.1.default", False, "default"),
+            ("difficulties", [{}]*26, "25"),
+            ("bands.0.max", 18, "max"),
+            ("bands.0.min", 10, "min"),
+            ("bands.0.min", 8, "min"),
+            ("bands.0.passed", 0, "passed"),
+            ("bands.0.name", "ash", "name"),
+            ("uses", [{}]*26, "25"),
+            ("uses.0.cost", "unlimited", "cost"),
+            ("uses.0.reminder", "", "reminder"),
+            ("reminders.0", None, "reminders"),
+            ("reminders", ["Note " * 20 + "end"]*23, "help page"),
+            ("starting_fate", -1, "starting_fate"),
+        ):
+            raw = json.loads(FIXTURE.read_text(encoding="utf8"))
+            *parts, last = key.split(".")
+            node = raw
+            for part in parts:
+                node = node[int(part) if part.isdecimal() else part]
+            node[int(last) if last.isdecimal() else last] = value
+            path.write_text(json.dumps(raw), encoding="utf8")
+            with pytest.raises(SystemExit) as stop:
+                read_file(path)
+            assert str(path) in str(stop.value) and reason in str(stop.value), key
+
+
+def test_installations():
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("DISCORD_", "COC_", "IM_"))}
+    with tempfile.TemporaryDirectory() as folder:
+        other = Path(folder, "other.db")
+        with closing(fresh_db(str(other))) as db:
+            assert not db.execute("SELECT 1 FROM sqlite_master WHERE name GLOB 'im_*'").fetchall()
+        outcome = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "tests/im_table.py", folder],
+                                 cwd=FIXTURE.parents[1], env=env, capture_output=True, encoding="utf8", timeout=30)
+        assert outcome.returncode == 0, outcome.stderr + outcome.stdout
+        with closing(connect(Path(folder, "main.db"))) as db:
+            with pytest.raises(SystemExit, match="Wrong database"):
+                bootstrap(db)
+            assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='investigators'").fetchall()
+
+
+def test_discord_installation():
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("DISCORD_", "COC_", "IM_"))}
+
+    def run(mode):
+        outcome = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "tests/im_screens.py", mode],
+                                 cwd=FIXTURE.parents[1], env=env, capture_output=True, encoding="utf8", timeout=30)
+        assert outcome.returncode == 0, outcome.stderr + outcome.stdout
+        return outcome.stdout.strip()
+
+    stops = {
+        "missing": "Imperium Maledictum settings file is missing: settings",
+        "token": "Set DISCORD_TOKEN directly in settings and remove it from the environment.",
+        "id": "Set IM_APPLICATION_ID to the numeric Discord application ID in settings.",
+        "content": "Cannot load content — [Errno 2]",
+        "reserved": "Choose a separate file for IM_CONTENT_FILE",
+        "broken": "Cannot load content — characteristics — expected a list with entries",
+        "description": "Imperium Maledictum field read_result = 'imbot.history:absent' could not be resolved",
+    }
+    with ThreadPoolExecutor(max_workers=3) as workers:
+        screens, *messages = workers.map(run, ["screens", *stops])
+    assert "Contest" in screens
+    for line, expected in zip(messages, stops.values()):
+        assert len(line.splitlines()) == 1 and line.startswith(expected), line

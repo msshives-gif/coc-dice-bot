@@ -1,0 +1,217 @@
+"""Numeric cases for percentiles and point accounting."""
+from dataclasses import replace
+
+from imbot import rules as r
+
+
+SCORES = (
+    (42, 2, 0, 52),  # S1 p. 91
+    (42, 4, 1, 67),  # S2 p. 92
+    (35, 0, 2, 45),  # S3
+    (31, 0, 0, 31),  # S4
+)
+
+# Value, dice, keep, selection, difficulty, modifier, sources, adjustment,
+# purchases, expected target, reading and signed SL.
+CASES = (
+    (72, 26, False, None, 0, 0, 0, 0, 0, 0, 72, 26, "+5"),  # P1 p. 187
+    (54, 94, False, None, 0, 0, 0, 0, 0, 0, 54, 94, "-4"),  # P2 p. 187
+    (35, 42, False, None, 20, 0, 0, 0, 0, 0, 55, 42, "+1"),  # P3 p. 188
+    (29, 3, False, None, -30, 0, 0, 0, 0, 0, -1, 3, "+0"),  # P4 p. 188
+    (43, 61, False, None, 0, 0, 1, 0, 0, 0, 43, 16, "+3"),  # P5 p. 189
+    (56, 72, False, None, 0, 0, 1, 0, 0, 0, 56, 27, "+3"),  # P6 p. 189
+    (41, 57, False, None, 0, 0, 0, 0, 0, 0, 41, 57, "-1"),  # P7 p. 190
+    (45, 23, False, None, 0, 0, 0, 0, 0, 0, 45, 23, "+2"),  # P8 p. 190
+    (54, 35, False, None, 0, 0, 0, 0, 0, 0, 54, 35, "+2"),  # P9 p. 190
+    (60, 29, False, None, 0, 0, 0, 0, 0, 0, 60, 29, "+4"),  # P10 p. 190
+    (42, 17, False, None, 0, 0, 0, 0, 0, 0, 42, 17, "+3"),  # P11 p. 211
+    (60, 78, False, None, 0, 0, 0, 0, 0, 0, 60, 78, "-1"),  # P12 p. 211
+    (40, 23, False, None, 0, 0, 0, 0, 0, 0, 40, 23, "+2"),  # P13 p. 212
+    (55, 34, False, None, -10, 0, 0, 0, 0, 0, 45, 34, "+1"),  # P14 p. 161
+    (54, 41, False, None, -10, 0, 0, 0, 0, 0, 44, 41, "+0"),  # W1
+    (54, 46, False, None, -10, 0, 0, 0, 0, 0, 44, 46, "-0"),  # W2
+    (54, 46, False, None, -10, 0, 0, 0, 1, 0, 44, 46, "+1"),  # W3
+    (54, 53, False, None, -10, 0, 0, 0, 1, 0, 44, 53, "+0"),  # W4
+    (54, 41, False, None, -10, 0, 0, 0, -1, 0, 44, 41, "-1"),  # W5
+    (50, 57, False, None, 0, 10, 0, 0, 0, 0, 60, 57, "+1"),  # W6
+    (90, 97, False, None, 20, 0, 0, 0, 0, 0, 110, 97, "-0"),  # W7
+    (97, 100, False, None, 0, 0, 0, 0, 0, 0, 97, 100, "-0"),  # W8
+    (76, 100, False, None, 20, 0, 0, 0, 0, 0, 96, 100, "-0"),  # W9
+    (75, 96, False, None, 20, 0, 0, 0, 0, 0, 95, 96, "-0"),  # W10
+    (75, 100, False, None, 20, 0, 0, 0, 0, 0, 95, 100, "-1"),  # W11
+    (45, 100, False, None, 0, 0, 0, 0, 0, 0, 45, 100, "-6"),  # W12
+    (45, 96, False, None, 0, 0, 0, 0, 0, 0, 45, 96, "-5"),  # W13
+    (45, 96, False, None, 0, 0, 0, 0, 2, 0, 45, 96, "-3"),  # W14
+    (45, 96, False, None, 0, 0, 0, 0, 6, 0, 45, 96, "-0"),  # W15
+    (97, 97, False, None, 0, 0, 0, 0, 1, 0, 97, 97, "-0"),  # W16
+    (60, 4, False, None, 0, 0, 0, 0, 0, 0, 60, 4, "+6"),  # W17
+    (60, 4, False, None, 0, 0, 0, 0, -2, 0, 60, 4, "+4"),  # W18
+    (60, 4, False, None, 0, 0, 0, 0, -7, 0, 60, 4, "+0"),  # W19
+    (23, 4, False, None, -20, 0, 0, 0, 0, 0, 3, 4, "+0"),  # W20
+    (23, 4, False, None, -20, 0, 0, 0, -1, 0, 3, 4, "+0"),  # W21
+    (23, 4, False, None, -20, 0, 0, 0, 1, 0, 3, 4, "+1"),  # W22
+    (23, 5, False, None, -30, 0, 0, 0, 0, 0, -7, 5, "+0"),  # W23
+    (23, 6, False, None, -30, 0, 0, 0, 0, 0, -7, 6, "-0"),  # W24
+    (23, 50, False, None, -30, 0, 0, 0, 0, 0, -7, 50, "-5"),  # W25
+    (22, 14, False, None, -30, 0, 0, 2, 0, 0, -18, 41, "-5"),  # W26
+    (22, 3, False, None, -30, 0, 0, 2, 0, 0, -18, 30, "-4"),  # W27
+    (40, 35, False, None, 0, 0, 2, 0, 0, 0, 50, 35, "+2"),  # W28
+    (40, 62, False, None, 0, 0, 3, 1, 0, 0, 50, 26, "+3"),  # W29
+    (40, 62, False, None, 0, 0, 1, 1, 0, 0, 40, 62, "-2"),  # W30
+    (40, 26, False, None, 0, 0, 1, 3, 0, 0, 30, 62, "-3"),  # W31
+    (23, 50, False, None, -20, 0, 1, 0, 0, 0, 3, 5, "+0"),  # W32
+    (90, 69, False, None, 20, 0, 0, 1, 0, 0, 110, 96, "-0"),  # W33
+    (45, 100, False, None, 0, 0, 1, 0, 0, 0, 45, 100, "-6"),  # W34
+    (45, 10, False, None, 0, 0, 1, 0, 0, 0, 45, 1, "+4"),  # W35
+    (45, 1, False, None, 0, 0, 0, 1, 0, 0, 45, 10, "+3"),  # W36
+    (45, 33, False, None, 0, 0, 0, 1, 0, 0, 45, 33, "+1"),  # W37
+    (54, 41, True, None, 0, 0, 1, 0, 0, 0, 54, 41, "+1"),  # W38
+    (38, 94, False, None, 0, 0, 1, 0, 0, 0, 38, 49, "-1"),  # W39
+    (38, 94, False, 5, 0, 0, 1, 0, 0, 0, 38, 5, "+3"),  # W40
+    (38, None, False, 5, 0, 0, 0, 1, 0, 0, 38, 5, "+3"),  # W41
+    (40, None, False, 5, 0, 0, 0, 2, 0, 0, 30, 5, "+3"),  # W42
+    (23, 50, False, 1, -30, 0, 0, 0, 0, 0, -7, 1, "+0"),  # W43
+    (48, 71, False, 11, 0, 0, 0, 0, 1, 0, 48, 11, "+4"),  # W44
+    (54, 46, False, None, -10, 0, 0, 0, -1, 0, 44, 46, "-1"),  # W45
+    (54, 46, False, None, -10, 0, 0, 0, -1, 1, 44, 46, "+0"),  # W46
+    (23, 4, False, None, -20, 0, 0, 0, -1, 1, 3, 4, "+1"),  # W47
+    (60, 41, False, None, -10, 0, 1, 0, 0, 0, 50, 14, "+4"),  # W48
+    (60, 41, True, None, -10, 0, 1, 0, 0, 0, 50, 41, "+1"),  # W49
+)
+
+DUELS = (
+    (42, "+3", 60, "-1", "first", 4),  # C1 p. 211
+    (41, "-1", 45, "+2", "second", 3),  # C2 p. 190
+    (54, "+2", 60, "+4", "second", 2),  # C3 p. 190
+    (40, "-1", 50, "-3", "first", 2),  # C4 p. 190
+    (35, "-3", 35, "-6", "first", 3),  # C5 p. 213
+    (44, "+0", 44, "-0", "first", 0),  # C6
+    (50, "-0", 20, "+0", "second", 0),  # C7
+    (42, "+3", 60, "+3", "second", 0),  # C8
+    (44, "-0", 52, "-0", "second", 0),  # C9
+    (45, "+3", 45, "+3", "gm", None),  # C10
+    (75, "+6", 35, "+3*", "second", 1),  # C11
+    (50, "+1", 58, "+5*", "second", 4),  # C12
+    (65, "+6*", 35, "+3*", "first", 3),  # C13
+    (35, "+3*", 35, "+3*", "gm", None),  # C14
+)
+
+LEDGER = (
+    ("spend", (3, 3, 0), (3, 2, 0)),  # F1
+    ("burn", (3, 2, 0), (2, 1, 0)),  # F2
+    ("session", (2, 1, 0), (2, 2, 0)),  # F3
+    ("spend", (3, 0, 0), None),  # F4
+    ("burn", (3, 0, 0), None),  # F5
+    ("now", (3, 1, 1), (3, 0, 1)),  # F6
+    ("spend", (3, 0, 1), (3, 0, 0)),  # F7
+    ("burn", (3, 0, 1), None),  # F8
+    ("session", (3, 0, 1), (3, 3, 1)),  # F9
+    ("burn", (1, 1, 0), (0, 0, 0)),  # F10
+    ("session", (0, 0, 0), (0, 0, 0)),  # F11
+    ("extra", (3, 1, 1), (3, 1, 0)),  # F12
+    ("burn", (3, 1, 0), (2, 0, 0)),  # F13
+    ("total +1", (3, 3, 0), (4, 3, 0)),  # F14
+    ("session", (4, 3, 0), (4, 4, 0)),  # F15
+    ("burn", (4, 4, 0), (3, 3, 0)),  # F16
+    ("total -1", (3, 3, 0), (2, 2, 0)),  # F17
+    ("clear", (3, 2, 1), (0, 0, 0)),  # F18
+)
+
+
+def test_values():
+    for score, skill, focus, expected in SCORES:
+        assert r.advanced(r.advanced(score, skill), focus) == expected
+    assert r.advanced(None, 3) is None
+
+
+def test_examples():
+    for value, dice, keep, pick, difficulty, mod, a, b, typed, buys, target, number, expected in CASES:
+        reading = r.evaluate(r.Inputs(value, difficulty, mod, a, b), dice, chosen=pick,
+                             kept=keep, typed=typed, bought=buys)
+        assert (reading.target, reading.number, str(reading.final)) == (target, number, expected)
+    assert str(r.adjust(r.Level(-3, False), 3, 70)) == "+0"  # p. 187
+    assert str(r.adjustments(r.Level(0, False), 46, 0, 0)) == "-0"
+    assert str(r.adjustments(r.Level(0, False), 46, -1, 1)) == "+0"
+
+
+def test_sources():
+    for a, d, net, extra, delta, face in (
+        (1, 0, 1, 0, 0, 16), (3, 1, 2, 1, 10, 16), (2, 2, 0, 0, 0, 61),
+        (0, 1, -1, 0, 0, 61), (1, 4, -3, -2, -20, 61),
+    ):
+        item = r.evaluate(r.Inputs(33, advantage=a, disadvantage=d), 61 if net >= 0 else 16)
+        assert (a-d, item.spare, item.target-33, item.number) == (net, extra, delta, face)
+    assert r.reverse(58) == 85  # p. 191
+    assert r.percentile(10, 10) == 100
+    assert r.percentile(10, 4) == 4
+    assert r.percentile(7, 10) == 70
+
+
+def test_doubles():
+    for n in (99, 100):
+        hit = r.evaluate(r.Inputs(90, kind="attack"), n)
+        assert hit.double and hit.fumble and hit.combat_word == "fumble"
+    plain = r.evaluate(r.Inputs(30), 44)
+    assert plain.double and not plain.fumble and plain.combat_word is None
+    assert r.evaluate(r.Inputs(40, kind="attack"), 44).combat_word == "fumble"
+    assert r.evaluate(r.Inputs(44, kind="attack"), 44).combat_word == "critical"
+    assert r.evaluate(r.Inputs(44, kind="attack"), 44, typed=-1).combat_word == "fumble"
+    assert r.evaluate(r.Inputs(40, kind="manifesting"), None, chosen=33).combat_word == "critical"
+    assert not r.evaluate(r.Inputs(40, kind="attack"), 96).double
+
+
+def test_opposed():
+    def side(level, target):
+        return replace(r.evaluate(r.Inputs(38, modifier=target-38), 42),
+                       final=r.Level(int(level.rstrip("*")), level.startswith("+")))
+
+    for x, a, y, b, winner, margin in DUELS:
+        promises = tuple(k for k, s in (("first", a), ("second", b)) if s.endswith("*"))
+        result = r.compare(side(a, x), side(b, y), promises)
+        assert (result[0], result[2]) == (winner, margin)
+    assert r.compare(side("+6", 75), side("+3", 35), ("second",)) == ("second", "promise", 1)
+
+
+def test_fate():
+    for op, start, expected in LEDGER:
+        fate = r.Fate(*start)
+        try:
+            if op == "session":
+                result = fate.session()
+            elif op.startswith("total"):
+                result = fate.correct(fate.total + int(op[6:]), fate.now, fate.extra)
+            elif op == "clear":
+                result = fate.correct(0, 0, 0)
+            else:
+                if op == "spend":
+                    op = "now" if fate.now else "extra"
+                result = fate.pay(op)
+        except ValueError:
+            result = None
+        assert result == expected, (start, op)
+    assert set(r.Fate(2, 1, 1).sources()) == {"now", "extra"}
+
+
+def test_order_and_adjustments():
+    for target in range(-60, 161):
+        previous = None
+        for number in range(1, 101):
+            base = r.base_level(target, number)
+            if target < 5 and number <= 5:
+                assert base == (0, True)  # p. 188
+            if target >= 96 and number >= 96:
+                assert base == (0, False)
+            if previous is not None:
+                assert previous >= base
+            previous = base
+            for shift in (-200, -2, -1, 0, 1, 2, 200):
+                changed = r.adjust(base, shift, number)
+                if number <= 5 or number >= 96:
+                    assert changed.passed == (number <= 5)
+                raised = r.adjust(changed, 1, number)
+                if number >= 96 and changed.n == 0:
+                    assert raised == changed
+                else:
+                    assert raised.score == changed.score + 1
+            d = r.evaluate(r.Inputs(target), number)
+            assert r.can_buy(d) == (number < 96 or base.n != 0)

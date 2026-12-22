@@ -1,0 +1,303 @@
+"""Sheet lifecycle and atomic form edits. Only the caller owns the transaction."""
+from __future__ import annotations
+
+import json
+
+from engine.table.journal import Line
+from engine.table.records import Made, Need, Outcome, Viewer
+from engine.text.i18n import Msg, render
+from engine.text.post_text import escape_markdown
+
+from imbot.content import content
+from imbot.payments import balances, lines, other_use, revise, save
+from imbot.sheet import (
+    COLUMNS, DETAILS, ENTRY, POINTS, SPECIAL, balance, creation_state, name_of, read_values, skill_keys, stat_keys,
+)
+from imbot.subjects import find_name, specialisation
+
+
+def _done(character):
+    return Outcome("done", redraw=(f"sheet:{character}",))
+
+
+def _name(text):
+    return isinstance(text, str) and text.strip() and text.isprintable() and len(text) <= 70
+
+
+def start_sheet(call, name, variant):
+    if not _name(name) or variant != "im":
+        return Outcome("refused", Msg("sheet_invalid_name"))
+    fate = content().starting_fate  # pp. 88, 108
+    call.tx.execute("INSERT INTO im_sheets(character_id,fate_total,fate_now) VALUES (?,?,?)",
+                    (call.character, fate, fate))
+    return _done(call.character)
+
+
+def finish_sheet(call):
+    state = creation_state(call.tx, call.character)
+    if not state.next:
+        return Outcome("refused", Msg("sheet_ready"))
+    if state.need and not call.confirmed:
+        return Outcome("needs", need=state.need)
+    call.tx.execute("UPDATE im_sheets SET finished=1 WHERE character_id=?", (call.character,))
+    revise(call.tx, call.character)
+    call.journal.event("finish", call.character, lines=(Line("finished", 0, 1),))
+    return _done(call.character)
+
+
+def copy_sheet(call, source, target):
+    name, = call.tx.execute("SELECT name FROM characters WHERE character_id=?", (target,)).fetchone()
+    if not _name(name):
+        return Outcome("refused", Msg("sheet_invalid_name"))
+    for table, fields in (("im_sheets", "finished,"+",".join(COLUMNS)),
+                          ("im_characteristics", "short_name,score"), ("im_skills", "name,advances")):
+        call.tx.execute(f"INSERT INTO {table}(character_id,{fields}) "
+                        f"SELECT ?,{fields} FROM {table} WHERE character_id=?", (target, source))
+    mapping = {}
+    for old, *values in call.tx.execute("SELECT specialisation_id,skill,name,subject,advances "
+                                        "FROM im_specialisations WHERE character_id=?", (source,)):
+        mapping[old] = call.tx.execute(
+            "INSERT INTO im_specialisations(character_id,skill,name,subject,advances) VALUES (?,?,?,?,?)",
+            (target, *values)).lastrowid
+    return Outcome("done", made=Made(rows={"im_specialisations": mapping}), redraw=(f"sheet:{target}",))
+
+
+def forget_sheet(call, character):
+    # Deleting the identity cascades to all four game tables. The journal survives.
+    return Outcome("done", redraw=("list",))
+
+
+class InvalidEdit(ValueError):
+    pass
+
+
+def _number(edit, old, low, high, blank=0):
+    if edit.op == "clear" or (edit.op == "set" and edit.value == ""):
+        return blank
+    raw = str(edit.value).strip()
+    if not raw.isdecimal() or len(raw) > 19 or edit.op not in ("set", "add", "subtract"):
+        raise InvalidEdit(edit.key)
+    n = int(raw)
+    if edit.op != "set":
+        if old is None:
+            raise InvalidEdit(edit.key)
+        n = old + (n if edit.op == "add" else -n)
+    if not low <= n <= high:
+        raise InvalidEdit(edit.key)
+    return n
+
+
+def _text(edit, limit):
+    if edit.op == "clear":
+        return ""
+    if edit.op != "set" or not isinstance(edit.value, str):
+        raise InvalidEdit(edit.key)
+    value = edit.value.strip()
+    if len(value) > limit or not value.isprintable():
+        raise InvalidEdit(edit.key)
+    return value
+
+
+def _special(call, fields):
+    tx, character = call.tx, call.character
+    remove = "remove_id" in fields
+    if remove and len(fields) != 1:
+        raise InvalidEdit("remove_id")
+    row = next((e.row for e in fields.values() if e.row is not None), None)
+    for key in ("row_id", "remove_id"):
+        if key in fields:
+            row = _number(fields[key], None, 1, 2**63-1, None)
+    if any(e.row not in (None, row) for e in fields.values()) or (remove and not row):
+        raise InvalidEdit("row_id")
+    existing = {rid: tuple(values) for rid, *values in tx.execute(
+        "SELECT specialisation_id,skill,name,subject,advances FROM im_specialisations "
+        "WHERE character_id=?", (character,))}
+    if row is not None and row not in existing:
+        raise InvalidEdit("remove_id" if remove else "row_id")
+    old = existing.get(row, (None,)*4)
+    if remove:
+        tx.execute("DELETE FROM im_specialisations WHERE specialisation_id=?", (row,))
+        new = (None,)*4
+    else:
+        values = dict(zip(SPECIAL, old))
+        for k in SPECIAL:
+            if k in fields:
+                values[k] = (_number(fields[k], values[k] or 0, 0, 4) if k == "advances"
+                             else _text(fields[k], 32))
+        parent = find_name(content().skills, values["skill"] or "")
+        name, subject = values["specialisation"], values["subject"] or ""
+        if subject == "-":
+            subject = ""
+        if not parent or not name:
+            raise InvalidEdit("skill" if not parent else "specialisation")
+        spec = specialisation(content().skills[parent], name)
+        if spec:
+            name = spec["name"]
+            if spec["subject"] != bool(subject):
+                raise InvalidEdit("subject_required" if spec["subject"] else "subject_unwanted")
+        new = (parent, name, subject, values["advances"] or 0)
+        identity = tuple(s.casefold() for s in new[:3])
+        if any(rid != row and tuple(s.casefold() for s in v[:3]) == identity for rid, v in existing.items()):
+            raise InvalidEdit("duplicate")
+        if row:
+            tx.execute("UPDATE im_specialisations SET skill=?,name=?,subject=?,advances=? "
+                       "WHERE specialisation_id=?", (*new, row))
+        else:
+            row = tx.execute("INSERT INTO im_specialisations(character_id,skill,name,subject,advances) "
+                             "VALUES (?,?,?,?,?)", (character, *new)).lastrowid
+    return [Line(k, a, b, row=row) for k, a, b in zip(SPECIAL, old, new) if a != b]
+
+
+def _correct(call, fields):
+    tx, character = call.tx, call.character
+    items = read_values(tx, character, tuple(fields), Viewer(call.actor, character), "private", "edit")
+    old = {v.key: v.now for v in items.items if v.row is None}
+    changes = []
+    points = balance(tx, character)
+    requested = dict(zip(POINTS, points))
+    for key, edit in fields.items():
+        if edit.row is not None:
+            raise InvalidEdit(key)
+        if key in POINTS:
+            requested[key] = _number(edit, old[key], 0, 2**63-1)
+            continue
+        if key in DETAILS:
+            new = _text(edit, 400 if key in ("talents", "notes") else 70)
+            if key == "name":
+                if not _name(new):
+                    raise InvalidEdit(key)
+                tx.execute("UPDATE characters SET name=? WHERE character_id=?", (new, character))
+            else:
+                if key == "dominant_hand":
+                    new = new.lower()
+                    if new not in ("left", "right", ""):
+                        raise InvalidEdit(key)
+                tx.execute(f"UPDATE im_sheets SET {key}=? WHERE character_id=?", (new, character))
+        elif key in stat_keys() or key in skill_keys():
+            stat = key.startswith("stat:")
+            new = _number(edit, old[key], 1, 100, None) if stat else _number(edit, old[key], 0, 4)
+            table = "im_characteristics" if stat else "im_skills"
+            name = key.split(":", 1)[1]
+            column = "short_name" if stat else "name"
+            tx.execute(f"DELETE FROM {table} WHERE character_id=? AND {column}=?", (character, name))
+            if new is not None:
+                tx.execute(f"INSERT INTO {table} VALUES (?,?,?)", (character, name, new))
+        else:
+            raise InvalidEdit(key)
+        if old[key] != new:
+            changes.append(Line(key, old[key], new, edit.value))
+    corrected = points.correct(*(requested[k] for k in POINTS))
+    if corrected != points:
+        save(tx, character, corrected)
+    for key, a, b in zip(POINTS, points, corrected):
+        if a != b or requested[key] != b:
+            changes.append(Line(key, a, b, requested[key]))
+    return changes
+
+
+def _session(call):
+    # p. 220, R26. A group refresh would require campaign membership and GM authority.
+    if call.authority != "owner":
+        return Outcome("refused", "unavailable")
+    old = balance(call.tx, call.character)
+    new = old.session()
+    if not call.confirmed:
+        shown = balances(old, new)
+        return Outcome("needs", need=Need(("session",), render("fate_session", **shown), shown))
+    save(call.tx, call.character, new)
+    revise(call.tx, call.character)
+    call.journal.event("session", call.character, lines=lines(old, new))
+    return _done(call.character)
+
+
+def make_change(call, change):
+    if not call.character:
+        return Outcome("refused", "unavailable")
+    if change.kind == "session" and not change.fields:
+        return _session(call)
+    if change.kind == "fate_other" and not change.fields:
+        key = find_name(content().uses, str(change.data.get("use", "")))
+        if not key:
+            return Outcome("refused", Msg("fate_unknown"))
+        return other_use(call, content().uses[key], change.data.get("source"))
+    fields = {e.key: e for e in change.fields}
+    if change.kind not in ("edit", "correct") or not fields or len(fields) != len(change.fields):
+        return Outcome("refused", Msg("sheet_invalid"))
+    try:
+        if fields.keys() <= {*ENTRY, "remove_id"}:
+            changes = _special(call, fields)
+        else:
+            changes = _correct(call, fields)
+    except InvalidEdit as exc:
+        key = str(exc)
+        if key == "duplicate":
+            return Outcome("refused", Msg("sheet_duplicate"))
+        if key in ("subject_required", "subject_unwanted"):
+            return Outcome("refused", Msg(key))
+        label = name_of(call.tx, "value", key, call.character, Viewer(call.actor), "private")
+        if key.startswith("stat:"):
+            return Outcome("refused", Msg("score_range", name=label))
+        if key == "advances":
+            return Outcome("refused", Msg("special_advance_range"))
+        if key.startswith("steps:"):
+            return Outcome("refused", Msg("advance_range", name=label))
+        return Outcome("refused", Msg("sheet_field", name=label or render("sheets_value")))
+    if changes:
+        revise(call.tx, call.character)
+        call.journal.event("correct", call.character, reason=change.reason, lines=tuple(changes))
+    return _done(call.character)
+
+
+def payment_text(pays):
+    effect = pays["effect"] if pays["also"] else render("effect_"+pays["effect"])
+    return render("paid_"+pays["source"], effect=effect)
+
+
+def tell(tx, result, viewer, place):
+    if isinstance(result, Outcome) and result.status == "refused":
+        return (result.why,) if isinstance(result.why, Msg) else ()
+    events = result.events if isinstance(result, Outcome) else result
+    output = []
+    for event in events:
+        row = tx.execute("SELECT character_id,kind,lines,pays FROM events WHERE event_id=? AND actor=?",
+                         (event, viewer.user)).fetchone()
+        if not row:
+            continue
+        owner, kind, raw, payment = row
+        if payment:
+            pays = json.loads(payment)
+            output.append(payment_text(pays))
+            if pays["also"]:
+                output.append(pays["also"])
+        changes = json.loads(raw)
+        removed = {item["row"] for item in changes if item["key"] == "skill" and item["new"] is None}
+        for row_id in removed:
+            output.append(render("sheet_removed", row=row_id))
+        changes = [item for item in changes if item["row"] not in removed]
+        if kind == "session":
+            output.append(render("fate_refilled"))
+        if kind in ("session", "correct") and any(
+                item["key"] in ("fate_now", "fate_extra") and item["new"] > item["old"] for item in changes):
+            output.append(render("fate_recent"))
+        for row_id in {item["row"] for item in changes if item["row"]}:
+            saved = tx.execute("SELECT skill,name FROM im_specialisations WHERE character_id=? AND specialisation_id=?",
+                               (owner, row_id)).fetchone()
+            if saved and not specialisation(content().skills[saved[0]], saved[1]):
+                output.append(render("sheet_unlisted", row=row_id))
+        for change in changes:
+            key, value = change["key"], change["new"]
+            if key == "finished":
+                output.append(render("sheet_finished"))
+                continue
+            name = name_of(tx, "value", key, owner, viewer, place)
+            row_label = f" #{change['row']}" if change["row"] else ""
+            if name and value in (None, ""):
+                if change["old"] not in (None, ""):
+                    output.append(render("sheet_cleared", field=name))
+            elif name:
+                output.append(render("sheet_changed", field=name, row=row_label, value=escape_markdown(str(value))))
+            if key == "fate_now" and kind == "correct" and change["asked"] != value:
+                output.append(render("fate_lowered", value=value))
+            if key.startswith("stat:") and value and value > 60:
+                output.append(render("sheet_high", fields=name))
+    return tuple(output) or (render("action_saved"),)

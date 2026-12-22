@@ -52,6 +52,7 @@ class Commands:
     after_ready: tuple[str, ...] = ()  # async callbacks taking the bot
     posted: str | None = None  # (view, message) after sending controls
     has_open_question: str | None = None  # (view) -> preserve its buttons
+    quick_answer: bool = False  # Subject and optional value only, using default options.
 
 
 @dataclass(frozen=True)

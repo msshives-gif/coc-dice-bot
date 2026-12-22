@@ -21,6 +21,14 @@ class Unreadable(ValueError):
     """The game cannot interpret a saved record."""
 
 
+class UnknownVersion(Unreadable):
+    """The input history is intact but the evaluator is unavailable."""
+
+    def __init__(self, test: Test):
+        super().__init__(test.id)
+        self.history = (test,)
+
+
 class InvalidResult(ValueError):
     """A callback returned an incomplete or inconsistent result."""
 
@@ -148,8 +156,12 @@ def _position(tx, about, now):
     if (test and test.id not in (match.first, match.second)) or any(
             r.contest != number or r.channel != match.channel for r in records):
         raise Unreadable(number)
-    first = _own(tx, records[0], now)
-    second = _own(tx, records[1], now) if match.second is not None else None
+    try:
+        first = _own(tx, records[0], now)
+        second = _own(tx, records[1], now) if match.second is not None else None
+    except UnknownVersion as exc:
+        exc.history = records
+        raise
     comparison = _compare(tx, match, (first, second), now)
     reads = (Version("contest", number, match.version),)
     result = comparison
@@ -165,12 +177,13 @@ def position(tx: Reader, about: About, now: int) -> Position:
     with _snapshot(tx):
         try:
             return _position(tx, about, now)
-        except (Unreadable, json.JSONDecodeError):
+        except (Unreadable, json.JSONDecodeError) as exc:
+            histories = exc.history if isinstance(exc, UnknownVersion) else ()
             if about.kind == "test":
                 unknown = Result(about.id, None, "waiting", "unknown", False, (Dependency(None, "unknown"),), None)
-                return Position(about, unknown, None, None, None, (), None, (), now)
+                return Position(about, unknown, None, None, None, (), None, histories, now)
             missing = Comparison(about.id, "unknown", None, None, (None, None), (), None, None, None)
-            return Position(about, missing, None, None, missing, (), None, (), now)
+            return Position(about, missing, None, None, missing, (), None, histories, now)
 
 
 def read_result(tx: Reader, about: About, now: int) -> Result | Comparison:
@@ -185,7 +198,8 @@ def check_selector(offer: Offer) -> None:
                 raise ValueError(f"Invitation answer cannot specify {field}")
 
 
-def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int, channel: str) -> tuple[Offer, ...]:
+def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int, channel: str,
+               *, expired: set[str] | None = None) -> tuple[Offer, ...]:
     """Return only applicable offers and require all comparison inputs in their versions."""
     with _snapshot(tx):
         state = position(tx, about, now)
@@ -210,7 +224,7 @@ def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int,
             check_selector(offer)
             if offer.key in repeated:
                 continue
-            if not in_time(now, offer.until) or not set(state.reads).issubset(offer.reads):
+            if not set(state.reads).issubset(offer.reads):
                 continue
             if test:
                 if offer.may not in ("owner", "roller"):
@@ -222,7 +236,10 @@ def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int,
                         continue
             elif offer.key != "answer" or offer.may != "anyone":
                 continue
-            found.append(offer)
+            if in_time(now, offer.until):
+                found.append(offer)
+            elif expired is not None:
+                expired.add(offer.key)
         if repeated:
             raise DuplicateOfferKey(repeated, tuple(found))
         return tuple(found)

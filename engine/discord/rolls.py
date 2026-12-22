@@ -74,6 +74,8 @@ def _target(it, about):
 async def _refused(it, result, about):
     posts = roll_posts.Posts(it, press)
     text = interactions.reason(result.why, posts.lang, roll=True)
+    if about and about.kind == "contest" and result.why == "not_found":
+        text = render("jr_invitation_missing", posts.lang)
     if about and result.why in ("expired", "closed", "already_answered", "out_of_date"):
         number, _ = _target(it, about)
         if number:
@@ -176,7 +178,7 @@ async def press(it, custom):
         return await replies.private(it, render("jr_unknown", replies.language(it.client.db_path, it)))
     if isinstance(result, Offer):
         if result.number or button.about.kind == "contest":
-            form = Input(it, button, place)
+            form = Input(it, button, place, result.label)
             if form.overflow:
                 return await replies.private(it, form.overflow)
             return await it.response.send_modal(form)
@@ -295,10 +297,10 @@ def _options(specs, text, lang):
 class Input(announcer.Modal):
     LABELS = True
 
-    def __init__(self, it, button, place):
+    def __init__(self, it, button, place, label=None):
         lang = replies.language(it.client.db_path, it)
         self.invitation = button.about.kind == "contest"
-        title = render("jr_answer", lang) if self.invitation else render("jr_number", lang)
+        title = render("jr_answer", lang) if self.invitation else localize(label, lang) if label else render("jr_number", lang)
         super().__init__(title=title[:45], custom_id=FORM + uuid4().hex, timeout=900)
         self.button, self.place = button, place
         self.overflow = ""
@@ -310,6 +312,12 @@ class Input(announcer.Modal):
             self.sheets = dict(tx.execute("SELECT character_id, revision FROM characters WHERE owner=?",
                                           (str(self.owner),)))
         default = next(iter(self.sheets)) if len(self.sheets) == 1 else None
+        if GAME.commands.quick_answer:
+            self.sheet = None
+            self.default_sheet = default
+            self.subject = self.add_text(render("jr_subject", lang)[:45], required=True)
+            self.number = self.add_text(render("jr_value", lang)[:45], max_length=20)
+            return
         self.sheet = self.add_text(render("jr_sheet", lang)[:45], default, max_length=19)
         self.subject = self.add_text(render("jr_subject", lang)[:45], required=True)
         self.number = self.add_text(render("jr_value", lang)[:45], max_length=20)
@@ -338,10 +346,14 @@ class Input(announcer.Modal):
                     raise _NotInteger()
             else:
                 subject = self.subject.value.strip()
-                character = _integer(self.sheet.value) if self.sheet.value.strip() else None
+                if self.sheet is None:
+                    character = self.default_sheet if number is None else None
+                    selections = {}
+                else:
+                    character = _integer(self.sheet.value) if self.sheet.value.strip() else None
+                    selections = _options(self.specs, self.settings.value, self.lang)
                 if not subject or (character is None) == (number is None) or (character is not None and character < 1):
                     raise ValueError("Choose a sheet or a value")
-                selections = _options(self.specs, self.settings.value, self.lang)
         except _OptionError as exc:
             return await replies.private(it, str(exc), allowed_mentions=discord.AllowedMentions.none())
         except _NotInteger:

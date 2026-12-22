@@ -30,6 +30,19 @@ def _reserved_file(path: Path) -> bool:
             or any(same_file(path, Path(p)) for p in (settings_path, db_path) if p))
 
 
+def checked_input_path(path: Path, field: str) -> Path:
+    """External read-only inputs may live elsewhere, outside the original installation's private files."""
+    try:
+        target = os_path(path)
+        resolved = target.resolve()
+        if (not _reserved_file(target) and not resolved.is_relative_to((repo_root() / RESERVED.data_dir).resolve())
+                and (not resolved.is_file() or resolved.stat().st_nlink == 1)):
+            return resolved
+    except (OSError, RuntimeError, ValueError):
+        pass
+    raise SystemExit(f"Choose a separate file for {field} outside the first installation’s private files.")
+
+
 def _load_dotenv() -> dict[str, str]:
     """Only the original launcher accepts an inherited token or an optional file."""
     path = repo_root() / GAME.env_file

@@ -4,3 +4,7 @@ tests/test_helpers_db.py engine.bootstrap.bootstrap
 # bug_reports.report reads report_context.share_text through its module.
 # report_context itself never reads the global.
 tests/test_bug_reports.py cocbot.report_context.share_text
+# The IM launcher imports GAME after these offline processes give it temporary paths.
+# The description module defines the object. The launcher reads it.
+tests/im_screens.py imbot.game.GAME
+tools/cold_start.py imbot.game.GAME

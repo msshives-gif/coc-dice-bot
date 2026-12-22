@@ -1,6 +1,6 @@
 """python tools/imports.py DIR [--json FILE]
 
-Inventory apps, cocbot and engine. Without FILE the edge list goes to stdout. Each
+Inventory apps, cocbot, imbot and engine. Without FILE the edge list goes to stdout. Each
 edge groups names from one statement by target module. A package import
 of a submodule goes to that submodule. Origins are module or module::name,
 following repository re-exports. Importing a child from outside its package
@@ -32,8 +32,8 @@ import time
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 DEFINITIONS = (*FUNCTIONS, ast.ClassDef)
 TRIES = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
-PROJECT = ("apps", "cocbot", "engine")
-DISCORD_MODULES = ("apps.discord_bot.", "engine.discord.")
+PROJECT = ("apps", "cocbot", "engine", "imbot")
+DISCORD_MODULES = ("apps.discord_bot.", "apps.im_bot.", "engine.discord.")
 
 
 def module_name(path):
@@ -245,8 +245,14 @@ def boundary(edge):
     source = edge.source.partition(".")[0]
     target = edge.target.partition(".")[0]
     discord = target == "discord" or edge.target == "engine.discord" or edge.target.startswith("engine.discord.")
-    if source == "cocbot":
-        return target == "apps" or discord
+    if edge.source == "apps.im_bot" or edge.source.startswith("apps.im_bot."):
+        return target == "cocbot" or (target == "apps" and edge.target != "apps.im_bot"
+                                      and not edge.target.startswith("apps.im_bot."))
+    if source == "apps" and (target == "imbot" or edge.target == "apps.im_bot"
+                             or edge.target.startswith("apps.im_bot.")):
+        return True
+    if source in ("cocbot", "imbot"):
+        return target == "apps" or discord or (target in ("cocbot", "imbot") and target != source)
     if source == "engine":
         if discord:
             return not (edge.source == "engine.discord" or edge.source.startswith("engine.discord."))

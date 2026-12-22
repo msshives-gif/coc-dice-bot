@@ -775,10 +775,14 @@ async def invitations(log):
         assert "out of date" in stale["body"] and "TUFT #2 v2" in body(stale)
     assert count() == before
     first.blocked = discord.NotFound(SimpleNamespace(status=404, reason="gone"), "gone")
-    await click(bot, key(second.data, "Lift"), user=B)
+    lifted = await click(bot, key(second.data, "Lift"), user=B)
+    assert len(lifted.followup.calls) == 1
+    (args, notice), = lifted.followup.calls
+    assert notice["ephemeral"] and "Saved" in args[0] and "/rolls number:3" in args[0]
     assert "PLY #3 v2" in body(second.data)
     first.blocked, second.blocked = None, PermissionError()
-    await click(bot, key(await history(bot, 2), "Lift"))
+    lifted = await click(bot, key(await history(bot, 2), "Lift"))
+    assert "/rolls number:2" in lifted.followup.calls[-1][0][0]
     assert "TUFT #2 v3" in body(first.data) and "PLY #3 v2" in body(first.data)
     assert not log.seen
 
@@ -828,7 +832,7 @@ async def invitations(log):
     assert "Lift" in names(await history(bot, 8))
     now += 1
     expired = reply(await click(bot, late))
-    assert "out of date" in expired["body"] and not names(expired) and "expired" in body(expired)
+    assert "Time is up" in expired["body"] and not names(expired) and "expired" in body(expired)
     assert count() == before
     return bot
 

@@ -37,6 +37,10 @@ PLAY = {"play/" + m for m in MOMENTS}
 
 
 def package_for(path, *, report_redundant=False):
+    if path.startswith("apps/im_bot/"):
+        return "discord.im"
+    if path.startswith("imbot/"):
+        return "rules.im"
     if path.startswith("apps/dashboard/") or path == "apps/__init__.py":
         return "dashboard"
     discord = path.startswith("apps/")
@@ -75,6 +79,10 @@ def package_map(paths):
 
 
 def rank(package):
+    if package == "discord.im":
+        return 2, 0
+    if package == "rules.im":
+        return 1, 0
     side, name = package.split(".")
     if side == "engine":
         return 0, ENGINE_ORDER.index(name)

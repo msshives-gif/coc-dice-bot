@@ -1083,7 +1083,8 @@ class ContestTests(unittest.TestCase):
         self.assertEqual(self.rows("SELECT count(*) FROM events"), [(1,)])
         self.assertEqual(self.rows("SELECT count(*) FROM receipts WHERE request='second'"), [(1,)])
         reads, = self.rows("SELECT reads FROM events WHERE request='second'")
-        self.assertEqual(json.loads(reads[0]), [dict(kind="contest", id=match.id, version=1)])
+        self.assertEqual(json.loads(reads[0]), [dict(kind="contest", id=match.id, version=1),
+                                               dict(kind="test", id=first.id, version=1)])
         self.assertEqual(self.offers(match, self.b), {})
         for wrong, reason in ((away, "channel"), (foreign, "sheet")):
             result = respond(replace(wrong, request="private"))
@@ -1467,6 +1468,24 @@ class ContestTests(unittest.TestCase):
         self.assertEqual(list(self.offers(first, self.a)), ["turn"])
         self.assertEqual(self.press("empty", self.a, first, lift).why, "out_of_date")
         self.assertEqual(self.start("empty", self.b, 12, match.id, stiffen=True).why, "snag")
+
+    def test_waiting_answer(self):
+        match, first = self.open()
+        invite = self.offers(match, self.b)["answer"]
+        reply = r.Answer(SELVEDGE, {"lace": 21})
+        pending = Button.shown(self.press("pending", self.b, match, invite, typed=reply).confirmation)
+        lace = self.offers(first, self.a)["lace"]
+        pick = r.Answer(number=5)
+        agreed = Button.shown(self.press("ask", self.a, first, lace, typed=pick).confirmation)
+        self.press("pay", self.a, first, lace, typed=pick, confirm=agreed)
+        stale = self.press("reply", self.b, match, invite, typed=reply, confirm=pending)
+        self.assertEqual((stale.why, stale.current), ("out_of_date", self.state(match)))
+        self.assertEqual(self.state(match).promised, ("first",))
+        self.assertEqual(self.rows("SELECT frills FROM spools WHERE owner=?", self.guest), [(37,)])
+        self.assertEqual(self.press("late", self.b, match, invite, 849, typed=reply, confirm=pending).why, "expired")
+        self.assertEqual(self.start("accepted", self.b, 11, match.id, now=843).status, "done")
+        self.assertEqual(self.press("taken", self.b, match, invite, 849, typed=reply,
+                                    confirm=pending).why, "already_answered")
 
     def test_confirmed_invitation(self):
         match, _ = self.open()

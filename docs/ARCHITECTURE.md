@@ -303,6 +303,26 @@ For an installation without questions or an outbox, routine startup, play
 and successful private fallback produce no engine warnings or errors.
 Informational startup messages remain enabled.
 
+## Imperium Maledictum
+
+`imbot/game.py` describes a separate installation. The public package contains the
+arithmetic in `imbot/rules.py`, sheet access and edits, the journal callbacks and English
+messages. The operator supplies the lists as private JSON in `im-data/im-content.json`.
+`IM_CONTENT_FILE` in `im.settings` accepts an absolute path or one relative to the data
+directory. Startup validates the lists in `imbot/content.py`. The tests illustrate the
+format with fictional entries in `tests/im_fixture.json`.
+
+Scores are calculated from the sheet at roll time. The journal captures the inputs
+and subsequent choices. `imbot/history.py` can therefore reconstruct an old result even
+after the character has gone. The persistent keys are in [Stored names](code/stored-names.md).
+
+The first reading saves the character name and the switches for that test. Each side
+retains its own settings. The opener supplies the comparison policy. Change the rules
+version only for arithmetic that switches cannot express, and retain readers for all
+earlier versions. An unknown version can display inputs without offering actions.
+Startup checks saved skills and characteristic keys. A renamed listed specialisation
+can look like a custom entry and lose its former requirement.
+
 ## Rules and storage
 
 `tools/packages.py` gives the import order for `cocbot/`. Where a folder mixes responsibilities,

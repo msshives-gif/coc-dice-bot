@@ -16,6 +16,7 @@ in OPTIONAL whose one optional dependency is not installed. Use trusted trees.
 import argparse
 import ast
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 import importlib
 import inspect
 import json
@@ -148,7 +149,17 @@ async def setup():
 
 def worker(target):
     if target != "setup":
-        isolate()
+        second = target.startswith(("apps.im_bot.", "imbot.")) and target != "imbot.game"
+        isolate(read_settings=second)
+        if second:
+            root = Path(os.environ["COC_DB_PATH"]).parent
+            settings = root / "settings"
+            settings.write_text("DISCORD_TOKEN=offline\nIM_APPLICATION_ID=432\n", encoding="utf8")
+            description = importlib.import_module("imbot.game")
+            description.GAME = replace(description.GAME, env_file=str(settings), data_dir=str(root),
+                                       db_default=str(root / "im.db"))
+            if target != "apps.im_bot.main":
+                importlib.import_module("engine.launch").choose(description.GAME)
         if (target.startswith("engine.") and target not in {"engine.launch", "engine.game"}
                 and Path("engine/config.py").is_file()):
             # The offer itself imports game and launch. Test those two independently.

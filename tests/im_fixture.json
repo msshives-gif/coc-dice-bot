@@ -1,0 +1,221 @@
+{
+  "characteristics": [
+    {
+      "name": "Spark",
+      "short": "Sp"
+    },
+    {
+      "name": "Tide",
+      "short": "Ti"
+    },
+    {
+      "name": "Echo",
+      "short": "Ec"
+    },
+    {
+      "name": "Bloom",
+      "short": "Bl"
+    },
+    {
+      "name": "Flint",
+      "short": "Fl"
+    },
+    {
+      "name": "Mist",
+      "short": "Mi"
+    },
+    {
+      "name": "Pearl",
+      "short": "Pe"
+    },
+    {
+      "name": "Dawn",
+      "short": "Da"
+    },
+    {
+      "name": "Dusk",
+      "short": "Du"
+    }
+  ],
+  "skills": [
+    {
+      "name": "Whistling",
+      "characteristic": "Sp",
+      "kind": "ordinary",
+      "restricted": false,
+      "requirement": "",
+      "specialisations": [
+        {
+          "name": "Lilt",
+          "restricted": false,
+          "requirement": "",
+          "subject": false
+        }
+      ]
+    },
+    {
+      "name": "Kiting",
+      "characteristic": "Sp",
+      "kind": "attack",
+      "restricted": false,
+      "requirement": "",
+      "specialisations": [
+        {
+          "name": "Tails",
+          "restricted": false,
+          "requirement": "",
+          "subject": false
+        }
+      ]
+    },
+    {
+      "name": "Drumming",
+      "characteristic": "Sp",
+      "kind": "manifesting",
+      "restricted": true,
+      "requirement": "Guild only.",
+      "specialisations": [
+        {
+          "name": "Beats",
+          "restricted": true,
+          "requirement": "Ask the guild.",
+          "subject": false
+        },
+        {
+          "name": "Rhythm",
+          "restricted": true,
+          "requirement": "Guild only.",
+          "subject": false
+        }
+      ]
+    },
+    {
+      "name": "Chiming",
+      "characteristic": "Ti",
+      "kind": "ordinary",
+      "restricted": false,
+      "requirement": "",
+      "specialisations": [
+        {
+          "name": "Lilt",
+          "restricted": false,
+          "requirement": "",
+          "subject": false
+        }
+      ]
+    },
+    {
+      "name": "Piping",
+      "characteristic": "Sp",
+      "kind": "ordinary",
+      "restricted": false,
+      "requirement": "",
+      "specialisations": [
+        {
+          "name": "Tune",
+          "restricted": true,
+          "requirement": "Ask the guild.",
+          "subject": true
+        }
+      ]
+    },
+    {
+      "name": "Carving",
+      "characteristic": "Sp",
+      "kind": "ordinary",
+      "restricted": false,
+      "requirement": "",
+      "specialisations": [
+        {
+          "name": "Inlay",
+          "restricted": false,
+          "requirement": "",
+          "subject": false
+        }
+      ]
+    }
+  ],
+  "difficulties": [
+    {
+      "name": "Sunlit",
+      "modifier": 15,
+      "default": false
+    },
+    {
+      "name": "Cloudy",
+      "modifier": 0,
+      "default": true
+    },
+    {
+      "name": "Stormy",
+      "modifier": -13,
+      "default": false
+    }
+  ],
+  "bands": [
+    {
+      "name": "Gold",
+      "passed": true,
+      "min": 9,
+      "max": null
+    },
+    {
+      "name": "Ash",
+      "passed": false,
+      "min": 9,
+      "max": null
+    },
+    {
+      "name": "Silver",
+      "passed": true,
+      "min": 6,
+      "max": 8
+    },
+    {
+      "name": "Dust",
+      "passed": false,
+      "min": 6,
+      "max": 8
+    },
+    {
+      "name": "Bronze",
+      "passed": true,
+      "min": 2,
+      "max": 5
+    },
+    {
+      "name": "Sand",
+      "passed": false,
+      "min": 2,
+      "max": 5
+    },
+    {
+      "name": "Dew",
+      "passed": true,
+      "min": 0,
+      "max": 1
+    },
+    {
+      "name": "Soot",
+      "passed": false,
+      "min": 0,
+      "max": 1
+    }
+  ],
+  "starting_fate": 3,
+  "uses": [
+    {
+      "name": "Chorus",
+      "cost": "spend",
+      "reminder": "Sing together."
+    },
+    {
+      "name": "Anthem",
+      "cost": "burn",
+      "reminder": "Ring the bell."
+    }
+  ],
+  "reminders": [
+    "Ask the guild about costs."
+  ]
+}
