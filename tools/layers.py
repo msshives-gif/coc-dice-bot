@@ -44,8 +44,6 @@ def package_for(path, *, report_redundant=False):
     relative = path.removeprefix("apps/discord_bot/" if discord else "cocbot/")
     folder, _, rest = relative.partition("/")
     valid = ORDER if discord else ORDER[:-2]
-    if folder == "catalogue":
-        folder = "i18n"
     physical = folder if rest and folder in valid else None
     intended = INTENDED.get(path)
     if intended and intended.partition("/")[0] == physical:

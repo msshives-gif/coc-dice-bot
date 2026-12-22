@@ -69,7 +69,7 @@ sends `push_post` with the player's line and the new embed, then updates the ori
 `fx18z_cast`. `apps/discord_bot/play/rolls/after_roll.py::judged_lines` can add `sw_w_push_failed`
 for a judged CON failure. Check `apps/discord_bot/play/rolls/failed_casting.py::casting_button`
 and `apps/discord_bot/play/wounds/fatal_first_aid.py::fatal_lines` for special follow-ups.
-The wording for those keys lives in `cocbot/i18n.py`.
+The wording for those keys lives in `cocbot/catalogue.py`.
 
 ## The same path entered elsewhere
 

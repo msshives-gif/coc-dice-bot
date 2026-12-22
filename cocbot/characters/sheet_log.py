@@ -54,7 +54,7 @@ def as_keeper(reason: Optional[str]) -> Iterator[None]:
 
 
 def playing_campaign_id(conn: sqlite3.Connection, investigator_id: int) -> Optional[int]:
-    """The active campaign the investigator plays in (as characters.service.playing_campaign picks it), or None."""
+    """The active campaign the investigator plays in (as characters.collection.playing_campaign picks it), or None."""
     r = conn.execute(
         "SELECT c.campaign_id FROM campaign_investigators ci JOIN campaigns c ON c.campaign_id = ci.campaign_id "
         "WHERE ci.investigator_id=? AND ci.status='active' AND c.status='active' "

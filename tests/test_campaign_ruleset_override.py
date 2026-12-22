@@ -140,7 +140,7 @@ class CampaignRulesetOverrideTests(unittest.TestCase):
         param = next(p for p in self.chars.create.parameters if p.name == "ruleset")
         self.assertLessEqual(len(param.description), 100)
         self.assertRegex(param.description, re.compile(r"campaign that takes no other wins"))
-        from cocbot.i18n import CATALOG
+        from cocbot.catalogue import CATALOG
         self.assertNotIn("ha_create_mismatch", CATALOG)
 
 

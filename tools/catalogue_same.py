@@ -1,6 +1,6 @@
 """python tools/catalogue_same.py BEFORE AFTER [ALIASES]
 
-Load cocbot.i18n in separate offline interpreters. Compare the complete
+Load the texts and cocbot.i18n in separate offline interpreters. Compare the complete
 catalogue, language data and other scalar/container/regex constants (including
 private rendering defaults). ALIASES has one old_key -> new_key per line,
 with # comments. Targets must exist with identical text. An old spelling
@@ -60,19 +60,24 @@ def snapshot(side):
     from cocbot import i18n
     from types import ModuleType
 
-    if not Path(i18n.__file__).resolve().is_relative_to(Path.cwd()):
-        raise ValueError("wrong catalogue module")
+    if Path("cocbot/catalogue.py").is_file():
+        from cocbot import catalogue
+    else:
+        catalogue = i18n  # earlier checkouts
+    for module in (i18n, catalogue):
+        if not Path(module.__file__).resolve().is_relative_to(Path.cwd()):
+            raise ValueError("wrong catalogue module")
     data = {}
     for key, value in vars(i18n).items():
         if key.startswith("__") or key in ("CATALOG", "annotations"):
             continue
         if not callable(value) and not isinstance(value, ModuleType):
             data[key] = freeze(value)
-    for key, pair in i18n.CATALOG.items():
+    for key, pair in catalogue.CATALOG.items():
         if not isinstance(pair, tuple) or len(pair) != 2 or not all(isinstance(v, str) for v in pair):
             raise ValueError(f"invalid language pair for {key}")
     migrated = dict(migrated_lookups()) if side == "after" else {}
-    print(json.dumps([i18n.CATALOG, data, migrated]))
+    print(json.dumps([catalogue.CATALOG, data, migrated]))
 
 
 def load(root, side):

@@ -5,7 +5,7 @@ and what each existing key family is.
 
 ## How the catalogue works
 
-`cocbot/i18n.py::CATALOG` maps text keys to pairs of `(English, Chinese)`. The
+`cocbot/catalogue.py::CATALOG` maps text keys to pairs of `(English, Chinese)`. The
 two texts are `str.format` templates with the same `{placeholders}`. Display languages are `en`, `zh` and `both`
 (`cocbot/i18n.py::LANGS`); a user's choice is stored in `user_preferences.language`.
 

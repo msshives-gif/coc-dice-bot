@@ -9,7 +9,7 @@ LARGE lists any exceptions to the 700-line limit for Discord files.
 """
 
 ORDER = (
-    "event_kinds", "i18n", "errors", "config", "db", "mechanics", "characters", "posts",
+    "event_kinds", "catalogue", "i18n", "errors", "config", "db", "mechanics", "characters", "posts",
     "campaigns", "creation", "bootstrap", "play", "sheet", "keeper", "reports", "recovery", "main",
 )
 MOMENTS = ("rolls", "wounds", "combat", "sanity", "luck")
@@ -40,6 +40,7 @@ INTENDED = {
     "cocbot/campaigns/self_help.py": "play/sanity",
     "cocbot/campaigns/standing.py": "posts",
     "cocbot/campaigns/wounds.py": "play/wounds",
+    "cocbot/catalogue.py": "catalogue",
     "cocbot/characters/age.py": "creation",
     "cocbot/characters/check_target.py": "play/rolls",
     "cocbot/characters/experience.py": "creation",
@@ -136,8 +137,6 @@ INTENDED = {
 TO_SPLIT = {
     # campaigns/game_day, sanity/day
     "cocbot/campaigns/sanity_day.py",
-    # catalogue/__init__, i18n
-    "cocbot/i18n.py",
     # creation/pulp_heroes, luck/pulp_actions
     "cocbot/pulp/service.py",
     # mechanics/ruleset_text, creation/talent_text, rolls/talent_text, sanity/table_text, campaigns/pulp_text, wounds/wound_text, luck/luck_text

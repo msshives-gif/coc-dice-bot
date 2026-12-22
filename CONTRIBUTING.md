@@ -212,7 +212,7 @@ These apply to new code. Existing names are not renamed wholesale.
 
 - **Names say what a thing does.** Modules, functions and text keys are named for what they do,
   never for the piece of work that added them: no `fx18`, `b16`, `_next`, `_old`.
-- **Text keys.** Put new text in `cocbot/i18n.py`. For existing command and control text, English check
+- **Text keys.** Put new text in `cocbot/catalogue.py`. For existing command and control text, English check
   labels, game data and error fallbacks, see [text outside the catalogue](docs/code/text-keys.md#text-outside-the-catalogue).
   A new key is
   `<moment>_<what>` (for example `sanity_loss_title`), with the English and the Chinese side by

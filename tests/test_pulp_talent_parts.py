@@ -21,7 +21,7 @@ from tests.fakes import HAVE_DISCORD
 
 LANGS = ("en", "zh", "both")
 TAGS = {lang: (render("pp_tag_auto", lang), render("pp_tag_manual", lang)) for lang in ("en", "zh")}
-# the talent names the Chinese strings translate (i18n.py); every other name is English data in every language
+# the talent names the Chinese strings translate (catalogue.py); every other name is English data in every language
 ZH_NAMES = {"quick_healer": "快速愈合", "resilient": "坚韧", "lucky": "幸运儿"}
 ALL_TALENTS = tuple(data.talents()) + tuple(R.insane_talents())
 

@@ -227,7 +227,7 @@ def talent_spend(conn: sqlite3.Connection, hero, key: str, cost: int) -> List[Ms
     if key in DECLARED_ON_ROLL:
         return [Msg("wn_talent_declare", talent=talent_display(key), cost=cost)]
     # Heavy Hitter (ON_MELEE_HIT) is no longer warned about here: a payment with no melee hit to go to is
-    # refused before any Luck is taken (cocbot.combat.heavy_hitter_target)
+    # refused before any Luck is taken (cocbot.combat_attacks.heavy_hitter_target)
     return []
 
 

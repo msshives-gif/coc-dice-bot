@@ -31,7 +31,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cocbot.i18n import CATALOG  # noqa: E402
+if (ROOT / "cocbot/catalogue.py").is_file():
+    from cocbot.catalogue import CATALOG
+else:
+    from cocbot.i18n import CATALOG  # earlier checkouts
 
 MIN_KEYS = 5
 SHOWN_MODULES = 3
@@ -229,10 +232,11 @@ def literal_uses() -> dict[str, Counter]:
     """For each family, how many matching string literals each module holds."""
     starts = {key[: i + 1] for key in CATALOG for i, ch in enumerate(key) if ch == "_"}
     uses: dict[str, Counter] = defaultdict(Counter)
-    catalogue = ROOT / "cocbot" / "i18n.py"
+    # Keep rendering defaults out of the usage counts in both layouts.
+    excluded = {ROOT / "cocbot/catalogue.py", ROOT / "cocbot/i18n.py"}
     for top in ("apps", "cocbot"):
         for path in sorted((ROOT / top).rglob("*.py")):
-            if path == catalogue or "__pycache__" in path.parts:
+            if path in excluded or "__pycache__" in path.parts:
                 continue
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             module = path.relative_to(ROOT).as_posix()

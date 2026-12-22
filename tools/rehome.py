@@ -424,8 +424,6 @@ def mapped_strings(src, tree, files, moves, retired):
                     new = files[old]
                     rel = new.removeprefix("apps/discord_bot/").removeprefix("cocbot/")
                     physical, sep, _ = rel.partition("/")
-                    if physical == "catalogue":
-                        physical = "i18n"
                     if sep and package and physical == package.partition("/")[0]:
                         yield k, None, "drop package map"
                     else:

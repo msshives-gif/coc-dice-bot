@@ -120,6 +120,8 @@ def _clean_name(value: Optional[object]) -> str:
 
 
 class Collection:
+    """Archive and restore use _write from InvestigatorService in service.py."""
+
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
         # set by finalize: the as-created copy it saved, False when saving it failed, None otherwise

@@ -241,7 +241,10 @@ def recordings(root):
 
 def catalogues(root):
     def catalogue(folder, pairs):
-        return tree(root / folder, {"cocbot/__init__.py": "", "cocbot/i18n.py": f"CATALOG = {pairs!r}"})
+        files = {"cocbot/__init__.py": "", "cocbot/i18n.py": ""}
+        module = "i18n" if folder == "old" else "catalogue"
+        files[f"cocbot/{module}.py"] = f"CATALOG = {pairs!r}"
+        return tree(root / folder, files)
 
     pairs = {"first": ("one", "一"), "second": ("two", "二")}
     left = catalogue("old", pairs)

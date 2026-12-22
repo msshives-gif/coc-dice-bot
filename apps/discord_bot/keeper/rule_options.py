@@ -5,7 +5,8 @@ import dataclasses
 
 from discord import app_commands
 
-from cocbot.i18n import CATALOG, render
+from cocbot.catalogue import CATALOG
+from cocbot.i18n import render
 from cocbot.ui.pulp_text import ruleset_name
 
 

@@ -76,7 +76,7 @@ def _para(fields: Mapping[str, object], name: str) -> str:
 
 
 def _join_flow(fields: Mapping[str, object], names: Sequence[str]) -> str:
-    """Text the export ran over two boxes (sheet_pdf._split_flow cuts at a space, or between characters in text
+    """Text the export ran over two boxes (pdf_layout._split_flow cuts at a space, or between characters in text
     without spaces), put back together."""
     parts = [_para(fields, n) for n in names]
     parts = [p for p in parts if p]

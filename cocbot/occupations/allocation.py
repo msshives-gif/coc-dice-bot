@@ -48,6 +48,8 @@ class ArchetypeRejected(ValidationError):
 
 
 class SkillAllocation(OccupationChoices):
+    """CreationService in service.py supplies _quick_batch to check quick-fire point changes."""
+
     # --- allocation --------------------------------------------------------------
     def allocate(self, actor_id: object, investigator_id: int, skill: str,
                  occupation_points: object = None, interest_points: object = None,

@@ -13,7 +13,7 @@ without loading the sheet editor.
 
 | In import order | What to look for |
 |---|---|
-| Event kinds, text, errors, configuration | `cocbot/event_kinds.py` supplies stored History names, including keys for `cocbot/i18n.py`. Both `cocbot/errors.py` and `cocbot/config.py` use catalogue messages. |
+| Event kinds, text, errors, configuration | `cocbot/event_kinds.py` supplies stored History names, including keys for `cocbot/catalogue.py`. `cocbot/i18n.py` renders the texts. Both `cocbot/errors.py` and `cocbot/config.py` use catalogue messages. |
 | Database, mechanics, characters | `cocbot/db/one_tx.py` nests writers with savepoints. `cocbot/characters/skill_bases.py` computes skill bases. `cocbot/characters/sheet_values.py` reads the rest of the sheet. `cocbot/characters/sheet_log.py` records edits in History. |
 | Posts, campaigns, creation | `cocbot/ui/post_text.py` splits posts. Campaigns own membership and rules. Creation owns the occupation catalogues. |
 | Bootstrap | `cocbot/bootstrap.py::bootstrap` applies migrations before syncing the standard and Pulp occupation catalogues. |

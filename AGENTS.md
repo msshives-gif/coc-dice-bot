@@ -55,7 +55,7 @@ This is a hobby game bot built quickly, not critical infrastructure, so process 
   `tests/conftest.py`) and the slowest test files. Over budget means tests to cut or set-up to
   share. Tests get their database from `tests.helpers.fresh_db`, which copies one bootstrapped
   database.
-- Put new user-facing text in `cocbot/i18n.py` in English and Chinese. For existing command text,
+- Put new user-facing text in `cocbot/catalogue.py` in English and Chinese. For existing command text,
   list and editor controls, English check labels, game data and error fallbacks, see `docs/code/text-keys.md`.
 - Do not keep an old look or behaviour only because it is familiar: when a change makes a command
   clearer or more useful, apply it everywhere it fits.

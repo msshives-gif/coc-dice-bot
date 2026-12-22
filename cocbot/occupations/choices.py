@@ -221,6 +221,8 @@ def sync_allocated_skills(conn: sqlite3.Connection, inv: Investigator) -> None:
 
 
 class OccupationChoices:
+    """Occupation choices for CreationService in service.py. No subclass methods are required."""
+
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
         self.investigators = InvestigatorService(conn)

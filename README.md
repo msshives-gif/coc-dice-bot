@@ -208,7 +208,7 @@ Two changes outside Pulp. `/check` and `/roll` take `hidden:True`, which shows t
 rolling; a campaign player's `/check` or `/roll` in the campaign's channels cannot be hidden (it is refused: the Keeper
 sees a participant's rolls there). Command and option descriptions and fixed choices stay English.
 The investigator list and most editor buttons stay English too.
-`/language` selects text from the text catalogue (`cocbot/i18n.py`) for creation, skills, many `/check` lines and
+`/language` selects text from the text catalogue (`cocbot/catalogue.py`) for creation, skills, many `/check` lines and
 sheet details such as Pulp, belief, specialisations and the campaign note.
 Searching by a Chinese name still works.
 
@@ -472,7 +472,7 @@ Pulp Cthulhu:
 ## Adding a New Language
 
 The bot speaks English and Chinese. Adding a third language is a code change, not only data:
-the bot's own text is in `cocbot/i18n.py` (English and Chinese for every entry), the languages
+the bot's own text is in `cocbot/catalogue.py` (English and Chinese for every entry), the languages
 `/language` offers are `cocbot/i18n.py::LANGS`, and skill lookup searches the languages in
 `cocbot/db/repo_skill_defs.py::SUPPORTED_LANGS`. Skill names and aliases for the new language
 go in a new migration that inserts into `skill_def_i18n` and `skill_def_aliases` (copy the shape

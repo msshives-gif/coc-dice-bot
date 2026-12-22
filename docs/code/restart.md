@@ -447,7 +447,7 @@ id names. A new id of that sort needs its branch in `reply` and a row in [stored
    Call the same constructor from `q`'s snapshot and ids. Return None when the subject no longer allows the offer.
    A Discord-free check that belongs to the kind goes in `cocbot/campaigns/questions.py::check`.
 6. If the audience is `keeper`, `either` or `member`, add the text key `wl_<kind with _ for .>` in English and
-   Chinese to `cocbot/i18n.py`. A player roll also goes in `WaitingQuestion.player_roll`. If the Keeper's part
+   Chinese to `cocbot/catalogue.py`. A player roll also goes in `WaitingQuestion.player_roll`. If the Keeper's part
    can end while a player's button stays open, add the rule to
    `cocbot/campaigns/questions.py::_keeper_offer`.
 7. Add the kind to the table above and to [stored names](stored-names.md).

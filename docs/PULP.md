@@ -1921,7 +1921,7 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   Chinese-language user no longer gets Chinese in those places.
 - The investigator list and most editor buttons stay English, as do some character replies.
   `/language` selects
-  entries from the text catalogue (`cocbot/i18n.py`) for creation, skills, many `/check` lines and parts
+  entries from the text catalogue (`cocbot/catalogue.py`) for creation, skills, many `/check` lines and parts
   of the sheet, including Pulp, belief, specialisation names and the campaign note.
 - `/check` accepts Chinese names and aliases. A typed Chinese name stays Chinese, a picked skill
   normally shows in English and a specialisation uses the player's language. An occupation's Keeper note exists in Chinese only and is shown only when the

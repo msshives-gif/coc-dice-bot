@@ -162,7 +162,7 @@ Each family says where the name is written, where it is read, one example, and w
   - the request id itself for one action (`cocbot/pulp/service.py::PulpService._replay`);
   - `<request>#<investigator id>` for each row of a campaign Luck recovery (`CAMPAIGN_REQUEST_SEP` in
     `cocbot/pulp/service.py`);
-  - `hh_back:<event id>` for giving back a Heavy Hitter payment (`HH_BACK_KEY` in `cocbot/combat.py`);
+  - `hh_back:<event id>` for giving back a Heavy Hitter payment (`HH_BACK_KEY` in `cocbot/combat_attacks.py`);
   - `nb_fumble:<roll id>` and `nb_heal:<roll id>` (`apps/discord_bot/play/combat/fumbles.py::fumble_key`,
     `cocbot/pulp/roll_actions.py::heal_key`); `cocbot/combat.py::_ignored` parses the roll id back out of
     `nb_fumble:`.

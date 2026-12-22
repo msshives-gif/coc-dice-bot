@@ -38,6 +38,9 @@ def parse_int(value: Optional[object], field: str, lo: int, hi: int) -> Optional
 
 
 class Characteristics(Collection):
+    """InvestigatorService in service.py supplies _write and _carried_gain_refusal.
+    When a skill base rises, keeper_sheet.follow_change also calls its set_skill."""
+
     @contextmanager
     def _editing(self, actor_id: object, investigator_id: int, expect_rev: Optional[int]) -> Iterator[Investigator]:
         """As writing, but hold the write lock while comparing normalized input with the sheet.

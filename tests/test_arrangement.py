@@ -88,7 +88,7 @@ class RuleTests(unittest.TestCase):
         """STR's 90 goes up and CON's 30 goes up; 60 and 40 come down. Pairing 60 with the 90 leaves 40 for
         the 30; pairing 40 with the 90 leaves 60 for the 30: refused either way, though the 3D6 total
         falls from 270 to 250. The reason shown must not claim the numbers are better overall."""
-        from cocbot.i18n import CATALOG
+        from cocbot.catalogue import CATALOG
         from cocbot.mechanics import arrangement
         rolls = {"STR": 90, "CON": 30, "SIZ": 40, "DEX": 50, "APP": 50, "INT": 60, "POW": 50, "EDU": 60}
         (p,) = arrangement.problems(rolls, placed(rolls, STR=60, CON=40, SIZ=90, INT=30))
