@@ -105,6 +105,32 @@ def files(kw, ids=None):
         yield dict(name=f.filename, size=size, sha256=digest)
 
 
+def wire_ids(part):
+    if "custom_id" in part:
+        yield part["custom_id"]
+    if "component" in part:
+        yield from wire_ids(part["component"])
+    for child in part.get("components", ()):
+        yield from wire_ids(child)
+
+
+def publish(r, view):
+    # Serialization is where the real Discord adapter installs the keys.
+    form = isinstance(view, discord.ui.Modal)
+    payload = view.to_dict() if form else {"components": view.to_components()}
+    sent = list(wire_ids(payload))
+    local = [view.custom_id] if form else []
+    local.extend(item.custom_id for item in view.walk_children() if getattr(item, "custom_id", None) is not None)
+    if Counter(sent) != Counter(local) or len(set(sent)) != len(sent):
+        raise ValueError("duplicate or mismatched wire ID")
+    stamp = r.wire.active.stamp
+    for key in sent:
+        if not key.startswith(stamp) or not 3 < len(key) <= 100 or len(stamp) != 3:
+            raise ValueError("missing or invalid control stamp")
+        r.wire_count += 1
+        r.wire_longest = max(r.wire_longest, len(key))
+
+
 def validate(data, view):
     def limit(label, value, maximum):
         if value > maximum:
@@ -228,6 +254,7 @@ class Screens:
     def __init__(self):
         self.messages = {}
         self.views = {}
+        self.posted_ids = {}
         self.bindings = {}
         self.hits = set()
 
@@ -249,8 +276,10 @@ class Screens:
 
     def record(self, data, view=None, msg=None):
         try:
+            if view is not None and self.r.wire:
+                publish(self.r, view)
             validate(data, view)
-        except ValueError as error:
+        except Exception as error:
             self.invalid_post = error  # also fail if the sender catches delivery errors
             raise
         super().record(data, view, msg)
@@ -279,6 +308,7 @@ class Screens:
         data.update(post=post, edition=edition)
         self.views[post, edition] = (view, msg, list(view.children))
         if modal:
+            self.posted_ids[post, edition, None] = view.custom_id
             self.identify(view, "shown")
             self.bindings[view, msg, view] = dict(post=post, edition=edition, title=view.title)
             if msg:
@@ -288,6 +318,7 @@ class Screens:
                     self.identify(item, "shown")
             return
         for index, item in enumerate(view.children):
+            self.posted_ids[post, edition, index] = getattr(item, "custom_id", None)
             self.identify(item, "shown")
             # A repeated click can refer to the original, enabled copy even
             # after an edit disabled the very same Python object.

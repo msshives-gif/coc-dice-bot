@@ -1,6 +1,7 @@
 """python tools/proof/play.py TREE TAPE.gz [--intended FILE] [--only PREFIX,...]"""
 import argparse
 import asyncio
+from collections import Counter
 import json
 from pathlib import Path
 import sys
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 import compare
 import driver
+import facts_coc
 import offline_game
 import references
 import tape
@@ -55,13 +57,14 @@ async def replay(g, steps, check):
         except Exception as exc:
             check.check({"interaction": row["input"]},
                         {"interaction": f"{type(exc).__name__}: {exc}"}, row)
-            return
+            return row["step"] - 1
         references.Links(g.reader.ids.raw).resolve(actual[0]["facts"])
         check.check(result(row), actual[0])
         try:
             g.audit.check(actual[0])
         except (KeyError, ValueError) as exc:
             check.check({"balance": "consistent"}, {"balance": str(exc)}, row)
+    return len(steps)
 
 
 async def run(root, path, intended, only, seed_wrapper=None, skip=0, limit=None):
@@ -72,10 +75,15 @@ async def run(root, path, intended, only, seed_wrapper=None, skip=0, limit=None)
     check = compare.Compare(intended, normalize=offline_game.portable)
     tree = await offline_game.registration()
     world = driver.World(r)
+    retired = Counter()
     spec_count = steps_count = 0
     seeds = {}
     context = dict(scenario="registration", step=0, actor="bot", language="both")
     for spec, steps in compare.records(path):
+        # Check the entire source, including cases outside the playback range.
+        if r.wire and "format" not in spec:
+            for row in steps if steps is not None else [spec]:
+                facts_coc.project_reference(row, retired)
         if "format" in spec:
             header = tape.header(r, tree)
             if spec.get("blank_sheets", []) != header["blank_sheets"]:
@@ -97,13 +105,19 @@ async def run(root, path, intended, only, seed_wrapper=None, skip=0, limit=None)
                     check.check(result(seeds[obj["seed"]]), result(obj), dict(
                         context, scenario=spec["scenario"], language=spec["language"]))
 
-            await world.scenario(spec, emit, lambda g: replay(g, steps, check))
+            async def execute(g):
+                nonlocal steps_count
+                steps_count += await replay(g, steps, check)
+
+            await world.scenario(spec, emit, execute)
             spec_count += 1
-            steps_count += len(steps)
             if spec_count % 100 == 0:
                 print(spec_count, spec["scenario"], steps_count, round(time.perf_counter()-started, 2), flush=True)
     if not spec_count:
         raise ValueError("no scenarios selected")
+    if r.wire:
+        print("Whole tape retired values", dict(sorted(retired.items())))
+        print("Stamped IDs", r.wire_count, "longest", r.wire_longest)
     print(spec_count, steps_count, round(time.perf_counter()-started, 2))
     return int(check.finish())
 
@@ -115,9 +129,12 @@ def main():
     parser.add_argument("tape", type=Path)
     parser.add_argument("--intended", type=Path, default=Path(__file__).with_name("intended.jsonl"))
     parser.add_argument("--only")
+    parser.add_argument("--skip", type=int, default=0)
+    parser.add_argument("--limit", type=int)
     args = parser.parse_args()
     intended = [json.loads(line) for line in args.intended.read_text("utf8").splitlines() if line.strip()]
-    sys.exit(asyncio.run(run(args.tree.resolve(), args.tape.resolve(), intended, args.only)))
+    sys.exit(asyncio.run(run(args.tree.resolve(), args.tape.resolve(), intended, args.only,
+                             skip=args.skip, limit=args.limit)))
 
 
 if __name__ == "__main__":

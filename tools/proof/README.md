@@ -135,7 +135,7 @@ A trailer detects incomplete files. For a full set also run
   interaction. The reference's exhausted psychic prompt ends with an explicit
   inspection of the preceding post. All other missing controls fail the run.
   A missing input on playback ends that scenario and reports the exact step.
-* The original database adapter checks the approved schema, including
+* The database adapter checks the approved schema, including
   catalogues and preferences. On each step it compares original cells and
   keys with the previous read and requires a corresponding change to the
   mapped fact. SQLite internals, the migration ledger and the legacy
@@ -202,5 +202,27 @@ requires unique component IDs within a view. Real-time expiry and timeout
 callbacks are outside this test. The offline restart recreates the
 client in one interpreter. Concurrent connections racing, an actual process
 restart, platform delivery failures and unexercised commands need their own
-cases before relying on those paths. The current fixtures and reader require
-the original schema. A different store needs its own adapter.
+cases before relying on those paths.
+
+## Playing across storage changes
+
+Use `play.py TREE TAPE.gz --skip N --limit COUNT` to run a bounded range
+in tape order. The same options work with `renumber.py`. Both compare the
+header in every process. Count identical registration differences once per
+tape. A header change still makes each affected invocation exit nonzero.
+
+The fixture database selects a closed declaration in `schema_coc.py`.
+For the first journal schema, both players check all reference seeds and
+step deltas for retired data, even outside the selected range. A retired
+row or a value other than null or integer zero stops playback. Every seed
+and step on the candidate must keep unused tables empty and metadata stable.
+The offline client loads the generation on startup and restart. It checks
+serialized IDs at publication and uses the posted key on retries. IDs stay
+out of the visible comparison.
+
+For each subsequent move, supply a table and column mapping to the existing
+fact names, including keys, links, ordering, conversions and any metadata.
+Give the reader the queries for seeds and intermediate states. Declare
+retirements with a check on the reference and map an unused table before
+writing to it. Unclassified storage, unexplained cell changes, an occupied
+unused table or missing controls fail the proof.

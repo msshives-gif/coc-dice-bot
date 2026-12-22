@@ -1,4 +1,4 @@
-"""Audited fields of the original installation. Added columns require a disposition."""
+"""Closed storage declarations. Only mapped game tables produce facts."""
 
 SCHEMA = {
     "active_investigators": ("selection", "user_id scope investigator_id updated_at"),
@@ -58,3 +58,26 @@ SCHEMA = {
     "user_preferences": ("preference", "user_id language updated_at"),
     "zero_hit_answers": ("zero", "request_id investigator_id campaign_id actor_user_id answers previous_marks death_mark undone"),
 }
+
+RETIRED_TABLES = {"combat_soak", "legacy_character_map"}
+RETIRED_COLUMNS = {
+    "campaign_investigators": {"hp", "mp", "san", "luck"},
+    "investigator_skills": {"improvement_mark"},
+}
+EMPTY = {
+    "characters": "character_id owner name variant revision",
+    "contests": "contest_id version state first_test_id second_test_id starter channel may until first_post second_post",
+    "event_causes": "event_id kind record_id version",
+    "events": "event_id request action kind character_id actor authority reason lines follows reads reverts pays paid_test_id paid_version created_at",
+    "receipts": "request outcome created_at confirmation",
+    "test_versions": "test_id version request kind record source rereads throws chosen price paid_by created_at",
+    "tests": "test_id request roller character_id typed_name subject label channel rules_version replaces contest_id post last_roll_or_choice_at created_at",
+    "weapon_pick_cutoff": "started_at",
+}
+ARCHIVE = SCHEMA | {"schema_migrations": (None, "version name applied_at")}
+JOURNAL = {
+    name: (group, " ".join(c for c in cols.split() if c not in RETIRED_COLUMNS.get(name, ())))
+    for name, (group, cols) in ARCHIVE.items() if name not in RETIRED_TABLES
+}
+JOURNAL.update({name: (None, cols) for name, cols in EMPTY.items()})
+JOURNAL["control_generation"] = (None, "singleton lineage generation started_at")

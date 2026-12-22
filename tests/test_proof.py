@@ -6,7 +6,7 @@ import shutil
 import tempfile
 import unittest
 
-from tools.proof import balances, casebook, compare, handles, inventory
+from tools.proof import balances, casebook, compare, facts_coc, handles, inventory
 
 try:
     import discord
@@ -15,6 +15,15 @@ except ImportError:
 
 
 class ProofTests(unittest.TestCase):
+    def test_retired_facts_must_be_unused_even_in_intermediate_rows(self):
+        for path, value in (("skill/1", {"improvementMark": 1}),
+                            ("participation/1", {"luck": 22}),
+                            ("legacy/1", {}), ("oldSoak/1", {})):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "retired"):
+                facts_coc.project_reference({"scenario": "change", "step": 2, "facts": {path: value}}, {})
+        with self.assertRaisesRegex(ValueError, "events"):
+            facts_coc.check_metadata("events", [(1,)], [])
+
     def test_same_number_can_be_a_target_or_an_amount(self):
         ids = handles.Handles()
         ids.get("hero", 8040)

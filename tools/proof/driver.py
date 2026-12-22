@@ -1,8 +1,10 @@
 """The script resolver is used only by record. Playback enters at perform()."""
+import asyncio
 import base64
 from contextlib import closing, nullcontext
 from copy import copy
 import datetime as dt
+import importlib
 import inspect
 import itertools
 import json
@@ -301,16 +303,27 @@ class Actions(screens.Screens):
                         self.identify(field, "submitted")
 
             async def invoke(i):
+                if r.wire:
+                    address = action[mode]
+                    custom = self.posted_ids[address["post"], address["edition"], address.get("index")]
+                    if custom != item.custom_id and mode != "dead":
+                        raise ValueError("live dispatch key changed since publication")
+                    i.data = {"custom_id": custom}
+                    if mode != "dead" and not r.recovery.admit(i, gateway=False):
+                        raise ValueError("published control refused by admission")
                 if mode == "dead":
                     if action["ready"]:
                         await self.bot.on_ready()
                     modal = isinstance(item, discord.ui.Modal)
                     i.type = discord.InteractionType.modal_submit if modal else discord.InteractionType.component
-                    i.data = {"custom_id": item.custom_id,
+                    i.data = {"custom_id": custom if r.wire else item.custom_id,
                               "component_type": item.type.value if r.restart_case and not modal else 2}
                     if msg:
                         msg.created_at = self.bot.started_at + dt.timedelta(seconds=-1 if action["old"] else 1)
-                    if r.dead_buttons.answered(self.bot, i) is False:
+                    if r.wire:
+                        self.bot.dispatch("interaction", i)
+                        await asyncio.gather(*r.dead_buttons._TASKS, *r.recovery._TASKS)
+                    elif r.dead_buttons.answered(self.bot, i) is False:
                         await r.dead_buttons.reply(self.bot, i)
                     return
                 if mode == "submit":
@@ -377,6 +390,23 @@ class World:
         self.seed = None
         self.audits = {}
         self.current = None
+        r.instant = r.epoch
+        with r.prepared_db(r.seed, in_memory=True) as (uri, _), facts_coc.readonly(uri, r) as query:
+            self.layout = facts_coc.schema(query)
+        r.wire = None
+        if "control_generation" in self.layout:
+            r.wire = importlib.import_module("engine.discord.controls")
+            r.recovery = importlib.import_module("engine.discord.recovery")
+            generation = importlib.import_module("engine.storage.generation")
+            r.wire_count = r.wire_longest = 0
+            original = r.offline_bot
+
+            async def stamped_bot(uri):
+                with facts_coc.readonly(uri, r) as query:
+                    r.wire.active = generation.read_generation(query)
+                return await original(uri)
+
+            r.offline_bot = stamped_bot
 
     def instrument(self):
         base = self.r.i18n._render_one
@@ -417,8 +447,6 @@ class World:
             try:
                 if spec["sheets"]:
                     await g.characters()
-                if self.seed is None:
-                    self.layout = facts_coc.schema(query)
                 reader = g.reader = facts_coc.Reader(query, r, g, self.layout)
                 if self.seed is None:
                     self.seed = {}

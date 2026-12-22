@@ -9,10 +9,10 @@ import sqlite3
 
 if __package__:
     from .handles import Handles
-    from .schema_coc import SCHEMA
+    from .schema_coc import ARCHIVE, EMPTY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES
 else:
     from handles import Handles
-    from schema_coc import SCHEMA
+    from schema_coc import ARCHIVE, EMPTY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES
 
 # Membership and condition times can affect ordering or a later roll.
 STAMP = {"imported_at"}  # legacy import audit time only. Other stamps can determine ordering.
@@ -53,7 +53,8 @@ def readonly(uri, r):
         db.execute("PRAGMA query_only=ON")
         db.set_authorizer(lambda op, *args: sqlite3.SQLITE_OK if op in
                           (sqlite3.SQLITE_READ, sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION,
-                           sqlite3.SQLITE_RECURSIVE) or (op == sqlite3.SQLITE_PRAGMA and args[0] == "table_info")
+                           sqlite3.SQLITE_RECURSIVE) or (op == sqlite3.SQLITE_PRAGMA and args[0] in
+                                                        ("table_info", "table_xinfo"))
                           else sqlite3.SQLITE_DENY)
         yield db
         if db.total_changes:
@@ -65,7 +66,9 @@ def readonly(uri, r):
 @lru_cache
 def sources(root):
     result = {}
-    for p in sorted((root / "data/sql").glob("[0-9]*.*")):
+    paths = list((root / "data/sql").glob("[0-9]*.*"))
+    paths.extend((root / "engine/schema").glob("[0-9]*_preferences.sql"))
+    for p in sorted(paths):
         if p.suffix not in (".sql", ".py"):
             continue
         text = re.sub(r"--[^\n]*", "", p.read_text("utf-8-sig"))
@@ -82,12 +85,13 @@ def origin(root, table, col):
 
 def schema(db):
     names = {t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
-             if not t.startswith("sqlite_")} - {"schema_migrations"}
-    if names != SCHEMA.keys():
-        raise ValueError(f"unclassified tables {names ^ SCHEMA.keys()}")
+             if not t.startswith("sqlite_")}
+    declared = JOURNAL if "control_generation" in names else ARCHIVE
+    if names != declared.keys():
+        raise ValueError(f"unclassified or missing tables {sorted(names ^ declared.keys())}")
     result = {}
-    for table, (group, cols) in SCHEMA.items():
-        info = list(db.execute(f'PRAGMA table_info("{table}")'))
+    for table, (group, cols) in declared.items():
+        info = list(db.execute(f'PRAGMA table_xinfo("{table}")'))
         if [c[1] for c in info] != cols.split():
             raise ValueError(f"unclassified fields in {table}: {[c[1] for c in info]}")
         if len(set(map(field_name, cols.split()))) != len(info):
@@ -96,8 +100,39 @@ def schema(db):
     return result
 
 
+RETIRED_GROUPS = {ARCHIVE[t][0] for t in RETIRED_TABLES}
+RETIRED_FIELDS = {ARCHIVE[t][0]: {field_name(c) for c in cols} for t, cols in RETIRED_COLUMNS.items()}
+
+
+def project_reference(row, counts):
+    """Seeds and replacements are whole facts. Unchanged rows inherit the previous check."""
+    for path, fact in row["facts"].items():
+        group = path.partition("/")[0]
+        location = row.get("scenario", row.get("seed")), row.get("step", 0)
+        if group in RETIRED_GROUPS:
+            raise ValueError(f"{location} retired row {path}")
+        if group not in RETIRED_FIELDS or fact is None or path.endswith("/computed"):
+            continue
+        for key in RETIRED_FIELDS[group].intersection(fact):
+            value = fact.pop(key)
+            if value is not None and not (type(value) is int and value == 0):
+                raise ValueError(f"{location} retired field {path}.{key} = {value!r}")
+            counts[f"{group}.{key}={value}"] += 1
+
+
+def check_metadata(table, rows, previous):
+    if table in EMPTY and rows:
+        raise ValueError(f"unexpected row in unused table {table}")
+    if table == "control_generation" and (len(rows) != 1 or rows[0][0] != 1):
+        raise ValueError("expected one control generation")
+    if previous is not None and previous != rows:
+        raise ValueError(f"metadata changed during play in {table}")
+
+
 def describe(db, inv, root, r):
     for table, (group, cols, pk) in schema(db).items():
+        if group is None:
+            continue
         for col in cols:
             if col not in STAMP:
                 inv.add("fact", group + "." + field_name(col), origin(root, table, col))
@@ -153,6 +188,11 @@ class Reader:
         changes = {}
         dirty = set()
         for table, (group, columns, pk) in self.layout.items():
+            if group is None:
+                data = self.db.execute(f'SELECT * FROM "{table}" ORDER BY rowid').fetchall()
+                check_metadata(table, data, self.rows.get(table))
+                self.rows[table] = data
+                continue
             # Catalogue writes are rare. SQLite's authorizer observes statement
             # preparation on every game connection, including trigger bodies.
             if group in CATALOGUE and table in self.rows and table not in self.r.dirty:
