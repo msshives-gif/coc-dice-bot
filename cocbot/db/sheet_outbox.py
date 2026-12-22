@@ -7,7 +7,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from uuid import uuid4
 
-from cocbot.preferences import get_language
+from engine.text.preferences import get_language
 
 
 @dataclass

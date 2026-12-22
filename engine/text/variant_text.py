@@ -3,16 +3,16 @@ from __future__ import annotations
 
 from typing import Sequence
 
-from cocbot.i18n import Msg, localize, render
-from cocbot.startup import current
+from engine.text.i18n import Msg, localize, render
+from engine.launch import current
 
 
-def ruleset_name(ruleset: str, lang: str) -> str:
+def variant_name(variant: str, lang: str) -> str:
     game = current()
-    return render(game.variants.get(ruleset, game.variants[game.default_variant]), lang)
+    return render(game.variants.get(variant, game.variants[game.default_variant]), lang)
 
 
-def readable_rulesets(msg: Msg) -> Msg:
+def readable_variants(msg: Msg) -> Msg:
     """The same message with stored codes shown as ruleset names in each language;
     any other message is returned unchanged."""
     params = current().texts.variant_params.get(getattr(msg, "code", ""))
@@ -21,10 +21,10 @@ def readable_rulesets(msg: Msg) -> Msg:
     values = dict(msg.params)
     for p in params:
         if isinstance(values.get(p), str):
-            values[p] = {lang: ruleset_name(values[p], lang) for lang in current().texts.languages}
+            values[p] = {lang: variant_name(values[p], lang) for lang in current().texts.languages}
     return Msg(msg.code, **values)
 
 
 def notes_text(notes: Sequence[Msg], lang: str) -> str:
     """Join notes (``CampaignService.join_warnings``) as bullet lines, ruleset names readable."""
-    return "\n".join("• " + localize(readable_rulesets(n), lang) for n in notes)
+    return "\n".join("• " + localize(readable_variants(n), lang) for n in notes)

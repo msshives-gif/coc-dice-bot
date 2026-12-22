@@ -25,8 +25,8 @@ from cocbot.characters.models import Investigator, STATUS_DRAFT, STATUS_READY
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.db import repo_investigators as repo
 from engine.storage.channel_links import linked_channel
-from cocbot.errors import InvalidState, NotFound, ValidationError
-from cocbot.i18n import Msg, render
+from engine.errors import InvalidState, NotFound, ValidationError
+from engine.text.i18n import Msg, render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.rulesets import PULP, default_ruleset
 from cocbot.specializations import names_for

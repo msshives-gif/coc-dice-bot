@@ -18,9 +18,9 @@ from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
 from apps.discord_bot.sheet.editor_views import render_panel
 from cocbot.characters import sheet_edit, sheet_values
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render, Msg
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, render, Msg
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.ui import sheet_rest_text as txt
 from cocbot.specializations import names_for

@@ -8,10 +8,10 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from cocbot.db import migrate as runner
-from cocbot.db.connection import connect
+from engine.storage import migrate as runner
+from engine.storage.connection import connect
 from cocbot.db.legacy_import import import_legacy_characters
-from cocbot.db.migrate import MIGRATIONS_DIR, applied_versions, discover, migrate
+from engine.storage.migrate import MIGRATIONS_DIR, applied_versions, discover, migrate
 from scripts import apply_sql, db_shell, import_legacy_characters as legacy_script, reports
 
 def _tables(conn):

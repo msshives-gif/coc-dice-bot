@@ -1,19 +1,20 @@
 """Talent effects and their messages (docs/PULP.md "Talents in play").
 
 Expected values: the book (talents pp. 24-26, insane talents pp. 77-79) through the own-words parts; the tag and
-receipt strings from cocbot.i18n; the SAN numbers from the model's definition (POW when never edited, capped at
+receipt strings from engine.text.i18n; the SAN numbers from the model's definition (POW when never edited, capped at
 99 - Cthulhu Mythos); the docs table from the data it documents. Each check has a control beside it.
 """
 import re
 import unittest
 from types import SimpleNamespace
 
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.pulp.roll_talents import Choice, declare_choices
 from cocbot.pulp.roll_talent_service import TalentDisplay
-from cocbot.ui import post_text, pulp_text, roll_talent_text, table_text, talent_text
+from engine.text import post_text
+from cocbot.ui import pulp_text, roll_talent_text, table_text, talent_text
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
 from tests.test_pulp_talent_parts import ALL_TALENTS, LANGS, TAGS, _names
@@ -162,7 +163,7 @@ class PartTextTests(unittest.TestCase):
                             self.assertIn(want, "\n".join(roll_talent_text.roll_talent_lines(d, roll, lang)))
 
     def test_held_insane_talent_has_no_fixed_cost(self):
-        from cocbot.errors import InvalidState
+        from engine.errors import InvalidState
         from cocbot.pulp.service import PulpService
         svc = PulpService.__new__(PulpService)
         for key, entry in R.insane_talents().items():
@@ -312,7 +313,7 @@ class CommandTests(_Helpers):
         self.assertNotIn("does not have", text)
 
     def test_talents_command_splits_between_talents(self):
-        from cocbot.preferences import set_language
+        from engine.text.preferences import set_language
         with self.conn() as c:
             set_language(c, ALICE, "zh")
         for k in data.talents():

@@ -53,7 +53,7 @@ SKIP = {".git", ".venv", "venv", ".replay", ".pytest_cache", "__pycache__",
         "_scratch", "node_modules", ".mypy_cache", ".ruff_cache", "data/sheets", "docs/pulp"}
 SCAN = ("entry scan: main guards, shebangs, start commands, systemd, Docker, setup/pyproject, "
         "python scripts and -m in repository text (excluding configuration secrets, "
-        "sheets, local papers, environments, caches, scratch and recordings)")
+        "sheets, audit and local papers, environments, caches, scratch and recordings)")
 
 
 def manifest(path):
@@ -157,6 +157,8 @@ def entry_points(index, paths, names, files):
             if isinstance(n, ast.Compare) and any(literal(x) == "__main__" for x in (n.left, *n.comparators)):
                 problems.append(f"{path}:{n.lineno} main guard")
     for file, text in files.items():
+        if file.startswith("docs/audit/"):
+            continue  # Historical descriptions of Python files aren't launch instructions.
         name = Path(file).name.lower()
         config = (name.startswith(("dockerfile", "containerfile", "procfile", "setup.", "pyproject."))
                   or name.endswith((".service", ".socket", ".timer", ".dockerfile")))

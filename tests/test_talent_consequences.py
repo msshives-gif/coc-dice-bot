@@ -2,11 +2,11 @@
 
 Expected values: whether a talent's consequence is due is authored here per scenario from the dice fed and the book's
 rule (a declared insane talent's consequence follows a failed roll, pp. 77-79; Insane language judged against 75), never
-read back from the code; names, labels and tags from the own-words data and cocbot.i18n. Each check has a control.
+read back from the code; names, labels and tags from the own-words data and engine.text.i18n. Each check has a control.
 """
 import unittest
 
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.ui import talent_text

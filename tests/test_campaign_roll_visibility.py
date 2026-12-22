@@ -18,7 +18,7 @@ Mocked interactions, a real temporary database (tests.test_pulp_discord_play's f
 import inspect
 import unittest
 
-from cocbot.i18n import render
+from engine.text.i18n import render
 from tests import test_pulp_discord_play as play
 from tests.helpers import old_private_roll, roll_message, store_rules
 from tests.fakes import HAVE_DISCORD
@@ -106,7 +106,7 @@ class TableTests(unittest.TestCase):
     def test_a_participants_hidden_roll_is_refused_in_every_language_before_the_expression_is_read(self):
         """The refusal in English, Chinese and both; a bad expression with hidden:true by a
         participant gets the refusal, without hidden the expression error as before."""
-        from cocbot.preferences import set_language
+        from engine.text.preferences import set_language
         for lang, text in (("en", KV_REFUSED), ("zh", KV_REFUSED_ZH), ("both", KV_REFUSED_BOTH)):
             with self.conn() as c:
                 set_language(c, ALICE, lang)
@@ -180,7 +180,7 @@ class StoredFormatTests(unittest.TestCase):
 
 
     def test_setting_private_is_refused_and_public_accepted(self):
-        from cocbot.errors import ValidationError
+        from engine.errors import ValidationError
         before = self.conn.execute("SELECT COUNT(*) FROM campaign_rules").fetchone()[0]
         with self.assertRaises(ValidationError) as e:
             self.svc.set_rules(KEEPER, self.camp.id, roll_visibility="private")

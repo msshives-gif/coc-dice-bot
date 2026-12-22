@@ -57,11 +57,11 @@ if __name__ == "__main__" and sys.argv[1:2] != ["--worker"]:
 # the clock before importing the checkout's fixtures or bot modules.
 from replay import replay as D
 announcer = D.bot_module("announcer")
-try:
+if Path("engine/bootstrap.py").is_file():
+    from engine.bootstrap import bootstrap
+elif Path("cocbot/bootstrap.py").is_file():
     from cocbot.bootstrap import bootstrap
-except ModuleNotFoundError as exc:
-    if exc.name != "cocbot.bootstrap":
-        raise
+else:
     from cocbot.db.bootstrap import bootstrap  # earlier checkouts
 
 P, E, K = D.P, D.E, D.K

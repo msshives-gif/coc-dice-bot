@@ -6,8 +6,8 @@ import discord
 
 from apps.discord_bot.posts import replies
 from cocbot.rolls.check_run import args_pick, verify_request
-from cocbot.db.connection import get_conn
-from cocbot.i18n import render
+from engine.storage.connection import get_conn
+from engine.text.i18n import render
 from engine.storage.one_tx import one_tx
 from cocbot.pulp.roll_talents import KeeperPicks
 from cocbot.rolls.service import RollService

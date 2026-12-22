@@ -17,9 +17,9 @@ from typing import List, Optional
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import PULP_AUGMENT_SAN as SAN_EVENT
 from cocbot.rolls.outcome import outcome
-from cocbot.i18n import render, Msg
-from cocbot.errors import InvalidState
-from cocbot.ui.post_text import data_lang
+from engine.text.i18n import render, Msg
+from engine.errors import InvalidState
+from engine.text.post_text import data_lang
 
 TALENT, PART = "insane_skill_augmentation", "roll"
 LOST, INSANE = "lost", "insane"

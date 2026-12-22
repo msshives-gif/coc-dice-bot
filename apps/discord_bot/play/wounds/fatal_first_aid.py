@@ -20,9 +20,9 @@ from cocbot.campaigns.questions import finish
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.standing import refusal, pulp_changed, require_pulp
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, render
+from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, render
 from engine.storage.one_tx import one_tx
 from cocbot.pulp.roll_actions import HEAL_SKILLS, heal_roll
 from cocbot.pulp.states import DEAD, DYING, STABILISED, held, fatal_ruling

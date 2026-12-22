@@ -19,7 +19,7 @@ from typing import Optional, Sequence, Tuple
 
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import AMNESIA_LUCK as LUCK_EVENT
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.pulp import data
 from cocbot.rulesets import PULP
 

@@ -11,10 +11,10 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from cocbot.campaigns.creation import creation_rules
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import InvalidState, NotFound, ValidationError
+from engine.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.occupations import catalogue
 from cocbot.occupations.catalogue import CatalogueError, Occupation

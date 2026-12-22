@@ -21,12 +21,12 @@ import sqlite3
 import json
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence
-from cocbot import startup
+from engine import launch
 from engine.game import resolve
 
 
 def _load_texts():
-    texts = startup.current().texts
+    texts = launch.current().texts
     languages = texts.languages.copy()
     if len(languages) == 2:
         languages["both"] = " + ".join(languages.values())
@@ -43,7 +43,7 @@ DEFAULT_LANG = LANGS[0]
 NamesByLang = Mapping[str, Mapping[str, str]]   # {"en": {key: name}, "zh": {key: name}}
 
 # Parameters whose values are keys in the game’s display names.
-_SKILL_PARAMS = startup.current().texts.name_params
+_SKILL_PARAMS = launch.current().texts.name_params
 _KEY_LIKE = re.compile(r"[a-z0-9_]+")
 
 
@@ -53,7 +53,7 @@ def fallback_name(key: str) -> str:
 
 def _render_one(code: str, lang: str, params: Mapping[str, Any], names: Optional[NamesByLang]) -> str:
     if params.get("n") == 1:
-        code = startup.current().texts.singular.get(code, code)
+        code = launch.current().texts.singular.get(code, code)
     params = {**_PARAM_DEFAULTS.get(code, {}), **params}
     template = CATALOG[code][LANGS.index(lang)]
     names_l = (names or {}).get(lang) or {}
@@ -65,8 +65,8 @@ def _render_one(code: str, lang: str, params: Mapping[str, Any], names: Optional
         elif isinstance(v, (list, tuple)):
             values[k] = "\n- ".join(_render_one(m.code, lang, m.params, names) if isinstance(m, Msg) else str(m)
                                     for m in v)
-        elif isinstance(v, dict) and any(key in v for key in startup.current().texts.languages):
-            values[k] = v.get(lang) or next((v[key] for key in startup.current().texts.languages if v.get(key)), "")
+        elif isinstance(v, dict) and any(key in v for key in launch.current().texts.languages):
+            values[k] = v.get(lang) or next((v[key] for key in launch.current().texts.languages if v.get(key)), "")
         elif k in _SKILL_PARAMS and isinstance(v, str):
             # a key is localized; a name already rendered (Lore (UFO)) is shown as it is, never re-cased
             values[k] = names_l.get(v) or names_en.get(v) or (fallback_name(v) if _KEY_LIKE.fullmatch(v) else v)
@@ -237,5 +237,5 @@ def decode_msgs(raw: Optional[str]) -> List[object]:
 
 def localized_names(conn: sqlite3.Connection) -> Dict[str, Dict[str, str]]:
     """Ask the selected game for the names used by render()."""
-    provider = startup.current().texts.names
+    provider = launch.current().texts.names
     return resolve(provider)(conn) if provider else {}

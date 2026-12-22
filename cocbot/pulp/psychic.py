@@ -32,9 +32,9 @@ from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.records import resource_max, resource_value
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.collection import refuse_if_playing, touch
-from cocbot.errors import InvalidState, NotFound, ValidationError
+from engine.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg, age_seconds
+from engine.text.i18n import Msg, age_seconds
 from engine.rolling import dice
 from cocbot.pulp import data
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS

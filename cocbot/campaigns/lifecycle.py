@@ -20,8 +20,8 @@ from cocbot.event_kinds import (
 )
 from cocbot.campaigns.membership import ROLE_KEEPER, ROLE_PLAYER, Campaign
 from cocbot.campaigns.roster import NAME_MAX_LEN, CampaignRoster
-from cocbot.errors import InvalidState, ValidationError
-from cocbot.i18n import Msg, render
+from engine.errors import InvalidState, ValidationError
+from engine.text.i18n import Msg, render
 
 
 def _open(svc: CampaignRoster, actor_id: object, campaign_id: int) -> Campaign:

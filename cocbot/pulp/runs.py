@@ -28,8 +28,8 @@ from typing import List, Optional, Tuple
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.standing import roll_campaign
-from cocbot.errors import InvalidState
-from cocbot.i18n import Msg, age_seconds, render, stored_time
+from engine.errors import InvalidState
+from engine.text.i18n import Msg, age_seconds, render, stored_time
 from cocbot.rulesets import PULP
 
 ACCURACY, HARD_TO_HIT = "insane_accuracy", "insanely_hard_to_hit"

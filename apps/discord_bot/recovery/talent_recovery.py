@@ -8,8 +8,8 @@ from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, SanityV
 from apps.discord_bot.play.sanity.table_targets import Target, require_insane_offer
 from cocbot.campaigns import questions, sanity_int
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError
-from cocbot.i18n import localize, render
+from engine.errors import CharacterError
+from engine.text.i18n import localize, render
 from cocbot.pulp import data
 from engine.storage.one_tx import one_tx
 from cocbot.rolls.service import RollService

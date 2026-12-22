@@ -3,9 +3,9 @@ import json
 
 from cocbot import event_kinds as ek
 from cocbot.characters.collection import touch
-from cocbot.errors import InvalidState, ValidationError
+from engine.errors import InvalidState, ValidationError
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.pulp import data, rules
 from cocbot.pulp.service import PulpService
 from cocbot.ui.talent_text import talent_display

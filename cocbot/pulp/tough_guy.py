@@ -28,8 +28,8 @@ from dataclasses import dataclass, replace
 from typing import List, Optional, Sequence, Tuple
 
 from cocbot import event_kinds as ek
-from cocbot.errors import InvalidState, NotFound
-from cocbot.i18n import Msg
+from engine.errors import InvalidState, NotFound
+from engine.text.i18n import Msg
 from cocbot.pulp import data
 from cocbot.rulesets import PULP
 from engine.storage.one_tx import one_tx

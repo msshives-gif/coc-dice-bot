@@ -133,7 +133,7 @@ class ImportTests(unittest.TestCase):
         self.assertNotIsInstance(stop.exception, si.ImportWarnings)
 
     def test_confirming_import_warnings_cannot_bypass_a_mystics_required_talent(self):
-        from cocbot.errors import InvalidState
+        from engine.errors import InvalidState
         fields = as_fields(self.conn, self.pulp_hero())
         fields.update(investigator_archetype="Mystic", investigator_occupation="Author",
                       investigator_talents="Keen Vision\nEndurance")
@@ -144,7 +144,7 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(self.svc.finalize(ALICE, draft.id, confirm_unspent=True).status, "ready")
 
     def test_cold_blooded_cannot_skip_hardened_on_basic_or_imported_sheets(self):
-        from cocbot.errors import InvalidState
+        from engine.errors import InvalidState
         i = self.svc.create(ALICE, "Cal", "pulp", age=30).id
         pulp = PulpService(self.conn)
         pulp.set_archetype(ALICE, i, "cold_blooded")

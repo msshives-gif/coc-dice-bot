@@ -25,9 +25,9 @@ from cocbot.characters import age as age_rules
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import check_current
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, localized_names, render
+from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, localized_names, render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.service import CreationService
 

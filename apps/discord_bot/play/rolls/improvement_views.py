@@ -17,9 +17,9 @@ from apps.discord_bot.posts.questions import Decision, QuestionView
 from cocbot import skill_names
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import SKILL_MAX
-from cocbot.errors import CharacterError, NotFound
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, localized_names, render
+from engine.errors import CharacterError, NotFound
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, localize, localized_names, render
 from cocbot.rolls import improvement as imp
 from cocbot.rolls.service import Roll, RollService
 from cocbot.rolls.luck_pow import improve

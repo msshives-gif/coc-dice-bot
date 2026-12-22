@@ -8,7 +8,7 @@ from apps.discord_bot.posts import announcer, replies
 import discord
 
 from cocbot.campaigns import questions as store
-from cocbot.db.connection import get_conn, using_connection
+from engine.storage.connection import get_conn, using_connection
 from cocbot.db.sheet_outbox import current
 
 restoring_question = ContextVar("restoring_question", default=None)

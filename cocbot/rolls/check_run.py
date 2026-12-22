@@ -8,13 +8,13 @@ from contextlib import ExitStack, nullcontext
 
 from cocbot import combat, combat_dual as DW, combat_pick as P
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.db.connection import get_conn
+from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
 from cocbot.pulp.states_std import judge_standard_check, judge_standard_dying
 from cocbot.rolls.rules import NO_DICE_SUBJECTS
 from cocbot.skill_names import specialization_title
 from cocbot.campaigns.checks import plan_check
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.rolls import combined as CR
 from cocbot.rolls.service import check_typed_dice
 from cocbot.pulp.roll_talent_service import RollTalentService

@@ -15,10 +15,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from cocbot.config import settings  # noqa: E402
-from cocbot.db.connection import connect  # noqa: E402
-from cocbot.bootstrap import bootstrap  # noqa: E402
-from cocbot.db.migrate import applied_versions  # noqa: E402
+import cocbot  # Offer this game before loading engine settings or texts.
+from engine.config import settings  # noqa: E402
+from engine.storage.connection import connect  # noqa: E402
+from engine.bootstrap import bootstrap  # noqa: E402
+from engine.storage.migrate import applied_versions  # noqa: E402
 
 
 def main() -> None:

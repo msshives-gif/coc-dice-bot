@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Optional, Sequence
 
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot.pulp import rules as R
 from cocbot.pulp.condition_text import change_lines
 from cocbot.pulp.states import dying_removed

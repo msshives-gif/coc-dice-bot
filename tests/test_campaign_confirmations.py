@@ -10,7 +10,7 @@ from cocbot.campaigns import sanity_day, sanity_mythos
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from cocbot.db.sheet_outbox import request
-from cocbot.errors import InvalidState
+from engine.errors import InvalidState
 from cocbot.pulp import states
 from cocbot.pulp.service import PulpService
 from tests import test_pulp_discord_play as play

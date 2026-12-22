@@ -30,8 +30,8 @@ from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.records import resource_max, resource_value
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError, InvalidState, NotFound, ValidationError
-from cocbot.i18n import Msg, age_seconds, stored_time
+from engine.errors import CharacterError, InvalidState, NotFound, ValidationError
+from engine.text.i18n import Msg, age_seconds, stored_time
 from engine.rolling import dice
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 

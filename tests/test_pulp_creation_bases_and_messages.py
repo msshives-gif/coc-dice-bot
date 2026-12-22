@@ -46,8 +46,8 @@ class MathematicsBaseTests(unittest.TestCase):
         conn.close()
 
     def test_migration_raises_values_the_creation_steps_wrote_and_leaves_typed_ones(self):
-        from cocbot.db.connection import connect
-        from cocbot.db.migrate import MIGRATIONS_DIR, discover, migrate
+        from engine.storage.connection import connect
+        from engine.storage.migrate import MIGRATIONS_DIR, discover, migrate
         with tempfile.TemporaryDirectory() as d:
             old = Path(d) / "sql"
             old.mkdir()

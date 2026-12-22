@@ -9,8 +9,8 @@ from cocbot.campaigns.roster import CampaignContext
 from cocbot.campaigns.rules import CampaignRules, standalone_profile
 from cocbot.characters.collection import refuse_if_playing
 from cocbot.characters.models import Investigator
-from cocbot.errors import InvalidState, NotFound, ValidationError
-from cocbot.i18n import Msg
+from engine.errors import InvalidState, NotFound, ValidationError
+from engine.text.i18n import Msg
 from cocbot.pulp import data, rules as R
 from cocbot.pulp.states import DEAD, DYING, held
 from cocbot.pulp.talents import HeroTalents

@@ -13,8 +13,8 @@ from apps.discord_bot.posts.screen_tags import tag
 
 from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
 from cocbot.characters.models import Investigator, STATUS_DRAFT
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.i18n import Msg, label, render
+from engine.errors import CharacterError, InvalidState
+from engine.text.i18n import Msg, label, render
 from cocbot.mechanics import generation
 from cocbot.rulesets import COC7E, PULP
 from cocbot.ui.sheet_text import hp_rule_text

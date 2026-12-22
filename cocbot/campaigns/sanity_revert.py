@@ -25,7 +25,7 @@ from cocbot.event_kinds import (
     SANITY_MYTHOS_BACK as MYTHOS_BACK,
     SANITY_WITHDRAWN as WITHDRAWN,
 )
-from cocbot.i18n import render
+from engine.text.i18n import render
 
 
 @dataclass(frozen=True)

@@ -14,7 +14,7 @@ from cocbot.campaigns.creation import creation_rules, talents_in_force
 from cocbot.campaigns.rules import from_json
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import InvalidState
+from engine.errors import InvalidState
 from cocbot.occupations.allocation import BatchRejected
 from cocbot.occupations.service import CreationService
 from cocbot.pulp.service import PulpService
@@ -314,8 +314,6 @@ class DiscordTests(unittest.TestCase):
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.sheet.characters_cog import CharacterCog
         from apps.discord_bot.main import CocBot, register_commands
-        from cocbot.bootstrap import bootstrap
-        from cocbot.db.connection import get_conn
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
@@ -340,7 +338,7 @@ class DiscordTests(unittest.TestCase):
         return self.arun(make())
 
     def conn(self):
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         return get_conn(self.db)
 
     def ctx(self, lang="en", user=D_ALICE, guild=D_GUILD, channel=LOUNGE):
@@ -496,7 +494,7 @@ class DiscordTests(unittest.TestCase):
     # Expected values written by hand.
     # =================================================================================================================
     def lang(self, user, lang):
-        from cocbot.preferences import set_language
+        from engine.text.preferences import set_language
         with self.conn() as conn:
             set_language(conn, user, lang)
 
@@ -632,7 +630,7 @@ class CampaignCreationLimitsListTests(unittest.TestCase):
         return [({"en": f"S{k}", "zh": f"技{k}"}, 80 + k) for k in range(1, n + 1)]
 
     def test_nine_skills_name_eight_and_one_more(self):
-        from cocbot.i18n import localize
+        from engine.text.i18n import localize
         from cocbot.occupations.rules import over_cap_list
         msg = over_cap_list(self.entries(9))
         self.assertEqual(str(msg), "S1 81, S2 82, S3 83, S4 84, S5 85, S6 86, S7 87, S8 88 and 1 more")

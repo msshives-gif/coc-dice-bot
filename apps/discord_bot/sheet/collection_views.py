@@ -13,8 +13,8 @@ from apps.discord_bot.sheet.editor_views import render_panel
 from apps.discord_bot.sheet.sheet_embed import build_list_embed
 from cocbot.characters.models import Investigator
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.i18n import render
+from engine.errors import CharacterError, InvalidState
+from engine.text.i18n import render
 from cocbot.ui.creation_text import occupation_title
 from cocbot.ui.sheet_text import build_list_page, selection_summary
 

@@ -11,7 +11,7 @@ from typing import List, Optional
 from dataclasses import replace
 
 from cocbot.campaigns.sanity_loss import SanityLoss
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot.ui.keeper_text import resource_name
 from cocbot.ui.quick_adjust_text import SANITY_REMINDER_LOSS
 

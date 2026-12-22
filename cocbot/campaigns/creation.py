@@ -20,8 +20,8 @@ from cocbot.campaigns.rules import RAW_PROFILE, CampaignRules, from_json
 from engine.storage.channel_links import linked_channel
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.rulesets import PULP, normalize
-from cocbot.i18n import Msg
-from cocbot.errors import NotFound
+from engine.text.i18n import Msg
+from engine.errors import NotFound
 
 
 @dataclass(frozen=True)

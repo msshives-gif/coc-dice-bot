@@ -1,6 +1,6 @@
 """Print the index of text-key families as a Markdown table.
 
-Run from the repository root: ``python tools/text_key_index.py``. The output
+Run ``python tools/text_key_index.py [checkout]``. The output
 is pasted into ``docs/code/text-keys.md``; it is sorted, so two runs on the
 same code print the same table.
 
@@ -28,11 +28,13 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = (Path(sys.argv[1]).resolve() if __name__ == "__main__" and len(sys.argv) == 2
+        else Path(__file__).resolve().parent.parent)
 sys.path.insert(0, str(ROOT))
 
-if (ROOT / "cocbot/catalogue.py").is_file():
-    from cocbot.catalogue import CATALOG
+if (ROOT / "engine/text/i18n.py").is_file():
+    import cocbot  # Offer this checkout's game before loading its texts.
+    from engine.text.i18n import CATALOG
 else:
     from cocbot.i18n import CATALOG  # earlier checkouts
 
@@ -233,7 +235,7 @@ def literal_uses() -> dict[str, Counter]:
     starts = {key[: i + 1] for key in CATALOG for i, ch in enumerate(key) if ch == "_"}
     uses: dict[str, Counter] = defaultdict(Counter)
     # Keep rendering defaults out of the usage counts in both layouts.
-    excluded = {ROOT / "cocbot/catalogue.py", ROOT / "cocbot/i18n.py"}
+    excluded = {ROOT / "cocbot/catalogue.py", ROOT / "cocbot/i18n.py", ROOT / "engine/text/i18n.py"}
     for top in ("apps", "cocbot", "engine"):
         for path in sorted((ROOT / top).rglob("*.py")):
             if path in excluded or "__pycache__" in path.parts:

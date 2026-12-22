@@ -183,7 +183,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(after.luck, 45)                                       # Luck is not part of it
         self.assertEqual(self.live(after), ROLLS)                              # still judged against the dice
         # from here, STR 45 and SIZ 80 cannot trade back-to-front into a better 3D6 group than was rolled:
-        from cocbot.errors import ValidationError
+        from engine.errors import ValidationError
         with self.assertRaises(ValidationError) as cm:
             self.svc.arrange_characteristics(ALICE, self.inv.id, placed(ROLLS, DEX=55, SIZ=45, STR=80, APP=30))
         self.assertEqual(cm.exception.args[0].code, "arr_refused")
@@ -191,7 +191,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(dict(back.characteristics), ROLLS)
 
     def test_refused_arrangement_changes_nothing(self):
-        from cocbot.errors import ValidationError
+        from engine.errors import ValidationError
         before = self.conn.execute("SELECT * FROM investigators").fetchall()
         with self.assertRaises(ValidationError) as cm:
             self.svc.arrange_characteristics(ALICE, self.inv.id, traded(ROLLS, ("APP", "SIZ")))
@@ -222,7 +222,7 @@ class PulpServiceTests(unittest.TestCase):
 
 
     def test_moving_the_core_ends_rearranging(self):
-        from cocbot.errors import InvalidState
+        from engine.errors import InvalidState
         from cocbot.mechanics import arrangement
         self.pulp.set_archetype(ALICE, self.inv.id, "adventurer", "APP")
         moved = self.svc.get(ALICE, self.inv.id)
@@ -237,8 +237,8 @@ class MigrationTests(unittest.TestCase):
     def test_101_upgrades_a_database_at_100_and_keeps_its_rows(self):
         import shutil
         from pathlib import Path
-        from cocbot.db.connection import connect
-        from cocbot.db.migrate import MIGRATIONS_DIR, discover, migrate
+        from engine.storage.connection import connect
+        from engine.storage.migrate import MIGRATIONS_DIR, discover, migrate
         with tempfile.TemporaryDirectory() as d:
             old = Path(d) / "sql"
             old.mkdir()
@@ -264,7 +264,7 @@ class MigrationTests(unittest.TestCase):
 
     def test_101_is_listed_after_100_and_fresh_rows_have_no_record(self):
         from cocbot.characters.service import InvestigatorService
-        from cocbot.db.migrate import discover
+        from engine.storage.migrate import discover
         names = [m.name for m in discover()]
         self.assertEqual(names[names.index("100_pulp.sql") + 1], "101_characteristic_rolls.sql")
         conn = fresh_db()
@@ -279,8 +279,7 @@ class MigrationTests(unittest.TestCase):
 class DiscordTests(unittest.TestCase):
     def setUp(self):
         from cocbot.characters.service import InvestigatorService
-        from cocbot.bootstrap import bootstrap
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
         from tests.helpers import fresh_db
@@ -303,7 +302,7 @@ class DiscordTests(unittest.TestCase):
         return Ctx(self.db, user, GUILD, lang)
 
     def service(self):
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         return get_conn(self.db)
 
     def chars(self, inv_id=None):

@@ -152,7 +152,7 @@ class InsaneTalentRunsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.dice(), [0, 0, 0])
 
     def test_bilingual_dodge_ruling_keeps_the_extreme_damage_line(self):
-        from cocbot.preferences import set_language
+        from engine.text.preferences import set_language
         from tests.test_opposed_rolls import OpposedRollsTests
         set_language(self.reader, ALICE, "both")
         self.reader.commit()

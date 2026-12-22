@@ -110,7 +110,7 @@ class NamingTests(Base):
 
 class LabelTests(Base):
     def test_refused_characters_line_breaks_and_length(self):
-        from cocbot.errors import ValidationError
+        from engine.errors import ValidationError
         from cocbot.specializations import clean_label
         for text in ("Fr*nch", "a_b", "x~y", "x|y", "x`y", "x>y", "#lang", "@everyone", "Lore: Dream",
                      "French (Paris)", "x[y]", "x{y}", "x<y"):
@@ -184,7 +184,7 @@ class PointsTests(Base):
 
 
     def test_a_fixed_family_slot_must_be_named_and_renaming_refunds(self):
-        from cocbot.errors import InvalidState, ValidationError
+        from engine.errors import InvalidState, ValidationError
         from cocbot.occupations.rules import pick_positions
         from cocbot.occupations.choices import load_points
         a = self.seven()
@@ -259,8 +259,8 @@ class PulpTests(Base):
 
 class MigrationTests(unittest.TestCase):
     def test_on_a_database_at_103_with_rows_twice_and_fresh(self):
-        from cocbot.db.connection import connect
-        from cocbot.db.migrate import MIGRATIONS_DIR, migrate
+        from engine.storage.connection import connect
+        from engine.storage.migrate import MIGRATIONS_DIR, migrate
         with tempfile.TemporaryDirectory() as tmp:
             old_dir = os.path.join(tmp, "sql")
             os.mkdir(old_dir)
@@ -352,7 +352,7 @@ class ScreenTests(unittest.TestCase):
         return self.arun(make())
 
     def conn(self):
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         return get_conn(self.db)
 
     def ctx(self, lang="en", user=ALICE):

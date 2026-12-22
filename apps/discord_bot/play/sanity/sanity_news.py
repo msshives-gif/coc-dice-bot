@@ -6,7 +6,7 @@ from typing import List, Optional
 from cocbot.campaigns import sanity_day as SD
 from cocbot.campaigns.sanity_mythos import MythosResult
 from cocbot.campaigns.sanity_revert import Settled
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 from cocbot.pulp.condition_text import condition_name, condition_text
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import mention

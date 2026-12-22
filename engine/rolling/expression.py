@@ -5,9 +5,9 @@ import re
 from dataclasses import dataclass
 from typing import List, Mapping, Tuple
 
-from cocbot import startup
+from engine import launch
 from engine.game import resolve
-from cocbot.i18n import DEFAULT_LANG, Msg, render
+from engine.text.i18n import DEFAULT_LANG, Msg, render
 from engine.rolling import dice
 
 MAX_TERMS = 10                 # a technical guard, as dice.MAX_DICE_COUNT is
@@ -34,7 +34,7 @@ class NamedTerm:
 
 
 def named_terms(character=None) -> dict[str, NamedTerm]:
-    provider = startup.current().dice_terms
+    provider = launch.current().dice_terms
     return resolve(provider)(character) if provider else {}
 
 

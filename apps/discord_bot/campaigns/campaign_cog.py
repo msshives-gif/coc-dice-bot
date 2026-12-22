@@ -14,12 +14,12 @@ from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.membership import ROLE_KEEPER, Campaign, ROLE_ASSISTANT, ROLE_PLAYER
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import CharacterError, NotFound, InvalidState
-from cocbot.db.connection import get_conn
+from engine.errors import CharacterError, NotFound, InvalidState
+from engine.storage.connection import get_conn
 from cocbot.db.repo_investigators import get as repo_get
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 from cocbot.ui.keeper_text import mention, role_name, rules_summary
-from cocbot.ui.ruleset_text import notes_text, ruleset_name
+from engine.text.variant_text import notes_text, variant_name
 
 
 def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, lang: str) -> Tuple[str, str]:
@@ -114,7 +114,7 @@ class CampaignCog(CampaignCogBase, group_name="campaign", group_description="Cam
         linked = render("camp_created_channel", ctx.lang) if link_channel and interaction.guild_id else ""
         text = render("camp_created", ctx.lang, name=camp.name, id=camp.id, channel=linked)
         text += "\n" + render("sw_k_created_ruleset", ctx.lang,
-                              ruleset={c: ruleset_name(rules.ruleset, c) for c in ("en", "zh")})
+                              ruleset={c: variant_name(rules.ruleset, c) for c in ("en", "zh")})
         await replies.private(interaction, text)
 
     @announcer.command(name="info", description="Show this channel's campaign, its Keeper and its rules")
@@ -134,7 +134,7 @@ class CampaignCog(CampaignCogBase, group_name="campaign", group_description="Cam
         body = render("camp_info_body", ctx.lang, keeper=mention(keeper[0]) if keeper else "—",
                       role={c: role_name(role, c) for c in ("en", "zh")} if role else "—", version=version,
                       rules={c: rules_summary(rules, c) for c in ("en", "zh")})   # each language once
-        ruleset = {c: ruleset_name(rules.ruleset, c) for c in ("en", "zh")}
+        ruleset = {c: variant_name(rules.ruleset, c) for c in ("en", "zh")}
         body += "\n" + render("pp_camp_ruleset", ctx.lang, ruleset=ruleset)
         if rules.allow_other_ruleset:
             body += "\n" + render("pp_camp_other_allowed", ctx.lang, ruleset=ruleset)

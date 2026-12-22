@@ -12,9 +12,9 @@ import json
 import re
 from typing import Dict, List, Optional
 
-from cocbot.i18n import render, Msg
-from cocbot.config import private_path, settings
-from cocbot.errors import InvalidState
+from engine.text.i18n import render, Msg
+from engine.config import private_path, settings
+from engine.errors import InvalidState
 from cocbot.characters.sheet_values import CAPACITY_MAX, one_use
 
 _FILE = private_path(settings.DATA_DIR / "combat_weapon_list.json")

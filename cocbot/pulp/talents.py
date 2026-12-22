@@ -11,8 +11,8 @@ from cocbot.characters.collection import touch
 from cocbot.characters.models import Investigator, STATUS_DRAFT
 from cocbot.characters.service import InvestigatorService
 from cocbot.db import repo_investigators as repo
-from cocbot.errors import InvalidState, NotFound, ValidationError
-from cocbot.i18n import Msg
+from engine.errors import InvalidState, NotFound, ValidationError
+from engine.text.i18n import Msg
 from cocbot.pulp import data, rules as R
 from cocbot.pulp.hero_creation import HeroCreation
 from cocbot.specializations import prepare

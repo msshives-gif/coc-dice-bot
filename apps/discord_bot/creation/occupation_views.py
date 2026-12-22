@@ -21,9 +21,9 @@ from apps.discord_bot.creation.creation_views import (
 )
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
 from cocbot.characters.collection import check_current
-from cocbot.errors import CharacterError, InvalidState, NotFound, ValidationError
+from engine.errors import CharacterError, InvalidState, NotFound, ValidationError
 from cocbot.catalogue import CATALOG
-from cocbot.i18n import Msg, label, render
+from engine.text.i18n import Msg, label, render
 from cocbot.occupations import catalogue
 from cocbot.occupations.catalogue import Occupation, SlotDef, occupation_name
 from cocbot.occupations.rules import alternative_stats, named_slot, occupation_budget, weapon_families

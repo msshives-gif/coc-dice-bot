@@ -22,15 +22,15 @@ from cocbot.campaigns.party import Award, Readout, Row, award, readout
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, render
-from cocbot.preferences import get_language
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, localize, render
+from engine.text.preferences import get_language
 from engine.storage.one_tx import one_tx
 from cocbot.rolls.check_run import CheckArgs
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.ui.keeper_text import mention
-from cocbot.ui.post_text import split_message
+from engine.text.post_text import split_message
 
 log = logging.getLogger(__name__)
 SELECT_MAX = 25                 # Discord: options in one select menu

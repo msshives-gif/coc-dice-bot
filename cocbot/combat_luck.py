@@ -18,8 +18,8 @@ from typing import Optional
 from cocbot import combat_fire, combat_hits
 from cocbot import combat as C
 from cocbot.rolls.outcome import outcome
-from cocbot.errors import InvalidState
-from cocbot.i18n import Msg, age_seconds
+from engine.errors import InvalidState
+from engine.text.i18n import Msg, age_seconds
 
 
 def set_of(conn: sqlite3.Connection, roll_id: int):

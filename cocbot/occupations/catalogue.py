@@ -14,11 +14,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from cocbot.config import PREFIX, private_path, setting, settings
-from cocbot.i18n import Msg
+from engine.config import PREFIX, private_path, setting, settings
+from engine.text.i18n import Msg
 from cocbot.occupations.zh_parser import CATEGORY_OPTIONS
 from cocbot.rulesets import PULP, normalize
-from cocbot.errors import NotFound
+from engine.errors import NotFound
 
 CATALOGUE_PATH = private_path(settings.DATA_DIR / "occupations" / "occupations.json")
 PULP_CATALOGUE_PATH = private_path(settings.DATA_DIR / "pulp" / "occupations.json")

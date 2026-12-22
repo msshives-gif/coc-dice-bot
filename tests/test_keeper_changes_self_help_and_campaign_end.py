@@ -36,7 +36,7 @@ class KeeperSheetChangesTests(unittest.TestCase):
 
     def test_keeper_change_follows_the_players_writers_and_refuses_outside_the_range(self):
         from cocbot.campaigns.keeper_sheet import keeper_change
-        from cocbot.errors import CharacterError
+        from engine.errors import CharacterError
         res = keeper_change(self.conn, KEEPER, self.camp, self.ada, "Cthulhu Mythos", "+60", "the Necronomicon")
         self.assertEqual((res.old, res.new), (0, 60))
         self.assertIn(("san_max", 99, 39), res.follows)
@@ -62,7 +62,7 @@ class KeeperSheetChangesTests(unittest.TestCase):
 
     def test_upgrade_does_not_reopen_self_help(self):
         from cocbot.campaigns.self_help import self_help
-        from cocbot.errors import InvalidState
+        from engine.errors import InvalidState
         from tests.test_event_kinds import upgrade_event
         for result in ("self_help_succeeded", "self_help_failed", "self_help_skipped"):
             self.camps._log(self.camp, KEEPER, "development_phase")
@@ -74,7 +74,7 @@ class KeeperSheetChangesTests(unittest.TestCase):
         from cocbot.campaigns.quick_adjust import keeper_adjust
         from cocbot.campaigns.sanity_used import development_phase
         from cocbot.campaigns.self_help import self_help
-        from cocbot.errors import CharacterError
+        from engine.errors import CharacterError
         from cocbot.campaigns.sanity_day import assess
         loss = keeper_adjust(self.conn, KEEPER, self.camp, self.ada, {"san": "-10"})     # 10 of 45: indefinitely
         assess(self.conn, KEEPER, self.camp, self.ada, loss.san_event, "en")             # insane, as the post finds
@@ -132,7 +132,7 @@ class KeeperSheetChangesTests(unittest.TestCase):
 
     def test_ending_a_campaign_releases_its_investigators_and_its_channels(self):
         from cocbot.campaigns.lifecycle import end
-        from cocbot.errors import CharacterError
+        from engine.errors import CharacterError
         with self.assertRaises(CharacterError):
             end(self.conn, ALICE, self.camp)                        # the primary Keeper only
         _, names, channels = end(self.conn, KEEPER, self.camp)
@@ -194,7 +194,7 @@ class KeeperSheetChangesTests(unittest.TestCase):
         """The button named one box and spent time with (and on failure removed) another."""
         from cocbot.campaigns.sanity_used import development_phase
         from cocbot.campaigns.self_help import self_help
-        from cocbot.errors import CharacterError
+        from engine.errors import CharacterError
         from cocbot.characters.sheet_edit import SheetRestService
         from cocbot.characters.sheet_values import load
         rest = SheetRestService(self.conn)

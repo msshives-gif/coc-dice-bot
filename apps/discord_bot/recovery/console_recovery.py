@@ -8,8 +8,8 @@ from apps.discord_bot.keeper.keeper_views import AdjustModal, DetailView, ask_co
 from apps.discord_bot.keeper.roster_views import RequestView
 from apps.discord_bot.keeper.console_panels import panel_text
 from cocbot.campaigns.service import CampaignService
-from cocbot.db.connection import get_conn
-from cocbot.i18n import timestamp
+from engine.storage.connection import get_conn
+from engine.text.i18n import timestamp
 
 
 def restore_console(conn, ctx, q):

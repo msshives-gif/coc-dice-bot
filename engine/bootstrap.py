@@ -4,8 +4,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Callable, List, Optional
 
-from cocbot.config import GAME, settings
-from cocbot.db.migrate import migrate
+from engine.config import GAME, settings
+from engine.storage.migrate import migrate
 from engine.game import resolve
 
 

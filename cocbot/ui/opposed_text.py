@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Dict, Sequence
 
 from cocbot.rolls.outcome import outcome
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot.rolls.opposed import Opposed, rank
 from cocbot.rolls.service import Roll
 from cocbot.ui.roll_text import actor_name, dodge_lines, level_name

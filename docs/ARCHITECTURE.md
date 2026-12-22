@@ -8,21 +8,28 @@ to find a feature on both sides of the bot. For a slash command, look up its han
 ## Shared engine
 
 `engine/` sits below the game and its Discord app in the import order. It can use the
-standard library and earlier or same-rank engine modules. Only `engine/discord/` can use
+standard library and earlier or same-rank engine modules. Only `engine/config.py` can use
+the optional dotenv reader. Only `engine/discord/` can use
 discord.py. `tools/layers.py` rejects imports of any game or app from the engine, including
 local and type-only imports. Engine imports have no exceptions in `tools/layers_allowed.txt`.
 
 `engine/game.py` defines the description a launcher supplies. `engine/launch.py` holds the
-interpreter's game selection and checks paths and bot IDs. `engine/rolling/dice.py` supplies raw throws, `engine/storage/one_tx.py`
-nests writes with savepoints and `engine/storage/channel_links.py` finds a channel's campaign.
-`engine/discord/response_watch.py` times the first reply. More shared code can move here
-as its game-specific dependencies move into the description or stay with the game.
+interpreter's game selection and checks paths and bot IDs. `engine/config.py` reads
+the selected game's settings. Keep it directly under `engine/` because
+`engine/config.py::repo_root` finds the project root from the file's parent directory.
+
+`engine/text/` renders the selected catalogue, reads language preferences, names variants
+and splits posts. `engine/errors.py` defines shared refusals and stale screens.
+`engine/rolling/` supplies raw throws, dice expressions and the adjustment parser.
+`engine/storage/` opens connections, runs migrations, nests writes with savepoints and
+finds a channel's campaign. `engine/bootstrap.py` runs migrations from the game's folders
+before loading its content. `engine/discord/response_watch.py` times the first reply.
 
 ## Which game runs
 
 The engine has no default game. A launcher calls `engine/launch.py::choose` with its
-description before importing texts, settings or commands. `cocbot/startup.py` exposes
-the same functions. Importing either `cocbot/` or `apps/discord_bot/` offers
+description before importing texts, settings or commands. Importing either
+`cocbot/` or `apps/discord_bot/` offers
 `cocbot/coc.py::GAME` so the service, scripts and tools can start directly. An offer
 leaves room for an explicit choice until the first call to `engine/launch.py::current`.
 That call accepts the offer if needed, or stops if there is no game. Once chosen,
@@ -47,13 +54,13 @@ settings and command labels. The bot resolves every `module:thing` before login.
 The description supplies the following inputs to shared tools.
 
 - `Game.dice_terms` names a function that returns a mapping from lowercase words to
-  `cocbot/rolls/expression.py::NamedTerm`. Each entry gives a label key and one signed
+  `engine/rolling/expression.py::NamedTerm`. Each entry gives a label key and one signed
   number or dice expression, or a refusal. Pass `None` to learn the words before reading
   a sheet. Only a valid expression using a word needs the character lookup.
   `cocbot/campaigns/checks.py::dice_terms` gets `db` from
   `cocbot/characters/sheet_values.py::damage_bonus_of`. Typed NPC damage uses the same
   parser and refuses named terms. `Game.adjust_digits` limits each number read by
-  `cocbot/campaigns/adjust_parse.py::parse_adjust`, excluding its sign.
+  `engine/rolling/adjust.py::parse_adjust`, excluding its sign.
 - `Texts.locale_prefixes` maps Discord locales to catalogue columns. The first column is
   the fallback and only a pair offers `both`. `Texts.names` supplies names for
   `name_params` and `variant_params` identifies message fields that use `Game.variants`.
@@ -66,7 +73,7 @@ from Discord’s developer portal and a database path under its own data directo
 token stops startup. The authenticated account must match before opening storage or adding
 commands. Call of Cthulhu keeps its optional file, `COC_ENV_FILE` override and environment precedence.
 
-Before migration, `cocbot/db/migrate.py::check_database` compares the lowest recorded migration’s
+Before migration, `engine/storage/migrate.py::check_database` compares the lowest recorded migration’s
 filename. Call of Cthulhu refuses only a mismatch with `001_core_schema.sql`, so untracked and interrupted installs can
 upgrade. Other games require an empty database, just the runner’s empty ledger, or their own
 ledger. A refusal leaves data intact, though SQLite may fold a write-ahead log into the file
@@ -87,10 +94,10 @@ without loading the sheet editor.
 
 | In import order | What to look for |
 |---|---|
-| Event kinds, text, errors, configuration | `cocbot/event_kinds.py` supplies stored History names, including keys for `cocbot/catalogue.py`. `cocbot/i18n.py` renders the texts. `cocbot/errors.py` defines shared exceptions. Investigator-specific refusals live in `cocbot/characters/errors.py`. |
-| Database, mechanics, characters | `cocbot/db/connection.py` opens the database. `cocbot/characters/skill_bases.py` computes skill bases. `cocbot/characters/sheet_values.py` reads the rest of the sheet. `cocbot/characters/sheet_log.py` records edits in History. |
-| Posts, campaigns, creation | `cocbot/ui/post_text.py` splits posts. Campaigns own membership and rules. Creation owns the occupation catalogues. |
-| Bootstrap | `cocbot/bootstrap.py::bootstrap` applies migrations before syncing the standard and Pulp occupation catalogues. |
+| Event kinds, text, errors, configuration | `cocbot/event_kinds.py` supplies stored History names, including keys for `cocbot/catalogue.py`. `engine/text/i18n.py` renders the texts. `engine/errors.py` defines shared exceptions. Investigator-specific refusals live in `cocbot/characters/errors.py`. |
+| Database, mechanics, characters | `engine/storage/connection.py` opens the database. `cocbot/characters/skill_bases.py` computes skill bases. `cocbot/characters/sheet_values.py` reads the rest of the sheet. `cocbot/characters/sheet_log.py` records edits in History. |
+| Posts, campaigns, creation | `engine/text/post_text.py` splits posts. Campaigns own membership and rules. Creation owns the occupation catalogues. |
+| Bootstrap | `engine/bootstrap.py::bootstrap` applies migrations before syncing the standard and Pulp occupation catalogues. |
 | Play, sheet, Keeper, reports | The five moments of play share a rank. `cocbot/characters/sheet_edit.py` holds form validation and writes. The Keeper tools and reports can use both play and sheet code. |
 
 ### Investigator and creation services
@@ -127,7 +134,7 @@ instructions live in `cocbot/ui/talent_text.py` so the Console and the sheet can
 `cocbot/pulp/states.py` and `cocbot/pulp/states_std.py`. Use `cocbot/pulp/condition_text.py`
 for labels and changes on either ruleset and `cocbot/ui/wound_text.py` for wounds and healing.
 
-`cocbot/ui/ruleset_text.py` supplies ruleset names and join notes. The Keeper Console reads
+`engine/text/variant_text.py` supplies ruleset names and join notes. The Keeper Console reads
 Pulp settings and History from `cocbot/ui/pulp_text.py`, which also holds reference topics.
 For spending and recovery see `cocbot/ui/luck_text.py`. For tables and random talents see
 `cocbot/ui/table_text.py`.
@@ -241,7 +248,7 @@ Database triggers refuse an active selection whose investigator is not owned by 
 
 ### Hand repairs
 
-Open a repair connection with `cocbot.db.connection.connect`. Migration 185's triggers call
+Open a repair connection with `engine.storage.connection.connect`. Migration 185's triggers call
 `sheet_write` and `sheet_event`, which the factory registers on each connection. A plain SQLite
 connection lacks these functions and can fail on a sheet or History write.
 
@@ -256,8 +263,12 @@ The same from code, on a backup with the intended database path and investigator
 
 ```python
 from contextlib import closing
-from cocbot.db.connection import connect
-with closing(connect("bot.sqlite3")) as db, db:
+import cocbot  # Offer Call of Cthulhu before the engine reads settings.
+from engine.config import settings
+from engine.storage.connection import connect
+
+backup = settings.ROOT / "backup" / "bot.sqlite3"
+with closing(connect(backup)) as db, db:
     db.execute("UPDATE investigators SET notes=? WHERE investigator_id=?", ("Corrected", 42))
 ```
 

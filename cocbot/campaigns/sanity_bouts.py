@@ -19,11 +19,11 @@ from typing import Optional, Tuple
 from dataclasses import replace
 
 from cocbot import event_kinds as ek
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 from cocbot.pulp import data
 from cocbot.rulesets import PULP
-from cocbot.errors import CharacterError
-from cocbot.campaigns.adjust_parse import parse_adjust
+from engine.errors import CharacterError
+from engine.rolling.adjust import parse_adjust
 from cocbot.campaigns.sanity_day import News, SHOCK_IDS, _int, _source, _start_point, shock_loss
 from cocbot.campaigns.standing import refusal
 from cocbot.campaigns.carried import CONDITION_HEADS, PHOBIA_HEADS

@@ -8,11 +8,11 @@ import discord
 from discord import app_commands
 
 from apps.discord_bot.posts import replies
-from cocbot.errors import CharacterError
+from engine.errors import CharacterError
 
 from apps.discord_bot.play.rolls.check_post import campaign_name, outsider_line
-from cocbot.db.connection import get_conn
-from cocbot.i18n import render
+from engine.storage.connection import get_conn
+from engine.text.i18n import render
 from cocbot.rolls.service import RollService
 from cocbot.ui.roll_text import detail_fields, recent_line
 from cocbot.pulp.runs import history_grade

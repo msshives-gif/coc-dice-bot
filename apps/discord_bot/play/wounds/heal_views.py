@@ -19,9 +19,9 @@ from cocbot.event_kinds import PULP_HEAL as HEAL_EVENT
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.records import resource_max, resource_value
 from cocbot.campaigns.service import CampaignService, CampaignService as _CS
-from cocbot.errors import CharacterError, InvalidState, NotFound
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, localize, render
+from engine.errors import CharacterError, InvalidState, NotFound
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, localize, render
 from cocbot.pulp import rules as R
 from cocbot.pulp.judged import medicine_point, first_aid_before
 from engine.storage.one_tx import one_tx

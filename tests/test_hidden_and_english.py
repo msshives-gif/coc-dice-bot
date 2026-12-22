@@ -24,8 +24,7 @@ class HiddenAndEnglishTests(unittest.TestCase):
         from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.play.luck.pulp_cog import PulpCog
         from cocbot.characters.service import InvestigatorService
-        from cocbot.bootstrap import bootstrap
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
 
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
@@ -59,7 +58,7 @@ class HiddenAndEnglishTests(unittest.TestCase):
         return self.loop.run_until_complete(coro)
 
     def conn(self):
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         return get_conn(self.db)
 
     def check(self, uid, text, natural, channel=LOUNGE, hidden=False):
@@ -134,7 +133,7 @@ class HiddenAndEnglishTests(unittest.TestCase):
 
     def test_skill_lists_follow_the_users_language(self):
         from cocbot.db.repo_skill_defs import search_skills
-        from cocbot.preferences import set_language
+        from engine.text.preferences import set_language
         with self.conn() as c:
             en = dict(search_skills(c, "spot", 25, "en"))["spot_hidden"]
             zh = dict(search_skills(c, "spot", 25, "zh"))["spot_hidden"]

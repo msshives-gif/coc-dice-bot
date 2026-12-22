@@ -23,8 +23,8 @@ from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, service, OwnedView
 from cocbot.characters import age as age_rules
 from cocbot.characters.service import AGE_MAX, AGE_MIN
 from cocbot.characters.characteristics import parse_int
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.i18n import Msg, label, localize, render
+from engine.errors import CharacterError, InvalidState
+from engine.text.i18n import Msg, label, localize, render
 from cocbot.mechanics.derived import CHARACTERISTICS, movement_rate
 
 

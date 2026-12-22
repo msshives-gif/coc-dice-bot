@@ -19,10 +19,10 @@ import discord
 from cocbot import combat_pick as P
 from cocbot import weapon_list as WL, combat as C, combat_ammo as A
 from cocbot.campaigns.modern import weapons_on
-from cocbot.errors import CharacterError, InvalidState
+from engine.errors import CharacterError, InvalidState
 from cocbot.rolls.check_run import PickNeeded
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render, Msg
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, render, Msg
 from cocbot.campaigns.checks import plan_check
 from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators

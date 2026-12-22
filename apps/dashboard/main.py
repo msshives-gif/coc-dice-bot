@@ -5,7 +5,8 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from cocbot.config import settings
+import cocbot  # Offer this game before loading engine settings or texts.
+from engine.config import settings
 
 app = FastAPI(title="CoC Dice Bot Dashboard")
 

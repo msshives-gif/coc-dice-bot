@@ -24,8 +24,8 @@ from cocbot.event_kinds import KEEPER_SKILL as SKILL_EVENT
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import CHAR_COLUMNS, Investigator
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import InvalidState, NotFound, ValidationError
-from cocbot.i18n import Msg, render
+from engine.errors import InvalidState, NotFound, ValidationError
+from engine.text.i18n import Msg, render
 from cocbot.db.repo_skill_defs import skill_names
 from engine.storage.one_tx import one_tx
 from cocbot.mechanics.generation import characteristic_max

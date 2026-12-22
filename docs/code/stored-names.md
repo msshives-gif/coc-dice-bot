@@ -24,7 +24,7 @@ The safe pattern is to keep the old name and, if a new one is wanted, make every
 the code: `cocbot/campaigns/sanity_bouts.py::_pick_codes` maps the old condition name `acromania` to its current
 table entry, because old conditions and History rows still carry it.
 
-What is not stored: class names and module names (no pickles; `Msg.__reduce__` in `cocbot/i18n.py` turns a message
+What is not stored: class names and module names (no pickles; `Msg.__reduce__` in `engine/text/i18n.py` turns a message
 into plain text). Two runtime checks compare class names as strings in `apps/discord_bot/play/combat/combat_views.py`.
 `_button_kind` uses `MajorConView`, `StabilisedView`, `DyingView` and `StdDyingView` for the closing line.
 `applied_post` also checks `MajorConView` to drop an obsolete wound and avoid offering a second CON roll.
@@ -47,14 +47,14 @@ Each family says where the name is written, where it is read, one example, and w
 
 ### Migration numbers
 
-- **Written:** `schema_migrations(version, name)`, by `cocbot/db/migrate.py::migrate`.
-- **Read:** `cocbot/db/migrate.py::applied_versions` reads only `version`; `migrate` skips a file whose number is
+- **Written:** `schema_migrations(version, name)`, by `engine/storage/migrate.py::migrate`.
+- **Read:** `engine/storage/migrate.py::applied_versions` reads only `version`; `migrate` skips a file whose number is
   in that set.
 - **Rule:** the three-digit number is frozen; the descriptive part of the file name may change, with one
-  exception: `001_core_schema.sql` must never be renamed, because `cocbot/db/migrate.py::check_database`
+  exception: `001_core_schema.sql` must never be renamed, because `engine/storage/migrate.py::check_database`
   compares the stored `name` of the lowest recorded migration with it and refuses the database when they
   differ. Changing a number re-runs that migration on every database. Two files with one number raise
-  `RuntimeError` in `cocbot/db/migrate.py::discover`. Upstream owns numbers below 100, this fork 100 and up, and
+  `RuntimeError` in `engine/storage/migrate.py::discover`. Upstream owns numbers below 100, this fork 100 and up, and
   `data/sql/100_pulp.sql` must never be edited (`AGENTS.md`).
 - **Example:** `183_questions.sql` is version 183.
 
@@ -63,7 +63,7 @@ Each family says where the name is written, where it is read, one example, and w
 - **Written:** migration `data/sql/185_sheet_outbox.py` creates triggers `sheet_<table>_<INSERT|UPDATE|DELETE>`
   that call `sheet_write(...)`, and trigger `sheet_history` on `campaign_events` that calls `sheet_event(...)`.
 - **Registered:** `cocbot/db/sheet_outbox.py::install` registers both with `create_function`;
-  `cocbot/db/connection.py::connect` calls it on every connection the project opens.
+  `engine/storage/connection.py::connect` calls it on every connection the project opens.
 - **Rule:** renaming either Python-side name makes every write that fires one of these triggers fail with "no such
   function": updates to a ready investigator, and inserts, updates and deletes of its skills, ticks, talents,
   weapons, conditions and carried marks, and every History row that names an investigator and a field (other than `roll` rows). A plain `sqlite3.connect` lacks the
@@ -309,9 +309,9 @@ Rewording one of those keys stops the bot recognising posts made before the ids,
 
 ### Text keys in stored rows
 
-- **Stored message JSON.** `cocbot/i18n.py::encode_msgs` stores a list of messages as
+- **Stored message JSON.** `engine/text/i18n.py::encode_msgs` stores a list of messages as
   `[{"msg": key, "params": {...}, "text": English}]`, with nested messages stored the same way and dicts as
-  `{"dict": {...}}`; `cocbot/i18n.py::decode_msgs` turns them back into messages. Columns that hold it:
+  `{"dict": {...}}`; `engine/text/i18n.py::decode_msgs` turns them back into messages. Columns that hold it:
   `investigators.creation_notes` (written at Finish by `cocbot/characters/service.py::InvestigatorService._finalize`
   and by the sheet import, read by `apps/discord_bot/sheet/sheet_embed.py::creation_notes_field`), the `notes` of
   `investigators.imported_sheet` (`cocbot/export/sheet_import.py::stored_notes`), and `campaign_events.new_value`

@@ -114,7 +114,7 @@ class KeeperAdjustBase(unittest.TestCase):
     def setUp(self):
         play.PulpDiscordTests.setUp(self, seed=_campaigns, in_memory=True)
         self.cid, self.erin_id, self.lamp = self.campaign_ids
-        from cocbot.db.connection import connect
+        from engine.storage.connection import connect
         self.reader = connect(self.db)          # one connection for the test's own reads and writes (suite time)
 
     def tearDown(self):
@@ -189,7 +189,7 @@ class WhoTests(KeeperAdjustBase):
         from apps.discord_bot.sheet.sheet_embed import sheet_embed
         from apps.discord_bot.sheet.sheet_pages import _add_fitting
         from cocbot.characters.service import InvestigatorService
-        from cocbot.i18n import label
+        from engine.text.i18n import label
         from cocbot.rolls.improvement import set_tick
         from discord import Embed
         svc = InvestigatorService(self.reader)
@@ -208,7 +208,7 @@ class WhoTests(KeeperAdjustBase):
     def test_heavy_bilingual_keeper_sheet_reserves_conditions(self):
         from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
         from apps.discord_bot.sheet.sheet_embed import sheet_embed
-        from cocbot.i18n import label
+        from engine.text.i18n import label
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvestigatorService
         from cocbot.rolls.improvement import set_tick
@@ -398,8 +398,8 @@ class InputTests(KeeperAdjustBase):
 class ParserTests(unittest.TestCase):
     def test_the_keepers_panel_parser_refuses_non_ascii_digits(self):
         """parse_adjust, repaired once, refuses a digit that is not ASCII instead of crashing or reading it."""
-        from cocbot.errors import ValidationError
-        from cocbot.campaigns.adjust_parse import parse_adjust
+        from engine.errors import ValidationError
+        from engine.rolling.adjust import parse_adjust
         for typed in ("²", "٣", "３", "+٣", "-²"):
             with self.subTest(typed=typed):
                 with self.assertRaises(ValidationError):

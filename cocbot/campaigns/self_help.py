@@ -32,8 +32,8 @@ from cocbot.event_kinds import (
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.membership import KEEPER_ROLES, Forbidden
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import InvalidState, NotFound
-from cocbot.i18n import Msg
+from engine.errors import InvalidState, NotFound
+from engine.text.i18n import Msg
 from cocbot.rulesets import PULP
 from cocbot.characters.sheet_values import load
 from cocbot.db import repo_investigators as repo
@@ -172,7 +172,7 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
         box = marked_key(conn, investigator_id) if key else None
         permanent = cleared = hardened_set = False
         if new != san:
-            from cocbot.i18n import render
+            from engine.text.i18n import render
             ev = svc._log(campaign_id, actor_id, ek.SAN_OUTSIDE_DAY, investigator_id, "san", san, new,
                           render("fx13k_sh_reason", "en"))
             svc._set_value(campaign_id, investigator_id, "san", new, actor_id, source=ev)

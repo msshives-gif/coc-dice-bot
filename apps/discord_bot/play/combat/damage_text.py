@@ -7,8 +7,8 @@ from cocbot import combat as C
 from cocbot import weapon_list as WL
 from cocbot.combat_apply import BLAST_RINGS
 from cocbot.combat_damage import _name_of_conn
-from cocbot.db.connection import get_conn
-from cocbot.i18n import render
+from engine.storage.connection import get_conn
+from engine.text.i18n import render
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService
 from cocbot.campaigns.sanity_bouts import trigger_names

@@ -4,9 +4,9 @@ from cocbot.event_kinds import UNDERSTANDING_USED as EVENT
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.sheet_log import playing_campaign_id
 from cocbot.characters.collection import touch
-from cocbot.errors import InvalidState
+from engine.errors import InvalidState
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.pulp.service import PulpService
 from cocbot.rulesets import PULP
 

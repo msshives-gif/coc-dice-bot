@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
 from cocbot.pulp import data
 

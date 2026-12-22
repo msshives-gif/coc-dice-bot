@@ -12,8 +12,8 @@ from apps.discord_bot.creation.skill_picker_views import PickerMixin, picker_sta
 from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
 from apps.discord_bot.posts.panels import Ctx
 from cocbot import specializations as specs
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.i18n import Msg, label
+from engine.errors import CharacterError, InvalidState
+from engine.text.i18n import Msg, label
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.rules import choice_count, is_choice, named_slot, pick_positions, slot_picks, weapon_families
 from cocbot.occupations.choices import ChoicesChanged, load_picks

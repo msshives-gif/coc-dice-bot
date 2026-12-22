@@ -17,7 +17,7 @@ import re
 from collections import Counter
 from typing import Dict, List, Mapping, Optional, Tuple
 
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.mechanics.derived import CHARACTERISTICS
 from cocbot.mechanics.generation import QUICK_FIRE_CORE, QUICK_FIRE_OTHERS
 from cocbot.rulesets import PULP

@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from typing import List, Optional, Sequence, Tuple
 
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
-from cocbot.ui.post_text import MESSAGE_LIMIT, data_lang, split_groups
+from engine.text.post_text import MESSAGE_LIMIT, data_lang, split_groups
 from cocbot.ui.talent_text import part_list_lines, talent_display
 
 # /pulp table choices (3.1-3.3, 4.3, 1.8).

@@ -33,11 +33,11 @@ from cocbot.characters.check_target import (
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import playing_campaign
 from engine.storage.channel_links import thread_parent
-from cocbot.errors import CharacterError
+from engine.errors import CharacterError
 from cocbot.characters.sheet_values import load_weapons
 from cocbot.combat_dual import with_args
-from cocbot.db.connection import get_conn
-from cocbot.i18n import render
+from engine.storage.connection import get_conn
+from engine.text.i18n import render
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
 from cocbot.pulp.roll_talent_service import RollStored
 from cocbot.pulp.roll_talents import declare_choices, settle_choices, combined_choices
@@ -189,7 +189,7 @@ def register_check(bot) -> app_commands.Command:
                 if question and stored and out.roll:
                     stored(out.roll)
         except CheckTargetError as e:
-            from cocbot.i18n import localize
+            from engine.text.i18n import localize
             await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return
         except CharacterError as e:

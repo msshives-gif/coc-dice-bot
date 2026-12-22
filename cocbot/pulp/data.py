@@ -14,8 +14,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
-from cocbot.config import private_path, settings
-from cocbot.i18n import render
+from engine.config import private_path, settings
+from engine.text.i18n import render
 
 CHARACTERISTICS = ("STR", "CON", "SIZ", "DEX", "APP", "INT", "POW", "EDU")
 GROUP_TOKENS: Dict[str, str] = {

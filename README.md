@@ -474,7 +474,7 @@ Pulp Cthulhu:
 
 The bot speaks English and Chinese. Adding a third language is a code change, not only data:
 the bot's own text is in `cocbot/catalogue.py` (English and Chinese for every entry), the languages
-`/language` offers are `cocbot/i18n.py::LANGS`, and skill lookup searches the languages in
+`/language` offers are `engine/text/i18n.py::LANGS`, and skill lookup searches the languages in
 `cocbot/db/repo_skill_defs.py::SUPPORTED_LANGS`. Skill names and aliases for the new language
 go in a new migration that inserts into `skill_def_i18n` and `skill_def_aliases` (copy the shape
 of `data/sql/004_seed_i18n_en.sql`), numbered 101 or above: numbers below 100 belong to the

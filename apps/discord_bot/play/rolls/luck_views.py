@@ -12,9 +12,9 @@ from apps.discord_bot.play.rolls.check_post import roll_embed
 from apps.discord_bot.play.rolls.roll_views import roll_view, settle_change
 
 from cocbot.rolls.outcome import outcome
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, render
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import LuckStatus, RollService
 from cocbot.ui.roll_text import difficulty_name, actor_name

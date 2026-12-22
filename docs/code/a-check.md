@@ -15,7 +15,7 @@ when a talent changes the choices.
 
 Two things to know before reading the hops:
 
-- Every connection comes from `cocbot/db/connection.py::get_conn`. Python's `sqlite3` starts a deferred
+- Every connection comes from `engine/storage/connection.py::get_conn`. Python's `sqlite3` starts a deferred
   transaction on the first write and commits nothing by itself. Most writers here open their own
   transaction with the same few lines: commit whatever is open, `BEGIN IMMEDIATE`, write, commit or roll
   back. Called on a plain connection, such a writer quietly commits any earlier uncommitted work.

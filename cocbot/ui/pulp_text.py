@@ -7,11 +7,11 @@ from typing import List, Optional, Tuple
 from cocbot import event_kinds as ek
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.characters.models import Investigator
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
-from cocbot.ui.post_text import FIELD_LIMIT, data_lang
+from engine.text.post_text import FIELD_LIMIT, data_lang
 from cocbot.ui.talent_text import _both, part_name, tag, talent_display
 
 REFERENCE_TOPICS = ("luck", "healing", "dying", "combat", "psychic", "casting", "dual_wielding", "mooks", "cash",

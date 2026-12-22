@@ -23,7 +23,8 @@ else:
     # cross_version starts a dedicated interpreter in each checkout.
     source = Path.cwd()
     restart_case = True
-if not all((source / p).is_file() for p in ("tests/helpers.py", "apps/discord_bot/main.py", "cocbot/config.py")):
+if (not all((source / p).is_file() for p in ("tests/helpers.py", "apps/discord_bot/main.py"))
+        or not any((source / p).is_file() for p in ("engine/config.py", "cocbot/config.py"))):
     sys.exit("expected a bot checkout")
 sys.dont_write_bytecode = True
 sys.path[:] = [str(source)] + [p for p in sys.path if Path(p).resolve() not in
@@ -175,8 +176,14 @@ except ModuleNotFoundError as exc:
         raise
     from cocbot.characters.sheet_rest import SheetRestService  # earlier checkouts
 from cocbot.pulp.service import PulpService
-from cocbot.preferences import set_language
-from cocbot.db.connection import connect
+if (source / "engine/text/preferences.py").is_file():
+    from engine.text.preferences import set_language
+else:
+    from cocbot.preferences import set_language
+if (source / "engine/storage/connection.py").is_file():
+    from engine.storage.connection import connect
+else:
+    from cocbot.db.connection import connect
 # Select the dice singleton from the checkout being recorded, including pre-engine releases.
 if (source / "engine/rolling/dice.py").is_file():
     from engine.rolling import dice as game_dice

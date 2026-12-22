@@ -20,9 +20,9 @@ from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.pulp import data
 from cocbot.pulp.service import PulpService

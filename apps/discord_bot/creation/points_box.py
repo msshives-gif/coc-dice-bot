@@ -13,8 +13,8 @@ from apps.discord_bot.posts.panels import Ctx
 from cocbot import specializations as specs
 from cocbot.characters import experience as xp
 from cocbot.characters.experience import ExperienceService, PackageRejected
-from cocbot.errors import CharacterError, ValidationError
-from cocbot.i18n import Msg, render
+from engine.errors import CharacterError, ValidationError
+from engine.text.i18n import Msg, render
 from cocbot.db.repo_skill_defs import resolve_skill, skill_names
 from cocbot.occupations import catalogue
 from cocbot.occupations.rules import CTHULHU_MYTHOS, MODE_SET

@@ -12,9 +12,9 @@ from cocbot.campaigns import sanity_loss as SL
 from cocbot.campaigns.concealed import concealed_campaign
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.sanity_loss import stored
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, render
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, localize, render
 from cocbot.rulesets import PULP
 from cocbot.ui.sanity_loss_text import loss_text
 

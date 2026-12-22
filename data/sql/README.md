@@ -1,4 +1,4 @@
-Versioned migrations, applied in numeric order by `cocbot/db/migrate.py`
+Versioned migrations, applied in numeric order by `engine/storage/migrate.py`
 (at bot start-up, or `python scripts/apply_sql.py`). Each is recorded in
 `schema_migrations` and runs once.
 

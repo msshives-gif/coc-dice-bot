@@ -10,16 +10,15 @@ try:
 except ImportError:  # offline tools and installations without the optional dependency
     dotenv_values = load_dotenv = None
 
-from cocbot.i18n import render
-from engine.launch import RESERVED, names_original, os_path, same_file, token_bot_id, valid_id
-from cocbot.startup import current
+from engine.text.i18n import render
+from engine.launch import RESERVED, current, names_original, os_path, same_file, token_bot_id, valid_id
 
 GAME = current()
 PREFIX = GAME.env_prefix
 
 
 def repo_root() -> Path:
-    # cocbot/config.py -> cocbot -> repo root
+    # engine/config.py -> engine -> repo root
     return Path(__file__).resolve().parents[1]
 
 
@@ -146,7 +145,7 @@ class Settings:
         "DISCORD_GUILD_ID" if GAME.first_install else PREFIX + "DISCORD_GUILD_ID"))
     ISSUES_URL: str = field(default_factory=lambda: setting(PREFIX + "ISSUES_URL", GAME.issues_url).strip())
 
-    DEFAULT_RULESET: str = field(default_factory=lambda: setting(GAME.variant_env).strip() or GAME.default_variant)
+    DEFAULT_VARIANT: str = field(default_factory=lambda: setting(GAME.variant_env).strip() or GAME.default_variant)
 
     # Blank sheets for PDF export.
     SHEETS_DIR: Path = field(

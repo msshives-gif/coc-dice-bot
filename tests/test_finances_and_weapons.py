@@ -7,7 +7,7 @@ import unittest
 
 from cocbot.characters import sheet_edit, sheet_values
 from cocbot.characters.service import InvestigatorService
-from cocbot.db.connection import get_conn
+from engine.storage.connection import get_conn
 from tests.helpers import fresh_db
 
 ALICE, GUILD = 111, 900

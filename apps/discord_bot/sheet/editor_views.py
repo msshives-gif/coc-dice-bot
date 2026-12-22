@@ -24,9 +24,9 @@ from apps.discord_bot.sheet.sheet_embed import sheet_embed
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import check_current, playing_campaign
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, render, localize, label as _label, render as _render
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, render, localize, label as _label, render as _render
 from cocbot.mechanics import generation, arrangement
 from cocbot.campaigns.creation import talents_in_force
 from cocbot.campaigns.checks import roller_investigator
@@ -35,7 +35,7 @@ from cocbot.pulp import data
 from cocbot.characters import experience
 
 # "Finish unchecked" (no occupation chosen) only certifies the characteristics: its message is
-# cocbot.i18n "b16p1_finished_basic" (in the viewer's language).
+# engine.text.i18n "b16p1_finished_basic" (in the viewer's language).
 
 
 def selection_notice(svc, ctx, inv, everywhere=False):

@@ -24,9 +24,9 @@ from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.panels import Ctx, OwnedView, ConfirmView
 from cocbot.campaigns.membership import Campaign, KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, render, Msg
+from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, localize, render, Msg
 from engine.rolling import dice
 from cocbot.pulp.luck_preview import PulpExpectation
 from cocbot.pulp.service import PulpService, SanityBout

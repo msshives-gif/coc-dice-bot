@@ -9,8 +9,8 @@ from cocbot.characters.collection import touch
 from cocbot.characters.models import Investigator, STATUS_DRAFT
 from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import skill_display_names
-from cocbot.errors import InvalidState, ValidationError
-from cocbot.i18n import Msg
+from engine.errors import InvalidState, ValidationError
+from engine.text.i18n import Msg
 from cocbot.occupations.choices import archetype_skill_keys, load_archetype_points, sync_allocated_skills
 from cocbot.occupations.service import CreationService
 from cocbot.pulp import data, rules as R

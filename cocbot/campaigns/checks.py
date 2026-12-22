@@ -31,9 +31,9 @@ from cocbot.characters.check_target import CheckTarget, resolve_check_target
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.sheet_values import damage_bonus_of
-from cocbot.errors import InvalidState
-from cocbot.i18n import Msg, render
-from cocbot.rolls.expression import NamedTerm
+from engine.errors import InvalidState
+from engine.text.i18n import Msg, render
+from engine.rolling.expression import NamedTerm
 from cocbot.rulesets import PULP, default_ruleset
 
 

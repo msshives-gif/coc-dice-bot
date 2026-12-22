@@ -123,7 +123,7 @@ Find the openers with `grep -rn "BEGIN IMMEDIATE" apps cocbot engine scripts` an
   back.
 - **Answering a stored question.** `cocbot/campaigns/questions.py::answering` is `one_tx` plus the
   question's checks before the yield and `finish` after it. `apps/discord_bot/posts/questions.py::Question.answering`
-  wraps it and also installs `cocbot/db/connection.py::using_connection`, so any helper in the block that
+  wraps it and also installs `engine/storage/connection.py::using_connection`, so any helper in the block that
   calls `get_conn` for the same database gets the transaction's connection instead of a new one. Send
   to Discord only after the block has closed.
 - **Writers that join the caller's transaction.** Some functions write without opening or committing:
@@ -147,5 +147,5 @@ Find the openers with `grep -rn "BEGIN IMMEDIATE" apps cocbot engine scripts` an
   `cocbot/combat.py::record_range` commits on the connection it is given.
 
 The sheet outbox rows are written by triggers on whatever connection makes the change, so they commit or
-roll back with it. Every connection must come from `cocbot/db/connection.py::connect` (through `get_conn`),
+roll back with it. Every connection must come from `engine/storage/connection.py::connect` (through `get_conn`),
 which registers `sheet_write` and `sheet_event`. A plain `sqlite3` connection fails on a sheet write.

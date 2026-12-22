@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 from cocbot.event_kinds import PULP_HEAL, PULP_LUCK
 from cocbot.campaigns.service import CampaignService
-from cocbot.db.connection import connect
-from cocbot.db.migrate import discover, migrate
+from engine.storage.connection import connect
+from engine.storage.migrate import discover, migrate
 from cocbot.ui.keeper_text import event_line
 from tests.helpers import fresh_db
 
@@ -204,7 +204,7 @@ class HistoryUpgradeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         with closing(connect(":memory:")) as db:
-            with patch("cocbot.db.migrate.discover", return_value=[m for m in discover() if m.version <= 194]):
+            with patch("engine.storage.migrate.discover", return_value=[m for m in discover() if m.version <= 194]):
                 migrate(db)
             db.execute("INSERT INTO campaigns(name,created_by) VALUES ('Masks','7')")
             db.commit()
@@ -212,7 +212,7 @@ class HistoryUpgradeTests(unittest.TestCase):
 
     def setUp(self):
         # A future migration must not run between 195 and the row comparison.
-        self.enterContext(patch("cocbot.db.migrate.discover", return_value=[m for m in discover() if m.version <= 195]))
+        self.enterContext(patch("engine.storage.migrate.discover", return_value=[m for m in discover() if m.version <= 195]))
 
     def previous_db(self):
         db = self.enterContext(closing(connect(":memory:")))

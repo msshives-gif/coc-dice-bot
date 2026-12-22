@@ -11,8 +11,8 @@ from cocbot.campaigns.rules import RulesError, CampaignRules, from_json, validat
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from cocbot.db import repo_investigators as repo
-from cocbot.db.connection import connect
-from cocbot.db.migrate import MIGRATIONS_DIR, applied_versions, migrate
+from engine.storage.connection import connect
+from engine.storage.migrate import MIGRATIONS_DIR, applied_versions, migrate
 from tests.helpers import fresh_db
 
 ALICE, KEEPER = "1001", "100"
@@ -175,7 +175,7 @@ class PulpSkillTests(unittest.TestCase):
 class RunnerTests(unittest.TestCase):
     def test_fork_migration_100_runs_after_015(self):
         """The fork numbers its migrations from 100; the runner orders by number, so 100 follows 015."""
-        from cocbot.db.migrate import discover
+        from engine.storage.migrate import discover
         names = [m.name for m in discover()]
         self.assertIn("100_pulp.sql", names)
         self.assertNotIn("016_pulp.sql", names)

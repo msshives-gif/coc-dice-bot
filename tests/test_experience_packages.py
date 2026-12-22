@@ -75,7 +75,7 @@ class ExperiencePackageTests(unittest.TestCase):
         """Review showed only the elective's 10 while Finish wrote 25, and with a package of 95 Finish
         wrote 105 Mythos and a maximum Sanity of -6."""
         from cocbot.occupations import rules
-        from cocbot.errors import InvalidState
+        from engine.errors import InvalidState
         from cocbot import specializations as sp
         cs = CreationService(self.conn)
         cs.set_occupation(ALICE, self.id, "occultist")
@@ -110,7 +110,7 @@ class PackageScreenNamingTests(unittest.TestCase):
         from apps.discord_bot.creation import experience_views as xv
         from apps.discord_bot.creation.creation_views import render_step
         from apps.discord_bot.posts.panels import Ctx
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         from cocbot.occupations.choices import load_package_points
         from tests.fakes import fake_interaction, set_input
         tmp = tempfile.TemporaryDirectory()

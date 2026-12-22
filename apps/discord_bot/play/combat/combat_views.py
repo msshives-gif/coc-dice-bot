@@ -13,12 +13,12 @@ from apps.discord_bot.play.combat.damage_text import blast_lines, damage_weapon,
 from cocbot import combat as C
 from cocbot.combat_apply import Applied, free_reverted
 from cocbot.combat_damage import _investigator
-from cocbot.errors import CharacterError, InvalidState
+from engine.errors import CharacterError, InvalidState
 from cocbot.combat_sets import _with_run
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, localize, render
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, localize, render
 from cocbot.rulesets import PULP
-from cocbot.ui.post_text import split_message
+from engine.text.post_text import split_message
 from cocbot.ui.quick_adjust_text import result_text, format_hit
 from cocbot.rolls.service import RollService
 from cocbot.campaigns.membership import KEEPER_ROLES

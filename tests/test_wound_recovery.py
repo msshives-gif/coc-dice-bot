@@ -262,7 +262,7 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
         hit = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='hp'")[0][0]
         change("0")
         before = self.snapshot()
-        from cocbot.errors import InvalidState
+        from engine.errors import InvalidState
         with self.conn() as c:
             with self.assertRaises(InvalidState) as refused:
                 CampaignService(c).revert(KEEPER, self.cid, hit)

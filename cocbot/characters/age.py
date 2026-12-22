@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional, Tuple
 
 from cocbot.characters.models import CHAR_COLUMNS
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 from cocbot.mechanics.derived import CHARACTERISTICS
 from cocbot.mechanics.arrangement import live_rolls
 from cocbot.mechanics.generation import investigator_max

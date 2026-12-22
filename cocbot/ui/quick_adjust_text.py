@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import List
 
 from cocbot.campaigns.quick_adjust import QuickChange, QuickResult
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import resource_name

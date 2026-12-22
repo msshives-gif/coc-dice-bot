@@ -16,7 +16,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.standing import require
 from cocbot.characters.collection import touch
 from cocbot.db import repo_investigators as repo
-from cocbot.errors import InvalidState, NotFound
+from engine.errors import InvalidState, NotFound
 from cocbot.event_kinds import (
     SANITY_INSANITY as INSANITY,
     SANITY_MYTHOS as MYTHOS,
@@ -24,7 +24,7 @@ from cocbot.event_kinds import (
     SANITY_MYTHOS_SAN as MYTHOS_SAN,
     SANITY_WITHDRAWN as WITHDRAWN,
 )
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 
 MYTHOS_FIRST, MYTHOS_LATER = 5, 1     # p. 164
 CTHULHU_MYTHOS = "cthulhu_mythos"

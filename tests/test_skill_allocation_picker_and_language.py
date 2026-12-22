@@ -5,7 +5,7 @@ import unittest
 
 from cocbot.characters.service import InvestigatorService
 from cocbot.catalogue import CATALOG
-from cocbot.i18n import Msg, label, localize, localized_names, render
+from engine.text.i18n import Msg, label, localize, localized_names, render
 from cocbot.occupations.catalogue import occupation_name
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations import catalogue
@@ -13,7 +13,7 @@ from cocbot.occupations.rules import MODE_ADD, MODE_SET
 from cocbot.occupations.allocation import BatchRejected
 from cocbot.occupations.service import CreationService
 from cocbot.occupations.choices import load_points
-from cocbot.preferences import get_language, language_from_locale, set_language
+from engine.text.preferences import get_language, language_from_locale, set_language
 from cocbot.ui.creation_text import batch_result_text, budget_line, parse_points, rows_table
 from cocbot.ui.skill_picker import GROUPS, build_search_index, group_of, picker_page, search
 from tests.helpers import fresh_db
@@ -132,7 +132,7 @@ class AtomicBatchTests(Base):
         self.assertEqual(result.changes, [])
 
     def test_ownership_and_draft_rules(self):
-        from cocbot.errors import NotFound
+        from engine.errors import NotFound
         with self.assertRaises(NotFound):
             self.svc.allocate_batch(BOB, self.inv.id, {"accounting": (10, None)})
         self.assertEqual(self.points(), {})

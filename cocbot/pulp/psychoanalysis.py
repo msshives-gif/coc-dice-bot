@@ -32,8 +32,8 @@ from cocbot.event_kinds import (
 )
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.sanity_day import days_kept
-from cocbot.errors import InvalidState, NotFound
-from cocbot.i18n import Msg, render
+from engine.errors import InvalidState, NotFound
+from engine.text.i18n import Msg, render
 from cocbot.rulesets import PULP
 from engine.storage.one_tx import one_tx
 

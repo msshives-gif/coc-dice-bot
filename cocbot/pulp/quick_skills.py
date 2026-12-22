@@ -27,7 +27,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.characters.models import STATUS_DRAFT, CHAR_COLUMNS
 from cocbot.mechanics.derived import CHARACTERISTICS
 

@@ -34,11 +34,11 @@ All command errors that escape a callback reach one handler, the `tree.error` fu
 `apps/discord_bot/main.py::register_commands`, which calls `apps/discord_bot/posts/replies.py::reply_error`.
 Use `replies.language` for the presser, `replies.private` for a private answer and `replies.error_text`
 when the refusal belongs inside a screen. Public and private messages share `replies.send_parts`.
-Use `cocbot/errors.py` for shared refusals and stale screens.
+Use `engine/errors.py` for shared refusals and stale screens.
 `cocbot/characters/errors.py` holds `Conflict`, `AgeChangeAsks` and `UnspentPoints`.
 The number of digits in an adjustment comes from `cocbot/coc.py::GAME`.
-`cocbot/ui/post_text.py::split_message` breaks long replies at line ends where possible.
-`cocbot/ui/post_text.py::split_groups` keeps related lines together and repeats the heading
+`engine/text/post_text.py::split_message` breaks long replies at line ends where possible.
+`engine/text/post_text.py::split_groups` keeps related lines together and repeats the heading
 when a group spans messages.
 
 `tests/test_command_limits.py` builds this tree offline (the four cogs, then `register_commands`) and checks every
@@ -124,7 +124,7 @@ typed in.
 | day | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.day` | `apps/discord_bot/play/sanity/game_day_views.py::day_command`, `cocbot/campaigns/sanity_day.py::begin_day` | `tests/test_daily_sanity.py` | Yes: `rest` (`apps/discord_bot/play/wounds/rest_recovery_views.py::RestDayView`), `recovery` (`apps/discord_bot/play/sanity/game_day_views.py::RecoveryOffers`) |
 | rest | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.rest` | `apps/discord_bot/play/wounds/rest_recovery_views.py::rest_command`, `cocbot/campaigns/wounds.py::day_rest` | `tests/test_daily_sanity.py` | Yes, when any are due: `recovery` offers |
 | recovery | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.recovery` | `apps/discord_bot/play/wounds/rest_recovery_views.py::recovery_command`, `cocbot/campaigns/wounds.py::post_recovery` | `tests/test_wound_recovery.py` | Yes: `week` (`apps/discord_bot/play/wounds/rest_recovery_views.py::RecoveryView`). The "post it again" confirmation within twelve hours is not stored |
-| adjust | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.adjust` | `apps/discord_bot/keeper/adjust_commands.py::keeper_command`, `cocbot/campaigns/quick_adjust.py::keeper_adjust`, `cocbot/campaigns/adjust_parse.py::parse_adjust` | `tests/test_keeper_adjust.py` | Only when it asks before writing: `typed.zero` or `typed.resist` (an HP loss), `bout` (a Sanity loss during a bout), `magic` (an MP loss) |
+| adjust | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.adjust` | `apps/discord_bot/keeper/adjust_commands.py::keeper_command`, `cocbot/campaigns/quick_adjust.py::keeper_adjust`, `engine/rolling/adjust.py::parse_adjust` | `tests/test_keeper_adjust.py` | Only when it asks before writing: `typed.zero` or `typed.resist` (an HP loss), `bout` (a Sanity loss during a bout), `magic` (an MP loss) |
 | low_hp | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.low_hp` | `cocbot/pulp/low_hp.py::keeper_set_low_hp` | `tests/test_character_creation_rules.py` (service only) | No |
 | sheet | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.sheet` | `apps/discord_bot/keeper/sheet_and_check.py::sheet_command`, `cocbot/campaigns/roster.py::CampaignRoster.entry` | `tests/test_keeper_concealed_checks.py` | No (`SheetPagesView`) |
 | check | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.check` | `apps/discord_bot/keeper/sheet_and_check.py::check_command`, `cocbot/campaigns/concealed.py::concealed_check` | `tests/test_keeper_concealed_checks.py` | No (`apps/discord_bot/keeper/sheet_and_check.py::PostConcealedView`). Its **Post it** carries `concealed:<roll>` and is rebuilt for the Keeper who rolled it, from the old button or `/rolls roll:N` |
@@ -167,11 +167,11 @@ define the handlers for `/report` and `/language`. The same file wires autocompl
 | Command | Handler | Does the work | Test | Restart |
 |---|---|---|---|---|
 | /report | inner `report_bug` | `cocbot/bug_reports.py::report`, `cocbot/report_context.py::share_text` | `tests/test_bug_reports.py` | No |
-| /roll | `roll` in `apps/discord_bot/play/rolls/roll_command.py::register_roll` | `apps/discord_bot/play/rolls/roll_command.py::roll_terms`, `cocbot/campaigns/checks.py::dice_terms`, `cocbot/rolls/expression.py::parse`, `cocbot/rolls/expression.py::roll` | `tests/test_roll_terms.py` | No |
+| /roll | `roll` in `apps/discord_bot/play/rolls/roll_command.py::register_roll` | `apps/discord_bot/play/rolls/roll_command.py::roll_terms`, `cocbot/campaigns/checks.py::dice_terms`, `engine/rolling/expression.py::parse`, `engine/rolling/expression.py::roll` | `tests/test_roll_terms.py` | No |
 | /check | `check`, then `plain_check` in `apps/discord_bot/play/rolls/check_command.py::register_check` | `cocbot/rolls/check_run.py::run_check`, `cocbot/campaigns/checks.py::plan_check`, `cocbot/pulp/roll_talent_service.py::RollTalentService.check` | `tests/test_roll_discord.py` (37 test files call `/check`) | See below |
 | /rolls | `rolls` in `apps/discord_bot/play/rolls/roll_history.py::register_rolls` | `apps/discord_bot/play/rolls/roll_history.py::recent_embed`, `apps/discord_bot/play/rolls/roll_history.py::detail_embed`, `apps/discord_bot/recovery/dead_buttons.py::recover_roll_controls` | `tests/test_roll_discord.py` | It is a restart route itself: `roll:N` attaches the roll's stored questions and live Luck and Push again |
-| /language | inner `language` | `cocbot/preferences.py::set_language` | `tests/test_discord_layer.py` | No |
-| /adjust | `adjust` in `apps/discord_bot/keeper/adjust_commands.py::register_adjust` | `apps/discord_bot/keeper/adjust_commands.py::player_command`, `cocbot/campaigns/quick_adjust.py::player_adjust`, `cocbot/campaigns/adjust_parse.py::parse_adjust` | `tests/test_keeper_adjust.py` | Only when it asks before writing: `typed.zero` or `typed.resist`, `bout`, `magic`, and `personal` outside a campaign (`apps/discord_bot/play/wounds/zero_hit.py::personal_offer`). The confirmation before lowering a value uses `apps/discord_bot/keeper/adjust_commands.py::ADJUST_CONFIRM_PREFIX` for `tr3_adjust:<interaction>:set` and `:cancel`. After a restart either button reports expiry |
+| /language | inner `language` | `engine/text/preferences.py::set_language` | `tests/test_discord_layer.py` | No |
+| /adjust | `adjust` in `apps/discord_bot/keeper/adjust_commands.py::register_adjust` | `apps/discord_bot/keeper/adjust_commands.py::player_command`, `cocbot/campaigns/quick_adjust.py::player_adjust`, `engine/rolling/adjust.py::parse_adjust` | `tests/test_keeper_adjust.py` | Only when it asks before writing: `typed.zero` or `typed.resist`, `bout`, `magic`, and `personal` outside a campaign (`apps/discord_bot/play/wounds/zero_hit.py::personal_offer`). The confirmation before lowering a value uses `apps/discord_bot/keeper/adjust_commands.py::ADJUST_CONFIRM_PREFIX` for `tr3_adjust:<interaction>:set` and `:cancel`. After a restart either button reports expiry |
 
 `/check` has several routes, chosen in the inner `go` function:
 

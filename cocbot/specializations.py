@@ -34,8 +34,8 @@ import sqlite3
 import unicodedata
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
-from cocbot.errors import ValidationError
-from cocbot.i18n import Msg, render
+from engine.errors import ValidationError
+from engine.text.i18n import Msg, render
 
 # parent key -> (English family name used in "<Family> (<Label>)", short form for narrow tables,
 # suggestions: names from the books only; Keeper Rulebook p. 56 marks the families)

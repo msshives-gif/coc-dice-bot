@@ -18,8 +18,8 @@ from cocbot.campaigns.roster import CampaignContext
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.characters.collection import check_current, refuse_if_playing, touch
 from cocbot.characters.models import Investigator
-from cocbot.errors import InvalidState, ValidationError
-from cocbot.i18n import Msg
+from engine.errors import InvalidState, ValidationError
+from engine.text.i18n import Msg
 from cocbot.pulp import rules as R
 from cocbot.pulp.luck_preview import LuckPreview, PulpExpectation, _Hero, refuse_heal_marks
 from cocbot.pulp.states import DEAD, held

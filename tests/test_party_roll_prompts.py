@@ -7,7 +7,7 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot.pulp.service import PulpService
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
@@ -42,7 +42,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
     def test_refused_prompt_leaves_the_previous_post_answerable(self):
         import discord
         from cocbot.campaigns.questions import keeper_waiting
-        from cocbot.preferences import set_language
+        from engine.text.preferences import set_language
         set_language(self.reader, KEEPER, "both")
         panel = self.readout("SAN")
         panel.loss = "0/2"

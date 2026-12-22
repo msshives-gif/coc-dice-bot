@@ -8,8 +8,8 @@ from cocbot import combat as C
 from cocbot import weapon_list as WL
 from cocbot.campaigns.standing import (may_roll_damage, opposed_number as _opposed_number, require_active,
                                        require_roll, roll_campaign)
-from cocbot.errors import InvalidState, NotFound
-from cocbot.i18n import Msg, render
+from engine.errors import InvalidState, NotFound
+from engine.text.i18n import Msg, render
 from cocbot.rolls.outcome import outcome
 from cocbot.combat_pick import of_roll, live_weapon
 from cocbot.pulp.runs import (stray_roll,       # Insane accuracy's missed shot (P p. 77)
@@ -20,7 +20,7 @@ from cocbot.db import repo_investigators
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
-from cocbot.rolls import expression
+from engine.rolling import expression
 from cocbot.pulp.roll_talents import chain
 
 PICK_KEY = "pick"               # the damage key of the weapon picked before the roll

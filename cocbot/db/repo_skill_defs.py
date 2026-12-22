@@ -5,8 +5,8 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence
 
-from cocbot.db.connection import get_conn
-from cocbot.i18n import fallback_name
+from engine.storage.connection import get_conn
+from engine.text.i18n import fallback_name
 
 SUPPORTED_LANGS: Sequence[str] = ("en", "zh")
 

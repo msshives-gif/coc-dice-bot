@@ -7,7 +7,7 @@ import json
 import unittest
 from types import SimpleNamespace
 
-from cocbot.i18n import render
+from engine.text.i18n import render
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse
 
@@ -113,7 +113,7 @@ class KeeperPickTests(_Helpers):
     # replaces the database file (_screen) and before the base tearDown removes it.
     def reader(self):
         if getattr(self, "_reader", None) is None:
-            from cocbot.db.connection import connect
+            from engine.storage.connection import connect
             self._reader = connect(self.db)
         return self._reader
 
@@ -155,7 +155,7 @@ class KeeperPickTests(_Helpers):
 
 
     def test_the_roll_message_tells_to_name_it_before_the_roll(self):
-        from cocbot.preferences import set_language
+        from engine.text.preferences import set_language
         self.table()
         for lang in ("en", "zh", "both"):
             with self.conn() as c:

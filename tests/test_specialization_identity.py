@@ -62,7 +62,7 @@ class IdentityTests(Base):
 
 
     def test_refused_labels_say_why(self):
-        from cocbot.errors import ValidationError
+        from engine.errors import ValidationError
         for text, code in self.REFUSED:
             with self.subTest(text=repr(text)):
                 with self.assertRaises(ValidationError) as e:
@@ -141,7 +141,7 @@ class FamilyWriterTests(Base):
         return self.inv.finalize(owner, inv.id, confirm_unspent=True).id
 
     def test_set_skill_refuses_a_family_in_both_rulesets_draft_and_finished(self):
-        from cocbot.errors import ValidationError
+        from engine.errors import ValidationError
         for ruleset in ("coc7e", "pulp"):
             draft = self.inv.create(ALICE, f"D {ruleset}", ruleset)
             self.inv.set_characteristics(ALICE, draft.id, FULL)
@@ -260,7 +260,7 @@ class SpecializationIdentityScreenTests(spec_tests.ScreenTests):
     def test_sheet_skill_form_and_skill_command_refuse_the_family_and_name_new_ones(self):
         from apps.discord_bot.sheet.editor_views import SkillModal
         from cocbot.characters.service import InvestigatorService
-        from cocbot.errors import ValidationError
+        from engine.errors import ValidationError
         for ruleset, owner in (("coc7e", ALICE), ("pulp", BOB)):
             inv_id = self.hero(ruleset, occupation=None, archetype="adventurer" if ruleset == "pulp" else None,
                                owner=owner)
@@ -337,7 +337,7 @@ class SpecializationIdentityScreenTests(spec_tests.ScreenTests):
         from apps.discord_bot.keeper.keeper_views import render_detail
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
-        from cocbot.i18n import Msg, encode_msgs
+        from engine.text.i18n import Msg, encode_msgs
         from tests.test_pulp_discord_creation import check_embed_limits
         inv_id = self.hero(occupation=None)
         with self.conn() as conn:

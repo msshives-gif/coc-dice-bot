@@ -9,10 +9,10 @@ from cocbot.pulp.roll_talents import KeeperPicks
 from apps.discord_bot.play.combat.combat_views import luck_on
 from apps.discord_bot.play.combat.damage_text import damage_text
 from apps.discord_bot.play.combat.damage_views import damage_view
-from cocbot.errors import CharacterError
+from engine.errors import CharacterError
 from cocbot.combat_sets import TargetsNeeded, auto_fire_roll, shots_roll
-from cocbot.db.connection import get_conn
-from cocbot.i18n import localize, render
+from engine.storage.connection import get_conn
+from engine.text.i18n import localize, render
 from cocbot.rolls.service import RollService
 from cocbot.characters.check_target import CheckTargetError
 from engine.storage.one_tx import one_tx

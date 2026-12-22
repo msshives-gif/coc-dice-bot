@@ -12,7 +12,7 @@ from cocbot.campaigns.checks import plan_check
 from cocbot.campaigns.quick_adjust import player_adjust
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import InvalidState
+from engine.errors import InvalidState
 from cocbot.characters.errors import Conflict
 from engine.rolling import dice
 from cocbot.pulp.service import PulpService
@@ -162,8 +162,8 @@ class ConcreteValueTests(unittest.TestCase):
 
 class MigrationTests(unittest.TestCase):
     def test_108_on_a_database_made_by_hand(self):
-        from cocbot.db.connection import connect
-        from cocbot.db.migrate import MIGRATIONS_DIR, migrate
+        from engine.storage.connection import connect
+        from engine.storage.migrate import MIGRATIONS_DIR, migrate
         with tempfile.TemporaryDirectory() as tmp:
             old_dir = os.path.join(tmp, "sql")
             os.mkdir(old_dir)

@@ -4,10 +4,10 @@ from __future__ import annotations
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from cocbot.characters.models import Investigator
-from cocbot.i18n import NamesByLang, render
+from engine.text.i18n import NamesByLang, render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
-from cocbot.ui.post_text import MESSAGE_LIMIT, data_lang, split_groups
+from engine.text.post_text import MESSAGE_LIMIT, data_lang, split_groups
 
 TALENT_KINDS = ("pulp", "insane")
 

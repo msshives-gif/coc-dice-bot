@@ -26,10 +26,10 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple, Union
 from engine.rolling.dice import current_rng
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import InvalidState, ValidationError
-from cocbot.config import private_path, settings
+from engine.errors import InvalidState, ValidationError
+from engine.config import private_path, settings
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.pulp.data import expand_skills
 from cocbot.pulp import data as pulp_data

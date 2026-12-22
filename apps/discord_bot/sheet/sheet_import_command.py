@@ -10,10 +10,10 @@ import discord
 
 from apps.discord_bot.posts import replies
 from apps.discord_bot.sheet.editor_views import render_panel
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
 from cocbot.export import sheet_import as si
-from cocbot.i18n import localize, localized_names, render
+from engine.text.i18n import localize, localized_names, render
 
 log = logging.getLogger(__name__)
 NOTES_SHOWN = 12             # notes listed on the reply; Review lists them all

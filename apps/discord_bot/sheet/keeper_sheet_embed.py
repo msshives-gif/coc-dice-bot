@@ -6,7 +6,7 @@ import discord
 from apps.discord_bot.sheet.sheet_embed import build_sheet_embed
 from cocbot.campaigns.service import CampaignService
 from cocbot.db.repo_skill_defs import skill_display_names
-from cocbot.i18n import label as _label
+from engine.text.i18n import label as _label
 from cocbot.specializations import names_for
 from cocbot.ui.creation_text import occupation_title
 from cocbot.ui.keeper_text import sheet_conditions

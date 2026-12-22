@@ -31,9 +31,9 @@ import discord
 from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot import combat_apply as CA, combat as C
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, localize, render
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, localize, render
 from cocbot.pulp import tough_guy as TG, data
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService

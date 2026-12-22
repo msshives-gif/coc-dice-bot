@@ -14,8 +14,8 @@ from apps.discord_bot.posts.panels import Ctx, OwnedModal
 from apps.discord_bot.posts.screen_tags import tag_form
 
 from cocbot import specializations as specs
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.i18n import Msg, label
+from engine.errors import CharacterError, InvalidState
+from engine.text.i18n import Msg, label
 from cocbot.occupations.rules import ArchetypeBatchResult, MODE_SET
 from cocbot.occupations.allocation import ArchetypeRejected
 from cocbot.occupations.choices import archetype_skill_keys, load_archetype_points, load_points

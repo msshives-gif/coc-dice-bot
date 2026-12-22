@@ -10,7 +10,7 @@ from cocbot.campaigns.rules import STANDALONE_PROFILE, CampaignRules, standalone
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import resolve_check_target
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import InvalidState, ValidationError
+from engine.errors import InvalidState, ValidationError
 from cocbot.db import repo_investigators as repo
 from engine.rolling import dice
 from cocbot.mechanics import generation

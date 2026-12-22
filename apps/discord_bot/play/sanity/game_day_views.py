@@ -13,10 +13,10 @@ from cocbot import event_kinds as ek
 from cocbot.campaigns import sanity_day as SD
 from cocbot.campaigns.self_help import phase_event
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.db.connection import get_conn
+from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
 from engine.storage.channel_links import in_thread
-from cocbot.i18n import Msg, label, render
+from engine.text.i18n import Msg, label, render
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import mention
 

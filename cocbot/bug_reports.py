@@ -18,10 +18,10 @@ from cocbot.campaigns.rules import STANDALONE_PROFILE
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.records import RESOURCES, resource_value
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError
-from cocbot.config import settings
-from cocbot.i18n import render
-from cocbot.preferences import get_language, language_from_locale
+from engine.errors import CharacterError
+from engine.config import settings
+from engine.text.i18n import render
+from engine.text.preferences import get_language, language_from_locale
 from cocbot.pulp import con_checks
 from cocbot.rolls import improvement, opposed, push
 from cocbot.rolls.outcome import outcome

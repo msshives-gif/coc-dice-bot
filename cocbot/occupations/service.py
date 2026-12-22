@@ -11,11 +11,11 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from cocbot.campaigns.creation import creation_rules, creation_talent_problems, talents_in_force
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import SKILL_MAX
-from cocbot.errors import InvalidState, ValidationError
+from engine.errors import InvalidState, ValidationError
 from cocbot.characters.errors import UnspentPoints
 from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill, skill_display_names
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 from cocbot.mechanics import generation
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.occupations.catalogue import Occupation

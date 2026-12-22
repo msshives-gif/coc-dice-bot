@@ -30,8 +30,8 @@ from cocbot.campaigns.sanity_day import current_day
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.records import resource_max, resource_value
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import InvalidState, NotFound
-from cocbot.i18n import Msg, render
+from engine.errors import InvalidState, NotFound
+from engine.text.i18n import Msg, render
 from cocbot.mechanics import check_dice
 from engine.rolling import dice
 from cocbot.mechanics.checks import CheckResult, SuccessLevel, success_level

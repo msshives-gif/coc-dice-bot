@@ -479,6 +479,12 @@ def rehome(root):
     yield answer("rehome definition", run("rehome.py", manifest, "--apply", cwd=after),
                  2, "only whole-module moves")
     manifest.write_text(f"{old} -> {new}\n")
+    command = f"python {old}\n"
+    example = tree(root / "entry", {**files, "docs/audit/history.md": command})
+    yield answer("rehome audit paper", run("rehome.py", manifest, cwd=example), 0, "check by hand")
+    tree(example, {"docs/run.md": command})
+    yield answer("rehome documented start", run("rehome.py", manifest, cwd=example),
+                 2, f"script or start command: docs/run.md:1 {old}")
     result = run("rehome.py", manifest, "--apply", cwd=after)
     yield answer("rehome move", result, 0, "check by hand", "tests/example.py:1 cocbot.game")
     expected = "import cocbot.play.game\nvalue = cocbot.play.game.score\n"

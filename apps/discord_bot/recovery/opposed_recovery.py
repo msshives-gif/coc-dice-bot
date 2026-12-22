@@ -11,9 +11,9 @@ from apps.discord_bot.play.rolls.opposed_views import ComparisonView, OpposedVie
 from apps.discord_bot.play.rolls.roll_views import public_rolls
 from cocbot import combat
 from cocbot.campaigns.standing import may_roll_damage, refusal, roll_campaign
-from cocbot.errors import CharacterError
+from engine.errors import CharacterError
 from cocbot.combat_damage import damage_gate
-from cocbot.i18n import label, render
+from engine.text.i18n import label, render
 from cocbot.rolls.opposed import answered, can_answer
 from cocbot.rolls.service import RollService
 

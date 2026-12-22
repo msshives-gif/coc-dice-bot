@@ -14,9 +14,9 @@ from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.records import Event, resource_max
 from cocbot.characters.collection import touch
 from engine.storage.one_tx import one_tx
-from cocbot.errors import InvalidState, NotFound
+from engine.errors import InvalidState, NotFound
 from cocbot.event_kinds import PULP_RECOVER_LUCK as RECOVERY_EVENT, SAN_OUTSIDE_DAY
-from cocbot.i18n import Msg, localize, render, timestamp_boundary
+from engine.text.i18n import Msg, localize, render, timestamp_boundary
 
 
 # A zero-HP ruling may still own an MP payment or have set or removed marks.

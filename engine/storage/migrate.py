@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, List, Optional
 
-from cocbot.config import GAME, repo_root
+from engine.config import GAME, repo_root
 
 _FOLDERS = tuple(repo_root() / folder for folder in GAME.schema.folders)
 MIGRATIONS_DIR = _FOLDERS[0]  # tools and old-version fixtures use this path
@@ -115,7 +115,7 @@ def applied_versions(conn: sqlite3.Connection) -> set[int]:
 
 
 def _run_python(conn: sqlite3.Connection, path: Path) -> None:
-    spec = importlib.util.spec_from_file_location(f"cocbot_migration_{path.stem}", path)
+    spec = importlib.util.spec_from_file_location(f"engine_migration_{path.stem}", path)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Cannot load migration {path}")
     module = importlib.util.module_from_spec(spec)

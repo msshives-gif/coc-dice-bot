@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Sequence
 import re
 
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot.pulp.states import DEAD, DYING, KEYS, StateChange, UNCONSCIOUS_CON, state_name
 
 

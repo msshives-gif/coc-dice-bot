@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from cocbot import event_kinds as ek
-from cocbot.i18n import render, Msg
+from engine.text.i18n import render, Msg
 from cocbot.rulesets import PULP
 
 DYING, DEAD, UNCONSCIOUS_ZERO, UNCONSCIOUS_CON = "dying", "dead", "unconscious_zero", "unconscious_con"

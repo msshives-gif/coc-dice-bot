@@ -15,9 +15,9 @@ from cocbot.campaigns.keeper_sheet import follow_lines
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import check_current
-from cocbot.errors import CharacterError, StaleScreen
-from cocbot.db.connection import get_conn, using_connection
-from cocbot.i18n import label, render
+from engine.errors import CharacterError, StaleScreen
+from engine.storage.connection import get_conn, using_connection
+from engine.text.i18n import label, render
 from engine.storage.one_tx import one_tx
 
 log = logging.getLogger(__name__)
@@ -65,7 +65,7 @@ class OwnedModal(announcer.Modal):
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
         from apps.discord_bot.sheet.editor_views import show_stale
         if isinstance(error, StaleScreen):
-            await show_stale(interaction, self.ctx, error.investigator_id, self.redraw)
+            await show_stale(interaction, self.ctx, error.character_id, self.redraw)
             return
         await replies.reply_error(interaction, error, self.ctx.db_path)
 
@@ -147,7 +147,7 @@ class OwnedView(announcer.View):
     async def on_error(self, interaction: discord.Interaction, error: Exception, item) -> None:  # type: ignore[override]
         from apps.discord_bot.sheet.editor_views import show_stale
         if isinstance(error, StaleScreen):
-            await show_stale(interaction, self.ctx, error.investigator_id, self.redraw)
+            await show_stale(interaction, self.ctx, error.character_id, self.redraw)
             return
         await replies.reply_error(interaction, error, self.ctx.db_path)
 

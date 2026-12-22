@@ -28,8 +28,8 @@ class StorageTests(unittest.TestCase):
 
     def test_105_adds_one_table_and_leaves_rolls_and_roll_events_as_they_were(self):
         from pathlib import Path
-        from cocbot.db.connection import connect
-        from cocbot.db.migrate import MIGRATIONS_DIR, migrate
+        from engine.storage.connection import connect
+        from engine.storage.migrate import MIGRATIONS_DIR, migrate
         with tempfile.TemporaryDirectory() as tmp:
             old_dir = os.path.join(tmp, "sql")
             os.mkdir(old_dir)
@@ -121,8 +121,8 @@ class NamedRollTests(unittest.TestCase):
     def test_validate_refuses_a_bad_except(self):
         import copy
         from unittest import mock
-        from cocbot.bootstrap import bootstrap
-        from cocbot.db.connection import connect
+        from engine.bootstrap import bootstrap
+        from engine.storage.connection import connect
         from cocbot.pulp import data
         conn = connect(":memory:")
         bootstrap(conn)

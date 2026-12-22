@@ -6,9 +6,9 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Iterator, Optional, Union
 
-from cocbot.config import GAME, database_path, settings
+from engine.config import GAME, database_path, settings
 from engine.game import resolve
-from cocbot.i18n import utc_epoch
+from engine.text.i18n import utc_epoch
 
 PathLike = Union[str, Path]
 

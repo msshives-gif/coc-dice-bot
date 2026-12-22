@@ -19,9 +19,9 @@ from cocbot.event_kinds import LOW_HP_CHANGED as KIND
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import STATUS_READY
 from cocbot.characters.collection import touch
-from cocbot.errors import InvalidState
+from engine.errors import InvalidState
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 
 
 @dataclass(frozen=True)

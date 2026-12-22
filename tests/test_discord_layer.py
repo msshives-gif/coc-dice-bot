@@ -21,8 +21,6 @@ class DiscordLayerTests(unittest.TestCase):
     def setUp(self):
         from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.sheet.characters_cog import CharacterCog
-        from cocbot.bootstrap import bootstrap
-        from cocbot.db.connection import get_conn
 
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
@@ -151,7 +149,7 @@ class DiscordLayerTests(unittest.TestCase):
 
     def test_list_paginates_many_archived(self):
         from cocbot.characters.service import InvestigatorService
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         with get_conn(self.db) as conn:
             svc = InvestigatorService(conn)
             for n in range(35):
@@ -193,7 +191,7 @@ class DiscordLayerTests(unittest.TestCase):
 
     def _draft_with_characteristics(self, user=ALICE, name="Ada"):
         from cocbot.characters.service import InvestigatorService
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         panel = self.create(user, name)
         with get_conn(self.db) as conn:
             InvestigatorService(conn).set_characteristics(user, panel.inv.id, {
@@ -210,7 +208,7 @@ class DiscordLayerTests(unittest.TestCase):
         return it.response.calls[0][2]
 
     def _occupation_id(self, key):
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         with get_conn(self.db) as conn:
             return conn.execute("SELECT occupation_id FROM occupations WHERE key=?", (key,)).fetchone()[0]
 
@@ -325,7 +323,7 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertEqual(kw["view"].take_button.label, "Take Antiquarian and return 30 points")
         returned = [f.value for f in kw["embed"].fields if f.name == "Taking it returns"]
         self.assertIn("30 occupation points spent: Law 30", returned[0])
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         with get_conn(self.db) as conn:
             self.assertEqual(conn.execute("SELECT occupation FROM investigators WHERE investigator_id=?",
                                           (inv_id,)).fetchone()[0], "Accountant")
@@ -448,7 +446,7 @@ class DiscordLayerTests(unittest.TestCase):
     def test_points_box_reads_generously_and_saves_nothing_until_asked(self):
         """A box line is a skill and a number in any of the usual spellings, a specialization named in
         full is defined by the save; a line it cannot read is listed, not guessed at; submitting saves nothing."""
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         from cocbot.occupations.choices import load_points
         inv_id = self._draft_with_characteristics()
         self._accountant_ready_but_for(inv_id)
@@ -503,7 +501,7 @@ class DiscordLayerTests(unittest.TestCase):
         from apps.discord_bot.creation.skill_picker_views import SkillSearchModal
         from apps.discord_bot.creation.creation_views import render_step
         from apps.discord_bot.posts.panels import Ctx
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         from cocbot.occupations.choices import load_picks
         inv_id = self._draft_with_characteristics()
         it = fake_interaction(ALICE)

@@ -15,8 +15,8 @@ from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.sanity_loss import can_offer, standing_loss
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import named_roll_for
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, render
 from cocbot.rolls.rules import luck_kind_reason, NO_DICE_SUBJECTS
 from cocbot.rolls.service import Roll, RollService
 from cocbot.ui.roll_text import result_lines, actor_name

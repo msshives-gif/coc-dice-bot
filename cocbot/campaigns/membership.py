@@ -9,8 +9,8 @@ from cocbot import event_kinds as ek
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.db import repo_investigators as repo
-from cocbot.errors import CharacterError, InvalidState, NotFound
-from cocbot.i18n import Msg
+from engine.errors import CharacterError, InvalidState, NotFound
+from engine.text.i18n import Msg
 
 
 ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER = "keeper", "assistant", "player"

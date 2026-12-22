@@ -8,10 +8,10 @@ from typing import Dict, Optional, Sequence, Tuple
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import SKILL_MAX
 from cocbot.characters.characteristics import parse_int
-from cocbot.errors import InvalidState, NotFound, ValidationError
+from engine.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill, skill_display_names
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.occupations.catalogue import Occupation
 from cocbot.pulp import data as pulp_data

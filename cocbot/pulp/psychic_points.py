@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import List, Optional
 
 from cocbot.characters.models import STATUS_READY
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 
 TALENT = "psychic_power"
 

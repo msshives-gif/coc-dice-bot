@@ -23,9 +23,9 @@ from apps.discord_bot.play.sanity.insane_talent_draw import draw_insane_talent
 from apps.discord_bot.posts.panels import Ctx, ctx_for
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, localized_names, render
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, localize, localized_names, render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R, table_effects as TE
 from cocbot.pulp.service import PulpService
@@ -36,7 +36,7 @@ from cocbot.ui.wound_text import heal_text, wound_text
 from cocbot.ui.talent_text import keeper_applies, luck_cost_talents, talent_display, talents_messages
 from cocbot.ui.luck_text import needs_pulp_text, recent_recovery_text, recovery_text
 from cocbot.ui.table_text import random_talents_messages, table_text
-from cocbot.ui.post_text import split_message
+from engine.text.post_text import split_message
 from engine.storage.one_tx import one_tx
 from cocbot.pulp.understanding import use
 from cocbot.campaigns.hits import plan

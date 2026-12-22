@@ -7,8 +7,8 @@ from cocbot import event_kinds as ek
 from cocbot.campaigns.records import COLUMNS, MP_CEILING, RESOURCES, ResourceChange, resource_max, resource_value
 from cocbot.campaigns.roster import CampaignContext, CampaignRoster
 from engine.storage.one_tx import one_tx
-from cocbot.errors import InvalidState, ValidationError
-from cocbot.i18n import Msg
+from engine.errors import InvalidState, ValidationError
+from engine.text.i18n import Msg
 
 
 class CampaignChanges(CampaignRoster):

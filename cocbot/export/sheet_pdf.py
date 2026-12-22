@@ -14,10 +14,10 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from cocbot.characters.models import Investigator, STATUS_DRAFT
-from cocbot.config import private_path, settings
+from engine.config import private_path, settings
 from cocbot.rulesets import PULP
 from cocbot.characters.sheet_log import playing_campaign_id
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot import specializations as specs
 from cocbot.characters import sheet_values as sr
 from cocbot.characters.skill_bases import skill_bases

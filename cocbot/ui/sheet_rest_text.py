@@ -10,7 +10,7 @@ from typing import List, Mapping, Sequence, Tuple
 
 from cocbot.characters.models import Investigator
 from cocbot.characters.sheet_values import BACKSTORY_KEYS, SheetRest, Weapon, money_for
-from cocbot.i18n import label, render
+from engine.text.i18n import label, render
 
 EMBED_TOTAL = 6000
 FIELD_MAX = 1024

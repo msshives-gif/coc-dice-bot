@@ -2,7 +2,7 @@
 `talents:false` and the bonus-dice limit (docs/PULP.md "Talents in play").
 
 Expected values: the book (talent tables pp. 24-26, insane talents pp. 77-79, p. 62, p. 86) through the
-own-words parts, listed here as an authored census; the tag strings from cocbot.i18n, which the surfaces
+own-words parts, listed here as an authored census; the tag strings from engine.text.i18n, which the surfaces
 render. Each refusal is planted into a copy of the data, beside an unchanged control.
 """
 import copy
@@ -12,10 +12,11 @@ from types import SimpleNamespace
 from unittest import mock
 
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE as MAX
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
-from cocbot.ui import post_text, talent_text
+from engine.text import post_text
+from cocbot.ui import talent_text
 from tests import test_pulp_discord_play as play
 from tests.helpers import fresh_db
 from tests.fakes import HAVE_DISCORD
@@ -170,7 +171,7 @@ class TagInvariantTests(unittest.TestCase):
         self.assertTrue(lines[3].startswith("🌀 **Insane strength** ✋ `/check declare:insane_strength` (insane talent)"), lines[3])
 
     def test_refusal_names_the_command_that_uses_the_talent(self):
-        from cocbot.errors import InvalidState
+        from engine.errors import InvalidState
         from cocbot.pulp.service import PulpService
         svc = PulpService.__new__(PulpService)
         hero = SimpleNamespace(inv=SimpleNamespace(talents=("resilient", "hardened")))

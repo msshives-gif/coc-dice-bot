@@ -12,12 +12,13 @@ import unittest
 
 from cocbot.campaigns import checks as CK
 from cocbot.characters.check_target import CheckTargetError, resolve_check_target
-from cocbot.errors import InvalidState
-from cocbot.i18n import render
+from engine.errors import InvalidState
 from cocbot.pulp import data as pulp_data
 from cocbot.pulp import rules as R
 from cocbot.pulp.service import CampaignRecovery, PulpActionResult
-from cocbot.ui import luck_text, post_text, table_text, talent_text, wound_text
+from cocbot.ui import luck_text
+from engine.text import post_text
+from cocbot.ui import table_text, talent_text, wound_text
 from tests.helpers import SeqRandom
 from tests.test_pulp_ruleset_changes import ALICE, BOB, CH, FULL, GUILD, KEEPER, Base, codes
 

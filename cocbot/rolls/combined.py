@@ -17,7 +17,7 @@ from typing import List, Optional, Tuple
 from cocbot.mechanics.check_dice import bp_candidates_from, roll_d100_bonus_penalty_candidates
 from cocbot.rolls.outcome import combined_grade, outcome
 from cocbot.mechanics.checks import SuccessLevel
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 
 BOTH, EITHER = "both", "either"
 MODES = (BOTH, EITHER)

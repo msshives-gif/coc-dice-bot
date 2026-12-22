@@ -29,8 +29,8 @@ def _template() -> bytes:
     size and time of change), because they decide what ends up in the database. Nothing is kept
     between test runs.
     """
-    from cocbot.bootstrap import bootstrap
-    from cocbot.db.connection import connect
+    from engine.bootstrap import bootstrap
+    from engine.storage.connection import connect
     from cocbot.occupations.catalogue import (
         configured_catalogue_path,
         configured_pulp_catalogue_path,
@@ -59,8 +59,8 @@ def fresh_db(path: Optional[str] = None) -> sqlite3.Connection:
     A new database is a private copy of the template above. A path that already holds a database
     is opened and bootstrapped for real: that is a restart, and it must run what the bot runs.
     """
-    from cocbot.bootstrap import bootstrap
-    from cocbot.db.connection import connect
+    from engine.bootstrap import bootstrap
+    from engine.storage.connection import connect
 
     if path is None or path == ":memory:":
         conn = connect(":memory:")
@@ -80,7 +80,7 @@ def fresh_db(path: Optional[str] = None) -> sqlite3.Connection:
 @lru_cache(maxsize=None)
 def _prepared(template, seed):
     """Keep only immutable database images and IDs, never a live connection."""
-    from cocbot.db.connection import connect
+    from engine.storage.connection import connect
     with closing(connect(":memory:")) as conn:
         conn.deserialize(template)
         ids = seed(conn)
@@ -191,8 +191,8 @@ async def old_private_check(db_path: str, interaction, raw: str, *, bonus_penalt
     """What /check hidden:true once did for a participant, without the command: the roll made by
     old_private_roll (in the roller's language, with the interaction's id as its request id) and its message sent
     through ``interaction.response.send_message`` as /check sent it."""
-    from cocbot.db.connection import get_conn
-    from cocbot.preferences import get_language
+    from engine.storage.connection import get_conn
+    from engine.text.preferences import get_language
     with get_conn(db_path) as conn:
         lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
         out = old_private_roll(conn, interaction.user.id, interaction.guild_id, interaction.channel_id, raw,

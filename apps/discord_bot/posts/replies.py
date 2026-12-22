@@ -7,15 +7,15 @@ from sqlite3 import Connection
 
 import discord
 
-from cocbot.errors import CharacterError
+from engine.errors import CharacterError
 from engine.storage.channel_links import in_thread
 from cocbot.db.sheet_outbox import current
-from cocbot.db.connection import PathLike, get_conn
-from cocbot import startup
-from cocbot.i18n import DEFAULT_LANG, Msg, localized_names, localize, render
-from cocbot.preferences import get_language, language_from_locale
-from cocbot.ui.ruleset_text import readable_rulesets
-from cocbot.ui.post_text import split_message
+from engine.storage.connection import PathLike, get_conn
+from engine import launch
+from engine.text.i18n import DEFAULT_LANG, Msg, localized_names, localize, render
+from engine.text.preferences import get_language, language_from_locale
+from engine.text.variant_text import readable_variants
+from engine.text.post_text import split_message
 
 log = logging.getLogger(__name__)
 
@@ -37,11 +37,11 @@ def error_text(err: Exception, lang: str, db_path: PathLike | None) -> str:
     payload = err.args[0] if err.args else str(err)
     names = None
     if isinstance(payload, Msg):
-        payload = readable_rulesets(payload)
+        payload = readable_variants(payload)
         if lang == DEFAULT_LANG:
             # Msg already contains the default spelling supplied by the rules.
             return f"⚠️ {payload}"
-        if db_path is not None and startup.current().texts.names:
+        if db_path is not None and launch.current().texts.names:
             try:
                 with get_conn(db_path) as conn:
                     names = localized_names(conn)

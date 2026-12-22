@@ -1,8 +1,8 @@
 """Refusals specific to Call of Cthulhu investigators."""
 from __future__ import annotations
 
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.i18n import Msg
+from engine.errors import CharacterError, InvalidState
+from engine.text.i18n import Msg
 
 
 class Conflict(CharacterError):

@@ -14,9 +14,9 @@ from apps.discord_bot.play.combat.damage_text import weapon_label, damage_text, 
 from cocbot import combat as C
 from cocbot.combat_damage import NPC_KEY, STRAY_KEY, _check_npc, _number_roll, _pick, damage_choices, roll_damage
 from cocbot.rolls.outcome import outcome
-from cocbot.errors import CharacterError, NotFound
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from engine.errors import CharacterError, NotFound
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, render
 from cocbot.pulp.runs import set_stray
 from cocbot.rolls.service import RollService
 from cocbot.rolls.improvement import offer

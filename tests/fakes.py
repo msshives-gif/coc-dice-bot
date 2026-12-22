@@ -65,7 +65,7 @@ async def as_discord(callback, interaction, *args):
     callback goes to the on_error of the view or form it belongs to (discord.ui.View._scheduled_task and
     Modal._scheduled_task send every exception there; the shared out-of-date handler is reached that way).
     Any other exception still reaches the test, as before."""
-    from cocbot.errors import StaleScreen
+    from engine.errors import StaleScreen
     try:
         await callback(interaction, *args)
     except StaleScreen as e:

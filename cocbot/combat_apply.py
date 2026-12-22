@@ -5,9 +5,9 @@ import json
 from typing import Optional, Sequence
 
 from cocbot import combat as C
-from cocbot.errors import InvalidState, NotFound
+from engine.errors import InvalidState, NotFound
 from cocbot.combat_damage import _name_of_conn
-from cocbot.i18n import Msg, render, stored_time
+from engine.text.i18n import Msg, render, stored_time
 from cocbot.rulesets import PULP
 from cocbot.pulp import tough_guy as TG
 from engine.storage.one_tx import Shared, one_tx

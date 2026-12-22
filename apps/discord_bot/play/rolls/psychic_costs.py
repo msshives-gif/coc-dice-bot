@@ -19,10 +19,10 @@ from apps.discord_bot.posts.questions import Question, QuestionModal
 
 from apps.discord_bot.posts.panels import Ctx, OwnedView, ctx_for
 from cocbot.rolls.outcome import outcome
-from cocbot.errors import CharacterError, InvalidState
+from engine.errors import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs, run_check
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render, fallback_name, Msg, localize
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, render, fallback_name, Msg, localize
 from cocbot.db.repo_skill_defs import skill_names_by_lang
 from cocbot.rulesets import PULP
 from cocbot.pulp.psychic import (FAILED, costs, paid, held_power, offer, CON, VARIES, AlreadyPaid, pay, AMOUNT_MAX,

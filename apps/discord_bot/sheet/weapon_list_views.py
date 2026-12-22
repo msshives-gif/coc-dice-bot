@@ -18,9 +18,9 @@ from cocbot.characters import sheet_edit, sheet_values
 from cocbot.campaigns.modern import modern_on
 from engine.storage.one_tx import one_tx
 from cocbot.characters.models import Investigator
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, render
 from cocbot.db.repo_skill_defs import skill_names
 from apps.discord_bot.posts.screen_tags import tag, tag_form
 

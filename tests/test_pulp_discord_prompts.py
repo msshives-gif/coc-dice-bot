@@ -62,7 +62,7 @@ class PulpDiscordPromptsTests(_Base):
             c.commit()
 
     def lang(self, user, value):
-        from cocbot.preferences import set_language
+        from engine.text.preferences import set_language
         with self.conn() as c:
             set_language(c, user, value)
 

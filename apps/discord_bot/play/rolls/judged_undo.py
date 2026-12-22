@@ -10,8 +10,8 @@ from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import Ctx
 
 from cocbot.campaigns.service import CampaignService
-from cocbot.db.connection import get_conn
-from cocbot.i18n import render
+from engine.storage.connection import get_conn
+from engine.text.i18n import render
 from cocbot.pulp import judged as J
 from cocbot.pulp.judged import PSYCHIC
 from cocbot.pulp.states import DYING, STABILISED, held

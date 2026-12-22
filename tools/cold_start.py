@@ -1,7 +1,8 @@
 """python tools/cold_start.py DIR [--json FILE]
 
 Use the bot's virtual environment. Import each apps, cocbot and engine module first
-in a fresh interpreter (four at once). Separately run the real setup_hook on
+in a fresh interpreter (four at once). Offer the game before testing engine
+modules that can read settings or texts. Separately run the real setup_hook on
 a disposable database with synthetic settings, no login, gateway or sync.
 Resolve direct imports and module attributes in question_recovery.rebuild,
 roll_question_recovery and dead_buttons, including local aliases. This does not exercise view factories,
@@ -145,6 +146,10 @@ async def setup():
 def worker(target):
     if target != "setup":
         isolate()
+        if (target.startswith("engine.") and target not in {"engine.launch", "engine.game"}
+                and Path("engine/config.py").is_file()):
+            # The offer itself imports game and launch. Test those two independently.
+            importlib.import_module("cocbot")
         module = importlib.import_module(target)
         if not Path(module.__file__).resolve().is_relative_to(Path.cwd()):
             raise ImportError(f"{target} came from outside the requested tree")

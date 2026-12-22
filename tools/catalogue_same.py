@@ -1,6 +1,6 @@
 """python tools/catalogue_same.py BEFORE AFTER [ALIASES]
 
-Load the texts and cocbot.i18n in separate offline interpreters. Compare the complete
+Load the texts and engine.text.i18n in separate offline interpreters. Compare the complete
 catalogue, language data and other scalar/container/regex constants (including
 private rendering defaults). ALIASES has one old_key -> new_key per line,
 with # comments. Targets must exist with identical text. An old spelling
@@ -57,8 +57,13 @@ def freeze(value):
 
 def snapshot(side):
     isolate()
-    from cocbot import i18n
     from types import ModuleType
+
+    if Path("engine/text/i18n.py").is_file():
+        import cocbot  # Offer this checkout's game before loading its texts.
+        from engine.text import i18n
+    else:
+        from cocbot import i18n
 
     if Path("cocbot/catalogue.py").is_file():
         from cocbot import catalogue

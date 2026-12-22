@@ -16,9 +16,9 @@ from cocbot.characters.sheet_log import log_sheet_change
 from cocbot.characters.models import Investigator
 from cocbot.characters.sheet_values import BACKSTORY_KEYS, CAPACITY_MAX, Weapon, load, load_weapons, one_use
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import ValidationError
+from engine.errors import ValidationError
 from cocbot.catalogue import CATALOG
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.specializations import drop_unused
 
 # The backstory forms edit two or three boxes each.

@@ -109,7 +109,7 @@ class PulpDiscordTests(unittest.TestCase):
         return self.loop.run_until_complete(coro)
 
     def conn(self):
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         return get_conn(self.db)
 
     def inv(self, iid=None):
@@ -522,7 +522,7 @@ class PulpDiscordTests(unittest.TestCase):
 
     # --- languages and limits ------------------------------------------------------------------------------
     def test_chinese_flow(self):
-        from cocbot.preferences import set_language
+        from engine.text.preferences import set_language
         with self.conn() as c:
             set_language(c, ALICE, "zh")
         self.assertNotIn("view", self.pulp_cmd("scratch", it(ALICE))[2])     # full HP: refused before a prompt

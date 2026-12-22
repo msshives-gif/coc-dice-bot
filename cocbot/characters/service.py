@@ -17,9 +17,9 @@ from cocbot import event_kinds as ek, specializations as specs
 from cocbot.characters.models import CHAR_COLUMNS, STATUS_DRAFT, STATUS_READY, Investigator
 from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill, skill_display_names
-from cocbot.errors import InvalidState, ValidationError
+from engine.errors import InvalidState, ValidationError
 from cocbot.characters.errors import AgeChangeAsks, Conflict, UnspentPoints
-from cocbot.i18n import Msg, encode_msgs
+from engine.text.i18n import Msg, encode_msgs
 from cocbot.rulesets import PULP, default_ruleset, normalize
 from cocbot.characters.sheet_log import log_sheet_change
 from cocbot.characters.skill_bases import skill_bases
@@ -88,7 +88,7 @@ def _clean_ruleset(value: object) -> str:
     try:
         return normalize(value)
     except ValueError:
-        from cocbot.i18n import Msg
+        from engine.text.i18n import Msg
         raise ValidationError(Msg("ruleset_invalid", value=str(value))) from None
 
 

@@ -20,9 +20,9 @@ from cocbot.rolls.outcome import outcome
 from cocbot.characters.models import STATUS_READY, Investigator
 from cocbot.characters.service import SKILL_MAX
 from cocbot.characters.collection import playing_campaign, touch
-from cocbot.errors import InvalidState, NotFound, ValidationError
+from engine.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg, age_seconds
+from engine.text.i18n import Msg, age_seconds
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, NO_IMPROVEMENT_SKILLS
 from cocbot.rolls.service import Roll, RollService, _utcnow
 from cocbot.characters.sheet_log import log_sheet_change

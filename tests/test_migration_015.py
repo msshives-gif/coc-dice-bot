@@ -10,9 +10,9 @@ from pathlib import Path
 
 from engine.rolling import dice
 from cocbot.campaigns.rules import CampaignRules
-from cocbot.bootstrap import bootstrap
-from cocbot.db.connection import connect
-from cocbot.db.migrate import MIGRATIONS_DIR, migrate
+from engine.bootstrap import bootstrap
+from engine.storage.connection import connect
+from engine.storage.migrate import MIGRATIONS_DIR, migrate
 
 FIXTURE = Path(__file__).parent / "fixtures" / "014_rolls_v1.sql"
 ALICE = "1001"

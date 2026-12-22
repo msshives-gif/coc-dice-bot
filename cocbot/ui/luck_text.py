@@ -10,10 +10,10 @@ from __future__ import annotations
 from typing import List, Optional, Sequence
 
 from cocbot.characters.models import Investigator
-from cocbot.i18n import localize, render, timestamp
+from engine.text.i18n import localize, render, timestamp
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
-from cocbot.ui.post_text import data_lang
+from engine.text.post_text import data_lang
 from cocbot.ui.talent_text import keeper_applies, manual_part_lines, moment_lines, tag, talent_display
 from cocbot.ui.wound_text import state_lines
 

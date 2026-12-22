@@ -18,8 +18,8 @@ import sqlite3
 from dataclasses import asdict, dataclass, replace
 from typing import List, Optional
 
-from cocbot.errors import InvalidState
-from cocbot.i18n import Msg
+from engine.errors import InvalidState
+from engine.text.i18n import Msg
 from cocbot.characters.sheet_values import Weapon, load_weapons
 
 SHEET, LIST, UNARMED, NONE = "sheet", "list", "unarmed", "none"

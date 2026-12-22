@@ -9,7 +9,7 @@ import discord
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.db.repo_skill_defs import skill_display_names
-from cocbot.i18n import Msg, label, render, decode_msgs, localized_names
+from engine.text.i18n import Msg, label, render, decode_msgs, localized_names
 from cocbot.campaigns.service import CampaignService
 from cocbot.specializations import (OWN_LANGUAGE,
                                     names_for)

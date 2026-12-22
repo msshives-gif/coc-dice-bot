@@ -20,7 +20,7 @@ from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView, Confirm
 from apps.discord_bot.posts.post_views import announce
 from apps.discord_bot.posts.questions import QuestionModal
 from cocbot.campaigns import questions as store
-from cocbot.campaigns.adjust_parse import parse_adjust
+from engine.rolling.adjust import parse_adjust
 from cocbot.campaigns.hits import loss
 from cocbot.campaigns.keeper_sheet import change_snapshot, keeper_change
 from cocbot.campaigns.questions import absolute_values, keeper_waiting
@@ -30,9 +30,9 @@ from cocbot.campaigns.sanity_used import tally_line
 from cocbot.campaigns.records import RESOURCES, resource_max, resource_value, MP_CEILING
 from cocbot.campaigns.roster import RosterEntry
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localized_names, render, trim_lines
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, localized_names, render, trim_lines
 from engine.storage.one_tx import one_tx
 from cocbot.ui.keeper_text import change_lines, detail_screen, resource_name
 from cocbot.ui.quick_adjust_text import armour_note

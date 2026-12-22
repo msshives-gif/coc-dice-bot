@@ -11,7 +11,7 @@ import unittest
 
 from engine.rolling import dice
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import StaleScreen
+from engine.errors import StaleScreen
 from cocbot.occupations.service import CreationService
 from cocbot.pulp.service import PulpService
 from cocbot.rolls.service import RollService
@@ -242,7 +242,7 @@ class ScreenTests(spec_tests.ScreenTests):
 
     # --- helpers ---
     def c(self):
-        from cocbot.db.connection import connect
+        from engine.storage.connection import connect
         conn = connect(self.db)
         self.conns.append(conn)
         return conn
@@ -654,7 +654,7 @@ class ScreenTests(spec_tests.ScreenTests):
 
     def test_skill_refusals_name_the_skill_in_the_viewers_language(self):
         """`/character skill` and the sheet's Skill form, typed in the other language."""
-        from cocbot.preferences import set_language
+        from engine.text.preferences import set_language
         a = self.hero()
         with self.conn() as conn:
             CreationService(conn).allocate_batch(OWNER, a, {"language_foreign__french": (None, 5)},

@@ -15,11 +15,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cocbot.bug_reports import place
-from cocbot.config import settings
-from cocbot.db.connection import connect
-from cocbot.db.migrate import check_database
-from cocbot.i18n import render
-from cocbot.preferences import language_from_locale
+from engine.config import settings
+from engine.storage.connection import connect
+from engine.storage.migrate import check_database
+from engine.text.i18n import render
+from engine.text.preferences import language_from_locale
 
 
 def _age(asked: datetime, now: datetime, lang: str) -> str:

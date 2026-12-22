@@ -25,16 +25,16 @@ from cocbot.campaigns.lifecycle import rename as rename_campaign, check_end
 from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.membership import KEEPER_ROLES, ROLE_KEEPER, Campaign
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError, NotFound
+from engine.errors import CharacterError, NotFound
 from engine.storage.channel_links import linked_channel, thread_parent
-from cocbot.db.connection import get_conn
+from engine.storage.connection import get_conn
 from cocbot.db.repo_investigators import get as repo_get
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 from cocbot.pulp.low_hp import keeper_set_low_hp
 from cocbot.pulp.condition_text import unfit_line
 from cocbot.rulesets import PULP, default_ruleset
 from cocbot.ui.keeper_text import mention, rules_summary
-from cocbot.ui.ruleset_text import notes_text, ruleset_name
+from engine.text.variant_text import notes_text, variant_name
 from apps.discord_bot.play.sanity.game_day_views import day_command
 from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
 from apps.discord_bot.play.rolls.improvement_views import keeper_development
@@ -257,7 +257,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
                     pulp_only = [f for f in PULP_ONLY_RULES if pulp.get(f)]      # off: False, or 0 (ours)
                     if pulp_only and (ruleset.value if ruleset else before.ruleset) != PULP:
                         # refused in words, nothing stored or announced
-                        from cocbot.errors import ValidationError
+                        from engine.errors import ValidationError
                         what = {c: ", ".join(render(f"sw_k_rule_{f}", c) for f in pulp_only) for c in ("en", "zh")}
                         raise ValidationError(Msg("cs_k_rules_pulp_only" if before.ruleset != PULP
                                                   else "fxclp_rules_pulp_only_switch", what=what, campaign=camp.name))
@@ -280,7 +280,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
             text += "\n" + render("cs_k_rules_ended", ctx.lang, campaign=camp.name, id=camp.id)
         elif current.ruleset == PULP or current.allow_other_ruleset:     # a plain 7e campaign reads as before
             text += "\n" + render("pp_kp_rules_other_on" if current.allow_other_ruleset else "pp_kp_rules_other_off",
-                                  ctx.lang, ruleset={c: ruleset_name(current.ruleset, c) for c in ("en", "zh")})
+                                  ctx.lang, ruleset={c: variant_name(current.ruleset, c) for c in ("en", "zh")})
         if before is not None and luck_spending is None and current.luck_spending and not before.luck_spending:
             # Luck spending came on without the Keeper setting it: only the move to Pulp does that
             # (book p. 60), so say why

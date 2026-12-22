@@ -15,9 +15,9 @@ from apps.discord_bot.posts.post_views import shown_view
 
 from cocbot import event_kinds as ek
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, localize, render
+from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, localize, render
 from cocbot.pulp import rules as R, judged
 from cocbot.pulp.conscious import why_not
 from cocbot.pulp.psychic import stored

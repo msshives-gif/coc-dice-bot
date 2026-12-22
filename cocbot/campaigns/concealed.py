@@ -17,8 +17,8 @@ from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import resolve_check_target
-from cocbot.errors import InvalidState, NotFound, ValidationError
-from cocbot.i18n import Msg, encode_msgs
+from engine.errors import InvalidState, NotFound, ValidationError
+from engine.text.i18n import Msg, encode_msgs
 from cocbot.rolls.service import Roll, RollService, check_typed_dice
 
 

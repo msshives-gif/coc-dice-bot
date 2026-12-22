@@ -9,7 +9,7 @@ import discord
 
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.channels import THREADS, destination, post_channels
-from cocbot.i18n import render
+from engine.text.i18n import render
 
 log = logging.getLogger(__name__)
 

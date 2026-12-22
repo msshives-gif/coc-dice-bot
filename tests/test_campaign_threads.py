@@ -301,7 +301,7 @@ class ThreadTests(rs.KeeperAdjustBase):
         from apps.discord_bot.posts.panels import Ctx, OwnedView
         from apps.discord_bot.sheet.editor_views import BioModal
         from cocbot.characters.service import InvestigatorService
-        from cocbot.errors import StaleScreen
+        from engine.errors import StaleScreen
         ctx = Ctx(self.db, ALICE, GUILD, "en", SCENE)
         form = BioModal(ctx, InvestigatorService(self.reader).get(ALICE, self.ada_id))
         stale = StaleScreen(self.ada_id, 1, 2)

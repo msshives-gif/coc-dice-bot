@@ -616,7 +616,7 @@ class CombatTests(rs.KeeperAdjustBase):
         """Paid before the roll the 10 Luck was taken for nothing, a second payment for one hit
         bought nothing, and with two attacks waiting the die went to the older. Now the payment is refused in words
         before any Luck is taken unless a melee hit is there to take it, and goes to the newest hit, named."""
-        from cocbot.errors import CharacterError
+        from engine.errors import CharacterError
         from cocbot.pulp.service import PulpService
         from tests.test_keeper_adjust import GUILD
         play.PulpDiscordTests.give(self, "heavy_hitter")

@@ -10,11 +10,11 @@ from cocbot.campaigns.hits import zero_stamp as stamp, plan
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import refuse_if_playing, touch
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.i18n import Msg, label, localize, render
+from engine.errors import CharacterError, InvalidState
+from engine.text.i18n import Msg, label, localize, render
 from cocbot.pulp import states_std
 from cocbot.rulesets import PULP
-from cocbot.campaigns.adjust_parse import parse_adjust
+from engine.rolling.adjust import parse_adjust
 
 
 class ZeroChoice(QuestionView):

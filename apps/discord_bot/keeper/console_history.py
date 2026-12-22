@@ -13,7 +13,7 @@ from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
 from apps.discord_bot.posts.screen_tags import tag
 from cocbot.campaigns.carried import names as mark_names
 from cocbot.db.sheet_outbox import typed
-from cocbot.i18n import label, localized_names
+from engine.text.i18n import label, localized_names
 from cocbot.pulp.insane_failures import reopened_roll
 from cocbot.pulp.states import dying_added
 from cocbot.pulp.tough_guy import revert_note

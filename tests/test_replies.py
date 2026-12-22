@@ -59,9 +59,9 @@ class Replies(unittest.IsolatedAsyncioTestCase):
 
     async def test_refusal_uses_saved_language_or_locale_when_lookup_fails(self):
         from apps.discord_bot.posts import replies
-        from cocbot.errors import CharacterError
-        from cocbot.i18n import Msg
-        from cocbot.preferences import set_language
+        from engine.errors import CharacterError
+        from engine.text.i18n import Msg
+        from engine.text.preferences import set_language
 
         it = fake_interaction(73)
         it.locale = "en-US"

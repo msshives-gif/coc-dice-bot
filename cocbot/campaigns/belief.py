@@ -12,9 +12,9 @@ from cocbot.characters.sheet_log import playing_campaign_id
 from cocbot.characters.models import STATUS_READY
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import touch
-from cocbot.errors import CharacterError, InvalidState, ValidationError
+from engine.errors import CharacterError, InvalidState, ValidationError
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 from engine.storage.one_tx import one_tx
 
 

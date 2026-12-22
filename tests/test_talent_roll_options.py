@@ -5,7 +5,7 @@ The Keeper must pick an effect before the roll.
 import re
 import unittest
 
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.ui import talent_text
@@ -130,7 +130,7 @@ class CommandTests(_Helpers):
         return self.q("SELECT roll_id, bonus_penalty, difficulty, natural FROM rolls ORDER BY roll_id DESC")[0]
 
     def lang(self, uid, lang):
-        from cocbot.preferences import set_language
+        from engine.text.preferences import set_language
         with self.conn() as c:
             set_language(c, uid, lang)
 
@@ -158,7 +158,7 @@ class CommandTests(_Helpers):
     def test_no_roll_message_offers_two_effects_of_one_part(self):
         """No button at all for a Keeper's-choice part after the roll; its line says to name it before the
         roll; either effect pressed anyway through the service is refused with tk_apply_before_roll, nothing written."""
-        from cocbot.errors import CharacterError
+        from engine.errors import CharacterError
         from cocbot.pulp.roll_talent_service import RollTalentService
         for (key, pid), subject in KEEPER_CHOICE.items():
             self.give(key)

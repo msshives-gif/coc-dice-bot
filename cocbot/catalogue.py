@@ -1,5 +1,5 @@
 """English and Chinese message templates indexed by text key.
-The renderers in cocbot.i18n read this catalogue for commands, posts and errors.
+The renderers in engine.text.i18n read this catalogue for commands, posts and errors.
 """
 from __future__ import annotations
 

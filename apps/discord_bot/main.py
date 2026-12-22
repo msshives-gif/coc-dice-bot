@@ -9,11 +9,11 @@ from discord import app_commands
 from discord.ext import commands
 
 # Settings load the chosen texts before any Discord feature builds labels.
-from cocbot.config import GAME, kit_bot_id, setting, settings
-from cocbot.bootstrap import bootstrap
-from cocbot.db.connection import get_conn
+from engine.config import GAME, kit_bot_id, setting, settings
+from engine.bootstrap import bootstrap
+from engine.storage.connection import get_conn
 from engine.game import resolve
-from cocbot.i18n import render
+from engine.text.i18n import render
 from apps.discord_bot.posts import announcer, replies
 from engine.discord import response_watch
 

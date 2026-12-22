@@ -21,10 +21,10 @@ from cocbot.campaigns.sanity_bouts import PICK_TABLES, pick_name
 from cocbot.campaigns.records import resource_value
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import CharacterError, InvalidState
+from engine.errors import CharacterError, InvalidState
 from cocbot.db import repo_investigators, repo_investigators as repo
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, localized_names, render
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, localized_names, render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.pulp import table_effects as TE

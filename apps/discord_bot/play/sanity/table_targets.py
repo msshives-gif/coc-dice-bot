@@ -13,9 +13,9 @@ from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator
 from cocbot.characters.collection import playing_campaign
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg
+from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg
 from cocbot.pulp.amnesia import applies
 from cocbot.pulp.service import PulpService
 from cocbot.rulesets import PULP

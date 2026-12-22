@@ -33,7 +33,7 @@ from cocbot import event_kinds as ek
 from cocbot.event_kinds import PULP_PSYCHIC_UNTALENTED as PSYCHIC_EVENT
 from cocbot.pulp.roll_actions import heal_done, heal_roll, offer_heal
 from cocbot.rolls.outcome import outcome
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rulesets import PULP

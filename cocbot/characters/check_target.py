@@ -29,11 +29,11 @@ from typing import Dict, Optional
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.db.repo_skill_defs import guess_lang, resolve_skill
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.mechanics.derived import eval_derived_formula
 from cocbot.rulesets import base_override, default_ruleset
 from cocbot import specializations as specs
-from cocbot.errors import ValidationError
+from engine.errors import ValidationError
 from cocbot.specializations import split_name, OWN_LANGUAGE, is_own_language_name
 
 NUMERIC_MIN, NUMERIC_MAX = 1, 999

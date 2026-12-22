@@ -24,14 +24,14 @@ from typing import Dict, FrozenSet, Optional, Sequence, Tuple
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE as M
 from cocbot import event_kinds as ek
 from cocbot.campaigns.checks import CheckPlan
-from cocbot.errors import InvalidState
-from cocbot.i18n import Msg, age_seconds
+from engine.errors import InvalidState
+from engine.text.i18n import Msg, age_seconds
 from engine.rolling import dice as D
 from cocbot.mechanics import check_dice
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
 from engine.storage.one_tx import Shared
-from cocbot.preferences import get_language
+from engine.text.preferences import get_language
 from cocbot.ui.talent_text import talent_display
 from cocbot.pulp.roll_talents import (
     Choice, KeeperAsk, KeeperPicks, RollTalent, SETTLE_IMPOSSIBLE, SETTLE_KEEPER, SETTLE_ONE, _COLS,

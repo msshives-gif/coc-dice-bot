@@ -21,8 +21,8 @@ import discord
 
 from cocbot.campaigns import questions as store
 from cocbot.rolls.check_run import CheckArgs
-from cocbot.db.connection import get_conn
-from cocbot.i18n import age_seconds, localize, render, trim_lines
+from engine.storage.connection import get_conn
+from engine.text.i18n import age_seconds, localize, render, trim_lines
 from cocbot.campaigns.concealed import concealed_campaign
 from cocbot.combat_luck import on_a_post
 from cocbot.rolls.service import RollService
@@ -30,7 +30,7 @@ from cocbot.combat_damage import damage_choices
 from cocbot.rolls.opposed import answered
 from cocbot.campaigns.standing import may_roll_damage
 from cocbot import combat
-from cocbot.errors import CharacterError
+from engine.errors import CharacterError
 from cocbot.campaigns.party import Row, Readout
 from cocbot.campaigns.roster import Condition
 from cocbot.campaigns.service import CampaignService
@@ -285,8 +285,8 @@ class Offers(announcer.View):
 
 def resume(db, q, lang, callback):
     """Ask again through the original presenter with its original question id."""
-    from cocbot.errors import InvalidState
-    from cocbot.i18n import Msg
+    from engine.errors import InvalidState
+    from engine.text.i18n import Msg
     view = QuestionView(timeout=900)
     button = discord.ui.Button(label=render("con1c_resume", lang))
 

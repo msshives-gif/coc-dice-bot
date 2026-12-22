@@ -9,7 +9,7 @@ import json
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, Mapping
 
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.mechanics.checks import CheckRules
 from cocbot.rulesets import COC7E, RULESETS, normalize
 

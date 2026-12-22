@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import List, Optional, Sequence
 
-from cocbot.i18n import timestamp_boundary
+from engine.text.i18n import timestamp_boundary
 
 MESSAGE_LIMIT = 2000           # Discord message content
 FIELD_LIMIT = 1024             # embed field value (cannot be split: fits it and counts the rest)

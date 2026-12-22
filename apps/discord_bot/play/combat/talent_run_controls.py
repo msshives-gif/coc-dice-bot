@@ -6,9 +6,9 @@ import discord
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.post_views import hold
 from cocbot.rolls.outcome import outcome
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, render
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, render
 from cocbot.pulp import runs
 from cocbot.rolls.service import RollService
 from cocbot.combat_luck import set_of

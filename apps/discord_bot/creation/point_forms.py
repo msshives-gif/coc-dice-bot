@@ -10,8 +10,8 @@ from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from apps.discord_bot.posts.screen_tags import tag_form
 from cocbot import specializations as specs
-from cocbot.errors import CharacterError
-from cocbot.i18n import Msg, label, localized_names, render
+from engine.errors import CharacterError
+from engine.text.i18n import Msg, label, localized_names, render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.rules import MODE_ADD, MODE_SET, BatchResult
 from cocbot.occupations.allocation import BatchRejected

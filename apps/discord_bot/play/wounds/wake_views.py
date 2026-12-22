@@ -16,9 +16,9 @@ from cocbot import event_kinds as ek
 from cocbot.campaigns import questions
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, localize, render
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, localize, render
 from cocbot.pulp.states import DEAD, DYING, STABILISED, held, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO
 
 log = logging.getLogger(__name__)
@@ -119,7 +119,7 @@ class WakeView(QuestionView):
             with self.answering(interaction, "wake") as conn:
                 why = wake_refusal(conn, self.campaign_id, self.investigator_id, self.since, self.name)
                 if why:
-                    from cocbot.errors import InvalidState
+                    from engine.errors import InvalidState
                     raise InvalidState(why)
                 CampaignService(conn).remove_condition(interaction.user.id, self.campaign_id, self.condition_id,
                                                        render("b16s_wake_reason", "en")[:200])

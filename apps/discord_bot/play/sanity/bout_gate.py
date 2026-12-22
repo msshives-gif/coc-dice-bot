@@ -12,9 +12,9 @@ from cocbot.campaigns import sanity_loss as SL
 from cocbot.campaigns.sanity_bouts import end_bout, open_bout
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, render
+from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, render
 from engine.storage.one_tx import one_tx
 from cocbot.rolls.outcome import outcome
 

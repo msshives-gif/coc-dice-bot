@@ -10,15 +10,15 @@ from typing import Optional
 import json
 
 from cocbot import event_kinds as ek
-from cocbot.errors import InvalidState
+from engine.errors import InvalidState
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 from cocbot.pulp import rules, states
 from cocbot.rulesets import PULP
 from engine.storage.one_tx import Shared
 from cocbot.characters.sheet_log import playing_campaign_id
 from cocbot.characters.models import CHAR_COLUMNS
-from cocbot.campaigns.adjust_parse import parse_adjust
+from engine.rolling.adjust import parse_adjust
 
 
 @dataclass(frozen=True)

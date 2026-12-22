@@ -16,12 +16,12 @@ from apps.discord_bot.posts.questions import Decision, QuestionView
 
 from cocbot import event_kinds as ek
 from cocbot.campaigns import questions, sanity_loss as SL, sanity_revert
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, render
+from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, render
 from cocbot.pulp import rules as R
 from cocbot.ui.luck_text import confirm_text
-from cocbot.ui.post_text import split_message
+from engine.text.post_text import split_message
 from cocbot.ui.sanity_loss_text import loss_text
 
 log = logging.getLogger(__name__)

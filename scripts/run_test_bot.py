@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-from cocbot.i18n import render  # noqa: E402
+import cocbot  # Offer this game before loading engine settings or texts.
+from engine.text.i18n import render  # noqa: E402
 from engine.launch import RESERVED, names_original, os_path, same_file, token_bot_id, valid_id  # noqa: E402
 
 TEST_DATABASE_ID = 0x434F4354  # "COCT" in SQLite's application_id header field
@@ -75,7 +76,7 @@ def main() -> None:
     os.environ["COC_ENV_FILE"] = str(path.resolve())
     os.chdir(ROOT)
     # Config loads the file at import. Nothing importing config may run before the checks above.
-    from cocbot.config import settings
+    from engine.config import settings
     check_settings(settings)
 
     from apps.discord_bot.main import main as run_bot

@@ -19,13 +19,13 @@ from cocbot.campaigns.quick_adjust import find_investigator, keeper_adjust, play
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.records import resource_value
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render, Msg
+from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, render, Msg
 from engine.storage.one_tx import Shared, one_tx
 from cocbot.ui.quick_adjust_text import escape_markdown
 from cocbot.campaigns.sanity_bouts import typed_loss_bout, end_bout
-from cocbot.campaigns.adjust_parse import parse_adjust
+from engine.rolling.adjust import parse_adjust
 from cocbot.ui.keeper_text import resource_name
 from cocbot.campaigns.hits import typed_questions, seen, zero_stamp as stamp
 from cocbot.campaigns.sanity_day import assess

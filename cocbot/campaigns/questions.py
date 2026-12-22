@@ -9,8 +9,8 @@ from datetime import datetime
 from cocbot.campaigns import standing
 from cocbot.campaigns.membership import KEEPER_ROLES, Membership
 from cocbot.event_kinds import SANITY_MYTHOS
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.i18n import Msg, stored_time
+from engine.errors import CharacterError, InvalidState
+from engine.text.i18n import Msg, stored_time
 from engine.storage.one_tx import one_tx
 from engine.storage.channel_links import linked_channel, thread_parent
 

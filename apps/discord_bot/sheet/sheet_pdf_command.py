@@ -14,10 +14,10 @@ from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import service
 from cocbot.characters.check_target import STAT_LABELS
 from cocbot.characters.models import Investigator
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
 from cocbot.export import sheet_pdf as sp
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.specializations import names_for
 from cocbot.rolls.improvement import ticked

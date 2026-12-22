@@ -27,9 +27,9 @@ from cocbot.campaigns.questions import get, revise
 from cocbot.campaigns.sanity_bouts import bout_rolled, bout_tables, button_code, claim_bout, loss_bout_refusal
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, render
+from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, render
 from cocbot.pulp import rules as R, table_effects as TE
 from cocbot.pulp.condition_text import condition_name
 from cocbot.rolls.check_run import CheckArgs

@@ -6,8 +6,8 @@ import dataclasses
 from discord import app_commands
 
 from cocbot.catalogue import CATALOG
-from cocbot.i18n import render
-from cocbot.ui.ruleset_text import ruleset_name
+from engine.text.i18n import render
+from engine.text.variant_text import variant_name
 
 
 # rules a standard 7e campaign refuses (they have an effect only under Pulp)
@@ -34,7 +34,7 @@ TALENT_PICK_CHOICES = [app_commands.Choice(name="The Keeper picks (asked before 
 def _rule_value(field: str, value: object, lang: str) -> str:
     """One rule's value as the change line names it."""
     if field == "ruleset":
-        return ruleset_name(str(value), lang)
+        return variant_name(str(value), lang)
     if field == "critical_max":
         return f"01-{int(value):02d}"
     code = f"sw_k_val_{field}_{str(value).lower()}"

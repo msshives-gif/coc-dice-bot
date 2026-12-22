@@ -12,8 +12,8 @@ import sqlite3
 from typing import Optional
 
 from cocbot.campaigns.membership import KEEPER_ROLES, Membership
-from cocbot.errors import InvalidState
-from cocbot.i18n import Msg
+from engine.errors import InvalidState
+from engine.text.i18n import Msg
 from cocbot.rulesets import PULP
 
 

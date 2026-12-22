@@ -10,7 +10,7 @@ from cocbot.campaigns.checks import plan_check
 from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import InvalidState, NotFound, ValidationError
+from engine.errors import InvalidState, NotFound, ValidationError
 from engine.rolling import dice
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import (

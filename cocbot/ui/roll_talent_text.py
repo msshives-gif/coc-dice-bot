@@ -4,10 +4,10 @@ from __future__ import annotations
 from typing import List, Optional, Sequence, Tuple
 
 from cocbot.campaigns.rules import CampaignRules
-from cocbot.i18n import label, render
+from engine.text.i18n import label, render
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
-from cocbot.ui.post_text import data_lang
+from engine.text.post_text import data_lang
 from cocbot.ui.talent_text import (
     _both, _difficulty, _how, keeper_applies, manual_part_lines, part_name, tag, talent_display, who_line,
 )

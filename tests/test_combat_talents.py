@@ -88,7 +88,7 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
 
     def test_migrated_use_blocks_reverting_an_earlier_talent_change(self):
         from cocbot.campaigns.service import CampaignService
-        from cocbot.errors import InvalidState
+        from engine.errors import InvalidState
         with upgrade_writes(self.reader, "keeper_talent", "understanding_used"):
             self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "talent Insane understanding", "add")
             award = self.last_event()
@@ -102,7 +102,7 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
 
     def test_reverting_understanding_respects_a_later_removal(self):
         from cocbot.campaigns.service import CampaignService
-        from cocbot.errors import InvalidState
+        from engine.errors import InvalidState
         play.PulpDiscordTests.give(self, "insane_understanding", "insane", "insanity")
         self.use_understanding(ALICE)
         used = self.last_event()
@@ -306,7 +306,7 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
         # the 10 Luck comes back; Ada wins the tie with 3 Luck and pays again (37): that payment counts and a third is
         # refused, so the knife adds Heavy Hitter's 1D4: 1D4 [2] + 1D4 [2] + DB 1D4 [2] = 6
         from cocbot.characters.service import InvestigatorService
-        from cocbot.errors import InvalidState
+        from engine.errors import InvalidState
         from cocbot.pulp.service import PulpService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ERIN, self.erin_id, "Brawl", 60)

@@ -15,9 +15,9 @@ from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.sanity_bouts import typed_loss_bout
 from cocbot.campaigns.records import resource_value
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.i18n import Msg, label, render
-from cocbot.campaigns.adjust_parse import parse_adjust
+from engine.errors import CharacterError, InvalidState
+from engine.text.i18n import Msg, label, render
+from engine.rolling.adjust import parse_adjust
 from cocbot.ui.keeper_text import resource_name
 from cocbot.ui.quick_adjust_text import escape_markdown
 from cocbot.db.sheet_outbox import typed

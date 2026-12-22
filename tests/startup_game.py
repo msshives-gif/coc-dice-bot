@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 from engine.game import Commands, Game, Schema, Texts
-from cocbot.startup import choose
+from engine.launch import choose
 
 folder = Path(sys.argv[1])
 entries = {"hello": ("Greet the table",), "word": ("Welcome",), "other": ("Farewell",),
@@ -23,20 +23,20 @@ choose(Game(
                 variant_params={"wrong": ("mode",)}, names="__main__:names", name_params={"gift"}),
 ))
 
-from cocbot.config import settings
+from engine.config import settings
 from apps.discord_bot import main
 from apps.discord_bot.posts.replies import error_text
 from cocbot import combat, weapon_list
-from cocbot.campaigns.adjust_parse import parse_adjust
+from engine.rolling.adjust import parse_adjust
 from cocbot.characters import experience
-from cocbot.db.connection import get_conn
+from engine.storage.connection import get_conn
 from cocbot.export import sheet_pdf
-from cocbot.errors import ValidationError
-from cocbot.i18n import LANGS, Msg, localized_names, render
+from engine.errors import ValidationError
+from engine.text.i18n import LANGS, Msg, localized_names, render
 from cocbot.occupations import catalogue
-from cocbot.preferences import language_from_locale
+from engine.text.preferences import language_from_locale
 from cocbot.pulp import data
-from cocbot.rolls import expression
+from engine.rolling import expression
 
 description = render("hello")  # like a command that builds labels at import time
 

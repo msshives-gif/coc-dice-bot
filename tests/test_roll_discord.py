@@ -46,8 +46,7 @@ class RollDiscordTests(unittest.TestCase):
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.main import CocBot, register_commands
         from cocbot.characters.service import InvestigatorService
-        from cocbot.bootstrap import bootstrap
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
 
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
@@ -80,7 +79,7 @@ class RollDiscordTests(unittest.TestCase):
         return self.loop.run_until_complete(coro)
 
     def conn(self):
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         return get_conn(self.db)
 
     def luck(self):

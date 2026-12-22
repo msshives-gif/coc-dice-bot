@@ -26,14 +26,14 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from cocbot import event_kinds as ek
 from cocbot.campaigns.service import CampaignService
-from cocbot.i18n import render, Msg
+from engine.text.i18n import render, Msg
 from cocbot.pulp import condition_text, states as S
 from cocbot.pulp.states import (
     DEAD, DYING, MAJOR_WOUND, STABILISED, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, Held, StateChange, held,
 )
 from cocbot.pulp.condition_text import names_text
-from cocbot.preferences import get_language
-from cocbot.errors import InvalidState
+from engine.text.preferences import get_language
+from engine.errors import InvalidState
 
 FIRST_AID, MEDICINE = "first_aid", "medicine"
 _HEAL: contextvars.ContextVar = contextvars.ContextVar("s3_heal", default=None)

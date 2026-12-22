@@ -62,7 +62,7 @@ class Investigator:
     creation_talents: int = 2                     # Pulp talents taken at creation (0-4; docs/PULP.md 1.8, 1.20)
     core_pending: bool = False                    # Pulp: core value not yet rolled/entered/kept as the core (1.3)
     char_rolls: Optional[str] = None              # what the bot rolled (JSON; cocbot.mechanics.arrangement)
-    creation_notes: Optional[str] = None          # Review notes kept at Finish (JSON; cocbot.i18n.encode_msgs)
+    creation_notes: Optional[str] = None          # Review notes kept at Finish (JSON; engine.text.i18n.encode_msgs)
     talents: Tuple[str, ...] = ()                 # pulp and insane talent keys, in insertion order
     rev: int = 0                                  # revision: +1 with every write (characters.collection.touch)
     creation_campaign_id: Optional[int] = None    # the campaign it is made for (cocbot.campaigns.creation)

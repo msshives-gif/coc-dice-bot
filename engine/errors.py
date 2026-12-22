@@ -25,6 +25,6 @@ class StaleScreen(Exception):
     handling would show it as text, and a stale screen is redrawn instead (docs/PULP.md "Out-of-date
     screens")."""
 
-    def __init__(self, investigator_id: int, expected: int, current: int) -> None:
-        super().__init__(f"investigator {investigator_id}: screen drawn at revision {expected}, now {current}")
-        self.investigator_id, self.expected, self.current = investigator_id, expected, current
+    def __init__(self, character_id: int, expected: int, current: int) -> None:
+        super().__init__(f"investigator {character_id}: screen drawn at revision {expected}, now {current}")
+        self.character_id, self.expected, self.current = character_id, expected, current

@@ -18,9 +18,9 @@ from cocbot.campaigns.creation import (CreationCampaign, choosable_campaigns, cr
                                        low_hp_in_force)
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, render
+from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, render
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import skill_cap_msg
 from apps.discord_bot.posts.screen_tags import tag

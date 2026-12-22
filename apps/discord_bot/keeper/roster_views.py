@@ -15,10 +15,10 @@ from apps.discord_bot.posts.questions import Question
 from cocbot.campaigns.questions import keeper_waiting
 from cocbot.campaigns.records import RESOURCES, resource_max, resource_value
 from cocbot.campaigns.roster import RosterEntry
-from cocbot.errors import CharacterError, InvalidState, NotFound
-from cocbot.i18n import Msg, label, render
+from engine.errors import CharacterError, InvalidState, NotFound
+from engine.text.i18n import Msg, label, render
 from cocbot.ui.keeper_text import mention, roster_screen
-from cocbot.ui.ruleset_text import notes_text
+from engine.text.variant_text import notes_text
 
 
 def render_roster(ctx: Ctx, campaign_id: int, start: int = 0) -> Tuple[discord.Embed, "RosterView"]:

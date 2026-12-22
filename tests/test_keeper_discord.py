@@ -33,8 +33,7 @@ class KeeperDiscordTests(unittest.TestCase):
         from apps.discord_bot.sheet.characters_cog import CharacterCog
         from apps.discord_bot.main import CocBot, register_commands
         from cocbot.characters.service import InvestigatorService
-        from cocbot.bootstrap import bootstrap
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
 
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
@@ -90,7 +89,7 @@ class KeeperDiscordTests(unittest.TestCase):
             return conn.execute("SELECT campaign_id FROM campaigns").fetchone()[0]
 
     def conn(self):
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         return get_conn(self.db)
 
     def campaign_hp(self, cid):
@@ -485,7 +484,7 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn("`20`", kw["embed"].description)          # the same value once she has left
 
     def test_chinese_console(self):
-        from cocbot.preferences import set_language
+        from engine.text.preferences import set_language
         self.setup_campaign()
         with self.conn() as conn:
             set_language(conn, KEEPER, "zh")

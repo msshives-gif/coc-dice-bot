@@ -31,8 +31,6 @@ class CreationFlowUITests(unittest.TestCase):
         self.env.start()
         from apps.discord_bot.sheet.characters_cog import CharacterCog
         from apps.discord_bot.main import CocBot, register_commands
-        from cocbot.bootstrap import bootstrap
-        from cocbot.db.connection import get_conn
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
         from tests.helpers import fresh_db
@@ -66,7 +64,7 @@ class CreationFlowUITests(unittest.TestCase):
         return Ctx(self.db, ALICE, GUILD, lang, channel_id=channel_id)
 
     def conn(self):
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         return get_conn(self.db)
 
     def inv(self, inv_id):
@@ -209,7 +207,7 @@ class CreationFlowUITests(unittest.TestCase):
         from apps.discord_bot.sheet.editor_views import EditorView
         from cocbot.characters.service import InvestigatorService
         from cocbot.occupations.service import CreationService
-        from cocbot.preferences import set_language
+        from engine.text.preferences import set_language
 
         def follow(text, iid, step):
             match = re.search(r"/character (\w+) investigator:(\d+)", text)
@@ -388,7 +386,7 @@ class CreationFlowUITests(unittest.TestCase):
 
     def test_notes_render_in_any_language_with_their_parameters(self):
         """Stored code and parameters (a skill key, a nested message, a number) render in each language."""
-        from cocbot.i18n import Msg, decode_msgs, encode_msgs, localize, localized_names
+        from engine.text.i18n import Msg, decode_msgs, encode_msgs, localize, localized_names
         stored = encode_msgs([Msg("not_occ_skill_has_points", skill="charm"),
                               Msg("not_finished", errors=[Msg("picks_missing", n=2)]),
                               Msg("warn_psychic_many", n=3, allowed=1)])

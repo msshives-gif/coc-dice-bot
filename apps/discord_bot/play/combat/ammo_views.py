@@ -13,9 +13,9 @@ from typing import Optional
 from apps.discord_bot.posts import announcer, replies
 import discord
 
-from cocbot.errors import CharacterError, InvalidState, StaleScreen
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, localize, render
+from engine.errors import CharacterError, InvalidState, StaleScreen
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, localize, render
 from cocbot.combat_ammo import EmptyGun, ShortGun
 from cocbot import combat as C, combat_ammo as A
 from cocbot.characters import sheet_edit, sheet_values

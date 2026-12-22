@@ -24,8 +24,8 @@ from apps.discord_bot.posts.screen_tags import tag, tag_form
 from cocbot import specializations as specs
 from cocbot.campaigns import modern
 from cocbot.characters.models import STATUS_DRAFT
-from cocbot.errors import CharacterError, InvalidState, ValidationError
-from cocbot.i18n import Msg, label, localize, localized_names, render
+from engine.errors import CharacterError, InvalidState, ValidationError
+from engine.text.i18n import Msg, label, localize, localized_names, render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.rules import MODE_SET, alternative_stats, suggested_stat
 from cocbot.occupations.choices import ChoicesChanged, all_skill_keys

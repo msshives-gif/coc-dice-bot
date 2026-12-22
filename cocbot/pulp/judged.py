@@ -25,8 +25,8 @@ from cocbot.event_kinds import JUDGED_ROLL as JUDGED, JUDGED_UNDONE as UNDONE
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.sanity_int import int_record, typed_as_int
 from cocbot.pulp import con_checks
-from cocbot.i18n import Msg
-from cocbot.errors import InvalidState
+from engine.text.i18n import Msg
+from engine.errors import InvalidState
 
 import json
 from dataclasses import dataclass

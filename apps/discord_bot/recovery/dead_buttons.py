@@ -31,8 +31,8 @@ from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
 from apps.discord_bot.keeper.adjust_commands import ADJUST_CONFIRM_PREFIX
 from apps.discord_bot.recovery import opposed_recovery
 from cocbot.rolls.outcome import outcome
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, render
 from cocbot.rolls.opposed import can_answer
 from cocbot.rolls.service import RollService
 from cocbot.campaigns.membership import KEEPER_ROLES
@@ -46,7 +46,7 @@ from cocbot.pulp.roll_actions import heal_candidates, offer_heal
 from cocbot.pulp.psychoanalysis import as_psy, recorded_patient
 from cocbot.combat_damage import damage_choices, damage_gate
 from cocbot import combat as C
-from cocbot.errors import CharacterError
+from engine.errors import CharacterError
 
 log = logging.getLogger("cocbot")
 

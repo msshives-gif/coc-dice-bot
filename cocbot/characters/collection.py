@@ -10,9 +10,9 @@ from typing import Dict, Iterator, List, Optional, Tuple
 
 from cocbot.characters.models import STATUS_ARCHIVED, STATUS_DRAFT, STATUS_READY, Investigator
 from cocbot.db import repo_investigators as repo
-from cocbot.errors import InvalidState, NotFound, StaleScreen, ValidationError
+from engine.errors import InvalidState, NotFound, StaleScreen, ValidationError
 from cocbot.characters.errors import Conflict
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.specializations import drop_unused
 
 MAX_LIVE_INVESTIGATORS = 25   # Discord select menus hold at most 25 options

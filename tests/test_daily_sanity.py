@@ -167,7 +167,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
 
     def test_recovery_restores_the_right_three_hour_mark_only_while_its_loss_stands(self):
         from cocbot.campaigns.service import CampaignService
-        from cocbot.errors import InvalidState
+        from engine.errors import InvalidState
         self.put(san=70)
         for _ in range(2):
             buttons = self.adjust(san="-5")[2]["view"].buttons

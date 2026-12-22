@@ -18,9 +18,9 @@ from cocbot.campaigns.sanity_day import (
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.standing import require
 from cocbot.characters.check_target import named_roll_for
-from cocbot.errors import CharacterError, InvalidState
+from engine.errors import CharacterError, InvalidState
 from cocbot.event_kinds import SANITY_INSANITY as INSANITY, SANITY_INT as INT_ROLL, SANITY_INT_AFTER as INT_LUCK
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 from engine.rolling import dice
 from cocbot.pulp.roll_talents import chain
 from cocbot.rolls.outcome import outcome

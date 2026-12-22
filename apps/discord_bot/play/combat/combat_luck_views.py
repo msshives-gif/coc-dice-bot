@@ -21,10 +21,10 @@ from cocbot import combat as C
 from cocbot.campaigns.concealed import concealed_campaign
 from cocbot.campaigns.standing import refusal, roll_campaign
 from cocbot.rolls.outcome import outcome
-from cocbot.errors import CharacterError, NotFound
-from cocbot.db.connection import get_conn
+from engine.errors import CharacterError, NotFound
+from engine.storage.connection import get_conn
 from cocbot.combat_luck import set_of, special_refusal
-from cocbot.i18n import Msg, label, render
+from engine.text.i18n import Msg, label, render
 from cocbot.rolls.service import RollService
 from cocbot.ui.roll_text import luck_prompt
 from cocbot.rolls.opposed import answered

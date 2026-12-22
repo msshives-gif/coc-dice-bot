@@ -7,10 +7,10 @@ from discord import app_commands
 from apps.discord_bot.posts import replies
 from cocbot.campaigns.checks import refuse_hidden_roll, roller_investigator
 from engine.storage.channel_links import in_thread
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
-from cocbot.i18n import DEFAULT_LANG, render
-from cocbot.rolls import expression
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
+from engine.text.i18n import DEFAULT_LANG, render
+from engine.rolling import expression
 
 
 def roll_terms(db_path: str, interaction, expr: str) -> str:

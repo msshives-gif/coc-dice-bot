@@ -30,9 +30,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from cocbot.config import settings  # noqa: E402
-from cocbot.db.connection import connect  # noqa: E402
-from cocbot.db.migrate import check_database  # noqa: E402
+import cocbot  # Offer this game before loading engine settings or texts.
+from engine.config import settings  # noqa: E402
+from engine.storage.connection import connect  # noqa: E402
+from engine.storage.migrate import check_database  # noqa: E402
 
 _CONTROL = ("begin", "commit", "end", "rollback", "savepoint", "release")
 _COMMENTS = re.compile(r"\A(?:\s+|--[^\n]*(?:\n|\Z)|/\*.*?(?:\*/|\Z))*", re.S)

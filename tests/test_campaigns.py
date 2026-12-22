@@ -8,7 +8,7 @@ from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.membership import Forbidden
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import InvalidState, NotFound, ValidationError
+from engine.errors import InvalidState, NotFound, ValidationError
 from cocbot.mechanics.checks import SuccessLevel, success_level
 from tests.helpers import fresh_db
 
@@ -420,7 +420,7 @@ class CampaignCheckTests(Base):
         self.assertEqual(self.svc.entry(KEEPER, self.camp.id, self.ada.id).investigator.hp, 8)
 
     def test_parse_adjust(self):
-        from cocbot.campaigns.adjust_parse import parse_adjust
+        from engine.rolling.adjust import parse_adjust
         from cocbot.ui.keeper_text import parse_user_id
         cur = {"hp": 12, "mp": 9, "san": 45, "luck": None}
         self.assertEqual(parse_adjust({"hp": "-3", "mp": "+1", "san": " 40 ", "luck": ""}, cur),

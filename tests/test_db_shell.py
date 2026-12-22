@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from cocbot.db.connection import connect
+from engine.storage.connection import connect
 from tests.helpers import prepared_db
 from tests.test_pulp_discord_play import heroes
 

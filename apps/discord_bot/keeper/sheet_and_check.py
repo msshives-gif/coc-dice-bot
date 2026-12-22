@@ -24,9 +24,9 @@ from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.concealed import concealed_check, post_concealed, concealed_campaign
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.errors import CharacterError
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, render
+from engine.errors import CharacterError
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, localize, render
 from cocbot.ui.keeper_text import mention
 from apps.discord_bot.campaigns.campaign_context import campaign_command_context, resolve_keeper_target
 from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed

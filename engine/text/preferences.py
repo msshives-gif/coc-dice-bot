@@ -4,14 +4,14 @@ from __future__ import annotations
 import sqlite3
 from typing import Optional
 
-from cocbot import startup
-from cocbot.i18n import DEFAULT_LANG, LANGS
+from engine import launch
+from engine.text.i18n import DEFAULT_LANG, LANGS
 
 
 def language_from_locale(locale: Optional[object]) -> str:
     """Match a Discord locale or fall back to the first catalogue column."""
     value = str(getattr(locale, "value", locale) or "").lower()
-    texts = startup.current().texts
+    texts = launch.current().texts
     if len(texts.languages) > 1:
         for prefix, lang in texts.locale_prefixes.items():
             if value.startswith(prefix):

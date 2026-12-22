@@ -250,6 +250,8 @@ def boundary(edge):
     if source == "engine":
         if discord:
             return not (edge.source == "engine.discord" or edge.source.startswith("engine.discord."))
+        if edge.source == "engine.config" and edge.target == "dotenv":
+            return False  # Optional settings-file reader.
         return target != "engine" and target not in sys.stdlib_module_names
     return False
 

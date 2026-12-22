@@ -19,10 +19,10 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.sheet_log import followed
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import refuse_if_playing
-from cocbot.errors import InvalidState
-from cocbot.db.connection import get_conn
+from engine.errors import InvalidState
+from engine.storage.connection import get_conn
 from cocbot.db.sheet_outbox import typed
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 from cocbot.mechanics import generation
 from cocbot.pulp import table_effects as TE
 from engine.storage.one_tx import one_tx

@@ -13,7 +13,7 @@ import sqlite3
 from typing import FrozenSet, Iterable, List, Optional
 
 from cocbot.characters.models import STATUS_READY
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.rulesets import COC7E, PULP, normalize
 from cocbot.characters.skill_bases import skill_bases
 

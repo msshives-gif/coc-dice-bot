@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import List, Tuple
 
 from cocbot.characters import experience as xp
-from cocbot.i18n import Msg, localize, render
+from engine.text.i18n import Msg, localize, render
 
 
 def sheet_fields(conn, inv, lang: str) -> List[Tuple[str, str]]:

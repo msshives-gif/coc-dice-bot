@@ -12,7 +12,7 @@ from apps.discord_bot.creation.creation_views import StepContext, base_embed
 from cocbot.campaigns.creation import creation_rules, talents_bound, talents_in_force
 from cocbot.characters.models import Investigator
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot.mechanics import generation
 from cocbot.pulp import data as pulp_data, rules as pulp_rules
 from cocbot.ui.talent_text import talent_display

@@ -10,7 +10,7 @@ from typing import List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.characters.models import STATUS_ARCHIVED, STATUS_DRAFT, Investigator
 from cocbot.mechanics.derived import CHARACTERISTICS
-from cocbot.i18n import render
+from engine.text.i18n import render
 
 # "Ready" means the basic sheet is filled in (characteristics + Luck), not that
 # full CoC 7e creation (occupation, skill points, age) was checked.

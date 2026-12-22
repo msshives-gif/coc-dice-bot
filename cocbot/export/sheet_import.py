@@ -14,10 +14,10 @@ import dataclasses
 from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Tuple
 
-from cocbot.errors import InvalidState
+from engine.errors import InvalidState
 from cocbot.export import sheet_pdf as sp
 from cocbot.catalogue import CATALOG
-from cocbot.i18n import Msg, decode_msgs, encode_msgs, render, label, localize, localized_names
+from engine.text.i18n import Msg, decode_msgs, encode_msgs, render, label, localize, localized_names
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
 from engine.storage.one_tx import one_tx
 from cocbot.pulp import data as pulp_data

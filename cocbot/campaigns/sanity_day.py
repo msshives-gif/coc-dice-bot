@@ -26,7 +26,7 @@ from cocbot.event_kinds import (
     SANITY_MYTHOS as MYTHOS,
     SANITY_WITHDRAWN as WITHDRAWN,
 )
-from cocbot.i18n import Msg, render
+from engine.text.i18n import Msg, render
 from cocbot.pulp.runs import new_day
 
 INDEFINITE, TEMPORARY, PERMANENT = "indefinite", "temporary", "permanent"

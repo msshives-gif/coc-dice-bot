@@ -17,11 +17,12 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 
 from apps.discord_bot import main
-from cocbot import coc, config, startup
-from cocbot.bootstrap import bootstrap
+from cocbot import coc
+from engine import config
+from engine.bootstrap import bootstrap
 from cocbot.bug_reports import issue_link
-from cocbot.db import connection, migrate as runner
-from cocbot.db.connection import connect
+from engine.storage import connection, migrate as runner
+from engine.storage.connection import connect
 from engine import launch
 from tests.helpers import fresh_db
 
@@ -74,41 +75,41 @@ def test_first_install_owns_reserved_names(game, monkeypatch):
     assert owner.first_install
     assert launch.RESERVED == (owner.env_file, owner.data_dir, owner.env_prefix, owner.first_migration)
     monkeypatch.setattr(launch, "_game", None)
-    for select in (startup.choose, startup.offer):
+    for select in (launch.choose, launch.offer):
         with pytest.raises(SystemExit, match="first installation"):
             select(replace(owner, key=game.key))
     with pytest.raises(SystemExit, match="settings prefix"):
-        startup.choose(replace(game, env_prefix=owner.env_prefix))
+        launch.choose(replace(game, env_prefix=owner.env_prefix))
     with pytest.raises(SystemExit, match="distinct first migration"):
-        startup.choose(replace(game, first_migration=owner.first_migration.upper()))
+        launch.choose(replace(game, first_migration=owner.first_migration.upper()))
     for name in ("folder/001_other.sql", r"folder\001_other.sql", "001_core_schema.sql."):
         with pytest.raises(SystemExit, match="plain first migration filename"):
-            startup.choose(replace(game, first_migration=name))
-    assert startup.current() is owner
+            launch.choose(replace(game, first_migration=name))
+    assert launch.current() is owner
     with pytest.raises(RuntimeError, match="Choose the game before importing"):
-        startup.choose(game)
+        launch.choose(game)
 
 
 def test_choose_once_before_imports(game, monkeypatch):
     monkeypatch.setattr(launch, "_game", None)
     monkeypatch.setattr(launch, "_offered", None)
     with pytest.raises(SystemExit, match="No game chosen"):
-        startup.current()
-    startup.offer(coc.GAME)
-    startup.offer(coc.GAME)
+        launch.current()
+    launch.offer(coc.GAME)
+    launch.offer(coc.GAME)
     with pytest.raises(SystemExit, match=r"Greetings must call choose\(game\)"):
-        startup.offer(game)
-    startup.choose(game)
-    startup.choose(game)
-    startup.offer(coc.GAME)
+        launch.offer(game)
+    launch.choose(game)
+    launch.choose(game)
+    launch.offer(coc.GAME)
     with pytest.raises(RuntimeError, match="Choose the game before importing"):
-        startup.choose(coc.GAME)
-    assert startup.current() is game
+        launch.choose(coc.GAME)
+    assert launch.current() is game
 
 
 def test_first_read_during_choice(game, monkeypatch):
     monkeypatch.setattr(launch, "_game", None)
-    startup.offer(coc.GAME)
+    launch.offer(coc.GAME)
     checking, read_done = Event(), Event()
 
     class Prefix(str):
@@ -120,12 +121,12 @@ def test_first_read_during_choice(game, monkeypatch):
 
     game = replace(game, env_prefix=Prefix(game.env_prefix))
     with ThreadPoolExecutor(max_workers=1) as worker:
-        choice = worker.submit(startup.choose, game)
+        choice = worker.submit(launch.choose, game)
         assert checking.wait(2)
-        first = startup.current()
+        first = launch.current()
         read_done.set()
         choice.result()
-    assert first is startup.current() is game
+    assert first is launch.current() is game
 
 
 def test_settings_are_private(game, tmp_path, monkeypatch):

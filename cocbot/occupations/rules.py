@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from cocbot.i18n import Msg
+from engine.text.i18n import Msg
 from cocbot.occupations.catalogue import NOT_SELECTABLE, Occupation, SlotDef
 from cocbot.pulp.rules import FAMILY_MEMBERS
 from cocbot.specializations import families_listed, family_of, is_family, suggestions

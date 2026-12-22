@@ -23,9 +23,9 @@ from apps.discord_bot.play.rolls.check_post import luck_and_talent_display, camp
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.service import CampaignService
-from cocbot.errors import CharacterError, NotFound
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, render
+from engine.errors import CharacterError, NotFound
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, localize, render
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import Roll, RollService
 from cocbot.ui.roll_text import luck_prompt, actor_name, casting_failure

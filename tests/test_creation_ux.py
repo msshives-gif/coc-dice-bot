@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import ValidationError
+from engine.errors import ValidationError
 from cocbot.occupations.service import CreationService
 from cocbot.occupations.choices import load_picks, load_points
 from tests.helpers import fresh_db
@@ -89,8 +89,7 @@ class GroupPickServiceTests(unittest.TestCase):
 class CreationUXDiscordTests(unittest.TestCase):
     def setUp(self):
         from apps.discord_bot.posts.panels import Ctx
-        from cocbot.bootstrap import bootstrap
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
         from tests.helpers import fresh_db
@@ -126,7 +125,7 @@ class CreationUXDiscordTests(unittest.TestCase):
         return it.response.calls[0]
 
     def conn(self):
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         return get_conn(self.db)
 
     def finish_choices(self):

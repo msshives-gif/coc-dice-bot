@@ -22,9 +22,9 @@ from cocbot import specializations as specs
 from cocbot.campaigns import modern
 from cocbot.ui import skills_panel
 from cocbot.characters.service import zero_stops, UNSPENT_NOTE_CODES
-from cocbot.errors import CharacterError
+from engine.errors import CharacterError
 from cocbot.characters.errors import UnspentPoints
-from cocbot.i18n import label, localize, render, Msg, localized_names
+from engine.text.i18n import label, localize, render, Msg, localized_names
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.rules import choice_count, named_slot
 from cocbot.occupations.choices import ChoicesChanged, all_skill_keys, load_picks
@@ -75,7 +75,7 @@ PACKAGE = _step("allocation", screen="package")
 
 
 def _btn(r: StepContext, code: str, **kw) -> str:
-    """A button's text: in both languages when it fits, else English (cocbot.i18n.label)."""
+    """A button's text: in both languages when it fits, else English (engine.text.i18n.label)."""
     return label(code, r.lang, 80, r.nbl, **kw)
 
 

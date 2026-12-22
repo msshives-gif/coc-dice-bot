@@ -11,12 +11,12 @@ from dataclasses import dataclass, field, replace
 from typing import List, Optional, Tuple
 
 from cocbot import event_kinds as ek
-from cocbot.config import private_path, settings
+from engine.config import private_path, settings
 from cocbot.rolls.outcome import outcome
 from engine.rolling import dice
 from cocbot.mechanics.checks import SuccessLevel
-from cocbot.i18n import Msg
-from cocbot.errors import InvalidState
+from engine.text.i18n import Msg
+from engine.errors import InvalidState
 
 MELEE, FIREARM, THROWN, BOW = "melee", "firearm", "thrown", "bow"
 RANGED = (FIREARM, THROWN, BOW)

@@ -28,10 +28,10 @@ from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot.rolls.outcome import outcome
-from cocbot.errors import CharacterError
+from engine.errors import CharacterError
 from cocbot.rolls.check_run import CheckArgs, run_check
-from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render, Msg, localize
+from engine.storage.connection import get_conn
+from engine.text.i18n import label, render, Msg, localize
 from cocbot.pulp import amnesia as A, table_effects as TE
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
@@ -139,7 +139,7 @@ class AmnesiaView(QuestionView):
                                    CheckArgs("LUCK"), self.lang, None, judge_dying=False, tx=conn)
                 roll = out.roll
                 if roll.investigator_id != self.s.investigator_id:
-                    from cocbot.errors import InvalidState
+                    from engine.errors import InvalidState
                     raise InvalidState(Msg("nb_switched", name=self.name))
                 removed = A.crisis_roll(conn, interaction.user.id, self.s.condition_id, roll.id, outcome(roll).passed)
         except (CharacterError, CheckTargetError) as e:

@@ -8,8 +8,8 @@ from typing import Optional
 from cocbot import combat_hits
 from cocbot import combat
 from cocbot.rolls.outcome import outcome
-from cocbot.errors import InvalidState
-from cocbot.i18n import Msg
+from engine.errors import InvalidState
+from engine.text.i18n import Msg
 from engine.rolling import dice
 from cocbot.pulp import augment, roll_talents as RT
 from cocbot.rolls.service import RollService

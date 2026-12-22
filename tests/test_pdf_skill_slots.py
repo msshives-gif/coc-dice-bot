@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from cocbot.characters.service import InvestigatorService
-from cocbot.db.connection import get_conn
+from engine.storage.connection import get_conn
 from cocbot.export import sheet_pdf as sp
 from tests.helpers import fresh_db
 

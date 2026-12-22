@@ -103,8 +103,7 @@ class PanelTextTests(unittest.TestCase):
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class PanelScreenTests(unittest.TestCase):
     def setUp(self):
-        from cocbot.bootstrap import bootstrap
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         from cocbot.occupations import catalogue
         from cocbot.occupations.service import CreationService
         from cocbot.pulp.service import PulpService
@@ -188,7 +187,7 @@ class PanelScreenTests(unittest.TestCase):
 
 
     def test_show_all_lists_every_skill_of_the_ruleset_once_and_is_per_player(self):
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         from cocbot.occupations.choices import all_skill_keys
         embed, view = self.step()
         self.assertEqual(view.all_button.label, "Show all skills")
@@ -235,7 +234,7 @@ class PanelScreenTests(unittest.TestCase):
         return it.response.calls[0][2]
 
     def points(self):
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         from cocbot.occupations.choices import load_archetype_points, load_points
         with get_conn(self.db) as conn:
             return load_points(conn, self.hero), load_archetype_points(conn, self.hero)
@@ -320,7 +319,7 @@ class PanelScreenTests(unittest.TestCase):
     def test_review_lists_more_than_fifteen_skills(self):
         """The old Review table stopped at 15 rows. 9 occupation skills, Climb, Dodge, Jump and 8 more
         interest skills make 20."""
-        from cocbot.db.connection import get_conn
+        from engine.storage.connection import get_conn
         from cocbot.occupations.service import CreationService
         extra = ["accounting", "anthropology", "charm", "listen", "occult", "persuade", "psychology", "stealth"]
         with get_conn(self.db) as conn:

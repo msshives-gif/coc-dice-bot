@@ -9,7 +9,7 @@ import unittest
 from cocbot.campaigns.membership import Forbidden
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
-from cocbot.errors import InvalidState, ValidationError
+from engine.errors import InvalidState, ValidationError
 from cocbot.pulp import rules as R
 from cocbot.pulp.service import PulpService
 from tests.helpers import SeqRandom, fresh_db

@@ -24,9 +24,9 @@ from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT, creature_shown, know
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.errors import CharacterError, InvalidState
-from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, localize, render
+from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
+from engine.text.i18n import Msg, label, localize, render
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
 
 TEXT_MAX = 2000

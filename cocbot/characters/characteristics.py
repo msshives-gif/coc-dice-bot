@@ -10,8 +10,8 @@ from typing import Dict, Iterator, Mapping, Optional
 
 from cocbot import event_kinds as ek
 from cocbot.characters.models import CHAR_COLUMNS, STATUS_DRAFT, STATUS_READY, Investigator
-from cocbot.errors import InvalidState, NotFound, ValidationError
-from cocbot.i18n import Msg, render
+from engine.errors import InvalidState, NotFound, ValidationError
+from engine.text.i18n import Msg, render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.mechanics import generation, arrangement
 from cocbot.mechanics.derived import CHARACTERISTICS, compute_derived

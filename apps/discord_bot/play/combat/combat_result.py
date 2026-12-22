@@ -8,7 +8,7 @@ from cocbot import combat as C
 from cocbot import weapon_list as WL
 from cocbot.combat_damage import _heavy_hitter_paid, _investigator, _pick, damage_choices
 from cocbot.rolls.outcome import outcome
-from cocbot.i18n import render
+from engine.text.i18n import render
 from cocbot.combat_ammo import lines as ammo_lines
 from cocbot.combat_skill import why_line
 from cocbot.combat_dual import line as dual_line

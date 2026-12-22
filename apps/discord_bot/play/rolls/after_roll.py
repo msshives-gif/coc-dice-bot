@@ -14,10 +14,10 @@ from apps.discord_bot.posts.post_views import hold
 
 from cocbot import event_kinds as ek
 from cocbot.campaigns.sanity_int import int_record
-from cocbot.errors import CharacterError
+from engine.errors import CharacterError
 from cocbot.combat_luck import on_a_post
-from cocbot.db.connection import get_conn
-from cocbot.i18n import render
+from engine.storage.connection import get_conn
+from engine.text.i18n import render
 from cocbot.pulp import judged as J
 from cocbot.pulp.roll_actions import pulp_action_recorded
 from cocbot.pulp.amnesia import held_at

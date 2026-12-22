@@ -8,8 +8,8 @@ from typing import Optional
 import discord
 
 from apps.discord_bot.posts import announcer, replies
-from cocbot.db.connection import get_conn
-from cocbot.i18n import render
+from engine.storage.connection import get_conn
+from engine.text.i18n import render
 from cocbot.pulp.states import DEAD, held
 from cocbot.pulp.con_checks import con_roll_due
 from cocbot.rulesets import PULP

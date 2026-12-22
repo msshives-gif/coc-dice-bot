@@ -13,7 +13,7 @@ from cocbot.campaigns.records import RESOURCES, resource_value
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.standing import may_roll_damage
 from cocbot.characters.check_target import STAT_LABELS
-from cocbot.i18n import render, utc_epoch
+from engine.text.i18n import render, utc_epoch
 from cocbot.pulp import amnesia, roll_talents, states
 from cocbot.rolls.combined import shown_numbers
 from cocbot.rolls.outcome import outcome
