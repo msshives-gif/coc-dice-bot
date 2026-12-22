@@ -105,8 +105,7 @@ class HiddenAndEnglishTests(unittest.TestCase):
         kind, args, kw = interaction.response.calls[0]
         self.assertEqual((kind, kw), ("send_message", {"ephemeral": True}))
         self.assertEqual(args[0], "⚠️ Nothing rolled. Ask the Keeper to link a private channel for you both to **Masks** with "
-                                  "`/keeper channel link:True`. Roll there without `hidden`. "
-                                  "Outside campaign channels, no Keeper visibility, campaign Luck or Push.")
+                                  "`/keeper channel link:True`. Roll there without `hidden`.")
         self.assertEqual(self.roll_events(camp), 0)
         self.assertEqual(self.visibility(), ["public"])
 

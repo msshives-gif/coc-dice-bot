@@ -20,9 +20,10 @@ from cocbot.characters import experience
 from cocbot.errors import CharacterError
 from cocbot.db import repo_investigators as repo
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
 from cocbot.db.one_tx import one_tx
+from cocbot.i18n import label, localize, render
 from cocbot.pulp.rules import halve_sanity_loss
+from cocbot.rolls.service import RollService
 from cocbot.rulesets import PULP
 from cocbot.ui.sanity_loss_text import loss_text
 
@@ -34,9 +35,12 @@ def _already(rec: SL.SanityLoss, lang: str, db_path: Optional[str] = None) -> st
     again. One reduced with Luck is shown reduced, and the route named is /keeper adjust (the button
     cannot take a reduced loss again)."""
     done, given_back_reverted, san_now = None, False, None
+    reopen = rec.event_id is not None
     if db_path is not None:
         with get_conn(db_path) as conn:
             done = SL.reduction(conn, rec.roll_id)
+            if reopen and done is None:
+                reopen = not SL.entry_expired(RollService(conn)._get(rec.roll_id))
             if done is not None and rec.event_id is not None:     # its give-back reverted: the full loss
                 given_back_reverted = reduced_to(conn, rec.event_id) is None
                 p = CampaignService(conn)._participant(rec.campaign_id, rec.investigator_id)
@@ -48,8 +52,20 @@ def _already(rec: SL.SanityLoss, lang: str, db_path: Optional[str] = None) -> st
     if done is not None:
         hint = f"\n{render('fx_y_reopen_reduced_hint', lang)}"
     else:
-        hint = f"\n{render('rs3_reopen_hint', lang)}" if rec.event_id is not None else ""
+        hint = f"\n{render('rs3_reopen_hint', lang)}" if reopen else ""
     return f"{render('rs3_already', lang)}\n{loss_text(rec, lang, done)}{hint}"
+
+
+def loss_notice(conn, db_path, keeper_id, roll_id, lang):
+    """Answer a dead control with the same ruling or receipt as the live loss button."""
+    try:
+        SL.check_press(conn, keeper_id, roll_id)
+    except SL.AlreadyApplied as exc:
+        return _already(exc.loss, lang, db_path)
+    except CharacterError as exc:
+        if getattr(exc.args[0], "code", None) in ("rs3_expired", "fx13z_bout_still_closed"):
+            return localize(exc.args[0], lang)
+    return None
 
 
 async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: int, refresh=None) -> None:

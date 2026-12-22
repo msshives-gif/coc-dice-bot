@@ -724,6 +724,7 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
     that answer and landed (the line that the request no longer applies, a pick cleared), the change stands and only
     the explanation is lost. A request never makes a second roll.
   - The request and the Keeper's pick survive a restart. Rolling or cancelling settles every copy.
+    A pick on a private copy posts the choice and **Roll with it** in the channel.
     The request ends 30 minutes after posting. Recovering it does not extend that window.
   The `declare` list shows one entry for such a part where the Keeper picks ("the Keeper picks the effect"),
   the two effects where the player does, and the one effect where only one is possible, read from the
@@ -1202,7 +1203,7 @@ condition, these and the insanities of "Sanity over a day", are described togeth
 | Dead | one hit of at least the maximum (on a hero at 0 too); a dying hero's CON roll fails (in place of Dying); or a Keeper rules death after fumbled Pulp First Aid or failed pushed First Aid or Medicine on a dying patient (2.17) | by the Keeper (Remove condition, or Revert of its history line), by reverting the hit, by Avoiding Certain Death, or by the dying roll turned into a success ("Rolls the bot judges") |
 | Dying, with Unconscious | one hit of at least half the maximum that takes the hero to 0, or that lands on a hero already at 0 | any gain that takes hit points above 0 (a First Aid heal, Scratch, Avoiding Certain Death, an adjust, reverting the hit); Medicine and natural healing are refused while it is held (2.15) |
 | Unconscious (from 0) | 0 hit points from a smaller hit | the same as Dying; lifted while Luck keeps the hero awake (2.6) |
-| Unconscious (CON roll) | the wound's **Roll CON** (to stay conscious, above 0) fails, or a typed CON check read as that roll fails (batch 16 S-2) | by the Keeper (the post that set it says so; batch 16 S-8: a heal's post that leaves it names it and carries **Wakes up (Keeper)**, which removes it: ours, Keeper Rulebook pp. 65, 69 say a success can rouse, so a heal alone removes nothing; fix FX16C: the press reads the patient again and refuses in words at 0 hit points, Dying or Dead, or after a hit since that heal), by reverting the hit, or by the roll turned into a success; lifted while Luck keeps the hero awake (2.6) |
+| Unconscious (CON roll) | the wound's **Roll CON** (to stay conscious, above 0) fails, or a typed CON check read as that roll fails (batch 16 S-2) | by the Keeper (the post that set it says so; batch 16 S-8: a heal or a day’s rest that leaves it above 0 HP offers **Wakes up (Keeper)**, which removes it: ours, Keeper Rulebook pp. 65, 69 say a success can rouse, so a heal alone removes nothing; fix FX16C: the press reads the patient again and refuses in words at 0 hit points, Dying or Dead, or after a hit since that heal), by reverting the hit, or by the roll turned into a success; lifted while Luck keeps the hero awake (2.6) |
 
 - Each state set or removed is a condition line in the campaign history, under whoever made the change; the post
   that made it says so, and the sheets (the player's and the Keeper's), the Console's roster and detail show the
@@ -2175,8 +2176,8 @@ Other limits:
 - a Sanity roll's **Reduce with Luck** is refused once a later Sanity loss of that investigator stands (docs 2.5); a
   later loss the bot logged no line for (a `/keeper adjust` or `/adjust` on a hero already at Sanity 0, which changes
   nothing) is not seen, so a reduction after it still gives Sanity back;
-- Luck recovery (lane Lk): the bot knows no sessions, so a recovery made in the last twelve hours asks
-  **Run it again** first and refuses nothing; a recovery's gain is Keeper-revertible from the history (the
+- Campaign Luck recovery skips heroes marked Dead. The bot checks the last twelve hours again
+  at confirmation and asks **Run it again** before repeating a recovery; a recovery's gain is Keeper-revertible from the history (the
   other Pulp Luck events are not). Our reading: a Pulp hero playing in a standard 7e campaign rolls the 7e
   recovery, without Lucky's die, since the campaign's rules decide;
 - the sheet editor's labels aim at 14 characters for a phone; **Review & finish** (15) and
@@ -2422,9 +2423,11 @@ Other limits:
   phobia or mania only by the English or Chinese condition prefixes used for roll reminders.
 - For the optional armour Luck roll when armour covers both head and torso (Keeper Rulebook p. 126),
   roll the current Luck value as a plain number with one bonus die because named Luck rolls refuse typed dice.
-- Ordinary party prompts show who is waiting on the public post. After a restart or timeout,
-  rolls stand. Anyone still waiting uses `/check`. Preset losses and awards retain their saved
-  questions for recovery. The bot does not know who is in the scene, so with no name picked the group Luck roll is the lowest among
+- Ordinary party prompts show who is waiting on the public post. After a restart or 30 minutes,
+  completed rolls stand and anyone still waiting uses `/check`. Awards and preset losses remain
+  available through recovery while their saved questions are open (docs/CAMPAIGNS.md "The party
+  readout and roll prompts"). For Group Luck, the bot does not know who is in the scene, so with
+  no name picked the group Luck roll is the lowest among
   every active participant not marked Unconscious, Dying or Dead (with names picked, among those: fix FX15P), a tie
   going to the first by name; a weapon question opened from a prompt holds that player's roll until it is answered or
   closes (10 minutes), the Keeper's press for that player included; a hidden roll from the readout
@@ -2465,13 +2468,13 @@ Other limits:
 - **After a restart**, press the old control in its original channel to recover a stored
   question. For a roll, `/rolls roll:N` can also recover pending decisions. A player, Keeper or
   assistant must still be entitled to answer. An answer uses the original snapshot. A form
-  may need reopening. Neither route extends a roll's time limit. If the question is already
+  may need reopening. Submit Sanity loss within 30 minutes of the roll. A submitted loss can wait longer for a bout answer. For a missed loss use `/keeper adjust`. If the question is already
   closed, check History before entering a correction. The bot identifies expired controls
   through discord.py's internal view store. Recovery has been exercised with simulated
   interactions only. For
   emergency First Aid on a dying standard 7e patient, give 1 temporary HP and mark Stabilised and Unconscious
   in `/keeper panel`. Those labels are manual. Roll CON hourly until Medicine succeeds. A failure removes that HP and restores Dying
-  (Keeper Rulebook pp. 120–121). For **Wakes up**, the Keeper removes Unconscious in `/keeper panel`. Fix run
+  (Keeper Rulebook pp. 120–121). A Keeper can also remove Unconscious in `/keeper panel`. Fix run
   FX16 A: **Roll damage** is given to whoever may press it on the roll's own post (a Keeper of the campaign for a participant's
   roll, such as one rolled for an absent player: that Keeper gets the damage press and a line pointing to the player's
   own `/rolls` for the details, not the roll's details) and to the winning side of an opposed roll; a roll whose

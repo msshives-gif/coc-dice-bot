@@ -31,11 +31,10 @@ SIDE = 700000000000000088           # a second channel linked to the same campai
 
 # refusal of /check hidden:true by a participant, as the participant sees it
 KV_REFUSED = ("⚠️ Nothing rolled. Ask the Keeper to link a private channel for you both to **Masks** with "
-              "`/keeper channel link:True`. Roll there without `hidden`. "
-              "Outside campaign channels, no Keeper visibility, campaign Luck or Push.")
-# the same refusal in Chinese (its 检定 "check" made 掷骰 "roll", true for /roll too) and in both
+              "`/keeper channel link:True`. Roll there without `hidden`.")
+# the same refusal in Chinese and in both languages
 KV_REFUSED_ZH = ("⚠️ 未掷骰。请守秘人用 `/keeper channel link:True` 将你们的私人频道关联到 **Masks**，"
-                 "在那里掷骰时省略 `hidden`。团外频道的检定守秘人看不到，也不能用团内幸运或孤注一掷。")
+                 "在那里掷骰时省略 `hidden`。")
 KV_REFUSED_BOTH = KV_REFUSED + "\n" + KV_REFUSED_ZH[len("⚠️ "):]
 RETIRED = ("Private rolls are no longer a campaign setting: the Keeper sees every roll in the campaign's channels. For "
            "rolls the table should not see, give each player a private channel with you and link it with "

@@ -26,6 +26,7 @@ from typing import Optional, Set
 import discord
 
 from apps.discord_bot.posts import replies
+from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
 from apps.discord_bot.keeper.adjust_commands import ADJUST_CONFIRM_PREFIX
 from apps.discord_bot.recovery import opposed_recovery
 from cocbot.rolls.outcome import outcome
@@ -191,6 +192,12 @@ async def reply(client, interaction) -> None:
                          custom=key)
     pressed_id = raw.split(":")
     keep_loss = False
+    loss_answer = False
+    if not view and line and len(custom) == 3 and custom[0] == "question" and custom[1].isdecimal():
+        with get_conn(client.db_path) as conn:
+            loss_answer = bool(conn.execute(
+                "SELECT 1 FROM questions WHERE question_id=? AND (kind='loss' OR "
+                "(kind='bout' AND json_type(snapshot,'$.data.loss') IS NOT NULL))", (custom[1],)).fetchone())
     if not view and not line and (pressed_id[0] in ("set.luck", "san.resilient") or len(pressed_id) == 1):
         from apps.discord_bot.recovery.play_control_recovery import recover_table_control
         if await recover_table_control(client.db_path, interaction, pressed_id, lang):
@@ -199,12 +206,14 @@ async def reply(client, interaction) -> None:
             and (len(custom) == 1 or custom[0] == "concealed")):
         # Sanity loss has no stored question until someone opens its form.
         number = _roll_number(message)
-        if number and len(number) <= 18 and pressed and any(
+        loss_button = pressed and any(
                 getattr(pressed, "label", None) == label(code, loc, 80)
-                for code in ("rs3_btn_loss", "tr2_loss_receipt") for loc in ("en", "zh", "both")):
+                for code in ("rs3_btn_loss", "tr2_loss_receipt") for loc in ("en", "zh", "both"))
+        if number and len(number) <= 18 and (loss_button or (not items and len(custom) == 1)):
             with get_conn(client.db_path) as conn:
                 roll = RollService(conn)._get(int(number))
-                view = _loss_control(conn, client.db_path, roll, interaction.user.id, interaction.channel_id, lang)
+                if loss_button:
+                    view = _loss_control(conn, client.db_path, roll, interaction.user.id, interaction.channel_id, lang)
                 if not view and is_sanity_roll(roll) and roll.channel_id == str(interaction.channel_id):
                     from cocbot.campaigns.sanity_loss import pending_bout
                     if CampaignService(conn).role_of(roll.campaign_id, interaction.user.id) not in KEEPER_ROLES:
@@ -213,6 +222,9 @@ async def reply(client, interaction) -> None:
                     elif pending_bout(conn, roll.id):
                         keep_loss = True
                         line = render("fx18w_keeper", lang)
+                    else:
+                        line = loss_notice(conn, client.db_path, interaction.user.id, roll.id, lang)
+                        loss_answer = bool(line)
         # Checks sent before Post it had a stable id still have a numbered footer.
         number = custom[1] if len(custom) == 2 and custom[0] == "concealed" else None
         if number and number.isdecimal() and len(number) <= 18:
@@ -264,7 +276,7 @@ async def reply(client, interaction) -> None:
         return hint + "\n" + render(why, lang)
 
     def text() -> str:
-        if custom[0] == "screen":
+        if custom[0] == "screen" or loss_answer:
             return line
         with get_conn(client.db_path) as conn:
             svc = CampaignService(conn)

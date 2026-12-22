@@ -74,7 +74,18 @@ def roster(conn, cid, target):
     rows = conn.execute("SELECT investigator_id,user_id,joined_at FROM campaign_investigators "
                         "WHERE campaign_id=? AND status='active' AND (? IS NULL OR user_id=?) "
                         "ORDER BY investigator_id", (cid, target, target))
-    return [list(r) for r in rows]
+    snapshot = [list(r) for r in rows]
+    if target is not None:
+        svc = CampaignService(conn)
+        member = svc._member(cid, target)
+        if member and member.status == "requested":
+            revision = svc.membership_revision(cid, target, request=True)
+            if revision is not None:
+                snapshot.append(["request", revision])
+        revision = svc.membership_revision(cid, target)
+        if revision is not None:
+            snapshot.append(["membership", revision])
+    return snapshot
 
 
 def get(conn, key):
@@ -540,6 +551,13 @@ def check(conn, q, selected=None, *, answer=None):
         current = roster(conn, q["campaign_id"], q["snapshot"]["data"].get("target"))
         if current != q["snapshot"]["roster"]:
             raise InvalidState(Msg("con1c_roster"))
+    if q["kind"] == "console" and (q["snapshot"]["data"] or {}).get("deny"):
+        data = q["snapshot"]["data"]
+        svc = CampaignService(conn)
+        member = svc._member(q["campaign_id"], data["deny"])
+        if (not member or member.status != "requested" or
+                svc.membership_revision(q["campaign_id"], data["deny"], request=True) != data.get("request_event")):
+            raise InvalidState(Msg("un_request_changed"))
     if q["kind"] == "tough" and not _same_payment(conn, q["campaign_id"], q["investigator_id"], q["snapshot"]["data"]):
         raise InvalidState(Msg("b15t_receipt_used"))
     if q["roll_id"] is not None:

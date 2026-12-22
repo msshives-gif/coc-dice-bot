@@ -164,7 +164,7 @@ Each family says where the name is written, where it is read, one example, and w
     `cocbot/pulp/service.py`);
   - `hh_back:<event id>` for giving back a Heavy Hitter payment (`HH_BACK_KEY` in `cocbot/combat.py`);
   - `nb_fumble:<roll id>` and `nb_heal:<roll id>` (`apps/discord_bot/play/combat/fumbles.py::fumble_key`,
-    `apps/discord_bot/play/wounds/heal_views.py::heal_key`); `cocbot/combat.py::_ignored` parses the roll id back out of
+    `cocbot/pulp/roll_actions.py::heal_key`); `cocbot/combat.py::_ignored` parses the roll id back out of
     `nb_fumble:`.
 - **Example:** kind `heal`, detail `{"heal_kind": "first_aid", ...}`.
 

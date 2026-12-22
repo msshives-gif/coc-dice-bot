@@ -119,8 +119,13 @@ class RequestView(Question, OwnedView):
             b.callback = cb  # type: ignore[assignment]
             self.add_item(b)
 
+        data = dict(guild=ctx.guild_id, user=user_id)
+        with campaigns(ctx) as svc:
+            revision = svc.membership_revision(campaign_id, user_id, request=True)
+            if revision is not None:
+                data["request_event"] = revision
         self.ask(ctx.db_path, "join", "opener_keeper", user=ctx.owner_id, campaign=campaign_id,
-                 investigator=investigator_id, channel=ctx.channel_id, data=dict(guild=ctx.guild_id, user=user_id))
+                 investigator=investigator_id, channel=ctx.channel_id, data=data)
 
     def _roster(self):
         return render_roster(self.ctx, self.campaign_id)
@@ -129,7 +134,9 @@ class RequestView(Question, OwnedView):
         try:
             with self.answering(interaction, "approve"), campaigns(self.ctx) as svc:
                 inv = {m.user_id: i for m, i in svc.pending(interaction.user.id, self.campaign_id)}.get(self.user_id)
-                if (inv.id if inv is not None else None) != self.investigator_id:
+                revision = svc.membership_revision(self.campaign_id, self.user_id, request=True)
+                if (revision != self.question_data.get("request_event")
+                        or (inv.id if inv is not None else None) != self.investigator_id):
                     raise InvalidState(Msg("un_request_changed"))
                 svc.approve(interaction.user.id, self.campaign_id, self.user_id)
                 notes = svc.join_warnings(self.campaign_id, inv) if inv is not None else ()
@@ -152,14 +159,19 @@ class RequestView(Question, OwnedView):
         def action():
             with campaigns(self.ctx) as svc:
                 inv = {m.user_id: i for m, i in svc.pending(interaction.user.id, self.campaign_id)}.get(self.user_id)
+                if (inv.id if inv else None) != self.investigator_id:
+                    raise InvalidState(Msg("un_request_changed"))
                 svc.deny(interaction.user.id, self.campaign_id, self.user_id)
                 camp = svc._campaign(self.campaign_id)
             post = panel_text(self.ctx, "un_post_denied", user=mention(self.user_id), name=inv.name if inv else "?",
                      campaign=camp.name)
             return panel_text(self.ctx, "kp_denied"), (self.campaign_id, post)
+        data = dict(deny=self.user_id, guild=self.ctx.guild_id)
+        if self.question_data.get("request_event"):
+            data["request_event"] = self.question_data["request_event"]
         await ask_confirmation(interaction, self.ctx, panel_text(self.ctx, "kp_btn_deny") + f" — {mention(self.user_id)}?",
                                action, self._roster, campaign=self.campaign_id, investigator=self.investigator_id,
-                               data=dict(deny=self.user_id, guild=self.ctx.guild_id))
+                               data=data)
 
     async def _back(self, interaction: discord.Interaction) -> None:
         await show(interaction, self.ctx, self._roster)

@@ -789,6 +789,10 @@ CATALOG: Dict[str, tuple] = {
                            "你已有名为 {name} 的调查员。请为副本另取一个名字。"),
     "un_join_offer": ("**{name}** is in no campaign yet.", "**{name}** 尚未加入任何团。"),
     "un_btn_join": ("Join {campaign}", "加入 {campaign}"),
+    "check_keeper_heal": ("Only participants get **Heal**. Use `/keeper adjust`.",
+                          "只有参团玩家有 **治疗** 按钮。请用 `/keeper adjust`。"),
+    "check_other_channel": ("{name} plays in **{campaign}**. Roll in its channels to get campaign buttons.",
+                            "{name} 在 **{campaign}** 中参团。在该团频道中掷骰才有团内按钮。"),
     "un_use_campaign": ("{name} plays in **{campaign}**: its HP, MP, SAN and Luck change only there. Use `/adjust` "
                         "in that campaign's channel.",
                         "{name} 正在 **{campaign}** 中游玩：其 HP、MP、理智和幸运只能在该团中更改。请在该团的频道使用 "
@@ -1058,8 +1062,8 @@ CATALOG: Dict[str, tuple] = {
     "pulp_number_invalid": ("{field} must be a whole number of at least 1.", "{field} 须为不小于 1 的整数。"),
     "pulp_talent_no_cost": ("{key} has no fixed Luck cost.", "{key} 没有固定的幸运花费。"),
     "pulp_request_reused": ("That request was already used for a different action.", "该请求已用于其他操作。"),
-    "pulp_recover_keeper": ("In a campaign the Keeper rolls Luck recovery for everyone.",
-                            "在团中由守秘人为所有人进行幸运恢复检定。"),
+    "pulp_recover_keeper": ("The Keeper rolls campaign Luck recovery.",
+                            "团内幸运恢复由守秘人掷骰。"),
     "ev_pulp_scratch": ("It's Only a Scratch: Luck {old} → {new}", "只是擦伤：幸运 {old} → {new}"),
     "ev_pulp_avoid_death": ("Avoided Certain Death: Luck {old} → {new}", "避免必死：幸运 {old} → {new}"),
     "ev_pulp_ignore_fumble": ("ignored a fumble: Luck {old} → {new}", "抵消大失败：幸运 {old} → {new}"),
@@ -1319,8 +1323,8 @@ CATALOG: Dict[str, tuple] = {
         "没有需要掷骰的英雄。"),
     "pp_recover_skipped": ("{n} hero(es) have no Luck value yet and were skipped.",
         "{n} 名英雄尚无幸运值，已跳过。"),
-    "pp_kp_recover_confirm": ("Roll Luck recovery for every active hero in **{campaign}**? Each rolls 1D100: higher than current Luck gains 2D10+10, otherwise 1D10+5 (Luck never goes above 99). The results are posted as one table in this channel (each hero's change is kept in the campaign history).",
-        "为 **{campaign}** 中所有在团英雄进行幸运恢复？每人掷 1D100：高于当前幸运则恢复 2D10+10，否则恢复 1D10+5（幸运不超过 99）。结果以一张表发布在本频道（每位英雄的变化都记录在团的历史中）。"),
+    "pp_kp_recover_confirm": ("Roll Luck recovery for living heroes in **{campaign}**? 1D100 above Luck gains 2D10+10, otherwise 1D10+5 (maximum 99). The results are posted as one table in this channel.",
+        "为 **{campaign}** 中存活的英雄恢复幸运？1D100 高于幸运则恢复 2D10+10，否则恢复 1D10+5（上限 99）。结果以一张表发布在本频道。"),
     "pp_wound_head": ("🩸 **{name}** (HP {hp} of {max}) taking {damage} damage in one hit: HP {hp} − {damage} → {after}.",
         "🩸 **{name}**（HP {hp}/{max}）单次受到 {damage} 点伤害：HP {hp} − {damage} → {after}。"),
     "pp_wound_dead": ("**Dead.** One hit of at least the hero's full maximum ({max}) kills outright. Only Avoiding Certain Death (all Luck, at least 30) can change that, where it is allowed.",
@@ -2368,8 +2372,8 @@ CATALOG: Dict[str, tuple] = {
     "tk_redraw_failed": ("The request could not be updated, so it is closed: nothing was rolled. Start a new `/check` if needed.",
         "请求无法更新，因此已结束：未进行掷骰。如有需要请重新使用 `/check`。"),
     # --- the Keeper sees every roll in a campaign's channels (docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels") ---
-    "kv_hidden_refused": ("Nothing rolled. Ask the Keeper to link a private channel for you both to **{campaign}** with `/keeper channel link:True`. Roll there without `hidden`. Outside campaign channels, no Keeper visibility, campaign Luck or Push.",
-        "未掷骰。请守秘人用 `/keeper channel link:True` 将你们的私人频道关联到 **{campaign}**，在那里掷骰时省略 `hidden`。团外频道的检定守秘人看不到，也不能用团内幸运或孤注一掷。"),
+    "kv_hidden_refused": ("Nothing rolled. Ask the Keeper to link a private channel for you both to **{campaign}** with `/keeper channel link:True`. Roll there without `hidden`.",
+        "未掷骰。请守秘人用 `/keeper channel link:True` 将你们的私人频道关联到 **{campaign}**，在那里掷骰时省略 `hidden`。"),
     "kv_rules_private_retired": ("Private rolls are no longer a campaign setting: the Keeper sees every roll in the "
                                  "campaign's channels. For rolls the table should not see, give each player a private "
                                  "channel with you and link it with `/keeper channel link:True`.",
@@ -2463,8 +2467,8 @@ CATALOG: Dict[str, tuple] = {
         "😱 守秘人，请立即决定非自主行动（守秘人规则书第 154 页）。"),
     "rs3_already": ("This roll's Sanity loss has already been entered; nothing was changed:",
                     "此次检定的理智损失已经填写过，未作任何更改："),
-    "rs3_expired": ("This button works for 30 minutes after the roll. Use `/keeper adjust` instead.",
-                    "此按钮仅在检定后 30 分钟内有效。请改用 `/keeper adjust`。"),
+    "rs3_expired": ("The 30 minutes have passed. Enter the loss with `/keeper adjust`.",
+                    "已超过 30 分钟。请用 `/keeper adjust` 记录理智损失。"),
     "rs3_left": ("{name} no longer plays in this campaign: nothing was changed.",
                  "{name} 已不在本团中：未作任何更改。"),
     "rs3_replaced": ("A talent replaced this roll with roll #{id}: use the button on that one.",
@@ -3427,13 +3431,11 @@ CATALOG: Dict[str, tuple] = {
                             "**{name}**：1D100 {roll} 对比幸运 {luck} → 1D10（{die}）= +{gain}：幸运 {before} → {after}"),
     "lk_recover_row_none": ("**{name}**: 1D100 {roll} vs Luck {luck} → no gain: Luck stays {luck}",
                             "**{name}**：1D100 {roll} 对比幸运 {luck} → 没有恢复：幸运仍为 {luck}"),
-    "lk_kp_recover_confirm": ("Roll Luck recovery for every active investigator in **{campaign}**? Standard 7e (Keeper "
-                              "Rulebook p. 99): each rolls 1D100; higher than current Luck gains 1D10, otherwise nothing "
-                              "(Luck never goes above 99). The results are posted as one table in this channel (each gain "
-                              "is kept in the campaign history, where the Keeper can revert it).",
-                              "为 **{campaign}** 中所有在团调查员进行幸运恢复？标准 7 版（守秘人规则书第 99 页）：每人掷 "
-                              "1D100，高于当前幸运则恢复 1D10，否则不恢复（幸运不超过 99）。结果以一张表发布在本频道"
-                              "（每次恢复都记录在团的历史中，守秘人可以撤销）。"),
+    "lk_kp_recover_confirm": ("Roll Luck recovery for living investigators in **{campaign}**? Standard 7e (Keeper "
+                              "Rulebook p. 99): 1D100 above Luck gains 1D10, otherwise nothing (maximum 99). "
+                              "The results are posted as one table in this channel.",
+                              "为 **{campaign}** 中存活的调查员恢复幸运？标准 7 版（守秘人规则书第 99 页）："
+                              "1D100 高于幸运则恢复 1D10，否则不恢复（上限 99）。结果以一张表发布在本频道。"),
     "lk_recent_campaign": ("⚠️ Luck recovery was already rolled for **{campaign}** {when} ({at}) by {who}. Run it again "
                            "only if that was for an earlier session.",
                            "⚠️ {who} 已于 {when}（{at}）为 **{campaign}** 进行过幸运恢复。只有那次是为之前的游戏所掷时，"
@@ -4986,8 +4988,9 @@ CATALOG: Dict[str, tuple] = {
                      "理智 {old} → {new}（不计入任何游戏日）"),
     "fx13k_kc_permanent": ("🌀 Sanity 0: **{name}** is permanently insane (the bot set *Permanently insane*; Keeper Rulebook p. 156).",
                            "🌀 理智为 0：**{name}** 永久疯狂（机器人已设置 *永久疯狂*；守秘人规则书第 156 页）。"),
-    "fx13k_kc_follow_hint": ("What it lowered has history lines of its own ({what}): running the change again does not give them back; revert them from History.",
-                             "它降低的数值各有单独的记录（{what}）：再次运行修改不会恢复它们；请从记录中撤销。"),
+    "revert_restore_maximum": ("Restore the {field} maximum first.", "请先恢复 {field} 上限。"),
+    "fx13k_kc_follow_hint": ("To undo, restore the skill or characteristic first, then revert {what} in History.",
+                             "要撤销，请先恢复技能或属性，再从记录中撤销 {what}。"),
     "fx13k_f_dodge": ("Dodge (below its new base: raised to it)",
                       "闪避（低于新的基础值：升至基础值）"),
     "fx13k_f_language_own": ("Language (Own) (below its new base: raised to it)",
@@ -6399,7 +6402,7 @@ CATALOG: Dict[str, tuple] = {
     "b16s_heal_unconscious": ("😵 **{name}** is still marked **Unconscious** from a failed CON roll: healing does not lift it by itself. A First Aid or Medicine success can rouse them (Keeper Rulebook pp. 65, 69): Keeper, press **Wakes up** below if they come round (the bot's reading).",
         "😵 **{name}** 仍因体质检定失败而被标记为**昏迷**：治疗本身不会解除它。急救或医学成功可以唤醒其（《守秘人规则书》第 65、69 页）：守秘人，若其醒来，请按下方的**醒来**（机器人的解读）。"),
     "b16s_btn_wake": ("Wakes up (Keeper)", "醒来（守秘人）"),
-    "b16s_wake_reason": ("Woken after a heal", "治疗后醒来"),
+    "b16s_wake_reason": ("Woken by the Keeper", "守秘人判定醒来"),
     "b16s_woke": ("☀️ **{name}** comes round: the Keeper lifted **Unconscious** (the history has it).",
         "☀️ **{name}** 醒了过来：守秘人解除了**昏迷**（历史中有记录）。"),
     "b16s_wake_gone": ("**{name}** is no longer marked Unconscious from that CON roll: nothing was changed.",

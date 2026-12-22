@@ -114,8 +114,9 @@ Built as a personal passion project to support real tabletop play rather than a 
 * **Opposed rolls** (Keeper Rulebook pp. 90-91): `/check <subject> opposed:True` posts the first side with a
   **Roll against** button anyone else can press for 30 minutes, answering with their own investigator's skill or
   characteristic, or (a Keeper) a number for a non-player character, with bonus or penalty dice. One message shows
-  both sides and who wins: the better level, then the higher value, else an impasse. No difficulty, Luck, talents
-  or push on either side. Docs: [docs/ROLLS.md](docs/ROLLS.md) section 9
+  both sides and who wins: the better level, then the higher value, else an impasse. Neither side can push or set a difficulty.
+  Eligible players may spend Luck on their own side and the bot judges the contest again.
+  Automatic talent dice and certain declarations apply. See [docs/ROLLS.md](docs/ROLLS.md) section 9
 * **Improvement ticks**: a skill roll that earns an improvement check has a **Tick** button for the roller
   (the Keeper's `/keeper rules improvement:` can give it to failed rolls instead, a house rule);
   `/character tick` sets or clears one by hand, the sheet marks them with 📈, and `/keeper development` (a campaign)
@@ -198,7 +199,7 @@ rolls it on request, or only shows a reminder, is listed in [docs/PULP.md](docs/
   experience check; `/pulp` commands for the other spends (shrug off a wound, cheat death, ignore
   a fumble, halve a Sanity loss, stay conscious, talents that cost Luck), each confirmed first with
   its arithmetic and logged
-* **Session tools**: Luck recovery (for the whole table by the Keeper in a campaign), healing and
+* **Session tools**: Luck recovery (the Keeper rolls for living participants), healing and
   wound outcomes, and rolls on the bout-of-madness, insane-talent and failed-casting tables
 * **Keeper options per campaign**: ruleset, a per-roll Luck cap, number of talents, and switches for
   the optional spends (low, mid or high pulp)
@@ -463,7 +464,7 @@ Pulp Cthulhu:
 /pulp table table:Insane talent           also bouts of madness, failed casting, random talents
 /pulp talents | talent_add | talent_remove | reference topic:…
 /keeper rules ruleset:Pulp Cthulhu luck_cap:25 talents:2 certain_death:True halve_sanity:True fumble_cost:10
-/keeper luck_recovery                     start of session: roll Luck recovery for every hero
+/keeper luck_recovery                     start of session: roll Luck recovery for living heroes
 ```
 
 ---

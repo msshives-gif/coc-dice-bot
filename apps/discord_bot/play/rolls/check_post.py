@@ -25,6 +25,7 @@ from cocbot.pulp.table_effects import bout_done
 from cocbot.pulp.augment import lines as augment_lines
 from cocbot.campaigns.concealed import concealed_campaign
 from cocbot.pulp.psychoanalysis import as_psy
+from cocbot.pulp.roll_actions import heal_roll
 from cocbot.campaigns.sanity_bouts import trigger_line
 from cocbot.rolls.luck_pow import available
 
@@ -37,14 +38,18 @@ def campaign_name(conn, roll: Roll) -> Optional[str]:
 
 
 def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[str]:
-    """A check in a campaign's channel by someone who neither plays in it nor keeps it (never joined, a
-    request pending, removed, left) is not a campaign roll: one line saying so and how to join (or that the request
-    waits for the Keeper); None for everyone else. The roll stores no Luck scope for exactly these and the Keepers."""
+    """Explain a nonparticipant's options in a campaign channel. A Keeper who
+    passed a healing check needs the adjustment command instead of join advice."""
     if roll.campaign_id is None or roll.luck_scope != "none":
         return None
     svc = CampaignService(conn)
     camp = svc._campaign(roll.campaign_id)
-    if camp is None or svc.role_of(camp.id, roll.user_id) in KEEPER_ROLES:
+    if camp is None:
+        return None
+    if svc.role_of(camp.id, roll.user_id) in KEEPER_ROLES:
+        skill = heal_roll(roll)
+        if skill and outcome(skill).passed and not roll.replaced_by and not concealed_campaign(conn, roll.id):
+            return render("check_keeper_heal", lang)
         return None
     member = svc._member(camp.id, roll.user_id)
     # the hint (how to join, or the waiting request) only while it is still true when drawn
@@ -74,7 +79,11 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
     buttons (the Keeper's concealed check), so no line says to press one."""
     with get_conn(db_path) as conn:
         name = campaign_name(conn, roll)
-        outside = outsider_line(conn, roll, display_name, lang)
+        away = None
+        if roll.investigator_id and roll.luck_scope != "campaign" and not concealed_campaign(conn, roll.id):
+            away = CampaignService(conn).playing_elsewhere(roll.investigator_id, roll.campaign_id or 0)
+        outside = (render("check_other_channel", lang, name=roll.investigator_name or display_name, campaign=away.name)
+                   if away and roll.guild_id is not None else outsider_line(conn, roll, display_name, lang))
         _, display = luck_and_talent_display(conn, roll)
         from apps.discord_bot.play.rolls.after_roll import result_lines as next_lines
         steps = next_lines(conn, roll, lang)                  # a next step taken on the roll
@@ -127,7 +136,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
                       if name else None),
         # A fumble keeps its heading even when a required difficulty was missed.
         level_override=result.level,
-        extra_lines=([outside] if outside else []) + result_lines(roll, lang) + talent_lines + steps
+        extra_lines=([outside] if outside else []) + result_lines(roll, lang, keeper=not away) + talent_lines + steps
         + one_lines + list(extra_lines),
         roll_id=roll.id,
         words=check_words(lang),

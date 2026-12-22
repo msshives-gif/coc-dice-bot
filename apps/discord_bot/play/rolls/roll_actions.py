@@ -8,27 +8,13 @@ import discord
 
 from apps.discord_bot.posts.post_views import drop_buttons, hold
 
-from cocbot.characters.collection import playing_campaign
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.pulp.service import PulpService
 from cocbot.rolls.service import RollService
-from cocbot.rulesets import PULP
+from cocbot.pulp.roll_actions import hero_owns_roll, pulp_action_recorded
 
 log = logging.getLogger(__name__)
-
-
-def pulp_action_recorded(conn, key: str) -> bool:
-    return conn.execute("SELECT 1 FROM pulp_events WHERE request_id=?", (key,)).fetchone() is not None
-
-
-def hero_owns_roll(conn, roll, sides: bool = False) -> bool:
-    """A Pulp hero's own roll whose Luck is the hero's (not a Keeper's or an outsider's roll in a campaign channel, nor
-    a campaign participant's roll outside the campaign's channels, where its numbers cannot change). ``sides``:
-    a side of an opposed roll counts too."""
-    return (roll.rules.ruleset == PULP and roll.investigator_id is not None and roll.luck_scope != "none"
-            and roll.replaced_by is None and (sides or roll.opposed_of is None)
-            and not (roll.luck_scope == "personal" and playing_campaign(conn, roll.investigator_id)))
 
 
 def hero_refusal(db_path: str, interaction: discord.Interaction, roll) -> Optional[str]:

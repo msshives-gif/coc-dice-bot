@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from functools import partial
 
 from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
+from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
 from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, SanityView, restore_sanity_news
 from apps.discord_bot.play.sanity.table_views import restore_table
 from apps.discord_bot.recovery.play_control_recovery import recover_reduction
@@ -129,6 +130,10 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 continue
             if q["kind"] == "loss" or (q["kind"] == "bout" and "loss" in (q["snapshot"]["data"] or {})):
                 if not can_enter(conn, user, q["roll_id"], decision=key):
+                    if custom:
+                        notice = loss_notice(conn, db_path, user, q["roll_id"], lang)
+                        if notice:
+                            return None, notice
                     continue
             # History can undo an application after the original post closed.
             # restore_damage checks the standing claims before offering Apply.

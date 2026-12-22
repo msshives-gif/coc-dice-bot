@@ -729,7 +729,9 @@ def recovery_table(recovery, campaign_name: str, lang: str, standard: bool = Fal
                                 die=r.lucky_die))
         if getattr(r, "talents_suspended", False):      # Lucky held, not added (Amnesia)
             lines.append(render("am_lucky_off", lang, name=r.investigator_name))
-    if not recovery.results:
+    for name in recovery.dead:
+        lines.append("• " + render("s3_rest_row_dead", lang, name=name))
+    if not recovery.results and not recovery.dead:
         lines.append(render("pp_recover_none", lang))
     if recovery.skipped:
         lines.append(render("pp_recover_skipped", lang, n=len(recovery.skipped)))

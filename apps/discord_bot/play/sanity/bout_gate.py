@@ -24,9 +24,9 @@ def bout_running(db_path: str, keeper_id: object, roll_id: int, typed: object):
     """(campaign, bout event, what) of a bout rolled for the investigator this game day that
     may still be running, read before the loss is written; None: none, or a loss that can only be 0. The form's
     refusals (bad notation, not a Keeper, the loss in already) come first, as apply_loss's."""
-    success, failure = SL.parse_loss(typed)
     with get_conn(db_path) as conn:
         roll = SL.check_press(conn, keeper_id, roll_id)
+        success, failure = SL.parse_loss(typed)
         side = failure if failure is not None and not outcome(roll).passed else success
         if side.maximum <= 0 or roll.campaign_id is None or roll.investigator_id is None:
             return None

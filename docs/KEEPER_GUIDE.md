@@ -1,6 +1,6 @@
 # Keeper guide: running Pulp with the dice bot
 
-Use the campaign channel. “Only you” means a private reply. Button lifetimes vary.
+Use the campaign channel. “Only you” means a private reply. Button lifetimes vary. Press an expired button to recover a saved question.
 A button marked (Keeper) is yours; the bot refuses it to players.
 
 ## Before the first session
@@ -30,7 +30,7 @@ A button marked (Keeper) is yours; the bot refuses it to players.
   Remove condition (Keeper)…, 📝 Change sheet (Keeper), 📜 History.
 - Undo: 📜 History → Revert a change (Keeper)… → ✔️ Confirm (Keeper); the table sees
   "Reverted #20". Hit points revert newest first. A `/keeper change` to a skill does not
-  revert: run it again with the old value (its post says "it was 10").
+  revert. Put the skill or characteristic back first, then revert the points it lowered.
 
 ## A fight, press by press
 1. The player: `/check target_or_skill:Brawl opposed:True weapon:Club`.
@@ -38,14 +38,14 @@ A button marked (Keeper) is yours; the bot refuses it to players.
 3. The NPC attacked? 🔁 The other side attacked (Keeper). Else 🌀 Dodged or ⚔️ Fought back.
 4. Damage: the player's 💥 Roll damage: [weapon], or your 💥 Roll NPC damage (Keeper) (`d6+3`).
 5. 🛡️ Armour (Keeper) for cover or a hide, then 🩸 Apply to… (Keeper) → the hero. A blast:
-   each hero, then Full, Half or Quarter. A second Apply on one hit is not refused.
+   each hero, then Full, Half or Quarter. The bot refuses a second Apply on the same hit.
 6. Enemies' hit points are not tracked: damage to them is shown, never applied ("Keeper,
    track NPC hit points separately"). Guns: ammunition is counted, a jam is not.
 - Any other hit: `/roll` the dice, then `/keeper adjust investigator:Ada hp:-7 reason:Rifle`.
 
 ## When a hero drops
 - The bot marks Dying and Unconscious; the player gets 🩸 Roll CON (dying) and 💀 Avoid death
-  (all Luck). It keeps no round clock: you say when a round ends.
+  (all Luck). You call the end of each round. After undoing First Aid, use the dying roll on the reversal.
 - A failed pushed First Aid asks "Ada dies (Keeper)" or "Ada · Other ruling" (the sheet stays
   as it is). If you pick the patient under 💀 Choose dying patient…, Ada is marked Dead.
 - Standard 7e: damage at 0 HP asks Ignore damage (usual) or Killing blow; `/keeper recovery`
@@ -54,12 +54,17 @@ A button marked (Keeper) is yours; the bot refuses it to players.
 ## Sanity, time and the end of a session
 - `/keeper party what:SAN` (only you) → 🧠 Set the loss (`0/1D10`, a Creature if any) →
   📢 Prompt everyone. The bot enters each loss, asks for INT and marks insanity.
+- Submit **Sanity loss** within 30 minutes of the roll. After that, use `/keeper adjust` for
+  a missed loss. If the bout question is already open, answer it instead. An award or preset
+  loss can still be claimed on a recovered prompt. Check before sending another.
 - The loss post: 🌀 Roll the bout in real time (Keeper) or in summary (Keeper), 🐙 The Mythos
   caused it (Keeper), ✨ Roll an insane talent (Keeper); a summary's 📝 Apply to Ada (Keeper).
   End insanity #6 (Keeper) · Ada comes after `/keeper day` or `/keeper development`.
 - `/keeper day` posts 🛏️ A day's rest (Keeper): press it once, or use `/keeper rest`.
-- `/keeper luck_recovery` → ✔️ Confirm; `/keeper development`: each player presses
-  📈 Roll my improvements (you may press for them).
+  Use **Wakes up (Keeper)** if a hero knocked out by a failed CON roll comes round.
+- `/keeper luck_recovery` skips Dead heroes. If another Keeper already ran it, check the
+  warning before pressing **Run it again**.
+- `/keeper development` gives each player 📈 Roll my improvements (you may press for them).
 
 ## After a bot restart
 - Unless you press a dead button, the bot says nothing: open `/keeper panel`, read Waiting on

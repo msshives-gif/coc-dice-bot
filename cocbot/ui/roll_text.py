@@ -52,11 +52,11 @@ def actor_name(roll, display_name: str) -> str:
     return f"{name} · {display_name}" if name and name != display_name else display_name
 
 
-def result_lines(roll: Roll, lang: str) -> List[str]:
+def result_lines(roll: Roll, lang: str, *, keeper=True) -> List[str]:
     """Lines added under the dice: Luck spent (if any) and whether the required difficulty was met."""
     lines: List[str] = []
     result = outcome(roll)
-    if roll.subject_kind == "characteristic" and roll.subject_key == "SAN" and not result.passed:
+    if keeper and roll.subject_kind == "characteristic" and roll.subject_key == "SAN" and not result.passed:
         lines.append(render("rs3_involuntary", lang))
     if roll.dice.get("capped"):
         lines.append(render("fx18w_cap", lang))

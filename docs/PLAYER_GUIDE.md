@@ -1,6 +1,6 @@
 # Player guide: the dice bot at the table
 
-Use the campaign channel. Results are public unless marked "only you". Button lifetimes vary.
+Use the campaign channel. Results are public unless marked "only you". Button lifetimes vary. A thread has its own channel ID. Link it separately for campaign play.
 
 ## Before the first session
 - `/character create` opens a form; the editor then walks you through archetype, rolling,
@@ -13,7 +13,8 @@ Use the campaign channel. Results are public unless marked "only you". Button li
   use whoever you play there. Otherwise they use your server choice or default. Name another
   investigator to override this. For `creation`, `occupation` and `allocate`, select or name a draft.
   The star in `/character list` marks who plays here. A different selection is shown separately.
-  Occupations use the draft's rules first. A Pulp-only preview requires a Pulp draft to take it.
+  A standard draft made for a Pulp campaign can preview Pulp-only occupations in that campaign’s
+  channel. Switch the draft to Pulp to take one.
 
 ## Rolling
 - `/check target_or_skill:Spot Hidden`. Add `difficulty:Hard`, and `bonus_penalty:1`
@@ -21,10 +22,12 @@ Use the campaign channel. Results are public unless marked "only you". Button li
 - The result: ✅ or ❌ and the level reached, the dice after 🎲, your Target, Hard, Extreme.
   "Required: Extreme — ❌ not met": the dice reached a lower level only.
 - A talent: pick it in `declare:` before rolling (`declare:scary`). If the Keeper picks its
-  effect, wait, then press 🎲 Roll with it.
-- For a psychic power, press 🔮 Pay the cost within 30 minutes. If marked Dead, you owe nothing.
-  If you miss the deadline, use `/adjust` in a campaign or edit your sheet outside one. If the
-  cost is already rolled and you owe 🎲 Roll CON, reopen the power with `/rolls roll:N` to finish paying.
+  effect, press 🎲 Roll with it on the request or the new public pick.
+  The original 30-minute limit still applies.
+- For a psychic power, press 🔮 Pay the cost (1D6 MP) within 30 minutes. If marked Dead, you owe nothing.
+  If you miss the deadline, use `/adjust` in a campaign or edit your sheet outside one. If you
+  already rolled the cost and were short of MP, reopen the power with `/rolls roll:N` and
+  press 🎲 Roll CON (psychic cost) to finish paying.
 
 ## Luck, pushing and the Tick
 - Luck has a window: 🍀 Spend Luck · 30 min or until your next roll (or before damage, before
@@ -55,7 +58,8 @@ Use the campaign channel. Results are public unless marked "only you". Button li
 - Standard 7e: a big hit is a Major Wound; First Aid leaves 1 HP, then 🩹 Roll CON (hourly)
   until Medicine succeeds. No Avoid death, no talents.
 - On a Sanity prompt, press 🎲 Roll. The bot enters a preset loss. Otherwise the Keeper enters it
-  on the roll. If you lose 5 or more, 🍀 Reduce with Luck first if you mean to, then 🎲 Roll INT.
+  within 30 minutes of the roll. A recovered party prompt can still give you a preset loss or an award.
+  If you lose 5 or more, 🍀 Reduce with Luck first if you mean to, then 🎲 Roll INT.
 
 ## Changing your own numbers
 - `/adjust` changes your HP, MP, SAN or Luck. A sign changes (`hp:-3`, `luck:+2`); a bare
@@ -67,11 +71,12 @@ Use the campaign channel. Results are public unless marked "only you". Button li
   History before you enter it again. Tell the Keeper if you already took a Sanity loss by hand.
 - Only you: sheet views (`/character view investigator:Ada`), forms, Luck prices, `/rolls`.
 - A secret roll: `hidden:True` is refused in the campaign channel. Roll in the private channel
-  the Keeper links for you, without `hidden`: only you and the Keeper see it. A roll made
-  anywhere else is yours alone: no Keeper, no campaign Luck or Push.
+  the Keeper links for you, without `hidden`. Outside linked channels a check is personal.
+  You can still Push eligible rolls. Campaign Luck, Heal, Apply and the Keeper’s loss form
+  require a campaign roll.
 
 ## End of session
-- Luck recovery: the Keeper's, one table for everyone. Development: 📈 Roll my improvements:
+- The Keeper rolls Luck recovery for living heroes. Development: 📈 Roll my improvements:
   [you], then 🕯️ Self-help, 💞 Self-help with the key connection: [entry], or Skip self-help.
   Buttons gone? Ask the Keeper for a fresh post.
 

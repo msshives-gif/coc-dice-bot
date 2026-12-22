@@ -30,7 +30,8 @@ import sqlite3
 from typing import List, Optional
 
 from cocbot import event_kinds as ek
-from cocbot.event_kinds import PULP_HEAL as HEAL_EVENT, PULP_PSYCHIC_UNTALENTED as PSYCHIC_EVENT
+from cocbot.event_kinds import PULP_PSYCHIC_UNTALENTED as PSYCHIC_EVENT
+from cocbot.pulp.roll_actions import heal_done, heal_roll, offer_heal
 from cocbot.rolls.outcome import outcome
 from cocbot.i18n import Msg, render
 from cocbot.mechanics.checks import SuccessLevel
@@ -269,20 +270,25 @@ def heal_notes(conn: sqlite3.Connection, res, user_id: object) -> List[Msg]:
         if cid is not None:
             where, args = "campaign_id=?", [int(cid)]
         else:
-            where, args = "campaign_id IS NULL AND user_id=?", [str(user_id)]
+            where, args = "campaign_id IS NULL AND user_id=? AND investigator_id=?", [str(user_id), res.investigator_id]
         rows = conn.execute(f"SELECT roll_id FROM rolls WHERE {where} AND subject_kind='skill' AND subject_key=? AND "
                             f"utc_epoch(created_at) >= utc_epoch({_SINCE}) AND {_SEEN} ORDER BY roll_id DESC", (*args, kind)).fetchall()
-        from cocbot.rolls.combined import as_skill
-        rolls = (as_skill(_get(conn, int(x[0])), (kind,)) for x in rows)
-        roll = next((r for r in rolls if r and r.replaced_by is None and outcome(r).passed), None)
-        if roll is None:
-            return [Msg("wn_heal_no_roll", skill=skill, minutes=MINUTES)]
-        concealed = conn.execute("SELECT visibility FROM rolls WHERE roll_id=?", (roll.id,)).fetchone()
-        used = conn.execute("SELECT 1 FROM pulp_events WHERE request_id=? UNION ALL SELECT 1 FROM campaign_events "
-                            "WHERE kind=? AND ref_id=?", (f"nb_heal:{roll.id}", HEAL_EVENT, roll.id)).fetchone()
-        if not used and concealed is not None and concealed[0] != "public":
-            return []                   # a concealed roll revealed carries no Heal button: nothing to say
-        return [Msg("wn_heal_roll_used" if used else "wn_heal_roll_open", skill=skill, id=roll.id)]
+        passed = False
+        for (rid,) in rows:
+            roll = _get(conn, rid)
+            check = heal_roll(roll)
+            if not check or check.replaced_by is not None or not outcome(check).passed:
+                continue
+            passed = True
+            if heal_done(conn, rid):
+                return [Msg("wn_heal_roll_used", skill=skill, id=rid)]
+            if roll.visibility == "public" and offer_heal(conn, roll):
+                if res.hp_after == res.hp_max:
+                    return []
+                return [Msg("wn_heal_roll_open", skill=skill, id=rid)]
+        if passed and res.hp_after == res.hp_max:
+            return []
+        return [Msg("wn_heal_no_roll", skill=skill, minutes=MINUTES)]
     if kind != "natural" or cid is None:
         return []
     from cocbot.campaigns.sanity_day import _start_point, current_day, days_kept

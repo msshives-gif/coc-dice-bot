@@ -158,6 +158,10 @@ def is_sanity_roll(roll) -> bool:
             and roll.attempt == "original" and not roll.private)
 
 
+def entry_expired(roll, now=None):
+    return age_seconds(roll.created_at, now or _now()) > WINDOW_SECONDS
+
+
 def stored(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
     r = conn.execute("SELECT sanity_loss_json FROM rolls WHERE roll_id=?", (int(roll_id),)).fetchone()
     if r is None or not r[0]:
@@ -215,7 +219,7 @@ def can_offer(conn: sqlite3.Connection, roll) -> bool:
     return reduction(conn, rec.roll_id) is None
 
 
-def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime) -> None:
+def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime, *, decision=None) -> None:
     """Every refusal of a press, in order; AlreadyApplied when the loss is stored."""
     if not is_sanity_roll(roll):
         raise NotFound(Msg("roll_not_found"))
@@ -233,8 +237,22 @@ def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime) -> None:
     here = svc.campaign_for_channel(roll.channel_id)
     if here is None or here.id != roll.campaign_id:          # the roll's channel was unlinked since
         raise InvalidState(Msg("rs3_unlinked"))
-    if age_seconds(roll.created_at, now) > WINDOW_SECONDS:
-        raise InvalidState(Msg("rs3_expired"))
+    if entry_expired(roll, now):
+        # The loss was entered before the bout question was saved. The write
+        # ends the bout itself before applying the loss, but the question is still open.
+        key = decision or getattr(svc.conn, "answering_id", None)
+        if not key or not svc.conn.execute(
+                "SELECT 1 FROM questions WHERE question_id=? AND roll_id=? AND status='open' "
+                "AND kind='bout' AND json_type(snapshot,'$.data.loss') IS NOT NULL", (key, roll.id)).fetchone():
+            if pending_bout(svc.conn, roll.id):
+                raise InvalidState(Msg("fx18w_keeper"))
+            ruling = svc.conn.execute(
+                "SELECT answer FROM questions WHERE roll_id=? AND kind='bout' AND status='answered' "
+                "AND json_type(snapshot,'$.data.loss') IS NOT NULL ORDER BY question_id DESC LIMIT 1",
+                (roll.id,)).fetchone()
+            if ruling and ruling[0] == "still":
+                raise InvalidState(Msg("fx13z_bout_still_closed", name=roll.investigator_name or "?"))
+            raise InvalidState(Msg("rs3_expired"))
     p = svc._participant(roll.campaign_id, roll.investigator_id)
     if p is None or p.status != "active":
         raise InvalidState(Msg("rs3_left", name=roll.investigator_name or "?"))
@@ -260,7 +278,7 @@ def check_press(conn: sqlite3.Connection, keeper_id: object, roll_id: int, now: 
     roll = _roll(conn, roll_id)
     from cocbot.campaigns.standing import require_roll      # an ended campaign, a hero gone
     require_roll(conn, roll)
-    _gate(CampaignService(conn), keeper_id, roll, now or _now())
+    _gate(CampaignService(conn), keeper_id, roll, now or _now(), decision=decision)
     pending = pending_bout(conn, roll_id)
     if pending and pending != (decision or getattr(conn, "answering_id", None)):
         raise InvalidState(Msg("fx18w_keeper"))

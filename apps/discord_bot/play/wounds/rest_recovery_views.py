@@ -8,7 +8,8 @@ import discord
 
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
-from apps.discord_bot.posts.post_views import hold
+from apps.discord_bot.posts.post_views import hold, join_views
+from apps.discord_bot.play.wounds.wake_views import wake_view
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
 from cocbot import event_kinds as ek
@@ -77,13 +78,26 @@ async def give_rest(db_path: str, interaction: discord.Interaction, lang: str, c
             remind = not brief or conn.execute(
                 "SELECT 1 FROM campaign_events WHERE campaign_id=? AND event_id>? "
                 f"AND (kind='{ek.JOIN}' OR field='mp') LIMIT 1", (campaign_id, since)).fetchone()
-            low_mp = remind and any(
-                inv.mp is not None and inv.mp < (inv.derived().mp_max or 0)
-                for inv in (e.investigator for e in CampaignService(conn).roster(interaction.user.id, campaign_id)))
+            roster = CampaignService(conn).roster(interaction.user.id, campaign_id)
+            low_mp = remind and any(e.investigator.mp is not None and
+                                    e.investigator.mp < (e.investigator.derived().mp_max or 0) for e in roster)
+            patients = [e.investigator for e in roster if (e.investigator.hp or 0) > 0
+                        and any(c.state_key == S.UNCONSCIOUS_CON for c in e.conditions)
+                        and not any(c.state_key in (S.DEAD, S.DYING, S.STABILISED) for c in e.conditions)]
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return False
-    await announcer.post(interaction, rest_text(res, interaction.user.id, lang, brief=brief, low_mp=low_mp))
+    text = rest_text(res, interaction.user.id, lang, brief=brief, low_mp=low_mp)
+    wakes = []
+    for inv in patients:
+        view = wake_view(db_path, campaign_id, inv.id, inv.name, lang, rest_channel=ctx.channel_id)
+        if view:
+            view.wake_button.row = len(wakes) % PER_MESSAGE // 5
+            wakes.append(view)
+    await announcer.post(interaction, text, join_views(*wakes[:PER_MESSAGE]))
+    for start in range(PER_MESSAGE, len(wakes), PER_MESSAGE):
+        more = join_views(*wakes[start:start + PER_MESSAGE])
+        hold(more, await interaction.followup.send(view=more, wait=True))
     await post_recovery(interaction, offers)
     return True
 

@@ -15,6 +15,7 @@ from apps.discord_bot.play.rolls.check_post import roll_embed
 from apps.discord_bot.play.rolls.roll_views import roll_view
 
 from cocbot.rolls.check_run import CheckArgs, PickWithdrawn, RequestGone, run_check
+from cocbot.campaigns.questions import get, revise
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.errors import CharacterError
@@ -23,6 +24,7 @@ from cocbot.i18n import label, render
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.ui.roll_text import difficulty_name
 from cocbot.pulp.roll_talents import Choice
+from cocbot.db.one_tx import one_tx
 from cocbot.ui.pulp_text import part_name
 
 log = logging.getLogger(__name__)
@@ -208,13 +210,23 @@ class KeeperPickView(QuestionView):
         raised and whether or not Discord applied it, closes the request, rolling nothing, and the presser is told
         when that still works. Returns whether the redraw landed."""
         try:
+            flags = getattr(getattr(interaction, "message", None), "flags", None)
+            private = getattr(flags, "ephemeral", False)
+            if save:
+                with get_conn(self.db_path) as db, one_tx(db) as conn:
+                    saved = get(conn, self.question_id)
+                    if private and pick and saved and saved["status"] == "open":
+                        previous = saved["snapshot"]["data"].get("selection")
+                        if previous and previous[0] == pick:
+                            return True
+                    revise(conn, self.question_id, selection=[pick, picked_by, picked_by_id])
             self._draw(pick)
             self.tag()
-            from cocbot.campaigns.questions import revise
-            if save:
-                with get_conn(self.db_path) as conn:
-                    revise(conn, self.question_id, selection=[pick, picked_by, picked_by_id])
-            await interaction.edit_original_response(content=self._text(pick, picked_by), embed=None, view=self)
+            if save and pick and private:
+                line = render("tk_request_picked", self.lang, keeper=picked_by, effect=_effect(pick), who=self.who)
+                await post_request_roll(interaction, lang, line, self, allowed_mentions=discord.AllowedMentions.none())
+            else:
+                await interaction.edit_original_response(content=self._text(pick, picked_by), embed=None, view=self)
         except BaseException as e:
             self._close()
             if not isinstance(e, Exception):
@@ -298,7 +310,6 @@ class KeeperPickView(QuestionView):
             try:
                 with self.answering(interaction, declare or "without") as tx:
                     if with_talent:
-                        from cocbot.campaigns.questions import get
                         selection = get(tx, self.question_id)["snapshot"]["data"].get("selection", [None, "", None])
                         if selection != [shown, self.picked_by, self.picked_by_id] or shown != self.pick:
                             raise PickChanged()

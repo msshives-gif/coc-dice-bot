@@ -153,7 +153,7 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 - [ ] After K sets P's HP to 5 in Masks: P's `/character view` in #table shows HP 5 and a "Campaign: Masks" note; in #lounge it shows HP 5 too, without the note.
 - [ ] With Ada playing in Masks, select Zoe. Check the reply, list star, bare sheet, PDF, editor, skill and tick receipts and copy in #table (Ada) and an unlinked channel (Zoe). In #table, development points to the Keeper and leaves both sheets alone. Unselect still names Ada there. Try an explicit Zoe.
 - [ ] Select a draft while playing another hero. The list shows both the star and selection. Set a different default and check the server override and `/character unselect` hint.
-- [ ] In a Pulp campaign, a standard draft gets standard Reporter and a disabled Beat Cop preview from command and screen. In a standard campaign allowing Pulp drafts, take Beat Cop on a Pulp draft.
+- [ ] In a Pulp campaign’s channel, a standard draft made for that campaign gets standard Reporter and a disabled Beat Cop preview from command and screen. In a standard campaign allowing Pulp drafts, take Beat Cop on a Pulp draft.
 - [ ] Add Gloat alongside indefinite insanity. Compare the conditions on the player's sheet, `/keeper sheet` and the Console's **Sheet**.
 - [ ] On a bilingual sheet with long skill names, ticks and notes, add ten long conditions. Check all ten names fit whole and the embed stays within 6,000 characters.
 - [ ] Open the Console in a second channel. A failed push shows its number and channel. For a failed SAN roll, follow the command in the indicated channel. Restart and try the old button too. Enter the loss once. The reminder keeps the number and channel without the command. Rule on an opposed Dodge and refresh to check that the hit question disappears.
@@ -208,7 +208,8 @@ Start with P's investigator at full HP in Masks (#table). Note P's HP, MP, SAN a
 - [ ] P: a new `/check SAN`; K types `1/1D6` on a fumble (96-100 under 50) → no die rolled, 6 lost, **Roll INT** for P. Typing `lots` is refused with an example.
 - [ ] K: `/keeper panel` → P's investigator → **History** lists the SAN change under K; **Revert** restores it.
 - [ ] In Masks: after a loss of 8, the post carries **Reduce with Luck**; K pressing it is refused; P presses → the prompt shows 16 Luck and SAN rising by 4 → **Confirm** → the post is edited (loss 4, SAN, no reminder); a second press says it was already reduced. A hero with Resilient is first asked for the extra points.
-- [ ] After 30 minutes the Sanity loss button says it has expired; a participant who left the campaign is refused; nothing changes in either case.
+- [ ] After 30 minutes, try the loss button and submit an old form after restart. Both point to `/keeper adjust` and leave SAN alone. A participant who left the campaign is refused.
+- [ ] Submit the loss before the deadline, then answer **The bout is over** after it. Verify one loss. Recover a preset loss and an award after 30 minutes and claim each once.
 
 ### Sanity over a day (K the Keeper, P and Q two players; Masks a Pulp campaign at #table; P's investigator at SAN 45)
 - [ ] K: `/keeper day` in #table → posted there: "Day N begins", each investigator with SAN and the total that reaches a fifth (P: 9). P: `/adjust san:-6` → the post shows "Sanity lost today 6 · indefinite insanity at 9" and **Roll INT: <P's>**; Q pressing it is told it is not theirs; P presses → an INT check is posted, then its reading (a failure: "holds together"; a success: temporarily insane for N hours, the condition on the panel, and K's bout buttons and **The Mythos caused it**). Pressing again → "used already". K's panel → P's investigator shows "Sanity lost today 6".
@@ -253,6 +254,11 @@ Start with P's investigator at full HP in Masks (#table). Note P's HP, MP, SAN a
 - [ ] Fix run FX14M: P carries Indefinitely insane into Masks; a 1-point loss reverted from History leaves it. P carrying Permanently insane, in no campaign: the resources form refuses a higher SAN and the personal development phase's Sanity for reaching 90 is not written, both saying a Keeper lifts the mark in a campaign. P carrying Dying, in no campaign: **Heal** on their own First Aid success refuses.
 
 ## Milestone 3B1 — roll records and Luck spending
+
+- [ ] Lower CON until the new maximum cuts HP. Try reverting the HP loss in History. Check the refusal, restore CON with `/keeper change` and retry. Undo a shock that raised Mythos at maximum SAN and check the current SAN refund.
+- [ ] Revert First Aid on a dying patient. Try both dying buttons in the same round. Only the replacement rolls. After a failed CON above zero, try **Wakes up (Keeper)** on the rest post.
+- [ ] Replace a pending request before confirming Deny. Leave and rejoin before confirming an earlier Leave. Both old confirmations must refuse.
+- [ ] Roll SAN for a campaign hero in an unlinked thread. The post names the campaign and omits the Keeper action. Check an eligible personal failure still offers Push.
 
 ### Single account, no Keeper (any channel not linked to a campaign)
 Needs one finished investigator with Luck ≥ 40 selected in the server (e.g. STR 60).
@@ -647,8 +653,9 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
 ### 7. Keeper Luck recovery (K)
 1. A: `/pulp recover` in the campaign channel.
    - [ ] It points to `/keeper luck_recovery`.
-2. K: `/keeper luck_recovery` → **Confirm**.
-   - [ ] One public table, one row per hero: the 1D100 against Luck, 2D10+10 or 1D10+5, and Luck never above 99 [2.9]. Pressing **Confirm** again changes nothing.
+2. K and an assistant open `/keeper luck_recovery` before K presses **Confirm**.
+   - [ ] The assistant’s confirmation offers **Run it again** without changing Luck.
+   - [ ] A hero marked Dead gets a reason and no roll. One public table, one row per living hero: the 1D100 against Luck, 2D10+10 or 1D10+5, and Luck never above 99 [2.9]. Pressing **Confirm** again changes nothing.
 3. K: `/keeper luck_recovery` again at once.
    - [ ] The prompt first says when (in your own time zone) and by whom the last recovery was made, and the button reads **Run it again**; pressing it rolls again. In the history screen a recovery line can be reverted, and Luck goes back.
 4. K: a standard 7e campaign with B playing: `/keeper rules luck_spending:False`, then `/keeper luck_recovery`; then `luck_spending:True` and `/keeper luck_recovery` → **Confirm**.
@@ -754,7 +761,7 @@ Follow the steps in order: each leaves things as the next one expects.
 9. Away from C, `/check intimidate difficulty:Hard hidden:true declare:scary`: refused, listing both effects (outside a campaign the player names it); with `declare:scary:intimidate:easier` it rolls privately at Regular, no request.
 10. A request; K runs `/keeper channel link:False` in C; A presses **Roll without the talent**.
    - [ ] Nothing is rolled; A is told privately that the channel is no longer the table of the request's campaign; the request becomes a line saying it no longer applies, with no buttons. K runs `/keeper channel link:True` in C.
-11. A request; K picks. Wait until 30 minutes after the request was posted and A presses **Roll with it**: refused privately ("This request has ended…"; or, if nobody pressed anything for those 30 minutes or the bot restarted, the bot says privately that the buttons no longer work and takes them off); nothing is rolled.
+11. Restart after a request. K picks on the private copy. Check that the channel gets the player’s name, choice and **Roll with it**. Use it before the original 30 minutes are up. On another request wait past 30 minutes and verify that the press rolls nothing.
 12. A and K set `/language` 简体中文, then bilingual: in each, a request, its buttons and its answers (a Keeper button pressed by A) are in that language, each language once per line. A cancels each request. Both set `/language` English again.
 13. K sets `/keeper rules talent_pick:The player picks`: the reply shows "the player picks the effect"; `/check intimidate difficulty:Hard declare:scary` is refused listing both effects; the `declare:` list shows both. K sets `/keeper rules talent_pick:The Keeper picks` again.
 14. K's own Pulp hero holding Scary, rolling in C: `declare:scary` at Hard is refused listing both effects (K names it), and `declare:scary:intimidate:easier` rolls with no request. Away from C, A's `declare:scary` at Hard: refused listing both.

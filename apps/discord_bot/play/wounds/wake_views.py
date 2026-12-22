@@ -13,23 +13,44 @@ from apps.discord_bot.posts.post_views import drop_buttons, shown_view
 from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot import event_kinds as ek
+from cocbot.campaigns import questions
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
-from cocbot.pulp.states import DEAD, DYING, held, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO
+from cocbot.pulp.states import DEAD, DYING, STABILISED, held, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO
 
 log = logging.getLogger(__name__)
 
 
-def wake_view(db_path: str, campaign_id: Optional[int], investigator_id: int, name: str, lang: str):
+def wake_view(db_path: str, campaign_id: Optional[int], investigator_id: int, name: str, lang: str, *,
+              rest_channel=None):
     """A WakeView when the healed participant still holds the Unconscious a failed CON roll set (a heal
     changes no mark by itself: the bot's reading of K pp. 65, 69, where a success can rouse them); None otherwise."""
     if campaign_id is None:
         return None
     with get_conn(db_path) as conn:
-        h = held(conn, campaign_id, investigator_id).get(UNCONSCIOUS_CON)
+        marks = held(conn, campaign_id, investigator_id)
+        if STABILISED in marks:
+            return None
+        h = marks.get(UNCONSCIOUS_CON)
         since = _hp_line(conn, campaign_id, investigator_id)      # the heal that draws the press
+        if h and rest_channel is not None:
+            # Another day of rest can offer the same decision without adding a Console entry.
+            row = conn.execute("SELECT question_id FROM questions WHERE kind='wake' AND condition_id=? "
+                               "AND status='open' AND channel_id=? ORDER BY question_id DESC LIMIT 1",
+                               (h.condition_id, str(rest_channel))).fetchone()
+            if row:
+                prior = questions.get(conn, row[0])
+                previous = prior["snapshot"]["data"]["since"]
+                if not wake_refusal(conn, campaign_id, investigator_id, previous, name):
+                    try:
+                        questions.check_subject(conn, prior)
+                    except CharacterError:
+                        pass
+                    else:
+                        return WakeView(db_path, lang, campaign_id, investigator_id, name, h.condition_id,
+                                        previous, existing=prior)
     return None if h is None else WakeView(db_path, lang, campaign_id, investigator_id, name, h.condition_id, since)
 
 
@@ -59,16 +80,19 @@ class WakeView(QuestionView):
     named (by its id, through the Keeper panel's own writer), once; refused in words when it is no longer held."""
 
     def __init__(self, db_path: str, lang: str, campaign_id: int, investigator_id: int, name: str, condition_id: int,
-                 since: int = 0):
+                 since: int = 0, *, existing=None):
         super().__init__(timeout=PANEL_TIMEOUT)
         self.db_path, self.lang, self.campaign_id, self.investigator_id = db_path, lang, campaign_id, investigator_id
         self.name, self.condition_id, self.message = name, int(condition_id), None
         self.since = int(since)         # the heal's hit point line; a hit after it ends the press
-        self.wake_button = discord.ui.Button(label=label("b16s_btn_wake", lang, 80), emoji="☀️",
+        prefix = f"{label('b16s_btn_wake', lang, 80)} · #{investigator_id} "
+        room = 80 - len(prefix)
+        patient = name if len(name) <= room else name[:room - 13] + "…" + name[-12:]
+        self.wake_button = discord.ui.Button(label=prefix + patient, emoji="☀️",
                                              style=discord.ButtonStyle.primary)
         self.wake_button.callback = self._wake  # type: ignore[assignment]
         self.add_item(self.wake_button)
-        self.ask(db_path, "wake", "keeper", campaign=campaign_id, investigator=investigator_id,
+        self.ask(db_path, "wake", "keeper", campaign=campaign_id, investigator=investigator_id, existing=existing,
                  condition=condition_id, event=since or None, data=dict(name=name, since=since))
 
     async def on_timeout(self) -> None:

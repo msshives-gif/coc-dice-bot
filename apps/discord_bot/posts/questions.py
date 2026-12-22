@@ -41,6 +41,8 @@ class Question:
             if ids.get("campaign") and ids.get("investigator"):
                 self.roll_subject = (ids["campaign"], ids["investigator"])
         self.question_data = replay["snapshot"]["data"] if replay and replay["kind"] == kind else data
+        if kind in ("con.dying", "con.standard") and not data.get("dead"):
+            self.dying_condition = ids.get("condition")
         if replay is None:
             parent = _parent.get()
             forward = parent and kind in parent[2]
@@ -51,6 +53,22 @@ class Question:
                 request = current.get()
                 if ids.get("channel") is None and request is not None:
                     ids["channel"] = request.channel
+                if getattr(self, "dying_condition", None) and str(data["key"]).startswith("rv:"):
+                    # A private reversal must leave the patient's own post usable.
+                    prior = conn.execute("SELECT question_id FROM questions WHERE condition_id=? "
+                                         "AND kind IN ('con.dying','con.standard') "
+                                         "AND status='open' ORDER BY question_id DESC LIMIT 1",
+                                         (ids["condition"],)).fetchone()
+                    if prior:
+                        original = store.get(conn, prior[0])
+                        saved = original["snapshot"]["data"]
+                        channel = str(ids["channel"]) if ids.get("channel") is not None else None
+                        if original["kind"] == kind and original["channel_id"] == channel:
+                            self.question_id = prior[0]
+                            self.question_data = saved
+                            return self.tag()
+                        # Another channel or ruleset needs its own controls for the same round.
+                        data["round_question"] = saved.get("round_question", prior[0])
                 if typed:
                     raw, shown = typed
                     sets = store.absolute_values(raw, shown)
@@ -114,6 +132,13 @@ class Question:
                 tx.presser = interaction.user.id
                 with using_connection(self.question_db, tx):
                     yield tx
+                if answer == "roll" and getattr(self, "dying_condition", None):
+                    original = self.question_data.get("round_question", self.question_id)
+                    tx.execute("UPDATE questions SET status='answered', answer='roll', answered_by=?, "
+                               "ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE condition_id=? "
+                               "AND status='open' AND question_id<>? AND "
+                               "(question_id=? OR json_extract(snapshot,'$.data.round_question')=?)",
+                               (str(interaction.user.id), self.dying_condition, self.question_id, original, original))
 
 
 class Decision(Question):

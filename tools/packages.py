@@ -89,6 +89,7 @@ INTENDED = {
     "cocbot/pulp/psychic_points.py": "creation",
     "cocbot/pulp/psychoanalysis.py": "play/sanity",
     "cocbot/pulp/quick_skills.py": "creation",
+    "cocbot/pulp/roll_actions.py": "play/rolls",
     "cocbot/pulp/roll_talents.py": "play/rolls",
     "cocbot/pulp/rules.py": "mechanics",
     "cocbot/pulp/runs.py": "play/combat",

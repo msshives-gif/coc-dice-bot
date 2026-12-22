@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from cocbot import event_kinds as ek, specializations as specs
+from cocbot.campaigns.carried import in_force
 from cocbot.campaigns.rules import CampaignRules, standalone_profile
 from cocbot.campaigns.service import CampaignContext, CampaignService, Forbidden
 from cocbot.characters.models import STATUS_DRAFT, Investigator
@@ -34,6 +35,7 @@ from cocbot.occupations.service import CreationService
 from cocbot.occupations.choices import archetype_skill_keys, load_archetype_points, sync_allocated_skills
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
+from cocbot.pulp.states import DEAD, DYING, held
 from cocbot.rulesets import PULP
 from cocbot.specializations import drop_unused, prepare
 
@@ -137,6 +139,7 @@ class CampaignRecovery:
     results: Tuple[PulpActionResult, ...]
     skipped: Tuple[int, ...]                  # active participants with no Luck value
     replayed: bool = False
+    dead: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -230,7 +233,6 @@ def refuse_heal_marks(conn, hero, kind: str) -> None:
     (p. 61): its confirmation says so (cocbot.pulp.spend_warnings), it is not refused."""
     if hero.ctx is None or hero.rules.ruleset != PULP:
         return
-    from cocbot.pulp.states import DEAD, DYING, held
     h = held(conn, hero.ctx.campaign.id, hero.inv.id)
     if DEAD in h:
         raise InvalidState(Msg("sw_w_heal_dead", name=hero.inv.name))
@@ -1180,15 +1182,20 @@ class PulpService:
         """(created_at, user_id) of the latest Luck recovery made in the last twelve hours, for one
         investigator (any recovery of it, the Keeper's included) or for a whole campaign (the Keeper's run);
         None when there is none. The bot knows no sessions: twelve hours stands in for one."""
+        event = self.recent_recovery_event(investigator_id=investigator_id, campaign_id=campaign_id)
+        return event[:2] if event else None
+
+    def recent_recovery_event(self, *, investigator_id=None, campaign_id=None):
+        """Include the event id so two recoveries by one Keeper in the same second stay distinct."""
         if campaign_id is not None:
             where, args = "kind=? AND campaign_id=?", (CAMPAIGN_RECOVERY_KIND, int(campaign_id))
         else:
             where, args = "kind='recover_luck' AND investigator_id=?", (int(investigator_id),)  # type: ignore[arg-type]
         row = self.conn.execute(
-            f"SELECT created_at, user_id FROM pulp_events WHERE {where} AND utc_epoch(created_at) >= "
+            f"SELECT created_at, user_id, event_id FROM pulp_events WHERE {where} AND utc_epoch(created_at) >= "
             f"utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-{RECOVERY_REPEAT_HOURS} hours')) ORDER BY event_id DESC LIMIT 1",
             args).fetchone()
-        return None if row is None else (str(row[0]), str(row[1]))
+        return None if row is None else (str(row[0]), str(row[1]), row[2])
 
     def recover_luck(self, actor_id: object, rng, guild_id: Optional[object] = None,
                      channel_id: Optional[object] = None, request_id: Optional[object] = None,
@@ -1202,6 +1209,8 @@ class PulpService:
                 raise InvalidState(Msg("lk_again_other", name=investigator[1], other=hero.inv.name))
             if hero.ctx is not None:
                 raise Forbidden(Msg("pulp_recover_keeper"))
+            if any(mark.state_key == DEAD for mark in in_force(self.conn, hero.inv.id)[1]):
+                raise InvalidState(Msg("s3_rec_refused_dead"))
             self._recovery_allowed(hero.rules)
             return self._recovery_outcome(hero.inv, luck, rng, hero.rules, self._suspended(hero.inv.id))
         return self._run(actor_id, guild_id, channel_id, "recover_luck", request_id, plan, expect_rev=expect_rev,
@@ -1210,7 +1219,7 @@ class PulpService:
     def recover_luck_campaign(self, actor_id: object, campaign_id: int, rng,
                               request_id: Optional[object] = None) -> CampaignRecovery:
         """A Keeper or assistant rolls Luck recovery for every active participant at once, in join
-        order (one transaction), in an active campaign only. Participants with no Luck value are
+        order (one transaction), in an active campaign only. Dead participants and those with no Luck value are
         skipped and listed. The request is recorded once at campaign level (a
         'recover_luck_campaign' row holding the participants' event ids and the skipped ids), so a
         replay of ``request_id`` returns the first result, including when everyone was skipped."""
@@ -1233,7 +1242,8 @@ class PulpService:
                                              f"ORDER BY event_id", ids).fetchall()
                     self.conn.rollback()
                     return CampaignRecovery(camp.id, tuple(_result_from_row(r, True) for r in rows),
-                                            tuple(int(i) for i in detail.get("skipped", [])), replayed=True)
+                                            tuple(int(i) for i in detail.get("skipped", [])), replayed=True,
+                                            dead=tuple(detail.get("dead", ())))
             if camp.status != "active":
                 raise InvalidState(Msg("pulp_campaign_inactive"))
             prefix = None if request_id is None else f"{request_id}{CAMPAIGN_REQUEST_SEP}"
@@ -1241,8 +1251,12 @@ class PulpService:
             self._recovery_allowed(rules)       # a standard 7e campaign rolls the 7e recovery
             results: List[PulpActionResult] = []
             skipped: List[int] = []
+            dead = []
             for p in self.campaigns.active_participants(camp.id):
                 inv = self.campaigns._view(p)
+                if DEAD in held(self.conn, camp.id, inv.id):
+                    dead.append(inv.name)
+                    continue
                 if inv.luck is None:
                     skipped.append(p.investigator_id)
                     continue
@@ -1251,17 +1265,20 @@ class PulpService:
                 outcome = self._recovery_outcome(inv, int(inv.luck), rng, rules, self._suspended(inv.id))
                 key = None if prefix is None else f"{prefix}{p.investigator_id}"
                 results.append(self._apply(actor_id, hero, "recover_luck", None, outcome, request_key=key))
+            detail = {"event_ids": [r.event_id for r in results], "skipped": skipped}
+            if dead:
+                detail["dead"] = dead
             self.conn.execute(
                 "INSERT INTO pulp_events (user_id, investigator_id, campaign_id, kind, luck_before, luck_after, "
                 "detail_json, request_id) VALUES (?, NULL, ?, ?, NULL, NULL, ?, ?)",
                 (str(actor_id), camp.id, CAMPAIGN_RECOVERY_KIND,
-                 json.dumps({"event_ids": [r.event_id for r in results], "skipped": skipped}, sort_keys=True),
+                 json.dumps(detail, sort_keys=True),
                  None if request_id is None else str(request_id)))
         except Exception:
             self.conn.rollback()
             raise
         self.conn.commit()
-        return CampaignRecovery(camp.id, tuple(results), tuple(skipped))
+        return CampaignRecovery(camp.id, tuple(results), tuple(skipped), dead=tuple(dead))
 
 def random_talents(n: int, rng, exclude: Sequence[str] = ()) -> List[R.RolledTalent]:
     """docs/PULP.md 1.8 (see ``rules.random_talents``): talents in ``exclude`` are never rolled."""

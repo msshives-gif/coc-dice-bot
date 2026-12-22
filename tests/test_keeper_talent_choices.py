@@ -5,10 +5,14 @@ happens". Mocked interactions, a real temporary database; dice queued units firs
 """
 import json
 import unittest
+from types import SimpleNamespace
 
 from cocbot.i18n import render
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse
+
+if HAVE_DISCORD:
+    from apps.discord_bot.recovery.question_recovery import recover
 
 ALICE, BOB, KEEPER, TABLE, LOUNGE, GUILD = play.ALICE, play.BOB, play.KEEPER, play.TABLE, play.LOUNGE, play.GUILD
 CAROL = 444444444444444444          # an assistant Keeper of the campaign
@@ -16,8 +20,7 @@ DAVE = 555555555555555555           # the Keeper of ANOTHER campaign
 ELSEWHERE = 700000000000000077      # that campaign's channel
 # a participant's /check hidden:true in the campaign's channel
 KV_REFUSED = ("⚠️ Nothing rolled. Ask the Keeper to link a private channel for you both to **Masks** with "
-              "`/keeper channel link:True`. Roll there without `hidden`. "
-              "Outside campaign channels, no Keeper visibility, campaign Luck or Push.")
+              "`/keeper channel link:True`. Roll there without `hidden`.")
 
 
 SKILLS = {"Intimidate": 50, "Stealth": 50, "Mechanical Repair": 50, "Spot Hidden": 50, "Handgun": 50}
@@ -218,9 +221,21 @@ class KeeperPickTests(_Helpers):
         self.assertEqual(self.last()[1:4], (1, "regular", 87))
         self.assertIn("social", self.shown(result)[2]["embed"].description)
 
+    def test_repeated_private_pick(self):
+        self.table()
+        _, _, request = self.request()
+        custom = request.pick_buttons["bonus_die"].custom_id
+        first, _ = recover(self.db, KEEPER, TABLE, "en", custom=custom)
+        other, _ = recover(self.db, KEEPER, TABLE, "en", custom=custom)
+        counts = []
+        for view, effect in ((first, "bonus_die"), (first, "bonus_die"), (other, "bonus_die"), (other, "easier")):
+            event = _it(KEEPER, TABLE)
+            event.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+            self.arun(view.pick_buttons[effect].callback(event))
+            counts.append(len(event.followup.calls))
+        self.assertEqual(counts, [1, 0, 0, 1])
+
     def test_recovered_roll_must_confirm_the_latest_pick_in_the_channel(self):
-        from types import SimpleNamespace
-        from apps.discord_bot.recovery.question_recovery import recover
         self.table()
         _, _, request = self.request()
         from cocbot.campaigns.questions import keeper_waiting
@@ -230,7 +245,14 @@ class KeeperPickTests(_Helpers):
         custom = request.roll_with_button.custom_id
         player, _ = recover(self.db, ALICE, TABLE, "en", custom=custom)
         keeper, _ = recover(self.db, KEEPER, TABLE, "en", custom=custom)
-        self.press(keeper.pick_buttons["easier"], KEEPER)
+        pick = _it(KEEPER, TABLE)
+        pick.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+        self.arun(keeper.pick_buttons["easier"].callback(pick))
+        (args, public), = pick.followup.calls
+        self.assertFalse(public.get("ephemeral"))
+        self.assertIn("Ada", public["content"])
+        self.assertIn("one difficulty level easier", public["content"])
+        self.assertEqual(public["view"].roll_with_button.label, "Roll with it")
         stale = self.press(player.roll_with_button, ALICE)
         self.assertIn("one difficulty level easier", self.shown(stale)[2]["content"])
         self.assertFalse(self.q("SELECT 1 FROM rolls"))

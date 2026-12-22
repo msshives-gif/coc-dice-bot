@@ -7,11 +7,22 @@ fumble (SAN below 50: 96-100). "0/1D6" on a failure with a 4 on the die loses 4 
 and leaves 4: Luck 50 -> 34, and SAN 37 -> 41 (the 4 the halving removed given back).
 """
 import unittest
+from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from cocbot.campaigns import sanity_loss
+from cocbot.campaigns.sanity_bouts import record_bout
 
 from tests import test_pulp_discord_play as play
 from tests import test_keeper_adjust as rs
 from tests.fakes import HAVE_DISCORD, set_input
 from tests.test_keeper_adjust import ALICE, CAROL, KEEPER, TABLE
+
+if HAVE_DISCORD:
+    import discord
+    from apps.discord_bot.recovery.dead_buttons import reply
+    from apps.discord_bot.recovery.question_recovery import recover
 
 INVOLUNTARY = "Keeper, choose an involuntary action"
 
@@ -58,6 +69,63 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
     def events(self, last):
         return self.q("SELECT actor_user_id, kind, field, old_value, new_value FROM campaign_events "
                       "WHERE event_id>? AND kind<>'roll' ORDER BY event_id", last)
+
+    def dead_loss_reply(self, original, form=None):
+        now = discord.utils.utcnow()
+        if form:
+            it = play.it(KEEPER, TABLE)
+            it.type = discord.InteractionType.modal_submit
+            it.data = {"custom_id": form.custom_id}
+        else:
+            button = original.sanity_button
+            embed = discord.Embed().set_footer(text=f"Roll #{original.roll_id}")
+            message = SimpleNamespace(components=[SimpleNamespace(children=[button])], embeds=[embed],
+                                      created_at=now - timedelta(hours=1))
+            it = play.it(KEEPER, TABLE, message=message)
+            it.type = discord.InteractionType.component
+            it.data = {"custom_id": button.custom_id}
+        self.arun(reply(SimpleNamespace(db_path=self.db, started_at=now), it))
+        return it.followup.calls[0][0][0] if it.followup.calls else play.text_of(it.response.calls[-1])
+
+    def test_missed_loss_after_restart(self):
+        original = self.check(80)
+        with patch.object(sanity_loss, "WINDOW_SECONDS", -1):
+            line = self.dead_loss_reply(original)
+        self.assertIn("/keeper adjust", line)
+        self.assertNotIn("Waiting on you", line)
+
+    def test_late_loss_buttons_respect_both_bout_answers(self):
+        with self.conn() as c:
+            record_bout(c, KEEPER, self.cid, self.ada_id, "bout_real_time", "Rage")
+        for answer, expected in (("still", "no loss was entered"), ("over", "already been entered")):
+            original = self.check(80)
+            old = self.press(original).response.calls[0][1][0]
+            call, _, submitted = self.enter(original, "0/6")
+            decision = call[2]["view"]
+            with patch.object(sanity_loss, "WINDOW_SECONDS", -1):
+                self.arun(getattr(decision, answer + "_button").callback(play.it(KEEPER, TABLE)))
+                for form in (None, old, submitted):
+                    line = self.dead_loss_reply(original, form)
+                    with self.subTest(answer=answer, form=form):
+                        self.assertIn(expected, line)
+                        self.assertNotIn("/keeper adjust", line)
+                        self.assertNotIn("this button takes the new loss", line)
+        self.assertEqual(self.values()[2], 39)
+
+    def test_only_a_loss_already_submitted_survives_the_deadline(self):
+        with self.conn() as c:
+            record_bout(c, KEEPER, self.cid, self.ada_id, "bout_real_time", "Rage")
+        form = self.press(self.check(80)).response.calls[0][1][0]
+        call, _, _ = self.enter(self.check(80), "3")
+        button = call[2]["view"].over_button
+        with patch.object(sanity_loss, "WINDOW_SECONDS", -1):
+            view, _ = recover(self.db, KEEPER, TABLE, "en", custom=button.custom_id)
+            self.assertIsNotNone(view)
+            self.arun(view.over_button.callback(play.it(KEEPER, TABLE)))
+            self.assertEqual(self.values()[2], 42)
+            view, line = recover(self.db, KEEPER, TABLE, "en", custom=form.custom_id)
+            self.assertIsNone(view)
+            self.assertIn("/keeper adjust", line)
 
     def test_waiting_loss_reopens_in_original_channel_until_entered(self):
         original = self.check(80)

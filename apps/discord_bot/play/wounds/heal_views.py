@@ -5,7 +5,7 @@ import logging
 
 import discord
 
-from apps.discord_bot.play.rolls.roll_actions import pulp_action_recorded, hero_owns_roll, redraw_roll, hero_refusal
+from apps.discord_bot.play.rolls.roll_actions import redraw_roll, hero_refusal
 from apps.discord_bot.play.wounds.wound_followups import SanityRollView, dying_view
 from apps.discord_bot.play.wounds.wake_views import wake_view
 from apps.discord_bot.posts import announcer, replies
@@ -38,7 +38,7 @@ from cocbot.pulp.states import (
     dying_removed,
 )
 from cocbot.pulp.states_std import healing
-from cocbot.rolls.combined import as_skill
+from cocbot.pulp.roll_actions import HEAL_SKILLS, heal_candidates, heal_done, heal_key, heal_roll, offer_heal
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService
 from cocbot.rulesets import PULP
@@ -46,57 +46,6 @@ from cocbot.ui.pulp_text import heal_text
 from cocbot.ui.quick_adjust_text import result_text
 
 log = logging.getLogger(__name__)
-
-
-HEAL_SKILLS = ("first_aid", "medicine")
-
-
-def heal_key(roll_id: int) -> str:
-    return f"nb_heal:{roll_id}"
-
-
-def heal_done(conn, roll_id: int) -> bool:
-    return pulp_action_recorded(conn, heal_key(roll_id)) or conn.execute(
-        "SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (HEAL_EVENT, int(roll_id))).fetchone() is not None
-
-
-def _std_campaign_roll(roll) -> bool:
-    """A standard 7e participant's own roll in its campaign (the Heal button's 7e case)."""
-    return (roll.rules.ruleset != PULP and roll.luck_scope == "campaign" and roll.investigator_id is not None
-            and roll.campaign_id is not None and roll.replaced_by is None and roll.opposed_of is None)
-
-
-def heal_roll(roll):
-    """The roll as its healing reads it: its First Aid or Medicine, in either position of a combined roll,
-    at the lower of that skill's level and the verdict's (cocbot.rolls.combined.as_skill); None: none to heal with."""
-    return as_skill(roll, HEAL_SKILLS)
-
-
-def offer_heal(conn, roll) -> bool:
-    roll = heal_roll(roll)
-    if roll is None or not ((hero_owns_roll(conn, roll) or _std_campaign_roll(roll)) and roll.subject_kind == "skill"
-            and roll.subject_key in HEAL_SKILLS and outcome(roll).passed and not heal_done(conn, roll.id)):
-        return False
-    return roll.luck_scope != "campaign" or bool(heal_candidates(conn, roll))
-
-
-def heal_candidates(conn, roll):
-    """In a campaign: the investigators the roll's healing can go to: the roller's own and every other active
-    participant, those below their HP maximum only, the roller's own first."""
-    svc = CampaignService(conn)
-    rows = conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? AND status='active' "
-                        "ORDER BY utc_epoch(joined_at) NULLS LAST", (int(roll.campaign_id),)).fetchall()
-    out = []
-    for (iid,) in rows:
-        inv = svc._view(svc._participant(roll.campaign_id, iid))
-        hp, top = resource_value(inv, "hp"), resource_max(inv, "hp")
-        if hp is not None and top is not None and hp < top:
-            out.append(inv)
-    out = [i for i in out if DEAD not in held(conn, roll.campaign_id, i.id)]     # Dead heals nothing
-    # the dying first (and the stabilised)
-    dying = {i.id for i in out if {DYING, STABILISED} & set(held(conn, roll.campaign_id, i.id))}
-    out.sort(key=lambda i: (i.id not in dying, i.id != roll.investigator_id))
-    return out
 
 
 def self_heal_refusal(conn, roll, target_id: int):

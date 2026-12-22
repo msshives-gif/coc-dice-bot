@@ -417,6 +417,16 @@ class CampaignService:
             (int(campaign_id), str(user_id), role, status, None if invited_by is None else str(invited_by), pending),
         )
 
+    def membership_revision(self, campaign_id, user_id, *, request=False):
+        """An older snapshot without a revision is valid only for the first request or membership."""
+        if request:
+            where, args = "actor_user_id=? AND kind=?", (str(user_id), ek.REQUEST)
+        else:
+            where, args = "new_value=? AND kind IN (?,?)", (str(user_id), ek.JOIN, ek.ASSISTANT_ADD)
+        rows = self.conn.execute(f"SELECT event_id FROM campaign_events WHERE campaign_id=? AND {where} "
+                                 "ORDER BY event_id DESC LIMIT 2", (campaign_id, *args)).fetchall()
+        return rows[0][0] if len(rows) == 2 else None
+
     def invite(self, actor_id: object, campaign_id: int, user_id: object) -> str:
         """Invite a player, or approve them if they already asked to join. Returns the new status."""
         self._require(campaign_id, actor_id, KEEPER_ROLES)
@@ -986,6 +996,7 @@ class CampaignService:
         if cause is not None:       # the hit points go back first, and the mark with them
             return self.revert(actor_id, campaign_id, cause, reason)
         san_change = None
+        capped_out = False
         with self._tx():
             if ev.field == "hp" and not self.conn.in_transaction:
                 self.conn.execute("BEGIN IMMEDIATE")
@@ -1032,8 +1043,11 @@ class CampaignService:
                     raise InvalidState(self._mythos_way(Msg("changed_since", field=ev.field.upper(), current=current,
                                                             expected=expected), ev))
                 old = None if ev.old_value in (None, "None") else int(ev.old_value)
-                maximum = resource_max(entry.investigator, ev.field)
+                maximum = resource_max(self._view(p), ev.field)
                 if old is not None and maximum is not None and ev.field != "mp":     # never above a
+                    if ev.field == "san" and ev.kind == ek.RESOURCE and old > maximum:
+                        maximum = self._san_max_after_revert(actor_id, ev, current, old, linked, refund)
+                    capped_out = old > maximum and maximum == current
                     old = min(old, maximum)     # lowered maximum; magic points may stand above it
                 source = None
                 if ev.field == "san" and ev.kind == ek.RESOURCE and ev.ref_id:
@@ -1124,8 +1138,35 @@ class CampaignService:
                 self.last_hardened_withdrawn = undo_source(self, campaign_id, ev.investigator_id, actor_id, ev.id)
                 if linked and undo_source(self, campaign_id, ev.investigator_id, actor_id, linked):
                     self.last_hardened_withdrawn = True
+            # An unchanged number can still undo a wound, a day's SAN loss or a linked change.
+            # Decide after settlement so refusing rolls back only a truly empty restoration.
+            settled = self.last_withdrawn
+            san_restored = settled and (settled.earlier is None or settled.withdrawn or settled.set_now)
+            if capped_out and not (self.last_states or san_restored or self.last_hardened_withdrawn
+                                   or self.last_belief_restored or linked or refund or ev.mp_before):
+                raise InvalidState(Msg("revert_restore_maximum", field=ev.field.upper()))
         self.last_arrived_kept = self._arrived_kept(campaign_id, ev)
         return self._event(campaign_id, new_id)  # type: ignore[return-value]
+
+    def _san_max_after_revert(self, actor_id, ev, current, old, linked, refund):
+        """Preview settlement only when the current cap would cut the refund.
+
+        Settlement reads the reversal from History and can return Mythos for any
+        withdrawal that day. Roll the preview back so only the final amount is logged.
+        """
+        from cocbot.campaigns.sanity_day import settle_in_tx
+        cid, iid = ev.campaign_id, ev.investigator_id
+        self.conn.execute("SAVEPOINT sanity_ceiling")
+        try:
+            self._set_value(cid, iid, "san", old, actor_id)
+            preview = self._log(cid, actor_id, ek.REVERT, iid, "san", current, old, reverts=ev.id)
+            self.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id IN (?,?,?)",
+                              (preview, ev.id, linked, refund))
+            settle_in_tx(self, actor_id, cid, iid, ev.id)
+            return resource_max(self._view(self._participant(cid, iid)), "san")
+        finally:
+            self.conn.execute("ROLLBACK TO sanity_ceiling")
+            self.conn.execute("RELEASE sanity_ceiling")
 
     def _arrived_kept(self, campaign_id: int, ev: Event) -> tuple:
         """A reverted line from before the investigator's latest join leaves the marks that arrived with
