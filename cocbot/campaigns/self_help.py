@@ -180,7 +180,7 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
                 permanent = not sanity_day._set(svc, actor_id, campaign_id, investigator_id, sanity_day.PERMANENT,
                                                 render("s2_cond_permanent", "en"), ev, True).held
         if key and not success and box is not None:     # the lost key connection's mark goes
-            from cocbot.characters.service import touch
+            from cocbot.characters.collection import touch
             touch(conn, int(investigator_id))
             repo.update(conn, int(investigator_id), {"key_connection": None})
             cleared = True

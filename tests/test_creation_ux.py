@@ -6,7 +6,8 @@ import unittest
 
 from cocbot.characters.service import InvestigatorService
 from cocbot.errors import ValidationError
-from cocbot.occupations.service import CreationService, load_picks, load_points
+from cocbot.occupations.service import CreationService
+from cocbot.occupations.choices import load_picks, load_points
 from tests.helpers import fresh_db
 from tests.fakes import HAVE_DISCORD, fake_interaction, set_input
 

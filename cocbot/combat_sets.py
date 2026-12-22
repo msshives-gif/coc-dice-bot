@@ -5,6 +5,7 @@ from typing import Optional
 import dataclasses
 from types import SimpleNamespace
 
+from cocbot import combat_fire, combat_hits
 from cocbot import combat as C
 from cocbot.errors import InvalidState
 from cocbot.i18n import Msg, render, skill_names                   # the skill named in each language
@@ -37,15 +38,15 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         raise InvalidState(Msg("cb_auto_not_firearm"))
     pick = args_pick(conn, plan, args, lang)             # the weapon picked before the volleys
     weapon = pick.weapon() if pick is not None else None
-    if (weapon is None and target.key not in C.AUTO_SKILLS) or \
-            (weapon is not None and not C.automatic(weapon.skill_key, weapon.attacks)):
+    if (weapon is None and target.key not in combat_fire.AUTO_SKILLS) or \
+            (weapon is not None and not combat_fire.automatic(weapon.skill_key, weapon.attacks)):
         zh = skill_names(conn, "zh").get(target.key) if target.key else None
         raise InvalidState(Msg("cb_auto_not_auto", skill={"en": target.label, "zh": zh or target.label}))
     plan = switched(conn, plan, pick, AUTO, user_id, guild_id, channel_id, lang, args.hidden)
     target = plan.target
     run_open = _run_declared(conn, plan, args, "b16t_auto_no_declare", keeper_picked)
     bullets = int(args.bullets)
-    mode = C.auto_fire_mode(bullets, target.value, weapon.attacks if weapon else None,
+    mode = combat_fire.auto_fire_mode(bullets, target.value, weapon.attacks if weapon else None,
                             weapon.skill_key if weapon else target.key, picked=weapon is not None)
     if mode is None:                                     # a burst's size, a volley's 3 at least
         raise InvalidState(auto_refusal(conn, target, weapon, bullets))
@@ -54,13 +55,13 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         raise InvalidState(Msg("fx18a_options"))
     if mode == "burst" and (targets != 1 or size is not None):
         raise InvalidState(Msg("fx18a_burst"))
-    if size is not None and not C.MIN_VOLLEY <= size <= C.volley_size(target.value):
-        raise InvalidState(Msg("fx18a_size", size=C.volley_size(target.value)))
+    if size is not None and not combat_fire.MIN_VOLLEY <= size <= combat_fire.volley_size(target.value):
+        raise InvalidState(Msg("fx18a_size", size=combat_fire.volley_size(target.value)))
     bp, difficulty = C.band_dice(args.range, args.bonus_penalty, args.difficulty, pick=pick)
     try:
-        plan_v = C.volleys(bullets, target.value, bp, difficulty, burst=mode == "burst", targets=targets, size=size)
+        plan_v = combat_fire.volleys(bullets, target.value, bp, difficulty, burst=mode == "burst", targets=targets, size=size)
     except ValueError:
-        raise InvalidState(Msg("fx18a_split", bullets=bullets, targets=targets, size=size or C.volley_size(target.value)))
+        raise InvalidState(Msg("fx18a_split", bullets=bullets, targets=targets, size=size or combat_fire.volley_size(target.value)))
     got = counted(conn, inv.id, pick, target.key)        # a count kept on the sheet
     live, ammo = got if got is not None else (None, None)
     if ammo is not None and ammo <= 0:                   # refused before anything is rolled, with Reload
@@ -68,8 +69,8 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     if ammo is not None and bullets + yards > ammo:
         raise InvalidState(Msg("cb_ammo_short", weapon=weapon.name, ammo=ammo, bullets=bullets + yards))
     alts = C.parse_formula(weapon.damage) if weapon is not None else None
-    terms = C.band_formula(alts, args.range or None)[0] if alts else None
-    imp, imp_src, imp_row = C.impales_why(fam, pick.skill if weapon else target.key, weapon.name if weapon else "",
+    terms = combat_hits.band_formula(alts, args.range or None)[0] if alts else None
+    imp, imp_src, imp_row = combat_hits.impales_why(fam, pick.skill if weapon else target.key, weapon.name if weapon else "",
                                           weapon.impales if weapon else None, weapon.damage if weapon else None,
                                           ruleset=plan.rules.ruleset)
     svc = RollTalentService(conn)
@@ -88,7 +89,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             # this volley's penalty dice before what is left past two raises the difficulty
             opening = run_open if first_roll is None or run_open == "insane_appearance" else None
             extra = svc.extra_dice(plan, talents_on, opening, set_run)
-            net, diff = C.volley_dice(v.number - 1, bp + extra, difficulty)
+            net, diff = combat_fire.volley_dice(v.number - 1, bp + extra, difficulty)
             v = dataclasses.replace(v, bonus_penalty=net, difficulty=diff)
             row = {"n": v.number, "bullets": v.bullets, "bp": v.bonus_penalty, "difficulty": v.difficulty}
             if targets > 1:
@@ -132,7 +133,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             if result.fumble:
                 row["fumble"] = True
             RUNS.describe_set_roll(conn, roll, row, result)
-            n_hit, n_imp = C.volley_hits(v.bullets, result.passed, extreme, v.difficulty, roll.natural)
+            n_hit, n_imp = combat_fire.volley_hits(v.bullets, result.passed, extreme, v.difficulty, roll.natural)
             if not imp:
                 n_imp = 0
             row["hits"], row["impales"] = n_hit, n_imp
@@ -140,7 +141,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             hit_count += n_hit
             if terms is not None:
                 for i in range(n_hit):          # tagged by volley, so Luck re-settles one volley
-                    hits.append(dict(C.roll_hit(terms, [], C.IMPALE if i < n_imp else C.NORMAL), volley=v.number))
+                    hits.append(dict(combat_hits.roll_hit(terms, [], C.IMPALE if i < n_imp else C.NORMAL), volley=v.number))
             volleys_out.append(row)
         from cocbot.skill_names import skill_name
         detail = {"auto": True, "hero": inv.name, "bullets": bullets, "skill": target.label, "value": target.value,
@@ -148,11 +149,11 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                   "long_weapon": bool(pick and pick.long_weapon),
                   "skill_names": {code: skill_name(conn, target.key, code) for code in ("en", "zh")},
                   "base_range": (weapon.range or "") if weapon is not None else "",
-                  "size": bullets if mode == "burst" else size or C.volley_size(target.value), "band": args.range or None,
+                  "size": bullets if mode == "burst" else size or combat_fire.volley_size(target.value), "band": args.range or None,
                   **({"targets": targets, "yards": yards, "wasted": wasted} if targets > 1 else {}),
                   "volleys": volleys_out, "hits": hits, "hit_count": hit_count, "fired": fired,
                   "stopped": stopped, "formula": weapon.damage if weapon else "", "extreme_any": bool(extreme_any),
-                  "used": C.formula_text(terms) if terms else "", "unreadable": weapon is not None and terms is None,
+                  "used": combat_hits.formula_text(terms) if terms else "", "unreadable": weapon is not None and terms is None,
                   "impales": imp, "family": fam, "imp_src": imp_src,
                   **({"imp_name": [imp_row["match"], imp_row["match_zh"]]} if imp_row else {}),
                   **({"skill_from": pick.skill, "skill_from_names": {code: skill_name(conn, pick.skill, code)
@@ -206,9 +207,9 @@ def _with_run(conn, detail: dict) -> None:
 def auto_refusal(conn, target, weapon, bullets: int) -> Msg:
     """Why these bullets cannot be fired, naming what can: the weapon's burst, full-auto volleys of 3
     up to the skill's tens digit and the nearest counts they allow (Keeper Rulebook pp. 115, 410)."""
-    bursts, full = C.auto_modes(weapon.skill_key, weapon.attacks) if weapon is not None else ((2, 3), True)
-    size = C.volley_size(target.value)
-    near = C.nearest_full_auto(bullets, target.value) if full else []
+    bursts, full = combat_fire.auto_modes(weapon.skill_key, weapon.attacks) if weapon is not None else ((2, 3), True)
+    size = combat_fire.volley_size(target.value)
+    near = combat_fire.nearest_full_auto(bullets, target.value) if full else []
 
     def allowed(lang: str) -> str:
         parts = []
@@ -256,7 +257,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     weapon = pick.weapon() if pick is not None else None
     if weapon is None:
         raise InvalidState(Msg("b15w_shots_weapon"))
-    most, penalty = C.max_shots(weapon.attacks, weapon.skill_key)
+    most, penalty = combat_fire.max_shots(weapon.attacks, weapon.skill_key)
     if most < n:
         raise InvalidState(Msg("sw_d_shots_too_many", weapon=weapon.name, attacks=weapon.attacks or "1",
                                most=most, n=n))
@@ -268,11 +269,11 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     if ammo is not None and n > ammo:                    # refused with Reload and what can be fired
         raise ShortGun(inv.id, live.id, live.name, live.ammo_capacity, ammo, n, pick.listed)
     penalty = penalty and n > 1                          # one shot alone takes none (K p. 405)
-    two_barrels = C.barrels(weapon.attacks, weapon.skill_key) and n > 1
+    two_barrels = combat_fire.barrels(weapon.attacks, weapon.skill_key) and n > 1
     # (Keeper Rulebook p. 405, Pulp Cthulhu p. 261): a shotgun's two shots, asked whether at
     # one target (no penalty die, both hits to one participant) or at two (the second shot with a penalty die)
     same_target = getattr(args, "same_target", None)
-    two_shot = n == 2 and C.shotgun(weapon.skill_key, weapon.attacks, weapon.damage, weapon.name)   # by name
+    two_shot = n == 2 and combat_fire.shotgun(weapon.skill_key, weapon.attacks, weapon.damage, weapon.name)   # by name
     if two_shot and same_target is None:
         raise TargetsNeeded()
     run_open = _run_declared(conn, plan, args, "b16t_shots_no_declare", keeper_picked)
@@ -294,10 +295,10 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     if penalty and not rapid:                            # held to the limit at the roll (roll_auto)
         bp = bp - 1
     alts = C.parse_formula(weapon.damage)
-    terms = C.band_formula(alts, args.range or None)[0] if alts else None
-    imp, imp_src, imp_row = C.impales_why(fam, pick.skill, weapon.name, weapon.impales, weapon.damage,
+    terms = combat_hits.band_formula(alts, args.range or None)[0] if alts else None
+    imp, imp_src, imp_row = combat_hits.impales_why(fam, pick.skill, weapon.name, weapon.impales, weapon.damage,
                                           ruleset=plan.rules.ruleset)
-    share, share_src = C.share_why(fam, terms or [], weapon.name, weapon.db_share, skill=pick.skill)
+    share, share_src = combat_hits.share_why(fam, terms or [], weapon.name, weapon.db_share, skill=pick.skill)
     bonus = C.db_terms(inv.derived().damage_bonus, share)
     svc = RollTalentService(conn)
     if conn.in_transaction:
@@ -343,7 +344,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                 kind = (C.IMPALE if imp else C.MAXIMUM) if extreme else C.NORMAL
                 row["hits"], row["kind"] = 1, kind
                 if terms is not None:
-                    hit = C.roll_hit(terms, bonus, kind)
+                    hit = combat_hits.roll_hit(terms, bonus, kind)
                     hit["shot"] = i
                     hits.append(hit)
             rows.append(row)
@@ -356,7 +357,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                   "rapid_fire": bool(rapid), "volleys": rows, "hits": hits,
                   "barrels": two_barrels, "rapid_off": rapid_off, "malfunction_at": weapon.malfunction,
                   "hit_count": sum(r["hits"] for r in rows), "fired": fired, "stopped": stopped,
-                  "formula": weapon.damage or "", "used": C.formula_text(terms) if terms else "",
+                  "formula": weapon.damage or "", "used": combat_hits.formula_text(terms) if terms else "",
                   "unreadable": terms is None, "impales": imp, "family": fam, "imp_src": imp_src,
                   "share": share, "share_src": share_src,
                   **({"imp_name": [imp_row["match"], imp_row["match_zh"]]} if imp_row else {}),

@@ -92,7 +92,7 @@ class IdentityTests(Base):
 
 class ArchetypeTests(Base):
     def test_set_archetype_keeps_points_the_new_archetype_allows(self):
-        from cocbot.occupations.service import load_archetype_points
+        from cocbot.occupations.choices import load_archetype_points
         from cocbot.pulp import data as pulp_data
         from cocbot.pulp.service import PulpService
         pulp = PulpService(self.conn)
@@ -122,7 +122,7 @@ class ArchetypeTests(Base):
 class LifetimeTests(Base):
 
     def test_a_refused_save_keeps_nothing(self):
-        from cocbot.occupations.service import BatchRejected
+        from cocbot.occupations.allocation import BatchRejected
         a = self.seven()
         raft = ("survival__raft", "survival", "Raft")
         with self.assertRaises(BatchRejected):          # 500 interest points: over the budget
@@ -171,7 +171,7 @@ class FamilyWriterTests(Base):
 
 class RefundTests(Base):
     def test_stale_confirmation_saves_nothing(self):
-        from cocbot.occupations.service import ChoicesChanged, load_picks, load_points
+        from cocbot.occupations.choices import ChoicesChanged, load_picks, load_points
         a = self.seven()
         french = self.name("language_foreign", "French")
         self.svc.set_pick(ALICE, a, ANTIQUARIAN_LANGUAGE_SLOT, 0, french)

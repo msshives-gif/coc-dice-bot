@@ -405,7 +405,8 @@ class PulpDiscordTests(unittest.TestCase):
 
     def test_total_edit_survives_another_edit_and_conflicting_numbers_block_save(self):
         from apps.discord_bot.creation.points_views import preview_screen
-        from cocbot.occupations.service import CreationService, load_points
+        from cocbot.occupations.service import CreationService
+        from cocbot.occupations.choices import load_points
 
         iid = self.pulp_hero(archetype="adventurer", core="DEX")
         with self.svc() as conn:
@@ -683,7 +684,7 @@ class PulpDiscordTests(unittest.TestCase):
             conn.commit()
             svc = InvestigatorService(conn)
             from cocbot.specializations import is_family       # a family's own skill takes no value
-            from cocbot.occupations.service import gate_refusal    # not the skills a draft is refused
+            from cocbot.occupations.choices import gate_refusal    # not the skills a draft is refused
             hero = svc.get(ALICE, inv_id)
             for key in [r[0] for r in conn.execute("SELECT key FROM skill_defs ORDER BY key") if not is_family(r[0])
                         and gate_refusal(conn, hero, r[0]) is None][:70]:

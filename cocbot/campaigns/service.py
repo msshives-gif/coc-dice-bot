@@ -24,7 +24,8 @@ from cocbot.campaigns.creation import CreationCampaign, campaign_for_creation, c
 from cocbot.campaigns.rules import RAW_PROFILE, CampaignRules, RulesError, validate
 from cocbot.rulesets import PULP, default_ruleset
 from cocbot.characters.models import STATUS_DRAFT, STATUS_READY, Investigator
-from cocbot.characters.service import InvestigatorService, check_current, touch
+from cocbot.characters.service import InvestigatorService
+from cocbot.characters.collection import check_current, touch
 from cocbot.errors import CharacterError, InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, localize, render, skill_names, timestamp_boundary

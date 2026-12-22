@@ -159,7 +159,8 @@ class ListTests(Base):
 
 class PointsTests(Base):
     def test_two_languages_each_from_the_right_budget(self):
-        from cocbot.occupations.service import BatchRejected, load_points
+        from cocbot.occupations.allocation import BatchRejected
+        from cocbot.occupations.choices import load_points
         a = self.seven()
         french = self.name("language_foreign", "French")
         self.svc.set_pick(ALICE, a, ANTIQUARIAN_LANGUAGE_SLOT, 0, french)
@@ -185,7 +186,7 @@ class PointsTests(Base):
     def test_a_fixed_family_slot_must_be_named_and_renaming_refunds(self):
         from cocbot.errors import InvalidState, ValidationError
         from cocbot.occupations.rules import pick_positions
-        from cocbot.occupations.service import load_points
+        from cocbot.occupations.choices import load_points
         a = self.seven()
         occ = self.svc.occupation_of(self.get(a))
         self.assertEqual(len(pick_positions(occ)), 4)                     # slots 1, 4 (Language), 5, 7
@@ -217,7 +218,8 @@ class PointsTests(Base):
 
 class PulpTests(Base):
     def test_archetype_points_only_where_the_archetype_lists_the_family(self):
-        from cocbot.occupations.service import ArchetypeRejected, archetype_skill_keys, load_archetype_points
+        from cocbot.occupations.allocation import ArchetypeRejected
+        from cocbot.occupations.choices import archetype_skill_keys, load_archetype_points
         h = self.pulp()
         french = self.name("language_foreign", "French")
         self.assertNotIn(french, archetype_skill_keys(self.conn, self.get(h)))   # not held, not named here
@@ -382,12 +384,12 @@ class ScreenTests(unittest.TestCase):
         return inv.id
 
     def picks(self, inv_id):
-        from cocbot.occupations.service import load_picks
+        from cocbot.occupations.choices import load_picks
         with self.conn() as conn:
             return load_picks(conn, inv_id)
 
     def points(self, inv_id):
-        from cocbot.occupations.service import load_archetype_points, load_points
+        from cocbot.occupations.choices import load_archetype_points, load_points
         with self.conn() as conn:
             return load_points(conn, inv_id), load_archetype_points(conn, inv_id)
 

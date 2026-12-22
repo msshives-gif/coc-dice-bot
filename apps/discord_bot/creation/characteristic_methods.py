@@ -16,7 +16,7 @@ from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.posts.panels import Ctx, service, OwnedModal, OwnedView
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import check_current
+from cocbot.characters.collection import check_current
 from cocbot.errors import CharacterError
 from cocbot.i18n import label, localize, render
 from cocbot.mechanics import methods as M

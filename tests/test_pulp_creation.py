@@ -12,14 +12,9 @@ from cocbot.errors import InvalidState, NotFound, UnspentPoints, ValidationError
 from cocbot.bootstrap import bootstrap
 from cocbot.db.connection import connect
 from cocbot.occupations import catalogue
-from cocbot.occupations.service import (
-    ArchetypeRejected,
-    BatchRejected,
-    CreationService,
-    UnspentPulpPoints,
-    load_archetype_points,
-    load_points,
-)
+from cocbot.occupations.allocation import ArchetypeRejected, BatchRejected
+from cocbot.occupations.service import CreationService, UnspentPulpPoints
+from cocbot.occupations.choices import load_archetype_points, load_points
 from cocbot.pulp import rules as R
 from cocbot.pulp.service import PulpService
 from tests.helpers import SeqRandom, fresh_db

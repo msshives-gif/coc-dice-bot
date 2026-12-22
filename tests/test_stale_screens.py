@@ -1,7 +1,7 @@
 """Out-of-date screens. One revision number per investigator (docs/PULP.md "Out-of-date screens").
 
 Every write to one investigator's own rows adds one to ``investigators.rev`` through one function
-(cocbot.characters.service.touch), as the first write of its transaction; a screen sends the number it was
+(cocbot.characters.collection.touch), as the first write of its transaction; a screen sends the number it was
 drawn from (``expect_rev``) and nothing is written when the number has moved on.
 
 """

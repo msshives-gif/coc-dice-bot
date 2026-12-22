@@ -13,7 +13,8 @@ from cocbot.bootstrap import bootstrap
 from cocbot.db.connection import connect
 from cocbot.db.migrate import MIGRATIONS_DIR
 from cocbot.occupations import catalogue
-from cocbot.occupations.service import CreationService, load_picks, load_points
+from cocbot.occupations.service import CreationService
+from cocbot.occupations.choices import load_picks, load_points
 from tests.helpers import fresh_db
 
 ALICE, BOB = "1001", "1002"

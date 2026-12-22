@@ -2585,7 +2585,7 @@ CATALOG: Dict[str, tuple] = {
     "rolls_opposed_tag": ("opposed, not answered", "对抗，未应对"),
     "rolls_opposed_by_tag": ("opposed, answered by #{id}", "对抗，由 #{id} 应对"),
     "rolls_opposes_tag": ("opposes #{id}", "对抗 #{id}"),
-    # --- the rest of the sheet (story, gear, weapons, money; cocbot.characters.sheet_rest) ---------------
+    # --- the rest of the sheet (story, gear, weapons, money; cocbot.characters.sheet_values and cocbot.characters.sheet_edit) ---------------
     "b1_too_long": ("{what} must be at most {max} characters.", "{what}最多 {max} 个字符。"),
     "b1_bad_url": ("The portrait must be a link to an image starting with https:// (at most {max} characters, no spaces). "
                    "The bot keeps only the link, never the image.",

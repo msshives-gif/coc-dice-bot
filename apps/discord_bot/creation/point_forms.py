@@ -13,7 +13,7 @@ from cocbot import specializations as specs
 from cocbot.errors import CharacterError
 from cocbot.i18n import Msg, label, localized_names, render, skill_names
 from cocbot.occupations.rules import MODE_ADD, MODE_SET, BatchResult
-from cocbot.occupations.service import BatchRejected
+from cocbot.occupations.allocation import BatchRejected
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.ui.creation_text import batch_result_text, parse_points, skill_total_label
 

@@ -223,7 +223,7 @@ def apply(svc, cid, inv, actor, source, amount, *, expected, reason=None, ref=No
     if cid is None:
         if old != new or columns is not None:
             if touch:
-                from cocbot.characters.service import touch as bump
+                from cocbot.characters.collection import touch as bump
                 bump(conn, iid)
             repo.update(conn, iid, dict(columns or {}, hp_current=new))
         return replace(r, rolls=("con",) if r.wound and r.wound.outcome == "con_roll" else ())
@@ -329,7 +329,8 @@ def zero_stamp(conn, cid, iid):
 
 def _personal_zero(tx, actor, inv, r, request, kill):
     """A personal ruling is kept on the answer, since there is no campaign History."""
-    from cocbot.characters.service import InvestigatorService, refuse_if_playing, touch
+    from cocbot.characters.service import InvestigatorService
+    from cocbot.characters.collection import refuse_if_playing, touch
     live = InvestigatorService(tx).get(actor, inv.id, include_archived=False)
     refuse_if_playing(tx, live)
     touch(tx, live.id, live.rev)

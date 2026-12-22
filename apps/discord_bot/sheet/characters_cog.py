@@ -23,7 +23,7 @@ from cocbot.db.repo_skill_defs import resolve_skill, search_skills
 from cocbot.i18n import render, label
 from cocbot.ui.creation_text import occupation_title, occupation_label
 from cocbot.rulesets import default_ruleset
-from cocbot.occupations.service import all_skill_keys
+from cocbot.occupations.choices import all_skill_keys
 from cocbot.specializations import held
 from cocbot.campaigns import modern
 from cocbot.campaigns.creation import plan_creation, NO_CAMPAIGN_OPTION, choosable_campaigns

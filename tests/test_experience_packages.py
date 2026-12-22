@@ -111,7 +111,7 @@ class PackageScreenNamingTests(unittest.TestCase):
         from apps.discord_bot.creation.creation_views import render_step
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.db.connection import get_conn
-        from cocbot.occupations.service import load_package_points
+        from cocbot.occupations.choices import load_package_points
         from tests.fakes import fake_interaction, set_input
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

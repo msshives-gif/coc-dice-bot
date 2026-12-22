@@ -4,6 +4,7 @@ listed, never dropped; an imported draft finishes with its warnings only once th
 Keeper; the PDF layer reads a form's text and check box values."""
 import unittest
 
+from cocbot.export import import_fields
 from cocbot.characters import sheet_edit, sheet_values
 from cocbot.characters.service import InvestigatorService
 from cocbot.export import sheet_import as si
@@ -27,7 +28,7 @@ def as_fields(conn, inv):
     fields.update({box: "/Yes" for box in v.checks})
     for whole, boxes in v.flows:
         fields[boxes[0]] = whole
-    for name in si.SIGNATURE[v.kind] + si.COMMON:
+    for name in import_fields.SIGNATURE[v.kind] + import_fields.COMMON:
         fields.setdefault(name, "")
     return fields
 
@@ -164,7 +165,8 @@ class ImportTests(unittest.TestCase):
         once the player has added a skill of that name."""
         from cocbot import specializations as specs
         from cocbot.occupations.rules import occupation_skills, pick_positions
-        from cocbot.occupations.service import CreationService, load_picks
+        from cocbot.occupations.service import CreationService
+        from cocbot.occupations.choices import load_picks
         cs = CreationService(self.conn)
         q = self.svc.create(ALICE, "Quin", ruleset="pulp", age=30)
         PulpService(self.conn).set_archetype(ALICE, q.id, "adventurer", "DEX")
@@ -232,7 +234,7 @@ class ImportTests(unittest.TestCase):
         self.assertIn("fx17y_assumed", [m.code for m in hand.notes])
 
     def test_the_pdf_layer_reads_text_and_check_box_values_and_refuses_what_is_not_a_sheet(self):
-        fields = {name: "" for name in si.SIGNATURE["standard"] + si.COMMON}
+        fields = {name: "" for name in import_fields.SIGNATURE["standard"] + import_fields.COMMON}
         fields.update({"investigator_name": "Rita", "skill_spot_hidden": "45", "skill_spot_hidden_check": "/Yes"})
         read = si.read_fields(si.fields_from_pdf(_pdf(fields)))
         self.assertEqual((read.kind, read.name), ("standard", "Rita"))

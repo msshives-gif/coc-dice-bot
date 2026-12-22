@@ -5,6 +5,7 @@ import json
 from dataclasses import dataclass
 from typing import Optional
 
+from cocbot import combat_hits
 from cocbot import combat
 from cocbot.rolls.outcome import outcome
 from cocbot.errors import InvalidState
@@ -37,7 +38,7 @@ def record(conn, roll, key, part, root=None) -> None:
             from cocbot.db import repo_investigators
             inv = repo_investigators.get(conn, roll.investigator_id)
             bonus = combat.db_terms(inv.derived().damage_bonus, "full")
-        result = combat.roll_hit([combat.Term(1, "dice", 1, INJURY[key])], bonus)
+        result = combat_hits.roll_hit([combat.Term(1, "dice", 1, INJURY[key])], bonus)
     else:
         result = {"total": dice.roll_dice(1, DURATION[key])[0]}
     conn.execute("INSERT INTO insane_failures(roll_id, result_json) VALUES (?, ?)", (root or roll.id, json.dumps(result)))

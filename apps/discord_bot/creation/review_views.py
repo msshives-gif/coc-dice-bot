@@ -25,7 +25,7 @@ from cocbot.characters.service import zero_stops, UNSPENT_NOTE_CODES
 from cocbot.errors import CharacterError, UnspentPoints
 from cocbot.i18n import label, localize, render, Msg, skill_names, localized_names
 from cocbot.occupations.rules import choice_count, named_slot
-from cocbot.occupations.service import ChoicesChanged, all_skill_keys, load_picks
+from cocbot.occupations.choices import ChoicesChanged, all_skill_keys, load_picks
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
 from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, _clip, balance, fit

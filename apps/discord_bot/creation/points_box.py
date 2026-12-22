@@ -18,9 +18,11 @@ from cocbot.db.repo_skill_defs import resolve_skill
 from cocbot.i18n import Msg, render, skill_names
 from cocbot.occupations import catalogue
 from cocbot.occupations.rules import CTHULHU_MYTHOS, MODE_SET
-from cocbot.occupations.service import (
-    ArchetypeRejected, BatchRejected, QuickRejected, archetype_skill_keys, creation_bases, gate_refusal,
-    load_archetype_points, load_package_points, load_points, skill_offered,
+from cocbot.occupations.allocation import ArchetypeRejected, BatchRejected
+from cocbot.occupations.service import QuickRejected
+from cocbot.occupations.choices import (
+    archetype_skill_keys, creation_bases, gate_refusal, load_archetype_points, load_package_points,
+    load_points, skill_offered,
 )
 from cocbot.pulp import quick_skills
 

@@ -10,7 +10,8 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.sanity_bouts import bout_rolled, end_bout, open_bout
 from cocbot.characters.sheet_log import playing_campaign_id
 from cocbot.characters.models import STATUS_READY
-from cocbot.characters.service import InvestigatorService, touch
+from cocbot.characters.service import InvestigatorService
+from cocbot.characters.collection import touch
 from cocbot.errors import CharacterError, InvalidState, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, render

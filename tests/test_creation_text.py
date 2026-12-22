@@ -3,7 +3,8 @@ import unittest
 from cocbot.characters.service import InvestigatorService
 from cocbot.db.repo_skill_defs import skill_display_names
 from cocbot.occupations import catalogue
-from cocbot.occupations.service import CreationService, load_picks
+from cocbot.occupations.service import CreationService
+from cocbot.occupations.choices import load_picks
 from cocbot.ui.creation_text import (
     ALLOC_PAGE,
     allocation_pages,

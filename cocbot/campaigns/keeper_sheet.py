@@ -191,7 +191,7 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
             guard_talent(talent)
             return keeper_talents.change(svc, actor_id, camp, inv, talent, value, clean)
     if str(what).strip().casefold() in ("psychic power", "psychic_power", "灵能", "超能力"):
-        from cocbot.characters.service import touch
+        from cocbot.characters.collection import touch
         from cocbot.pulp.psychic_points import TALENT, chosen, leaving_power
         from cocbot.pulp.service import PulpService
         from cocbot.ui.pulp_text import talent_display

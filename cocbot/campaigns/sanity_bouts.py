@@ -133,7 +133,7 @@ def trigger_names(labels, lang: str, room: int = 400) -> str:
 def trigger_line(conn, lang: str, *rolls, room: int = 1024) -> str:
     """One Keeper ruling per post, even on a combined check or a two-sided comparison."""
     from cocbot.rolls.rules import NO_DICE_SUBJECTS
-    from cocbot.combat import attack_case
+    from cocbot.combat_attacks import attack_case
     from cocbot.rolls.push import _attack, _combat
     lang = "en" if lang == "both" else lang
     groups = []

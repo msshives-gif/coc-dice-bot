@@ -2,7 +2,7 @@
 import json
 
 from cocbot import event_kinds as ek
-from cocbot.characters.service import touch
+from cocbot.characters.collection import touch
 from cocbot.errors import InvalidState, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg

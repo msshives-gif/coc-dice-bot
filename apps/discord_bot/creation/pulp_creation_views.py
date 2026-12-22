@@ -24,7 +24,7 @@ from apps.discord_bot.posts.questions import Question
 
 from cocbot.campaigns.creation import talents_bound
 from cocbot.characters.models import Investigator, STATUS_DRAFT
-from cocbot.characters.service import check_current
+from cocbot.characters.collection import check_current
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render, skill_names

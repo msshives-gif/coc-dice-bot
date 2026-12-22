@@ -41,7 +41,7 @@ class FamilyValueTests(Base):
 
 class ExpectTests(Base):
     def test_allocate_batch_saves_nothing_when_the_points_shown_changed(self):
-        from cocbot.occupations.service import ChoicesChanged, load_points
+        from cocbot.occupations.choices import ChoicesChanged, load_points
         a = self.seven()
         raft = ("survival__raft", "survival", "Raft")
         self.svc.allocate_batch(ALICE, a, {raft[0]: (None, 10)}, pending=[raft])

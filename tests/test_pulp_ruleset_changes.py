@@ -14,7 +14,8 @@ from cocbot.characters.service import InvestigatorService
 from cocbot.errors import InvalidState, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.occupations import catalogue
-from cocbot.occupations.service import CreationService, archetype_skill_keys, load_archetype_points, load_points
+from cocbot.occupations.service import CreationService
+from cocbot.occupations.choices import archetype_skill_keys, load_archetype_points, load_points
 from cocbot.pulp import data as pulp_data
 from cocbot.pulp import rules as R
 from cocbot.pulp.service import PulpService

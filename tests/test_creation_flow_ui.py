@@ -295,7 +295,7 @@ class CreationFlowUITests(unittest.TestCase):
 
     def test_full_group_without_refund_saves_at_once(self):
         from apps.discord_bot.creation.points_views import AllocationStepView
-        from cocbot.occupations.service import load_picks
+        from cocbot.occupations.choices import load_picks
         inv_id = self.seven(occupation="accountant")
         kw = self.choices(inv_id, "social")
         _, _, kw = self.click(kw["view"].picker_selected_many, ["charm", "intimidate"])
@@ -305,7 +305,8 @@ class CreationFlowUITests(unittest.TestCase):
             self.assertEqual(load_picks(conn, inv_id), {(6, 0): "charm", (6, 1): "intimidate"})
 
     def test_partial_group_and_refunding_change_wait_for_save(self):
-        from cocbot.occupations.service import CreationService, load_picks, load_points
+        from cocbot.occupations.service import CreationService
+        from cocbot.occupations.choices import load_picks, load_points
         inv_id = self.seven(occupation="accountant")
         kw = self.choices(inv_id, "social")
         _, _, kw = self.click(kw["view"].picker_selected_many, ["charm"])          # 1 of 2: a draft

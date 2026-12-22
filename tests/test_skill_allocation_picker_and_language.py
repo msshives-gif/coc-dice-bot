@@ -7,7 +7,9 @@ from cocbot.characters.service import InvestigatorService
 from cocbot.i18n import CATALOG, Msg, label, localize, localized_names, occupation_name, render, skill_names
 from cocbot.occupations import catalogue
 from cocbot.occupations.rules import MODE_ADD, MODE_SET
-from cocbot.occupations.service import BatchRejected, CreationService, load_points
+from cocbot.occupations.allocation import BatchRejected
+from cocbot.occupations.service import CreationService
+from cocbot.occupations.choices import load_points
 from cocbot.preferences import get_language, language_from_locale, set_language
 from cocbot.ui.creation_text import batch_result_text, budget_line, parse_points, rows_table
 from cocbot.ui.skill_picker import GROUPS, build_search_index, group_of, picker_page, search
@@ -251,7 +253,7 @@ class ChoiceNavigationServiceTests(Base):
         self.svc.set_pick(ALICE, self.inv.id, 6, 0, "dodge")
         inv = self.inv_svc.get(ALICE, self.inv.id)
         self.assertIn("psychology", self.svc.pick_options(inv, 6, 1))     # freed again
-        from cocbot.occupations.service import load_picks
+        from cocbot.occupations.choices import load_picks
         self.assertEqual(load_picks(self.conn, self.inv.id), {(6, 0): "dodge", (6, 1): "charm"})
 
 

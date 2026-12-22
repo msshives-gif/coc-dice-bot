@@ -17,7 +17,8 @@ from cocbot import specializations as specs
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.i18n import Msg, label
 from cocbot.occupations.rules import ArchetypeBatchResult, MODE_SET
-from cocbot.occupations.service import ArchetypeRejected, archetype_skill_keys, load_archetype_points, load_points
+from cocbot.occupations.allocation import ArchetypeRejected
+from cocbot.occupations.choices import archetype_skill_keys, load_archetype_points, load_points
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.pulp import data as pulp_data
 from cocbot.ui.creation_text import ALLOC_PAGE, archetype_result_text, parse_points

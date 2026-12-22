@@ -11,7 +11,8 @@ from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import InvestigatorService, playing_campaign
+from cocbot.characters.service import InvestigatorService
+from cocbot.characters.collection import playing_campaign
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render

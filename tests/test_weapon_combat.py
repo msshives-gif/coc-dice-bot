@@ -15,7 +15,7 @@ from tests.test_keeper_adjust import ALICE, ERIN, KEEPER, TABLE
 
 class VolleyTests(unittest.TestCase):
     def test_volleys_penalty_dice_then_difficulty_steps(self):
-        from cocbot.combat import volley_hits, volleys
+        from cocbot.combat_fire import volley_hits, volleys
         # 47: volleys of 4; each a penalty die more, past two the difficulty steps up: Hard, Extreme, Critical (
         # Keeper Rulebook p. 116), then no roll
         got = [(v.bullets, v.bonus_penalty, v.difficulty) for v in volleys(26, 47)]
@@ -29,7 +29,7 @@ class VolleyTests(unittest.TestCase):
         self.assertEqual([(v.bonus_penalty, v.difficulty) for v in volleys(12, 47, 1, "hard")],
                          [(1, "hard"), (0, "hard"), (-1, "hard")])
         # the fourth volley's three penalty dice less a run's bonus die: two, at Regular
-        from cocbot.combat import volley_dice
+        from cocbot.combat_fire import volley_dice
         self.assertEqual(volley_dice(3, 1), (-2, "regular"))
         # hits: half (at least 1); Extreme all and half impale; at Extreme difficulty the plain hit, 01 too (p. 116)
         self.assertEqual(volley_hits(4, True, False, "regular", 23), (2, 0))

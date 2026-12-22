@@ -19,8 +19,33 @@ without loading the sheet editor.
 | Bootstrap | `cocbot/bootstrap.py::bootstrap` applies migrations before syncing the standard and Pulp occupation catalogues. |
 | Play, sheet, Keeper, reports | The five moments of play share a rank. `cocbot/characters/sheet_edit.py` holds form validation and writes. The Keeper tools and reports can use both play and sheet code. |
 
+### Investigator and creation services
+
+Use `cocbot/characters/service.py::InvestigatorService` for a player's collection and sheet.
+It inherits the characteristic and resource edits in `cocbot/characters/characteristics.py`
+and the ownership, revision and selection checks in `cocbot/characters/collection.py`.
+Archive and restore use the same `_write` transaction as sheet edits.
+
+Use `cocbot/occupations/service.py::CreationService` for a draft. Its base classes in
+`cocbot/occupations/choices.py` and `cocbot/occupations/allocation.py` handle occupation
+choices and point spending. Review and quick-fire use the same draft and connection.
+
+### Forms and combat
+
+`cocbot/export/sheet_pdf.py` maps the investigator to fields and fills the sheet.
+`cocbot/export/pdf_layout.py` fits the text and draws ticks. In the other direction,
+`cocbot/export/sheet_import.py` reads the PDF and checks the draft at Finish.
+`cocbot/export/import_fields.py` recognizes fields and `cocbot/export/import_draft.py`
+saves their values and the notes for Review.
+
+`cocbot/combat.py` parses weapon formulas and stores damage. For one hit see
+`cocbot/combat_hits.py`, for bursts and volleys see `cocbot/combat_fire.py`, and for
+opposed attacks and Heavy Hitter payments see `cocbot/combat_attacks.py`.
+
+### Import exceptions
+
 Three top-level imports still go up this order. Stored questions call the campaign service for
-permissions and participation. The investigator service saves and validates characteristic
+permissions and participation. The characteristics module saves and validates characteristic
 arrangements during creation. Keeper text uses Pulp rules and talent details for the Console.
 See `tools/layers_allowed.txt` for the individual imports and the exceptions inside functions.
 

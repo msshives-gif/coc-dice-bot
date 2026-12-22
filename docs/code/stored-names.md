@@ -151,7 +151,7 @@ Each family says where the name is written, where it is read, one example, and w
 - **Kinds:** the CHECK in `data/sql/100_pulp.sql` (`scratch`, `avoid_death`, `ignore_fumble`, `halve_sanity`,
   `stay_conscious`, `talent_spend`, `recover_luck`, `recover_luck_campaign`, `heal`). No later migration rebuilds the
   table. Written by `cocbot/pulp/service.py::PulpService._apply`,
-  `cocbot/pulp/service.py::PulpService.recover_luck_campaign` and `cocbot/combat.py::give_back_heavy_hitter`.
+  `cocbot/pulp/service.py::PulpService.recover_luck_campaign` and `cocbot/combat_attacks.py::give_back_heavy_hitter`.
 - **`detail_json`:** the field names of `cocbot/pulp/service.py::PulpActionResult` except `event_id`, `replayed` and
   `states` (`_DETAIL_FIELDS`). `cocbot/pulp/service.py::_result_from_row` rebuilds the dataclass from the keys it
   still knows, so a renamed field does not crash: old rows lose that value without a word. SQL also reads

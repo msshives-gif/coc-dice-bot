@@ -18,7 +18,7 @@ from typing import Optional
 from cocbot.event_kinds import LOW_HP_CHANGED as KIND
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import STATUS_READY
-from cocbot.characters.service import touch
+from cocbot.characters.collection import touch
 from cocbot.errors import InvalidState
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg

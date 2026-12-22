@@ -449,7 +449,7 @@ class DiscordLayerTests(unittest.TestCase):
         """A box line is a skill and a number in any of the usual spellings, a specialization named in
         full is defined by the save; a line it cannot read is listed, not guessed at; submitting saves nothing."""
         from cocbot.db.connection import get_conn
-        from cocbot.occupations.service import load_points
+        from cocbot.occupations.choices import load_points
         inv_id = self._draft_with_characteristics()
         self._accountant_ready_but_for(inv_id)
         _, view = self._alloc_view(inv_id)
@@ -504,7 +504,7 @@ class DiscordLayerTests(unittest.TestCase):
         from apps.discord_bot.creation.creation_views import render_step
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.db.connection import get_conn
-        from cocbot.occupations.service import load_picks
+        from cocbot.occupations.choices import load_picks
         inv_id = self._draft_with_characteristics()
         it = fake_interaction(ALICE)
         view = self.take_by_command(inv_id, "accountant")["view"]

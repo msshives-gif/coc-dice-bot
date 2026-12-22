@@ -24,13 +24,14 @@ from cocbot import event_kinds as ek, specializations as specs
 from cocbot.campaigns.rules import CampaignRules, standalone_profile
 from cocbot.campaigns.service import CampaignContext, CampaignService, Forbidden
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import InvestigatorService, check_current, refuse_if_playing, touch
+from cocbot.characters.service import InvestigatorService
+from cocbot.characters.collection import check_current, refuse_if_playing, touch
 from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
 from cocbot.db.repo_skill_defs import skill_display_names
-from cocbot.occupations.service import (CreationService, archetype_skill_keys, load_archetype_points,
-                                       sync_allocated_skills)
+from cocbot.occupations.service import CreationService
+from cocbot.occupations.choices import archetype_skill_keys, load_archetype_points, sync_allocated_skills
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
@@ -898,7 +899,8 @@ class PulpService:
             raise InvalidState(why)
         self._need(luck, t.luck_cost)
         out: Dict[str, object] = {"cost": t.luck_cost, "luck_after": luck - t.luck_cost, "talent_key": key}
-        from cocbot.combat import HH_KEY, heavy_hitter_target
+        from cocbot.combat import HH_KEY
+        from cocbot.combat_attacks import heavy_hitter_target
         if key == HH_KEY:               # the payment belongs to one melee hit, or is refused before any Luck
             roll = heavy_hitter_target(self.conn, hero.inv, hero.ctx.campaign.id if hero.ctx is not None else None,
                                        hero.inv.owner_user_id)

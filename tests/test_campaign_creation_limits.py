@@ -15,7 +15,8 @@ from cocbot.campaigns.rules import from_json
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from cocbot.errors import InvalidState
-from cocbot.occupations.service import BatchRejected, CreationService
+from cocbot.occupations.allocation import BatchRejected
+from cocbot.occupations.service import CreationService
 from cocbot.pulp.service import PulpService
 from tests.helpers import fresh_db
 
@@ -125,7 +126,7 @@ class ModernSwitchTests(Base):
         Computer Use and Electronics a value; the step leaves them out and two values may stay, so it finishes."""
         from cocbot import specializations as specs
         from cocbot.occupations.rules import occupation_skills, pick_positions
-        from cocbot.occupations.service import load_picks
+        from cocbot.occupations.choices import load_picks
         i = self.hero(self.campaign(cap=99), occupation=None)
         self.inv.set_characteristics(ALICE, i, {"STR": 80, "CON": 70, "SIZ": 60, "DEX": 60, "APP": 50, "INT": 50,
                                                 "POW": 50, "EDU": 40, "LUCK": 50})

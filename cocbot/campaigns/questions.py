@@ -204,7 +204,7 @@ def _keeper_offer(conn, q, data, *, default=True):
         event = q["event_id"]
         return shock_events(conn, event)[1] == event and not int_rolled(conn, cid, iid, event)
     if q["kind"] in ("defence", "swap") and q["roll_id"]:
-        from cocbot.combat import attacker_swapped, defence_of
+        from cocbot.combat_attacks import attacker_swapped, defence_of
         # Choosing the attacker can settle the defence on the same post, and vice versa.
         return not attacker_swapped(conn, q["roll_id"]) and not defence_of(conn, q["roll_id"])
     if q["kind"] == "run.verdict" and q["roll_id"]:

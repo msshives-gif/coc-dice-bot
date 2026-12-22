@@ -160,7 +160,7 @@ class PulpSkillTests(unittest.TestCase):
 
     def test_picker_groups_pulp_skills(self):
         from cocbot.ui.skill_picker import group_label, group_of, picker_page, build_search_index
-        from cocbot.occupations.service import all_skill_keys
+        from cocbot.occupations.choices import all_skill_keys
         self.assertEqual(group_of("lore"), "knowledge")
         for key in ("clairvoyance", "divination", "medium", "psychometry", "telekinesis"):
             self.assertEqual(group_of(key), "psychic")

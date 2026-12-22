@@ -14,7 +14,7 @@ import discord
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx, service, OwnedView
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import check_current
+from cocbot.characters.collection import check_current
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.i18n import Msg, label, render
 from cocbot.mechanics import arrangement, generation

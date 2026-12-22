@@ -8,6 +8,7 @@ import re
 import tempfile
 import unittest
 
+from cocbot.export import pdf_layout
 from cocbot.export import sheet_pdf as sp
 
 try:
@@ -92,13 +93,13 @@ def _standin(path: str) -> None:
                               NameObject("/FT"): NameObject("/Tx"), NameObject("/T"): TextStringObject(name),
                               NameObject("/Ff"): NumberObject(flags), NameObject("/P"): page.indirect_reference,
                               NameObject("/Rect"): ArrayObject([FloatObject(v) for v in rect]),
-                              NameObject("/DA"): TextStringObject(f"{sp.FIELD_FONT} {size} Tf 0 g")})
+                              NameObject("/DA"): TextStringObject(f"{pdf_layout.FIELD_FONT} {size} Tf 0 g")})
         fields.append(w._add_object(f))
     page[NameObject("/Annots")] = ArrayObject(fields)
     w._root_object[NameObject("/AcroForm")] = DictionaryObject({
         NameObject("/Fields"): fields,
         NameObject("/DR"): DictionaryObject({NameObject("/Font"): DictionaryObject(
-            {NameObject(sp.FIELD_FONT): w._add_object(font)})})})
+            {NameObject(pdf_layout.FIELD_FONT): w._add_object(font)})})})
     with open(path, "wb") as out:
         w.write(out)
 
@@ -133,7 +134,7 @@ class SheetLayoutTests(unittest.TestCase):
         story = " ".join(["word"] * 40)          # five lines at the box's size: wrapped, not shrunk
         result = self.fill(sp.SheetValues("standard", flows=[(story, sp.STORY_FIELDS)]))
         sizes, baselines, value = _drawn(result.data, "background_my_story_1")
-        on_rules = [round(r - RECT[1] + sp.RULE_GAP, 2) for r in RULES]
+        on_rules = [round(r - RECT[1] + pdf_layout.RULE_GAP, 2) for r in RULES]
         self.assertEqual(sizes, [11.6])
         self.assertGreater(len(baselines), 2)
         self.assertEqual(baselines, on_rules[:len(baselines)])      # the heading's rule is not one of them
@@ -145,7 +146,7 @@ class SheetLayoutTests(unittest.TestCase):
             with self.subTest(cjk=cjk):
                 result = self.fill(sp.SheetValues("standard", text={"investigator_residence": home}), cjk)
                 sizes, _, value = _drawn(result.data, "investigator_residence")
-                self.assertEqual(sizes, [sp.LINE_FLOOR])
+                self.assertEqual(sizes, [pdf_layout.LINE_FLOOR])
                 self.assertEqual(result.cut, ["investigator_residence"])
                 self.assertEqual((result.shortened, value), ({"investigator_residence": home}, home))
 

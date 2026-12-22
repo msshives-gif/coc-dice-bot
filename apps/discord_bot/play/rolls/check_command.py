@@ -29,7 +29,8 @@ from cocbot.characters.check_target import (
     NUMERIC_MIN,
     CheckTargetError,
 )
-from cocbot.characters.service import InvestigatorService, playing_campaign
+from cocbot.characters.service import InvestigatorService
+from cocbot.characters.collection import playing_campaign
 from cocbot.errors import CharacterError
 from cocbot.characters.sheet_values import load_weapons
 from cocbot.combat_dual import with_args

@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Callable, Optional, Tuple
 
+from cocbot import combat_attacks
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.service import KEEPER_ROLES
@@ -39,7 +40,7 @@ class Opposed:
     attacker_id: Optional[int] = None   # the attacking side's roll
     assumed: Optional[str] = None       # "started" (the attacker taken as the side that started) or "swapped"
     ticks_back: Tuple[str, ...] = ()    # skills whose tick the tie's Luck took back (from spend_tie_luck)
-    hh_back: Tuple[dict, ...] = ()      # Heavy Hitter payments given back (cocbot.combat.give_back_heavy_hitter)
+    hh_back: Tuple[dict, ...] = ()      # Heavy Hitter payments given back (cocbot.combat_attacks.give_back_heavy_hitter)
 
     @property
     def possible_escape(self) -> bool:
@@ -124,7 +125,7 @@ def tie_luck(svc: RollService, out: Opposed) -> Optional[TieLuck]:
         return None
     if age_seconds(loser.created_at, svc.clock()) > LUCK_WINDOW_SECONDS:
         return None
-    from cocbot.characters.service import playing_campaign
+    from cocbot.characters.collection import playing_campaign
     if loser.luck_scope == "personal" and playing_campaign(svc.conn, loser.investigator_id):
         return None
     return TieLuck(loser, cost, int(luck))
@@ -133,7 +134,7 @@ def tie_luck(svc: RollService, out: Opposed) -> Optional[TieLuck]:
 def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_id: Optional[object] = None) -> Opposed:
     """The spend tie_luck offers, by the helped side's roller, once (a replay of the request returns the result
     as it stands); the result judged again."""
-    from cocbot.characters.service import touch
+    from cocbot.characters.collection import touch
     conn = svc.conn
     _begin(conn)
     try:
@@ -192,7 +193,7 @@ def _other_side(conn, out: Opposed, roll: Roll, user_id: object, why: str):
     """What a side's Luck takes from the other side, in the caller's transaction: the tick it had set and no longer
     earns (as the attacker swap takes it) and its Heavy Hitter payment whose hit no longer stands.
     Returns (the skill key whose tick went or None, the give-backs)."""
-    from cocbot.combat import give_back_heavy_hitter
+    from cocbot.combat_attacks import give_back_heavy_hitter
     from cocbot.rolls.improvement import withdraw_unearned
     other = out.second if roll.id == out.first.id else out.first
     back = withdraw_unearned(conn, other.id)
@@ -214,7 +215,7 @@ def after_side_luck(conn, roll: Roll, user_id: object) -> Optional[dict]:
 
 def _result(svc: RollService, first_id: int, second_id: int, already: bool = False) -> Opposed:
     first, second = svc._get(first_id), svc._get(second_id)
-    from cocbot.combat import attack_case
+    from cocbot.combat_attacks import attack_case
     case, attacker = attack_case(svc.conn, first, second)
     if outcome(first).waiting or outcome(second).waiting:
         return Opposed(first, second, None, "waiting", already, case, getattr(attacker, "id", None))
@@ -223,7 +224,7 @@ def _result(svc: RollService, first_id: int, second_id: int, already: bool = Fal
         return Opposed(first, second, winner, by, already)  # type: ignore[arg-type]
     if case == "firearm":           # no winner, no damage from here: the shooter's own /check decides (K p. 113)
         return Opposed(first, second, None, "firearm", already, "firearm", attacker.id)  # type: ignore[arg-type,union-attr]
-    from cocbot.combat import assumed_attacker
+    from cocbot.combat_attacks import assumed_attacker
     assumed = assumed_attacker(svc.conn, first, second)
     if case == "ask":
         return Opposed(first, second, None, "ask", already, "ask", attacker.id, assumed)  # type: ignore[arg-type,union-attr]
@@ -382,7 +383,7 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
 
 def choose_defence(svc: RollService, first_id: int, defence: str, user_id: object) -> Opposed:
     """The Keeper's answer to a typed defence against Fighting or Throw, stored once, and the judged result."""
-    from cocbot.combat import set_defence
+    from cocbot.combat_attacks import set_defence
     if defence not in ("dodge", "fight_back"):
         raise InvalidState(Msg("sw_c_ask_bad"))
     out = answered(svc, first_id)
@@ -412,10 +413,10 @@ def swap_attacker(svc: RollService, first_id: int, user_id: object) -> Tuple[Opp
         raise InvalidState(Msg("fx12b_swap_damage_done"))
     _begin(conn)
     try:
-        new = C.swap_attacker(conn, first_id, user_id)
+        new = combat_attacks.swap_attacker(conn, first_id, user_id)
         for rid in (out.first.id, out.second.id):
             withdraw_unearned(conn, rid)
-        hh = C.give_back_heavy_hitter(conn, (out.first.id, out.second.id), user_id, "swap") if new else []
+        hh = combat_attacks.give_back_heavy_hitter(conn, (out.first.id, out.second.id), user_id, "swap") if new else []
     except Exception:
         conn.rollback()
         raise

@@ -6,7 +6,8 @@ from cocbot.event_kinds import LUCK_POW_GAIN as GAIN
 from cocbot.campaigns import concealed, standing
 from cocbot.campaigns.service import CampaignService, Forbidden, KEEPER_ROLES
 from cocbot.characters.sheet_log import playing_campaign_id
-from cocbot.characters.service import InvestigatorService, touch
+from cocbot.characters.service import InvestigatorService
+from cocbot.characters.collection import touch
 from cocbot.errors import InvalidState
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg

@@ -30,7 +30,7 @@ from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.hits import dead
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.service import CampaignService, resource_max, resource_value
-from cocbot.characters.service import refuse_if_playing, touch
+from cocbot.characters.collection import refuse_if_playing, touch
 from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, age_seconds
@@ -201,7 +201,7 @@ CON = "con"                         # what offer() gives while the cost waits fo
 
 def offer(conn: sqlite3.Connection, roll) -> Optional[str]:
     """The charge the roll's message offers to pay now, or None; CON while the cost waits for its CON roll."""
-    from cocbot.characters.service import playing_campaign
+    from cocbot.characters.collection import playing_campaign
     if not _chargeable(roll) or roll.replaced_by is not None:
         return None
     if held_power(conn, roll.investigator_id) != roll.subject_key:

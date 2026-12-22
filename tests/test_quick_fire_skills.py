@@ -4,7 +4,9 @@ import unittest
 from cocbot import specializations as specs
 from cocbot.characters.service import InvestigatorService
 from cocbot.occupations.rules import occupation_skills, pick_positions
-from cocbot.occupations.service import BatchRejected, CreationService, QuickRejected, load_picks, load_points
+from cocbot.occupations.allocation import BatchRejected
+from cocbot.occupations.service import CreationService, QuickRejected
+from cocbot.occupations.choices import load_picks, load_points
 from cocbot.pulp.service import PulpService
 from tests.helpers import fresh_db
 

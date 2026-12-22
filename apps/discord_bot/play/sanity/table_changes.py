@@ -16,7 +16,8 @@ from cocbot.campaigns.sanity_bouts import end_bout, open_bout
 from cocbot.campaigns.sanity_day import assess
 from cocbot.campaigns.service import CampaignService, resource_max, resource_value
 from cocbot.characters.sheet_log import followed
-from cocbot.characters.service import InvestigatorService, refuse_if_playing
+from cocbot.characters.service import InvestigatorService
+from cocbot.characters.collection import refuse_if_playing
 from cocbot.errors import InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.db.sheet_outbox import typed

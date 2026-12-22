@@ -25,7 +25,7 @@ from cocbot.characters import experience as xp
 from cocbot.errors import CharacterError
 from cocbot.i18n import Msg, label, localize, render, skill_names
 from cocbot.occupations.rules import MODE_SET
-from cocbot.occupations.service import load_package_points
+from cocbot.occupations.choices import load_package_points
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.ui.creation_text import ALLOC_PAGE, parse_points
 from cocbot.pulp.data import GROUP_TOKENS

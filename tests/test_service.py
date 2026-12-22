@@ -5,7 +5,8 @@ import sqlite3
 import tempfile
 import unittest
 
-from cocbot.characters.service import MAX_LIVE_INVESTIGATORS, InvestigatorService
+from cocbot.characters.collection import MAX_LIVE_INVESTIGATORS
+from cocbot.characters.service import InvestigatorService
 from cocbot.errors import Conflict, InvalidState, NotFound, ValidationError
 from cocbot.ui.sheet_text import build_sheet_text
 from tests.helpers import SeqRandom, fresh_db

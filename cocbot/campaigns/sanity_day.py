@@ -43,7 +43,7 @@ from cocbot.event_kinds import (
 )
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
-from cocbot.characters.service import touch
+from cocbot.characters.collection import touch
 from cocbot.errors import CharacterError, InvalidState, NotFound
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, render

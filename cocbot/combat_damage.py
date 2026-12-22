@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
+from cocbot import combat_attacks, combat_hits
 from cocbot import combat as C
 from cocbot import weapon_list as WL
 from cocbot.campaigns.standing import (may_roll_damage, opposed_number as _opposed_number, require_active,
@@ -66,7 +67,7 @@ def damage_choices(conn, roll, opposed: bool = False) -> List[Tuple[str, str]]:
         return []
     if (opposed or not _number_roll(roll)) and _combat_roll(conn, roll, opposed) is None:
         return []
-    pick = C.damage_pick(conn, roll)
+    pick = combat_attacks.damage_pick(conn, roll)
     if pick is None:
         return []
     return [(PICK_KEY, "" if pick.source == "unarmed" else pick.name)]
@@ -124,7 +125,7 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
             detail = _npc_detail(conn, roll, *npc)
             name = render("fx18x_attack", "en")
         elif key not in dict(damage_choices(conn, roll, opposed)):
-            if opposed and not C.side_wins(conn, roll):  # the tie was broken with Luck
+            if opposed and not combat_attacks.side_wins(conn, roll):  # the tie was broken with Luck
                 raise InvalidState(_not_winner(conn, roll))
             raise InvalidState(Msg("b15w_damage_gone"))
         else:
@@ -171,7 +172,7 @@ def _not_winner(conn, roll, now=None) -> Msg:
     if spent:                                           # an ordinary spend judged it again
         return Msg("fx15l_not_winner_luck", ids=", ".join(f"#{r.id}" for r in spent),
                    who=", ".join(r.investigator_name or "?" for r in spent))
-    if now is not None and C.attacker_swapped(conn, now.first.id):
+    if now is not None and combat_attacks.attacker_swapped(conn, now.first.id):
         return Msg("fx12c_not_winner")
     return Msg("fx13c_not_winner")
 
@@ -191,7 +192,7 @@ def _npc_detail(conn, roll, formula, impales, last_bonus):
     detail = {"npc": True, "typed_attack": True, "formula": formula, "impales": impales, "notes": []}
     extreme = _opposed_extreme(conn, roll, outcome(roll).extreme, detail)
     kind = (C.IMPALE if impales else C.MAXIMUM) if extreme else C.NORMAL
-    detail["hits"] = [C.roll_hit(terms, bonus, kind)]
+    detail["hits"] = [combat_hits.roll_hit(terms, bonus, kind)]
     return detail
 
 
@@ -245,7 +246,7 @@ def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None, 
     if stray:                                            # the missed shot hits something unwanted
         extreme = True
         detail["notes"].append("stray")
-    imp, imp_src, imp_row = C.impales_why(fam, pick.skill or roll.subject_key, name, setting, formula,
+    imp, imp_src, imp_row = combat_hits.impales_why(fam, pick.skill or roll.subject_key, name, setting, formula,
                                          ruleset=roll.rules.ruleset)
     if weapon is None:
         imp_src = "unarmed"
@@ -259,11 +260,11 @@ def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None, 
         detail["unreadable"] = True
         detail["hits"] = []
         return detail, name, live
-    terms, idx = C.band_formula(alts, band)
+    terms, idx = combat_hits.band_formula(alts, band)
     if len(alts) > 1:
         detail["notes"].append(f"alt:{idx}")
     inv = _investigator(conn, roll.investigator_id) if roll.investigator_id is not None else None
-    share, share_src = C.share_why(fam, terms, name, weapon.db_share if weapon is not None else None,
+    share, share_src = combat_hits.share_why(fam, terms, name, weapon.db_share if weapon is not None else None,
                                     skill=pick.skill or roll.subject_key)
     if npc:                                              # the damage bonus the Keeper typed (blank: none)
         typed = (bonus_text or "").strip()
@@ -284,16 +285,16 @@ def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None, 
         detail["impales"] = True
         detail.pop("imp_src", None)                      # its note says why (b16t_note_stray), not the weapon's row
         detail.pop("imp_name", None)
-    detail["used"] = C.formula_text(terms)
+    detail["used"] = combat_hits.formula_text(terms)
     extra, brutal = None, False
     if fam == C.MELEE and inv is not None:               # Heavy Hitter and Insane brutality (P pp. 25, 78)
         held = tuple(inv.talents or ())
         paid = _heavy_hitter_paid(conn, roll) if C.HH_KEY in held else None
         hh_off = C.talent_off(conn, inv, roll.rules.ruleset, C.HH_KEY, roll.created_at)
         if paid is not None and hh_off is None:
-            extra = C.heavy_hitter_die(terms)
+            extra = combat_hits.heavy_hitter_die(terms)
             detail["hh_event"] = paid
-            detail["hh_die"] = C.term_text(extra) if extra is not None else None
+            detail["hh_die"] = combat_hits.term_text(extra) if extra is not None else None
         elif C.HH_KEY in held:                           # the post says whether Heavy Hitter was used
             detail["hh_unused"] = hh_off or "unpaid"
         brutal = "insane_brutality" in held
@@ -301,17 +302,17 @@ def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None, 
         if brutal and why is not None:                   # left out, and said why
             brutal, detail["brutal_off"] = False, why
     if brutal:
-        kept, other = C.brutal_hit(terms, bonus, kind, extra)
+        kept, other = combat_hits.brutal_hit(terms, bonus, kind, extra)
         detail["hits"] = [kept]
         detail["brutal"] = other
     else:
-        detail["hits"] = [C.roll_hit(terms, bonus, kind, extra)]
+        detail["hits"] = [combat_hits.roll_hit(terms, bonus, kind, extra)]
     return detail, name, live
 
 
 def _heavy_hitter_paid(conn, roll) -> Optional[int]:
     """(Pulp Cthulhu p. 25): the hero's Heavy Hitter payment (`/pulp talent_luck`) tied to this attack
-    (to it or to a roll of its chain: cocbot.combat.heavy_hitter_target chose it at the payment): its pulp_events id,
+    (to it or to a roll of its chain: cocbot.combat_attacks.heavy_hitter_target chose it at the payment): its pulp_events id,
     else None."""
-    paid = C.hh_paid_rolls(conn, int(roll.investigator_id))
+    paid = combat_attacks.hh_paid_rolls(conn, int(roll.investigator_id))
     return next((paid[r] for r in chain(conn, int(roll.id)) if r in paid), None)

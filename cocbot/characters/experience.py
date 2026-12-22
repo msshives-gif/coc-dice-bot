@@ -189,8 +189,8 @@ def groups(t: Taken) -> List[Group]:
 def allowed_keys(conn: sqlite3.Connection, inv: Investigator, named: Sequence[str] = ()) -> List[str]:
     """Skills the package's points may go to, in the data's order; a family's own skill (Language, Survival) stays as
     the entry to name one, followed by the specializations of it the investigator holds or has just named (as
-    cocbot.occupations.service.archetype_skill_keys)."""
-    from cocbot.occupations.service import all_skill_keys
+    cocbot.occupations.choices.archetype_skill_keys)."""
+    from cocbot.occupations.choices import all_skill_keys
     t = taken(conn, inv)
     if t is None:
         return []
@@ -365,7 +365,7 @@ class ExperienceService:
     def _write(self, inv: Investigator, changes: Mapping[str, object]) -> Investigator:
         """Write the columns, follow them with the skills and clamp a stored current Sanity to the maximum; the
         investigator as it now reads (no commit)."""
-        from cocbot.occupations.service import sync_allocated_skills
+        from cocbot.occupations.choices import sync_allocated_skills
         repo.update(self.conn, inv.id, changes)
         sync_allocated_skills(self.conn, repo.get(self.conn, inv.id))   # the Mythos package's Cthulhu Mythos, points
         fresh = repo.get(self.conn, inv.id)
@@ -496,7 +496,8 @@ class ExperienceService:
         package's skills, its "one of" groups, its budget, the skill's total within the limit and the campaign's cap."""
         from cocbot.db.repo_skill_defs import skill_display_names
         from cocbot.occupations.rules import SKILL_CREATION_MAX, evaluate_archetype_batch
-        from cocbot.occupations.service import CreationService, load_archetype_points, load_package_points, load_points
+        from cocbot.occupations.service import CreationService
+        from cocbot.occupations.choices import load_archetype_points, load_package_points, load_points
         from cocbot.characters.service import SKILL_MAX
         t = taken(self.conn, inv)
         if t is None or not t.package.points:

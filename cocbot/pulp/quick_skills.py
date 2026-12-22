@@ -81,7 +81,7 @@ def applies(inv, conn) -> bool:
     held = getattr(inv, "quick_skills", None)
     if held is not None:
         return bool(held)
-    from cocbot.occupations.service import load_points
+    from cocbot.occupations.choices import load_points
     return not any(o or i for o, i in load_points(conn, inv.id).values())
 
 
@@ -264,7 +264,7 @@ def held_values(conn, inv, points: Mapping[str, Tuple[int, int]], bases: Mapping
 def values_now(conn, inv, occ) -> Dict[str, int]:
     """Skill key to the quick-fire value actually placed, including legacy placements."""
     from cocbot.occupations.rules import occupation_skills
-    from cocbot.occupations.service import creation_bases, load_picks, load_points
+    from cocbot.occupations.choices import creation_bases, load_picks, load_points
     points, bases = load_points(conn, inv.id), creation_bases(conn, inv)
     keys = occupation_skills(occ, load_picks(conn, inv.id))
     return assigned_values(points, bases, occ.credit_max, held_values(conn, inv, points, bases, keys),

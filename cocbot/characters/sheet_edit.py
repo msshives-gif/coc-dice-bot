@@ -314,7 +314,7 @@ class SheetRestService:
                        weapon_range: object, ammo: object, malfunction: object,
                        impales: object = KEEP, ammo_capacity: object = KEEP) -> Dict[str, object]:
         from cocbot.db.repo_skill_defs import resolve_skill
-        from cocbot.occupations.service import skill_offered
+        from cocbot.occupations.choices import skill_offered
         clean_name = _short(name, "b1_w_name", WEAPON_NAME_MAX)
         if not clean_name:
             raise ValidationError(Msg("b1_weapon_name_needed"))

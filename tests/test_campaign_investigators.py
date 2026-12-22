@@ -250,7 +250,7 @@ class CopyTests(unittest.TestCase):
         self.assertEqual(self.inv.get(ALICE, ada.id).hp, ada.hp)
         with self.assertRaises(Conflict):
             self.inv.copy(ALICE, ada.id, "ada")                                     # a live name
-        with mock.patch("cocbot.characters.service.MAX_LIVE_INVESTIGATORS", 2):
+        with mock.patch("cocbot.characters.collection.MAX_LIVE_INVESTIGATORS", 2):
             with self.assertRaises(Conflict):
                 self.inv.copy(ALICE, ada.id, "Ada three")
 

@@ -13,7 +13,11 @@ def test_in_play_hp_writes_go_through_hits():
                "cocbot/db/legacy_import.py", "cocbot/export/sheet_import.py"}
     # _set_resources also writes HP indirectly via its limits mapping. Its caller
     # set_resources calls refuse_if_playing before permitting that sheet edit.
-    creation = {"_switch_plan", "_finalize", "copy", "_set_resources"}
+    creation = {
+        "cocbot/characters/service.py": {"_switch_plan", "_finalize"},
+        "cocbot/characters/collection.py": {"copy"},
+        "cocbot/characters/characteristics.py": {"_set_resources"},
+    }
     sql = re.compile(r"""\bhp_current\b[\]"'\x60]*\s*=|\b(?:insert|replace)\b.*?\binvestigators\b.*?\bhp_current\b""",
                      re.I | re.S)
     violations = []
@@ -51,7 +55,7 @@ def test_in_play_hp_writes_go_through_hits():
     class Check(ast.NodeVisitor):
         def visit_FunctionDef(self, node):
             nonlocal keys
-            if name != "cocbot/characters/service.py" or node.name not in creation:
+            if node.name not in creation.get(name, ()):
                 outer, keys = keys, set()
                 self.generic_visit(node)
                 keys = outer

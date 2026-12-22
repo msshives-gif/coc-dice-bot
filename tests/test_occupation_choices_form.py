@@ -37,7 +37,7 @@ class ChoicesFormTests(unittest.TestCase):
         set_input(name, language)
 
     def picks(self, inv_id):
-        from cocbot.occupations.service import load_picks
+        from cocbot.occupations.choices import load_picks
         with self.svc() as conn:
             return load_picks(conn, inv_id)
 

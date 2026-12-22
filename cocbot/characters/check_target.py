@@ -164,7 +164,7 @@ def resolve_check_target(
         return CheckTarget(value=int(value), label=label, detail=detail, kind="characteristic", investigator=inv,
                            key=stat, alias=named_roll_for(text))
 
-    from cocbot.occupations.service import skill_offered
+    from cocbot.occupations.choices import skill_offered
     in_force = inv.ruleset if inv is not None else (ruleset or default_ruleset())
     if is_own_language_name(inv, text) or names_own_language(conn, inv, text):   # "/check English", "/check
         skill = resolve_skill(OWN_LANGUAGE, lang=lang, conn=conn)   # Language (English)": the hero's own language

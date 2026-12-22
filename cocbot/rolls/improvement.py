@@ -18,7 +18,8 @@ from typing import Dict, Optional, Tuple
 from cocbot import event_kinds as ek, specializations as specs
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.models import STATUS_READY, Investigator
-from cocbot.characters.service import SKILL_MAX, playing_campaign, touch
+from cocbot.characters.service import SKILL_MAX
+from cocbot.characters.collection import playing_campaign, touch
 from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, age_seconds
@@ -72,7 +73,7 @@ def holding_refusal(conn: sqlite3.Connection, inv: Investigator, key: str, *, ea
     """Why this investigator cannot tick or develop the skill. Only a tick backed by a roll may improve
     an existing value that the player could no longer assign by hand."""
     from cocbot.db.repo_skill_defs import skill_display_names
-    from cocbot.occupations.service import gate_refusal, skill_offered
+    from cocbot.occupations.choices import gate_refusal, skill_offered
     if key in NO_IMPROVEMENT_SKILLS:
         return Msg("b3_tick_never", skill=key)
     if not skill_offered(conn, inv.ruleset, key):

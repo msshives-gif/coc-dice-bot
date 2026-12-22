@@ -706,7 +706,7 @@ class RollTalentService:
         """The declared part's Luck, through the writer /pulp talent_luck uses (pulp_events; personal or campaign
         Luck as it decides), inside the roll's transaction. Outside a campaign: the revision is compared first and moved
         by that writer (touch, once), and a hero playing in a campaign is refused; in its campaign no revision moves."""
-        from cocbot.characters.service import check_current
+        from cocbot.characters.collection import check_current
         from cocbot.pulp.service import PulpService
         ps = PulpService(self.conn)
         hero = ps._resolve(user_id, guild_id, channel_id)
@@ -714,7 +714,7 @@ class RollTalentService:
             raise InvalidState(Msg("pulp_changed"))
         if hero.ctx is None:              # the personal sheet: an out-of-date screen is told so first (as _run)
             check_current(self.conn, hero.inv.id, expect_rev)
-            from cocbot.characters.service import refuse_if_playing
+            from cocbot.characters.collection import refuse_if_playing
             refuse_if_playing(self.conn, hero.inv)       # a participant's Luck changes in its campaign only
         if hero.rules.ruleset != PULP:
             raise InvalidState(Msg("rt_not_pulp"))

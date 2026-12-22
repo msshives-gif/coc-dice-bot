@@ -33,7 +33,7 @@ def target_skill(pick, skill_key: Optional[str], mode: str) -> Optional[str]:
 def switched(conn, plan, pick, mode: str, user_id, guild_id, channel_id, lang: str, hidden: bool = False):
     """The plan for the skill this weapon's fire mode uses (the same hero, campaign and rules), or ``plan`` itself."""
     if mode == SINGLE and pick is not None:
-        from cocbot.combat import auto_modes, max_shots
+        from cocbot.combat_fire import auto_modes, max_shots
         if max_shots(pick.attacks, pick.skill)[0] == 0:
             bursts, _ = auto_modes(pick.skill, pick.attacks)
             raise InvalidState(Msg("fx18t_burst_only" if bursts else "fx17b_auto_only", weapon=pick.name))

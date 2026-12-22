@@ -15,6 +15,7 @@ import json
 import sqlite3
 from typing import Optional
 
+from cocbot import combat_fire, combat_hits
 from cocbot import combat as C
 from cocbot.rolls.outcome import outcome
 from cocbot.errors import InvalidState
@@ -63,7 +64,7 @@ def refusal(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
 
 def _terms(det: dict):
     alts = C.parse_formula(det.get("formula") or "")
-    return C.band_formula(alts, det.get("band") or None)[0] if alts else None
+    return combat_hits.band_formula(alts, det.get("band") or None)[0] if alts else None
 
 
 def _bonus(conn: sqlite3.Connection, d, det: dict):
@@ -88,7 +89,7 @@ def _shot(conn, d, v: dict, roll, result) -> bool:
     terms = _terms(det)
     if terms is None or det.get("unreadable"):
         return False
-    hit = C.roll_hit(terms, _bonus(conn, d, det), kind)
+    hit = combat_hits.roll_hit(terms, _bonus(conn, d, det), kind)
     hit["shot"] = v["n"]
     hits = [h for h in det.get("hits") or () if h.get("shot") != v["n"]] + [hit]
     det["hits"] = sorted(hits, key=lambda h: int(h.get("shot") or 0))
@@ -98,7 +99,7 @@ def _shot(conn, d, v: dict, roll, result) -> bool:
 def _volley(conn, d, v: dict, roll, result) -> bool:
     """A volley's hits and impales settled again (Keeper Rulebook p. 116) and its own bullets' damage rolled again."""
     det = d.detail
-    n_hit, n_imp = C.volley_hits(int(v["bullets"]), result.passed, result.extreme, v.get("difficulty"),
+    n_hit, n_imp = combat_fire.volley_hits(int(v["bullets"]), result.passed, result.extreme, v.get("difficulty"),
                                  roll.natural)
     if not det.get("impales"):
         n_imp = 0
@@ -110,7 +111,7 @@ def _volley(conn, d, v: dict, roll, result) -> bool:
         return False
     new = []
     for i in range(n_hit):
-        hit = C.roll_hit(terms, [], C.IMPALE if i < n_imp else C.NORMAL)
+        hit = combat_hits.roll_hit(terms, [], C.IMPALE if i < n_imp else C.NORMAL)
         hit["volley"] = v["n"]
         new.append(hit)
     hits = det.get("hits") or []

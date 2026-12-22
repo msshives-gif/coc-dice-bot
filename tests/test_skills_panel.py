@@ -189,7 +189,7 @@ class PanelScreenTests(unittest.TestCase):
     def test_show_all_lists_every_skill_of_the_ruleset_once_and_is_per_player(self):
         from cocbot.db.connection import get_conn
         from cocbot.i18n import skill_names
-        from cocbot.occupations.service import all_skill_keys
+        from cocbot.occupations.choices import all_skill_keys
         embed, view = self.step()
         self.assertEqual(view.all_button.label, "Show all skills")
         it = fake_interaction(ALICE)
@@ -236,7 +236,7 @@ class PanelScreenTests(unittest.TestCase):
 
     def points(self):
         from cocbot.db.connection import get_conn
-        from cocbot.occupations.service import load_archetype_points, load_points
+        from cocbot.occupations.choices import load_archetype_points, load_points
         with get_conn(self.db) as conn:
             return load_points(conn, self.hero), load_archetype_points(conn, self.hero)
 
