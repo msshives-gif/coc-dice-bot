@@ -1,5 +1,6 @@
 """Five places where a check gave the wrong answer (fumble range, improvement check, dice on SAN/Luck,
 the headline of a missed required level, and four small ones)."""
+import random
 import unittest
 from types import SimpleNamespace
 
@@ -82,6 +83,7 @@ class CheckResultsDiscordTests(unittest.TestCase):
     setup_campaign = kd.KeeperDiscordTests.setup_campaign
 
     def roll(self, text, natural, difficulty=None):
+        self.addCleanup(lambda: dice.set_rng(random.Random()))     # the borrowed tearDown leaves the dice alone
         d100(natural)
         interaction = kd.it(kd.ALICE)
         choice = SimpleNamespace(value=difficulty) if difficulty else None

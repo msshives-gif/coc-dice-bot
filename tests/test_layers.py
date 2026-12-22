@@ -7,14 +7,7 @@ import subprocess
 import sys
 import tokenize
 
-from tools.imports import Index, boundary
 from tools.packages import LARGE
-
-
-def test_engine_and_cocbot_dependencies():
-    root = Path(__file__).resolve().parents[1]
-    index = Index(root, ("cocbot", "engine"))
-    assert not (bad := [e for e in index.edges if boundary(e)]), bad
 
 
 def test_engine_names():
@@ -38,6 +31,7 @@ def test_engine_names():
 
 
 def test_package_order():
+    """The package order, and the hard boundaries of engine and cocbot (tools/imports.py::boundary)."""
     root = Path(__file__).resolve().parents[1]
     subprocess.run([sys.executable, "tools/layers.py", ".", "--check"], cwd=root, check=True)
 

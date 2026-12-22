@@ -90,10 +90,8 @@ class CreationUXDiscordTests(unittest.TestCase):
     def setUp(self):
         from apps.discord_bot.posts.panels import Ctx
         from engine.storage.connection import get_conn
-        self.tmp = tempfile.TemporaryDirectory()
-        self.db = os.path.join(self.tmp.name, "bot.sqlite3")
-        from tests.helpers import fresh_db
-        fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
+        from tests.helpers import prepared_db
+        self.db, _ = self.enterContext(prepared_db(in_memory=True))
         with get_conn(self.db) as conn:
             svc = CreationService(conn)
             inv = svc.investigators.create(int(ALICE), "Ada")
@@ -105,7 +103,6 @@ class CreationUXDiscordTests(unittest.TestCase):
 
     def tearDown(self):
         self.loop.close()
-        self.tmp.cleanup()
 
     def arun(self, coro):
         return self.loop.run_until_complete(coro)

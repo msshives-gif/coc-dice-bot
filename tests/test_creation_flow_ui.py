@@ -10,7 +10,6 @@ last in the last row) and catalogue texts, not from the code under test.
 import asyncio
 import os
 import re
-import tempfile
 import unittest
 from unittest import mock
 
@@ -33,10 +32,8 @@ class CreationFlowUITests(unittest.TestCase):
         self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "coc7e"})
         self.env.start()
         from apps.discord_bot.sheet.characters_cog import CharacterCog
-        self.tmp = tempfile.TemporaryDirectory()
-        self.db = os.path.join(self.tmp.name, "bot.sqlite3")
-        from tests.helpers import fresh_db
-        fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
+        from tests.helpers import prepared_db
+        self.db, _ = self.enterContext(prepared_db(in_memory=True))
         self.loop = asyncio.new_event_loop()
         self.bot = GameBot(db_path=self.db)
         self.cog = CharacterCog(self.bot, self.db)
@@ -49,7 +46,6 @@ class CreationFlowUITests(unittest.TestCase):
         except Exception:
             pass
         self.loop.close()
-        self.tmp.cleanup()
         self.env.stop()
 
     # --- helpers --------------------------------------------------------------------------------

@@ -5,7 +5,6 @@ table, the order of /character create, the talents number), never computed by th
 """
 import asyncio
 import os
-import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -316,11 +315,8 @@ class DiscordTests(unittest.TestCase):
         from apps.discord_bot.campaigns.campaign_cog import CampaignCog
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.sheet.characters_cog import CharacterCog
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.db = os.path.join(self.tmp.name, "bot.sqlite3")
-        from tests.helpers import fresh_db
-        fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
+        from tests.helpers import prepared_db
+        self.db, _ = self.enterContext(prepared_db(in_memory=True))
         self.loop = asyncio.new_event_loop()
         self.addCleanup(self.loop.close)
         self.bot = GameBot(db_path=self.db)

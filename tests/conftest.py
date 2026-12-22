@@ -8,15 +8,22 @@ test checks what survives a power cut, so every connection opened during the tes
 same transactions, against the same files. The bot itself is not touched; this file is only
 loaded by pytest.
 
+A folder that is already there is not asked for again. The bot makes sure of its database's folder on
+every connection (about 25,000 times in a run); on Windows a refused ``mkdir`` costs twenty times
+the look that shows the folder is there. The outcome of ``Path.mkdir`` is the same in every case.
+
 The suite also prints where its time went, by test file, so growth is seen when it happens.
 """
 from __future__ import annotations
 
+import os
 import sqlite3
 import time
 from collections import defaultdict
+from pathlib import Path
 
 _real_connect = sqlite3.connect
+_real_mkdir = Path.mkdir
 
 
 def _connect_without_disk_waits(*args, **kwargs):
@@ -28,12 +35,21 @@ def _connect_without_disk_waits(*args, **kwargs):
     return conn
 
 
+def _mkdir_unless_there(self, mode=0o777, parents=False, exist_ok=False):
+    if exist_ok and os.path.isdir(self):
+        return
+    _real_mkdir(self, mode, parents, exist_ok)
+
+
 def pytest_configure(config):
     sqlite3.connect = _connect_without_disk_waits
+    Path.mkdir = _mkdir_unless_there
 
 
 def pytest_unconfigure(config):
     sqlite3.connect = _real_connect
+    Path.mkdir = _real_mkdir
+
 
 # Wall-clock budget for the whole suite on the owner's machine, in seconds. Over it, the summary
 # says so; see AGENTS.md ("Working in the code"). A run of a few files is measured against the

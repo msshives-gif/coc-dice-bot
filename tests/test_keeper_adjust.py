@@ -112,7 +112,7 @@ def _campaigns(conn):
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class KeeperAdjustBase(unittest.TestCase):
     def setUp(self):
-        play.PulpDiscordTests.setUp(self, seed=_campaigns, in_memory=True)
+        play.PulpDiscordTests.setUp(self, seed=_campaigns)
         self.cid, self.erin_id, self.lamp = self.campaign_ids
         from engine.storage.connection import connect
         self.reader = connect(self.db)          # one connection for the test's own reads and writes (suite time)

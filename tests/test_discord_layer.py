@@ -5,8 +5,6 @@ real (temporary) database, replacing only the Discord network objects.
 They are skipped automatically if discord.py is not installed.
 """
 import asyncio
-import os
-import tempfile
 import unittest
 from types import SimpleNamespace
 
@@ -24,10 +22,8 @@ class DiscordLayerTests(unittest.TestCase):
     def setUp(self):
         from apps.discord_bot.sheet.characters_cog import CharacterCog
 
-        self.tmp = tempfile.TemporaryDirectory()
-        self.db = os.path.join(self.tmp.name, "bot.sqlite3")
-        from tests.helpers import fresh_db
-        fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
+        from tests.helpers import prepared_db
+        self.db, _ = self.enterContext(prepared_db(in_memory=True))
         self.loop = asyncio.new_event_loop()
         self.bot = GameBot(db_path=self.db)
         self.cog = CharacterCog(self.bot, self.db)
@@ -40,7 +36,6 @@ class DiscordLayerTests(unittest.TestCase):
         except Exception:
             pass  # never logged in; nothing to close
         self.loop.close()
-        self.tmp.cleanup()
 
     def arun(self, coro):
         return self.loop.run_until_complete(coro)

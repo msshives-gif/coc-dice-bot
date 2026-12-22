@@ -8,8 +8,6 @@ the occupation's Credit Rating range on that row (in the name column, to keep th
 Discord's limits are the API's published ones. The point forms' labels and modes are tested here too.
 """
 import asyncio
-import os
-import tempfile
 import unittest
 
 from cocbot.db.repo_skill_defs import skill_names
@@ -107,10 +105,8 @@ class PanelScreenTests(unittest.TestCase):
         from cocbot.occupations import catalogue
         from cocbot.occupations.service import CreationService
         from cocbot.pulp.service import PulpService
-        self.tmp = tempfile.TemporaryDirectory()
-        self.db = os.path.join(self.tmp.name, "bot.sqlite3")
-        from tests.helpers import fresh_db
-        fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
+        from tests.helpers import prepared_db
+        self.db, _ = self.enterContext(prepared_db(in_memory=True))
         with get_conn(self.db) as conn:
             svc = CreationService(conn)
             hero = svc.investigators.create(ALICE, "Ada Lark", "pulp")
@@ -136,7 +132,6 @@ class PanelScreenTests(unittest.TestCase):
 
     def tearDown(self):
         self.loop.close()
-        self.tmp.cleanup()
 
     def ctx(self, user=ALICE, lang="en"):
         from apps.discord_bot.posts.panels import Ctx

@@ -3,8 +3,6 @@
 Mocked interactions against a real temporary database (skipped without discord.py).
 """
 import asyncio
-import os
-import tempfile
 import unittest
 from types import SimpleNamespace
 
@@ -28,25 +26,25 @@ def user(uid):
     return SimpleNamespace(id=uid, mention=f"<@{uid}>")
 
 
+def _ada(conn):
+    from cocbot.characters.service import InvestigatorService
+    svc = InvestigatorService(conn)
+    ada = svc.create(ALICE, "Ada")
+    svc.set_characteristics(ALICE, ada.id, FULL)
+    ada_id = svc.finalize(ALICE, ada.id).id
+    svc.select(ALICE, ada_id, GUILD)
+    return ada_id
+
+
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class KeeperDiscordTests(unittest.TestCase):
     def setUp(self):
         from apps.discord_bot.campaigns.campaign_cog import CampaignCog
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.sheet.characters_cog import CharacterCog
-        from cocbot.characters.service import InvestigatorService
-        from engine.storage.connection import get_conn
 
-        self.tmp = tempfile.TemporaryDirectory()
-        self.db = os.path.join(self.tmp.name, "bot.sqlite3")
-        from tests.helpers import fresh_db
-        fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
-        with get_conn(self.db) as conn:
-            svc = InvestigatorService(conn)
-            ada = svc.create(ALICE, "Ada")
-            svc.set_characteristics(ALICE, ada.id, FULL)
-            self.ada_id = svc.finalize(ALICE, ada.id).id
-            svc.select(ALICE, self.ada_id, GUILD)
+        from tests.helpers import prepared_db
+        self.db, self.ada_id = self.enterContext(prepared_db(_ada, in_memory=True))
         self.loop = asyncio.new_event_loop()
         self.bot = GameBot(db_path=self.db)
         self.characters = CharacterCog(self.bot, self.db)
@@ -62,7 +60,6 @@ class KeeperDiscordTests(unittest.TestCase):
         except Exception:
             pass
         self.loop.close()
-        self.tmp.cleanup()
 
     # --- helpers -------------------------------------------------------------------------
     def arun(self, coro):

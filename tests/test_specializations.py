@@ -17,7 +17,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from tests.helpers import fresh_db
+from tests.helpers import fresh_db, prepared_db
 
 try:
     from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction, set_input
@@ -329,9 +329,7 @@ class ScreenTests(unittest.TestCase):
     def setUp(self):
         self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "coc7e"})
         self.env.start()
-        self.tmp = tempfile.TemporaryDirectory()
-        self.db = os.path.join(self.tmp.name, "bot.sqlite3")
-        fresh_db(self.db).close()                       # a copy of one bootstrap (tests/test_helpers_db.py)
+        self.db, _ = self.enterContext(prepared_db(in_memory=True))
         self.loop = asyncio.new_event_loop()
         self.bot = GameBot(db_path=self.db)
         register_commands(self.bot)
@@ -342,7 +340,6 @@ class ScreenTests(unittest.TestCase):
         except Exception:
             pass
         self.loop.close()
-        self.tmp.cleanup()
         self.env.stop()
 
     def arun(self, coro):

@@ -1,10 +1,8 @@
 """Fork additions outside Pulp: hidden rolls (/check hidden:True, /roll hidden:True) and English-only
 menus for an English-language user (docs/PULP.md section 7)."""
 import asyncio
-import os
 import random
 import re
-import tempfile
 import unittest
 
 from engine.rolling import dice
@@ -18,6 +16,17 @@ if HAVE_DISCORD:
 CJK = re.compile("[%s-%s%s-%s%s-%s]" % tuple(chr(c) for c in (0x3000, 0x303F, 0x4E00, 0x9FFF, 0xFF00, 0xFFEF)))
 
 
+def _ada(conn):
+    from cocbot.characters.service import InvestigatorService
+    svc = InvestigatorService(conn)
+    ada = svc.create(ALICE, "Ada")
+    svc.set_characteristics(ALICE, ada.id, FULL)
+    ada_id = svc.finalize(ALICE, ada.id).id
+    svc.set_skill(ALICE, ada_id, "Spot Hidden", 60)
+    svc.select(ALICE, ada_id, GUILD)
+    return ada_id
+
+
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class HiddenAndEnglishTests(unittest.TestCase):
     def setUp(self):
@@ -25,20 +34,9 @@ class HiddenAndEnglishTests(unittest.TestCase):
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.sheet.characters_cog import CharacterCog
         from apps.discord_bot.play.luck.pulp_cog import PulpCog
-        from cocbot.characters.service import InvestigatorService
-        from engine.storage.connection import get_conn
 
-        self.tmp = tempfile.TemporaryDirectory()
-        self.db = os.path.join(self.tmp.name, "bot.sqlite3")
-        from tests.helpers import fresh_db
-        fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
-        with get_conn(self.db) as conn:
-            svc = InvestigatorService(conn)
-            ada = svc.create(ALICE, "Ada")
-            svc.set_characteristics(ALICE, ada.id, FULL)
-            self.ada_id = svc.finalize(ALICE, ada.id).id
-            svc.set_skill(ALICE, self.ada_id, "Spot Hidden", 60)
-            svc.select(ALICE, self.ada_id, GUILD)
+        from tests.helpers import prepared_db
+        self.db, self.ada_id = self.enterContext(prepared_db(_ada, in_memory=True))
         self.loop = asyncio.new_event_loop()
         self.bot = GameBot(db_path=self.db)
         self.character_cog = CharacterCog(self.bot, self.db)
@@ -54,7 +52,6 @@ class HiddenAndEnglishTests(unittest.TestCase):
         except Exception:
             pass
         self.loop.close()
-        self.tmp.cleanup()
 
     def arun(self, coro):
         return self.loop.run_until_complete(coro)

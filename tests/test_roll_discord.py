@@ -1,9 +1,7 @@
 """Discord layer: /check difficulty, the Spend Luck flow and /rolls (mocked interactions)."""
 import asyncio
 import itertools
-import os
 import random
-import tempfile
 import unittest
 from types import SimpleNamespace
 
@@ -42,24 +40,24 @@ def d100(*values):
     dice.set_rng(SeqRandom(seq))
 
 
+def _ada(conn):
+    from cocbot.characters.service import InvestigatorService
+    svc = InvestigatorService(conn)
+    ada = svc.create(ALICE, "Ada")
+    svc.set_characteristics(ALICE, ada.id, FULL)
+    ada_id = svc.finalize(ALICE, ada.id).id
+    svc.select(ALICE, ada_id, GUILD)
+    return ada_id
+
+
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class RollDiscordTests(unittest.TestCase):
     def setUp(self):
         from apps.discord_bot.campaigns.campaign_cog import CampaignCog
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
-        from cocbot.characters.service import InvestigatorService
-        from engine.storage.connection import get_conn
 
-        self.tmp = tempfile.TemporaryDirectory()
-        self.db = os.path.join(self.tmp.name, "bot.sqlite3")
-        from tests.helpers import fresh_db
-        fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
-        with get_conn(self.db) as conn:
-            svc = InvestigatorService(conn)
-            ada = svc.create(ALICE, "Ada")
-            svc.set_characteristics(ALICE, ada.id, FULL)
-            self.ada_id = svc.finalize(ALICE, ada.id).id
-            svc.select(ALICE, self.ada_id, GUILD)
+        from tests.helpers import prepared_db
+        self.db, self.ada_id = self.enterContext(prepared_db(_ada, in_memory=True))
         self.loop = asyncio.new_event_loop()
         self.bot = GameBot(db_path=self.db)
         self.campaign_cog = CampaignCog(self.bot, self.db)
@@ -75,7 +73,6 @@ class RollDiscordTests(unittest.TestCase):
         except Exception:
             pass
         self.loop.close()
-        self.tmp.cleanup()
 
     def arun(self, coro):
         return self.loop.run_until_complete(coro)

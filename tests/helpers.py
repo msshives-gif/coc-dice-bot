@@ -89,12 +89,15 @@ def _prepared(template, seed):
 
 
 @contextmanager
-def prepared_db(seed, *, in_memory=False):
+def prepared_db(seed=lambda conn: None, *, in_memory=False):
     """Give each play test a private copy, shared by its command connections.
 
-    Use a normal file by default, including for tests of event ordering. The multi-hero
-    campaign fixture can use a named in-memory database with SQLite's table locks.
-    Keep it open between button presses. Each command still opens its own connection.
+    Without a seed it is the bootstrapped database. Use a normal file by default, including for
+    tests of event ordering, threads and a commit against another connection's open read.
+    ``in_memory`` is a named in-memory database with SQLite's table locks, for fixtures that drive
+    commands one after another: opening a file reads and parses the whole schema again (1.4 ms),
+    while connections to the named database share one parsed schema. It stays open between button
+    presses, and each command still opens its own connection and sees only what was committed.
     """
     from tempfile import TemporaryDirectory
     from unittest.mock import patch

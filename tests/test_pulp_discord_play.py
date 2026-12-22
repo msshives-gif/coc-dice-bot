@@ -81,13 +81,17 @@ def masks(conn, ada_id, pulp=True):
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class PulpDiscordTests(unittest.TestCase):
-    def setUp(self, seed=heroes, *, in_memory=False):
+    # These tests keep a real file, with SQLite's file locks. The classes elsewhere that borrow this set-up
+    # do not have the attribute and get the in-memory copy (tests/helpers.py::prepared_db).
+    real_file = True
+
+    def setUp(self, seed=heroes):
         from apps.discord_bot.campaigns.campaign_cog import CampaignCog
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.play.luck.pulp_cog import PulpCog
 
         self.enterContext(mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": ""}))
-        self.db, ids = self.enterContext(prepared_db(seed, in_memory=in_memory))
+        self.db, ids = self.enterContext(prepared_db(seed, in_memory=not getattr(self, "real_file", False)))
         self.ada_id, self.bob_id, *self.campaign_ids = ids
         self.loop = asyncio.new_event_loop()
         self.bot = GameBot(db_path=self.db)
