@@ -15,7 +15,7 @@ from cocbot.campaigns.self_help import phase_event
 from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
-from cocbot.db.channel_links import in_thread
+from engine.storage.channel_links import in_thread
 from cocbot.i18n import Msg, label, render
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import mention

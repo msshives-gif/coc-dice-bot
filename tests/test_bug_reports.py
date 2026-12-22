@@ -310,7 +310,7 @@ class ScriptTests(unittest.TestCase):
             try:
                 spec.loader.exec_module(module)
             except ModuleNotFoundError as error:
-                if (error.name or "").split(".")[0] in ("cocbot", "apps", "tests", "tools", "scripts"):
+                if (error.name or "").split(".")[0] in ("cocbot", "apps", "engine", "tests", "tools", "scripts"):
                     raise
                 continue                    # an optional third-party package of one import script
             loaded[path.stem] = module

@@ -35,7 +35,7 @@ from cocbot.campaigns.sanity_day import days_kept
 from cocbot.errors import InvalidState, NotFound
 from cocbot.i18n import Msg, render
 from cocbot.rulesets import PULP
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 
 SKILL = "psychoanalysis"
 GAIN_DIE, LOSS_DIE = 3, 6

@@ -15,7 +15,7 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import localize, render
 from cocbot.rolls.service import RollService
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 
 
 async def _post_set(db_path, interaction, dmg, plan, new, lang):

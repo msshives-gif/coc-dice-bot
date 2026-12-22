@@ -9,6 +9,7 @@ import re
 import sqlite3
 import unittest
 
+from engine.rolling import dice
 from cocbot.characters.service import InvestigatorService
 from cocbot.errors import StaleScreen
 from cocbot.occupations.service import CreationService
@@ -152,7 +153,6 @@ class Fixtures:
 
     def failed_roll(self):
         from cocbot.campaigns.checks import plan_check
-        from cocbot.mechanics import dice
         from tests.helpers import SeqRandom
         i = self.draft()
         self.inv.finalize(ALICE, i)
@@ -445,7 +445,6 @@ class ScreenTests(spec_tests.ScreenTests):
 
     def test_stale_characteristics_form_after_a_luck_spend_writes_nothing_back(self):
         from cocbot.campaigns.checks import plan_check
-        from cocbot.mechanics import dice
         from tests.helpers import SeqRandom
         a = self.hero(occupation=None)
         self.svc().finalize(OWNER, a)

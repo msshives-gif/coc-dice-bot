@@ -35,7 +35,7 @@ from cocbot.characters.collection import refuse_if_playing, touch
 from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, age_seconds
-from cocbot.mechanics import dice
+from engine.rolling import dice
 from cocbot.pulp import data
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rulesets import PULP

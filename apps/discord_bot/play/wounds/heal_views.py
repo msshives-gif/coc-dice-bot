@@ -24,7 +24,7 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import rules as R
 from cocbot.pulp.judged import medicine_point, first_aid_before
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.pulp.service import PulpService
 from cocbot.pulp.states import (
     DEAD, DYING, STABILISED, held, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held_keys, MAJOR_WOUND, dying_removed,

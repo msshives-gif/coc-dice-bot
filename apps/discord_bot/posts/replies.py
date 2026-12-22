@@ -8,7 +8,7 @@ from sqlite3 import Connection
 import discord
 
 from cocbot.errors import CharacterError
-from cocbot.db.channel_links import in_thread
+from engine.storage.channel_links import in_thread
 from cocbot.db.sheet_outbox import current
 from cocbot.db.connection import PathLike, get_conn
 from cocbot import startup

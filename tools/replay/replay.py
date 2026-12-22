@@ -149,11 +149,12 @@ def bot_module(stem):
     never imported here by its dotted path: packages come and go between releases.
     """
     for candidate in (stem, *OLD_STEMS.get(stem, ())):
-        found = sorted((source / "apps" / "discord_bot").rglob(candidate + ".py"))
+        found = [p for folder in ("apps/discord_bot", "engine/discord")
+                 for p in (source / folder).rglob(candidate + ".py")]
         if found:
             break
     if len(found) != 1:
-        sys.exit(f"expected one apps/discord_bot/**/{stem}.py, found {len(found)}")
+        sys.exit(f"expected one {stem}.py under apps/discord_bot or engine/discord, found {len(found)}")
     return import_module(".".join(found[0].relative_to(source).with_suffix("").parts))
 
 
@@ -176,10 +177,15 @@ except ModuleNotFoundError as exc:
 from cocbot.pulp.service import PulpService
 from cocbot.preferences import set_language
 from cocbot.db.connection import connect
-from cocbot.mechanics import dice as game_dice
+# Select the dice singleton from the checkout being recorded, including pre-engine releases.
+if (source / "engine/rolling/dice.py").is_file():
+    from engine.rolling import dice as game_dice
+else:
+    from cocbot.mechanics import dice as game_dice
 
 for module in list(sys.modules.values()):
-    if getattr(module, "__name__", "").split(".")[0] in {"apps", "tests", "cocbot"} and getattr(module, "__file__", None):
+    if (getattr(module, "__name__", "").split(".")[0] in {"apps", "tests", "cocbot", "engine"}
+            and getattr(module, "__file__", None)):
         if not Path(module.__file__).resolve().is_relative_to(source):
             sys.exit(f"import from outside checkout: {module.__file__}")
 

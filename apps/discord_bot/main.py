@@ -12,10 +12,11 @@ from discord.ext import commands
 from cocbot.config import GAME, kit_bot_id, setting, settings
 from cocbot.bootstrap import bootstrap
 from cocbot.db.connection import get_conn
-from cocbot.game import resolve
+from engine.game import resolve
 from cocbot.i18n import render
 from cocbot.startup import DEFAULT
-from apps.discord_bot.posts import announcer, replies, response_watch
+from apps.discord_bot.posts import announcer, replies
+from engine.discord import response_watch
 
 log = logging.getLogger("cocbot")
 

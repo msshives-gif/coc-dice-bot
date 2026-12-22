@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from cocbot.mechanics.checks import CheckResult, CheckRules, RAW_RULES, success_level
-from cocbot.mechanics.dice import roll_d10
+from engine.rolling.dice import roll_d10
 
 MAX_BONUS_PENALTY_DICE = 2  # Keeper Rulebook p. 91
 

@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from typing import List, Mapping, Tuple
 
 from cocbot import startup
-from cocbot.game import resolve
+from engine.game import resolve
 from cocbot.i18n import DEFAULT_LANG, Msg, render
-from cocbot.mechanics import dice
+from engine.rolling import dice
 
 MAX_TERMS = 10                 # a technical guard, as dice.MAX_DICE_COUNT is
 MAX_NUMBER = 100000            # a whole-number term
@@ -122,7 +122,7 @@ def _parts(term: NamedTerm) -> Tuple[int, int, int, int]:
 
 
 def roll(terms: List[Term], named: Mapping[str, NamedTerm], lang: str) -> Tuple[List[RolledTerm], int]:
-    """Roll every term in order (the dice from cocbot.mechanics.dice); (the terms as shown, the total)."""
+    """Roll every term in order with engine.rolling.dice and return the terms as shown and the total."""
     out: List[RolledTerm] = []
     # As before, a sheet term doesn't consume the typed expression's dice allowance.
     values = {t.word: _parts(named[t.word]) for t in terms if t.word}

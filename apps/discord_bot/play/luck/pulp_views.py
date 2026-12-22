@@ -27,7 +27,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render, Msg
-from cocbot.mechanics import dice
+from engine.rolling import dice
 from cocbot.pulp.luck_preview import PulpExpectation
 from cocbot.pulp.service import PulpService, SanityBout
 from cocbot.rulesets import PULP
@@ -36,7 +36,7 @@ from cocbot.ui.luck_text import (
 )
 from cocbot.campaigns.questions import finish, check, get
 from cocbot.campaigns.sanity_day import assess, pulp_san_event
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.pulp import tough_guy as TG
 from cocbot.pulp.tough_guy import latest_is_loss
 from cocbot.pulp.states import dying_removed
@@ -48,7 +48,7 @@ NEXT_ROUND_SEP = ">r"          # a next-round prompt's key: the key of the promp
 
 
 def rng():
-    """The bot's dice source (tests feed it through cocbot.mechanics.dice.set_rng)."""
+    """The bot's dice source (tests feed it through engine.rolling.dice.set_rng)."""
     return dice.current_rng()
 
 

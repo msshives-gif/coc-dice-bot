@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
-from cocbot.game import Commands, Game, Schema, Texts
+from engine.game import Commands, Game, Schema, Texts
 from cocbot.startup import choose
 
 folder = Path(sys.argv[1])

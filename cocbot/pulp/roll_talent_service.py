@@ -26,11 +26,11 @@ from cocbot import event_kinds as ek
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.errors import InvalidState
 from cocbot.i18n import Msg, age_seconds
-from cocbot.mechanics import dice as D
+from engine.rolling import dice as D
 from cocbot.mechanics import check_dice
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
-from cocbot.db.one_tx import Shared
+from engine.storage.one_tx import Shared
 from cocbot.preferences import get_language
 from cocbot.ui.talent_text import talent_display
 from cocbot.pulp.roll_talents import (

@@ -26,7 +26,7 @@ from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 from cocbot.preferences import get_language
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.rolls.check_run import CheckArgs
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.ui.keeper_text import mention

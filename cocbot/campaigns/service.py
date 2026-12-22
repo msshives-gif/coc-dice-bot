@@ -13,7 +13,7 @@ from cocbot.campaigns.changes import CampaignChanges
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.records import Event, resource_max
 from cocbot.characters.collection import touch
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.errors import InvalidState, NotFound
 from cocbot.event_kinds import PULP_RECOVER_LUCK as RECOVERY_EVENT, SAN_OUTSIDE_DAY
 from cocbot.i18n import Msg, localize, render, timestamp_boundary

@@ -17,6 +17,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+from engine.rolling import dice
 from tests.helpers import SeqRandom
 from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, as_discord
 
@@ -38,7 +39,6 @@ def choice(value):
 
 
 def feed(*values):
-    from cocbot.mechanics import dice
     dice.set_rng(SeqRandom(values))
 
 
@@ -81,7 +81,6 @@ class IntegrationTests(unittest.TestCase):
         register_commands(self.bot)
 
     def tearDown(self):
-        from cocbot.mechanics import dice
         dice.set_rng(random.Random())
         try:
             self.loop.run_until_complete(self.bot.close())

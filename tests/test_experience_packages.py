@@ -14,7 +14,7 @@ except ImportError:  # pragma: no cover
 
 from cocbot.characters.experience import ExperienceService, PackageRejected, taken
 from cocbot.characters.service import InvestigatorService
-from cocbot.mechanics import dice
+from engine.rolling import dice
 from cocbot.occupations.service import CreationService
 from tests.helpers import fresh_db
 

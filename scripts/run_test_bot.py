@@ -12,7 +12,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from cocbot.i18n import render  # noqa: E402
-from cocbot.launch import names_original, os_path, same_file, token_bot_id, valid_id  # noqa: E402
+from engine.launch import names_original, os_path, same_file, token_bot_id, valid_id  # noqa: E402
 
 TEST_DATABASE_ID = 0x434F4354  # "COCT" in SQLite's application_id header field
 

@@ -402,7 +402,7 @@ class TableResultView(QuestionView):
                 return
             self.used.add(id(b))
             try:
-                from cocbot.db.one_tx import one_tx
+                from engine.storage.one_tx import one_tx
                 decision = getattr(b, "question", None)
                 with get_conn(self.db_path) as raw, (decision.answering(interaction, key) if decision
                                                      else one_tx(raw)) as conn:

@@ -7,6 +7,7 @@ import re
 import tempfile
 import unittest
 
+from engine.rolling import dice
 from tests.fakes import HAVE_DISCORD
 from tests.test_roll_discord import ALICE, BOB, FULL, GUILD, KEEPER, LOUNGE, TABLE, d100, it
 
@@ -46,7 +47,6 @@ class HiddenAndEnglishTests(unittest.TestCase):
         register_commands(self.bot)
 
     def tearDown(self):
-        from cocbot.mechanics import dice
         dice.set_rng(random.Random())
         try:
             self.loop.run_until_complete(self.bot.close())

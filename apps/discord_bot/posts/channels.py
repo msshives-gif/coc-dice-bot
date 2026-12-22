@@ -9,7 +9,7 @@ import discord
 from discord import app_commands
 
 from apps.discord_bot.posts import replies
-from cocbot.db.channel_links import in_channel, linked_channel
+from engine.storage.channel_links import in_channel, linked_channel
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.ui.keeper_text import mention

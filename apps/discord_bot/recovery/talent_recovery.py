@@ -11,7 +11,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError
 from cocbot.i18n import localize, render
 from cocbot.pulp import data
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.rolls.service import RollService
 
 

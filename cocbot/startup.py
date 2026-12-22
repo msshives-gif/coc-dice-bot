@@ -1,6 +1,6 @@
 """One game per interpreter. A launcher calls choose before importing any bot features."""
 from cocbot.coc import GAME as DEFAULT
-from cocbot.game import Game
+from engine.game import Game
 
 _game: Game | None = None
 

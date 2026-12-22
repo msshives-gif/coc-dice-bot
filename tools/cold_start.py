@@ -1,6 +1,6 @@
 """python tools/cold_start.py DIR [--json FILE]
 
-Use the bot's virtual environment. Import each apps and cocbot module first
+Use the bot's virtual environment. Import each apps, cocbot and engine module first
 in a fresh interpreter (four at once). Separately run the real setup_hook on
 a disposable database with synthetic settings, no login, gateway or sync.
 Resolve direct imports and module attributes in question_recovery.rebuild,
@@ -28,7 +28,7 @@ from unittest.mock import AsyncMock
 if __name__ == "__main__" and sys.argv[1:2] == ["--child"]:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from imports import files, edges
+from imports import DISCORD_MODULES, files, edges
 from offline import child, isolate
 
 # Modules the bot itself never imports, each with the one dependency it may lack.
@@ -38,12 +38,12 @@ OPTIONAL = {"apps.dashboard.main": "fastapi"}
 def restart_module(paths, *stems):
     """The one Discord module with the first of these file names, in whichever package it now sits."""
     for stem in stems:
-        found = [m for m in paths if m.startswith("apps.discord_bot.") and m.rpartition(".")[2] == stem]
+        found = [m for m in paths if m.startswith(DISCORD_MODULES) and m.rpartition(".")[2] == stem]
         if len(found) == 1:
             return found[0]
         if found:
             raise SystemExit(f"restart check: more than one module named {stem}: {sorted(found)}")
-    raise SystemExit(f"restart check: no module named {' or '.join(stems)} under apps/discord_bot")
+    raise SystemExit(f"restart check: no module named {' or '.join(stems)} under apps/discord_bot or engine/discord")
 
 
 def resolve_views():

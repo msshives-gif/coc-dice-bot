@@ -32,7 +32,7 @@ table or column also needs a trigger: see the sheet outbox test below.
 
 All four scan the source or the schema. None of them proves that a callback behaves correctly.
 
-**`tests/test_hp_writer.py`** parses every `.py` file under `apps/`, `cocbot/`, `scripts/` and `data/`
+**`tests/test_hp_writer.py`** parses every `.py` file under `apps/`, `cocbot/`, `engine/`, `scripts/` and `data/`
 (migrations under `data/sql/` are skipped) and fails on anything that looks like a write of
 `hp_current`. That means a SQL string that assigns it or inserts it into `investigators`, a dict key, a
 subscript or attribute assignment, a `hp_current=` keyword, a `setattr`, `COLUMNS["hp"]`, or
@@ -53,7 +53,7 @@ cannot follow the key through mappings, helpers or SQL built at run time. The fa
 
 `CampaignService._set_value` also refuses `"hp"` at run time, with a `ValueError`.
 
-**`tests/test_roll_outcome.py`** fails when any file under `apps/`, `cocbot/`, `scripts/` or `data/` reads
+**`tests/test_roll_outcome.py`** fails when any file under `apps/`, `cocbot/`, `engine/`, `scripts/` or `data/` reads
 one of `met`, `effective_level`, `succeeded`, `headline` or `natural_met`. It looks for an attribute, a
 literal subscript, a `getattr` with a literal name, or importing `succeeded` from a module ending in
 `augment`. The failure says to use `cocbot.rolls.outcome.outcome(roll)`. The only exceptions are
@@ -61,7 +61,7 @@ literal subscript, a `getattr` with a literal name, or importing `succeeded` fro
 `cocbot/rolls/outcome.py`. It checks reads, not writes: an `UPDATE rolls SET effective_level` in a string is
 not seen. It cannot see a verdict rebuilt from the dice, the target or the natural level.
 
-**`tests/test_questions.py`** collects every class under `apps/discord_bot/`. A class with a discord.py
+**`tests/test_questions.py`** collects every class under `apps/discord_bot/` and `engine/discord/`. A class with a discord.py
 `View` or `Modal` among its bases (directly or through other classes in the folder) must also have a base
 that descends from `apps/discord_bot/posts/questions.py::Question`, for example `QuestionView`, `QuestionModal`
 or `Decision`, unless it is listed in `EXCEPTIONS`. The listed classes do not settle game state, or they
@@ -104,8 +104,8 @@ uses `cocbot/characters/skill_bases.py::skill_bases` for any value the player ha
 Write through `cocbot/characters/sheet_edit.py::SheetRestService`. Its backstory and key connection
 edits use `cocbot/characters/sheet_log.py::log_sheet_change` in the same transaction.
 
-Find the openers with `grep -rn "BEGIN IMMEDIATE" apps cocbot scripts` and
-`grep -rn "one_tx(" apps cocbot`. There are several patterns, and one call path can mix them.
+Find the openers with `grep -rn "BEGIN IMMEDIATE" apps cocbot engine scripts` and
+`grep -rn "one_tx(" apps cocbot engine`. There are several patterns, and one call path can mix them.
 
 - **The hand-rolled writer.** `if conn.in_transaction: conn.commit()`, then `BEGIN IMMEDIATE`, write,
   commit or roll back. It appears inline (`RollService.spend_luck`, `cocbot/pulp/service.py::PulpService._run`,
@@ -115,8 +115,8 @@ Find the openers with `grep -rn "BEGIN IMMEDIATE" apps cocbot scripts` and
   `cocbot/pulp/roll_talent_service.py::RollTalentService._begin`, `_begin` in `cocbot/rolls/opposed.py`,
   `cocbot/rolls/improvement.py` and `cocbot/campaigns/wounds.py`, and `_tx` in `cocbot/pulp/amnesia.py`. On a
   plain connection the first line commits whatever the caller had not committed yet.
-- **One transaction for several writers.** `cocbot/db/one_tx.py::one_tx` issues one `BEGIN IMMEDIATE`
-  and yields a `cocbot/db/one_tx.py::Shared` connection. On it a writer's `BEGIN` becomes a savepoint,
+- **One transaction for several writers.** `engine/storage/one_tx.py::one_tx` issues one `BEGIN IMMEDIATE`
+  and yields a `engine/storage/one_tx.py::Shared` connection. On it a writer's `BEGIN` becomes a savepoint,
   its commit releases the savepoint and its rollback undoes only its own writes. Everything commits when
   the block ends, and an exception rolls it all back. Inside it, `in_transaction` is false until a nested
   `BEGIN`, so the hand-rolled writers nest without committing early. `one_tx(conn, dry=True)` always rolls

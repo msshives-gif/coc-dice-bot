@@ -9,7 +9,7 @@ button, and the player presses Spend Luck. Who may write each value, and the gua
 [writes](writes.md). What survives a restart is in [restart](restart.md).
 
 For the throw itself, `cocbot/mechanics/check_dice.py::roll_d100_bonus_penalty_candidates`
-draws the units digit before the tens digits from `cocbot/mechanics/dice.py::roll_d10`.
+draws the units digit before the tens digits from `engine/rolling/dice.py::roll_d10`.
 `cocbot/mechanics/check_dice.py::bp_candidates_from` also reads dice already on the table
 when a talent changes the choices.
 
@@ -19,7 +19,7 @@ Two things to know before reading the hops:
   transaction on the first write and commits nothing by itself. Most writers here open their own
   transaction with the same few lines: commit whatever is open, `BEGIN IMMEDIATE`, write, commit or roll
   back. Called on a plain connection, such a writer quietly commits any earlier uncommitted work.
-- `cocbot/db/one_tx.py::one_tx` opens one `BEGIN IMMEDIATE` and hands out a `cocbot/db/one_tx.py::Shared`
+- `engine/storage/one_tx.py::one_tx` opens one `BEGIN IMMEDIATE` and hands out a `engine/storage/one_tx.py::Shared`
   connection. On it, each writer's `BEGIN` becomes a savepoint and its commit releases the savepoint, so
   nothing is committed until the outer block ends. A button that settles a stored question gets its
   transaction this way, from `cocbot/campaigns/questions.py::answering`.

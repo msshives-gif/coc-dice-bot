@@ -18,7 +18,7 @@ from cocbot.characters.collection import check_current
 from cocbot.errors import CharacterError, StaleScreen
 from cocbot.db.connection import get_conn, using_connection
 from cocbot.i18n import label, render
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 
 log = logging.getLogger(__name__)
 

@@ -147,7 +147,7 @@ class PulpService(LuckPreview):
             self._check_expected(expect, hero, outcome, all_luck=kind == "avoid_death")
             result = self._apply(actor_id, hero, kind, request_id, outcome, expect_rev=expect_rev)
             if in_tx is not None:         # what the spend pays for, in this transaction or not at all
-                from cocbot.db.one_tx import Shared
+                from engine.storage.one_tx import Shared
                 in_tx(Shared(self.conn), result.event_id)
         except Exception:
             self.conn.rollback()

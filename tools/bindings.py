@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.util import resolve_name
 
-from imports import (FUNCTIONS, catches_import_error, defined, dependencies, edges, files,
+from imports import (DISCORD_MODULES, FUNCTIONS, PROJECT, catches_import_error, defined, dependencies, edges, files,
                      graph, late_import, reachable, targets)
 
 
@@ -102,7 +102,7 @@ class WriteScan:
             # tools only: a function of this name elsewhere is somebody else's).
             stem = literal(expr.args[0])
             found = {m for m, p in self.paths.items()
-                     if m.startswith("apps.discord_bot.") and p.endswith(f"/{stem}.py")}
+                     if m.startswith(DISCORD_MODULES) and p.endswith(f"/{stem}.py")}
             if len(found) == 1:
                 return found
         if isinstance(expr, ast.Call) and "importlib.import_module" in self.objects(expr.func, seen):
@@ -176,7 +176,7 @@ class WriteScan:
 
 
 def attribute_writes(root, index, unresolved):
-    paths = files(root, ("apps", "cocbot", "scripts", "tools", "tests"))
+    paths = files(root, (*PROJECT, "scripts", "tools", "tests"))
     if (root / "conftest.py").is_file():
         paths["conftest"] = "conftest.py"
     writes = defaultdict(list)

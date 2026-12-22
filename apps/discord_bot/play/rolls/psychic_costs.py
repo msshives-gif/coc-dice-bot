@@ -38,7 +38,7 @@ from cocbot.pulp.service import PulpService
 from cocbot.ui.wound_text import state_lines, wound_text
 from cocbot.pulp.states import UNCONSCIOUS_CON, held
 from cocbot.campaigns.hits import dead, plan
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns.questions import check
 from cocbot.characters.check_target import CheckTargetError
 

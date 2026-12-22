@@ -18,7 +18,7 @@ from cocbot.i18n import Msg
 from cocbot.rolls import combined as CR
 from cocbot.rolls.service import check_typed_dice
 from cocbot.pulp.roll_talent_service import RollTalentService
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.pulp.judged import waiting
 from cocbot.combat_skill import SINGLE, switched      # a machine gun's single shot: Rifle
 from cocbot.combat_ammo import refuse_empty

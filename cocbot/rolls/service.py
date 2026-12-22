@@ -31,7 +31,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.collection import check_current, playing_campaign, touch
 from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.db.connection import install_functions
-from cocbot.db.channel_links import thread_parent
+from engine.storage.channel_links import thread_parent
 from cocbot.db.sheet_outbox import current
 from cocbot.i18n import Msg, age_seconds, render
 from cocbot.mechanics.checks import SuccessLevel

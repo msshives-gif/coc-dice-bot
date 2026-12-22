@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 
 from cocbot.mechanics.check_dice import d100_check_details
-from cocbot.mechanics.dice import roll_dice
+from engine.rolling.dice import roll_dice
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import (
     SELF_HELP_SUCCEEDED as DONE,

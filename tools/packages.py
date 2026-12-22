@@ -8,6 +8,10 @@ only. Each whole file follows its largest part by lines of definitions.
 LARGE lists any exceptions to the 700-line limit for Discord files.
 """
 
+ENGINE_ORDER = (
+    "game", "launch", "startup", "text", "errors", "config", "rolling",
+    "storage", "bootstrap", "characters", "table", "discord",
+)
 ORDER = (
     "event_kinds", "catalogue", "i18n", "errors", "config", "db", "mechanics", "characters", "posts",
     "campaigns", "creation", "bootstrap", "play", "sheet", "keeper", "reports", "recovery", "main",
@@ -73,11 +77,9 @@ INTENDED = {
     "cocbot/export/import_draft.py": "sheet",
     "cocbot/export/import_fields.py": "sheet",
     "cocbot/export/pdf_layout.py": "sheet",
-    "cocbot/game.py": "catalogue",
     "cocbot/export/sheet_import.py": "sheet",
     "cocbot/export/sheet_pdf.py": "sheet",
     "cocbot/i18n.py": "i18n",
-    "cocbot/launch.py": "config",
     "cocbot/mechanics/methods.py": "creation",
     "cocbot/occupations/__init__.py": "creation",
     "cocbot/occupations/allocation.py": "creation",
@@ -154,6 +156,9 @@ INTENDED = {
     "cocbot/ui/talent_text.py": "posts",
     "cocbot/ui/wound_text.py": "play/wounds",
     "cocbot/weapon_list.py": "play/combat",
+    "engine/__init__.py": "game",
+    "engine/game.py": "game",
+    "engine/launch.py": "launch",
 }
 
 TO_SPLIT = set()

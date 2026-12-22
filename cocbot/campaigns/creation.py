@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from cocbot.campaigns.rules import RAW_PROFILE, CampaignRules, from_json
-from cocbot.db.channel_links import linked_channel
+from engine.storage.channel_links import linked_channel
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.rulesets import PULP, normalize
 from cocbot.i18n import Msg

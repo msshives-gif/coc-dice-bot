@@ -10,8 +10,11 @@ bot applies is listed with its book page in `docs/PULP.md` and `docs/ROLLS.md`.
 The rules that are easy to break (no rulebook text, migration numbers, `pulp_events`, secrets,
 one running copy, pushing) are in [AGENTS.md](AGENTS.md). Read them; they are not repeated here.
 
-## The two layers
+## Shared engine and game layers
 
+- `engine/` holds the parts any game can use. It may import the standard library and
+  other engine modules in `ENGINE_ORDER`. Only `engine/discord/` may import discord.py
+  or other modules in `engine/discord/`. Keep launchers in `apps/`.
 - `cocbot/` holds the rules and the storage: dice, checks, investigators, campaigns, Pulp, the
   text catalogue, the database. It imports neither `apps` nor `discord`.
 - `apps/discord_bot/` holds what Discord sees: the slash commands, posts, embeds, buttons and
@@ -21,14 +24,17 @@ one running copy, pushing) are in [AGENTS.md](AGENTS.md). Read them; they are no
   Many `cocbot/` feature modules also import from it.
 - `apps/dashboard/` is an unfinished web scaffold. Nothing uses it.
 
-Within each layer, `tools/layers.py` checks the intended package order while files move.
-Existing exceptions are listed in `tools/layers_allowed.txt`.
+`tools/layers.py` checks package order. Game code can use the engine, with `engine/discord/`
+reserved for the Discord side. The engine cannot import a game or an app, even inside a
+function or a type guard. `tools/layers_allowed.txt` accepts no engine exceptions.
 
 ## Where each moment of play lives
 
 | Moment | Rules and storage | Discord |
 |---|---|---|
-| Rolling dice | `cocbot/mechanics/dice.py` (throws), `cocbot/rolls/expression.py` (sums), `cocbot/campaigns/checks.py::dice_terms` and `cocbot/characters/sheet_values.py::damage_bonus_of` (the investigator’s dice) | `apps/discord_bot/play/rolls/roll_command.py` (`/roll`) |
+| Finding the campaign for a channel or thread | `engine/storage/channel_links.py` | `apps/discord_bot/posts/channels.py` |
+| Engine package initializers | `engine/__init__.py`, `engine/rolling/__init__.py`, `engine/storage/__init__.py` | `engine/discord/__init__.py` |
+| Rolling dice | `engine/rolling/dice.py` (throws), `cocbot/rolls/expression.py` (sums), `cocbot/campaigns/checks.py::dice_terms` and `cocbot/characters/sheet_values.py::damage_bonus_of` (the investigator’s dice) | `apps/discord_bot/play/rolls/roll_command.py` (`/roll`) |
 | Rolling a check | `cocbot/mechanics/check_dice.py` (bonus and penalty dice), `cocbot/mechanics/checks.py` (success levels), `cocbot/rolls/push.py`, `cocbot/ui/roll_text.py`, `cocbot/rolls/check_run.py`, `cocbot/campaigns/checks.py`, `cocbot/characters/check_target.py`, `cocbot/skill_names.py`, `cocbot/rolls/service.py`, `cocbot/rolls/outcome.py`, `cocbot/pulp/roll_talents.py` (records and choices), `cocbot/pulp/roll_talent_service.py` (check and apply), `cocbot/ui/roll_talent_text.py` | `apps/discord_bot/play/rolls/check_command.py` (`/check`), `apps/discord_bot/play/rolls/check_subjects.py` (shared with `/keeper party`), `apps/discord_bot/play/rolls/keeper_pick_views.py`, `apps/discord_bot/play/rolls/check_post.py`, `apps/discord_bot/play/rolls/roll_views.py`, `apps/discord_bot/play/rolls/luck_views.py`, `apps/discord_bot/posts/replies.py`, `apps/discord_bot/play/rolls/check_embed.py`, `apps/discord_bot/play/rolls/after_roll.py`, `apps/discord_bot/play/rolls/failed_casting.py`, `apps/discord_bot/play/rolls/roll_actions.py`, `apps/discord_bot/play/rolls/followup_checks.py`, `apps/discord_bot/play/rolls/judged_undo.py`, `apps/discord_bot/play/rolls/psychic_costs.py` |
 | Opposed checks | `cocbot/rolls/opposed.py` | `apps/discord_bot/play/rolls/opposed_views.py`, `apps/discord_bot/recovery/opposed_recovery.py` |
 | Improvement and development | `cocbot/rolls/improvement.py` | `apps/discord_bot/play/rolls/improvement_views.py` |
@@ -42,9 +48,9 @@ Existing exceptions are listed in `tools/layers_allowed.txt`.
 | The Keeper Console | `cocbot/campaigns/roster.py` (conditions), `cocbot/campaigns/changes.py` (adjustments), `cocbot/campaigns/records.py` (events and resources), `cocbot/campaigns/service.py` (History and reverts), `cocbot/campaigns/adjust_parse.py`, `cocbot/ui/keeper_text.py`, `cocbot/ui/pulp_text.py` | `apps/discord_bot/keeper/keeper_cog.py` (`/keeper`), `apps/discord_bot/keeper/change_options.py`, `apps/discord_bot/keeper/rule_options.py`, `apps/discord_bot/keeper/roster_views.py` (roster and join requests), `apps/discord_bot/keeper/keeper_views.py` (detail and forms), `apps/discord_bot/keeper/console_history.py` (History and revert), `apps/discord_bot/keeper/console_panels.py` (shared panels), `apps/discord_bot/recovery/console_recovery.py` (pending confirmations), `apps/discord_bot/campaigns/campaign_context.py` (choose the campaign and investigator for a sheet, PDF or concealed check), `apps/discord_bot/keeper/sheet_and_check.py`, `apps/discord_bot/keeper/party_views.py` (private party readout and forms), `apps/discord_bot/keeper/party_prompts.py` (public rolls and awards) |
 | Campaigns | `cocbot/campaigns/membership.py` (roles and participation), `cocbot/campaigns/roster.py` (channels, join requests and rule settings), `cocbot/campaigns/lifecycle.py`, `cocbot/campaigns/rules.py`, `cocbot/ui/ruleset_text.py`, `cocbot/event_kinds.py` | `apps/discord_bot/campaigns/campaign_cog.py` (`/campaign`), `apps/discord_bot/campaigns/campaign_context.py` (shared with `/keeper`), `apps/discord_bot/campaigns/campaign_confirmations.py` (leave, remove and end), `apps/discord_bot/campaigns/join_views.py` (join offers after Finish), `apps/discord_bot/posts/post_views.py::announce`, `apps/discord_bot/posts/channels.py::keeper_mention` |
 | Pulp table actions | `cocbot/pulp/talents.py`, `cocbot/pulp/luck_preview.py` (costs and refusals), `cocbot/pulp/service.py` (actions and recovery), `cocbot/pulp/rules.py`, `cocbot/ui/talent_text.py`, `cocbot/ui/luck_text.py`, `cocbot/ui/table_text.py`, `cocbot/ui/pulp_text.py` (reference) | `apps/discord_bot/play/luck/pulp_cog.py`, `apps/discord_bot/play/luck/pulp_views.py`, `apps/discord_bot/play/sanity/table_targets.py`, `apps/discord_bot/play/sanity/table_views.py`, `apps/discord_bot/play/sanity/table_changes.py` |
-| Which game runs | `cocbot/game.py` (description type), `cocbot/coc.py` (Call of Cthulhu), `cocbot/startup.py` (selection), `cocbot/launch.py` (account and file checks), `cocbot/i18n.py`, `cocbot/preferences.py` (locale), `cocbot/db/repo_skill_defs.py` (skill names), `cocbot/config.py` | `apps/discord_bot/main.py` (entry point), `apps/discord_bot/coc_commands.py` (free commands and ready callbacks) |
-| Commands and startup | `cocbot/db/connection.py`, `cocbot/db/migrate.py`, `cocbot/bootstrap.py`, `cocbot/occupations/catalogue.py`, `cocbot/errors.py` | `apps/discord_bot/posts/response_watch.py`, offline launch in `tests/startup_game.py` and `tests/test_game_startup.py` |
-| Posting and shared controls | `cocbot/campaigns/questions.py`, `cocbot/ui/post_text.py`, `cocbot/db/one_tx.py` | `apps/discord_bot/posts/announcer.py`, `apps/discord_bot/posts/post_views.py`, `apps/discord_bot/posts/panels.py`, `apps/discord_bot/posts/questions.py`, `apps/discord_bot/posts/screen_tags.py`, `apps/discord_bot/play/post_gate.py`, `apps/discord_bot/play/once_views.py` |
+| Which game runs | `engine/game.py` (description type), `cocbot/coc.py` (Call of Cthulhu), `cocbot/startup.py` (selection), `engine/launch.py` (account and file checks), `cocbot/i18n.py`, `cocbot/preferences.py` (locale), `cocbot/db/repo_skill_defs.py` (skill names), `cocbot/config.py` | `apps/discord_bot/main.py` (entry point), `apps/discord_bot/coc_commands.py` (free commands and ready callbacks) |
+| Commands and startup | `cocbot/db/connection.py`, `cocbot/db/migrate.py`, `cocbot/bootstrap.py`, `cocbot/occupations/catalogue.py`, `cocbot/errors.py` | `engine/discord/response_watch.py`, offline launch in `tests/startup_game.py` and `tests/test_game_startup.py` |
+| Posting and shared controls | `cocbot/campaigns/questions.py`, `cocbot/ui/post_text.py`, `engine/storage/one_tx.py` | `apps/discord_bot/posts/announcer.py`, `apps/discord_bot/posts/post_views.py`, `apps/discord_bot/posts/panels.py`, `apps/discord_bot/posts/questions.py`, `apps/discord_bot/posts/screen_tags.py`, `apps/discord_bot/play/post_gate.py`, `apps/discord_bot/play/once_views.py` |
 | After a restart | `cocbot/campaigns/questions.py` | `apps/discord_bot/recovery/dead_buttons.py`, `apps/discord_bot/recovery/question_recovery.py`, `apps/discord_bot/recovery/roll_question_recovery.py`, `apps/discord_bot/recovery/screen_recovery.py`, `apps/discord_bot/recovery/play_control_recovery.py`, `apps/discord_bot/recovery/talent_recovery.py`, `apps/discord_bot/recovery/opposed_recovery.py`, `apps/discord_bot/recovery/console_recovery.py` |
 | Package initializers | — | `apps/discord_bot/__init__.py`, `apps/discord_bot/campaigns/__init__.py`, `apps/discord_bot/creation/__init__.py`, `apps/discord_bot/keeper/__init__.py`, `apps/discord_bot/play/__init__.py`, `apps/discord_bot/play/combat/__init__.py`, `apps/discord_bot/play/luck/__init__.py`, `apps/discord_bot/play/rolls/__init__.py`, `apps/discord_bot/play/sanity/__init__.py`, `apps/discord_bot/play/wounds/__init__.py`, `apps/discord_bot/posts/__init__.py`, `apps/discord_bot/recovery/__init__.py`, `apps/discord_bot/sheet/__init__.py` |
 
@@ -100,7 +106,7 @@ code, it names the pages to fix.
 When to write a test at all, and when to delete one: [AGENTS.md](AGENTS.md), "Pace and tests".
 
 `tests/test_event_kinds.py::test_luck_actions_have_history_kinds` checks every call under
-`cocbot/` to a method named `_apply` or `_run`, or to `pulp_change_in_tx`, regardless of receiver.
+`cocbot/` and `engine/` to a method named `_apply` or `_run`, or to `pulp_change_in_tx`, regardless of receiver.
 Pass a string literal from `PULP_LUCK` as the positional or keyword `kind`, including when
 using `partial`. Healing has its own History entry. List calls that forward a checked kind
 in `LUCK_EXEMPTIONS` with the file, enclosing function and reason. Rename unrelated
@@ -132,9 +138,10 @@ sequences. Use `--out .replay/upgrade.json` to inspect the replies and final sta
 
 ## Moving code
 
-Keep Python files under `apps/discord_bot/` and `cocbot/` at 700 lines or fewer, except for the text
+Keep Python files under `apps/discord_bot/`, `cocbot/` and `engine/` at 700 lines or fewer, except for the text
 catalogue in `cocbot/catalogue.py`. Split larger files by subject.
-`tests/test_layers.py` enforces both. `LARGE` in `tools/packages.py` sets an individual ceiling for
+`tests/test_layers.py` enforces the limit and checks that the table above names every engine and
+Discord file. `LARGE` in `tools/packages.py` sets an individual ceiling for
 a Discord file still above the limit.
 
 For whole modules, run `python tools/rehome.py MANIFEST --json plan.json` from the checkout
@@ -226,7 +233,9 @@ These apply to new code. Existing names are not renamed wholesale.
   type-only dependency, defer expensive work or registration, preserve a late lookup of a mutable
   or patched name, or avoid a binding conflict. Add a short comment saying why unless
   `tools/imports.py` reports the cycle.
-- **`cocbot` never imports `apps` or `discord`.** `tests/test_layers.py` checks this boundary.
+- **Keep game code out of `engine/`.** Use generic names such as `gm`, `character` and `check`.
+  Supply game-specific lookups through `engine/game.py::Game`. Keep references to game modules
+  in the game's description. `cocbot` never imports `apps`, `discord` or `engine.discord`.
 - **Discord package order.** Import from the same package or an earlier one in `tools/packages.py`.
   For an exception, import only the names needed as the first statement of the function or branch
   that needs it. Record the reason below. The list matches `tools/layers_allowed.txt`.

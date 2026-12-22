@@ -11,7 +11,7 @@ from cocbot.characters import sheet_edit, sheet_values as sr
 from cocbot.export import sheet_pdf as sp
 from cocbot.i18n import Msg, encode_msgs, render
 from cocbot.occupations.catalogue import occupation_name
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.rulesets import COC7E, PULP
 from cocbot.mechanics import generation
 from cocbot.pulp import data as pulp_data, rules as pulp_rules

@@ -12,7 +12,8 @@ from cocbot.characters.check_target import resolve_check_target
 from cocbot.characters.service import InvestigatorService
 from cocbot.errors import InvalidState, ValidationError
 from cocbot.db import repo_investigators as repo
-from cocbot.mechanics import dice, generation
+from engine.rolling import dice
+from cocbot.mechanics import generation
 from cocbot.mechanics.checks import CheckRules, SuccessLevel
 from cocbot.mechanics.derived import compute_derived
 from cocbot.characters.skill_bases import skill_bases

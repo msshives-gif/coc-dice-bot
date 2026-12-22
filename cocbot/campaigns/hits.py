@@ -15,7 +15,7 @@ from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, render
 from cocbot.pulp import rules, states
 from cocbot.rulesets import PULP
-from cocbot.db.one_tx import Shared
+from engine.storage.one_tx import Shared
 from cocbot.characters.sheet_log import playing_campaign_id
 from cocbot.characters.models import CHAR_COLUMNS
 from cocbot.campaigns.adjust_parse import parse_adjust

@@ -25,7 +25,7 @@ from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.skill_names import skill_name
 from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held, MAJOR_WOUND, STABILISED
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 
 log = logging.getLogger(__name__)
 

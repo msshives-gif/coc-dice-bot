@@ -14,7 +14,7 @@ from cocbot.db import repo_investigators as repo
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, render
 from cocbot.pulp import rules as R
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.ui.table_text import table_text
 
 

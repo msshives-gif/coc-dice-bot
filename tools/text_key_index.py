@@ -12,7 +12,7 @@ Rules:
   name is a work label rather than a word (it contains a digit or starts
   with ``fx``), because those are the names a reader cannot guess. Every
   other family is merged into one ``other`` row that lists them.
-* "Used in" lists the modules under ``apps/`` and ``cocbot/`` (not the
+* "Used in" lists the modules under ``apps/``, ``cocbot/`` and ``engine/`` (not the
   catalogue itself) that hold a string literal which is a key of the family,
   or the start of one up to an underscore (``"lvl_"`` in ``f"lvl_{name}"``).
   Keys built entirely from run-time values are not found this way.
@@ -234,7 +234,7 @@ def literal_uses() -> dict[str, Counter]:
     uses: dict[str, Counter] = defaultdict(Counter)
     # Keep rendering defaults out of the usage counts in both layouts.
     excluded = {ROOT / "cocbot/catalogue.py", ROOT / "cocbot/i18n.py"}
-    for top in ("apps", "cocbot"):
+    for top in ("apps", "cocbot", "engine"):
         for path in sorted((ROOT / top).rglob("*.py")):
             if path in excluded or "__pycache__" in path.parts:
                 continue

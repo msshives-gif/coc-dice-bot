@@ -10,8 +10,8 @@ from discord import app_commands
 
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.channels import FORUMS, channel_scope
-from apps.discord_bot.posts.response_watch import watch_response
-from cocbot.db.channel_links import current_channel, in_thread
+from engine.discord.response_watch import watch_response
+from engine.storage.channel_links import current_channel, in_thread
 from cocbot.db.connection import get_conn
 from cocbot.db.sheet_outbox import current, prune, request
 from cocbot.i18n import render

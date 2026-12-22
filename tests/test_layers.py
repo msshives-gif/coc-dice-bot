@@ -1,22 +1,33 @@
-"""The only dependencies on the Discord layer that may remain. Remove entries as they move."""
+"""Package boundaries, engine vocabulary and file size limits."""
+import ast
 from collections import Counter
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tokenize
 
 from tools.imports import Index, boundary
 from tools.packages import LARGE
 
-ALLOWED = Counter()
 
-
-def test_cocbot_dependencies():
+def test_engine_and_cocbot_dependencies():
     root = Path(__file__).resolve().parents[1]
-    index = Index(root, ("cocbot",), include=lambda text: b"apps" in text or b"discord" in text)
-    found = Counter((e.source, e.scope, e.target, bound, origin.split("::")[-1])
-                    for e in index.edges if boundary(e) for bound, origin in e.names.items())
-    assert found == ALLOWED, f"new imports {found - ALLOWED}, remove exemptions {ALLOWED - found}"
+    index = Index(root, ("cocbot", "engine"))
+    assert not (bad := [e for e in index.edges if boundary(e)]), bad
+
+
+def test_engine_names():
+    root = Path(__file__).resolve().parents[1]
+    game_words = re.compile("keeper|investigator|sanity|luck|mythos|pulp", re.I)
+    for path in (root / "engine").rglob("*.py"):
+        with path.open("rb") as stream:
+            for token in tokenize.tokenize(stream.readline):
+                if token.type == tokenize.NAME:
+                    assert not game_words.search(token.string), (path, token)
+        for node in ast.walk(ast.parse(path.read_bytes())):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                assert not node.value.startswith(("cocbot", "apps.")), (path, node.lineno, node.value)
 
 
 def test_package_order():
@@ -27,9 +38,10 @@ def test_package_order():
 def test_discord_file_size():
     root = Path(__file__).resolve().parents[1]
     sizes = {path.relative_to(root).as_posix(): len(path.read_text(encoding="utf8").splitlines())
-             for path in (root / "apps/discord_bot").rglob("*.py")}
+             for folder in ("apps/discord_bot", "engine") for path in (root / folder).rglob("*.py")}
     table = (root / "CONTRIBUTING.md").read_text(encoding="utf8").split("## Where each moment of play lives")[1].split("\n## ")[0]
-    assert not (missing := sizes.keys() - set(re.findall(r"apps/discord_bot/[\w/]+\.py", table))), sorted(missing)
+    listed = set(re.findall(r"(?:apps/discord_bot|engine)/[\w/]+\.py", table))
+    assert not (missing := sizes.keys() - listed), sorted(missing)
     problems = []
     for path, lines in sorted(sizes.items()):
         limit = LARGE.get(path, 700)

@@ -13,7 +13,7 @@ def test_only_roll_storage_and_outcome_read_raw_verdicts():
     forbidden = {"met", "effective_level", "succeeded", "headline", "natural_met"}
     candidate = re.compile(r"\b(" + "|".join(forbidden) + r")\b")
     violations = []
-    for folder in ("apps", "cocbot", "scripts", "data"):
+    for folder in ("apps", "cocbot", "engine", "scripts", "data"):
         for path in (root / folder).rglob("*.py"):
             name = path.relative_to(root).as_posix()
             if name in allowed:

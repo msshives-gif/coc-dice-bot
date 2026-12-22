@@ -32,7 +32,8 @@ from cocbot.campaigns.records import resource_max, resource_value
 from cocbot.campaigns.service import CampaignService
 from cocbot.errors import InvalidState, NotFound
 from cocbot.i18n import Msg, render
-from cocbot.mechanics import check_dice, dice
+from cocbot.mechanics import check_dice
+from engine.rolling import dice
 from cocbot.mechanics.checks import CheckResult, SuccessLevel, success_level
 from cocbot.pulp import states as S, rules as R
 

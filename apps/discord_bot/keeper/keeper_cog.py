@@ -26,7 +26,7 @@ from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.membership import KEEPER_ROLES, ROLE_KEEPER, Campaign
 from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError, NotFound
-from cocbot.db.channel_links import linked_channel, thread_parent
+from engine.storage.channel_links import linked_channel, thread_parent
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_investigators import get as repo_get
 from cocbot.i18n import Msg, render

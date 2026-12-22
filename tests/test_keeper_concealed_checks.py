@@ -4,6 +4,7 @@ Psychology is set to 60, so 10 is an Extreme success.
 """
 import unittest
 
+from engine.rolling import dice
 from tests.fakes import HAVE_DISCORD
 from tests import test_roll_discord as base
 from tests.test_roll_discord import ALICE, BOB, GUILD, KEEPER, LOUNGE, TABLE, d100, it
@@ -96,7 +97,6 @@ class KeeperConcealedChecksTests(unittest.TestCase):
     def test_concealed_check_gets_the_automatic_talent_die_check_gives(self):
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvestigatorService
-        from cocbot.mechanics import dice
         from cocbot.pulp.service import PulpService
         from tests.helpers import SeqRandom
         from tests.test_roll_discord import FULL

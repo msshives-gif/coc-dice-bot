@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import discord
 
+from engine.rolling import dice as _dice
 from apps.discord_bot.play.sanity.table_targets import Target, channel_linked, no_pulp_talents
 from apps.discord_bot.play.sanity.table_views import table_view
 from apps.discord_bot.posts import announcer, replies
@@ -72,7 +73,6 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         return svc.require_keeper(interaction.user.id, cid), svc.entry(interaction.user.id, cid, iid).investigator
 
     temporary: list = []
-    from cocbot.mechanics import dice as _dice
     recall_hours = _dice.roll_dice(1, 10)[0]       # rolled now, used only for a hero not insane
 
     def after(svc: CampaignService, camp, inv, changes) -> None:

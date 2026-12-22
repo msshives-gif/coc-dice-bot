@@ -6,7 +6,7 @@ from typing import Callable, List, Optional
 
 from cocbot.config import GAME, settings
 from cocbot.db.migrate import migrate
-from cocbot.game import resolve
+from engine.game import resolve
 
 
 def bootstrap(conn: sqlite3.Connection, log: Optional[Callable[[str], None]] = None) -> List[str]:

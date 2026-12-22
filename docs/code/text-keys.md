@@ -66,7 +66,7 @@ English error so the stale-screen handler can try the editor.
 How the table is made: a key's family is the part before its first underscore (`fx18y_phobias_48` is in `fx18y`). A
 family has its own row if it has at least five keys, or if its name is a work label rather than a word (it holds a
 digit or starts with `fx`), because those are the names a reader cannot guess. The remaining small word families
-share the `other` row, which names them. "Used in" lists the modules under `apps/` and `cocbot/` with a string
+share the `other` row, which names them. "Used in" lists the modules under `apps/`, `cocbot/` and `engine/` with a string
 literal that is a key of the family, or the start of one up to an underscore (so `f"lvl_{name}"` counts for `lvl`),
 most uses first. A key built entirely from run-time values (an f-string that starts with a variable) is not found;
 those are listed at the end of this page where they matter. "What it is" is written by hand, in `WHAT` inside the script.

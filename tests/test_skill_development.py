@@ -2,6 +2,7 @@
 import random
 import unittest
 
+from engine.rolling import dice
 from tests.fakes import HAVE_DISCORD
 from tests.helpers import SeqRandom, fresh_db
 
@@ -22,7 +23,6 @@ class SkillDevelopmentTests(unittest.TestCase):
         svc.set_skill(ALICE, self.ada, "Stealth", 60)
 
     def tearDown(self):
-        from cocbot.mechanics import dice
         dice.set_rng(random.Random())
         self.conn.close()
 
@@ -57,7 +57,6 @@ class SkillDevelopmentTests(unittest.TestCase):
     def test_house_rule_offers_the_tick_on_a_failed_skill_roll_and_not_on_a_success(self):
         from cocbot.campaigns.checks import plan_check
         from cocbot.campaigns.service import CampaignService
-        from cocbot.mechanics import dice
         from cocbot.rolls.improvement import offer
         from cocbot.rolls.service import RollService
         svc = CampaignService(self.conn)
@@ -81,7 +80,6 @@ class SkillDevelopmentTests(unittest.TestCase):
         """A tick never changes a value, what is trained or what a base follows; it survives its value
         being cleared; a copy has none; Luck spent on the roll that set it takes it back."""
         from cocbot.characters.service import InvestigatorService
-        from cocbot.mechanics import dice
         from cocbot.pulp.service import PulpService
         from cocbot.rolls.improvement import set_tick, tick_from_roll, ticked
         from cocbot.rolls.service import RollService

@@ -30,7 +30,7 @@ def test_sheet_writes_have_triggers():
         tables = {name for name, in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
                   if name.startswith("investigator") or name in ("campaign_conditions", "carried_marks")}
         triggers = dict(conn.execute("SELECT name,sql FROM sqlite_master WHERE type='trigger'"))
-        files = [p for folder in ("cocbot", "apps", "data/sql") for p in Path(folder).rglob("*")
+        files = [p for folder in ("cocbot", "apps", "engine", "data/sql") for p in Path(folder).rglob("*")
                  if p.suffix in (".py", ".sql")]
         for table in tables - drafts:
             for op in (("UPDATE",) if table == "investigators" else ("INSERT", "UPDATE", "DELETE")):

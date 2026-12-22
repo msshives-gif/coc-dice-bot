@@ -149,13 +149,13 @@ class LuckCalls(ast.NodeVisitor):
 
 
 def test_luck_actions_have_history_kinds():
-    root = Path(__file__).resolve().parents[1] / "cocbot"
+    root = Path(__file__).resolve().parents[1]
     seen = set()
-    for path in sorted(root.rglob("*.py")):
+    for path in sorted(p for folder in ("cocbot", "engine") for p in (root / folder).rglob("*.py")):
         source = path.read_bytes()
         if not any(name in source for name in (b"_apply", b"_run", b"pulp_change_in_tx")):
             continue
-        calls = LuckCalls(path.relative_to(root).as_posix())
+        calls = LuckCalls(path.relative_to(root).as_posix().removeprefix("cocbot/"))
         calls.visit(ast.parse(source, filename=str(path)))
         seen |= calls.actions
     # Every file is scanned, so a call site added anywhere is checked; the known ones must be found.

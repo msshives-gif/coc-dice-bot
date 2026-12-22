@@ -9,6 +9,7 @@ from typing import Dict, Optional
 
 import discord
 
+from engine.rolling.dice import current_rng
 from apps.discord_bot.posts import announcer, replies
 
 from apps.discord_bot.posts.questions import Decision, QuestionView
@@ -262,7 +263,6 @@ def development_text(conn, dev: imp.Development, lang: str) -> str:
 
 def run_development(db_path: str, actor_id: object, investigator_id: int, campaign_id: Optional[int], lang: str,
                     channel_id: object = None) -> str:
-    from cocbot.mechanics.dice import current_rng
     with get_conn(db_path) as conn:
         dev = imp.develop(conn, actor_id, investigator_id, current_rng(), campaign_id=campaign_id,
                           channel_id=channel_id)

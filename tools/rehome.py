@@ -45,9 +45,10 @@ import tokenize
 
 from bindings import References, Repository, literal
 from docs_check import CODE_SPAN, FENCE
-from imports import Index, module_name
+from imports import PROJECT, Index, module_name
+from layers import reject_engine_exceptions
 
-ROOTS = ("apps", "cocbot", "tests", "tools", "scripts")
+ROOTS = (*PROJECT, "tests", "tools", "scripts")
 SKIP = {".git", ".venv", "venv", ".replay", ".pytest_cache", "__pycache__",
         "_scratch", "node_modules", ".mypy_cache", ".ruff_cache", "data/sheets", "docs/pulp"}
 SCAN = ("entry scan: main guards, shebangs, start commands, systemd, Docker, setup/pyproject, "
@@ -422,7 +423,7 @@ def mapped_strings(src, tree, files, moves, retired):
                     yield k, None, "drop package map"
                 elif old in files:
                     new = files[old]
-                    rel = new.removeprefix("apps/discord_bot/").removeprefix("cocbot/")
+                    rel = new.removeprefix("apps/discord_bot/").removeprefix("cocbot/").removeprefix("engine/")
                     physical, sep, _ = rel.partition("/")
                     if sep and package and physical == package.partition("/")[0]:
                         yield k, None, "drop package map"
@@ -431,11 +432,10 @@ def mapped_strings(src, tree, files, moves, retired):
         elif src.path == "tests/test_questions.py" and label == "EXCEPTIONS":
             for k in stmt.value.keys:
                 for old, new in files.items():
-                    if old.startswith("apps/discord_bot/") and literal(k) == Path(old).stem:
+                    if old.startswith(("apps/discord_bot/", "engine/discord/")) and literal(k) == Path(old).stem:
                         yield k, Path(new).stem, "question stem"
         elif (src.path.startswith("tools/") and label.isupper()
-              and (isinstance(stmt.value, (ast.Dict, ast.Set)) or "ALLOW" in label or "MAP" in label)
-              or src.path == "tests/test_layers.py" and label == "ALLOWED"):
+              and (isinstance(stmt.value, (ast.Dict, ast.Set)) or "ALLOW" in label or "MAP" in label)):
             for n in ast.walk(stmt.value):
                 if value := literal(n):
                     if new := files.get(value) or target(value, moves):
@@ -565,8 +565,10 @@ def plan(paths, report, manifest_path, json_path):
                 compile(result.encode(), path, "exec")
                 for a, b, new, kind, line in src.edits:
                     shifts[path].append((line, new.count("\n") - src.text[a:b].count("\n")))
-            if path == "tools/layers_allowed.txt" and "#" not in result:
-                result = src.newline.join(sorted(result.splitlines())) + (src.newline if result.endswith("\n") else "")
+            if path == "tools/layers_allowed.txt":
+                reject_engine_exceptions(result.splitlines())
+                if "#" not in result:
+                    result = src.newline.join(sorted(result.splitlines())) + (src.newline if result.endswith("\n") else "")
             output[paths.get(path, path)] = result.encode("utf-8", errors="surrogateescape")
     for marker in create:
         output[marker] = b""

@@ -24,7 +24,7 @@ from cocbot.characters.collection import check_current, touch
 from cocbot.characters.models import Investigator, STATUS_DRAFT, STATUS_READY
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.db import repo_investigators as repo
-from cocbot.db.channel_links import linked_channel
+from engine.storage.channel_links import linked_channel
 from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg, render
 from cocbot.db.repo_skill_defs import skill_names

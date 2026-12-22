@@ -5,7 +5,7 @@ For every Markdown file at the repository root and under ``docs/`` (not
 git-excluded working papers):
 
 * every relative link ``[text](target)`` resolves to a file or folder;
-* every repository path written in backticks (``apps/...``, ``cocbot/...``,
+* every repository path written in backticks (``apps/...``, ``cocbot/...``, ``engine/...``,
   ``tests/...``, ``tools/...``, ``scripts/...``, ``data/...``, ``docs/...``)
   exists, unless it is on ``NOT_YET`` below;
 * every ``path.py::name`` reference names a function, class or assignment
@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # were removed on purpose.
 SKIP_DIRS = ("docs/audit/", "docs/pulp/", "docs/AUDIT.md")
 
-PREFIXES = ("apps", "cocbot", "tests", "tools", "scripts", "data", "docs")
+PREFIXES = ("apps", "cocbot", "engine", "tests", "tools", "scripts", "data", "docs")
 
 # Paths the pages name on purpose although they are not in a fresh clone:
 # git-ignored local folders and files.

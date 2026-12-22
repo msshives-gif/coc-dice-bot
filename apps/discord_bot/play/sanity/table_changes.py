@@ -25,7 +25,7 @@ from cocbot.db.sheet_outbox import typed
 from cocbot.i18n import Msg, render
 from cocbot.mechanics import generation
 from cocbot.pulp import table_effects as TE
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.rulesets import PULP
 from cocbot.ui.quick_adjust_text import change_line, escape_markdown, result_text, format_hit
 

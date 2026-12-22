@@ -11,8 +11,8 @@ from cocbot.campaigns.membership import KEEPER_ROLES, Membership
 from cocbot.event_kinds import SANITY_MYTHOS
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.i18n import Msg, stored_time
-from cocbot.db.one_tx import one_tx
-from cocbot.db.channel_links import linked_channel, thread_parent
+from engine.storage.one_tx import one_tx
+from engine.storage.channel_links import linked_channel, thread_parent
 
 
 # Unlike opener_keeper, these do not bind the decision to the person who opened it.

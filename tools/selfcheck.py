@@ -59,8 +59,8 @@ def history(pair):
                     ["git", "cat-file", "-e", rev + "^{commit}"], cwd=TOOLS,
                     capture_output=True, timeout=15).returncode:
                 return None, f"SKIP {case} git or commit {rev} unavailable"
-            result = subprocess.run(["git", "archive", "--format=zip", rev,
-                                     "apps", "cocbot", "scripts", "tests", "tools"],
+            result = subprocess.run(["git", "archive", "--format=zip", rev, "--",
+                                     ":(glob)**/*.py", ":(exclude,glob)**/.env*", ":(exclude)data/sheets"],
                                     cwd=TOOLS.parent, capture_output=True, check=True, timeout=30)
             with zipfile.ZipFile(io.BytesIO(result.stdout)) as archive:
                 archive.extractall(root / rev, [p for p in archive.namelist() if p.endswith(".py")])
@@ -285,6 +285,26 @@ def layers(root):
         return answer("layers " + label, run(script, src, mode) if mode else run(script, src), code, *messages)
 
     yield check("honest", 0, "0 top-level back-edges, 0 function-level pairs")
+    tree(src, {"engine/rolling/dice.py": "import random",
+               "engine/discord/post.py": "import discord\nfrom engine.rolling import dice"})
+    yield check("engine dependencies", 0, "0 top-level back-edges, 0 function-level pairs")
+    dice = src / "engine/rolling/dice.py"
+    for label, code, target in [
+        ("top", "import cocbot.old", "cocbot.old"),
+        ("local", "def roll():\n    from apps.discord_bot.posts import post", "apps.discord_bot.posts.post"),
+        ("other game", "import othergame.rules", "othergame.rules"),
+        ("type only", "if TYPE_CHECKING:\n    import cocbot", "cocbot"),
+        ("discord", "import discord", "discord"),
+    ]:
+        dice.write_text(code)
+        yield check("engine " + label, 1, "forbidden import: engine.rolling.dice -> " + target)
+    dice.write_text("import cocbot.old")
+    yield check("engine write refused", 1, "forbidden import: engine.rolling.dice -> cocbot.old",
+                mode="--write-allowed")
+    dice.write_text("")
+    baseline.write_text("local engine.rolling.dice -> rules.db\n")
+    yield check("engine exception", 1, "no layer exceptions for engine: local engine.rolling.dice -> rules.db")
+    baseline.write_text("")
     old = src / "cocbot/old.py"
     top = "import cocbot.sheet.edit\n"
     local = "def f():\n    import cocbot.sheet.edit\n"
@@ -450,6 +470,11 @@ def rehome(root):
     before = tree(root / "before", files)
     after = tree(root / "after", files)
     manifest = root / "manifest"
+    blocked = tree(root / "blocked", {"apps/__init__.py": "", old: "score = 1\n",
+                                      "tools/layers_allowed.txt": "local cocbot.game -> rules.db\n"})
+    manifest.write_text(f"{old} -> engine/game.py\n")
+    yield answer("rehome engine exception", run("rehome.py", manifest, cwd=blocked),
+                 2, "no layer exceptions for engine: local engine.game -> rules.db")
     manifest.write_text(f"{old}::score -> {new}::score\n")
     yield answer("rehome definition", run("rehome.py", manifest, "--apply", cwd=after),
                  2, "only whole-module moves")

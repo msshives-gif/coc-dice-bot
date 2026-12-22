@@ -13,6 +13,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+from engine.rolling import dice
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE as MAX
 from tests.helpers import SeqRandom, prepared_db
 from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse
@@ -35,7 +36,6 @@ def choice(value):
 
 
 def feed(*values):
-    from cocbot.mechanics import dice
     dice.set_rng(SeqRandom(values))
 
 
@@ -97,7 +97,6 @@ class PulpDiscordTests(unittest.TestCase):
         register_commands(self.bot)
 
     def tearDown(self):
-        from cocbot.mechanics import dice
         dice.set_rng(random.Random())
         try:
             self.loop.run_until_complete(self.bot.close())

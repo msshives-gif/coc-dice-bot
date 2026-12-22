@@ -16,7 +16,7 @@ from apps.discord_bot.posts.panels import Ctx, service, OwnedView
 from cocbot import weapon_list as WL
 from cocbot.characters import sheet_edit, sheet_values
 from cocbot.campaigns.modern import modern_on
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.characters.models import Investigator
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn

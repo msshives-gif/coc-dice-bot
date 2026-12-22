@@ -50,7 +50,7 @@ def test_discord_question_bases():
     """
     root = Path(__file__).resolve().parents[1]
     classes = []
-    for path in sorted((root / "apps/discord_bot").rglob("*.py")):
+    for path in sorted(p for folder in ("apps/discord_bot", "engine/discord") for p in (root / folder).rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8-sig"))
         for node in ast.walk(tree):
             if isinstance(node, ast.ClassDef):

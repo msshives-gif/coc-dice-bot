@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
+from engine.rolling.dice import current_rng
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.errors import InvalidState, ValidationError
@@ -317,8 +318,7 @@ def backstory_asks(t: Taken) -> List[int]:
 # --- the writers -------------------------------------------------------------------------------------------------
 
 def _roll(expr: str) -> Dict[str, object]:
-    """'1D10' or '1D10+5' rolled once with the bot's dice (cocbot.mechanics.dice.current_rng)."""
-    from cocbot.mechanics.dice import current_rng
+    """'1D10' or '1D10+5' rolled once with the bot's dice (engine.rolling.dice.current_rng)."""
     count, rest = expr.upper().split("D", 1)
     sides, _, plus = rest.partition("+")
     dice = [current_rng().randint(1, int(sides)) for _ in range(int(count or 1))]

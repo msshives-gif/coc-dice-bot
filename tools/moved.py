@@ -1,6 +1,6 @@
 """python tools/moved.py BEFORE AFTER [MANIFEST] [--json FILE]
 
-Check Python under apps, cocbot and scripts without importing it. Use relative
+Check Python under apps, cocbot, engine and scripts without importing it. Use relative
 paths, one declaration per line (# comments). For example:
 
     cocbot/a.py::check -> cocbot/b.py::judge
@@ -109,9 +109,9 @@ import time
 import tokenize
 
 from bindings import Classes, LiftProof, command_callback, references, report_unresolved
-from imports import DEFINITIONS, TRIES, Index, defined, edges, module_name, type_test
+from imports import DEFINITIONS, PROJECT, TRIES, Index, defined, edges, module_name, type_test
 
-FOLDERS = ("apps", "cocbot", "scripts")
+FOLDERS = (*PROJECT, "scripts")
 
 
 def manifest_key(item):
@@ -947,7 +947,7 @@ def lifted_imports(args, before, after, moves, gone, problems, uses):
                 problem = f"import left {guard} guard"
             elif not new[dest]:
                 problem = "missing destination function"
-            elif target.partition(".")[0] not in sys.stdlib_module_names | {"apps", "cocbot", "discord"}:
+            elif target.partition(".")[0] not in sys.stdlib_module_names | {*PROJECT, "discord"}:
                 problem = f"third-party import {target}"
             else:
                 problem = (left.check(src, old[scope], name, origin, False) or

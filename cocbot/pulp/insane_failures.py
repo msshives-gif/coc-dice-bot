@@ -10,7 +10,7 @@ from cocbot import combat
 from cocbot.rolls.outcome import outcome
 from cocbot.errors import InvalidState
 from cocbot.i18n import Msg
-from cocbot.mechanics import dice
+from engine.rolling import dice
 from cocbot.pulp import augment, roll_talents as RT
 from cocbot.rolls.service import RollService
 from cocbot.rulesets import PULP

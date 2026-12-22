@@ -19,7 +19,7 @@ from cocbot.i18n import Msg, label, localize, render
 from cocbot.combat_ammo import EmptyGun, ShortGun
 from cocbot import combat as C, combat_ammo as A
 from cocbot.characters import sheet_edit, sheet_values
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from apps.discord_bot.posts.screen_tags import tag, tag_form
 
 WINDOW = 10 * 60                # the refusal's and the question's buttons stay this long

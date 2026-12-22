@@ -20,7 +20,7 @@ from cocbot.characters import experience
 from cocbot.errors import CharacterError
 from cocbot.db import repo_investigators as repo
 from cocbot.db.connection import get_conn
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.i18n import label, localize, render
 from cocbot.pulp.rules import halve_sanity_loss
 from cocbot.rolls.service import RollService

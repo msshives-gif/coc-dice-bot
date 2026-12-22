@@ -27,7 +27,7 @@ from cocbot.characters.service import InvestigatorService
 from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg, render
 from cocbot.db.repo_skill_defs import skill_names
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.mechanics.generation import characteristic_max
 from cocbot.characters.sheet_log import as_keeper, followed
 from cocbot.characters.skill_bases import skill_bases

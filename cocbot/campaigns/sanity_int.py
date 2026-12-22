@@ -21,7 +21,7 @@ from cocbot.characters.check_target import named_roll_for
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.event_kinds import SANITY_INSANITY as INSANITY, SANITY_INT as INT_ROLL, SANITY_INT_AFTER as INT_LUCK
 from cocbot.i18n import Msg, render
-from cocbot.mechanics import dice
+from engine.rolling import dice
 from cocbot.pulp.roll_talents import chain
 from cocbot.rolls.outcome import outcome
 

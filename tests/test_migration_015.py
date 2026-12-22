@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from engine.rolling import dice
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.bootstrap import bootstrap
 from cocbot.db.connection import connect
@@ -115,7 +116,6 @@ class Migration015Tests(unittest.TestCase):
     def test_new_targets_and_ids_continue_after_upgrade(self):
         from cocbot.campaigns.checks import plan_check
         from cocbot.characters.service import InvestigatorService
-        from cocbot.mechanics import dice
         from cocbot.rolls.service import RollService
         from tests.helpers import SeqRandom
         conn = self.old_database()

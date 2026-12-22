@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from cocbot.campaigns.checks import plan_check
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.mechanics import dice
+from engine.rolling import dice
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.ui.roll_text import detail_fields, recent_line, result_lines
 from tests.helpers import SeqRandom

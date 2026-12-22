@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
+from engine.rolling import dice
 from tests.helpers import SeqRandom
 from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse
 
@@ -35,7 +36,6 @@ def d100(*values):
     for v in values:
         v = 0 if v == 100 else v
         seq += [v % 10, v // 10]
-    from cocbot.mechanics import dice
     dice.set_rng(SeqRandom(seq))
 
 
@@ -68,7 +68,6 @@ class RollDiscordTests(unittest.TestCase):
         register_commands(self.bot)
 
     def tearDown(self):
-        from cocbot.mechanics import dice
         dice.set_rng(random.Random())
         try:
             self.loop.run_until_complete(self.bot.close())

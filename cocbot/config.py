@@ -11,7 +11,7 @@ except ImportError:  # offline tools and installations without the optional depe
     dotenv_values = load_dotenv = None
 
 from cocbot.i18n import render
-from cocbot.launch import names_original, os_path, same_file, token_bot_id, valid_id
+from engine.launch import names_original, os_path, same_file, token_bot_id, valid_id
 from cocbot.startup import DEFAULT, current
 
 GAME = current()

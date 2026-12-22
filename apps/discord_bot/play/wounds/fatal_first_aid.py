@@ -23,7 +23,7 @@ from cocbot.campaigns.standing import refusal, pulp_changed, require_pulp
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.pulp.roll_actions import HEAL_SKILLS, heal_roll
 from cocbot.pulp.states import DEAD, DYING, STABILISED, held, fatal_ruling
 from cocbot.rolls.combined import as_skill

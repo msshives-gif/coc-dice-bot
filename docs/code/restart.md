@@ -249,7 +249,7 @@ roll itself.
 1. `apps/discord_bot/main.py::CocBot.dispatch` sees every `interaction` event. In the same synchronous call
    in which discord.py handed the press to its view store, it calls
    `apps/discord_bot/recovery/dead_buttons.py::catch`. Before that check,
-   `apps/discord_bot/posts/response_watch.py::watch_response` times the first answer, including a defer,
+   `engine/discord/response_watch.py::watch_response` times the first answer, including a defer,
    through discord.py 2.7's cached response (`_cs_response`). The first successful reply counts,
    including an error handler's reply. Answers taking over two seconds are logged individually.
    A single check after 90 seconds reports an unanswered interaction. Arrival delays over two seconds

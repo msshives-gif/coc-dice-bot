@@ -28,7 +28,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators
 from cocbot.rolls.service import RollService
 from cocbot.characters.sheet_edit import SheetRestService
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 
 log = logging.getLogger(__name__)
 

@@ -32,7 +32,7 @@ from cocbot.characters.check_target import (
 )
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import playing_campaign
-from cocbot.db.channel_links import thread_parent
+from engine.storage.channel_links import thread_parent
 from cocbot.errors import CharacterError
 from cocbot.characters.sheet_values import load_weapons
 from cocbot.combat_dual import with_args

@@ -12,8 +12,9 @@ from cocbot.characters.collection import touch
 from cocbot.errors import InvalidState
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
-from cocbot.mechanics import dice, generation
-from cocbot.db.one_tx import one_tx
+from engine.rolling import dice
+from cocbot.mechanics import generation
+from engine.storage.one_tx import one_tx
 from cocbot.rolls.service import RollService
 
 

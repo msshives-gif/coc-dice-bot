@@ -17,7 +17,7 @@ from cocbot.pulp.runs import (stray_roll,       # Insane accuracy's missed shot 
 from cocbot.rolls.opposed import answered
 from cocbot.rolls.service import RollService
 from cocbot.db import repo_investigators
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.rolls import expression

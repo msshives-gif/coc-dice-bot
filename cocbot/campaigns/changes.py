@@ -6,7 +6,7 @@ from typing import Dict, List, Optional
 from cocbot import event_kinds as ek
 from cocbot.campaigns.records import COLUMNS, MP_CEILING, RESOURCES, ResourceChange, resource_max, resource_value
 from cocbot.campaigns.roster import CampaignContext, CampaignRoster
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.errors import InvalidState, ValidationError
 from cocbot.i18n import Msg
 

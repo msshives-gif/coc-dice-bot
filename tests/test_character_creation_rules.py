@@ -10,7 +10,7 @@ from cocbot.characters import sheet_edit
 from cocbot.characters.experience import ExperienceService
 from cocbot.characters.service import InvestigatorService
 from cocbot.errors import InvalidState
-from cocbot.mechanics import dice
+from engine.rolling import dice
 from cocbot.occupations.service import CreationService
 from tests.helpers import fresh_db
 

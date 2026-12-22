@@ -5,11 +5,24 @@ to find a feature on both sides of the bot. For a slash command, look up its han
 [command index](code/commands.md). To follow one from the dice to the buttons, read
 [a check](code/a-check.md).
 
+## Shared engine
+
+`engine/` sits below the game and its Discord app in the import order. It can use the
+standard library and earlier or same-rank engine modules. Only `engine/discord/` can use
+discord.py. `tools/layers.py` rejects imports of any game or app from the engine, including
+local and type-only imports. Engine imports have no exceptions in `tools/layers_allowed.txt`.
+
+`engine/game.py` defines the description a launcher supplies. `engine/launch.py` checks
+paths and bot IDs. `engine/rolling/dice.py` supplies raw throws, `engine/storage/one_tx.py`
+nests writes with savepoints and `engine/storage/channel_links.py` finds a channel's campaign.
+`engine/discord/response_watch.py` times the first reply. More shared code can move here
+as its game-specific dependencies move into the description or stay with the game.
+
 ## Which game runs
 
 A launcher that names no game runs Call of Cthulhu (`cocbot/coc.py::GAME`). A new launcher
 must call `cocbot/startup.py::choose` before importing Discord features. Settings cannot
-switch games. `cocbot/game.py::Game` describes identity, settings and paths, variants, roles,
+switch games. `engine/game.py::Game` describes identity, settings and paths, variants, roles,
 schema, connection functions, content, commands, restart work and texts. Texts load before
 settings and command labels. The bot resolves every `module:thing` before login.
 
@@ -57,7 +70,7 @@ without loading the sheet editor.
 | In import order | What to look for |
 |---|---|
 | Event kinds, text, errors, configuration | `cocbot/event_kinds.py` supplies stored History names, including keys for `cocbot/catalogue.py`. `cocbot/i18n.py` renders the texts. `cocbot/errors.py` defines shared exceptions. Investigator-specific refusals live in `cocbot/characters/errors.py`. |
-| Database, mechanics, characters | `cocbot/db/one_tx.py` nests writers with savepoints. `cocbot/characters/skill_bases.py` computes skill bases. `cocbot/characters/sheet_values.py` reads the rest of the sheet. `cocbot/characters/sheet_log.py` records edits in History. |
+| Database, mechanics, characters | `cocbot/db/connection.py` opens the database. `cocbot/characters/skill_bases.py` computes skill bases. `cocbot/characters/sheet_values.py` reads the rest of the sheet. `cocbot/characters/sheet_log.py` records edits in History. |
 | Posts, campaigns, creation | `cocbot/ui/post_text.py` splits posts. Campaigns own membership and rules. Creation owns the occupation catalogues. |
 | Bootstrap | `cocbot/bootstrap.py::bootstrap` applies migrations before syncing the standard and Pulp occupation catalogues. |
 | Play, sheet, Keeper, reports | The five moments of play share a rank. `cocbot/characters/sheet_edit.py` holds form validation and writes. The Keeper tools and reports can use both play and sheet code. |
@@ -177,7 +190,7 @@ See [what survives a restart](code/restart.md).
 - `tools/layers.py` checks imports against `tools/packages.py`. The exceptions in
   `tools/layers_allowed.txt` must still be in use. [CONTRIBUTING.md](../CONTRIBUTING.md)
   explains each Discord exception.
-- `tests/test_layers.py::test_discord_file_size` limits Discord Python files to 700 lines, and
+- `tests/test_layers.py::test_discord_file_size` limits Discord and engine Python files to 700 lines, and
   `test_rules_file_size` does the same for `cocbot/` (the text catalogue aside).
   `LARGE` in `tools/packages.py` gives a larger Discord file a ceiling until it is split.
 - `tools/patch_targets.py` checks that patches in tests and tools point to existing names.
@@ -333,7 +346,7 @@ Implemented in M3B1; design in `ROLLS.md`. `rolls` stores one immutable record p
 
 ### Roll outcomes
 
-`cocbot/mechanics/dice.py` owns the random source and raw throws.
+`engine/rolling/dice.py` owns the random source and raw throws.
 `cocbot/mechanics/check_dice.py` chooses a result from bonus or penalty dice and
 `cocbot/mechanics/checks.py` supplies the success levels.
 

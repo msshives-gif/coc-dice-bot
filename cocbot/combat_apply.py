@@ -10,7 +10,7 @@ from cocbot.combat_damage import _name_of_conn
 from cocbot.i18n import Msg, render, stored_time
 from cocbot.rulesets import PULP
 from cocbot.pulp import tough_guy as TG
-from cocbot.db.one_tx import Shared, one_tx
+from engine.storage.one_tx import Shared, one_tx
 from cocbot.campaigns.questions import finish
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.service import CampaignService

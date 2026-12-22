@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import List, Optional, Sequence, Tuple
 
-from cocbot.mechanics import dice
+from engine.rolling import dice
 from cocbot.combat import (
     BOW, FIREARM, IMPALE, MELEE, NORMAL, THROWN, Term, _plural_forms, db_terms, parse_formula, weapon_default,
 )

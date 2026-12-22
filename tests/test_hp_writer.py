@@ -72,7 +72,7 @@ def test_in_play_hp_writes_go_through_hits():
                 violations.append(f"{name}:{node.lineno}")
             super().visit(node)
 
-    for folder in ("apps", "cocbot", "scripts", "data"):
+    for folder in ("apps", "cocbot", "engine", "scripts", "data"):
         for path in (root / folder).rglob("*.py"):
             name = path.relative_to(root).as_posix()
             if name in allowed or name.startswith("data/sql/"):

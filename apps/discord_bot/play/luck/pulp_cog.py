@@ -37,7 +37,7 @@ from cocbot.ui.talent_text import keeper_applies, luck_cost_talents, talent_disp
 from cocbot.ui.luck_text import needs_pulp_text, recent_recovery_text, recovery_text
 from cocbot.ui.table_text import random_talents_messages, table_text
 from cocbot.ui.post_text import split_message
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.pulp.understanding import use
 from cocbot.campaigns.hits import plan
 from cocbot.campaigns.creation import talents_in_force

@@ -9,7 +9,7 @@ from pathlib import Path
 
 def os_path(path: Path) -> Path:
     """The file the operating system will open: Windows drops the trailing dots and spaces of each name
-    ("coc_bot.sqlite3." is "coc_bot.sqlite3")."""
+    ("game.sqlite3." is "game.sqlite3")."""
     if os.name != "nt":
         return path
     return Path(*(p if p in (".", "..") or not p.rstrip(" .") else p.rstrip(" .") for p in path.parts))

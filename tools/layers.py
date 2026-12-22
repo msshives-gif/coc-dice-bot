@@ -2,15 +2,17 @@
 
 Count imports against the order in packages.py. Explicit imports count
 once per statement and target module, using the module imported, even
-for a re-export. Class bodies count at import time. Skip type-only edges
-as in imports.py. Discord can use all rules. The dashboard is separate.
+for a re-export. Class bodies count at import time. Hard boundaries in
+imports.py include type-only imports and apply even to unknown targets.
+Otherwise skip type-only edges. Discord can use all rules. The dashboard is separate.
 The five moments share one rank and one target package, play.
 
 An intended path overrides a legacy folder until the move. A matching
 folder supplies the package without that entry. Delete redundant entries.
 An incomplete map or a path that no longer exists fails in every mode.
 
-Measuring alone exits 0 even with back-edges. --write-allowed records
+The engine sits below all games and admits no exceptions. Measuring alone
+allows back-edges within the package order. --write-allowed records
 the baseline beside this script. --check exits 1 for new or stale lines.
 Line numbers are for finding imports only. Repeated top-level statements
 count separately. Inside functions an existing pair covers more imports
@@ -26,9 +28,9 @@ from collections import Counter
 import json
 from pathlib import Path
 
-from imports import Index
+from imports import Index, boundary
 from moved import destination, read_moves
-from packages import INTENDED, MOMENTS, ORDER
+from packages import ENGINE_ORDER, INTENDED, MOMENTS, ORDER
 
 ALLOWED = Path(__file__).with_name("layers_allowed.txt")
 PLAY = {"play/" + m for m in MOMENTS}
@@ -40,10 +42,13 @@ def package_for(path, *, report_redundant=False):
     discord = path.startswith("apps/")
     if discord and not path.startswith("apps/discord_bot/"):
         raise ValueError(f"unknown app: {path}")
-    side = "discord" if discord else "rules"
-    relative = path.removeprefix("apps/discord_bot/" if discord else "cocbot/")
+    if path.startswith("engine/"):
+        side, valid, relative = "engine", ENGINE_ORDER, path.removeprefix("engine/")
+    elif discord:
+        side, valid, relative = "discord", ORDER, path.removeprefix("apps/discord_bot/")
+    else:
+        side, valid, relative = "rules", ORDER[:-2], path.removeprefix("cocbot/")
     folder, _, rest = relative.partition("/")
-    valid = ORDER if discord else ORDER[:-2]
     physical = folder if rest and folder in valid else None
     intended = INTENDED.get(path)
     if intended and intended.partition("/")[0] == physical:
@@ -51,7 +56,7 @@ def package_for(path, *, report_redundant=False):
             print(f"redundant map line: {path}")
         intended = None
     package = intended or physical
-    if not package or (package not in valid and package not in PLAY):
+    if not package or (package not in valid and (side == "engine" or package not in PLAY)):
         raise ValueError(f"missing or invalid package: {path}")
     return side + "." + package.partition("/")[0]
 
@@ -70,12 +75,16 @@ def package_map(paths):
 
 
 def rank(package):
-    # All rules packages sit below all Discord packages.
     side, name = package.split(".")
-    return side == "discord", ORDER.index(name)
+    if side == "engine":
+        return 0, ENGINE_ORDER.index(name)
+    return (2 if side == "discord" else 1), ORDER.index(name)
 
 
 def measure(index):
+    for edge in index.edges:
+        if boundary(edge):
+            raise ValueError(f"{index.paths[edge.source]}:{edge.line} forbidden import: {edge.source} -> {edge.target}")
     packages = package_map(index.paths)
     top, local = [], Counter()
     for edge in index.edges:
@@ -169,7 +178,16 @@ def moved_line(old, new, moves):
     return remaining.total() == 0
 
 
+def reject_engine_exceptions(lines):
+    for line in lines:
+        fields = line.split()
+        if len(fields) >= 2 and fields[1].partition(".")[0] == "engine":
+            raise ValueError(f"no layer exceptions for engine: {line}")
+
+
 def check(lines, allowed, moves):
+    reject_engine_exceptions(allowed)
+    reject_engine_exceptions(lines)
     new, stale = lines - allowed, allowed - lines
     if moves:
         for old in sorted(stale.elements()):
@@ -203,6 +221,7 @@ def main():
         if args.json:
             args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         if args.write_allowed:
+            reject_engine_exceptions(lines)
             ALLOWED.write_text("".join(s + "\n" for s in sorted(lines.elements())), encoding="utf-8")
         if args.check:
             allowed = Counter(ALLOWED.read_text(encoding="utf-8").splitlines())

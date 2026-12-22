@@ -1,6 +1,6 @@
 """python tools/lift_imports.py DIR [--apply] [--json FILE]
 
-Plan local import removals under apps and cocbot. Counts are name sites,
+Plan local import removals under apps, cocbot and engine. Counts are name sites,
 so a split line has both a removed and a kept entry. "Lifted" needs a
 new module binding (possibly shared by many sites), "redundant" already
 has one. The JSON includes the original statement and every refusal.
@@ -45,11 +45,10 @@ from pathlib import Path
 import sys
 
 from bindings import attribute_writes, report_unresolved
-from imports import (DEFINITIONS, FUNCTIONS, TRIES, Index, analyse, defined, edges,
+from imports import (DEFINITIONS, FUNCTIONS, PROJECT, TRIES, Index, analyse, defined, edges,
                      late_import, reachable, type_test)
 
 IMPORTS = (ast.Import, ast.ImportFrom)
-PROJECT = {"apps", "cocbot"}
 
 
 class Initialization(ast.NodeVisitor):
@@ -287,7 +286,7 @@ class Plan:
         same = name in scope.imports and all(self.index.resolve(v) == resolved for v in scope.imports[name])
         if edge.get("cycle") and edge["verdict"] != "redundant":
             keep(edge["cycle"])
-        if target.partition(".")[0] not in PROJECT | sys.stdlib_module_names | {"discord"}:
+        if target.partition(".")[0] not in sys.stdlib_module_names | {*PROJECT, "discord"}:
             keep("third party", target)
         if target in self.effects:
             keep("side effect", target)

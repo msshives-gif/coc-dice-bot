@@ -32,7 +32,7 @@ from cocbot.errors import InvalidState, NotFound
 from cocbot.i18n import Msg
 from cocbot.pulp import data
 from cocbot.rulesets import PULP
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 
 USE, HOLD, END = "use", "hold", "end"
 

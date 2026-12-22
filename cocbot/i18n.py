@@ -22,7 +22,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 from cocbot import startup
-from cocbot.game import resolve
+from engine.game import resolve
 # Keep the old constant visible to tools/catalogue_same.py. Only the selected defaults render.
 from cocbot.coc import QUICK_DEFAULTS as _QUICK_DEFAULTS
 

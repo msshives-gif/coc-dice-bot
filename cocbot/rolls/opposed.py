@@ -20,7 +20,7 @@ from cocbot.i18n import Msg, age_seconds
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import Roll, RollService
-from cocbot.db.one_tx import Shared
+from engine.storage.one_tx import Shared
 
 OPPOSED_WINDOW_SECONDS = LUCK_WINDOW_SECONDS        # the window of a roll's other buttons
 # critical over extreme over hard over regular over a failure or a fumble (Keeper Rulebook pp. 90-91)

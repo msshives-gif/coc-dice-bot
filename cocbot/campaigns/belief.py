@@ -15,7 +15,7 @@ from cocbot.characters.collection import touch
 from cocbot.errors import CharacterError, InvalidState, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, render
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 
 
 def status(believer: bool, lang: str) -> str:

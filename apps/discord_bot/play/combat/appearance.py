@@ -8,7 +8,7 @@ from apps.discord_bot.posts import replies
 from cocbot.rolls.check_run import args_pick, verify_request
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.pulp.roll_talents import KeeperPicks
 from cocbot.rolls.service import RollService
 from cocbot.campaigns.questions import revise

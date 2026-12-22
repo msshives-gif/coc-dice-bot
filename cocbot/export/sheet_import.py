@@ -19,7 +19,7 @@ from cocbot.export import sheet_pdf as sp
 from cocbot.catalogue import CATALOG
 from cocbot.i18n import Msg, decode_msgs, encode_msgs, render, label, localize, localized_names
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
-from cocbot.db.one_tx import one_tx
+from engine.storage.one_tx import one_tx
 from cocbot.pulp import data as pulp_data
 from cocbot.mechanics.derived import CHARACTERISTICS
 from cocbot.characters.models import STATUS_READY, STATUS_DRAFT
@@ -312,7 +312,7 @@ def import_sheet(conn: sqlite3.Connection, actor_id: object, read: SheetRead) ->
     note naming what, where and what to do; the rest goes on. The create itself is refused as /character create is
     (too many investigators).
 
-    the whole import is one transaction (cocbot.db.one_tx): each writer's own refusal undoes only
+    the whole import is one transaction (engine.storage.one_tx): each writer's own refusal undoes only
     its own writes and becomes a note; anything else rolls everything back, so either the draft exists complete with
     its notes or nothing was written."""
     from cocbot.export.import_draft import _import  # draft writers use SheetRead and the import record

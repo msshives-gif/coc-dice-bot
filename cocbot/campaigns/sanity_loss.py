@@ -32,7 +32,7 @@ from cocbot.campaigns.records import resource_max, resource_value
 from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError, InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg, age_seconds, stored_time
-from cocbot.mechanics import dice
+from engine.rolling import dice
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 
 WINDOW_SECONDS = LUCK_WINDOW_SECONDS          # 30 minutes, as the roll's other buttons

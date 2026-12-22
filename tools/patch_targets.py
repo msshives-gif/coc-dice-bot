@@ -23,10 +23,10 @@ import re
 import symtable
 
 from bindings import WriteScan
-from imports import edges, files
+from imports import PROJECT, edges, files
 
 ALLOWED = Path(__file__).with_name("patch_targets_allowed.txt")
-ROOTS = ("apps", "cocbot", "scripts", "tests", "tools")
+ROOTS = (*PROJECT, "scripts", "tests", "tools")
 
 
 class PatchScan(WriteScan):

@@ -1,5 +1,5 @@
 """Call of Cthulhu's start-up data. Importing this never loads Discord or settings."""
-from cocbot.game import Commands, Game, Schema, Texts
+from engine.game import Commands, Game, Schema, Texts
 
 # Old messages in finished heroes' notes predate the book parameter.
 QUICK_DEFAULTS = {"book": {"en": "Pulp Cthulhu p. 41", "zh": "《Pulp Cthulhu》第 41 页"}, "others": 5, "boost": 20}

@@ -1,7 +1,9 @@
 import random
 import unittest
 
-from cocbot.mechanics import check_dice, dice, generation
+from cocbot.mechanics import check_dice
+from engine.rolling import dice
+from cocbot.mechanics import generation
 from cocbot.mechanics.checks import CheckRules, SuccessLevel as S, success_level
 from cocbot.mechanics.derived import (
     compute_derived,

@@ -1,6 +1,6 @@
 """python tools/imports.py DIR [--json FILE]
 
-Inventory apps and cocbot. Without FILE the edge list goes to stdout. Each
+Inventory apps, cocbot and engine. Without FILE the edge list goes to stdout. Each
 edge groups names from one statement by target module. A package import
 of a submodule goes to that submodule. Origins are module or module::name,
 following repository re-exports. Importing a child from outside its package
@@ -26,18 +26,21 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, asdict
 import json
 from pathlib import Path
+import sys
 import time
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 DEFINITIONS = (*FUNCTIONS, ast.ClassDef)
 TRIES = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
+PROJECT = ("apps", "cocbot", "engine")
+DISCORD_MODULES = ("apps.discord_bot.", "engine.discord.")
 
 
 def module_name(path):
     return path[:-3].replace("/", ".").removesuffix(".__init__")
 
 
-def files(root, folders=("apps", "cocbot")):
+def files(root, folders=PROJECT):
     paths = [p for folder in folders for p in sorted((root / folder).rglob("*.py"))]
     if not paths:
         raise ValueError(f"no Python modules under {root}")
@@ -158,7 +161,7 @@ def edges(node, source, paths, scope="", local=False):
 
 
 class Index:
-    def __init__(self, root, folders=("apps", "cocbot"), include=None):
+    def __init__(self, root, folders=PROJECT, include=None):
         self.paths = files(root, folders)
         self.trees = {}
         self.bindings = defaultdict(dict)
@@ -234,7 +237,21 @@ def cycles(reach):
 
 
 def boundary(edge):
-    return edge.source.split(".")[0] == "cocbot" and edge.target.split(".")[0] in ("apps", "discord")
+    """Hard boundaries include local, type-only and unresolved imports.
+
+    Admit external libraries explicitly so a new game's package is off limits
+    even before it appears in the project inventory.
+    """
+    source = edge.source.partition(".")[0]
+    target = edge.target.partition(".")[0]
+    discord = target == "discord" or edge.target == "engine.discord" or edge.target.startswith("engine.discord.")
+    if source == "cocbot":
+        return target == "apps" or discord
+    if source == "engine":
+        if discord:
+            return not (edge.source == "engine.discord" or edge.source.startswith("engine.discord."))
+        return target != "engine" and target not in sys.stdlib_module_names
+    return False
 
 
 def dependencies(source, target, paths):

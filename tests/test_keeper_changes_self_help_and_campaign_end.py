@@ -3,6 +3,7 @@ numbers and ticks, and ending a campaign. A real temporary database."""
 import random
 import unittest
 
+from engine.rolling import dice
 from cocbot.event_kinds import DEVELOPMENT_PHASE, SANITY_INSANITY
 from tests.helpers import SeqRandom, fresh_db
 
@@ -26,7 +27,6 @@ class KeeperSheetChangesTests(unittest.TestCase):
         self.camps.join(ALICE, self.camp, self.ada)
 
     def tearDown(self):
-        from cocbot.mechanics import dice
         dice.set_rng(random.Random())
         self.conn.close()
 
@@ -75,7 +75,6 @@ class KeeperSheetChangesTests(unittest.TestCase):
         from cocbot.campaigns.sanity_used import development_phase
         from cocbot.campaigns.self_help import self_help
         from cocbot.errors import CharacterError
-        from cocbot.mechanics import dice
         from cocbot.campaigns.sanity_day import assess
         loss = keeper_adjust(self.conn, KEEPER, self.camp, self.ada, {"san": "-10"})     # 10 of 45: indefinitely
         assess(self.conn, KEEPER, self.camp, self.ada, loss.san_event, "en")             # insane, as the post finds
