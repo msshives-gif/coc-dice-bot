@@ -104,6 +104,24 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         self.check("Clairvoyance", 30)
         self.assertIn("Sanity roll", play.text_of(self.last_call))
 
+    def test_old_pay_recovers_con_for_an_entered_cost(self):
+        from apps.discord_bot.recovery.question_recovery import recover
+        with self.reader as conn:
+            conn.execute("UPDATE investigator_talents SET note='telekinesis' WHERE investigator_id=? "
+                         "AND talent_key='psychic_power'", (self.ada_id,))
+        self.skill("Telekinesis", 50)
+        self.put(mp=2)
+        pay = self.check("Telekinesis", 30).psychic_button
+        custom = pay.custom_id
+        modal = self.press(pay, Message(fail=True)).response.calls[0][1][0]
+        set_input(modal.amount, "5")
+        self.arun(modal.on_submit(play.it(ALICE, TABLE)))
+        fresh, _ = recover(self.db, ALICE, TABLE, "en", custom=custom)
+        self.assertIsNotNone(fresh)
+        play.feed(0, 2)
+        self.press(fresh.con_button)
+        self.assertEqual(self.values()[:2], (21, 0))
+
     def test_a_failed_telekinesis_check_says_armour_is_not_pushed(self):
         """(Pulp Cthulhu p. 85): Telekinesis used as armour may not be pushed; the bot cannot tell the uses
         apart, so a failed, pushable check says so in one line and keeps Push; a success says nothing."""

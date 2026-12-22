@@ -64,8 +64,8 @@ limits are ages read from the database.
 |---|---|---|
 | Luck, Push, the skill tick, an opposed roll's answer and Luck, Reduce with Luck, after-roll talents | 30 minutes from the roll | `cocbot/rolls/rules.py::LUCK_WINDOW_SECONDS` (also `cocbot/rolls/opposed.py::OPPOSED_WINDOW_SECONDS`, `cocbot/rolls/improvement.py::TICK_WINDOW_SECONDS`, `cocbot/campaigns/sanity_loss.py::WINDOW_SECONDS`) |
 | The damage post's view (Armour, Apply) | 30 minutes | `apps/discord_bot/play/combat/combat_views.py::DAMAGE_WINDOW` |
-| Unapplied damage in the Console's waiting list | 2 hours from the question | `cocbot/campaigns/questions.py::keeper_waiting` |
-| Opposed, failed-push and involuntary-Sanity reminders in the waiting list | 30 minutes from the roll | `cocbot/campaigns/questions.py::_roll_reminders` |
+| Damage in the Console's waiting list | From the original question, 2 hours if untouched or 24 hours if partly applied | `cocbot/campaigns/questions.py::_damage_waiting` |
+| Opposed rolls, failed pushes, failed Sanity rolls and successful Sanity rolls awaiting loss | 30 minutes from the roll | `cocbot/campaigns/questions.py::_roll_reminders` |
 | Weapon pick, Reload and shotgun questions (memory only) | 10 minutes | `apps/discord_bot/play/combat/weapon_pick_views.py::PICK_WINDOW`, `apps/discord_bot/play/combat/ammo_views.py::WINDOW` |
 | Private panels and their forms | 15 minutes (a Discord interaction token's life) | `apps/discord_bot/posts/panels.py::PANEL_TIMEOUT` |
 | A development phase's post | 12 hours | `apps/discord_bot/play/rolls/improvement_views.py::DEVELOPMENT_WINDOW_SECONDS` |
@@ -376,16 +376,18 @@ posted (`recover_post`), and its own questions (step 1), nothing else.
 `cocbot/campaigns/questions.py::keeper_waiting` builds **Waiting on you** in `/keeper panel` and on one
 investigator's page (`apps/discord_bot/keeper/roster_views.py::render_roster`,
 `apps/discord_bot/keeper/keeper_views.py::render_detail`), so a Keeper can find what is open after a restart without
-pressing anything. It reads the database only and never rebuilds a view. It lists:
+pressing anything. It reads the database only and never rebuilds a view. The list includes
 
-- open questions whose audience is `keeper`, `either` or `member` and whose subject still stands, in the
-  order they were asked, with a link to the post when the question has a public message;
-- damage still owed (remapped to `blast_shares` or `hits_left` where a blast or a partial application left
-  some), for two hours;
-- open Tough Guy payments, even those paid without a question;
-- for 30 minutes after the roll, opposed rolls the Keeper can still answer, failed pushed rolls and failed
-  involuntary Sanity rolls. A private roll, a concealed check among them, is listed only for the Keeper who
-  rolled it.
+- open `keeper`, `either` and `member` questions whose subject still stands, in posting order with
+  links to public posts. Development and self-help each link to the newest eligible copy.
+- a reminder for the Keeper when a player owes a psychic cost on a public campaign roll. These
+  `opener` questions stay with the player, including a pending CON roll.
+- damage for two hours from the original question if untouched, or 24 hours if partly applied
+  (`blast_shares` or `hits_left`). Later arrivals do not reopen a completed blast.
+- open Tough Guy payments, even those paid without a question.
+- for 30 minutes after the roll, answerable opposed rolls, failed pushes, failed Sanity rolls and
+  successful Sanity rolls while the Keeper can still enter the loss. Only the Keeper who rolled
+  a private or concealed check sees its reminder.
 
 `cocbot/ui/keeper_text.py::waiting_text` names each item with the text key `wl_` plus the kind with dots
 turned into underscores. There is no fallback: a kind in the list without its `wl_` key raises and breaks the

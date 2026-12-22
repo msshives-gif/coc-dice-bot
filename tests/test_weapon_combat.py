@@ -889,7 +889,11 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertEqual((self.values()[0], self.values(self.erin_id)[0]), (24, 19))
 
     def test_one_grenade_can_hit_the_thrower_and_another_hero_once_each(self):
+        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
         from cocbot.characters.sheet_edit import SheetRestService
+        from cocbot.pulp.service import PulpService
         SheetRestService(self.reader).set_armour(ERIN, self.erin_id, 2)
         roll = self.check("Throw", 5, 1, weapon="list:grenade")
         view = self.damage(roll, "grenade", 5, 6, 6, 6).response.calls[0][2]["view"]
@@ -904,6 +908,19 @@ class CombatTests(rs.KeeperAdjustBase):
         self.arun(view.apply_button.callback(done))
         self.assertNotIn("view", done.response.calls[0][2])
         self.assertEqual((self.values()[0], self.values(self.erin_id)[0]), (19, 15))
+
+        # A later arrival was never in this blast. An original share can still be reverted.
+        event = self.last_event()
+        inv = InvestigatorService(self.reader)
+        dora = inv.create(rs.DORA, "Dora", ruleset="pulp")
+        PulpService(self.reader).set_archetype(rs.DORA, dora.id, "beefcake")
+        inv.set_characteristics(rs.DORA, dora.id, play.FULL)
+        inv.finalize(rs.DORA, dora.id)
+        svc = CampaignService(self.reader)
+        svc.join(rs.DORA, self.cid, dora.id)
+        self.assertFalse(keeper_waiting(self.reader, self.cid, keeper=KEEPER))
+        svc.revert(KEEPER, self.cid, event)
+        self.assertIn("blast_shares", [q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)])
 
     def test_console_skips_unapplied_attacks_on_foes_but_keeps_npc_damage(self):
         # A Keeper can press damage for Ada. It is still her attack on a foe.

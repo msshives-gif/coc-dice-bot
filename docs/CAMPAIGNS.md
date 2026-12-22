@@ -215,8 +215,9 @@ Keeper Rulebook p. 169 (Pulp Cthulhu's development phase points there too); `coc
   * Damage appears for an NPC attack or when some hits or blast shares have been applied and others
     remain. The post and its target menus count once. A pending blast distance names the target,
     even before the first share. Track damage dealt to foes yourself. Reverting a single-target
-    NPC hit clears its reminder until you reopen **Apply** through `/rolls`. Other blast distances
-    and outstanding hits stay listed. Only damage nobody applied leaves the list after two hours.
+    NPC hit clears its reminder until you reopen **Apply** through `/rolls`. A later arrival does
+    not reopen a finished blast. From the original damage post, reminders last two hours if nobody
+    took a hit or 24 hours if some hits or blast shares were applied. You can still use `/rolls` afterwards.
   * If an adjustment was saved but its table post failed, the numbers may appear without the follow-up
     buttons. Revert the change in **History**, then enter it again to get the questions.
   * Follow a linked question to its post. Use `/rolls roll:N` in the indicated channel, or here if none

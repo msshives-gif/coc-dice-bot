@@ -75,6 +75,14 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 return None, None
             keys = [int(parts[1])]
             linked = store.get(conn, keys[0])
+            if linked and linked["kind"] == "psychic.pay" and linked["status"] == "open":
+                # Entering an amount answers the form. A failed redraw can leave the original Pay button.
+                pending = conn.execute(
+                    "SELECT question_id FROM questions WHERE roll_id=? AND kind='psychic' AND status='open' "
+                    "AND user_id=? AND channel_id IS ? ORDER BY question_id DESC LIMIT 1",
+                    (linked["roll_id"], linked["user_id"], linked["channel_id"])).fetchone()
+                if pending:
+                    keys = [pending[0]]
             if linked and linked["kind"].startswith("sheet."):
                 if not store.allowed(conn, linked, user, channel):
                     return None, render("screen_gone", lang)

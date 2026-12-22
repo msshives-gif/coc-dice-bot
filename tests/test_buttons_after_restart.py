@@ -216,6 +216,11 @@ class DeadButtonTests(unittest.TestCase):
             conn.execute("UPDATE questions SET asked_at=datetime('now','-3 hours') WHERE damage_id=?", (post.damage_id,))
         panel = self.t.keeper_cmd("panel", play.it(KEEPER, TABLE))[2]["embed"].description
         self.assertEqual(panel.count("hits left to apply"), 1)
+        with self.t.reader as conn:
+            conn.execute("UPDATE questions SET asked_at=datetime('now','-25 hours') "
+                         "WHERE damage_id=? AND kind='damage.post'", (post.damage_id,))
+        panel = self.t.keeper_cmd("panel", play.it(KEEPER, TABLE))[2]["embed"].description
+        self.assertNotIn("hits left to apply", panel)
         recovered = reopen()[2]["view"]
         press = play.it(KEEPER, TABLE)
         self.t.arun(recovered.armour_button.callback(press))

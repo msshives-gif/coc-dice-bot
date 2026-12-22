@@ -16,6 +16,8 @@ from cocbot.db.one_tx import one_tx
 # Unlike opener_keeper, these do not bind the decision to the person who opened it.
 KEEPER_AUDIENCES = ("keeper", "either", "member")
 DAMAGE_OFFERS = ("damage.post", "damage.target", "damage.armour", "damage.ring", "damage.auto", "damage.hits")
+UNAPPLIED_DAMAGE_HOURS = 2
+PARTIAL_DAMAGE_HOURS = 24
 
 # An application can be reverted in History after the post was closed.
 # Both readers check remaining claims before offering Apply again.
@@ -273,11 +275,22 @@ def _damage_waiting(conn, q):
     # Withdrawing one target's hit doesn't settle the other targets.
     multiple = bool(blast) or (len(damage.hits) > 1 and not detail.get("barrels"))
     started = bool(applied) or (bool(reverted) and multiple)
-    if not started and not conn.execute(
-            "SELECT utc_epoch(?) >= utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-2 hours'))",
-            (q["asked_at"],)).fetchone()[0]:
+    # Target menus can stay open after Apply. They share the attack's deadline and roster.
+    post = q
+    if q["kind"] != "damage.post":
+        post = conn.execute("SELECT asked_at, status, snapshot FROM questions WHERE damage_id=? "
+                            "AND kind='damage.post' AND question_id<? ORDER BY question_id DESC LIMIT 1",
+                            (damage.id, q["question_id"])).fetchone() or q
+    hours = PARTIAL_DAMAGE_HOURS if started else UNAPPLIED_DAMAGE_HOURS
+    if not conn.execute("SELECT utc_epoch(?) >= utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) - ? * 3600",
+                        (post["asked_at"], hours)).fetchone()[0]:
         return None
     if blast:
+        if post["status"] == "answered":
+            # The damage post saved HP for everyone active when it was asked.
+            targets = json.loads(post["snapshot"]).get("amounts")
+            if targets is not None and all(iid in applied for iid in targets):
+                return None
         if q["kind"] == "damage.ring":
             # A named target needs a distance even before the first share.
             return None if str(q["investigator_id"]) in applied else q["kind"]
@@ -361,6 +374,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
     losses = {item.roll_id for item in items if item.kind in ("loss", "involuntary") and item.can_reopen}
     payments = dict(_payments(conn, campaign_id, investigator_id))
     repeats = set()
+    latest = {}
     for q in rows:
         try:
             check_subject(conn, q)
@@ -378,7 +392,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
             if not loss or (kind, loss) in repeats:
                 continue
             repeats.add((kind, loss))
-        if kind in ("rest", "develop", "self_help"):
+        if kind == "rest":
             if (kind, q["investigator_id"]) in repeats:
                 continue
             repeats.add((kind, q["investigator_id"]))
@@ -429,8 +443,13 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
             roll = RollService(conn)._get(q["stored_roll"])
             reopen = reopen and may_roll_damage(conn, roll, keeper) and (
                 kind != "npc" or bool(damage_choices(conn, roll, opposed=True)))
-        items.append(WaitingQuestion(kind, q["name"], stored_time(q["asked_at"]),
-                                     q["guild_id"], q["channel_id"], _post_id(q, data), q["stored_roll"], subject, reopen))
+        item = WaitingQuestion(kind, q["name"], stored_time(q["asked_at"]),
+                               q["guild_id"], q["channel_id"], _post_id(q, data), q["stored_roll"], subject, reopen)
+        if kind in ("develop", "self_help"):
+            latest[kind, q["investigator_id"]] = item  # Eligible rows arrive oldest first.
+        else:
+            items.append(item)
+    items.extend(latest.values())
     items.extend(payments.values())
     # A roll precedes the questions it generated, even at the same millisecond.
     items.sort(key=lambda item: (item.asked_at is None, item.asked_at))
