@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.channels import at_channel
+from engine.discord import announcer, replies
+from engine.discord.channels import at_channel
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -33,7 +33,7 @@ from cocbot.rolls.improvement import set_tick
 from cocbot.skill_names import skill_name
 from cocbot.occupations import catalogue
 from apps.discord_bot.sheet.sheet_pages import SheetPagesView, player_loader
-from apps.discord_bot.posts.post_views import hold
+from engine.discord.post_views import hold
 from apps.discord_bot.sheet.sheet_pdf_command import player_pdf
 from apps.discord_bot.sheet.sheet_import_command import import_command
 from apps.discord_bot.play.rolls.improvement_views import run_development

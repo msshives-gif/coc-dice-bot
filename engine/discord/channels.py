@@ -1,4 +1,4 @@
-"""Choose a campaign channel and look up the primary Keeper."""
+"""Choose a campaign channel and look up the primary GM."""
 from __future__ import annotations
 
 import logging
@@ -8,7 +8,8 @@ from typing import Optional
 import discord
 from discord import app_commands
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
+from engine.config import GAME
 from engine.storage.channel_links import in_channel, linked_channel
 from engine.storage.connection import get_conn
 from engine.text.i18n import render
@@ -54,7 +55,7 @@ async def channel_scope(interaction):
                 thread = thread or getattr(resolved, "type", None) in THREADS
                 parent = getattr(resolved, "parent_id", None) if thread else None
             except (discord.HTTPException, discord.InvalidData, PermissionError):
-                logging.getLogger(__name__).warning("Could not resolve channel %s", here, exc_info=True)
+                logging.getLogger(GAME.logger_name(__name__)).warning("Could not resolve channel %s", here, exc_info=True)
     if thread and not parent:
         path = getattr(getattr(interaction, "client", None), "db_path", None)
         if not path:
@@ -112,8 +113,8 @@ async def destination(interaction, targets):
     raise LookupError("no linked message channel")
 
 
-def keeper_mention(conn, campaign_id: int) -> str:
-    """The primary Keeper's mention ('' when the campaign has none)."""
+def gm_mention(conn, campaign_id: int) -> str:
+    """The primary GM's mention ('' when the campaign has none)."""
     r = conn.execute("SELECT user_id FROM campaign_members WHERE campaign_id=? AND role='keeper' AND status='active'",
                      (int(campaign_id),)).fetchone()
     return mention(r[0]) if r else ""

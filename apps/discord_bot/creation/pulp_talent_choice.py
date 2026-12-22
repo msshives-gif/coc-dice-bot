@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Awaitable, Callable, List, Optional, Sequence
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 import discord
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT

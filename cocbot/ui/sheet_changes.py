@@ -7,6 +7,8 @@ from collections import defaultdict
 from cocbot.campaigns.quick_adjust import QuickChange
 from cocbot.characters.check_target import STAT_LABELS
 from cocbot.characters.sheet_edit import _story_excerpts
+from engine.storage.requests import current
+from engine.table.console_text import mention
 from engine.text.i18n import render
 from cocbot.pulp.condition_text import condition_text
 from cocbot.ui.talent_text import talent_display
@@ -71,7 +73,7 @@ def net_changes(changes):
     return [r for r in net.values() if r["old_value"] != r["new_value"]], len(net) == len(changes)
 
 
-def lines(conn, rows, *, late=False, asked=None):
+def lines(conn, rows, *, late=False, asked=None, standalone=False):
     grouped = defaultdict(list)
     for row in rows:
         grouped[row["interaction_id"], row["investigator_id"]].append(row)
@@ -95,4 +97,21 @@ def lines(conn, rows, *, late=False, asked=None):
             line += " — _" + _text(_story_excerpts(None, why)[1]) + "_"
         if late:
             line = render("con1d_late", lang) + " · " + line
+        if line and standalone:
+            row = last
+            owner = conn.execute("SELECT owner_user_id FROM investigators WHERE investigator_id=?",
+                                 (row["investigator_id"],)).fetchone()
+            if owner and row["actor_id"] != owner[0]:
+                line += " · " + render("fxcd_by", row["language"], actor=mention(row["actor_id"]))
         yield line, [r["id"] for r in changes]
+
+
+def earlier_ammo(conn, attack):
+    """Keep the original ammunition line when the same attack is edited in place."""
+    req = current.get()
+    if req and req.channel:
+        rows = conn.execute("SELECT * FROM sheet_outbox WHERE attack=? AND channel_id=? "
+                            "AND field IN ('weapon_ammo','weapon_loaded_one') ORDER BY id",
+                            (attack, req.channel)).fetchall()
+        return "\n".join(line for line, _ in lines(conn, rows))
+    return ""

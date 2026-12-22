@@ -10,6 +10,9 @@ from types import SimpleNamespace
 
 from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, set_input
 
+if HAVE_DISCORD:
+    from engine.discord.bot import GameBot, register_commands
+
 KEEPER, ASSIST, ALICE, BOB, EVE = 300000000000000001, 300000000000000002, 111111111111111111, \
     222222222222222222, 666666666666666666
 GUILD, TABLE, LOUNGE = 900000000000000001, 700000000000000001, 700000000000000099
@@ -31,7 +34,6 @@ class KeeperDiscordTests(unittest.TestCase):
         from apps.discord_bot.campaigns.campaign_cog import CampaignCog
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.sheet.characters_cog import CharacterCog
-        from apps.discord_bot.main import CocBot, register_commands
         from cocbot.characters.service import InvestigatorService
         from engine.storage.connection import get_conn
 
@@ -46,7 +48,7 @@ class KeeperDiscordTests(unittest.TestCase):
             self.ada_id = svc.finalize(ALICE, ada.id).id
             svc.select(ALICE, self.ada_id, GUILD)
         self.loop = asyncio.new_event_loop()
-        self.bot = CocBot(db_path=self.db)
+        self.bot = GameBot(db_path=self.db)
         self.characters = CharacterCog(self.bot, self.db)
         self.campaign_cog = CampaignCog(self.bot, self.db)
         self.keeper_cog = KeeperCog(self.bot, self.db)

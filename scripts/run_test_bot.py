@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import runpy
 import sqlite3
 import sys
 from contextlib import closing
@@ -79,8 +80,7 @@ def main() -> None:
     from engine.config import settings
     check_settings(settings)
 
-    from apps.discord_bot.main import main as run_bot
-    run_bot()
+    runpy.run_module("apps.discord_bot.main", run_name="__main__")
 
 
 if __name__ == "__main__":

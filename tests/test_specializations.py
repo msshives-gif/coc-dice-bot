@@ -25,6 +25,9 @@ try:
 except ImportError:                                    # pragma: no cover
     HAVE_DISCORD = False
 
+if HAVE_DISCORD:
+    from engine.discord.bot import GameBot, register_commands
+
 ALICE, BOB = 111111111111111111, 222222222222222222
 GUILD = 900000000000000001
 FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 50, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}
@@ -326,12 +329,11 @@ class ScreenTests(unittest.TestCase):
     def setUp(self):
         self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "coc7e"})
         self.env.start()
-        from apps.discord_bot.main import CocBot, register_commands
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
         fresh_db(self.db).close()                       # a copy of one bootstrap (tests/test_helpers_db.py)
         self.loop = asyncio.new_event_loop()
-        self.bot = CocBot(db_path=self.db)
+        self.bot = GameBot(db_path=self.db)
         register_commands(self.bot)
 
     def tearDown(self):

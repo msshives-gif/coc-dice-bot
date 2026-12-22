@@ -7,10 +7,11 @@ from typing import Optional
 
 import discord
 
+from engine.discord.post_views import drop_buttons
 from apps.discord_bot.play.sanity.insane_talent_draw import talent_receipt
 from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, original_post
 from apps.discord_bot.play.sanity.sanity_news import onset_event
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import ConfirmView, ctx_for
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
@@ -51,7 +52,6 @@ class ReduceView(QuestionView):
 
     async def on_timeout(self) -> None:
         """The Sanity buttons it may carry (and its own, expired too) leave the post when time is up."""
-        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     async def _press(self, interaction: discord.Interaction) -> None:

@@ -6,7 +6,7 @@ import logging
 
 import discord
 
-from apps.discord_bot.posts.post_views import drop_buttons, hold
+from engine.discord.post_views import drop_buttons, hold
 
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn

@@ -7,7 +7,8 @@ from typing import List, Optional, Sequence
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord.post_views import drop_buttons, hold, join_views
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.questions import QuestionView, QuestionModal
 from apps.discord_bot.play.combat.damage_text import blast_lines, damage_weapon, damage_text, per_lang
 from cocbot import combat as C
@@ -15,6 +16,7 @@ from cocbot.combat_apply import Applied, free_reverted
 from cocbot.combat_damage import _investigator
 from engine.errors import CharacterError, InvalidState
 from cocbot.combat_sets import _with_run
+from cocbot.ui.sheet_changes import earlier_ammo
 from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, localize, render
 from cocbot.rulesets import PULP
@@ -135,7 +137,6 @@ class DamageView(QuestionView):
             self.add_item(self.tick_button)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     def _damage(self) -> Optional[C.Damage]:
@@ -234,7 +235,7 @@ class DamageView(QuestionView):
         if original is None:
             return
         with get_conn(self.db_path) as conn:
-            ammo = announcer.earlier_ammo(conn, f"damage:{self.damage_id}")
+            ammo = earlier_ammo(conn, f"damage:{self.damage_id}")
             damage = self._display_damage(C.damage_by_id(conn, self.damage_id), conn)
         body = damage_text(damage, self.lang, luck=False, db_path=self.db_path, reverted=self.reverted.values())
         text = "\n".join(filter(None, (ammo, body)))
@@ -264,7 +265,7 @@ class DamageView(QuestionView):
         try:
             changes = None if history else announcer.Receipt(fields={"luck", "tick"}, message=message)
             with get_conn(self.db_path) as conn:
-                ammo = announcer.earlier_ammo(conn, f"damage:{d.id}")
+                ammo = earlier_ammo(conn, f"damage:{d.id}")
                 d = self._display_damage(d, conn)
             if self.tough is not None:
                 self.tough.show_target(d)
@@ -292,7 +293,6 @@ async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: s
     laid over the messages in order; parts past them go out with ``send`` (text, **kw) as further messages, the
     buttons moving to the last; a shorter text leaves its spare first messages saying the post goes on below.
     Returns (the message holding the buttons now, the messages before it)."""
-    from apps.discord_bot.posts.post_views import hold
     held = [*earlier, message]
     parts = split_message(text)
     if not parts:
@@ -378,7 +378,6 @@ def applied_post(db_path: str, a: Applied, lang: str, key: str):
     big hit's Roll CON only while nobody has fallen and no later hit has come since). With several hits, a hit's own
     line pointing to a button below is left out and the buttons on the post are said once, at the end."""
     from apps.discord_bot.play.wounds.wound_followups import con_view, dying_view
-    from apps.discord_bot.posts.post_views import join_views
     written = [r for r in a.rows if r[4] is not None]
     states = [c for r in written for c in r[4].states]
     with get_conn(db_path) as conn:

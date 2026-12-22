@@ -7,7 +7,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx, ctx_for
 from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.membership import KEEPER_ROLES, ROLE_KEEPER, Campaign

@@ -10,6 +10,9 @@ from unittest.mock import AsyncMock, patch
 
 from scripts import run_test_bot as kit
 
+if find_spec("discord"):
+    from engine.discord.bot import GameBot
+
 
 class TestBotKit(unittest.TestCase):
     def test_launcher_refuses_unsafe_settings(self):
@@ -31,12 +34,11 @@ class TestBotKit(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("discord"), "discord.py not installed")
     def test_wrong_account_closes_before_database_or_sync(self):
-        from apps.discord_bot.main import CocBot
 
         bot = SimpleNamespace(user=SimpleNamespace(id=456), close=AsyncMock(),
                               tree=SimpleNamespace(sync=AsyncMock()))
         with patch.dict(os.environ, {"COC_TEST_BOT_ID": "123"}), self.assertLogs("cocbot", "ERROR") as logs:
-            asyncio.run(CocBot.setup_hook(bot))
+            asyncio.run(GameBot.setup_hook(bot))
         bot.close.assert_awaited_once()
         bot.tree.sync.assert_not_called()
         self.assertEqual(len(logs.output), 1)

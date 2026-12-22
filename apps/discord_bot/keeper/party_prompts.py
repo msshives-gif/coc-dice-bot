@@ -12,7 +12,8 @@ from typing import Dict, List, Optional
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord.post_views import drop_buttons
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from apps.discord_bot.posts.questions import QuestionView
 from engine.discord.screen_tags import tag
@@ -148,7 +149,6 @@ class PromptView(QuestionView):
                 del self.rolled[uid]
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     def text(self) -> str:

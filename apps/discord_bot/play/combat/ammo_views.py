@@ -10,7 +10,7 @@ import dataclasses
 from functools import partial
 from typing import Optional
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 import discord
 
 from engine.errors import CharacterError, InvalidState, StaleScreen

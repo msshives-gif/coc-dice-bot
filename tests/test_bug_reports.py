@@ -26,6 +26,9 @@ from tests.helpers import fresh_db, old_private_roll, prepared_db
 from tests.fakes import HAVE_DISCORD
 from tests.test_pulp_discord_play import ALICE, BOB, GUILD, KEEPER, TABLE, heroes, it, masks
 
+if HAVE_DISCORD:
+    from engine.discord.bot import GameBot, register_commands
+
 SHA = "0123456789abcdef" * 2 + "deadbeef"
 HERO, CAMPAIGN = "JuniperQuill", "GlassObelisk"
 ASSISTANT, VISITOR = 333333333333333333, 444444444444444444
@@ -79,7 +82,6 @@ def _secrets(conn, iid, cid, bob):
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class ReportTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        from apps.discord_bot.main import CocBot, register_commands
 
         path, (self.iid, self.cid, self.roll, self.rev) = self.enterContext(prepared_db(_fight))
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -87,7 +89,7 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         (root / ".git" / "HEAD").write_text(SHA)
         self.enterContext(patch("cocbot.bug_reports.settings", replace(
             settings, ROOT=root, ISSUES_URL="https://github.com/example/project/issues/new")))
-        bot = CocBot(db_path=path)
+        bot = GameBot(db_path=path)
         self.addAsyncCleanup(bot.close)
         register_commands(bot)
         self.interaction = it(ALICE, TABLE)

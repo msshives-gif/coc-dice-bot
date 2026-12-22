@@ -6,7 +6,6 @@ from typing import Optional, Sequence
 
 import discord
 
-from apps.discord_bot.posts import announcer
 from apps.discord_bot.play.rolls.check_embed import CheckEmbedInput, build_check_embed, BAND_LABELS, CHECK_WORDS
 
 from cocbot.rolls.outcome import outcome
@@ -15,6 +14,7 @@ from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.sanity_loss import can_offer, standing_loss
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import named_roll_for
+from cocbot.ui.sheet_changes import earlier_ammo
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render
 from cocbot.rolls.rules import luck_kind_reason, NO_DICE_SUBJECTS
@@ -103,7 +103,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         if ticked:
             steps = steps + [ticked]
         from apps.discord_bot.play.combat.combat_result import result_lines as combat_lines
-        ammo = announcer.earlier_ammo(conn, f"roll:{roll.id}") if not roll.private else ""
+        ammo = earlier_ammo(conn, f"roll:{roll.id}") if not roll.private else ""
         combat = combat_lines(conn, roll, lang)
         result = outcome(roll)
         if not result.malfunction:

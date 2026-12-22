@@ -12,7 +12,7 @@ from apps.discord_bot.creation.point_forms import (
 )
 from apps.discord_bot.creation.skill_picker_views import PickerMixin, picker_status
 from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from engine.discord.screen_tags import tag_form
 from cocbot import specializations as specs

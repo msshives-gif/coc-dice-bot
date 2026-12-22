@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import discord
 
 from apps.discord_bot.campaigns.campaign_context import campaign_command_context
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.play.wounds.adjust_post import post_adjustment
 from discord import app_commands
 
@@ -537,7 +537,7 @@ async def investigator_choices(db_path: str, interaction: discord.Interaction,
 
 
 def register_adjust(bot) -> None:
-    """The top-level `/adjust` (short to type), added by apps.discord_bot.main.register_commands."""
+    """The top-level `/adjust` (short to type), added by engine.discord.bot.register_commands."""
     @bot.tree.command(name="adjust", description="Change your campaign investigator's HP, MP, SAN or Luck (posted here)")
     @app_commands.describe(**DESCRIBE)
     async def adjust(interaction: discord.Interaction, hp: Optional[str] = None, mp: Optional[str] = None,

@@ -8,9 +8,9 @@ from discord import app_commands
 
 from apps.discord_bot.campaigns.campaign_confirmations import confirm_leave
 from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, CampaignCogBase, resolve_campaign
-from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.channels import keeper_mention
-from apps.discord_bot.posts.post_views import announce
+from engine.discord import announcer, replies
+from engine.discord.channels import gm_mention
+from engine.discord.post_views import announce
 from cocbot.campaigns.membership import ROLE_KEEPER, Campaign, ROLE_ASSISTANT, ROLE_PLAYER
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
@@ -45,7 +45,7 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
     if notes:
         text += "\n" + notes_text(notes, lang)
     post = render("un_post_joined" if status == "active" else "un_post_requested", lang, name=inv.name,
-                  user=mention(user_id), campaign=camp.name, keeper=keeper_mention(conn, campaign_id))
+                  user=mention(user_id), campaign=camp.name, keeper=gm_mention(conn, campaign_id))
     if replaced is not None:
         post += " " + render("cs_k_post_request_replaces", lang, old=replaced)
     package = [n for n in notes if getattr(n, "code", None) in ("xp_join_note", "sw_p_join_san_zero", "fx18z_blaze",

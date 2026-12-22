@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.play.rolls.roll_actions import redraw_roll, hero_refusal
 from apps.discord_bot.posts.panels import ctx_for
 

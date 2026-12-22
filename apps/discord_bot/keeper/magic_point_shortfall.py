@@ -5,7 +5,7 @@ from functools import partial
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from cocbot import event_kinds as ek
 from apps.discord_bot.posts.questions import Question
 

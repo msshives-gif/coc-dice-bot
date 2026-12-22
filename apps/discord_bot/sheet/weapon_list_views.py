@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 import discord
 
 from apps.discord_bot.play.combat.weapon_pick_views import weapon_name, weapon_option

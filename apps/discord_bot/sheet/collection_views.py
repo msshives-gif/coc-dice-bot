@@ -6,7 +6,7 @@ from typing import Tuple
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView, service
 from engine.discord.screen_tags import tag
 from apps.discord_bot.sheet.editor_views import render_panel

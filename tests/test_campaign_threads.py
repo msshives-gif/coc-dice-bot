@@ -10,6 +10,9 @@ from tests.fakes import set_input
 from tests.helpers import in_thread
 from tests.test_keeper_adjust import ALICE, BOB, GUILD, KEEPER, LOUNGE, TABLE
 from tests.test_roll_followups import Message
+from engine.discord.announcer import sweep
+from engine.discord.bot import GameBot, register_commands
+from engine.discord.post_views import hold
 
 
 SCENE = 710000000000000001
@@ -34,10 +37,9 @@ class ThreadTests(rs.KeeperAdjustBase):
         return it.response.calls[0]
 
     def restart(self):
-        from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         self.arun(self.bot.close())
-        self.bot = CocBot(db_path=self.db)
+        self.bot = GameBot(db_path=self.db)
         self.keeper_cog = KeeperCog(self.bot, self.db)
         self.arun(self.bot.add_cog(self.keeper_cog))
         register_commands(self.bot)
@@ -137,7 +139,6 @@ class ThreadTests(rs.KeeperAdjustBase):
             self.assertIn(word, lines)
 
     def test_party_loss_from_old_button_and_link_to_thread_post(self):
-        from apps.discord_bot.posts.post_views import hold
         from apps.discord_bot.recovery.dead_buttons import reply
         panel = self.keeper_cmd("party", self.scene(KEEPER), "SAN")[2]["view"]
         panel.loss, panel.picked = "0/2", [self.ada_id]
@@ -166,7 +167,6 @@ class ThreadTests(rs.KeeperAdjustBase):
         panel.loss, panel.picked = "0/2", [self.ada_id]
         post = self.press(panel.picked_button, self.scene(KEEPER))[2]["view"]
 
-        from apps.discord_bot.posts.post_views import hold
         msg = Message()
         msg.id, msg.channel = 812, self.scene().channel
         hold(post, msg)
@@ -473,7 +473,6 @@ class ThreadTests(rs.KeeperAdjustBase):
         media.send.assert_not_awaited()
 
     def test_late_sheet_receipt_is_never_sent_to_a_forum_container(self):
-        from apps.discord_bot.posts.announcer import sweep
         self.command("adjust", self.scene(), mp="-1")
         with self.reader:
             self.reader.execute("UPDATE sheet_outbox SET channel_id=?,delivery='pending'", (str(LOUNGE),))

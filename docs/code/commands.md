@@ -5,33 +5,33 @@ covers it, and whether what it posts has to work again after a restart.
 
 ## How a command is registered
 
-The bot builds its command tree in `apps/discord_bot/main.py::CocBot.setup_hook`. It adds four cogs (`CharacterCog`,
+The bot builds its command tree in `engine/discord/bot.py::GameBot.setup_hook`. It adds four cogs (`CharacterCog`,
 `CampaignCog`, `KeeperCog`, `PulpCog`, each a `commands.GroupCog` that is one top-level group) and then calls
-`apps/discord_bot/main.py::register_commands`. It follows the order in `cocbot/coc.py::GAME` for
+`engine/discord/bot.py::register_commands`. It follows the order in `cocbot/coc.py::GAME` for
 `/report`, `/roll`, `/check`, `/rolls`, `/language` and `/adjust`, then sets the error handler.
 The bot registers no context-menu commands.
 
-Every command goes through the wrapper in `apps/discord_bot/posts/announcer.py`:
+Every command goes through the wrapper in `engine/discord/announcer.py`:
 
-- `CocBot` is built with `tree_cls=announcer.Tree`. `apps/discord_bot/posts/announcer.py::Tree.command` replaces
+- `GameBot` is built with `tree_cls=announcer.Tree`. `engine/discord/announcer.py::Tree.command` replaces
   `@tree.command` for the free commands.
 - In a cog, a subcommand is declared with `@announcer.command(...)`
-  (`apps/discord_bot/posts/announcer.py::command`), not `app_commands.command`.
-- Both wrap the callback with `apps/discord_bot/posts/announcer.py::_entry`, which runs it through
-  `apps/discord_bot/posts/announcer.py::run`. `run` opens a sheet-outbox request
+  (`engine/discord/announcer.py::command`), not `app_commands.command`.
+- Both wrap the callback with `engine/discord/announcer.py::_entry`, which runs it through
+  `engine/discord/announcer.py::run`. `run` opens a sheet-outbox request
   (`engine/storage/requests.py::request`) around the callback, so every sheet change written during the
   command is recorded under that interaction. When the callback returns, `run` posts those changes and then
-  sweeps the channel's older undelivered ones (`apps/discord_bot/posts/announcer.py::sweep`). See [writes](writes.md).
-- `apps/discord_bot/posts/announcer.py::Tree.add_command` refuses, with a `TypeError` at start-up, any command whose
+  sweeps the channel's older undelivered ones (`engine/discord/announcer.py::sweep`). See [writes](writes.md).
+- `engine/discord/announcer.py::Tree.add_command` refuses, with a `TypeError` at start-up, any command whose
   callback was not wrapped this way. A plain `@app_commands.command` in a cog therefore stops the bot from starting.
 - `/report` uses `announce=False` so a report about a stuck announcement never resends it in public.
   Its private reply can carry a [shareable context file](../ARCHITECTURE.md#the-shareable-file).
 
-Buttons and forms get the same wrapper through `apps/discord_bot/posts/announcer.py::View` and
-`apps/discord_bot/posts/announcer.py::Modal`.
+Buttons and forms get the same wrapper through `engine/discord/announcer.py::View` and
+`engine/discord/announcer.py::Modal`.
 
 All command errors that escape a callback reach one handler, the `tree.error` function at the end of
-`apps/discord_bot/main.py::register_commands`, which calls `apps/discord_bot/posts/replies.py::reply_error`.
+`engine/discord/bot.py::register_commands`, which calls `engine/discord/replies.py::reply_error`.
 Use `replies.language` for the presser, `replies.private` for a private answer and `replies.error_text`
 when the refusal belongs inside a screen. Public and private messages share `replies.send_parts`.
 Use `engine/errors.py` for shared refusals and stale screens.

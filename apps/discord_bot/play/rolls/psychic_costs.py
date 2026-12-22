@@ -12,7 +12,8 @@ from typing import List, Optional
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord.post_views import drop_buttons
+from engine.discord import announcer, replies
 
 from apps.discord_bot.play.rolls.roll_actions import redraw_roll
 from apps.discord_bot.posts.questions import Question, QuestionModal
@@ -407,7 +408,6 @@ class PsychicConView(Question, OwnedView):
                  amounts=({"mp": inv.mp, "hp": inv.hp} if p.hp_part else {"mp": inv.mp}) if inv else None)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     async def _settled(self, interaction: discord.Interaction, payment) -> None:

@@ -8,7 +8,7 @@ import discord
 from discord import app_commands
 
 from apps.discord_bot.play.rolls import check_command, roll_history
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 # Load the whole restart path during setup so a broken import fails before the first press.
 from apps.discord_bot.recovery import question_recovery, screen_recovery  # noqa: F401
 from apps.discord_bot.recovery.dead_buttons import recover_roll_controls

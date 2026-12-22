@@ -4,7 +4,8 @@ from functools import partial
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord.post_views import hold
+from engine.discord import replies
 from cocbot.rolls.check_run import args_pick, verify_request
 from engine.storage.connection import get_conn
 from engine.text.i18n import render
@@ -55,7 +56,6 @@ def resume_appearance(modal, view, interaction, declare):
 
 async def _post_start(db, interaction, first, lang):
     from apps.discord_bot.play.rolls.opposed_views import OpposedView
-    from apps.discord_bot.posts.post_views import hold
     from apps.discord_bot.play.rolls.keeper_pick_views import post_request_roll
     view = OpposedView(db, first, interaction.user.display_name, lang)
     hold(view, await post_request_roll(interaction, lang, None, view, embed=view.embed(first, started=True)))

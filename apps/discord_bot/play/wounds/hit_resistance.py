@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import discord
 
+from engine.discord.post_views import hold
 from apps.discord_bot.play.wounds.adjust_post import post_result
 from apps.discord_bot.posts.panels import ctx_for
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 
 from apps.discord_bot.posts.questions import QuestionView
 
@@ -278,7 +279,6 @@ def con_view(db_path, hero, damage, lang, preview_id, *, guild=None, channel=Non
     button = discord.ui.Button(label=label("fx17d2_con", lang, 80), style=discord.ButtonStyle.primary)
 
     async def press(interaction):
-        from apps.discord_bot.posts.post_views import hold
         from apps.discord_bot.play.rolls.check_post import roll_embed
         from apps.discord_bot.play.rolls.roll_views import roll_view
         user, guild, channel = interaction.user.id, interaction.guild_id, interaction.channel_id

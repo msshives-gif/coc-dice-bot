@@ -16,6 +16,7 @@ class ReservedNames(NamedTuple):
     data_dir: str
     env_prefix: str
     first_migration: str
+    packages: tuple[str, ...] = ("cocbot", "apps.discord_bot")
 
 
 RESERVED = ReservedNames(".env", "data", "COC_", "001_core_schema.sql")
@@ -55,6 +56,11 @@ def choose(game: Game) -> None:
         if _game is not None and _game is not game:
             raise RuntimeError("Choose the game before importing texts, settings or commands.")
         _check_installation(game)
+        if not game.first_install:
+            for path, name in game.targets():
+                module = name.partition(":")[0]
+                if any(module == p or module.startswith(p + ".") for p in RESERVED.packages):
+                    raise SystemExit(f"{game.title} field {path} = {name!r} names a first-installation package.")
         _game = game
 
 

@@ -12,6 +12,9 @@ from types import SimpleNamespace
 
 from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, as_discord, fake_interaction, set_input
 
+if HAVE_DISCORD:
+    from engine.discord.bot import GameBot, register_commands
+
 ALICE, BOB = 111111111111111111, 222222222222222222
 GUILD = 900000000000000001
 
@@ -19,7 +22,6 @@ GUILD = 900000000000000001
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class DiscordLayerTests(unittest.TestCase):
     def setUp(self):
-        from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.sheet.characters_cog import CharacterCog
 
         self.tmp = tempfile.TemporaryDirectory()
@@ -27,7 +29,7 @@ class DiscordLayerTests(unittest.TestCase):
         from tests.helpers import fresh_db
         fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
         self.loop = asyncio.new_event_loop()
-        self.bot = CocBot(db_path=self.db)
+        self.bot = GameBot(db_path=self.db)
         self.cog = CharacterCog(self.bot, self.db)
         self.arun(self.bot.add_cog(self.cog))
         register_commands(self.bot)

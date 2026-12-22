@@ -9,7 +9,7 @@ from apps.discord_bot.creation.creation_display import _clip
 from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation
 from apps.discord_bot.creation.point_forms import points_field_label, signed_in_set
 from apps.discord_bot.creation.pulp_steps import FIELD_LIMIT
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx, OwnedModal
 from engine.discord.screen_tags import tag_form
 

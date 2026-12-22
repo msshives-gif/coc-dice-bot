@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 
 from engine.storage import requests
+from engine.storage.connection import get_conn
 from engine.text.preferences import get_language
 
 
@@ -143,3 +144,12 @@ def install(conn, path=None):
 
     conn.create_function("sheet_write", 4, write)
     conn.create_function("sheet_event", 4, event)
+
+
+def mark(path, ids, delivery, late=False, attack=None):
+    if ids:
+        with get_conn(path) as conn, conn:
+            conn.executemany("UPDATE sheet_outbox SET delivery=?,late=?,"
+                             "attack=CASE WHEN field IN ('weapon_ammo','weapon_loaded_one') THEN ? END "
+                             "WHERE id=? AND delivery='pending'",
+                             ((delivery, int(late), attack, i) for i in ids))

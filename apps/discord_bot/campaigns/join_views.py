@@ -5,10 +5,10 @@ from typing import Optional
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView
 from apps.discord_bot.posts.questions import Question
-from apps.discord_bot.posts.post_views import announce
+from engine.discord.post_views import announce
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator

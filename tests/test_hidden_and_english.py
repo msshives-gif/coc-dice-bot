@@ -11,6 +11,9 @@ from engine.rolling import dice
 from tests.fakes import HAVE_DISCORD
 from tests.test_roll_discord import ALICE, BOB, FULL, GUILD, KEEPER, LOUNGE, TABLE, d100, it
 
+if HAVE_DISCORD:
+    from engine.discord.bot import GameBot, register_commands
+
 # CJK punctuation, CJK ideographs and full-width forms, built from code points so this file stays ASCII
 CJK = re.compile("[%s-%s%s-%s%s-%s]" % tuple(chr(c) for c in (0x3000, 0x303F, 0x4E00, 0x9FFF, 0xFF00, 0xFFEF)))
 
@@ -21,7 +24,6 @@ class HiddenAndEnglishTests(unittest.TestCase):
         from apps.discord_bot.campaigns.campaign_cog import CampaignCog
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.sheet.characters_cog import CharacterCog
-        from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.play.luck.pulp_cog import PulpCog
         from cocbot.characters.service import InvestigatorService
         from engine.storage.connection import get_conn
@@ -38,7 +40,7 @@ class HiddenAndEnglishTests(unittest.TestCase):
             svc.set_skill(ALICE, self.ada_id, "Spot Hidden", 60)
             svc.select(ALICE, self.ada_id, GUILD)
         self.loop = asyncio.new_event_loop()
-        self.bot = CocBot(db_path=self.db)
+        self.bot = GameBot(db_path=self.db)
         self.character_cog = CharacterCog(self.bot, self.db)
         for cog in (self.character_cog, CampaignCog(self.bot, self.db), KeeperCog(self.bot, self.db),
                     PulpCog(self.bot, self.db)):

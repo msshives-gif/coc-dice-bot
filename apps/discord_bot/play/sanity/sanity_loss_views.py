@@ -6,9 +6,10 @@ from typing import Optional
 
 import discord
 
+from engine.discord.post_views import hold
 from apps.discord_bot.play.sanity.bout_gate import ask_bout, bout_running
 from apps.discord_bot.play.sanity.sanity_reduce_views import ReduceView
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.questions import QuestionModal
 
 from cocbot.campaigns import sanity_loss as SL
@@ -178,7 +179,6 @@ class SanityLossModal(QuestionModal):
             try:                                    # the roll's message loses its "Sanity loss" button
                 view = self.refresh()
                 await self.roll_message.edit(view=view)
-                from apps.discord_bot.posts.post_views import hold
                 hold(view, self.roll_message)
             except discord.HTTPException:           # pragma: no cover - message gone
                 log.warning("Could not update the roll message after its Sanity loss")

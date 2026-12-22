@@ -17,7 +17,7 @@ from typing import Dict, Iterator, List, Optional, Tuple
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView
 from engine.discord.screen_tags import tag
 from cocbot import specializations as specs

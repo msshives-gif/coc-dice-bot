@@ -6,10 +6,10 @@ import logging
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView
 from apps.discord_bot.play.post_gate import refused
-from apps.discord_bot.posts.post_views import drop_buttons, shown_view
+from engine.discord.post_views import drop_buttons, shown_view
 from apps.discord_bot.posts.questions import Question
 
 from cocbot.campaigns.membership import KEEPER_ROLES

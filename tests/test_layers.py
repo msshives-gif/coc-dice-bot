@@ -25,9 +25,16 @@ def test_engine_names():
             for token in tokenize.tokenize(stream.readline):
                 if token.type == tokenize.NAME:
                     assert not game_words.search(token.string), (path, token)
-        for node in ast.walk(ast.parse(path.read_bytes())):
+        tree = ast.parse(path.read_bytes())
+        reserved = set()
+        if path == root / "engine/launch.py":
+            # Only the package names that choose() must reject may appear as literals.
+            for item in ast.walk(tree):
+                if isinstance(item, ast.AnnAssign) and ast.unparse(item.target) == "packages":
+                    reserved.update(item.value.elts)
+        for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                assert not node.value.startswith(("cocbot", "apps.")), (path, node.lineno, node.value)
+                assert node in reserved or not node.value.startswith(("cocbot", "apps.")), (path, node.lineno, node.value)
 
 
 def test_package_order():

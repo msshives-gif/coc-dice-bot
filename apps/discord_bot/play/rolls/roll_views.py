@@ -16,7 +16,8 @@ from dataclasses import asdict
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord.post_views import drop_buttons, hold
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.questions import Decision, QuestionView, QuestionModal
 from apps.discord_bot.play.post_gate import gate
 from apps.discord_bot.play.rolls.check_post import luck_and_talent_display, campaign_name, roll_embed
@@ -301,7 +302,6 @@ class RollActionsView(QuestionView):
             public_rolls[self.db_path, self.roll_id] = self
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     async def _tick(self, interaction: discord.Interaction) -> None:
@@ -393,7 +393,6 @@ class RollActionsView(QuestionView):
                 if not new.private:
                     changes.claim(attack=f"roll:{new.id}")
                 from apps.discord_bot.play.rolls.judged_undo import post_undone
-                from apps.discord_bot.posts.post_views import hold
                 hold(view, message)
                 self.stop()
                 await post_undone(interaction, self.db_path, undone, lang, private=bool(new.private))
@@ -503,7 +502,6 @@ class PushModal(QuestionModal):
                 kwargs["view"] = view
             if new.private:
                 kwargs["ephemeral"] = True
-            from apps.discord_bot.posts.post_views import hold
             changes = announcer.Receipt()
             if not new.private:
                 changes.attach(kwargs["embed"])

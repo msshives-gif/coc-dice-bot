@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import discord
 
+from engine.discord.post_views import join_views
 from engine.rolling import dice as _dice
 from apps.discord_bot.play.sanity.table_targets import Target, channel_linked, no_pulp_talents
 from apps.discord_bot.play.sanity.table_views import table_view
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 
 from cocbot import event_kinds as ek
 from cocbot.campaigns import sanity_day as SD
@@ -123,7 +124,6 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         lines.append(result_text(res, lang))
     lines[1:1] = am_lines
     if am_view is not None:
-        from apps.discord_bot.posts.post_views import join_views
         view = join_views(view, am_view)
     await announcer.post(interaction, "\n".join(lines), view)
     await redraw_roll(parent, getattr(interaction, "message", None))

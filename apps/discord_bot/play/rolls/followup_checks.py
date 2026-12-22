@@ -5,8 +5,8 @@ from typing import Optional
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.post_views import hold
+from engine.discord import announcer, replies
+from engine.discord.post_views import hold
 
 from cocbot.characters.check_target import CheckTargetError
 from engine.errors import CharacterError

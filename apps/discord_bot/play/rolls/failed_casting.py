@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.play.sanity.table_targets import Target
 from apps.discord_bot.play.sanity.table_views import table_view
 

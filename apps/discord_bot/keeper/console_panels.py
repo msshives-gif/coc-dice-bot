@@ -6,7 +6,7 @@ from typing import Callable, Iterator, Optional, Tuple
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx
 from engine.discord.screen_tags import tag
 from cocbot.campaigns.service import CampaignService

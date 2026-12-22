@@ -5,7 +5,7 @@ from typing import Optional
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.play.rolls.roll_actions import redraw_roll, hero_refusal
 from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.panels import Ctx, OwnedView

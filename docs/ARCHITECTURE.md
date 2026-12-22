@@ -29,6 +29,12 @@ before loading its content. `engine/storage/requests.py` owns the request and co
 adds navigation to control IDs. The creation details come from
 `apps/discord_bot/creation/creation_views.py::tag_step`.
 
+`engine/discord/bot.py::GameBot` handles startup and dispatch. In the same package,
+`engine/discord/channels.py` selects a channel and `engine/discord/replies.py` sends
+private replies. `engine/discord/announcer.py` wraps commands, views and forms in a
+request and delivers sheet changes. `engine/discord/post_views.py` holds messages
+and manages controls that share a post.
+
 ## Which game runs
 
 The engine has no default game. A launcher calls `engine/launch.py::choose` with its
@@ -40,12 +46,31 @@ That call accepts the offer if needed, or stops if there is no game. Once chosen
 only the same description can be chosen again. Settings cannot switch games.
 Only the first installation may call `offer(game)`, so every other launcher must call `choose(game)`.
 
+Keep only the choice and call in a launcher. Running it with `python -m` loads it as
+`__main__`. A later import by package name would create another copy of any classes
+or registries defined there. `apps/discord_bot/main.py` chooses Call of Cthulhu.
+A second game's launcher has the same shape.
+
+```python
+from engine.launch import choose
+from othergame.description import GAME
+
+choose(GAME)
+
+from engine.discord.bot import main  # noqa: E402
+
+if __name__ == "__main__":
+    main()
+```
+
 The first installation is the existing Call of Cthulhu service. Its package registers
 the one description allowed to set `Game.first_install`. The field defaults to false.
 `engine/launch.py::RESERVED` keeps its settings filename `.env`, data directory `data`,
 settings prefix `COC_` and first migration `001_core_schema.sql` reserved even when
 another launcher starts first. The first migration must be a plain filename and the
 reservation ignores letter case. The ledger still requires the exact filename.
+It also reserves the packages `cocbot` and `apps.discord_bot`: another game's
+description may not name a target inside them.
 
 Run first imports on one thread and never reload `engine.launch` or `cocbot`.
 Registration checks the reserved names and trusts the first caller. Then `choose` and
@@ -55,7 +80,35 @@ Registration checks the reserved names and trusts the first caller. Then `choose
 schema, connection functions, content, commands, restart work and texts. Texts load before
 settings and command labels. The bot resolves every `module:thing` before login.
 
+In `engine/discord/bot.py::GameBot.setup_hook`, the expected application ID is checked
+before opening the database. Bootstrap precedes the command groups, free commands
+and global sync. Only a successful upload allows cleanup of the first installation's
+old server commands. The ready callbacks run in description order.
+
 The description supplies the following inputs to shared tools.
+
+- A game with sheet delivery supplies both `Game.sheet_lines` and `Game.mark_changes`.
+  The first produces text and row IDs. The second acknowledges delivered rows.
+  Call of Cthulhu keeps owner attribution and ammunition handling in
+  `cocbot/ui/sheet_changes.py` and `cocbot/db/sheet_outbox.py::mark`.
+  Omit both to run without the sheet outbox. Games that enable delivery must supply
+  `sheet_outbox`. Startup does not check for this table.
+- Each game supplies `user_preferences` and `campaign_channels`. Channel lookup also joins
+  `campaigns`. `engine/discord/channels.py::gm_mention` looks in `campaign_members` for
+  `keeper`, Call of Cthulhu's stored role.
+- Supply `screen_channel`, `channel_unresolved`, `reply_refused`, `kv_roll_stored`,
+  `con1d_private` and `un_not_notified`. Missing tables or texts can prevent a thread
+  refusal or error reply from reaching the player. Post reasons use `roll_footer`,
+  `fx17d2_reason` and `fx18x_npc_reason`. Dice expressions use `rd_invalid`, `rd_limits`,
+  `rd_result` and the game's named-term labels and refusals. Adjustments use
+  `adjust_invalid` and `resource_unknown_max`. Supply the variant labels in `Game.variants`.
+  Only the first installation uses `sfc_env_file_missing` and, for its test kit, `kit_activity`, `kit_id`,
+  `kit_mismatch` and `kit_start`.
+- `Commands.posted` records a control's message before the private-message check.
+  `Commands.has_open_question` can keep its buttons on timeout. Both are optional.
+  The game supplies any longer timeout on the view itself.
+- `Game.loggers` can name a mapping from engine modules to established logger names.
+  Without a mapping each module logs under its own name.
 
 - `Game.dice_terms` names a function that returns a mapping from lowercase words to
   `engine/rolling/expression.py::NamedTerm`. Each entry gives a label key and one signed
@@ -187,25 +240,25 @@ The parts of `play` share one rank and import from one another.
 
 | Package or file under `apps/discord_bot/` | What to look for |
 |---|---|
-| `posts` | Shared views and forms, response timing, private replies, public announcements, panels and stored questions. |
+| `posts` | Panels and the Discord side of stored questions. |
 | `campaigns` | Campaign commands, membership and join offers, channel context and the Keeper's choice of participant. |
 | `creation` | The steps from a draft to a finished investigator, including occupations, Pulp choices, points and review. |
 | `play` | `rolls` handles checks and their follow-ups, `wounds` handles injuries and healing, and `combat` handles weapons and damage. `sanity` handles losses, bouts and table results. `luck` holds Pulp commands and spending prompts. |
 | `sheet` | Character commands, the investigator list, player and Keeper sheets, the editor and PDF exchange. |
 | `keeper` | The Keeper Console, roster, party prompts, adjustments and History. |
 | `recovery` | Replies to expired controls and reconstruction of questions and screens from saved data. |
-| `main.py`, `coc_commands.py` | The bot, startup and interaction dispatch, plus Call of Cthulhu command and restart functions. |
+| `main.py`, `coc_commands.py` | The launcher and Call of Cthulhu command and restart functions. |
 
 ### Following a press
 
 Discord.py looks up the button in its live views and schedules a match. In the same call,
-`apps/discord_bot/main.py::CocBot.dispatch` starts watching for a response and asks
+`engine/discord/bot.py::GameBot.dispatch` starts watching for a response and asks
 `apps/discord_bot/recovery/dead_buttons.py::catch` whether any view took the press.
 
-On a live view, `apps/discord_bot/posts/announcer.py::View` wraps the button's callback.
-`apps/discord_bot/posts/announcer.py::run` opens a request for this interaction and calls
+On a live view, `engine/discord/announcer.py::View` wraps the button's callback.
+`engine/discord/announcer.py::run` opens a request for this interaction and calls
 the callback. The callback checks who pressed, calls the rules and can answer just that person
-with `apps/discord_bot/posts/replies.py::private`. When the callback finishes, even if it
+with `engine/discord/replies.py::private`. When the callback finishes, even if it
 raises, `run` attempts delivery of pending sheet changes and retries older ones in the channel.
 
 After a restart the live views are gone. On a press, `recovery` uses the control's ID and
@@ -422,11 +475,11 @@ The Apply button stays visible in case History reverts a hit.
 When fight controls share a post with shorter actions,
 `apps/discord_bot/play/combat/talent_run_controls.py::controls` supplies their lifetime
 from `cocbot/pulp/runs.py::QUIET_SECONDS`. At timeout
-`apps/discord_bot/posts/post_views.py::drop_buttons` keeps those buttons for the remaining interval.
+`engine/discord/post_views.py::drop_buttons` keeps those buttons for the remaining interval.
 
 ### Announcing finished sheet changes
 
-Only `apps/discord_bot/posts/announcer.py` decides where a sheet change is delivered. Use
+Only `engine/discord/announcer.py` decides where a sheet change is delivered. Use
 its `Tree.command` for free commands, `command` for cog methods, and its `View` and
 `Modal` bases for components and forms. They run the callback inside `run`, including
 the final delivery when it raises. Nested callbacks share the outer interaction.

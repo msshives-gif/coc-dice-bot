@@ -5,6 +5,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+if __package__ != "tests":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    for package in ("cocbot", "apps.discord_bot"):
+        assert package not in sys.modules
+        sys.modules[package] = None
+
 from engine.game import Commands, Game, Schema, Texts
 from engine.launch import choose
 
@@ -24,19 +30,22 @@ choose(Game(
 ))
 
 from engine.config import settings
-from apps.discord_bot import main
-from apps.discord_bot.posts.replies import error_text
-from cocbot import combat, weapon_list
+from engine.discord.bot import GameBot, check_default_variant
+from engine.discord.replies import error_text
 from engine.rolling.adjust import parse_adjust
-from cocbot.characters import experience
 from engine.storage.connection import get_conn
-from cocbot.export import sheet_pdf
 from engine.errors import ValidationError
 from engine.text.i18n import LANGS, Msg, localized_names, render
-from cocbot.occupations import catalogue
 from engine.text.preferences import language_from_locale
-from cocbot.pulp import data
 from engine.rolling import expression
+
+if __package__ == "tests":
+    # The separate package-offer case also checks the original game's data readers.
+    from cocbot import combat, weapon_list
+    from cocbot.characters import experience
+    from cocbot.export import sheet_pdf
+    from cocbot.occupations import catalogue
+    from cocbot.pulp import data
 
 description = render("hello")  # like a command that builds labels at import time
 
@@ -63,7 +72,7 @@ def register(bot):
         assert conn.execute("SELECT message FROM greetings").fetchone()[0] == "Welcome"
         assert render("ability", "xx", localized_names(conn), gift="talk") == "Use Welcome"
 
-    @bot.tree.command(name="hello", description=description, announce=False)
+    @bot.tree.command(name="hello", description=description)
     async def hello(interaction):
         await interaction.response.send_message(render("word"))
 
@@ -73,18 +82,19 @@ async def ready(bot):
 
 
 async def start():
-    main.check_default_ruleset()
+    check_default_variant()
     assert settings.has_discord_token
     assert settings.DISCORD_GUILD_ID == 987
     assert settings.ISSUES_URL == ""
     assert settings.DATA_DIR == folder
-    assert sheet_pdf.blank_path("standard") == folder / "sheets" / "standard.pdf"
-    assert data.data_dir() == folder / "pulp"
-    assert catalogue.configured_catalogue_path() == folder / "occupations" / "occupations.json"
-    assert catalogue.configured_pulp_catalogue_path() == folder / "pulp" / "occupations.json"
-    assert combat._WEAPONS_FILE == folder / "combat_weapons.json"
-    assert weapon_list._FILE == folder / "combat_weapon_list.json"
-    assert experience.packages() == ()
+    if __package__ == "tests":
+        assert sheet_pdf.blank_path("standard") == folder / "sheets" / "standard.pdf"
+        assert data.data_dir() == folder / "pulp"
+        assert catalogue.configured_catalogue_path() == folder / "occupations" / "occupations.json"
+        assert catalogue.configured_pulp_catalogue_path() == folder / "pulp" / "occupations.json"
+        assert combat._WEAPONS_FILE == folder / "combat_weapons.json"
+        assert weapon_list._FILE == folder / "combat_weapon_list.json"
+        assert experience.packages() == ()
     assert LANGS == ("xx",)
     assert all(language_from_locale(locale) == "xx" for locale in (None, "en-US", SimpleNamespace(value="zh-CN")))
     assert error_text(ValidationError(Msg("wrong", mode="bye")), "xx", None) == "⚠️ Expected Farewell"
@@ -104,9 +114,9 @@ async def start():
         assert str(exc) == "Unknown term"
     else:
         raise AssertionError("A different game's term was accepted")
-    bot = main.CocBot()
+    bot = GameBot()
     bot._connection.user = SimpleNamespace(id=123)
-    bot.login = bot.connect = bot.http.request = AsyncMock(side_effect=RuntimeError("offline"))
+    bot.http.request = AsyncMock(side_effect=RuntimeError("offline"))
     bot.tree.sync = AsyncMock(return_value=[])
     bot.tree.clear_commands = Mock()
     bot.add_cog = AsyncMock()
@@ -115,8 +125,14 @@ async def start():
         bot.tree.clear_commands.assert_not_called()
         bot.tree.sync.assert_awaited_once_with()
         assert [(cmd.name, cmd.description) for cmd in bot.tree.get_commands()] == [("hello", "Greet the table")]
+        send = AsyncMock()
+        interaction = SimpleNamespace(client=bot, user=SimpleNamespace(id=1), channel_id=2,
+                                      id=3, response=SimpleNamespace(send_message=send))
+        await bot.tree.get_command("hello").callback(interaction)
+        send.assert_awaited_once_with("Welcome")
         await bot.on_ready()
         assert bot.welcome == "Welcome"
+        bot.http.request.assert_not_awaited()
     finally:
         await bot.close()
 

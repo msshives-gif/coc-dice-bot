@@ -6,7 +6,7 @@ import re
 import discord
 
 from apps.discord_bot.play.sanity.sanity_reduce_views import ReduceView, loss_message_id
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.recovery.talent_recovery import legacy_add, legacy_talent, spent_controls
 from cocbot.campaigns import sanity_loss as SL
 from cocbot.campaigns.concealed import concealed_campaign

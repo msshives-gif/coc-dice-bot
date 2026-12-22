@@ -5,7 +5,7 @@ import logging
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot.campaigns import sanity_loss as SL

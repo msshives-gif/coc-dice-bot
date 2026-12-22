@@ -5,7 +5,8 @@ from dataclasses import asdict
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord.post_views import drop_buttons
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from apps.discord_bot.posts.questions import QuestionView
 
@@ -52,7 +53,6 @@ class RecoveryOffers(QuestionView):
             self.add_item(button)
 
     async def on_timeout(self):
-        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     def _end(self, ctx, period, mark, removed, question):

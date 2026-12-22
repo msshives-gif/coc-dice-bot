@@ -129,9 +129,12 @@ async def setup():
     # Windows asyncio makes a private socket pair when creating the loop.
     # Install the network guard here, before importing any application code.
     isolate()
-    from apps.discord_bot.main import CocBot
-
-    bot = CocBot(db_path=os.environ["COC_DB_PATH"])
+    if Path("engine/discord/bot.py").is_file():
+        importlib.import_module("cocbot")  # offer the game before settings
+        bot_class = importlib.import_module("engine.discord.bot").GameBot
+    else:
+        bot_class = importlib.import_module("apps.discord_bot.main").CocBot
+    bot = bot_class(db_path=os.environ["COC_DB_PATH"])
     bot.login = bot.connect = bot.http.request = AsyncMock(side_effect=RuntimeError("offline"))
     bot.tree.sync = AsyncMock(return_value=[])
     try:

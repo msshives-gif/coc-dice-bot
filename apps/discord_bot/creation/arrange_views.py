@@ -11,7 +11,7 @@ from typing import Dict, List, Mapping, Optional, Tuple
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx, service, OwnedView
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.collection import check_current

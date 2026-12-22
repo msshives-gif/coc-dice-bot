@@ -6,7 +6,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.creation.creation_views import StepContext
-from apps.discord_bot.posts import announcer
+from engine.discord import announcer
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from engine.discord.screen_tags import tag_form
 from engine.text.i18n import label, render

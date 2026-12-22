@@ -7,6 +7,8 @@ from sqlite3 import Connection
 
 import discord
 
+from engine.config import GAME
+from engine.game import resolve
 from engine.errors import CharacterError
 from engine.storage.channel_links import in_thread
 from engine.storage.requests import current
@@ -17,7 +19,7 @@ from engine.text.preferences import get_language, language_from_locale
 from engine.text.variant_text import readable_variants
 from engine.text.post_text import split_message
 
-log = logging.getLogger(__name__)
+log = logging.getLogger(GAME.logger_name(__name__))
 
 
 def language(db: PathLike | Connection | None, interaction: discord.Interaction) -> str:
@@ -77,7 +79,7 @@ async def reply_error(interaction: discord.Interaction, err: Exception, db_path:
         if req and req.roll_id:
             await private(interaction, f"⚠️ {render('kv_roll_stored', lang)}")
             return
-        if req and req.path:
+        if req and req.path and GAME.sheet_lines:
             with get_conn(req.path) as conn:
                 if conn.execute("SELECT 1 FROM sheet_outbox WHERE interaction_id=? AND delivery='pending'",
                                 (req.key,)).fetchone():
@@ -109,8 +111,8 @@ async def edit_private(interaction: discord.Interaction, text: str, view: discor
 
 async def send_parts(first, rest, text: str, view: discord.ui.View | None, *, parts=None, track=True, **options):
     """Return the last send with the controls. Private delivery failures return None. Public failures propagate."""
-    from apps.discord_bot.posts.post_views import hold  # post_views uses this sender too
-
+    # Resolve before sending. JoinedView depends on the announcer, which also uses this sender.
+    hold = resolve("engine.discord.post_views:hold")
     parts = [part for part in (parts or split_message(text)) if part.strip()]
     if not parts:
         return None

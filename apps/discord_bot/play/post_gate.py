@@ -7,7 +7,7 @@ from typing import Callable, Optional, Tuple
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from engine.storage.connection import get_conn
 from engine.text.i18n import localize
 from cocbot.campaigns.standing import refusal

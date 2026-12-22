@@ -7,7 +7,7 @@ do the same by hand. A shared public post keeps its other decisions.
 How it knows nothing answers: discord.py 2.7.1's ConnectionState.parse_interaction_create hands a component interaction
 to its ViewStore (dispatch_view: a dynamic item whose pattern matches, else the item stored under the message's id, else
 under no id) and a form to it (dispatch_modal: by custom id), and only then dispatches the "interaction" event, all in one
-synchronous call: a view that takes the press has only had its task created, none of its code has run. CocBot.dispatch
+synchronous call: a view that takes the press has only had its task created, none of its code has run. GameBot.dispatch
 calls catch() at that moment and repeats the store's own lookup, so a press the store hands to a live view is never
 answered here, even when that view's callback stops the view before its first await. Interaction.response.is_done() is
 no help: it stays False while a live callback is still working. The store is private to discord.py (there is no public
@@ -25,8 +25,8 @@ from typing import Optional, Set
 
 import discord
 
-from apps.discord_bot.posts import replies
-from apps.discord_bot.posts.channels import at_channel
+from engine.discord import replies
+from engine.discord.channels import at_channel
 from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
 from apps.discord_bot.keeper.adjust_commands import ADJUST_CONFIRM_PREFIX
 from apps.discord_bot.recovery import opposed_recovery
@@ -89,7 +89,7 @@ def answered(client, interaction) -> Optional[bool]:
 
 
 def catch(client, interaction) -> None:
-    """Called synchronously as the "interaction" event is dispatched (CocBot.dispatch): a press nothing answers gets
+    """Called synchronously as the "interaction" event is dispatched (GameBot.dispatch): a press nothing answers gets
     its reply in a task of its own."""
     if answered(client, interaction) is not False:
         return

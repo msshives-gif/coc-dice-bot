@@ -7,7 +7,7 @@ import discord
 
 from apps.discord_bot.campaigns.campaign_context import campaign_context_for
 from apps.discord_bot.creation.creation_display import _clip
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx, service
 from engine.discord.screen_tags import tag
 

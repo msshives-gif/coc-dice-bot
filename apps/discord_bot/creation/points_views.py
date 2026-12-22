@@ -17,7 +17,7 @@ from apps.discord_bot.creation.points_box import (
     BOTH, BOX_MAX, Change, Outcome, Reading, _apply_totals, _proposals, box_language, box_text, evaluate,
     interest_rows, occupation_rows, pool_code, pool_left, pool_points, pools_for, read_box, resolve_name, save,
 )
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
 from engine.discord.screen_tags import tag, tag_form
 

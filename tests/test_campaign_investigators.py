@@ -307,6 +307,9 @@ class JoinAtFinishTests(unittest.TestCase):
 from tests import test_pulp_discord_play as play            # noqa: E402
 from tests.fakes import HAVE_DISCORD, set_input  # noqa: E402
 
+if HAVE_DISCORD:
+    from engine.discord import replies
+
 
 class _Channel:
     def __init__(self, fail=False):
@@ -348,7 +351,6 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
     def test_join_notifies_keeper_when_the_private_receipt_fails_partway(self):
         from types import SimpleNamespace
         import discord
-        from apps.discord_bot.posts import replies
 
         cid = self.campaign(pulp=False)
         i = self.it(play.BOB, play.TABLE)

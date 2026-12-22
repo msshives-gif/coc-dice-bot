@@ -16,15 +16,18 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
-from apps.discord_bot import main
+from engine.discord import bot as main, post_views
 from cocbot import coc
 from engine import config
 from engine.bootstrap import bootstrap
+from engine.game import Commands, Game, Schema, Texts
 from cocbot.bug_reports import issue_link
 from engine.storage import connection, migrate as runner
 from engine.storage.connection import connect
 from engine import launch
 from tests.helpers import fresh_db
+
+GREETINGS = {"hello": ("Welcome",)}
 
 
 @pytest.fixture
@@ -34,7 +37,8 @@ def tmp_path():
         yield Path(folder).resolve()
 
 
-def test_separate_game(tmp_path):
+@pytest.mark.parametrize("isolated", [True, False], ids=["engine-only", "with-package-offer"])
+def test_separate_game(tmp_path, isolated):
     db = tmp_path / "table.db"
     settings = tmp_path / "settings"
     (tmp_path / "experience_packages.json").write_text('{"schema":1,"packages":[]}', encoding="utf-8")
@@ -47,7 +51,9 @@ def test_separate_game(tmp_path):
     settings.write_text(f"GREET_DB_PATH={db}\nGREET_DISCORD_GUILD_ID=987\n"
                         "GREET_APPLICATION_ID=123\nDISCORD_TOKEN=offline\n", encoding="utf-8")
     (tmp_path / "001_greetings.sql").write_text("CREATE TABLE greetings(message TEXT)", encoding="utf-8")
-    run = subprocess.run([sys.executable, "-B", "-m", "tests.startup_game", str(tmp_path)],
+    # Running the file directly bypasses tests/__init__.py and its offer of the first game.
+    launcher = ["-I", "tests/startup_game.py"] if isolated else ["-m", "tests.startup_game"]
+    run = subprocess.run([sys.executable, "-B", *launcher, str(tmp_path)],
                          cwd=Path(__file__).resolve().parents[1], env=env,
                          capture_output=True, encoding="utf-8", timeout=30)
     assert run.returncode == 0, run.stderr
@@ -59,9 +65,11 @@ def test_separate_game(tmp_path):
 
 @pytest.fixture
 def game(monkeypatch, tmp_path):
-    game = replace(coc.GAME, key="greetings", title="Greetings", first_install=False,
-                   env_prefix="GREET_", env_file=str(tmp_path / "settings"),
-                   data_dir=str(tmp_path), first_migration="001_greetings.sql")
+    game = Game(key="greetings", title="Greetings", env_prefix="GREET_", env_file=str(tmp_path / "settings"),
+                data_dir=str(tmp_path), db_default=str(tmp_path / "book.db"), first_migration="001_greetings.sql",
+                variants={"plain": "hello"}, default_variant="plain", roles={}, adjust_digits=2,
+                schema=Schema((str(tmp_path),)), load_content=None, commands=Commands((), ()),
+                texts=Texts({"xx": "Table"}, f"{__name__}:GREETINGS"))
     monkeypatch.setattr(config, "RESERVED", launch.RESERVED._replace(env_file="original.settings"))
     monkeypatch.setattr(config, "GAME", game)
     monkeypatch.setattr(config, "PREFIX", game.env_prefix)
@@ -70,10 +78,22 @@ def game(monkeypatch, tmp_path):
     return game
 
 
+def test_kept_button_without_questions(game, monkeypatch):
+    monkeypatch.setattr(post_views, "GAME", game)
+    button = SimpleNamespace(disabled=False, keep_on_timeout=lambda: True)
+    view = SimpleNamespace(children=[button], message=SimpleNamespace(edit=AsyncMock()))
+    asyncio.run(post_views.drop_buttons(view))
+    view.message.edit.assert_not_awaited()
+    button.disabled = True
+    asyncio.run(post_views.drop_buttons(view))
+    view.message.edit.assert_awaited_once_with(view=None)
+
+
 def test_first_install_owns_reserved_names(game, monkeypatch):
     owner = coc.GAME
     assert owner.first_install
-    assert launch.RESERVED == (owner.env_file, owner.data_dir, owner.env_prefix, owner.first_migration)
+    packages = (owner.texts.entries.split(".")[0], ".".join(owner.commands.groups[0].split(".")[:2]))
+    assert launch.RESERVED == (owner.env_file, owner.data_dir, owner.env_prefix, owner.first_migration, packages)
     monkeypatch.setattr(launch, "_game", None)
     for select in (launch.choose, launch.offer):
         with pytest.raises(SystemExit, match="first installation"):
@@ -88,6 +108,21 @@ def test_first_install_owns_reserved_names(game, monkeypatch):
     assert launch.current() is owner
     with pytest.raises(RuntimeError, match="Choose the game before importing"):
         launch.choose(game)
+
+
+def test_reserved_targets_before_choice(game, monkeypatch):
+    monkeypatch.setattr(launch, "_game", None)
+    for field, value, broken in (
+        ("texts.entries", "cocbot:entries", replace(game, texts=replace(game.texts, entries="cocbot:entries"))),
+        ("commands.free[1]", "apps.discord_bot.extra:register", replace(game, commands=Commands(
+            (), ("other:register", "apps.discord_bot.extra:register")))),
+        ("loggers", "cocbot.coc:LOGGERS", replace(game, loggers="cocbot.coc:LOGGERS")),
+    ):
+        with pytest.raises(SystemExit) as stop:
+            launch.choose(broken)
+        assert str(stop.value) == f"Greetings field {field} = {value!r} names a first-installation package."
+    # Choosing inspects module boundaries without importing another game's code.
+    launch.choose(replace(game, issue_link="cocbot_extra:link", loggers="apps.discord_bot_extra:logs"))
 
 
 def test_choose_once_before_imports(game, monkeypatch):
@@ -238,7 +273,7 @@ def test_wrong_account_before_database_and_commands(game, tmp_path, monkeypatch)
             if exists:
                 path.write_bytes(b"keep")
             with pytest.raises(SystemExit, match="Logged in as 456, expected 123"):
-                asyncio.run(main.CocBot.setup_hook(bot))
+                asyncio.run(main.GameBot.setup_hook(bot))
             assert path.exists() == exists
             if exists:
                 assert path.read_bytes() == b"keep"
@@ -285,7 +320,7 @@ def test_failed_setup_never_discards_another_writers_data(game, tmp_path, monkey
         raise RuntimeError("setup failed")
 
     with patch.object(main, "bootstrap", fail), pytest.raises(RuntimeError, match="setup failed"):
-        asyncio.run(main.CocBot.setup_hook(bot))
+        asyncio.run(main.GameBot.setup_hook(bot))
     assert path.exists()
     with closing(connect(path)) as conn:
         assert conn.execute("SELECT x FROM saved").fetchone()[0] == 1
@@ -336,25 +371,49 @@ def test_broken_installation_before_run(tmp_path, monkeypatch):
     game = main.GAME
     missing = "apps.discord_bot.missing:thing"
     monkeypatch.setattr(main, "settings", replace(main.settings, DISCORD_TOKEN="offline", DB_PATH=tmp_path / "db"))
-    with patch.object(main.CocBot, "run") as run, patch.object(main, "get_conn") as opened:
+    with patch.object(main.GameBot, "run") as run, patch.object(main, "get_conn") as opened:
         for broken in (replace(game, load_content=missing), replace(game, schema=replace(game.schema, functions=(missing,))),
                        replace(game, texts=replace(game.texts, entries=missing)),
                        replace(game, texts=replace(game.texts, names=missing)), replace(game, dice_terms=missing),
                        replace(game, texts=replace(game.texts, defaults=missing)), replace(game, issue_link=missing),
                        *(replace(game, commands=replace(game.commands, **{attr: (missing,)}))
                          for attr in ("groups", "free", "after_ready")),
-                       replace(game, commands=replace(game.commands, dead_press=missing))):
+                       *(replace(game, commands=replace(game.commands, **{attr: missing}))
+                         for attr in ("dead_press", "posted", "has_open_question")),
+                       replace(game, sheet_lines=missing), replace(game, mark_changes=missing),
+                       replace(game, loggers=missing)):
             monkeypatch.setattr(main, "GAME", broken)
-            with pytest.raises(ModuleNotFoundError):
+            with pytest.raises(SystemExit) as stop:
                 main.main()
+            assert game.title in str(stop.value) and missing in str(stop.value)
+            assert len(str(stop.value).splitlines()) == 1
         run.assert_not_called()
         opened.assert_not_called()
+
+
+def test_target_errors_name_the_field(game):
+    for value in ("missing_separator", "builtins:missing_name", "builtins:None"):
+        broken = replace(game, commands=Commands((), (value,)))
+        with pytest.raises(SystemExit) as stop:
+            broken.resolve_startup()
+        assert str(stop.value).startswith(f"Greetings field commands.free[0] = {value!r} ")
+    broken = replace(game, loggers="builtins:len")
+    for check in (broken.resolve_startup, lambda: broken.logger_name("example")):
+        with pytest.raises(SystemExit) as stop:
+            check()
+        assert str(stop.value) == "Greetings field loggers = 'builtins:len' must name a mapping."
+    with pytest.raises(SystemExit) as stop:     # a forgotten comma makes a tuple of names one string
+        replace(game, commands=Commands((), "builtins:len")).resolve_startup()
+    assert str(stop.value) == "Greetings field commands.free = 'builtins:len' must be a tuple of names."
+    with pytest.raises(SystemExit) as stop:     # the log says what was missing, not only where it was named
+        replace(game, load_content="missing_greetings_module:thing").resolve_startup()
+    assert "No module named 'missing_greetings_module'" in str(stop.value) and len(str(stop.value).splitlines()) == 1
 
 
 def test_issue_log_before_first_group_and_silent_registration(tmp_path, caplog):
     path = tmp_path / "bot.db"
     caplog.set_level(logging.INFO, logger="cocbot")
-    bot = main.CocBot(str(path))
+    bot = main.GameBot(str(path))
     caplog.clear()
     main.register_commands(bot)
     assert caplog.messages == []

@@ -8,7 +8,7 @@ from typing import Awaitable, Callable, Iterator, Optional, Tuple
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.questions import Question
 from engine.discord.screen_tags import tag
 from cocbot.campaigns.keeper_sheet import follow_lines

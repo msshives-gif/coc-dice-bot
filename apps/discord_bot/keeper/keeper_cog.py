@@ -16,9 +16,9 @@ from apps.discord_bot.keeper.rule_options import (
     FUMBLE_CHOICES, FUMBLE_COST_CHOICES, IMPROVEMENT_CHOICES, LUCK_CAP_CHOICES,
     PULP_ONLY_RULES, RULESET_CHOICES, TALENT_PICK_CHOICES, rules_changes,
 )
-from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.channels import LINKABLE, THREADS, LinkTarget, at_channel
-from apps.discord_bot.posts.post_views import announce
+from engine.discord import announcer, replies
+from engine.discord.channels import LINKABLE, THREADS, LinkTarget, at_channel
+from engine.discord.post_views import announce
 from cocbot.campaigns.creation import heroes_over_talents
 from cocbot.campaigns.keeper_sheet import keeper_change
 from cocbot.campaigns.lifecycle import rename as rename_campaign, check_end

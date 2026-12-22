@@ -10,6 +10,9 @@ from tests.fakes import HAVE_DISCORD, set_input
 from tests import test_roll_discord as base
 from tests.test_roll_discord import ALICE, BOB, FULL, GUILD, KEEPER, LOUNGE, TABLE, FakeMessage, d100, it
 
+if HAVE_DISCORD:
+    from engine.discord.bot import GameBot, register_commands
+
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class OpposedRollsTests(unittest.TestCase):
@@ -65,9 +68,8 @@ class OpposedRollsTests(unittest.TestCase):
             return [tuple(r) for r in c.execute("SELECT roll_id, opposed_of FROM rolls ORDER BY roll_id")]
 
     def restart(self):
-        from apps.discord_bot.main import CocBot, register_commands
         self.arun(self.bot.close())
-        self.bot = CocBot(db_path=self.db)
+        self.bot = GameBot(db_path=self.db)
         register_commands(self.bot)
 
     def detail(self, uid, number, channel=LOUNGE):

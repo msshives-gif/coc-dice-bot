@@ -12,6 +12,11 @@ from engine.storage.connection import get_conn
 from engine.storage.requests import request, typed
 from tests.helpers import fresh_db, prepared_db
 from tests.test_pulp_discord_play import ALICE, TABLE, LOUNGE, heroes, it
+from tests.fakes import HAVE_DISCORD
+
+if HAVE_DISCORD:
+    from engine.discord import announcer
+    from engine.discord.bot import GameBot, register_commands
 
 
 def test_sheet_writes_have_triggers():
@@ -83,15 +88,13 @@ def test_finished_editor_saves_and_refreshes_inside_and_outside_a_campaign():
 
 def test_all_interactions_and_recovery():
     discord = pytest.importorskip("discord")
-    from apps.discord_bot.posts import announcer
     from apps.discord_bot.campaigns.campaign_cog import CampaignCog
     from apps.discord_bot.keeper.keeper_cog import KeeperCog
-    from apps.discord_bot.main import CocBot, register_commands
     from apps.discord_bot.sheet.characters_cog import CharacterCog
     from apps.discord_bot.play.luck.pulp_cog import PulpCog
 
     async def exercise(path, iid):
-        bot = CocBot(path)
+        bot = GameBot(path)
         for cls in (CharacterCog, CampaignCog, KeeperCog, PulpCog):
             await bot.add_cog(cls(bot, path))
         register_commands(bot)

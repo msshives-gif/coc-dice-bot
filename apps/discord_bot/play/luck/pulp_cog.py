@@ -10,10 +10,11 @@ from __future__ import annotations
 
 from typing import List, Optional
 
+from engine.discord.post_views import join_views
 from cocbot import event_kinds as ek
 from apps.discord_bot.play.wounds.adjust_post import post_result
-from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.channels import at_channel
+from engine.discord import announcer, replies
+from engine.discord.channels import at_channel
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -408,7 +409,6 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                     return
                 text = "\n".join([text] + am_lines)
                 if am_view is not None:
-                    from apps.discord_bot.posts.post_views import join_views
                     view = join_views(view, am_view)
         await send_result(interaction, text, public=True, parts=parts, view=view)
 

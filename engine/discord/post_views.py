@@ -7,11 +7,13 @@ from typing import Optional
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.channels import THREADS, destination, post_channels
+from engine.discord import announcer, replies
+from engine.discord.channels import THREADS, destination, post_channels
+from engine.config import GAME
+from engine.game import resolve
 from engine.text.i18n import render
 
-log = logging.getLogger(__name__)
+log = logging.getLogger(GAME.logger_name(__name__))
 
 
 # --- public lines in the campaign's channel ----------------------------------------
@@ -46,13 +48,13 @@ def hold(view, sent) -> None:
     msg = getattr(sent, "resource", sent)
     if view is None or msg is None or not hasattr(msg, "edit") or not hasattr(msg, "id"):
         return
-    from apps.discord_bot.posts.questions import posted
     channel = getattr(msg, "channel", None)
     if isinstance(view, announcer.View) and getattr(channel, "id", None) is not None:
         if str(channel.id) != str(view.post_channel_id):
             view.post_in_thread = getattr(channel, "type", None) in THREADS
         view.post_channel_id = channel.id
-    posted(view, msg)
+    if GAME.commands.posted:
+        resolve(GAME.commands.posted)(view, msg)
     if getattr(getattr(msg, "flags", None), "ephemeral", False):
         return
     partial = getattr(channel, "get_partial_message", None)      # edited with the bot's own token, at any time
@@ -61,13 +63,20 @@ def hold(view, sent) -> None:
         view.on_held()
 
 
+def keeps_controls(items):
+    """Some recoverable actions have a receipt only after they are used."""
+    return any((keep := getattr(item, "keep_on_timeout", None)) and not item.disabled and keep()
+               for item in items)
+
+
 async def drop_buttons(view) -> None:
     """A next-step view timed out: its buttons are removed from the message it holds, if any."""
     message = getattr(view, "message", None)
     if message is None:
         return
-    from apps.discord_bot.posts.questions import has_open_question
-    if has_open_question(view):
+    if keeps_controls(view.children):
+        return
+    if GAME.commands.has_open_question and resolve(GAME.commands.has_open_question)(view):
         return
     # A group of buttons can outlast the rest of the post.
     keep = None
@@ -129,7 +138,6 @@ class JoinedView(announcer.View):
         """One part's time is up: its buttons leave the post, the others' stay (none left: the post has none)."""
         if self.is_finished():
             return
-        from apps.discord_bot.posts.questions import keeps_controls
         mine = [i for i in self.children if self._part_of.get(id(i)) is part]
         if not mine or keeps_controls(mine):
             return

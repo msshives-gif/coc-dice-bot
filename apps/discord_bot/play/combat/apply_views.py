@@ -6,7 +6,7 @@ from typing import List, Optional, Sequence
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.questions import QuestionView
 from apps.discord_bot.play.combat.combat_views import (
     DAMAGE_WINDOW, ArmourModal, DamageView, applied_post, damage_message_id, damage_question,

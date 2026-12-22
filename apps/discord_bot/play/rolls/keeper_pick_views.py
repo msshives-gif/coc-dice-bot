@@ -9,7 +9,8 @@ from dataclasses import asdict
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord.post_views import hold
+from engine.discord import replies
 from apps.discord_bot.posts.questions import QuestionView
 from apps.discord_bot.play.rolls.check_post import roll_embed
 from apps.discord_bot.play.rolls.roll_views import roll_view
@@ -352,7 +353,6 @@ class KeeperPickView(QuestionView):
                 raise RuntimeError("the roll press stored no roll")
             embed = roll_embed(self.db_path, roll, self.display_name, self.lang)
             view = roll_view(self.db_path, roll, self.display_name, self.lang)
-            from apps.discord_bot.posts.post_views import hold
             hold(view, await post_request_roll(interaction, self.lang, None, embed=embed, view=view))
             from apps.discord_bot.play.rolls.after_roll import after_read
             # Follow up if the bot judged this roll.

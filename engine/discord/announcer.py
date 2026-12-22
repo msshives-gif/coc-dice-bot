@@ -8,29 +8,25 @@ from functools import wraps
 import discord
 from discord import app_commands
 
-from apps.discord_bot.posts import replies
-from apps.discord_bot.posts.channels import FORUMS, channel_scope
+from engine.discord import replies
+from engine.discord.channels import FORUMS, channel_scope
+from engine.config import GAME
+from engine.game import resolve
 from engine.discord.response_watch import watch_response
 from engine.storage.channel_links import current_channel, in_thread
 from engine.storage.connection import get_conn
 from engine.storage.requests import current, prune, request
 from engine.text.i18n import render
-from engine.table.console_text import mention
 from engine.text.post_text import split_message
-from cocbot.ui.sheet_changes import lines
 
-log = logging.getLogger(__name__)
+log = logging.getLogger(GAME.logger_name(__name__))
 # One bot process. A sweep must not race a handler that is still preparing its post.
 _active = set()
 
 
 def _mark(path, ids, delivery, late=False, attack=None):
-    if ids:
-        with get_conn(path) as conn, conn:
-            conn.executemany("UPDATE sheet_outbox SET delivery=?,late=?,"
-                             "attack=CASE WHEN field IN ('weapon_ammo','weapon_loaded_one') THEN ? END "
-                             "WHERE id=? AND delivery='pending'",
-                             ((delivery, int(late), attack, i) for i in ids))
+    if GAME.mark_changes:
+        resolve(GAME.mark_changes)(path, ids, delivery, late, attack)
 
 
 def _lines(conn, rows, *, it=None, late=False, asked=None):
@@ -39,15 +35,8 @@ def _lines(conn, rows, *, it=None, late=False, asked=None):
     source = getattr(it, "message", None)
     private_source = bool(getattr(getattr(source, "flags", None), "ephemeral", False))
     standalone = late or (it is not None and (private_source or (source is None and it.response.is_done())))
-    by_id = {row["id"]: row for row in rows}
-    for line, ids in lines(conn, rows, late=late, asked=asked):
-        if line and standalone:
-            row = by_id[ids[-1]]
-            owner = conn.execute("SELECT owner_user_id FROM investigators WHERE investigator_id=?",
-                                 (row["investigator_id"],)).fetchone()
-            if owner and row["actor_id"] != owner[0]:
-                line += " · " + render("fxcd_by", row["language"], actor=mention(row["actor_id"]))
-        yield line, ids
+    if GAME.sheet_lines:
+        yield from resolve(GAME.sheet_lines)(conn, rows, late=late, asked=asked, standalone=standalone)
 
 
 def _visible(req, message):
@@ -62,17 +51,17 @@ def _visible(req, message):
 class Receipt:
     """A snapshot. Acknowledge these IDs only after the post carrying them succeeded."""
 
-    def __init__(self, it=None, *, iid=None, fields=None, asked=None, message=None):
+    def __init__(self, it=None, *, character_id=None, fields=None, asked=None, message=None):
         self.req = req = current.get()
         self.text, self.ids = "", []
-        if not req or not req.path:
+        if not req or not req.path or not GAME.sheet_lines:
             return
         if message is not None and (req.quiet or not _visible(req, message)):
             return  # leave private and off-channel edits out of public delivery
         with get_conn(req.path) as conn:
             rows = conn.execute("SELECT * FROM sheet_outbox WHERE interaction_id=? AND delivery=? ORDER BY id",
                                 (req.key, "quiet" if req.quiet else "pending")).fetchall()
-            chosen = [r for r in rows if (iid is None or r["investigator_id"] == iid)
+            chosen = [r for r in rows if (character_id is None or r["investigator_id"] == character_id)
                       and (fields is None or r["field"] in fields)]
             rendered = _lines(conn, chosen, it=None if req.quiet else it, asked=asked)
             self.text = "\n".join(line for line, _ in rendered if line)
@@ -93,17 +82,6 @@ class Receipt:
         # A callback that can send or edit may only know its destination after sending.
         if self.ids and not self.req.quiet and _visible(self.req, message):
             _mark(self.req.path, self.ids, "private" if private else "claimed", attack=attack)
-
-
-def earlier_ammo(conn, attack):
-    """Keep the original ammunition line when the same attack is edited in place."""
-    req = current.get()
-    if req and req.channel:
-        rows = conn.execute("SELECT * FROM sheet_outbox WHERE attack=? AND channel_id=? "
-                            "AND field IN ('weapon_ammo','weapon_loaded_one') ORDER BY id",
-                            (attack, req.channel)).fetchall()
-        return "\n".join(line for line, _ in lines(conn, rows))
-    return ""
 
 
 def _sender(it):
@@ -171,6 +149,8 @@ async def deliver(path, rows, *, it=None, channel=None, late=False):
 
 
 async def sweep(path, *, it=None, bot=None):
+    if not GAME.sheet_lines:
+        return
     channel = getattr(it, "channel_id", None)
     if it and channel is None:
         return
@@ -235,7 +215,7 @@ async def run(it, callback, *args, announce=True, source_view=None, **kwargs):
             await replies.reply_error(it, exc, req.path)
         finally:
             try:
-                if req.path and announce:
+                if req.path and announce and GAME.sheet_lines:
                     with get_conn(req.path) as conn:
                         rows = conn.execute("SELECT * FROM sheet_outbox WHERE interaction_id=? "
                                             "AND delivery='pending' ORDER BY id", (req.key,)).fetchall()

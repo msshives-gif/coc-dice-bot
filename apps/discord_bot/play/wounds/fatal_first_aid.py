@@ -8,10 +8,10 @@ import discord
 
 from apps.discord_bot.play.rolls.roll_actions import redraw_roll
 from apps.discord_bot.play.wounds.wound_followups import dying_view
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.play.once_views import post_followup
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT, OwnedView
-from apps.discord_bot.posts.post_views import drop_buttons
+from engine.discord.post_views import drop_buttons
 from apps.discord_bot.posts.questions import Question, QuestionView
 
 from cocbot import event_kinds as ek

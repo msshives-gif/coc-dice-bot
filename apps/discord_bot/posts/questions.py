@@ -4,10 +4,10 @@ from __future__ import annotations
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 
-from apps.discord_bot.posts import announcer, replies
 import discord
 
 from cocbot.campaigns import questions as store
+from engine.discord import announcer, post_views, replies
 from engine.storage.connection import get_conn, using_connection
 from engine.storage.requests import current
 
@@ -154,14 +154,8 @@ def _offers(view):
     return offers
 
 
-def keeps_controls(items):
-    """Some recoverable actions have a receipt only after they are used."""
-    return any((keep := getattr(item, "keep_on_timeout", None)) and not item.disabled and keep()
-               for item in items)
-
-
 def has_open_question(view):
-    if keeps_controls(view.children):
+    if post_views.keeps_controls(view.children):
         return True
     for offer in _offers(view):
         with get_conn(offer.question_db) as conn:

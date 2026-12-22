@@ -5,7 +5,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.creation import creation_display
 from apps.discord_bot.creation.creation_views import Pending, StepContext, StepView, base_embed, creation
 from apps.discord_bot.creation.skill_picker_views import PickerMixin, picker_status

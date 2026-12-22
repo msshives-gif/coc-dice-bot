@@ -7,7 +7,7 @@ from typing import Optional
 import discord
 from discord import app_commands
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from engine.errors import CharacterError
 
 from apps.discord_bot.play.rolls.check_post import campaign_name, outsider_line

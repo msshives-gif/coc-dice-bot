@@ -10,7 +10,7 @@ from apps.discord_bot.play.rolls.judged_undo import undone_code
 from apps.discord_bot.play.wounds.fatal_first_aid import fatal_lines
 from apps.discord_bot.play.wounds.wound_followups import ConsciousView, dying_followup
 from apps.discord_bot.posts.panels import Ctx
-from apps.discord_bot.posts.post_views import hold
+from engine.discord.post_views import hold
 
 from cocbot import event_kinds as ek
 from cocbot.campaigns.sanity_int import int_record

@@ -45,7 +45,7 @@ For English `/check` embed labels and success bands, edit `CHECK_WORDS` and `BAN
 `apps/discord_bot/play/rolls/check_embed.py`. `apps/discord_bot/play/rolls/check_post.py::check_words`
 uses `b16p1_w_*` and `b16p1_band_*` for Chinese and bilingual displays only.
 Also check command definitions for descriptions and choices, the list and editor for English controls,
-occupation and Pulp data for names, and `apps/discord_bot/posts/replies.py::error_text` for the generic
+occupation and Pulp data for names, and `engine/discord/replies.py::error_text` for the generic
 unexpected-error reply. `OwnedView.redraw` in `apps/discord_bot/posts/panels.py` raises an internal
 English error so the stale-screen handler can try the editor.
 
@@ -186,7 +186,7 @@ family missing from `WHAT` prints `(not described)`.
 | `fxca_` | 3 | `apps/discord_bot/keeper/magic_point_shortfall.py`, `apps/discord_bot/play/rolls/psychic_costs.py`, `cocbot/campaigns/questions.py` and 1 more | MP costs and hits on someone already Dead |
 | `fxcb_` | 5 | `apps/discord_bot/play/wounds/fatal_first_aid.py`, `cocbot/campaigns/questions.py`, `apps/discord_bot/play/wounds/zero_hit.py` | Keeper rulings on an injury that changed |
 | `fxcc_` | 4 | `apps/discord_bot/recovery/question_recovery.py`, `apps/discord_bot/keeper/keeper_views.py`, `cocbot/campaigns/keeper_sheet.py` and 1 more | Keeper Console forms that changed or expired |
-| `fxcd_` | 1 | `apps/discord_bot/posts/announcer.py` | the 'by' name on a delivered sheet change |
+| `fxcd_` | 1 | `cocbot/ui/sheet_changes.py` | the 'by' name on a delivered sheet change |
 | `fxclp_` | 3 | `apps/discord_bot/keeper/keeper_cog.py`, `apps/discord_bot/play/sanity/table_changes.py`, `cocbot/pulp/states.py` | CON 0 death; Pulp-only rule switches |
 | `fxcls_` | 5 | `apps/discord_bot/play/wounds/heal_views.py`, `cocbot/pulp/judged.py`, `cocbot/pulp/luck_preview.py` | Medicine once per game day |
 | `group_` | 11 | `apps/discord_bot/creation/choices_views.py`, `apps/discord_bot/creation/choices_form.py`, `cocbot/occupations/choices.py` | creation: occupation skill groups |
@@ -196,7 +196,7 @@ family missing from `WHAT` prints `(not described)`.
 | `hint_` | 10 | `apps/discord_bot/creation/experience_views.py`, `apps/discord_bot/keeper/keeper_views.py`, `apps/discord_bot/creation/characteristic_methods.py` and 5 more | one-line hints under form fields (shown when the field is wrapped in a Label) |
 | `in_` | 18 | `apps/discord_bot/play/sanity/sanity_loss_views.py`, `apps/discord_bot/play/sanity/sanity_news.py`, `cocbot/ui/sanity_loss_text.py` and 5 more | creatures an investigator is used to; joining while in a campaign |
 | `interest_` | 9 | `apps/discord_bot/creation/allocation_views.py` | creation: personal interest points |
-| `kit_` | 10 | `apps/discord_bot/main.py` | start-up checks for the test bot's settings |
+| `kit_` | 10 | `engine/discord/bot.py` | start-up checks for the test bot's settings |
 | `kp_` | 56 | `apps/discord_bot/keeper/keeper_views.py`, `apps/discord_bot/keeper/roster_views.py`, `cocbot/ui/keeper_text.py` and 22 more | Keeper Console: roster, buttons, roles (`kp_role_*`) |
 | `ks_` | 9 | `apps/discord_bot/keeper/sheet_and_check.py`, `cocbot/campaigns/concealed.py`, `apps/discord_bot/keeper/keeper_views.py` and 2 more | Keeper's concealed checks (`ks_history` is stored) |
 | `lk_` | 13 | `cocbot/ui/luck_text.py`, `apps/discord_bot/play/luck/pulp_views.py`, `apps/discord_bot/play/luck/pulp_cog.py` and 2 more | standard 7e Luck recovery |
@@ -258,7 +258,7 @@ family missing from `WHAT` prints `(not described)`.
 
 4322 keys in 263 families; 178 rows of their own, 85 merged into other.
 
-`engine/text/variant_text.py::readable_variants` expands the fields named in `cocbot/coc.py::RULESET_PARAMS` using the selected game’s variants, both in campaign notes and in `apps/discord_bot/posts/replies.py::error_text`.
+`engine/text/variant_text.py::readable_variants` expands the fields named in `cocbot/coc.py::RULESET_PARAMS` using the selected game’s variants, both in campaign notes and in `engine/discord/replies.py::error_text`.
 
 ## Keys built from stored values
 

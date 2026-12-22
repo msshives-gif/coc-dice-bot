@@ -364,7 +364,7 @@ For a private Discord test, use a second application, token and database. Follow
 [Test bot setup and 20-minute walkthrough](docs/TEST_BOT.md) and start it only through
 `scripts/run_test_bot.py`. Never start a second copy with the live token.
 
-For the regular bot:
+The regular launcher selects Call of Cthulhu before the shared bot loads settings and commands.
 
 ```bash
 python -m apps.discord_bot.main

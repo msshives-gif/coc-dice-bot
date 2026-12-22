@@ -18,7 +18,7 @@ from apps.discord_bot.creation.pulp_options import (
 from apps.discord_bot.creation.pulp_steps import (
     CONTENT_LIMIT, _talent_names, archetype_step, creation_talents, talents_number, talents_step,
 )
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView, service
 from apps.discord_bot.posts.questions import Question
 

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Sequence
 
 from apps.discord_bot.play.sanity.table_targets import Target
-from apps.discord_bot.posts import announcer
+from engine.discord import announcer
 
 from cocbot import event_kinds as ek
 from cocbot.campaigns import hits

@@ -9,6 +9,9 @@ import unittest
 from tests.helpers import fresh_db
 from tests.fakes import HAVE_DISCORD
 
+if HAVE_DISCORD:
+    from engine.discord.bot import GameBot, register_commands
+
 
 def _problems(cmd, path, out):
     name = (path + " " + cmd.name).strip()
@@ -40,7 +43,6 @@ class CommandLimitTests(unittest.TestCase):
         from apps.discord_bot.campaigns.campaign_cog import CampaignCog
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.sheet.characters_cog import CharacterCog
-        from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.play.luck.pulp_cog import PulpCog
 
         async def build():
@@ -48,7 +50,7 @@ class CommandLimitTests(unittest.TestCase):
             self.addCleanup(tmp.cleanup)
             db = os.path.join(tmp.name, "bot.sqlite3")
             fresh_db(db).close()
-            bot = CocBot(db_path=db)
+            bot = GameBot(db_path=db)
             for cog in (CharacterCog(bot, db), CampaignCog(bot, db), KeeperCog(bot, db), PulpCog(bot, db)):
                 await bot.add_cog(cog)
             register_commands(bot)

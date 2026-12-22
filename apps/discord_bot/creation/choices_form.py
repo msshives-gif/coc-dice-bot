@@ -26,7 +26,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 import discord
 
 from apps.discord_bot.creation import creation_display

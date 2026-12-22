@@ -5,10 +5,10 @@ import logging
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx
-from apps.discord_bot.posts.channels import destination, keeper_mention, post_channels
-from apps.discord_bot.posts.post_views import announce
+from engine.discord.channels import destination, gm_mention, post_channels
+from engine.discord.post_views import announce
 from cocbot.campaigns.carried import leave_line
 from cocbot.campaigns.lifecycle import end as end_campaign, closing
 from cocbot.campaigns.service import CampaignService
@@ -76,7 +76,7 @@ async def confirm_leave(interaction, ctx, camp):
             p = svc._active_participant_of_user(camp.id, interaction.user.id)
             name = InvestigatorService(conn).get(interaction.user.id, p.investigator_id).name if p else None
             svc.leave(interaction.user.id, camp.id)
-            keeper = keeper_mention(conn, camp.id)
+            keeper = gm_mention(conn, camp.id)
             # Show the marks the investigator carries away.
             carries = leave_line(conn, p.investigator_id, camp.id, ctx.lang) if p else None
         user = mention(interaction.user.id)

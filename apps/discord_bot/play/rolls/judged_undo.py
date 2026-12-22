@@ -6,7 +6,7 @@ import logging
 import discord
 
 from apps.discord_bot.play.wounds.wound_followups import DyingView
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import Ctx
 
 from cocbot.campaigns.service import CampaignService

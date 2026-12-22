@@ -16,6 +16,9 @@ from tests.test_event_kinds import upgrade_writes
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, ERIN, KEEPER, TABLE
 
+if HAVE_DISCORD:
+    from engine.discord.post_views import hold
+
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class PartyPromptTests(rs.KeeperAdjustBase):
@@ -49,7 +52,6 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         first = play.it(KEEPER, TABLE)
         self.arun(panel.all_button.callback(first))
         post = first.response.calls[0][2]["view"]
-        from apps.discord_bot.posts.post_views import hold
         msg = Message()
         msg.id = 820
         hold(post, msg)

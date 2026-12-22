@@ -23,7 +23,8 @@ from contextlib import nullcontext
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord.post_views import shown_view
+from engine.discord import announcer, replies
 
 from apps.discord_bot.posts.questions import QuestionView
 
@@ -89,7 +90,6 @@ class AmnesiaView(QuestionView):
         self.stop()
         message = getattr(interaction, "message", None) or self.message
         if message is not None:
-            from apps.discord_bot.posts.post_views import shown_view
             try:                        # on a joined post the other buttons stay as they are
                 await message.edit(view=shown_view(self))
             except discord.HTTPException:

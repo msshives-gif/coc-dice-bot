@@ -6,7 +6,8 @@ from types import SimpleNamespace
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord.post_views import drop_buttons
+from engine.discord import replies
 from apps.discord_bot.posts.questions import QuestionView, QuestionModal
 from apps.discord_bot.play.combat.combat_result import heavy_hitter_line
 from apps.discord_bot.play.combat.combat_views import DAMAGE_WINDOW, DamageView, luck_on
@@ -234,7 +235,6 @@ class OpposedDamageView(QuestionView):
         self.damage_buttons[0].custom_id = f"opposed_damage:{roll.id}:{self.damage_buttons[0].custom_id}"
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
 

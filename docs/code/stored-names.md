@@ -264,8 +264,8 @@ A stored question is a decision posted with buttons that must still work after a
   `auto:<request>` (`cocbot/combat_sets.py::auto_fire_roll`), `shots:<request>` (`cocbot/combat_sets.py::shots_roll`). `cocbot/combat.py` and
   `cocbot/combat_ammo.py` find rows again with `LIKE 'dmg:%'`, `'auto:%'`, `'shots:%'`; a renamed prefix hides old
   rows from those queries.
-- **`sheet_outbox.attack`:** `damage:<damage id>`, passed to `apps/discord_bot/posts/announcer.py::post` and looked up by
-  `apps/discord_bot/posts/announcer.py::earlier_ammo` to keep the first ammunition line when an attack is edited.
+- **`sheet_outbox.attack`:** `damage:<damage id>`, passed to `engine/discord/announcer.py::post` and looked up by
+  `cocbot/ui/sheet_changes.py::earlier_ammo` to keep the first ammunition line when an attack is edited.
 
 ### Custom-id prefixes on posted buttons
 

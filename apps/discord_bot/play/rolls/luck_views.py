@@ -6,7 +6,8 @@ from typing import Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord.post_views import hold
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.questions import QuestionView, restoring
 from apps.discord_bot.play.rolls.check_post import roll_embed
 from apps.discord_bot.play.rolls.roll_views import roll_view, settle_change
@@ -191,7 +192,6 @@ class LuckConfirmView(QuestionView):
                         await self.public_message.edit(content=None, embed=embed, view=view,
                                                        allowed_mentions=discord.AllowedMentions.none())
                         changes.claim()
-                        from apps.discord_bot.posts.post_views import hold
                         hold(view, self.public_message)
                         return
                     except discord.HTTPException:

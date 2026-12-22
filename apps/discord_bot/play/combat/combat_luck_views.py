@@ -11,8 +11,9 @@ from functools import partial
 from typing import Awaitable, Callable, List, Optional
 from dataclasses import replace
 
+from engine.discord.post_views import drop_buttons, hold
 from apps.discord_bot.posts.panels import ctx_for
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 import discord
 
 from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
@@ -255,7 +256,6 @@ async def repost(p, interaction: discord.Interaction, out, send, lead: str = "")
         return False
     if old is not None and views.get(out.first.id) is not old:  # the old winner's damage buttons below the old one
         old.stop()
-        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(old)
     return True
 
@@ -411,7 +411,6 @@ async def redraw_fresh(view, message, send) -> None:
     """The set's post drawn again as it now stands, with the buttons it now earns (Apply may appear with a first hit;
     a Luck or jam button goes once nothing is left for it)."""
     from apps.discord_bot.play.combat.damage_views import damage_view
-    from apps.discord_bot.posts.post_views import hold
     with get_conn(view.db_path) as conn:
         d = C.damage_by_id(conn, view.damage_id)
     if d is None or (message is None and not hasattr(view, "original_id")):

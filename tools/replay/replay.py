@@ -97,6 +97,7 @@ except ImportError:      # trees from before the test files were renamed
 
 # Try earlier file names newest first, including names from before a second rename.
 OLD_STEMS = {
+    "bot": ("main",),
     "archetype_points_views": ("pulp_creation_views",),
     "bout_gate": ("sanity_loss_views",),
     "bout_roll": ("bout_views",),
@@ -130,6 +131,7 @@ OLD_STEMS = {
     "wound_followups": ("pulp_next",),
 }
 OLD_ATTRIBUTES = {
+    "GameBot": "CocBot",
     "damage_posts": "_damage_posts",
     "wound_posts": "_wound_posts",
     "public_rolls": "_public_rolls",
@@ -159,7 +161,9 @@ def bot_module(stem):
     return import_module(".".join(found[0].relative_to(source).with_suffix("").parts))
 
 
-CocBot, register_commands = bot_module("main").CocBot, bot_module("main").register_commands
+bot_code = bot_module("bot")
+GameBot = getattr(bot_code, bot_attribute(bot_code, "GameBot"))
+register_commands = bot_code.register_commands
 CharacterCog = bot_module("characters_cog").CharacterCog
 campaign_cog = bot_module("campaign_cog")
 CampaignCog = campaign_cog.CampaignCog
@@ -1278,7 +1282,7 @@ async def skill_pair(g, first, second):
 
 
 async def offline_bot(uri):
-    bot = CocBot(db_path=uri)
+    bot = GameBot(db_path=uri)
     for cog in (CampaignCog, KeeperCog, PulpCog):
         await bot.add_cog(cog(bot, uri))
     register_commands(bot)

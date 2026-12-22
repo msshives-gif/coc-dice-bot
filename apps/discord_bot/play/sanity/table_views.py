@@ -7,11 +7,12 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
+from engine.discord.post_views import drop_buttons, join_views
 from apps.discord_bot.play.sanity.table_changes import PendingBout, apply_changes
 from apps.discord_bot.play.sanity.table_targets import (
     Target, is_keeper, channel_linked, is_playing_in_campaign, amnesia_applies, no_pulp_talents, require_insane_offer,
 )
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from apps.discord_bot.posts.questions import Decision, QuestionView, QuestionModal
 
@@ -141,7 +142,6 @@ class TableResultView(QuestionView):
         return bool(self.children)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     def _button(self, text: str, emoji: str, cb, style) -> discord.ui.Button:
@@ -200,7 +200,6 @@ class TableResultView(QuestionView):
         """Ask before writing the table result. Keep the original Keeper as actor."""
         from apps.discord_bot.play.wounds.hit_resistance import HitChoice
         from apps.discord_bot.play.wounds.zero_hit import ZeroChoice
-        from apps.discord_bot.posts.post_views import join_views
         cid, iid, actor = self.target.campaign_id, self.target.inv.id, interaction.user.id
         views = []
 
@@ -277,7 +276,6 @@ class TableResultView(QuestionView):
                 ephemeral=True)
             return
         self.used.add(id(b))  # all questions on this result share its one Apply
-        from apps.discord_bot.posts.post_views import join_views
         first = interaction.response.send_message
         if question:
             await question._close(interaction, "fx14l_bout_over_closed" if over else "fx14l_bout_still_closed_rest")

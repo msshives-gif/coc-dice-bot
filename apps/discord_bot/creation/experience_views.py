@@ -10,7 +10,7 @@ from engine.discord.screen_tags import tag, tag_form
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 import discord
 
 from apps.discord_bot.creation.creation_display import _clip, balance

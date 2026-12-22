@@ -11,6 +11,15 @@ PARAM_DEFAULTS = {c: QUICK_DEFAULTS for c in ("b15c_err_unfit", "b15c_err_unassi
 RULESET_PARAMS = {"join_ruleset_mismatch": ("hero", "campaign"), "join_ruleset_mixed": ("hero", "campaign"),
                   "rules_ruleset_mixed": ("ruleset",)}
 
+# Keep existing log filters working when the Discord modules move.
+LOGGERS = {
+    "engine.discord.bot": "cocbot",
+    "engine.discord.announcer": "apps.discord_bot.posts.announcer",
+    "engine.discord.channels": "apps.discord_bot.posts.channels",
+    "engine.discord.post_views": "apps.discord_bot.posts.post_views",
+    "engine.discord.replies": "apps.discord_bot.posts.replies",
+}
+
 GAME = Game(
     key="coc", title="Call of Cthulhu 7e", first_install=True,
     env_prefix="COC_", env_file=".env", data_dir="data", db_default="data/coc_bot.sqlite3",
@@ -20,6 +29,9 @@ GAME = Game(
     default_variant="coc7e", variant_aliases={"coc7": "coc7e"},
     roles={"keeper": "kp_role_keeper", "assistant": "kp_role_assistant", "player": "kp_role_player"},
     issues_url="https://github.com/msshives-gif/coc-dice-bot/issues/new",
+    loggers="cocbot.coc:LOGGERS",
+    sheet_lines="cocbot.ui.sheet_changes:lines",
+    mark_changes="cocbot.db.sheet_outbox:mark",
     issue_link="cocbot.bug_reports:issue_link",
     schema=Schema(folders=("data/sql",), functions=("cocbot.db.sheet_outbox:install",)),
     load_content="cocbot.occupations.catalogue:load_content",
@@ -34,6 +46,8 @@ GAME = Game(
               "apps.discord_bot.coc_commands:register_rolls",
               "apps.discord_bot.coc_commands:register_language",
               "apps.discord_bot.keeper.adjust_commands:register_adjust"),
+        posted="apps.discord_bot.posts.questions:posted",
+        has_open_question="apps.discord_bot.posts.questions:has_open_question",
         dead_press="apps.discord_bot.recovery.dead_buttons:catch",
         after_ready=("apps.discord_bot.coc_commands:expire_questions", "apps.discord_bot.coc_commands:sweep"),
     ),

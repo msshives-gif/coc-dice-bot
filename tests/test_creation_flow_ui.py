@@ -17,6 +17,9 @@ from unittest import mock
 from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction, set_input
 from tests.test_pulp_discord_creation import CJK, check_embed_limits, check_view_limits
 
+if HAVE_DISCORD:
+    from engine.discord.bot import GameBot, register_commands
+
 ALICE, BOB, KEEPER = 111111111111111111, 222222222222222222, 333333333333333333
 GUILD = 900000000000000001
 FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 50, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}
@@ -30,13 +33,12 @@ class CreationFlowUITests(unittest.TestCase):
         self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "coc7e"})
         self.env.start()
         from apps.discord_bot.sheet.characters_cog import CharacterCog
-        from apps.discord_bot.main import CocBot, register_commands
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
         from tests.helpers import fresh_db
         fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
         self.loop = asyncio.new_event_loop()
-        self.bot = CocBot(db_path=self.db)
+        self.bot = GameBot(db_path=self.db)
         self.cog = CharacterCog(self.bot, self.db)
         self.arun(self.bot.add_cog(self.cog))
         register_commands(self.bot)

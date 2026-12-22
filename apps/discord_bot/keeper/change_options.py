@@ -7,7 +7,7 @@ from typing import List, Optional
 import discord
 from discord import app_commands
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.campaigns.campaign_context import resolve_campaign
 from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.membership import KEEPER_ROLES

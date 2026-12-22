@@ -6,7 +6,7 @@ import logging
 
 import discord
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView, ctx_for
 from apps.discord_bot.posts.questions import Question, QuestionModal
 

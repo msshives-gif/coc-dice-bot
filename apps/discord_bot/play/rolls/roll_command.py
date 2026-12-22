@@ -4,7 +4,7 @@ from __future__ import annotations
 import discord
 from discord import app_commands
 
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from cocbot.campaigns.checks import refuse_hidden_roll, roller_investigator
 from engine.storage.channel_links import in_thread
 from engine.errors import CharacterError

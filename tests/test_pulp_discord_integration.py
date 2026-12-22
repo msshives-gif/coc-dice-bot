@@ -21,6 +21,9 @@ from engine.rolling import dice
 from tests.helpers import SeqRandom
 from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, as_discord
 
+if HAVE_DISCORD:
+    from engine.discord.bot import GameBot, register_commands
+
 KEEPER, ALICE, BOB, CAROL = 300000000000000001, 111111111111111111, 222222222222222222, 333333333333333333
 GUILD, TABLE, LOUNGE = 900000000000000001, 700000000000000001, 700000000000000099
 # Pulp HP (CON 55 + SIZ 65) / 5 = 24; STR 80 is a possible core value for Beefcake (70-95, docs/PULP.md 1.3)
@@ -59,7 +62,6 @@ class IntegrationTests(unittest.TestCase):
         from apps.discord_bot.campaigns.campaign_cog import CampaignCog
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.sheet.characters_cog import CharacterCog
-        from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.play.luck.pulp_cog import PulpCog
 
         self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "coc7e"})
@@ -69,7 +71,7 @@ class IntegrationTests(unittest.TestCase):
         from tests.helpers import fresh_db
         fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
         self.loop = asyncio.new_event_loop()
-        self.bot = CocBot(db_path=self.db)
+        self.bot = GameBot(db_path=self.db)
         self.chars = CharacterCog(self.bot, self.db)
         self.campaign_cog = CampaignCog(self.bot, self.db)
         self.keeper_cog = KeeperCog(self.bot, self.db)

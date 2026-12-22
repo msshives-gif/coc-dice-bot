@@ -26,14 +26,15 @@ from engine.game import resolve
 
 
 def _load_texts():
-    texts = launch.current().texts
+    game = launch.current()
+    texts = game.texts
     languages = texts.languages.copy()
     if len(languages) == 2:
         languages["both"] = " + ".join(languages.values())
-    entries = resolve(texts.entries)
+    entries = game.resolve_target("texts.entries", texts.entries)
     if texts.replaces:
         entries = entries | texts.replaces
-    return languages, entries, resolve(texts.defaults) if texts.defaults else {}
+    return languages, entries, game.resolve_target("texts.defaults", texts.defaults) if texts.defaults else {}
 
 
 LANG_NAMES, CATALOG, _PARAM_DEFAULTS = _load_texts()

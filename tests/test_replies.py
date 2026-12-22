@@ -9,12 +9,14 @@ from unittest.mock import AsyncMock, patch
 from tests.fakes import HAVE_DISCORD, fake_interaction
 from tests.helpers import fresh_db
 
+if HAVE_DISCORD:
+    from engine.discord import replies
+
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class Replies(unittest.IsolatedAsyncioTestCase):
     async def test_long_answer_keeps_the_lines_and_buttons_private(self):
         import discord
-        from apps.discord_bot.posts import replies
 
         it = fake_interaction(70)
         view = discord.ui.View()
@@ -26,7 +28,6 @@ class Replies(unittest.IsolatedAsyncioTestCase):
 
     async def test_failed_followup_logs_once_and_stops_the_answer(self):
         import discord
-        from apps.discord_bot.posts import replies
 
         it = fake_interaction(71)
         await it.response.defer()
@@ -42,7 +43,6 @@ class Replies(unittest.IsolatedAsyncioTestCase):
 
     async def test_unexpected_details_only_reach_the_log(self):
         import discord
-        from apps.discord_bot.posts import replies
 
         it = fake_interaction(72)
         try:
@@ -58,7 +58,6 @@ class Replies(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(it.followup.calls)
 
     async def test_refusal_uses_saved_language_or_locale_when_lookup_fails(self):
-        from apps.discord_bot.posts import replies
         from engine.errors import CharacterError
         from engine.text.i18n import Msg
         from engine.text.preferences import set_language

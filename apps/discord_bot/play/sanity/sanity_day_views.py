@@ -11,12 +11,13 @@ from weakref import WeakValueDictionary
 
 import discord
 
+from engine.discord.post_views import drop_buttons, join_views, shown_view
 from apps.discord_bot.play.sanity.insane_talent_draw import draw_insane_talent, legacy_award, talent_receipt
 from apps.discord_bot.play.sanity.sanity_news import (
     _fallback, _int_prompt, mythos_text, news_lines, onset_event,
 )
 from apps.discord_bot.play.sanity.table_targets import Target, no_pulp_talents
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, ctx_for
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
@@ -261,7 +262,6 @@ class SanityButtons:
                 self.belief_button.label = label("tr2_converted", self.lang, 80)
             int_posts.pop((self.db_path, self.loss_event), None)
         if message is not None and self.host is not None:
-            from apps.discord_bot.posts.post_views import shown_view
             try:
                 changes = {}
                 if self.int_button in buttons:
@@ -417,7 +417,6 @@ class SanityButtons:
             view = table_view(self.db_path, self.lang, target, tr.entry, extras)
             text = "\n".join([text] + am_lines)        # also the line for one with no pulp talents
             if am_view is not None:
-                from apps.discord_bot.posts.post_views import join_views
                 view = join_views(view, am_view)
             await announcer.post(interaction, text, view)
             await self._spent(interaction, *self.bout_buttons)
@@ -458,7 +457,6 @@ class SanityView(QuestionView):
         buttons.attach(self)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
 

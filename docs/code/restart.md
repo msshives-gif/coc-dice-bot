@@ -11,7 +11,7 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
 ## What does not survive
 
 - **Every view and form.** The bot registers no persistent views: there is no `add_view`,
-  `add_dynamic_items`, `DynamicItem` or `on_interaction` anywhere in `apps/`. `apps/discord_bot/main.py::CocBot.setup_hook`
+  `add_dynamic_items`, `DynamicItem` or `on_interaction` in `apps/` or `engine/discord/`. `engine/discord/bot.py::GameBot.setup_hook`
   checks the configured test bot ID and closes on mismatch. It calls `engine/bootstrap.py::bootstrap`
   to migrate the database and sync the occupation catalogues. It logs issue-link status for `/report`,
   adds cogs, registers free commands and syncs globally. Only after a successful upload does it
@@ -32,15 +32,15 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   reopens the saved screen.
 - **Buttons that expired without a restart.** These get the same treatment, with "Button expired" instead
   of "The bot restarted". `apps/discord_bot/recovery/dead_buttons.py::_why` tells the two apart by comparing the post's
-  time with `CocBot.started_at`, set when the process starts.
+  time with `GameBot.started_at`, set when the process starts.
 - **In-memory state.** Module-level registries of live posts, used to edit a post again later:
   `apps/discord_bot/play/rolls/roll_views.py::public_rolls`, `apps/discord_bot/play/combat/combat_views.py::damage_posts`,
   `apps/discord_bot/play/wounds/wound_followups.py::wound_posts`, `apps/discord_bot/play/sanity/sanity_day_views.py::int_posts`. After a
   restart a later change cannot redraw those old posts. A view's `message` (set by
-  `apps/discord_bot/posts/post_views.py::hold`) is gone too, so an old post's buttons are not removed when their time
+  `engine/discord/post_views.py::hold`) is gone too, so an old post's buttons are not removed when their time
   would have run out: they stay visible until someone presses one. The creation screens' per-player display
   choices (`apps/discord_bot/creation/point_forms.py::_SHOW_ALL`, `apps/discord_bot/creation/point_forms.py::_MODE`) reset.
-  `apps/discord_bot/posts/announcer.py::_active` (sheet deliveries in progress) is empty again; their rows are still
+  `engine/discord/announcer.py::_active` (sheet deliveries in progress) is empty again; their rows are still
   `pending` in the database and the start-up sweep retries them.
 - **Other process state.** `public_rolls` uses `(db_path, roll_id)` for ordinary posts and
   `("opposed", db_path, first_roll_id)` for contests. `opposed_views._watch_deletion` installs the client's
@@ -105,7 +105,7 @@ The rules side is `cocbot/campaigns/questions.py`, and only it decides whether a
   (`apps/discord_bot/posts/questions.py::Question.tag`). The custom id is what brings a press back to the row.
 - `apps/discord_bot/posts/questions.py::Question.present` sends the control and records its prompt, channel and
   message. `apps/discord_bot/posts/questions.py::posted` records the message of a view sent another way;
-  `apps/discord_bot/posts/post_views.py::hold` calls it.
+  `engine/discord/post_views.py::hold` calls it.
 - `apps/discord_bot/posts/questions.py::Question.answering` wraps `cocbot/campaigns/questions.py::answering`: one
   `BEGIN IMMEDIATE` transaction that re-reads the row, checks the audience, the channel and the subject
   (`cocbot/campaigns/questions.py::check`), yields the connection for the writes and marks the row answered.
@@ -246,7 +246,7 @@ roll itself.
 
 ### A press on a dead control
 
-1. `apps/discord_bot/main.py::CocBot.dispatch` sees every `interaction` event. In the same synchronous call
+1. `engine/discord/bot.py::GameBot.dispatch` sees every `interaction` event. In the same synchronous call
    in which discord.py handed the press to its view store, it calls
    `apps/discord_bot/recovery/dead_buttons.py::catch`. Before that check,
    `engine/discord/response_watch.py::watch_response` times the first answer, including a defer,
@@ -400,10 +400,10 @@ remain possible after the roller leaves.
 ### The sheet outbox
 
 Sheet changes are recorded in `sheet_outbox` in the same transaction as the change (migration 185,
-`cocbot/db/sheet_outbox.py`) and posted with the interaction's reply by `apps/discord_bot/posts/announcer.py::run`.
+`cocbot/db/sheet_outbox.py`) and posted with the interaction's reply by `engine/discord/announcer.py::run`.
 [Writes](writes.md) covers how rows are written. For a restart what matters is that a change whose post never
-went out stays `pending`. `apps/discord_bot/main.py::CocBot.on_ready` first marks open questions older than 60
-days stale (`cocbot/campaigns/questions.py::expire`), then runs `apps/discord_bot/posts/announcer.py::sweep`. The
+went out stays `pending`. `engine/discord/bot.py::GameBot.on_ready` first marks open questions older than 60
+days stale (`cocbot/campaigns/questions.py::expire`), then runs `engine/discord/announcer.py::sweep`. The
 sweep deletes delivered rows older than 30 days (`engine/storage/requests.py::prune`) and posts every pending
 batch to its channel with a late label. Each later interaction, except `/report`, also sweeps the pending rows
 of its own channel. A crash between Discord accepting a message and the row being marked delivered can repeat
@@ -438,7 +438,7 @@ id names. A new id of that sort needs its branch in `reply` and a row in [stored
      "Questions awaiting an answer").
    - Pass `tx=` when the question must be created inside the caller's transaction.
 3. Send it with `apps/discord_bot/posts/questions.py::Question.present`, or make sure
-   `apps/discord_bot/posts/questions.py::posted` (or `apps/discord_bot/posts/post_views.py::hold`) records the message. The
+   `apps/discord_bot/posts/questions.py::posted` (or `engine/discord/post_views.py::hold`) records the message. The
    channel is recorded at `ask`, and a press from any other channel is refused.
 4. In each callback, do every read and write that settles the answer on the connection from
    `with self.answering(interaction, answer) as tx:` (`apps/discord_bot/posts/questions.py::Question.answering`),
@@ -458,7 +458,7 @@ break: a wrong rebuild fails quietly, because the presser just sees a dead butto
 
 - `tests/test_buttons_after_restart.py` is the test of the dead-press path itself. Its `setUp` makes a
   campaign attack with a revolver (through `tests/test_weapon_combat.py`), keeps the old **Roll damage**
-  custom id, and builds a new `CocBot` on the same database: the process after the restart. Its tests check
+  custom id, and builds a new `GameBot` on the same database: the process after the restart. Its tests check
   that:
   - a press that a live view takes is answered once, by that view, even when the view stops before its first
     await;
@@ -476,7 +476,7 @@ break: a wrong rebuild fails quietly, because the presser just sees a dead butto
   the view, presses the old custom id through `apps/discord_bot/recovery/dead_buttons.py::reply` (or the gateway path
   `ConnectionState.parse_interaction_create`, as the first test does), presses the recovered control, and
   checks that the write happened once and that a second copy is refused. Working examples of the "kill the
-  view" step: the new `CocBot` in this file's `setUp`, `restart` and `dead` in `tests/test_opposed_rolls.py`,
+  view" step: the new `GameBot` in this file's `setUp`, `restart` and `dead` in `tests/test_opposed_rolls.py`,
   `restart` in `tests/test_sanity_bout_triggers.py` (which stops the view and records its message with
   `posted`). Calling `apps/discord_bot/recovery/question_recovery.py::recover` directly with `custom=` or `roll=` is the
   shorter form many feature tests use.

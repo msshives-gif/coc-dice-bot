@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import discord
 
-from apps.discord_bot.posts import replies
-from apps.discord_bot.posts.post_views import hold
+from engine.discord import replies
+from engine.discord.post_views import hold
 from cocbot.rolls.outcome import outcome
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn

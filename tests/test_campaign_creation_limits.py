@@ -290,6 +290,9 @@ try:
 except ImportError:                                    # pragma: no cover
     HAVE_DISCORD = False
 
+if HAVE_DISCORD:
+    from engine.discord.bot import GameBot, register_commands
+
 D_ALICE, D_KEEPER = 111111111111111111, 333333333333333333
 D_GUILD = 900000000000000001
 LOUNGE, DM = 6001, 6999
@@ -313,7 +316,6 @@ class DiscordTests(unittest.TestCase):
         from apps.discord_bot.campaigns.campaign_cog import CampaignCog
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.sheet.characters_cog import CharacterCog
-        from apps.discord_bot.main import CocBot, register_commands
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
@@ -321,7 +323,7 @@ class DiscordTests(unittest.TestCase):
         fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
         self.loop = asyncio.new_event_loop()
         self.addCleanup(self.loop.close)
-        self.bot = CocBot(db_path=self.db)
+        self.bot = GameBot(db_path=self.db)
         self.chars, self.camp_cog, self.keeper = (CharacterCog(self.bot, self.db), CampaignCog(self.bot, self.db),
                                                   KeeperCog(self.bot, self.db))
         for cog in (self.chars, self.camp_cog, self.keeper):

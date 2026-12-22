@@ -14,9 +14,9 @@ from types import SimpleNamespace
 
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
 from cocbot import event_kinds as ek
-from apps.discord_bot.posts.channels import destination, post_channels
-from apps.discord_bot.posts.post_views import hold
-from apps.discord_bot.posts import announcer, replies
+from engine.discord.channels import destination, post_channels
+from engine.discord.post_views import hold
+from engine.discord import announcer, replies
 import discord
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT

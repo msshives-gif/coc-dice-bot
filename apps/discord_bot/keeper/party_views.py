@@ -11,10 +11,11 @@ from typing import List, Optional
 import discord
 from discord.webhook.async_ import async_context
 
+from engine.discord.post_views import hold
 from apps.discord_bot.keeper.party_prompts import (
     AwardPromptView, PromptView, SELECT_MAX, _dice_code, _names, _still_here,
 )
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView, PANEL_TIMEOUT
 from engine.discord.screen_tags import tag, tag_form
 
@@ -62,7 +63,6 @@ class _Attempts:
 
 def _find_delivery(bot, channel, view):
     """A gateway message can arrive even if the webhook lost its response."""
-    from apps.discord_bot.posts.post_views import hold
     for msg in reversed(getattr(bot, "cached_messages", ())):
         if (msg.author == bot.user and msg.channel.id == channel
                 and any(getattr(b, "custom_id", None) == view.roll_button.custom_id

@@ -24,8 +24,9 @@ import logging
 from dataclasses import dataclass, asdict
 from typing import Awaitable, Callable, List, Optional
 
+from engine.discord.post_views import drop_buttons, shown_view
 from apps.discord_bot.play.wounds.adjust_post import post_result
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 import discord
 
 from apps.discord_bot.posts.questions import QuestionView
@@ -387,11 +388,9 @@ class ToughGuyView(QuestionView):
         self.tough.place(self)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     async def _changed(self, message, send) -> None:
-        from apps.discord_bot.posts.post_views import shown_view
         host = shown_view(self)
         self.tough.place(host)
         if message is not None:

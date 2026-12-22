@@ -17,6 +17,7 @@ from tests import test_pulp_discord_play as play
 from tests import test_weapon_combat as cb          # the module, so its tests are not collected again here
 from tests.fakes import set_input
 from tests.test_keeper_adjust import ALICE, CAROL, ERIN, GUILD, KEEPER, TABLE
+from engine.discord.bot import GameBot, register_commands
 
 BOT = {"id": "42", "username": "bot", "discriminator": "0", "avatar": None, "bot": True}
 
@@ -48,8 +49,7 @@ class DeadButtonTests(unittest.TestCase):
         roll = self.t.check("Handgun", 3, 1, weapon=".38 revolver")          # a hit, its round spent
         self.old = roll.response.calls[0][2]["view"].damage_buttons[0].custom_id
         self.roll_id = self.t.reader.execute("SELECT max(roll_id) FROM rolls").fetchone()[0]
-        from apps.discord_bot.main import CocBot, register_commands
-        self.bot = CocBot(db_path=self.t.db)                                  # the process after the restart
+        self.bot = GameBot(db_path=self.t.db)                                  # the process after the restart
         self.bot._connection.user = discord.ClientUser(state=self.bot._connection, data=BOT)
         register_commands(self.bot)
 

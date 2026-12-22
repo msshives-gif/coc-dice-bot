@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.play.combat.appearance import ask_appearance
 from cocbot.pulp.roll_talents import KeeperPicks
 from apps.discord_bot.play.combat.combat_views import luck_on

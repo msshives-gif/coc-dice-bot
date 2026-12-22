@@ -8,10 +8,10 @@ import logging
 import discord
 
 from apps.discord_bot.play.rolls.followup_checks import con_roll_for, post_check_roll
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.play.once_views import PlayFollowupView, post_followup
 from apps.discord_bot.posts.panels import Ctx, ctx_for
-from apps.discord_bot.posts.post_views import shown_view
+from engine.discord.post_views import shown_view
 
 from cocbot import event_kinds as ek
 from cocbot.campaigns.service import CampaignService

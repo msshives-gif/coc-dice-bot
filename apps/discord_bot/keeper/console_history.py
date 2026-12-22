@@ -7,7 +7,7 @@ from typing import Dict, Optional, Tuple
 import discord
 
 from apps.discord_bot.keeper.keeper_views import ask_confirmation, render_detail
-from apps.discord_bot.posts.post_views import join_views
+from engine.discord.post_views import join_views
 from apps.discord_bot.keeper.console_panels import campaigns, show, panel_text, to_embed
 from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
 from engine.discord.screen_tags import tag

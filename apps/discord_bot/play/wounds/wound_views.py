@@ -10,7 +10,7 @@ from apps.discord_bot.play.once_views import PlayFollowupView, post_followup
 from apps.discord_bot.play.rolls.followup_checks import con_roll_for
 from apps.discord_bot.play.wounds.rest_recovery_views import _held
 from apps.discord_bot.play.wounds.wound_followups import drop_stale
-from apps.discord_bot.posts import replies
+from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx
 
 from cocbot.campaigns.service import CampaignService

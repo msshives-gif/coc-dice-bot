@@ -44,7 +44,7 @@ on the server back up, pull and restart.
 8. **Install requirements** if `requirements.txt` changed:
    `pip install -r requirements.txt` in the service's environment.
 9. **Restart the service.** The bot applies pending migrations at start-up, before any command
-   can run (`apps/discord_bot/main.py::CocBot.setup_hook`).
+   can run (`engine/discord/bot.py::GameBot.setup_hook`).
 
 ## What the journal must show
 

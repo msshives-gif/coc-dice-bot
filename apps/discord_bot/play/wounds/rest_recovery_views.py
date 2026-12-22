@@ -6,9 +6,9 @@ from typing import List, Optional
 
 import discord
 
-from apps.discord_bot.posts import announcer, replies
+from engine.discord.post_views import drop_buttons, hold, join_views
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
-from apps.discord_bot.posts.post_views import hold, join_views
 from apps.discord_bot.play.wounds.wake_views import wake_view
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
@@ -117,7 +117,6 @@ class RestDayView(QuestionView):
         self.ask(db_path, "rest", "keeper", amounts=("hp",), campaign=campaign_id, event=day_event)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     async def _rest(self, interaction: discord.Interaction) -> None:
@@ -301,7 +300,6 @@ class RecoveryView(QuestionView):
             self.add_item(b)
 
     async def on_timeout(self) -> None:
-        from apps.discord_bot.posts.post_views import drop_buttons
         await drop_buttons(self)
 
     def _press(self, w: WD.Wounded):

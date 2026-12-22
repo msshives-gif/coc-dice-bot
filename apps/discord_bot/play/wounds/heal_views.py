@@ -8,9 +8,9 @@ import discord
 from apps.discord_bot.play.rolls.roll_actions import redraw_roll, hero_refusal
 from apps.discord_bot.play.wounds.wound_followups import SanityRollView, dying_view
 from apps.discord_bot.play.wounds.wake_views import wake_view
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView
-from apps.discord_bot.posts.post_views import join_views
+from engine.discord.post_views import join_views
 from apps.discord_bot.posts.questions import Question
 
 from cocbot.campaigns import wounds

@@ -8,9 +8,9 @@ from typing import List, Optional
 import discord
 from discord import app_commands
 
-from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.posts.channels import at_channel
-from apps.discord_bot.posts.post_views import hold
+from engine.discord import announcer, replies
+from engine.discord.channels import at_channel
+from engine.discord.post_views import hold
 from apps.discord_bot.play.rolls.after_roll import (after_read,
                                                     after_augment)
 from apps.discord_bot.play.rolls.check_subjects import subject_choices

@@ -12,7 +12,7 @@ from apps.discord_bot.recovery.play_control_recovery import recover_reduction
 from apps.discord_bot.recovery.roll_question_recovery import rebuild_roll
 from apps.discord_bot.recovery.talent_recovery import recover_talent, spent_controls
 from apps.discord_bot.keeper.roster_views import RequestView
-from apps.discord_bot.posts import announcer, replies
+from engine.discord import announcer, replies
 from apps.discord_bot.play.combat.soak_views import SoakView
 from apps.discord_bot.play.wounds import wound_followups
 from apps.discord_bot.play.wounds.wake_views import WakeView
