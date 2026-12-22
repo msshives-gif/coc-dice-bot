@@ -17,7 +17,8 @@ from cocbot.campaigns import wounds
 from cocbot.campaigns.carried import in_force
 from cocbot.event_kinds import PULP_HEAL as HEAL_EVENT
 from cocbot.campaigns.quick_adjust import quick_adjust
-from cocbot.campaigns.service import CampaignService, resource_max, resource_value, CampaignService as _CS
+from cocbot.campaigns.records import resource_max, resource_value
+from cocbot.campaigns.service import CampaignService, CampaignService as _CS
 from cocbot.errors import CharacterError, InvalidState, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
@@ -30,7 +31,7 @@ from cocbot.pulp.states import (
 )
 from cocbot.pulp.condition_text import names_text
 from cocbot.pulp.states_std import healing
-from cocbot.pulp.roll_actions import HEAL_SKILLS, heal_candidates, heal_done, heal_key, heal_roll, offer_heal
+from cocbot.pulp.roll_actions import heal_candidates, heal_done, heal_key, heal_roll
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService
 from cocbot.rulesets import PULP

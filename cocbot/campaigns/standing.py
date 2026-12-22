@@ -11,6 +11,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Optional
 
+from cocbot.campaigns.membership import KEEPER_ROLES, Membership
 from cocbot.errors import InvalidState
 from cocbot.i18n import Msg
 from cocbot.rulesets import PULP
@@ -64,14 +65,13 @@ def opposed_number(roll) -> bool:
 
 def may_roll_damage(conn, roll, user_id: object) -> bool:
     """The roller or a campaign Keeper can recover the post. An opposed NPC belongs to the Keepers."""
-    from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
     if opposed_number(roll) and roll.campaign_id is not None:
         camp = roll.campaign_id
     elif str(roll.user_id) == str(user_id):
         return True
     else:
         camp = roll_campaign(roll) if roll.investigator_id is not None else None
-    return camp is not None and CampaignService(conn).role_of(camp, user_id) in KEEPER_ROLES
+    return camp is not None and Membership(conn).role_of(camp, user_id) in KEEPER_ROLES
 
 
 def require_roll(conn: sqlite3.Connection, roll) -> None:
@@ -81,8 +81,8 @@ def require_roll(conn: sqlite3.Connection, roll) -> None:
 
 
 def pulp_changed(conn, campaign_id) -> bool:
-    from cocbot.campaigns.service import CampaignService
-    return campaign_id is not None and CampaignService(conn).channel_rules(campaign_id)[1].ruleset != PULP
+    from cocbot.campaigns.roster import CampaignRoster
+    return campaign_id is not None and CampaignRoster(conn).channel_rules(campaign_id)[1].ruleset != PULP
 
 
 def require_pulp(conn, campaign_id, code="fx17c_talent_rules") -> None:

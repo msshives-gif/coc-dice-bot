@@ -133,7 +133,8 @@ def plan(conn, cid, inv, source, amount, *, armour=0, own=0, tough=0, reduce=Non
 
 def attack_plans(conn, cid, inv, totals, armour, own, left):
     """Allocate a single payment over the chosen shots, in firing order."""
-    from cocbot.campaigns.service import CampaignService, resource_max
+    from cocbot.campaigns.records import resource_max
+    from cocbot.campaigns.service import CampaignService
     hp, maximum = inv.hp, resource_max(inv, "hp")
     standard = CampaignService(conn).channel_rules(cid)[1].ruleset != PULP
     killed = False
@@ -155,7 +156,7 @@ def typed_questions(conn, cid, inv, raw, short):
     if inv.hp is None or skip_dead_damage(conn, cid, inv, raw):
         return [], 0, 0
     target = parse_adjust({"hp": raw.get("hp")}, {"hp": inv.hp}).get("hp", inv.hp)
-    from cocbot.campaigns.service import resource_max
+    from cocbot.campaigns.records import resource_max
     zero, resist = [], {}
     hp = max(inv.hp, target)
     for source, amount in (("typed", loss(inv.hp, target)), ("shortfall", short)):
@@ -173,7 +174,7 @@ def typed_questions(conn, cid, inv, raw, short):
 
 
 def seen(inv, raw):
-    from cocbot.campaigns.service import resource_value
+    from cocbot.campaigns.records import resource_value
     return {k: resource_value(inv, k) for k, v in raw.items() if (v or "").strip()}
 
 
@@ -193,7 +194,7 @@ def apply(svc, cid, inv, actor, source, amount, *, expected, reason=None, ref=No
     """Write under the caller's lock. A positive amount is damage, target is an
     explicit total for non-hits. Only a continuation may ignore a dead target."""
     from cocbot.campaigns.quick_adjust import check_resources
-    from cocbot.campaigns.service import NON_INJURY_REF, resource_max
+    from cocbot.campaigns.records import NON_INJURY_REF, resource_max
     from cocbot.pulp import states_std
     conn = svc.conn
     if not conn.in_transaction and not isinstance(conn, Shared):
@@ -291,7 +292,7 @@ def apply(svc, cid, inv, actor, source, amount, *, expected, reason=None, ref=No
 def injury_events(conn, cid, iid):
     """Read standing injury lines, including pre-classification hourly/fatal
     rulings and table results. Positive refs retain the original injury day."""
-    from cocbot.campaigns.service import NON_INJURY_REF
+    from cocbot.campaigns.records import NON_INJURY_REF
     return conn.execute(
         "SELECT e.event_id, CASE WHEN e.ref_id>0 THEN e.ref_id ELSE e.event_id END "
         "FROM campaign_events e WHERE e.campaign_id=? AND e.investigator_id=? "

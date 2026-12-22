@@ -158,7 +158,7 @@ class KeeperAdjustBase(unittest.TestCase):
 
     def put(self, iid=None, cid=None, **values):
         """Known stored values (a test writes them directly, as the other campaign tests do)."""
-        from cocbot.campaigns.service import COLUMNS
+        from cocbot.campaigns.records import COLUMNS
         for f, v in values.items():
             self.reader.execute(f"UPDATE investigators SET {COLUMNS[f]}=? WHERE investigator_id=?",
                                 (v, iid or self.ada_id))

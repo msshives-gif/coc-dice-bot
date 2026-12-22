@@ -9,7 +9,8 @@ from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView
 from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.post_views import announce
-from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import playing_campaign

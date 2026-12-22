@@ -13,7 +13,8 @@ from apps.discord_bot.play.wounds.adjust_post import post_adjustment
 from apps.discord_bot.posts.panels import OwnedView
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.sanity_bouts import typed_loss_bout
-from cocbot.campaigns.service import CampaignService, resource_value
+from cocbot.campaigns.records import resource_value
+from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.i18n import Msg, label, render
 from cocbot.campaigns.adjust_parse import parse_adjust

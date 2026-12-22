@@ -17,16 +17,9 @@ from dataclasses import dataclass
 from typing import Callable, List, Mapping, Optional, Tuple
 
 from cocbot import event_kinds as ek
-from cocbot.campaigns.service import (
-    KEEPER_ROLES,
-    MP_CEILING,
-    QUIET_REF,
-    RESOURCES,
-    Campaign,
-    CampaignService,
-    resource_max,
-    resource_value,
-)
+from cocbot.campaigns.membership import KEEPER_ROLES, Campaign
+from cocbot.campaigns.records import MP_CEILING, QUIET_REF, RESOURCES, resource_max, resource_value
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator
 from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg

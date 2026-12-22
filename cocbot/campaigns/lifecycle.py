@@ -1,7 +1,7 @@
 """A campaign renamed, or ended (archived), by its primary Keeper (docs/CAMPAIGNS.md section 1).
 
 Ending a campaign sets its status to archived (the column migration 013 made): every reader that asks for an active
-campaign then passes it by, and nothing more can be written to it (CampaignService refuses every write in
+campaign then passes it by, and nothing more can be written to it (CampaignRoster refuses every write in
 words). Its players' memberships end as a Keeper's remove ends them, so its investigators are free to join another;
 its pending requests and invitations are closed; its channels are unlinked (each logged), so a new campaign can take
 them; its Keepers, rules and history stay, readable with
@@ -18,12 +18,13 @@ from cocbot.event_kinds import (
     CAMPAIGN_ENDED as END_EVENT,
     MEMBERSHIP_CLOSED_BY_END as CLOSED_EVENT,
 )
-from cocbot.campaigns.service import NAME_MAX_LEN, ROLE_KEEPER, ROLE_PLAYER, Campaign, CampaignService
+from cocbot.campaigns.membership import ROLE_KEEPER, ROLE_PLAYER, Campaign
+from cocbot.campaigns.roster import NAME_MAX_LEN, CampaignRoster
 from cocbot.errors import InvalidState, ValidationError
 from cocbot.i18n import Msg, render
 
 
-def _open(svc: CampaignService, actor_id: object, campaign_id: int) -> Campaign:
+def _open(svc: CampaignRoster, actor_id: object, campaign_id: int) -> Campaign:
     camp, _ = svc._require(campaign_id, actor_id, (ROLE_KEEPER,))
     if camp.status != "active":
         raise InvalidState(Msg("sw_k_already_ended", campaign=camp.name))
@@ -45,7 +46,7 @@ def closing(conn: sqlite3.Connection, campaign_id: int) -> int:
 
 def check_end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[Campaign, List[str]]:
     """Before the confirmation: the campaign (primary Keeper, still active) and who it would release."""
-    camp = _open(CampaignService(conn), actor_id, campaign_id)
+    camp = _open(CampaignRoster(conn), actor_id, campaign_id)
     return camp, released(conn, campaign_id)
 
 
@@ -53,8 +54,8 @@ def end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[C
     """Archive the campaign: (the campaign, the investigators released, the channels unlinked).
     Every player's membership ends as a Keeper's remove ends it (logged, the participation left), every pending
     request and invitation is closed (logged, counted beforehand by closing), and the status is set last: from then on
-    the service writes nothing to it (CampaignService._log)."""
-    svc = CampaignService(conn)
+    the service writes nothing to it (CampaignRoster._log)."""
+    svc = CampaignRoster(conn)
     camp = _open(svc, actor_id, campaign_id)
     with svc._tx():
         names = released(conn, campaign_id)
@@ -100,7 +101,7 @@ def _name_taken(conn: sqlite3.Connection, campaign_id: int, name: str, guild_id:
 def rename(conn: sqlite3.Connection, actor_id: object, campaign_id: int, name: object,
            guild_id: Optional[object] = None) -> Tuple[str, Campaign]:
     """A new name, under the rule /campaign create's name follows: (the old name, the campaign as it is now)."""
-    svc = CampaignService(conn)
+    svc = CampaignRoster(conn)
     camp = _open(svc, actor_id, campaign_id)
     clean = " ".join(str(name or "").split())
     if not clean or len(clean) > NAME_MAX_LEN:

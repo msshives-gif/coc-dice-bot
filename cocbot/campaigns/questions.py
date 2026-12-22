@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from cocbot.campaigns import standing
-from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.campaigns.membership import Membership as CampaignService, KEEPER_ROLES
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.i18n import Msg, stored_time
 from cocbot.db.one_tx import one_tx

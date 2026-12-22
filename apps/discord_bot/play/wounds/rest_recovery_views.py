@@ -14,7 +14,8 @@ from apps.discord_bot.posts.questions import Decision, QuestionView
 
 from cocbot import event_kinds as ek
 from cocbot.campaigns import wounds as WD
-from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn

@@ -251,7 +251,8 @@ def spread(hits: Sequence[Hit], left: int) -> List[Hit]:
 def _owner_service(conn, player: Optional[object]):
     """The History's own revert, for one press: a Keeper's as it is; the hero's player's allowed the revert of their
     own hero's hit lines only (the caller passes no other line)."""
-    from cocbot.campaigns.service import ROLE_PLAYER, CampaignService
+    from cocbot.campaigns.membership import ROLE_PLAYER
+    from cocbot.campaigns.service import CampaignService
     if player is None:
         return CampaignService(conn)
 

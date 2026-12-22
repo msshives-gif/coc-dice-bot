@@ -9,7 +9,8 @@ import discord
 from cocbot import event_kinds as ek
 from cocbot.campaigns import standing
 from cocbot.campaigns.quick_adjust import find_investigator
-from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator
 from cocbot.characters.collection import playing_campaign
 from cocbot.errors import CharacterError, InvalidState

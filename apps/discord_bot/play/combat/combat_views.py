@@ -21,7 +21,8 @@ from cocbot.rulesets import PULP
 from cocbot.ui.post_text import split_message
 from cocbot.ui.quick_adjust_text import result_text, format_hit
 from cocbot.rolls.service import RollService
-from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.skill_names import skill_name
 from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held, MAJOR_WOUND, STABILISED
 from cocbot.db.one_tx import one_tx

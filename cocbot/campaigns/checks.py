@@ -24,7 +24,9 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 
 from cocbot.campaigns.rules import STANDALONE_PROFILE, CampaignRules, standalone_profile
-from cocbot.campaigns.service import Campaign, CampaignContext, CampaignService
+from cocbot.campaigns.membership import Campaign
+from cocbot.campaigns.roster import CampaignContext
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTarget, resolve_check_target
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService

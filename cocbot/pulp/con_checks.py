@@ -66,7 +66,8 @@ def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
     such CON roll judged since. Only the latest adjustment on this game day qualifies.
     A linked MP shortfall and its preceding hit belong to the same adjustment."""
     from cocbot.campaigns.hits import injury_events
-    from cocbot.campaigns.service import CampaignService, resource_max
+    from cocbot.campaigns.records import resource_max
+    from cocbot.campaigns.service import CampaignService
     from cocbot.pulp import judged as J
     svc = CampaignService(conn)
     p = svc._participant(campaign_id, investigator_id)

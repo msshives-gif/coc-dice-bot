@@ -8,7 +8,9 @@ from itertools import groupby, islice
 from cocbot import event_kinds as ek
 from cocbot import combat_pick, specializations, weapon_list
 from cocbot.campaigns import carried, concealed, keeper_talents
-from cocbot.campaigns.service import CampaignService, KEEPER_ROLES, RESOURCES, resource_value
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.records import RESOURCES, resource_value
+from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.standing import may_roll_damage
 from cocbot.characters.check_target import STAT_LABELS
 from cocbot.i18n import render, utc_epoch

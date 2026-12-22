@@ -35,12 +35,14 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render
 from cocbot.rolls.opposed import can_answer
 from cocbot.rolls.service import RollService
-from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.concealed import concealed_campaign
 from cocbot.campaigns.sanity_loss import can_enter, is_sanity_roll
 from cocbot.campaigns.standing import refusal, roll_campaign, may_roll_damage
 from cocbot.combat_luck import on_a_post
 from cocbot.rolls.push import can_push
+from cocbot.pulp.roll_actions import heal_candidates, offer_heal
 from cocbot.pulp.psychoanalysis import as_psy, recorded_patient
 from cocbot.combat_damage import damage_choices, damage_gate
 from cocbot import combat as C
@@ -344,7 +346,7 @@ def recover_roll_controls(db_path: str, user_id: object, roll_id: int, channel_i
         luck = svc.luck_status(user_id, roll.id).eligible and not getattr(view, "luck_button", None)
         # A campaign patient is chosen after the roll. There may be no saved
         # question yet, and the roll can still heal after Luck and Push close.
-        from apps.discord_bot.play.wounds.heal_views import HealPickView, heal_candidates, offer_heal
+        from apps.discord_bot.play.wounds.heal_views import HealPickView
         from apps.discord_bot.play.sanity.psychoanalysis_views import PatientPickView, offer_treat
         campaign = roll.luck_scope == "campaign" and not roll.private
         menus = [getattr(item, "question", None) for item in getattr(view, "children", ())]

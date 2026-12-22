@@ -21,13 +21,15 @@ from discord.ext import commands
 from apps.discord_bot.play.luck.pulp_views import rng, start_spend
 from apps.discord_bot.play.sanity.insane_talent_draw import draw_insane_talent
 from apps.discord_bot.posts.panels import Ctx, ctx_for
-from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, localized_names, render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R, table_effects as TE
-from cocbot.pulp.service import PulpService, random_talents
+from cocbot.pulp.service import PulpService
+from cocbot.pulp.talents import random_talents
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import REFERENCE_TOPICS, reference_text
 from cocbot.ui.wound_text import heal_text, wound_text

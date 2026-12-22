@@ -62,7 +62,7 @@ def copying():
 
 def _stats(row, mythos):
     from cocbot.db.repo_investigators import _row_to_investigator
-    from cocbot.campaigns.service import LUCK_MAX
+    from cocbot.campaigns.records import LUCK_MAX
     inv = _row_to_investigator(row, {"cthulhu_mythos": mythos})
     d = inv.derived()
     return dict(hp=inv.hp, mp=inv.mp, san=inv.san, hp_max=d.hp_max, mp_max=d.mp_max,

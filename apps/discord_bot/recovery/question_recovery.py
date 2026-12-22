@@ -32,7 +32,8 @@ from cocbot.campaigns.standing import may_roll_damage
 from cocbot import combat
 from cocbot.errors import CharacterError
 from cocbot.campaigns.party import Row, Readout
-from cocbot.campaigns.service import CampaignService, Condition
+from cocbot.campaigns.roster import Condition
+from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators as repo
 from cocbot.campaigns.sanity_day import check_int
 from cocbot.campaigns.belief import PendingBout, PendingLuck, Price

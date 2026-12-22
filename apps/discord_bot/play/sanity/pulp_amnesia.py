@@ -33,7 +33,8 @@ from cocbot.rolls.check_run import CheckArgs, run_check
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, Msg, localize
 from cocbot.pulp import amnesia as A, table_effects as TE
-from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.pulp.service import PulpService
 from cocbot.characters.check_target import CheckTargetError
 

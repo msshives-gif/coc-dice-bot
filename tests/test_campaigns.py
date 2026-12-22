@@ -5,7 +5,8 @@ import tempfile
 import unittest
 
 from cocbot.campaigns.rules import CampaignRules, from_json
-from cocbot.campaigns.service import CampaignService, Forbidden
+from cocbot.campaigns.membership import Forbidden
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.mechanics.checks import SuccessLevel, success_level

@@ -18,7 +18,8 @@ from cocbot.rolls.opposed import answered
 from cocbot.rolls.service import RollService
 from cocbot.db import repo_investigators
 from cocbot.db.one_tx import one_tx
-from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.rolls import expression
 from cocbot.pulp.roll_talents import chain
 

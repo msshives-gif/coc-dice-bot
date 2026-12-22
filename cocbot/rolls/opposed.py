@@ -14,7 +14,7 @@ from typing import Callable, Optional, Tuple
 from cocbot import combat_attacks
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
-from cocbot.campaigns.service import KEEPER_ROLES
+from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.errors import InvalidState, NotFound
 from cocbot.i18n import Msg, age_seconds
 from cocbot.mechanics.checks import SuccessLevel

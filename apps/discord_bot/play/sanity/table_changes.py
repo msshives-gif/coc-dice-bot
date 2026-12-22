@@ -14,7 +14,8 @@ from cocbot.campaigns.keeper_sheet import follow_change
 from cocbot.campaigns.quick_adjust import QuickChange, keeper_adjust
 from cocbot.campaigns.sanity_bouts import end_bout, open_bout
 from cocbot.campaigns.sanity_day import assess
-from cocbot.campaigns.service import CampaignService, resource_max, resource_value
+from cocbot.campaigns.records import resource_max, resource_value
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.sheet_log import followed
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import refuse_if_playing

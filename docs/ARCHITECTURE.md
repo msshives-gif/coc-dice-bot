@@ -58,12 +58,33 @@ Pulp settings and History from `cocbot/ui/pulp_text.py`, which also holds refere
 For spending and recovery see `cocbot/ui/luck_text.py`. For tables and random talents see
 `cocbot/ui/table_text.py`.
 
+### Campaign and Pulp services
+
+For campaign actions during play use `cocbot/campaigns/service.py::CampaignService`.
+It reads History and handles reverts. Its bases share one connection.
+
+- `cocbot/campaigns/membership.py::Membership` reads roles, participants and membership revisions.
+  Stored questions use these reads to check the person pressing a button.
+- `cocbot/campaigns/roster.py::CampaignRoster` manages campaigns, channels, membership changes,
+  rules and conditions. It also supplies the transaction and event log used by the writers.
+- `cocbot/campaigns/changes.py::CampaignChanges` handles adjustments, rolls and Luck payments.
+  See `cocbot/campaigns/records.py` for events, resource limits and the values on the sheet.
+
+For Pulp actions use `cocbot/pulp/service.py::PulpService`. It commits the action and replays
+the result for a repeated request. Its bases handle the earlier decisions on the same hero.
+
+- `cocbot/pulp/hero_creation.py::HeroCreation` sets archetypes and creation talents.
+- `cocbot/pulp/talents.py::HeroTalents` handles talent choices and awards and initializes the
+  investigator and campaign services.
+- `cocbot/pulp/luck_preview.py::LuckPreview` finds the acting hero and computes the terms
+  for both a preview and the eventual spend.
+
 ### Import exceptions
 
-Two top-level imports still go up this order. Stored questions call the campaign service for
-permissions and participation. The characteristics module saves and validates characteristic
-arrangements during creation.
-See `tools/layers_allowed.txt` for the individual imports and the exceptions inside functions.
+No top-level imports go up this order. Stored questions and membership reads share the posts
+rank. `cocbot/mechanics/arrangement.py` uses the characteristic names in
+`cocbot/mechanics/derived.py` and belongs with the other mechanics.
+See `tools/layers_allowed.txt` for the exceptions inside functions.
 
 ## Discord
 

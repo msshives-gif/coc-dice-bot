@@ -366,9 +366,9 @@ def _current_kept(inv) -> Dict[str, int]:
 
 def _kept_top(key: str, maximum: Optional[int]) -> Optional[int]:
     """The highest current value Finish keeps: the maximum, or for magic points the Keeper's ceiling
-    (points above the maximum are kept: Keeper Rulebook p. 176; cocbot.campaigns.service.MP_CEILING)."""
+    (points above the maximum are kept: Keeper Rulebook p. 176; cocbot.campaigns.records.MP_CEILING)."""
     if key == "mp" and maximum is not None:
-        from cocbot.campaigns.service import MP_CEILING
+        from cocbot.campaigns.records import MP_CEILING
         return MP_CEILING
     return maximum
 

@@ -37,7 +37,8 @@ from cocbot.pulp.insane_failures import damage_due
 from cocbot.pulp.runs import opposed_lines
 from cocbot.campaigns.sanity_bouts import trigger_line
 from cocbot.ui.post_text import split_message
-from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.combat_attacks import defence_of
 
 log = logging.getLogger(__name__)

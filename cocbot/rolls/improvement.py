@@ -376,7 +376,8 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
             if where is not None:
                 raise InvalidState(Msg("b3_dev_in_campaign", name=inv.name, campaign=where))
         else:
-            from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+            from cocbot.campaigns.membership import KEEPER_ROLES
+            from cocbot.campaigns.service import CampaignService
             svc = CampaignService(conn)
             here = svc.campaign_for_channel(channel_id)
             if here is None or here.id != int(campaign_id):     # the channel was unlinked since the post

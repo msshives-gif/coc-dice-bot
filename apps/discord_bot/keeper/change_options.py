@@ -10,7 +10,8 @@ from discord import app_commands
 from apps.discord_bot.posts import replies
 from apps.discord_bot.campaigns.campaign_context import resolve_campaign
 from cocbot.campaigns.quick_adjust import find_investigator
-from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import STAT_LABELS
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn

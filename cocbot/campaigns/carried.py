@@ -283,7 +283,7 @@ def _contradictions(svc, campaign_id: int, investigator_id: int, arrival: Arriva
     above 0; Permanently insane above 0 Sanity): set anyway, named on the join note for the Keeper to correct.
     A wound mark is read against the marks now held by the states' own rule (S.fits), so Unconscious beside
     Stabilised at the 1 hit point First Aid gave (7e, K pp. 120-121) is not named."""
-    from cocbot.campaigns.service import resource_value
+    from cocbot.campaigns.records import resource_value
     p = svc._participant(campaign_id, investigator_id)
     if p is None:
         return

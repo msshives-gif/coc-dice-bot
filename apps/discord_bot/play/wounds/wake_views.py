@@ -14,7 +14,8 @@ from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot import event_kinds as ek
 from cocbot.campaigns import questions
-from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render

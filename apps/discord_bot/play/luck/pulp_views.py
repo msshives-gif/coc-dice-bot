@@ -22,12 +22,14 @@ from apps.discord_bot.play.wounds.wound_followups import SanityRollView
 from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.posts.panels import Ctx, OwnedView, ConfirmView
-from cocbot.campaigns.service import Campaign, CampaignService, KEEPER_ROLES
+from cocbot.campaigns.membership import Campaign, KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render, Msg
 from cocbot.mechanics import dice
-from cocbot.pulp.service import PulpService, SanityBout, PulpExpectation
+from cocbot.pulp.luck_preview import PulpExpectation
+from cocbot.pulp.service import PulpService, SanityBout
 from cocbot.rulesets import PULP
 from cocbot.ui.luck_text import (
     confirm_text, needs_pulp_text, outcome_text, recent_recovery_text, recovery_table,

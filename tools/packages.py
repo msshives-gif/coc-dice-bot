@@ -24,12 +24,14 @@ INTENDED = {
     "cocbot/campaigns/adjust_parse.py": "play/wounds",
     "cocbot/campaigns/belief.py": "play/sanity",
     "cocbot/campaigns/carried.py": "play/wounds",
+    "cocbot/campaigns/changes.py": "play/wounds",
     "cocbot/campaigns/checks.py": "play/rolls",
     "cocbot/campaigns/concealed.py": "play/rolls",
     "cocbot/campaigns/hardened.py": "play/sanity",
     "cocbot/campaigns/hits.py": "play/wounds",
     "cocbot/campaigns/keeper_sheet.py": "keeper",
     "cocbot/campaigns/keeper_talents.py": "keeper",
+    "cocbot/campaigns/membership.py": "posts",
     "cocbot/campaigns/party.py": "keeper",
     "cocbot/campaigns/questions.py": "posts",
     "cocbot/campaigns/quick_adjust.py": "play/wounds",
@@ -38,6 +40,7 @@ INTENDED = {
     "cocbot/campaigns/sanity_loss.py": "play/sanity",
     "cocbot/campaigns/sanity_used.py": "play/sanity",
     "cocbot/campaigns/self_help.py": "play/sanity",
+    "cocbot/campaigns/service.py": "play",
     "cocbot/campaigns/standing.py": "posts",
     "cocbot/campaigns/wounds.py": "play/wounds",
     "cocbot/catalogue.py": "catalogue",
@@ -68,7 +71,6 @@ INTENDED = {
     "cocbot/export/sheet_import.py": "sheet",
     "cocbot/export/sheet_pdf.py": "sheet",
     "cocbot/i18n.py": "i18n",
-    "cocbot/mechanics/arrangement.py": "creation",
     "cocbot/mechanics/methods.py": "creation",
     "cocbot/occupations/__init__.py": "creation",
     "cocbot/occupations/allocation.py": "creation",
@@ -85,9 +87,11 @@ INTENDED = {
     "cocbot/pulp/condition_text.py": "play/wounds",
     "cocbot/pulp/conscious.py": "play/wounds",
     "cocbot/pulp/data.py": "mechanics",
+    "cocbot/pulp/hero_creation.py": "creation",
     "cocbot/pulp/insane_failures.py": "play/sanity",
     "cocbot/pulp/judged.py": "play/wounds",
     "cocbot/pulp/low_hp.py": "play/wounds",
+    "cocbot/pulp/luck_preview.py": "play/luck",
     "cocbot/pulp/psychic.py": "play/wounds",
     "cocbot/pulp/psychic_points.py": "creation",
     "cocbot/pulp/psychoanalysis.py": "play/sanity",
@@ -102,6 +106,7 @@ INTENDED = {
     "cocbot/pulp/states.py": "play/wounds",
     "cocbot/pulp/states_std.py": "play/wounds",
     "cocbot/pulp/table_effects.py": "play/sanity",
+    "cocbot/pulp/talents.py": "play",
     "cocbot/pulp/tough_guy.py": "play/combat",
     "cocbot/pulp/understanding.py": "play/sanity",
     "cocbot/report_context.py": "reports",
@@ -146,8 +151,6 @@ INTENDED = {
 TO_SPLIT = {
     # campaigns/game_day, sanity/day
     "cocbot/campaigns/sanity_day.py",
-    # creation/pulp_heroes, luck/pulp_actions
-    "cocbot/pulp/service.py",
 }
 
 # Maximum lines until each Discord file is split by subject.

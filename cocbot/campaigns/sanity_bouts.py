@@ -271,7 +271,8 @@ def typed_loss_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id:
     text = str(typed or "").strip()
     if not text:
         return None
-    from cocbot.campaigns.service import CampaignService, resource_value
+    from cocbot.campaigns.records import resource_value
+    from cocbot.campaigns.service import CampaignService
     svc = CampaignService(conn)
     p = svc._participant(int(campaign_id), int(investigator_id))
     if p is None or p.status != "active":

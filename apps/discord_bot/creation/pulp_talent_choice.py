@@ -24,7 +24,8 @@ from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, skill_names
 from cocbot.pulp import data
-from cocbot.pulp.service import PulpService, CHOICE_TEXT_MAX
+from cocbot.pulp.service import PulpService
+from cocbot.pulp.talents import CHOICE_TEXT_MAX
 from cocbot.specializations import name_options, LABEL_MAX, suggestions
 from cocbot.ui.talent_text import talent_display
 from apps.discord_bot.posts.screen_tags import tag, tag_form

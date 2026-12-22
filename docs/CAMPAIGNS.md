@@ -262,7 +262,9 @@ Keeper Rulebook p. 169 (Pulp Cthulhu's development phase points there too); `coc
 | Concern | Module |
 |---|---|
 | Schema | `data/sql/013_campaigns.sql` |
-| Permissions, state, audit, rules | `cocbot/campaigns/service.py` (`CampaignService`) |
+| Permissions and participation | `cocbot/campaigns/membership.py` |
+| Roster, channels, rules and conditions | `cocbot/campaigns/roster.py` |
+| Resource changes and History | `cocbot/campaigns/records.py`, `cocbot/campaigns/changes.py`, `cocbot/campaigns/service.py` (`CampaignService`) |
 | Rule profile ↔ engine | `cocbot/campaigns/rules.py` (`CampaignRules.to_check_rules()`) |
 | Campaign-aware `/check` | `cocbot/campaigns/checks.py` (`plan_check`) |
 | Text (no Discord) | `cocbot/ui/keeper_text.py` |

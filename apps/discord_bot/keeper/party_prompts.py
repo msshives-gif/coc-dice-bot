@@ -19,7 +19,8 @@ from apps.discord_bot.posts.screen_tags import tag
 
 from cocbot.campaigns import questions as store, sanity_loss as SL
 from cocbot.campaigns.party import Award, Readout, Row, award, readout
-from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn

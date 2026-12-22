@@ -30,7 +30,8 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render, skill_names
 from cocbot.mechanics import generation
 from cocbot.pulp import data as pulp_data, rules as pulp_rules
-from cocbot.pulp.service import PulpService, random_talents
+from cocbot.pulp.service import PulpService
+from cocbot.pulp.talents import random_talents
 from cocbot.rulesets import PULP
 from cocbot.ui.post_text import data_lang
 

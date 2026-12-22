@@ -6,7 +6,6 @@ for 1, 2.9 recovery, 1.16 Computer Use base 00 in Pulp and 05 in standard 7e)
 and Discord's 1024-character embed field limit.
 """
 import dataclasses
-import json
 import os
 import re
 import unittest
@@ -262,7 +261,7 @@ class KeeperFieldTests(PulpLuckConfirmationsBase):
 
 
     def entry(self, inv):
-        from cocbot.campaigns.service import RosterEntry
+        from cocbot.campaigns.roster import RosterEntry
         fields = {f.name for f in dataclasses.fields(RosterEntry)}
         participant = type("P", (), {"user_id": ALICE})()
         return RosterEntry(**{k: v for k, v in {"investigator": inv, "participant": participant,

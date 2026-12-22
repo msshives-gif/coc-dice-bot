@@ -11,7 +11,8 @@ from apps.discord_bot.play.rolls.check_embed import CheckEmbedInput, build_check
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import rules_note
-from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import named_roll_for
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render

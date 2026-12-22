@@ -35,7 +35,8 @@ from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import tough_guy as TG, data
-from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from apps.discord_bot.posts.panels import ctx_for
 
 log = logging.getLogger(__name__)

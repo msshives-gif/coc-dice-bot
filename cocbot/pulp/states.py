@@ -80,7 +80,7 @@ def held_keys(conn, campaign_id: Optional[int], investigator_id: Optional[int]) 
 
 
 def keys_of(conditions) -> Tuple[str, ...]:
-    """The bot's state keys among a participant's conditions (cocbot.campaigns.service.Condition), worst first."""
+    """The bot's state keys among a participant's conditions (cocbot.campaigns.roster.Condition), worst first."""
     have = {getattr(c, "state_key", None) for c in conditions}
     return tuple(k for k in KEYS if k in have)
 
@@ -373,7 +373,7 @@ def fits(svc, campaign_id: int, investigator_id: int, key: str, hp: Optional[int
         return hp == 0 or (not pulp and STABILISED in h and fits(svc, campaign_id, investigator_id, STABILISED, hp,
                                                                   h, pulp))
     if key == STABILISED:
-        from cocbot.campaigns.service import resource_max
+        from cocbot.campaigns.records import resource_max
         from cocbot.pulp.states_std import half_of
         p = svc._participant(campaign_id, investigator_id)
         top = None if p is None else resource_max(svc._view(p), "hp")

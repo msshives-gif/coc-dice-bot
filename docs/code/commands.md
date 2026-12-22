@@ -99,10 +99,10 @@ command; the file tests the function it calls.
 
 | Subcommand | Handler | Does the work | Test | Restart |
 |---|---|---|---|---|
-| create | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.create` | `cocbot/campaigns/service.py::CampaignService.create` (and `set_rules` when a ruleset is given) | `tests/test_keeper_discord.py` | No |
-| info | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.info` | `cocbot/campaigns/service.py::CampaignService.channel_rules` | `tests/test_keeper_discord.py` | No |
-| join | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.join` | `apps/discord_bot/campaigns/campaign_cog.py::join_action`, `cocbot/campaigns/service.py::CampaignService.join` | `tests/test_keeper_discord.py` | No |
-| leave | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.leave` | `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_leave`, `cocbot/campaigns/service.py::CampaignService.leave` | `tests/test_campaign_investigators.py` | Yes: `campaign.leave` (`apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command`) |
+| create | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.create` | `cocbot/campaigns/roster.py::CampaignRoster.create` (and `set_rules` when a ruleset is given) | `tests/test_keeper_discord.py` | No |
+| info | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.info` | `cocbot/campaigns/roster.py::CampaignRoster.channel_rules` | `tests/test_keeper_discord.py` | No |
+| join | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.join` | `apps/discord_bot/campaigns/campaign_cog.py::join_action`, `cocbot/campaigns/roster.py::CampaignRoster.join` | `tests/test_keeper_discord.py` | No |
+| leave | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.leave` | `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_leave`, `cocbot/campaigns/roster.py::CampaignRoster.leave` | `tests/test_campaign_investigators.py` | Yes: `campaign.leave` (`apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command`) |
 
 ### `/keeper` (`apps/discord_bot/keeper/keeper_cog.py::KeeperCog`)
 
@@ -112,11 +112,11 @@ typed in.
 | Subcommand | Handler | Does the work | Test | Restart |
 |---|---|---|---|---|
 | panel | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.panel` | `apps/discord_bot/keeper/roster_views.py::render_roster` | `tests/test_keeper_discord.py` | No (`RosterView`). Its waiting list is read from open questions (`cocbot/campaigns/questions.py::keeper_waiting`) |
-| invite | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.invite` | `cocbot/campaigns/service.py::CampaignService.invite` | `tests/test_keeper_discord.py` | No |
-| remove | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.remove` | `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_remove`, `cocbot/campaigns/service.py::CampaignService.remove_player` | `tests/test_keeper_discord.py` | Yes: `campaign.remove` |
-| assistant | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.assistant` | `cocbot/campaigns/service.py::CampaignService.set_assistant` | `tests/test_keeper_discord.py` | No |
-| channel | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.channel` | `cocbot/campaigns/service.py::CampaignService.link_channel`, `unlink_channel` | `tests/test_campaigns.py` (service only) | No |
-| rules | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.rules` | `cocbot/campaigns/service.py::CampaignService.set_rules` (or `rules` to show) | `tests/test_campaign_creation_limits.py` | No |
+| invite | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.invite` | `cocbot/campaigns/roster.py::CampaignRoster.invite` | `tests/test_keeper_discord.py` | No |
+| remove | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.remove` | `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_remove`, `cocbot/campaigns/roster.py::CampaignRoster.remove_player` | `tests/test_keeper_discord.py` | Yes: `campaign.remove` |
+| assistant | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.assistant` | `cocbot/campaigns/roster.py::CampaignRoster.set_assistant` | `tests/test_keeper_discord.py` | No |
+| channel | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.channel` | `cocbot/campaigns/roster.py::CampaignRoster.link_channel`, `unlink_channel` | `tests/test_campaigns.py` (service only) | No |
+| rules | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.rules` | `cocbot/campaigns/roster.py::CampaignRoster.set_rules` (or `rules` to show) | `tests/test_campaign_creation_limits.py` | No |
 | luck_recovery | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.luck_recovery` | `apps/discord_bot/play/luck/pulp_views.py::keeper_luck_recovery`, `cocbot/pulp/service.py::PulpService.recover_luck_campaign` | `tests/test_pulp_discord_play.py` | Yes: `campaign.luck` (`apps/discord_bot/play/luck/pulp_views.py::confirm_then_post`) |
 | development | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.development` | `apps/discord_bot/play/rolls/improvement_views.py::keeper_development`; each press calls `cocbot/rolls/improvement.py::develop` | `tests/test_skill_development.py` | Yes: `develop` per participant button (`apps/discord_bot/play/rolls/improvement_views.py::DevelopmentView`), `self_help` when run again (`SelfHelpView`), `recovery` for insanity recovery offers |
 | day | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.day` | `apps/discord_bot/play/sanity/game_day_views.py::day_command`, `cocbot/campaigns/sanity_day.py::begin_day` | `tests/test_daily_sanity.py` | Yes: `rest` (`apps/discord_bot/play/wounds/rest_recovery_views.py::RestDayView`), `recovery` (`apps/discord_bot/play/sanity/game_day_views.py::RecoveryOffers`) |
@@ -124,7 +124,7 @@ typed in.
 | recovery | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.recovery` | `apps/discord_bot/play/wounds/rest_recovery_views.py::recovery_command`, `cocbot/campaigns/wounds.py::post_recovery` | `tests/test_wound_recovery.py` | Yes: `week` (`apps/discord_bot/play/wounds/rest_recovery_views.py::RecoveryView`). The "post it again" confirmation within twelve hours is not stored |
 | adjust | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.adjust` | `apps/discord_bot/keeper/adjust_commands.py::keeper_command`, `cocbot/campaigns/quick_adjust.py::keeper_adjust`, `cocbot/campaigns/adjust_parse.py::parse_adjust` | `tests/test_keeper_adjust.py` | Only when it asks before writing: `typed.zero` or `typed.resist` (an HP loss), `bout` (a Sanity loss during a bout), `magic` (an MP loss) |
 | low_hp | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.low_hp` | `cocbot/pulp/low_hp.py::keeper_set_low_hp` | `tests/test_character_creation_rules.py` (service only) | No |
-| sheet | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.sheet` | `apps/discord_bot/keeper/sheet_and_check.py::sheet_command`, `cocbot/campaigns/service.py::CampaignService.entry` | `tests/test_keeper_concealed_checks.py` | No (`SheetPagesView`) |
+| sheet | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.sheet` | `apps/discord_bot/keeper/sheet_and_check.py::sheet_command`, `cocbot/campaigns/roster.py::CampaignRoster.entry` | `tests/test_keeper_concealed_checks.py` | No (`SheetPagesView`) |
 | check | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.check` | `apps/discord_bot/keeper/sheet_and_check.py::check_command`, `cocbot/campaigns/concealed.py::concealed_check` | `tests/test_keeper_concealed_checks.py` | No (`apps/discord_bot/keeper/sheet_and_check.py::PostConcealedView`). Its **Post it** carries `concealed:<roll>` and is rebuilt for the Keeper who rolled it, from the old button or `/rolls roll:N` |
 | party | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.party` | `apps/discord_bot/keeper/party_views.py::party_command`, `cocbot/campaigns/party.py::readout` | `tests/test_party_roll_prompts.py` | The private readout no (`ReadoutView`); the roll prompts its buttons post: `party` (`apps/discord_bot/keeper/party_prompts.py::PromptView`) |
 | pdf | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.pdf` | `apps/discord_bot/sheet/sheet_pdf_command.py::keeper_pdf`, `cocbot/export/sheet_pdf.py::fill` with `cocbot/export/pdf_layout.py` | `tests/test_sheet_pdf_layout.py` (service only) | No (a file) |
@@ -135,7 +135,7 @@ typed in.
 ### `/pulp` (`apps/discord_bot/play/luck/pulp_cog.py::PulpCog`)
 
 The six Luck spends all go through `apps/discord_bot/play/luck/pulp_views.py::start_spend`: a private preview from
-`cocbot/pulp/service.py::PulpService.preview`, then Confirm runs the spend. That confirmation is a stored `spend`
+`cocbot/pulp/luck_preview.py::LuckPreview.preview`, then Confirm runs the spend. That confirmation is a stored `spend`
 question (`apps/discord_bot/play/luck/pulp_views.py::confirm_then_post`).
 `cocbot/ui/luck_text.py` formats the prompt, result and recovery report.
 `cocbot/ui/table_text.py` formats rolled entries and random talent draws.
@@ -153,8 +153,8 @@ question (`apps/discord_bot/play/luck/pulp_views.py::confirm_then_post`).
 | heal | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.heal` | `cocbot/pulp/service.py::PulpService.heal` | `tests/test_pulp_discord_play.py` | No |
 | table | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.table` | `cocbot/pulp/rules.py::roll_table`, `cocbot/pulp/rules.py::random_talents` | `tests/test_pulp_table_results.py` | Yes: `table` and `table.mark` on the Apply and mark buttons (`apps/discord_bot/play/sanity/table_views.py::TableResultView`); an amnesia result adds `amnesia` (`apps/discord_bot/play/sanity/pulp_amnesia.py::AmnesiaView`) |
 | talents | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.talents` | `cocbot/ui/talent_text.py::talents_messages` | `tests/test_pulp_discord_play.py` | No (the choice and understanding buttons are plain views) |
-| talent_add | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.talent_add` | `cocbot/pulp/service.py::PulpService.add_talent` | `tests/test_pulp_discord_play.py` | No |
-| talent_remove | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.talent_remove` | `cocbot/pulp/service.py::PulpService.remove_talent` | `tests/test_pulp_discord_prompts.py` | No |
+| talent_add | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.talent_add` | `cocbot/pulp/talents.py::HeroTalents.add_talent` | `tests/test_pulp_discord_play.py` | No |
+| talent_remove | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.talent_remove` | `cocbot/pulp/talents.py::HeroTalents.remove_talent` | `tests/test_pulp_discord_prompts.py` | No |
 | reference | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.reference` | `cocbot/ui/pulp_text.py::reference_text` | None found | No |
 
 ### Top-level commands

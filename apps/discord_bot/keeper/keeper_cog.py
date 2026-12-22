@@ -23,7 +23,8 @@ from cocbot.campaigns.creation import heroes_over_talents
 from cocbot.campaigns.keeper_sheet import keeper_change
 from cocbot.campaigns.lifecycle import rename as rename_campaign, check_end
 from cocbot.campaigns.quick_adjust import find_investigator
-from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService
+from cocbot.campaigns.membership import KEEPER_ROLES, ROLE_KEEPER, Campaign
+from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError, NotFound
 from cocbot.db.channel_links import linked_channel, thread_parent
 from cocbot.db.connection import get_conn

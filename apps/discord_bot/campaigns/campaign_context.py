@@ -10,7 +10,8 @@ from discord.ext import commands
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx, ctx_for
 from cocbot.campaigns.quick_adjust import find_investigator
-from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService
+from cocbot.campaigns.membership import KEEPER_ROLES, ROLE_KEEPER, Campaign
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.errors import NotFound

@@ -18,7 +18,8 @@ from apps.discord_bot.posts.screen_tags import tag, tag_form
 from cocbot.campaigns.party import Readout, Row, parse_award, readout
 from cocbot.campaigns.sanity_loss import MAX_LOSS_TEXT, parse_loss
 from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT, creature_shown, known_names, shown_as
-from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn

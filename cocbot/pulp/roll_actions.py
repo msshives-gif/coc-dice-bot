@@ -1,6 +1,7 @@
 """Eligibility shared by roll controls and typed healing receipts."""
 from cocbot.event_kinds import PULP_HEAL as HEAL_EVENT
-from cocbot.campaigns.service import CampaignService, resource_max, resource_value
+from cocbot.campaigns.records import resource_max, resource_value
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.collection import playing_campaign
 from cocbot.pulp.states import DEAD, DYING, STABILISED, held
 from cocbot.rolls.combined import as_skill

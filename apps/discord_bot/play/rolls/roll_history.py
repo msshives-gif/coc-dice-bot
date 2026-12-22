@@ -93,7 +93,8 @@ def register_rolls(bot, recover_roll_controls) -> None:
                     return
                 await replies.reply_error(interaction, e, bot.db_path)
                 return
-            from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+            from cocbot.campaigns.membership import KEEPER_ROLES
+            from cocbot.campaigns.service import CampaignService
             embed = None
             with get_conn(bot.db_path) as conn:
                 subject = conn.execute("SELECT campaign_id FROM rolls WHERE roll_id=?", (roll,)).fetchone()

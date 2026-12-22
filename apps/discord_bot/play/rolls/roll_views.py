@@ -29,6 +29,7 @@ from cocbot.i18n import label, localize, render
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import Roll, RollService
 from cocbot.ui.roll_text import luck_prompt, actor_name, casting_failure
+from cocbot.pulp.roll_actions import offer_heal
 from cocbot.pulp.roll_talent_service import RollTalentService, RollStored
 from cocbot.ui.roll_talent_text import apply_button_label
 from cocbot.pulp.psychoanalysis import as_psy, offer_failure, recorded_patient
@@ -69,7 +70,6 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
     """The view for a roll message: the Luck button when Luck can be spent, and one button per talent part that
     can be applied to the roll now; None when there is neither."""
     from apps.discord_bot.play.combat.fumbles import fumble_cost, offer_fumble
-    from apps.discord_bot.play.wounds.heal_views import offer_heal
     from apps.discord_bot.play.rolls.psychic_costs import offer_psychic
     from apps.discord_bot.play.sanity.psychoanalysis_views import offer_psy_fumble, offer_treat
     with get_conn(db_path) as conn:

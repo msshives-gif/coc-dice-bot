@@ -63,7 +63,7 @@ def half_of(maximum: int) -> int:
 
 
 def _max_hp(svc, campaign_id: int, investigator_id: int) -> Optional[int]:
-    from cocbot.campaigns.service import resource_max
+    from cocbot.campaigns.records import resource_max
     p = svc._participant(campaign_id, investigator_id)
     return None if p is None else resource_max(svc._view(p), "hp")
 
@@ -314,7 +314,7 @@ def stabilised_failed(svc, campaign_id: int, investigator_id: int, actor_id: obj
     """A stabilised investigator's hourly CON roll failed: the hit point First Aid gave is lost (a resource line the
     Keeper can revert) and they are dying again, Dying in place of Stabilised. Returns (changes, HP before, after);
     nothing when they are not stabilised now."""
-    from cocbot.campaigns.service import resource_value
+    from cocbot.campaigns.records import resource_value
     if STABILISED not in held(svc.conn, campaign_id, investigator_id):
         return (), None, None
     p = svc._participant(campaign_id, investigator_id)

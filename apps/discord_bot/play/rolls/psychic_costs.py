@@ -30,7 +30,8 @@ from cocbot.pulp.psychic import (FAILED, costs, paid, held_power, offer, CON, VA
 from cocbot.pulp.spend_warnings import psychic_untalented
 from cocbot.rolls.service import RollService
 from cocbot.pulp import rules as R
-from cocbot.campaigns.service import resource_max, CampaignService, resource_value
+from cocbot.campaigns.records import resource_max, resource_value
+from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators as repo
 from cocbot.pulp.service import PulpService
 from cocbot.ui.wound_text import state_lines, wound_text

@@ -15,7 +15,9 @@ from cocbot import report_context
 from cocbot.campaigns import carried, questions, sanity_day, standing
 from cocbot.campaigns.checks import _scope
 from cocbot.campaigns.rules import STANDALONE_PROFILE
-from cocbot.campaigns.service import KEEPER_ROLES, RESOURCES, CampaignService, resource_value
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.records import RESOURCES, resource_value
+from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError
 from cocbot.config import settings
 from cocbot.i18n import render

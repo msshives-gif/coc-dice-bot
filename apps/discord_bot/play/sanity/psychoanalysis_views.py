@@ -12,7 +12,9 @@ from apps.discord_bot.posts.panels import Ctx, OwnedView
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
-from cocbot.campaigns.service import resource_max, resource_value, KEEPER_ROLES, CampaignService
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.records import resource_max, resource_value
+from cocbot.campaigns.service import CampaignService
 from cocbot.pulp.psychoanalysis import barred, patients, treat_done, fumble_done, offer_failure, MONTH_DAYS, days_kept
 from cocbot.pulp import psychoanalysis as PA
 from cocbot.rolls.service import RollService

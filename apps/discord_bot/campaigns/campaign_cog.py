@@ -11,7 +11,8 @@ from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, CampaignC
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.channels import keeper_mention
 from apps.discord_bot.posts.post_views import announce
-from cocbot.campaigns.service import ROLE_KEEPER, Campaign, CampaignService, ROLE_ASSISTANT, ROLE_PLAYER
+from cocbot.campaigns.membership import ROLE_KEEPER, Campaign, ROLE_ASSISTANT, ROLE_PLAYER
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from cocbot.errors import CharacterError, NotFound, InvalidState
 from cocbot.db.connection import get_conn

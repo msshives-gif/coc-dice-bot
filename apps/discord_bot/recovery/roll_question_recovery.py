@@ -6,12 +6,13 @@ import discord
 from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
 from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
 from apps.discord_bot.play.wounds.fatal_first_aid import FatalChoiceView, FatalPickView
-from apps.discord_bot.play.wounds.heal_views import HealPickView, HealAgainView, offer_heal
+from apps.discord_bot.play.wounds.heal_views import HealPickView, HealAgainView
 from cocbot.rolls.service import RollService
 from cocbot.rolls.opposed import answered, tie_luck
 from cocbot.campaigns.hits import dead
 from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators as repo
+from cocbot.pulp.roll_actions import offer_heal
 from cocbot.pulp.states import Held
 from cocbot.pulp.roll_talents import Choice
 from cocbot.pulp.psychic import AlreadyPaid, needs_amount, pending_gate

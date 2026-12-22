@@ -10,10 +10,10 @@ local apps.discord_bot.play.sanity.insane_talent_draw -> discord.recovery
 local apps.discord_bot.posts.panels -> discord.sheet
 local cocbot.campaigns.belief -> rules.keeper
 local cocbot.campaigns.questions -> rules.play
-local cocbot.campaigns.service -> rules.creation
+local cocbot.campaigns.roster -> rules.creation
+local cocbot.campaigns.roster -> rules.play
+local cocbot.campaigns.roster -> rules.sheet
 local cocbot.campaigns.service -> rules.keeper
-local cocbot.campaigns.service -> rules.play
-local cocbot.campaigns.service -> rules.sheet
 local cocbot.campaigns.standing -> rules.campaigns
 local cocbot.characters.experience -> rules.sheet
 local cocbot.characters.service -> rules.campaigns
@@ -27,8 +27,6 @@ local cocbot.db.sheet_outbox -> rules.characters
 local cocbot.db.sheet_outbox -> rules.mechanics
 local cocbot.mechanics.methods -> rules.play
 local cocbot.pulp.psychic_points -> rules.play
-local cocbot.pulp.service -> rules.keeper
+local cocbot.pulp.talents -> rules.keeper
 local cocbot.pulp.understanding -> rules.keeper
 local cocbot.ui.keeper_text -> rules.play
-top cocbot.campaigns.questions -> cocbot.campaigns.service CampaignService=cocbot.campaigns.service::CampaignService, KEEPER_ROLES=cocbot.campaigns.service::KEEPER_ROLES
-top cocbot.characters.characteristics -> cocbot.mechanics.arrangement arrangement=cocbot.mechanics.arrangement

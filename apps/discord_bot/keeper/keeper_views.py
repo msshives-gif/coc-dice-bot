@@ -27,7 +27,9 @@ from cocbot.campaigns.questions import absolute_values, keeper_waiting
 from cocbot.campaigns.quick_adjust import refuse_if_changed, keeper_adjust
 from cocbot.campaigns.sanity_day import day_line
 from cocbot.campaigns.sanity_used import tally_line
-from cocbot.campaigns.service import RESOURCES, CampaignService, RosterEntry, resource_max, resource_value, MP_CEILING
+from cocbot.campaigns.records import RESOURCES, resource_max, resource_value, MP_CEILING
+from cocbot.campaigns.roster import RosterEntry
+from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localized_names, render, trim_lines

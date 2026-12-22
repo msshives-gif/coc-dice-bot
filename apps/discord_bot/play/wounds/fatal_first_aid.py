@@ -7,7 +7,6 @@ from typing import Optional
 import discord
 
 from apps.discord_bot.play.rolls.roll_actions import redraw_roll
-from apps.discord_bot.play.wounds.heal_views import HEAL_SKILLS, heal_roll
 from apps.discord_bot.play.wounds.wound_followups import dying_view
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.play.once_views import post_followup
@@ -18,12 +17,14 @@ from apps.discord_bot.posts.questions import Question, QuestionView
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import FIRST_AID_FATAL as FATAL_EVENT
 from cocbot.campaigns.questions import finish
-from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.standing import refusal, pulp_changed, require_pulp
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.db.one_tx import one_tx
+from cocbot.pulp.roll_actions import HEAL_SKILLS, heal_roll
 from cocbot.pulp.states import DEAD, DYING, STABILISED, held, fatal_ruling
 from cocbot.rolls.combined import as_skill
 from cocbot.rolls.outcome import outcome

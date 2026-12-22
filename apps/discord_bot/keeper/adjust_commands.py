@@ -16,7 +16,9 @@ from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.keeper.magic_point_shortfall import ask_magic
 from cocbot.campaigns.questions import absolute_values
 from cocbot.campaigns.quick_adjust import find_investigator, keeper_adjust, player_adjust, quick_adjust
-from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_value
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.records import resource_value
+from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, Msg

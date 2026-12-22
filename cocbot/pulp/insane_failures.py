@@ -140,7 +140,8 @@ def resisted_hit(conn, roll):
 def hit_plan(conn, actor, owner, iid, cid, guild, channel, *, private=False):
     """A Keeper acts on the named participant's CON, never the Keeper's own active hero."""
     from cocbot.campaigns.checks import CheckPlan, plan_check
-    from cocbot.campaigns.service import CampaignContext, CampaignService
+    from cocbot.campaigns.roster import CampaignContext
+    from cocbot.campaigns.service import CampaignService
     from cocbot.campaigns.standing import require, require_pulp
     from cocbot.characters.check_target import resolve_check_target
     require(conn, cid, iid)

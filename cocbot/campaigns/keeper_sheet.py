@@ -17,11 +17,11 @@ from __future__ import annotations
 import re
 import sqlite3
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 from cocbot import event_kinds as ek, specializations as specs
-from cocbot.event_kinds import KEEPER_CHARACTERISTIC as CHAR_EVENT, KEEPER_SKILL as SKILL_EVENT
-from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.event_kinds import KEEPER_SKILL as SKILL_EVENT
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import CHAR_COLUMNS, Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.errors import InvalidState, NotFound, ValidationError
@@ -375,5 +375,5 @@ def _write_follows(svc: CampaignService, actor_id: object, campaign_id: int, bef
     return tuple(out), permanent
 
 
-__all__ = ["CHAR_EVENT", "KeeperChange", "SKILL_EVENT", "SheetFollow", "follow_change", "follow_lines", "keeper_change",
+__all__ = ["KeeperChange", "SheetFollow", "follow_change", "follow_lines", "keeper_change",
            "parse_value"]

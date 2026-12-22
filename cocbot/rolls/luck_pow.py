@@ -4,7 +4,8 @@ from __future__ import annotations
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import LUCK_POW_GAIN as GAIN
 from cocbot.campaigns import concealed, standing
-from cocbot.campaigns.service import CampaignService, Forbidden, KEEPER_ROLES
+from cocbot.campaigns.membership import Forbidden, KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.sheet_log import playing_campaign_id
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import touch

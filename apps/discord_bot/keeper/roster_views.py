@@ -13,7 +13,8 @@ from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
 from apps.discord_bot.posts.post_views import announce
 from apps.discord_bot.posts.questions import Question
 from cocbot.campaigns.questions import keeper_waiting
-from cocbot.campaigns.service import RESOURCES, RosterEntry, resource_max, resource_value
+from cocbot.campaigns.records import RESOURCES, resource_max, resource_value
+from cocbot.campaigns.roster import RosterEntry
 from cocbot.errors import CharacterError, InvalidState, NotFound
 from cocbot.i18n import Msg, label, render
 from cocbot.ui.keeper_text import mention, roster_screen

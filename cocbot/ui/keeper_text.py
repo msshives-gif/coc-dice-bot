@@ -11,7 +11,8 @@ from typing import List, Mapping, Optional, Sequence, Tuple
 from cocbot import event_kinds as ek
 from cocbot.campaigns.questions import WaitingQuestion
 from cocbot.campaigns.rules import CampaignRules
-from cocbot.campaigns.service import RESOURCES, Event, ResourceChange, RosterEntry, resource_max, resource_value
+from cocbot.campaigns.records import RESOURCES, Event, ResourceChange, resource_max, resource_value
+from cocbot.campaigns.roster import RosterEntry
 from cocbot.errors import ValidationError
 from cocbot.i18n import Msg, label, render, decode_msgs, localize, timestamp, trim_lines
 from cocbot.rulesets import PULP

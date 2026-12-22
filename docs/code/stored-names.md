@@ -84,9 +84,9 @@ Each family says where the name is written, where it is read, one example, and w
 
 ### Campaign event kinds (`campaign_events.kind`)
 
-- **Written:** `cocbot/campaigns/service.py::CampaignService._log` and
+- **Written:** `cocbot/campaigns/roster.py::CampaignRoster._log` and
   `cocbot/characters/sheet_log.py::log_sheet_change`; the kind `game_day` also by `data/sql/118_sanity_day.sql`. Pulp
-  Luck spends are logged as `pulp_<pulp_events kind>` (`cocbot/campaigns/service.py::CampaignService.pulp_change_in_tx`).
+  Luck spends are logged as `pulp_<pulp_events kind>` (`cocbot/campaigns/changes.py::CampaignChanges.pulp_change_in_tx`).
 - **Read:** SQL filters on `kind` across `cocbot/` and `apps/`, Python comparisons of `ev.kind` (for example the
   revert code in `cocbot/campaigns/service.py`), the triggers above, and the History renderer
   `cocbot/ui/keeper_text.py::event_line`.
@@ -212,7 +212,7 @@ A stored question is a decision posted with buttons that must still work after a
   `cocbot/campaigns/sanity_day.py::DayState`, `cocbot/campaigns/sanity_day.py::Insanity` and
   `cocbot/campaigns/sanity_day.py::News` (in `apps/discord_bot/play/sanity/sanity_day_views.py::restore_sanity_news`);
   `cocbot/campaigns/belief.py::Price`; `apps/discord_bot/play/combat/pulp_tough_guy.py::About`;
-  `cocbot/pulp/amnesia.py::Suspension`; `cocbot/campaigns/service.py::Condition`;
+  `cocbot/pulp/amnesia.py::Suspension`; `cocbot/campaigns/roster.py::Condition`;
   `cocbot/rolls/check_run.py::CheckArgs` with its nested `cocbot/combat_pick.py::Pick`;
   `cocbot/pulp/states.py::Held`; `cocbot/pulp/roll_talents.py::Choice`. A renamed field makes recovery raise
   `TypeError`; a removed one drops data.

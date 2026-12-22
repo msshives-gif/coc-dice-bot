@@ -28,7 +28,8 @@ from cocbot.event_kinds import (
     SELF_HELP_SKIPPED as SKIPPED,
 )
 from cocbot.rolls.outcome import outcome
-from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, Forbidden
+from cocbot.campaigns.membership import KEEPER_ROLES, Forbidden
+from cocbot.campaigns.service import CampaignService
 from cocbot.errors import InvalidState, NotFound
 from cocbot.i18n import Msg
 from cocbot.rulesets import PULP

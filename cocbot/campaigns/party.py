@@ -18,7 +18,9 @@ from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from cocbot import event_kinds as ek
-from cocbot.campaigns.service import CampaignService, KEEPER_ROLES, resource_max, resource_value
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.records import resource_max, resource_value
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError, resolve_check_target
 from cocbot.errors import ValidationError, InvalidState, NotFound
 from cocbot.i18n import Msg, render

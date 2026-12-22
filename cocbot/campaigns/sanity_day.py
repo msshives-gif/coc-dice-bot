@@ -42,7 +42,8 @@ from cocbot.event_kinds import (
     SANITY_INT_AFTER as INT_LUCK,
 )
 from cocbot.rolls.outcome import outcome
-from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.collection import touch
 from cocbot.errors import CharacterError, InvalidState, NotFound
 from cocbot.db import repo_investigators as repo
@@ -689,7 +690,7 @@ def check_int(conn: sqlite3.Connection, user_id: object, news: News, keeper: boo
     p = CampaignService(conn)._participant(news.campaign_id, news.investigator_id)
     if p is None or p.status != "active":
         raise InvalidState(Msg("rs3_left", name=news.name))
-    from cocbot.campaigns.service import resource_value      # Sanity 0 now: no INT roll
+    from cocbot.campaigns.records import resource_value      # Sanity 0 now: no INT roll
     san = resource_value(CampaignService(conn)._view(p), "san")
     if san is not None and int(san) <= 0:
         raise InvalidState(Msg("cs_s_int_at_zero_now", name=news.name))

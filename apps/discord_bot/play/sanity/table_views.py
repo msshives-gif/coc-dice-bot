@@ -18,7 +18,8 @@ from apps.discord_bot.posts.questions import Decision, QuestionView, QuestionMod
 from cocbot.campaigns.hits import plan, zero_stamp as stamp
 from cocbot.campaigns.questions import finish
 from cocbot.campaigns.sanity_bouts import PICK_TABLES, pick_name
-from cocbot.campaigns.service import CampaignService, resource_value
+from cocbot.campaigns.records import resource_value
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.db import repo_investigators, repo_investigators as repo
