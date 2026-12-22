@@ -1563,7 +1563,9 @@ and buttons); migration 118.
   gets **The Mythos caused it** if no gain for that loss still stands. A Pulp hero newly back
   under indefinite insanity in a Pulp campaign gets **Roll an insane talent** only if the
   Keeper hasn't already drawn for that loss's indefinite insanity. A temporary insanity has
-  its own draw. The first-hand belief choice stays on its own post.
+  its own draw. A talent that was drawn but never added before the reduction is not drawn again (its
+  **Add** stays closed and `/pulp table` refuses for that insanity): the player adds it with
+  `/pulp talent_add`. The first-hand belief choice stays on its own post.
   After any revert or reduction of a Sanity loss one rule decides what is taken back, for the day, not per loss:
   - *Temporarily insane* from an INT roll goes when the encounter’s remaining loss falls below 5.
     Count the encounter and its belief deduction together, even when Maximum Sanity caps the refund.
@@ -2276,7 +2278,7 @@ Other limits:
   stays after its loss is reduced or reverted (the post says it is still marked; the Keeper removes it); a Mythos gain
   is not given back when Cthulhu Mythos was changed after it (the post says so; the Keeper adjusts it); an insanity a
   revert sets (the day's total raised again, or Sanity left at 0) is posted with the revert but carries no **The Mythos caused it** (the
-  Keeper adds the Mythos by hand); a `/keeper adjust quiet:` loss shows the
+  Keeper adds the Mythos by hand), except one put back by undoing a Luck reduction, which is tied to its loss ("Reduced or reverted"); a `/keeper adjust quiet:` loss shows the
   old reminder line instead of **Roll INT** (only the Keeper sees it); a SAN change no campaign writer made is not in
   the day's total. An open **Roll INT** or bout question follows its original loss. The player
   can also type `/check INT` on the loss's game day.
