@@ -339,6 +339,112 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         self.assertNotIn("20 Luck", edit["content"])
         self.assertTrue(any(not b.disabled for b in edit["view"].sanity_buttons.bout_buttons))
 
+    def undo_reduction(self, loss, *, before=None, after=None, channel=TABLE):
+        from apps.discord_bot.keeper.console_history import render_history
+        from apps.discord_bot.posts.panels import Ctx
+        (_, _, kw), posted, _ = self.enter(self.check(80), str(loss))
+        if before:
+            before(kw["view"].sanity_buttons)
+        press = play.it(ALICE, TABLE, message=posted)
+        self.arun(kw["view"].reduce_button.callback(press))
+        play.PulpDiscordTests.confirm(self, press.response.calls[0], ALICE, channel=TABLE)
+        event = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='san'")[0][0]
+        if after:
+            after(kw["view"].sanity_buttons)
+
+        async def undo():
+            ctx = Ctx(self.db, KEEPER, play.GUILD, "en", channel)
+            _, history = render_history(ctx, self.cid, self.ada_id)
+            ask, confirm = play.it(KEEPER, channel), play.it(KEEPER, channel)
+            await history._confirm_revert(ask, event)
+            await ask.response.calls[0][2]["view"].confirm_button.callback(confirm)
+            return confirm.followup.calls[-1][1].get("view")
+        return self.arun(undo())
+
+    def test_restoration_respects_the_original_talent_draw(self):
+        def draw(buttons):
+            play.feed(3)
+            keeper = play.it(KEEPER, TABLE, message=Message())
+            self.arun(buttons.talent_button.callback(keeper))
+            add = keeper.response.calls[0][2]["view"].talent_buttons[0]
+            self.arun(add.callback(play.it(ALICE, TABLE, message=Message())))
+        buttons = self.undo_reduction(9, before=draw).buttons
+        self.assertIn("insane_power", self.inv().talents)
+        self.assertIsNone(buttons.talent_button)
+        self.assertIsNotNone(buttons.mythos_button)
+
+    def test_restoration_keeps_the_independent_talent_after_a_mythos_gain(self):
+        def gain(buttons):
+            play.feed(3, 2, 7)
+            player = play.it(ALICE, TABLE, message=Message())
+            self.arun(buttons.int_button.callback(player))
+            temporary = player.followup.calls[-1][1]["view"].buttons
+            self.arun(temporary.mythos_button.callback(play.it(KEEPER, TABLE, message=Message())))
+        buttons = self.undo_reduction(10, after=gain).buttons
+        self.assertIsNone(buttons.mythos_button)
+        self.assertIsNone(buttons.int_button)
+        fresh, _ = recover(self.db, KEEPER, TABLE, "en", custom=buttons.talent_button.custom_id)
+        self.assertIsNotNone(fresh)
+
+    def test_recovered_int_after_reversal_uses_the_current_rules(self):
+        from cocbot.campaigns.service import CampaignService
+        def switch(buttons):
+            CampaignService(self.reader).set_rules(KEEPER, self.cid, ruleset="coc7e", allow_other_ruleset=True)
+        button = self.undo_reduction(10, after=switch).buttons.int_button
+        fresh, _ = recover(self.db, ALICE, TABLE, "en", custom=button.custom_id)
+        play.feed(3, 2, 7)
+        player = play.it(ALICE, TABLE, message=Message())
+        self.arun(fresh.buttons.int_button.callback(player))
+        result = player.followup.calls[-1][1]["view"].buttons
+        self.assertIsNone(result.talent_button)
+        self.assertEqual(result.bout_buttons[0].question.question_data["ruleset"], "coc7e")
+
+    def test_two_channels_share_one_int_reminder(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.campaigns.questions import keeper_waiting
+        CampaignService(self.reader).link_channel(KEEPER, self.cid, play.LOUNGE, play.GUILD)
+        old = []
+        view = self.undo_reduction(11, after=lambda b: old.append(b.int_button), channel=play.LOUNGE)
+        due = keeper_waiting(self.reader, self.cid, keeper=KEEPER)
+        self.assertEqual([q.name for q in due if q.kind == "int"], ["Ada"])
+        play.feed(3, 9)
+        self.arun(old[0].callback(play.it(ALICE, TABLE, message=Message())))
+        self.arun(view.buttons.int_button.callback(play.it(ALICE, play.LOUNGE, message=Message())))
+        self.assertEqual(self.q("SELECT natural FROM rolls WHERE subject_key='INT'"), [(93,)])
+
+    def test_timeout_keeps_the_last_insane_talent_offer(self):
+        self.check_last_offer(self.undo_reduction(9))
+
+    def test_timeout_keeps_the_last_ordinary_talent_offer(self):
+        self.check_last_offer(self.adjust(san="-9")[2]["view"])
+
+    def check_last_offer(self, view):
+        view.message = Message()
+        buttons = view.buttons
+        play.feed(3, 9, 3, 3, 3)
+        for b in (buttons.int_button, buttons.mythos_button, buttons.bout_buttons[0]):
+            self.arun(b.callback(play.it(KEEPER, TABLE, message=view.message)))
+        self.assertFalse(buttons.talent_button.disabled)
+        self.arun(view.on_timeout())
+        self.assertIs(view.message.edits[-1]["view"], view)
+
+    def test_reverted_reduction_offers_the_original_int_roll(self):
+        view = self.undo_reduction(8)
+        self.assertEqual(self.values()[2], 37)
+        self.assertIsNotNone(view)
+        play.feed(3, 2, 7)
+        self.arun(view.buttons.int_button.callback(play.it(ALICE, TABLE, message=Message())))
+        self.assertEqual(self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"), [("temporary",)])
+
+    def test_restored_insanity_has_its_keeper_actions(self):
+        buttons = self.undo_reduction(9).buttons
+        self.assertIsNotNone(buttons.mythos_button)
+        self.assertTrue(buttons.bout_buttons)
+        self.assertIsNotNone(buttons.talent_button)
+        self.assertIsNone(buttons.belief_button)
+        self.arun(buttons.mythos_button.callback(play.it(KEEPER, TABLE, message=Message())))
+        self.assertEqual(self.inv().skills["cthulhu_mythos"], 5)
+
     def test_a_reduced_loss_withdraws_the_insanity_only_the_full_loss_brought(self):
         """SAN 45 (a fifth: 9); a loss of 10 sets Indefinitely insane; halved to 5 the day's total is 5, so it is
         withdrawn, said on the edited post, and the Mythos button goes with it."""

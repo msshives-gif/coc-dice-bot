@@ -55,6 +55,8 @@ Use the campaign channel or a thread under it. Results are public unless marked 
 - Dying: at the end of each round press 🩸 Roll CON (dying). 💀 Avoid death (all Luck) needs
   30 Luck or more and asks ✔️ Confirm. Then 🧠 Roll Sanity.
 - Healing: the healer's First Aid or Medicine `/check`, then 🩹 Heal → the patient.
+  If the Keeper undoes a rescue, its Sanity button explains why it can no longer roll.
+- If Robbed's Treasured Possession roll times out, press its button to reopen the Luck roll.
 - Standard 7e: a big hit is a Major Wound; First Aid leaves 1 HP, then 🩹 Roll CON (hourly)
   until Medicine succeeds. No Avoid death, no talents.
 - On a Sanity prompt, press 🎲 Roll. The bot enters a preset loss. Otherwise the Keeper enters it

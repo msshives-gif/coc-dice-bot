@@ -52,10 +52,9 @@ def selection_notice(svc, ctx, inv, everywhere=False):
 def render_panel(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "EditorView"]:
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id)
-        embed = sheet_embed(svc, inv, ctx.guild_id, ctx.channel_id, ctx.lang)
+        notice = render("tr3_editor_public", ctx.lang) if inv.status != STATUS_DRAFT else None
+        embed = sheet_embed(svc, inv, ctx.guild_id, ctx.channel_id, ctx.lang, notice=notice)
         in_campaign = campaign_context_for(svc, inv, ctx.channel_id) is not None
-    if inv.status != STATUS_DRAFT:
-        embed.description = render("tr3_editor_public", ctx.lang) + "\n" + (embed.description or "")
     return embed, EditorView(ctx, inv, in_campaign=in_campaign)
 
 

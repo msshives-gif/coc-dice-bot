@@ -51,10 +51,18 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.arun(roll.heal_button.callback(heal))
         select = heal.response.calls[0][2]["view"].select
         select._values = [str(self.erin_id)]
-        self.arun(select.callback(play.it(ALICE, TABLE)))
+        save = play.it(ALICE, TABLE)
+        self.arun(select.callback(save))
+        sanity = save.followup.calls[0][1]["view"].san_button
         event = self.q("SELECT MAX(event_id) FROM campaign_events WHERE field='hp'")[0][0]
         self.assertGreater(self.values(self.erin_id)[0], 0)
         self.svc.revert(KEEPER, self.cid, event)
+
+        press = play.it(ERIN, TABLE)
+        play.feed(3, 8)
+        self.arun(sanity.callback(press))
+        self.assertIn("History entry has been reverted or removed", play.text_of(press.response.calls[0]))
+        self.assertEqual(self.q("SELECT natural FROM rolls"), [(5,)])
 
         async def redraw():
             return dying_view(self.db, self.svc.last_states, "en", f"rv:{event}")
@@ -65,6 +73,18 @@ class CampaignConfirmations(KeeperAdjustBase):
 
     def recovery(self, who):
         return self.keeper_cmd("luck_recovery", play.it(who, TABLE))[2]["view"].confirm_button
+
+    def test_luck_recovery_confirms_the_new_rules_before_rolling(self):
+        old = self.recovery(KEEPER)
+        self.svc.set_rules(KEEPER, self.cid, ruleset="coc7e", allow_other_ruleset=True, luck_spending=True)
+        play.feed(90, 4, 90, 3)
+        press = play.it(KEEPER, TABLE)
+        self.arun(old.callback(press))
+        self.assertEqual(self.values()[3], 50)
+        prompt = press.response.calls[0]
+        self.assertIn("Standard 7e", play.text_of(prompt))
+        self.arun(prompt[2]["view"].confirm_button.callback(play.it(KEEPER, TABLE)))
+        self.assertEqual(self.values()[3], 54)
 
     def test_two_open_recoveries_require_a_new_warning(self):
         first, second = self.recovery(KEEPER), self.recovery(CAROL)
@@ -85,6 +105,21 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.arun(self.recovery(KEEPER).callback(press))
         self.assertEqual(self.values()[3], 20)
         self.assertIn("**Ada**: nothing (marked Dead)", press.followup.calls[0][0][0])
+
+    def test_rejoin_leaves_the_dying_roll_to_the_typed_check(self):
+        from cocbot.campaigns.questions import keeper_waiting
+        self.kadjust(hp="-12")
+        self.kadjust(hp="-12")
+        self.svc.leave(ALICE, self.cid)
+        self.svc.invite(KEEPER, self.cid, ALICE)
+        join = play.it(ALICE, TABLE)
+        join.client = self.bot
+        self.arun(self.campaign_cog.join.callback(self.campaign_cog, join, "Ada"))
+        self.assertIn("Dying", join.followup.calls[0][0][0])
+        self.assertIsNone(join.followup.calls[0][1].get("view"))
+        play.feed(4, 2)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), "CON"))
+        self.assertEqual([w.kind for w in keeper_waiting(self.reader, self.cid, keeper=KEEPER)], ["con.dying"])
 
     def test_deny_does_not_follow_a_replacement_request(self):
         alex = InvestigatorService(self.reader).copy(ALICE, self.ada_id, "Alex")
@@ -204,6 +239,18 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.assertEqual(self.q("SELECT natural FROM rolls"), [(25,)])
         self.arun(dying.callback(play.it(ERIN, TABLE, message=Message())))
         self.assertEqual(self.q("SELECT natural FROM rolls"), [(25,)])
+
+    def test_console_lists_only_the_latest_wake_but_either_button_works(self):
+        from cocbot.campaigns.questions import keeper_waiting
+        self.mark(self.cid, self.ada_id, states.UNCONSCIOUS_CON)
+        self.svc.link_channel(KEEPER, self.cid, play.LOUNGE, GUILD)
+        first = self.keeper_cmd("rest", play.it(KEEPER, TABLE))[2]["view"].children[0]
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+        self.keeper_cmd("rest", play.it(KEEPER, play.LOUNGE))
+        due = keeper_waiting(self.reader, self.cid, keeper=KEEPER)
+        self.assertEqual([q.channel_id for q in due if q.kind == "wake"], [str(play.LOUNGE)])
+        self.arun(first.callback(play.it(KEEPER, TABLE, message=Message())))
+        self.assertNotIn(states.UNCONSCIOUS_CON, states.held(self.reader, self.cid, self.ada_id))
 
     def test_wake_buttons_distinguish_patients_after_restart(self):
         for iid, suffix in ((self.ada_id, "A"), (self.erin_id, "B")):

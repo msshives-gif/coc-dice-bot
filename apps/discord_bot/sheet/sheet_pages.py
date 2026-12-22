@@ -44,15 +44,38 @@ def weapon_texts(conn, inv: Investigator, rest: sheet_values.SheetRest, lang: st
     return txt.weapon_lines(rest, _names(conn, keys, lang), sheet_values.skill_values(conn, inv, keys), lang)
 
 
-def _add_fitting(embed: discord.Embed, fields, lang: str) -> None:
-    """Add fields while the embed stays within Discord's total; past that, one line saying where the rest is."""
+def _within(text: str, limit: int) -> str:
+    """Prefer whole lines, then whole entries in a single long list such as ticks."""
+    if len(text) <= limit:
+        return text
+    end = text.rfind("\n", 0, limit + 1)
+    if end <= 0:
+        end = max(text.rfind(separator, 0, limit + 1) for separator in (", ", "、", " · "))
+    return text[:end if end > 0 else limit]
+
+
+def _add_fitting(embed: discord.Embed, fields, lang: str, *, note_key="b1_more_pages") -> None:
+    """Fit the whole page once, including fields already drawn. Make room for More only on overflow."""
+    fields = [(f.name, f.value) for f in embed.fields] + list(fields)
+    embed.clear_fields()
+    omitted = False
+    if embed.description and len(embed.description) > 4096:
+        embed.description = _within(embed.description, 4096)
+        omitted = True
     for name, value in fields:
-        if not txt.fits(len(embed), (name, value or "—")):
-            note = (label("b1_more_title", lang, 256), render("b1_more_pages", lang))
-            if txt.fits(len(embed), note):
-                embed.add_field(name=note[0], value=note[1], inline=False)
-            return
-        embed.add_field(name=name, value=value or "—", inline=False)
+        value = value or "—"
+        if len(name) > 256 or len(value) > txt.FIELD_MAX:
+            name, value = name[:256], _within(value, txt.FIELD_MAX)
+            omitted = True
+        if len(embed.fields) == 25 or not txt.fits(len(embed), (name, value)):
+            omitted = True
+            break
+        embed.add_field(name=name, value=value, inline=False)
+    if omitted:
+        note = (label("b1_more_title", lang, 256), render(note_key, lang))
+        while embed.fields and (len(embed.fields) == 25 or not txt.fits(len(embed), note)):
+            embed.remove_field(len(embed.fields) - 1)
+        embed.add_field(name=note[0], value=note[1], inline=False)
 
 
 def add_main_parts(conn, embed: discord.Embed, inv: Investigator, lang: str) -> discord.Embed:
@@ -76,13 +99,7 @@ def page_embed(conn, inv: Investigator, page: str, lang: str) -> discord.Embed:
         title, desc, fields, footer = txt.story_page(inv, rest, weapon_texts(conn, inv, rest, lang), lang)
     e = discord.Embed(title=title, description=desc, color=discord.Color.dark_teal())
     e.set_footer(text=footer)
-    for name, value in fields:
-        if not txt.fits(len(e), (name, value)):
-            cut = (label("b1_more_title", lang, 256), render("b1_cut", lang))
-            if txt.fits(len(e), cut):
-                e.add_field(name=cut[0], value=cut[1], inline=False)
-            break
-        e.add_field(name=name, value=value, inline=False)
+    _add_fitting(e, fields, lang, note_key="b1_cut")
     if rest.portrait_url:
         e.set_thumbnail(url=rest.portrait_url)
     return e

@@ -27,7 +27,8 @@ A button marked (Keeper) is yours; the bot refuses it to players.
   A failed push or failed SAN reminder stays for 30 minutes even after you rule. Only the player
   can settle a listed psychic cost. Follow a post link or use `/rolls roll:N` where shown.
 - **Players still to roll** names active players you can roll for. For ordinary party prompts,
-  check the public post. The Console includes party prompts with a preset loss or an award.
+  check the public post. The Console includes party prompts with a preset loss or an award
+  while the channel or thread where you posted them belongs to the campaign.
 - Inspect an investigator… → ❤️ Adjust HP·MP·SAN·Luck (Keeper), 🏷️ Add condition (Keeper),
   Remove condition (Keeper)…, 📝 Change sheet (Keeper), 📜 History.
 - Undo: 📜 History → Revert a change (Keeper)… → ✔️ Confirm (Keeper); the table sees
@@ -48,6 +49,7 @@ A button marked (Keeper) is yours; the bot refuses it to players.
 ## When a hero drops
 - The bot marks Dying and Unconscious; the player gets 🩸 Roll CON (dying) and 💀 Avoid death
   (all Luck). You call the end of each round. After undoing First Aid, use the dying roll on the reversal.
+  The patient's Sanity button checks that the rescue still stands.
 - A failed pushed First Aid asks "Ada dies (Keeper)" or "Ada · Other ruling" (the sheet stays
   as it is). If you pick the patient under 💀 Choose dying patient…, Ada is marked Dead.
 - Standard 7e: damage at 0 HP asks Ignore damage (usual) or Killing blow; `/keeper recovery`
@@ -56,16 +58,21 @@ A button marked (Keeper) is yours; the bot refuses it to players.
 ## Sanity, time and the end of a session
 - `/keeper party what:SAN` (only you) → 🧠 Set the loss (`0/1D10`, a Creature if any) →
   📢 Prompt everyone. The bot enters each loss, asks for INT and marks insanity.
+  If you include a dying hero, **Posted** replaces the private warning as sending starts.
+  A failure changes that reply. If delivery is uncertain, check the channel before sending another.
 - Submit **Sanity loss** within 30 minutes of the roll. After that, use `/keeper adjust` for
   a missed loss. If the bout question is already open, answer it instead. An award or preset
   loss can still be claimed on a recovered prompt. Check before sending another.
 - The loss post: 🌀 Roll the bout in real time (Keeper) or in summary (Keeper), 🐙 The Mythos
   caused it (Keeper), ✨ Roll an insane talent (Keeper); a summary's 📝 Apply to Ada (Keeper).
   End insanity #6 (Keeper) · Ada comes after `/keeper day` or `/keeper development`.
+- Undoing today's Luck reduction in History puts any outstanding INT roll and unused
+  insanity choices on the reversal. If a rolled phobia's Add button reopens a form,
+  enter the name on the roll.
 - `/keeper day` posts 🛏️ A day's rest (Keeper): press it once, or use `/keeper rest`.
   Use **Wakes up (Keeper)** if a hero knocked out by a failed CON roll comes round.
 - `/keeper luck_recovery` skips Dead heroes. If another Keeper already ran it, check the
-  warning before pressing **Run it again**.
+  warning before pressing **Run it again**. A ruleset switch asks you to confirm the new rule.
 - `/keeper development` gives each player 📈 Roll my improvements (you may press for them).
 
 ## After a bot restart

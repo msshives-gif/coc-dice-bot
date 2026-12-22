@@ -148,7 +148,9 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
             await then(result)
 
     def validate_recovery(conn, question):
-        camp, seen = recovery
+        camp, seen, ruleset = recovery
+        if CampaignService(conn).channel_rules(camp.id)[1].ruleset != ruleset:
+            raise RecoveryChanged(Msg("pulp_changed"))
         latest = PulpService(conn).recent_recovery_event(campaign_id=camp.id)
         if latest and latest != seen:
             raise RecoveryChanged(recent_recovery_text(latest[:2], ctx.lang, campaign=camp.name))
@@ -510,7 +512,7 @@ class NextRoundView(Question, OwnedView):
 
 
 class RecoveryChanged(InvalidState):
-    """The Keeper has not confirmed repeating the latest recovery."""
+    """The Keeper needs to see the current rule or a more recent recovery."""
 
 
 async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp: Campaign, request=None) -> None:
@@ -541,7 +543,8 @@ async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp:
     await confirm_then_post(interaction, ctx, prompt, run,
                             lambda rec, archive=False: recovery_table(rec, camp.name, ctx.lang, standard=standard, archive=archive),
                             request_key=request, details=dict(campaign=camp.id, guild=ctx.guild_id, request=request or str(interaction.id)),
-                            recovery=(camp, last), confirm_label=None if last is None else label("lk_btn_again", ctx.lang, 80))
+                            recovery=(camp, last, rules.ruleset),
+                            confirm_label=None if last is None else label("lk_btn_again", ctx.lang, 80))
 
 
 __all__ = ["NEXT_ROUND_SEP", "NextRoundView", "confirm_then_post", "keeper_luck_recovery", "post_public", "rng",

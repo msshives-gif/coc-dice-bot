@@ -51,25 +51,12 @@ def money_text(rest: SheetRest, credit_rating: int, lang: str) -> str:
     return render("b1_money_value", lang, spending=m.spending, cash=cash, assets=assets)
 
 
-def _join(lines: Sequence[str], limit: int = FIELD_MAX) -> str:
-    out: List[str] = []
-    size = 0
-    for i, line in enumerate(lines):
-        if size + len(line) + 1 > limit - 12:
-            out.append(f"… +{len(lines) - i}")
-            break
-        out.append(line)
-        size += len(line) + 1
-    return "\n".join(out)
-
-
 def _chunked(title: str, more_title: str, lines: Sequence[str]) -> List[Field]:
     """Lines in as many fields as they need (the first titled ``title``, the rest ``more_title``)."""
     fields: List[Field] = []
     part: List[str] = []
     size = 0
     for line in lines:
-        line = line[:FIELD_MAX - 1]
         if part and size + len(line) + 1 > FIELD_MAX:
             fields.append((more_title if fields else title, "\n".join(part)))
             part, size = [], 0
@@ -90,11 +77,11 @@ def main_fields(inv: Investigator, rest: SheetRest, credit_rating: int, weapon_t
         shown = list(weapon_texts[:WEAPONS_ON_SHEET])
         if len(weapon_texts) > WEAPONS_ON_SHEET:
             shown.append(render("b1_weapons_more", lang, n=len(weapon_texts) - WEAPONS_ON_SHEET))
-        fields.append((label("b1_weapons_title", lang, 256, n=len(weapon_texts)), _join(shown)))
+        fields.append((label("b1_weapons_title", lang, 256, n=len(weapon_texts)), "\n".join(shown)))
     lines = [render("b1_fellows_line", lang, campaign=camp, who=", ".join(names) if names else
                     render("b1_fellows_none", lang)) for camp, names in fellows]
     if lines:
-        fields.append((label("b1_fellows_title", lang, 256), _join(lines)))
+        fields.append((label("b1_fellows_title", lang, 256), "\n".join(lines)))
     return fields
 
 
@@ -105,7 +92,7 @@ def backstory_page(inv: Investigator, rest: SheetRest, lang: str) -> Tuple[str, 
         text = rest.backstory.get(key)
         name = (label("sw_p_key_mark", lang, 256, box=label(f"b1_box_{key}", lang, 200))
                 if key == rest.key_connection else label(f"b1_box_{key}", lang, 256))      # the key connection
-        fields.append((name, (text or "—")[:FIELD_MAX]))
+        fields.append((name, text or "—"))
     desc = render("b1_backstory_desc", lang, n=rest.backstory_filled)
     if rest.key_connection:
         desc += "\n" + render("sw_p_key_line", lang, box=label(f"b1_box_{rest.key_connection}", lang, 200))
@@ -126,13 +113,13 @@ def story_page(inv: Investigator, rest: SheetRest, weapon_texts: Sequence[str],
         if rest.portrait_url:
             look.append(render("b1_portrait_line", lang))
         fields.append((label("b1_look_title", lang, 256), "\n".join(look)))
-    fields.append((label("b1_gear", lang, 256), (rest.gear or render("b1_gear_none", lang))[:FIELD_MAX]))
+    fields.append((label("b1_gear", lang, 256), rest.gear or render("b1_gear_none", lang)))
     if weapon_texts:
         fields += _chunked(label("b1_weapons_title", lang, 256, n=len(weapon_texts)),
                            label("b1_weapons_more_title", lang, 256), weapon_texts)
     else:
         fields.append((label("b1_weapons_title", lang, 256, n=0), render("b1_weapons_none", lang)))
-    return (label("b1_page_title_story", lang, 256, name=inv.name), desc[:4096], fields,
+    return (label("b1_page_title_story", lang, 256, name=inv.name), desc, fields,
             render("b1_pages_footer", lang, id=inv.id))
 
 

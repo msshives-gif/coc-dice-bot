@@ -473,6 +473,7 @@ class Settled:
     earlier: Optional[int] = None       # the change was of this earlier game day: nothing judged for it
     san_zero: bool = False              # Sanity is 0 now (Permanently insane holds, whichever day it was)
     pulp: bool = False
+    restored_loss: Optional[News] = None  # today's loss after undoing the Sanity returned by Luck
 
 
 def _withdraw(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int, insanity_event: int,
@@ -531,6 +532,7 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
     today = _start_point(conn, campaign_id, investigator_id)
     out: List[Withdrawal] = []
     set_now: List[Insanity] = []
+    restored_loss = None
     earlier: Optional[int] = None
     p = svc._participant(campaign_id, investigator_id)
     if raised:
@@ -543,9 +545,14 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
             o, n = (_int(lo[0]), _int(lo[1])) if lo is not None else (None, None)
             if o is not None and n is not None and n < o and not _reverted(conn, loss):
                 last = conn.execute("SELECT MAX(event_id) FROM campaign_events").fetchone()[0] or 0
-                found, _, _ = _judge(svc, actor_id, campaign_id, investigator_id, loss, o, n, "en")
+                found, state, left = _judge(svc, actor_id, campaign_id, investigator_id, loss, o, n, "en")
                 # only what this judging set: an insanity found again is held already, not news
                 set_now += [i for i in found if not i.held and i.key in (INDEFINITE, PERMANENT) and i.event_id > last]
+                if p is not None and p.status == "active":
+                    restored_loss = News(campaign_id, investigator_id, svc._view(p).name, str(p.user_id),
+                                         svc.channel_rules(campaign_id)[1].ruleset, loss, left, o - left, state,
+                                         tuple(set_now), int_rolled(conn, campaign_id, investigator_id, loss),
+                                         int_typed=int_due(conn, campaign_id, investigator_id) == loss)
         elif int(event_id) <= today:
             earlier = _window(conn, campaign_id, investigator_id, int(event_id))[2]
         elif int(event_id) > today:
@@ -601,7 +608,7 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
     return Settled(inv.name if inv is not None else "?", tuple(out), tuple(held), tuple(set_now),
                    day_state(conn, campaign_id, investigator_id), earlier,
                    p is not None and p.san is not None and int(p.san) <= 0,
-                   svc.channel_rules(campaign_id)[1].ruleset == "pulp")
+                   svc.channel_rules(campaign_id)[1].ruleset == "pulp", restored_loss)
 
 
 def rejudge(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, event_id: int,

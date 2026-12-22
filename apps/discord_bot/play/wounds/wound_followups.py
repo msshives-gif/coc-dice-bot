@@ -421,12 +421,13 @@ def con_view(db_path: str, campaign_id: Optional[int], investigator_id: Optional
 
 
 class SanityRollView(PlayFollowupView):
-    """After Avoiding Certain Death, "Roll Sanity" for that player (an ordinary SAN check)."""
+    """Roll Sanity after avoiding death or a rescue. Only Heal has a reversible HP line."""
 
-    def __init__(self, ctx: Ctx, about: Optional[tuple] = None):
+    def __init__(self, ctx: Ctx, about: Optional[tuple] = None, *, campaign=None, heal=None):
         super().__init__(ctx, about)
         self.san_button = self.button("nb_btn_san", "🧠", self._san)
-        self.ask(ctx.db_path, "san.roll", "opener", user=ctx.owner_id, channel=ctx.channel_id, data=dict(about=about))
+        self.ask(ctx.db_path, "san.roll", "opener", user=ctx.owner_id, channel=ctx.channel_id, data=dict(about=about),
+                 campaign=campaign, investigator=about[0] if campaign else None, event=heal)
 
     async def _san(self, interaction: discord.Interaction) -> bool:
         return await post_check_roll(interaction, self.ctx.db_path, "SAN", self.ctx.lang,

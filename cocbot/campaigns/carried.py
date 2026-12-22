@@ -344,7 +344,7 @@ def sheet_line(conn, investigator_id: int, lang: str) -> Optional[Tuple[str, str
     if not marks:
         return None
     return (label("b14m_sheet_title", lang, 256),
-            render("b14m_sheet_value", lang, marks=names(marks, lang))[:1024])
+            render("b14m_sheet_value", lang, marks=names(marks, lang)))
 
 
 def _phobia(m: Mark) -> bool:

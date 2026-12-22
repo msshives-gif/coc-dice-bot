@@ -159,6 +159,34 @@ class ThreadTests(rs.KeeperAdjustBase):
         self.assertEqual(self.values()[2], 43)
         self.assertEqual(self.q("SELECT channel_id,campaign_id FROM rolls"), [(str(SCENE), self.cid)])
 
+    def test_party_reminder_follows_the_prompts_effective_link(self):
+        from cocbot.campaigns.questions import keeper_waiting
+        svc = CampaignService(self.reader)
+        panel = self.keeper_cmd("party", self.scene(KEEPER), "SAN")[2]["view"]
+        panel.loss, panel.picked = "0/2", [self.ada_id]
+        post = self.press(panel.picked_button, self.scene(KEEPER))[2]["view"]
+
+        from apps.discord_bot.posts.post_views import hold
+        msg = Message()
+        msg.id, msg.channel = 812, self.scene().channel
+        hold(post, msg)
+
+        def due():
+            return [q.name for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER) if q.kind == "party"]
+
+        self.assertEqual(due(), ["Ada"])
+        svc.link_channel(KEEPER, self.lamp, SCENE, GUILD)
+        self.assertEqual(due(), [])
+        self.assertIn("no longer linked", play.text_of(self.press(post.roll_button, self.scene())))
+        svc.unlink_channel(KEEPER, self.lamp, SCENE)
+        self.assertEqual(due(), ["Ada"])
+        svc.unlink_channel(KEEPER, self.cid, TABLE)
+        self.assertEqual(due(), [])
+        svc.link_channel(KEEPER, self.cid, SCENE, GUILD)
+        play.feed(0, 8)
+        self.press(post.roll_button, self.scene(message=Message()))
+        self.assertEqual(self.values()[2], 43)
+
     def test_direct_link_wins_then_parent_then_personal(self):
         svc = CampaignService(self.reader)
         svc.link_channel(KEEPER, self.lamp, SCENE, GUILD)

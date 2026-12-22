@@ -11,7 +11,7 @@ from weakref import WeakValueDictionary
 
 import discord
 
-from apps.discord_bot.play.sanity.insane_talent_draw import draw_insane_talent
+from apps.discord_bot.play.sanity.insane_talent_draw import draw_insane_talent, legacy_award, talent_receipt
 from apps.discord_bot.play.sanity.sanity_news import (
     _fallback, _int_prompt, mythos_text, news_lines, onset_event,
 )
@@ -21,7 +21,7 @@ from apps.discord_bot.posts.panels import PANEL_TIMEOUT, ctx_for
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
 from cocbot.campaigns import sanity_day as SD
-from cocbot.campaigns.questions import get
+from cocbot.campaigns.questions import get, revise
 from cocbot.campaigns.sanity_bouts import bout_rolled, bout_tables, button_code, claim_bout
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
@@ -68,34 +68,72 @@ def news_for(db_path: str, actor_id: object, campaign_id: Optional[int], investi
         return None
 
 
-def revert_bouts(db_path: str, settled: Optional[SD.Settled], lang: str) -> Tuple[List[str], Optional[discord.ui.View]]:
-    """A revert that set an insanity again (withdrawn_lines says it is back) brings its bout on the same post:
-    the onset line and the bout buttons for the change it was set for, or a line saying that change's bout was rolled
-    already. ([], None): it set none."""
-    if settled is None:
+def revert_bouts(db_path: str, settled: Optional[SD.Settled], lang: str, channel=None
+                 ) -> Tuple[List[str], Optional[discord.ui.View]]:
+    """Restore the loss's decisions from the revert's own judgement. Belief stays on the loss post."""
+    if settled is None or settled.earlier is not None:
         return [], None
+    news = settled.restored_loss
     ins = next((i for i in settled.set_now if i.key in (SD.INDEFINITE, SD.PERMANENT)), None)
-    if ins is None:
+    offer_int = bool(news and news.int_roll and not news.int_rolled and news.san > 0 and not settled.san_zero)
+    if not offer_int and ins is None:
         return [], None
+    saved = {}
+    mythos = talent = None
     try:
         with get_conn(db_path) as conn:
-            r = conn.execute("SELECT campaign_id, investigator_id, ref_id FROM campaign_events WHERE event_id=?",
-                             (int(ins.event_id),)).fetchone()
-            if r is None or r[2] is None:
-                return [], None
-            cid, iid, ref = int(r[0]), int(r[1]), int(r[2])
-            ruleset = CampaignService(conn).channel_rules(cid)[1].ruleset
+            if news:
+                cid, iid, ref, ruleset = news.campaign_id, news.investigator_id, news.event_id, news.ruleset
+                # A reduction leaving five points can have kept the original INT button live.
+                if offer_int:
+                    copies = conn.execute("SELECT question_id, channel_id FROM questions WHERE kind='int' "
+                                          "AND event_id=? AND status='open'", (ref,)).fetchall()
+                    for key, place in copies:
+                        revise(conn, key, **asdict(news))
+                        if place == str(channel):
+                            saved["int"] = get(conn, key)
+                onset = _mythos_key(news)
+                if onset and conn.execute("SELECT 1 FROM campaign_events WHERE event_id=? AND ref_id=? "
+                                          "AND kind=? AND campaign_id=? AND investigator_id=?",
+                                          (onset, ref, SD.INSANITY, cid, iid)).fetchone():
+                    if not SD.same_loss_gain(conn, onset):
+                        mythos = onset
+                    if onset_event(news) == onset and talent_due(db_path, news) and not talent_receipt(conn, onset):
+                        first = conn.execute("SELECT MIN(event_id) FROM campaign_events WHERE kind=? "
+                                             "AND field=? AND ref_id=?", (SD.INSANITY, SD.INDEFINITE, ref)).fetchone()[0]
+                        if first and not legacy_award(conn, first):
+                            talent = onset
+            else:
+                r = conn.execute("SELECT campaign_id, investigator_id, ref_id FROM campaign_events WHERE event_id=?",
+                                 (int(ins.event_id),)).fetchone()
+                if r is None or r[2] is None:
+                    return [], None
+                cid, iid, ref = int(r[0]), int(r[1]), int(r[2])
+                ruleset = CampaignService(conn).channel_rules(cid)[1].ruleset
             rolled = bout_rolled(conn, ref)
     except Exception:                                   # noqa: BLE001 - the revert stands whatever happens here
         log.warning("Could not offer the bout after a revert", exc_info=True)
         return [], None
-    if rolled:
-        return [render("fx13s_bout_rolled_line", lang, name=settled.name)], None
-    buttons = SanityButtons(db_path, lang, cid, iid, settled.name, None, bouts=True, insanity_event=ins.event_id,
-                            loss_event=ref, ruleset=ruleset)
-    lines = [render("sw_s_onset_bout" if ruleset == PULP else "fx13s_onset_bout_7e", lang, name=settled.name),
-             render("s2_bout_offer" if ruleset == PULP else "sw_s_bout_offer_7e", lang)]
-    return lines, SanityView(buttons)
+    lines = [_int_prompt(news, lang), _fallback(news, lang)] if offer_int else []
+    if ins and rolled:
+        lines.append(render("fx13s_bout_rolled_line", lang, name=settled.name))
+    elif ins:
+        lines.extend([render("sw_s_onset_bout" if ruleset == PULP else "fx13s_onset_bout_7e", lang, name=settled.name),
+                      render("s2_bout_offer" if ruleset == PULP else "sw_s_bout_offer_7e", lang)])
+    if mythos:
+        lines.append(render("s2_mythos_offer", lang))
+    if talent:
+        lines.append(render("b16s_talent_offer", lang, name=settled.name))
+    buttons = SanityButtons(db_path, lang, cid, iid, settled.name, news, int_button=offer_int,
+                            mythos_event=mythos, bouts=bool(ins and not rolled), insanity_event=ins.event_id if ins else None,
+                            loss_event=ref, ruleset=ruleset, talent_event=talent, saved=saved)
+    view = SanityView(buttons) if buttons.items else None
+    if talent and not mythos:
+        # Normally Mythos records the channel for san.talent recovery. A settled gain
+        # must not create another Mythos decision just to remember this post.
+        view.shared_questions = [Decision().ask(db_path, "san.talent", "keeper", campaign=cid,
+                                 investigator=iid, event=talent, channel=channel, data=dict(name=settled.name))]
+    return lines, view
 
 
 def _mythos_key(news: SD.News) -> Optional[int]:
@@ -164,6 +202,7 @@ class SanityButtons:
             self.talent_button = self._button(label("b16s_btn_talent", lang, 80), "✨", self._insane_talent,
                                               discord.ButtonStyle.secondary)
             self.talent_button.custom_id = f"san.talent:{talent_event}:{talent_roll or 0}"
+            self.talent_button.keep_on_timeout = self._talent_open
 
         self.belief_button = None
         self.private_loss = private_loss
@@ -174,6 +213,10 @@ class SanityButtons:
             Decision(self.belief_button).ask(db_path, "belief.first", "either", amounts=("san",), campaign=campaign_id,
                   investigator=investigator_id, user=news.user_id, event=news.event_id,
                   data=dict(news=asdict(news), private=private_loss), existing=saved.get("belief.first"))
+
+    def _talent_open(self):
+        with get_conn(self.db_path) as conn:
+            return not talent_receipt(conn, self.talent_event)
 
     async def _belief(self, interaction, button):
         from apps.discord_bot.play.sanity.belief_views import convert

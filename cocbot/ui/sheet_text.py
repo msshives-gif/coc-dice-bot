@@ -98,22 +98,10 @@ def _pulp_parts(inv: Investigator, lang: str) -> Tuple[str, Tuple[str, str, bool
     else:
         hero = render("pc_sheet_hero_no_arch", lang)
     lines = _talent_lines(inv, lang)
-    value = (_lines_within([render("tr3_talent_key", lang), *lines], 1000) if lines
+    value = ("\n".join([render("tr3_talent_key", lang), *lines]) if lines
              else render("pc_sheet_talents_none", lang))
     field = (render("pc_sheet_talents", lang, n=len(lines)), value, False)
     return hero, field, render("pc_sheet_footer", lang, id=inv.id)
-
-
-def _lines_within(lines: Sequence[str], limit: int) -> str:
-    out: List[str] = []
-    size = 0
-    for i, line in enumerate(lines):
-        if size + len(line) + 1 > limit:
-            out.append(f"… +{len(lines) - i}")
-            break
-        out.append(line)
-        size += len(line) + 1
-    return "\n".join(out)
 
 
 def build_sheet_text(
@@ -174,7 +162,7 @@ def build_sheet_text(
     if inv.missing_characteristics and not inv.is_archived:
         fields.append(("To finish the basic sheet", "Missing: " + ", ".join(inv.missing_characteristics), False))
     if inv.notes:
-        fields.append(("Notes", inv.notes[:1000], False))
+        fields.append(("Notes", inv.notes, False))
 
     return SheetText(
         title=inv.name,
@@ -196,15 +184,11 @@ def _pulp_hp_line(inv: Investigator, lang: str) -> str:
     return render("pc_sheet_hp_rule", lang, rule=hp_rule_text(inv, lang))
 
 
-def _chunks(lines: Sequence[str], limit: int, most: int = 4) -> List[str]:
-    """``lines`` joined into fields of at most ``limit`` characters each, at most ``most`` of them (the last one
-    ends with "+N more" only past that)."""
+def _chunks(lines: Sequence[str], limit: int) -> List[str]:
+    """Split skills between fields. The sheet fitter decides how many fit on the page."""
     out: List[str] = []
     rest = list(lines)
     while rest:
-        if len(out) == most - 1:
-            out.append(_chunk(rest, limit))
-            break
         part, size = [], 0
         for line in rest:
             if part and size + len(line) + 3 > limit:
@@ -214,17 +198,6 @@ def _chunks(lines: Sequence[str], limit: int, most: int = 4) -> List[str]:
         out.append(" · ".join(part))
         rest = rest[len(part):]
     return out or [""]
-
-
-def _chunk(lines: Sequence[str], limit: int) -> str:
-    out, size = [], 0
-    for i, line in enumerate(lines):
-        if size + len(line) + 3 > limit:
-            out.append(f"… +{len(lines) - i} more")
-            break
-        out.append(line)
-        size += len(line) + 3
-    return " · ".join(out)
 
 
 # Discord embed limits: description 4096 chars, footer 2048. Pages stay far below.

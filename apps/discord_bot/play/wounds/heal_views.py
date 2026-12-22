@@ -304,7 +304,8 @@ class HealPickView(Question, OwnedView):
             text += "\n" + render("sw_w_saved_san", self.lang, name=c.name)
             if c.user_id:
                 view = SanityRollView(Ctx(db_path=self.parent.db_path, owner_id=int(c.user_id), guild_id=None,
-                                          lang=self.lang), (c.investigator_id, c.name))
+                                          lang=self.lang), (c.investigator_id, c.name),
+                                      campaign=res.campaign.id, heal=res.hp_event_id)
         wake = wake_view(self.parent.db_path, res.campaign.id, res.investigator.id, res.investigator.name, self.lang)
         if wake is not None:    # (K pp. 65, 69): the mark a failed CON roll set stays; the Keeper's press
             text += "\n" + render("b16s_heal_unconscious", self.lang, name=res.investigator.name)

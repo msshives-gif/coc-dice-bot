@@ -130,8 +130,9 @@ class JoinedView(announcer.View):
         """One part's time is up: its buttons leave the post, the others' stay (none left: the post has none)."""
         if self.is_finished():
             return
+        from apps.discord_bot.posts.questions import keeps_controls
         mine = [i for i in self.children if self._part_of.get(id(i)) is part]
-        if not mine:
+        if not mine or keeps_controls(mine):
             return
         for item in mine:
             self.remove_item(item)

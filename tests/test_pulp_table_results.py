@@ -84,6 +84,48 @@ class PulpTableResultsTests(rs.KeeperAdjustBase):
         self.assertEqual(condition.label, "Phobia: Ablutophobia")
         self.assertIn("bathing", condition.shown("en"))
 
+    def test_recovered_phobia_and_original_add_share_one_condition(self):
+        from apps.discord_bot.recovery.question_recovery import recover
+        from tests.fakes import set_input
+        view = self.table("bout_real_time", 9, 3, inv="Ada")
+        play.feed(1)
+        pick = play.it(KEEPER, TABLE, message=Message())
+        self.arun(view.pick_button.callback(pick))
+        add = pick.response.calls[0][2]["view"].children[0]
+        late, _ = recover(self.db, KEEPER, TABLE, "en", custom=add.custom_id)
+        self.assertIsNotNone(late)
+        press = play.it(KEEPER, TABLE)
+        self.arun(late.condition_button.callback(press))
+        modal = press.response.calls[0][1][0]
+        set_input(modal.line, "Ablutophobia")
+        self.arun(modal.on_submit(play.it(KEEPER, TABLE)))
+        self.assertIn("used already", self.press(add))
+        self.assertEqual(self.q("SELECT label FROM campaign_conditions"), [("Phobia: Ablutophobia",)])
+
+    def test_robbed_roll_survives_restart_once_for_the_owner(self):
+        from apps.discord_bot.recovery.question_recovery import recover
+        view = self.table("bout_summary", 2, 3, inv="Ada")
+        late, _ = recover(self.db, ALICE, TABLE, "en", custom=view.robbed_button.custom_id)
+        self.assertIsNotNone(late)
+        play.feed(2, 3)
+        self.press(late.robbed_button, ALICE)
+        self.assertIn("used already", self.press(view.robbed_button, ALICE))
+        self.assertEqual(self.q("SELECT natural FROM rolls"), [(32,)])
+
+    def test_recovered_phobia_roll_leads_to_the_original_add(self):
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.campaigns.questions import keeper_waiting
+        view = self.table("bout_real_time", 9, 3, inv="Ada")
+        self.assertEqual([q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)], ["table.mark"])
+        late, _ = recover(self.db, KEEPER, TABLE, "en", custom=view.pick_button.custom_id)
+        self.assertIsNotNone(late)
+        play.feed(1)
+        pick = play.it(KEEPER, TABLE, message=Message())
+        self.arun(late.pick_button.callback(pick))
+        self.assertIn("used already", self.press(view.pick_button))
+        self.press(pick.response.calls[0][2]["view"].children[0])
+        self.assertEqual(self.q("SELECT label FROM campaign_conditions"), [("Phobia: Ablutophobia",)])
+
     def test_choreomania_can_also_mean_frenzy(self):
         from cocbot.campaigns.sanity_bouts import explained_condition
         play.feed(26)

@@ -185,8 +185,30 @@ for _name in ("arun", "conn", "inv", "pulp_cmd", "keeper_cmd", "campaign"):
 
 class WhoTests(KeeperAdjustBase):
 
+    def test_sheet_flags_shortened_fields_even_with_room_left(self):
+        from apps.discord_bot.sheet.sheet_embed import sheet_embed
+        from apps.discord_bot.sheet.sheet_pages import _add_fitting
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.i18n import label
+        from cocbot.rolls.improvement import set_tick
+        from discord import Embed
+        svc = InvestigatorService(self.reader)
+        for n in range(22):
+            name = f"Custom skill ({n}{'x' * 21})"
+            svc.set_skill(ALICE, self.ada_id, name, 43, base=1)
+            set_tick(self.reader, ALICE, self.ada_id, name, True)
+        sheet = sheet_embed(svc, self.inv(), GUILD, TABLE, "both")
+        self.assertEqual(sheet.fields[-1].name, label("b1_more_title", "both", 256))
+        sample = Embed()
+        _add_fitting(sample, [("A" * 257, "first line\n" + "x" * 1018)], "en")
+        self.assertLessEqual(len(sample.fields[0].name), 256)
+        self.assertEqual(sample.fields[0].value, "first line")
+        self.assertEqual(sample.fields[-1].name, "More")
+
     def test_heavy_bilingual_keeper_sheet_reserves_conditions(self):
         from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
+        from apps.discord_bot.sheet.sheet_embed import sheet_embed
+        from cocbot.i18n import label
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvestigatorService
         from cocbot.rolls.improvement import set_tick
@@ -195,15 +217,36 @@ class WhoTests(KeeperAdjustBase):
         for n in range(75):
             name = f"Custom skill ({n}{'x' * 21})"
             svc.set_skill(ALICE, self.ada_id, name, 43, base=1)
-            if n < 24:
+            if n < 40:
                 set_tick(self.reader, ALICE, self.ada_id, name, True)
         conditions = [str(n) + "c" * 39 for n in range(10)]
         for name in conditions:
             CampaignService(self.reader).add_condition(KEEPER, self.cid, self.ada_id, name)
-        sheet = keeper_sheet_embed(self.reader, KEEPER, self.cid, self.ada_id, "both")
-        self.assertLessEqual(len(sheet), 6000)
+        for lang in ("en", "zh", "both"):
+            sheet = keeper_sheet_embed(self.reader, KEEPER, self.cid, self.ada_id, lang)
+            player = sheet_embed(svc, self.inv(), GUILD, TABLE, lang)
+            for page in (sheet, player):
+                self.assertLessEqual(len(page), 6000)
+                self.assertLessEqual(len(page.fields), 25)
+                self.assertTrue(all(len(f.value) <= 1024 for f in page.fields))
+                if not any("Erin" in f.value for f in page.fields):
+                    self.assertEqual(page.fields[-1].name, label("b1_more_title", lang, 256))
+            self.assertEqual(sheet.fields[0].name, label("s2_field_today", lang, 256))
         self.assertIn("Conditions: " + ", ".join(conditions), sheet.description)
         self.assertIn("状态：" + ", ".join(conditions), sheet.description)
+
+        # The public-edit notice alone pushes this page over 6,000.
+        from apps.discord_bot.posts.panels import Ctx
+        from apps.discord_bot.sheet.editor_views import render_panel
+        async def editor():
+            return render_panel(Ctx(self.db, ALICE, GUILD, "en", TABLE), self.ada_id)
+
+        for size in (960, 900):
+            svc.update_bio(ALICE, self.ada_id, notes="n" * size)
+            panel, view = self.arun(editor())
+            view.stop()
+            self.assertLessEqual(len(panel), 6000)
+            self.assertEqual(panel.fields[-1].name, "More")
 
     def test_waiting_on_keeper_clears_after_ruling(self):
         self.adjust(BOB, LAMP_CH, san="-5")

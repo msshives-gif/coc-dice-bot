@@ -69,7 +69,7 @@ def with_own_language(inv: Investigator) -> Investigator:
 
 
 def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[int],
-                channel_id: Optional[int] = None, lang: str = "en") -> discord.Embed:
+                channel_id: Optional[int] = None, lang: str = "en", *, notice=None) -> discord.Embed:
     """The sheet; in a campaign channel the investigator plays in, with a note naming the campaign."""
     playing = CampaignService(svc.conn).context(inv.owner_user_id, channel_id)
     cctx = playing if playing and playing.investigator.id == inv.id else None
@@ -83,9 +83,11 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     # Include the occupation used to check the rules.
     embed = build_sheet_embed(shown, names, active_here=bool(active and active.id == inv.id), lang=lang,
                               occupation=occupation_title(svc.conn, shown, lang))
+    if notice:
+        embed.description = notice + "\n" + (embed.description or "")
     if ticks is not None:
         embed.add_field(name=ticks[0], value=ticks[1], inline=False)
-    notes = creation_notes_field(svc.conn, shown, lang)      # stored when creation was finished from Review
+    notes = creation_notes_field(svc.conn, shown, lang, full=True)
     if notes is not None:
         embed.add_field(name=notes[0], value=notes[1], inline=False)
     made_for = made_for_field(svc.conn, inv, lang)          # in any channel, draft or finished
@@ -99,7 +101,7 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
         conditions = CampaignService(svc.conn).conditions(cctx.campaign.id, inv.id)
         title, text = campaign_sheet_note(cctx.campaign.name, conditions, lang)
         # Show today's Sanity loss to the player too.
-        text = f"{text}\n{day_line(svc.conn, cctx.campaign.id, inv.id, lang)}"[:1024]
+        text = f"{text}\n{day_line(svc.conn, cctx.campaign.id, inv.id, lang)}"
         embed.add_field(name=title, value=text, inline=False)
         # Show states beside HP.
         mark_sheet(embed, keys_of(conditions), lang)
@@ -123,7 +125,7 @@ def mark_ticks(conn, investigator_id: int, names: Dict[str, str], lang: str) -> 
         if key in names:
             names[key] = f"{names[key]} 📈"
     listed = ", ".join(f"{skill_name(conn, k, lang)} {v}" for k, v in ticks.items())
-    return label("b3_sheet_ticks_title", lang, 256), render("b3_sheet_ticks", lang, n=len(ticks), list=listed)[:1024]
+    return label("b3_sheet_ticks_title", lang, 256), render("b3_sheet_ticks", lang, n=len(ticks), list=listed)
 
 
 def low_hp_line(conn, inv: Investigator, lang: str) -> Optional[str]:
@@ -149,10 +151,10 @@ def made_for_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, st
             value += " · " + hp
     else:
         value = render("ha_sheet_value", lang, campaign=cr.campaign.name)
-    return label("ha_sheet_title", lang, 256), value[:1024]
+    return label("ha_sheet_title", lang, 256), value
 
 
-def creation_notes_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, str]]:
+def creation_notes_field(conn, inv: Investigator, lang: str, *, full=False) -> Optional[Tuple[str, str]]:
     """The "Keeper notes (from creation)" field in the viewer's language, or None when there are none."""
     notes = [Msg("tr3_pdf_belief", state=Msg("fx17c3_believer" if inv.believer else "fx17c3_nonbeliever"))
              if getattr(note, "code", None) == "fx17y_assumed" else note
@@ -162,5 +164,5 @@ def creation_notes_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[s
             for key, fam, label, *_ in specs.carried(conn, specs.own_language_twins(conn, inv, list(inv.skills)))]
     if not notes and not live:
         return None
-    title, text = creation_notes_text([*live, *notes], lang, localized_names(conn))
+    title, text = creation_notes_text([*live, *notes], lang, localized_names(conn), full=full)
     return (label("fx13p_notes_title", lang, 256) if live else title), text

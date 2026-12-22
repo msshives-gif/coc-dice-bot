@@ -873,6 +873,20 @@ class CombatTests(rs.KeeperAdjustBase):
         self.arun(menu.select.callback(pick))
         return pick.response.calls[0][2]["view"]
 
+    def test_distance_for_a_departed_target_leaves_the_console(self):
+        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.service import CampaignService
+        roll = self.check("Throw", 5, 1, weapon="list:grenade")
+        view = self.damage(roll, "grenade", 5, 6, 6, 6).response.calls[0][2]["view"]
+        erin = self.grenade_distance(view, self.erin_id)
+        self.grenade_distance(view, self.ada_id)
+        CampaignService(self.reader).leave(ERIN, self.cid)
+        due = keeper_waiting(self.reader, self.cid, keeper=KEEPER)
+        self.assertEqual([q.name for q in due if q.kind == "damage.ring"], ["Ada"])
+        press = play.it(KEEPER, TABLE)
+        self.arun(erin.children[2].callback(press))
+        self.assertIn("not participating", play.text_of(press.response.calls[0]))
+
     def test_reverting_a_grenade_share_keeps_another_players_distance(self):
         from cocbot.campaigns.questions import keeper_waiting
         from cocbot.campaigns.service import CampaignService

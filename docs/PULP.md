@@ -455,7 +455,8 @@ who names no one gets a plain result. The result names that investigator. What a
 - **Luck roll: Treasured Possession** (batch 16 S-7; Robbed, either ruleset's bout table, P p. 76, K p. 160): the
   investigator's player makes an ordinary Luck check from the result (refused for anyone else, or while another
   investigator is theirs there); its reading follows on the post (ours: a success, the possession was not taken; a
-  failure, it was, for the Keeper to note), once.
+  failure, it was, for the Keeper to note), once. After a timeout or restart the player can
+  press the original button to reopen an unrolled check.
 - **Roll an insane talent (Keeper)** (batch 16 S-7, p. 75, at the Keeper's discretion): in a Pulp campaign, the post
   that says a Pulp hero is indefinitely insane (the loss's) or temporarily insane (the INT roll's reading) carries one
   line and this button for the Keepers; it rolls the insane-talent table about the hero as `/pulp table
@@ -479,7 +480,10 @@ who names no one gets a plain result. The result names that investigator. What a
 - **Roll a phobia** / **Roll a mania**. Both rulesets offer a 1D100 roll on the Keeper Rulebook list (pp. 160–161)
   beside **Add as condition**. The result gives the name and a short meaning in English or Chinese,
   including alternative triggers or behaviours such as the two forms of Choreomania.
-  Its own **Add as condition** saves the name without a duration. Conditions, History and roll reminders
+  Its own **Add as condition** saves the name without a duration. A late press after a timeout or
+  restart reopens the bout's form. Enter the name shown on the roll. Both Add buttons share one
+  answer. The roll itself can also be reopened until made. The Console lists the decision to
+  add a condition and leaves out the optional roll. Conditions, History and roll reminders
   explain matching names, including earlier rolls. The Keeper can still enter a custom description. A
   phobia or mania added as a condition this way (rolled or typed) is posted with one line of what it does while the
   investigator is insane (Keeper Rulebook pp. 159, 162); the Keeper applies it. `/pulp table` also rolls either
@@ -941,7 +945,9 @@ The bot also supports the following parts of the paper sheet (migration 112).
   button, and the Keeper's sheet from `/keeper sheet` or the Console): **Sheet** (as before, plus money, the first
   three weapons, the fellow investigators and the portrait as its picture), **Backstory** (the ten boxes) and **Story
   & gear** (the player's story, pronouns, gear and possessions, every weapon). Each page stays within Discord's
-  limits on its own; a page that would not fit says where the rest is.
+  limits on its own. **More** flags shortened or omitted fields, including in the editor.
+  The Keeper's first field is **Sanity today**.
+  The other pages show backstory and gear. Improvement ticks have no continuation page.
 - **Backstory.** Ten boxes, one paragraph each (at most 500 characters): personal description; ideology and beliefs;
   significant people; meaningful locations; treasured possessions; traits; injuries and scars; phobias and manias;
   tomes, spells and artifacts; strange entities met. Four forms edit them, two or three boxes each. "My story" is a
@@ -1552,6 +1558,12 @@ and buttons); migration 118.
   Fix FX13S: a reduction that withdraws the insanity a loss began takes its bout buttons off the post (an INT success
   afterwards carries its own); a revert that puts an insanity back (the reduction's give-back reverted from History, or
   a gain reverted) carries its bout buttons on the revert's post, unless that horror's bout was rolled already.
+  Undoing the Sanity returned by Luck on the loss's game day offers **Roll INT** for a loss
+  of at least 5 with Sanity above zero if the roll is still due. An insanity restored this way
+  gets **The Mythos caused it** if no gain for that loss still stands. A Pulp hero newly back
+  under indefinite insanity in a Pulp campaign gets **Roll an insane talent** only if the
+  Keeper hasn't already drawn for that loss's indefinite insanity. A temporary insanity has
+  its own draw. The first-hand belief choice stays on its own post.
   After any revert or reduction of a Sanity loss one rule decides what is taken back, for the day, not per loss:
   - *Temporarily insane* from an INT roll goes when the encounter’s remaining loss falls below 5.
     Count the encounter and its belief deduction together, even when Maximum Sanity caps the refund.
@@ -2176,7 +2188,8 @@ Other limits:
 - a Sanity roll's **Reduce with Luck** is refused once a later Sanity loss of that investigator stands (docs 2.5); a
   later loss the bot logged no line for (a `/keeper adjust` or `/adjust` on a hero already at Sanity 0, which changes
   nothing) is not seen, so a reduction after it still gives Sanity back;
-- Campaign Luck recovery skips heroes marked Dead. The bot checks the last twelve hours again
+- Campaign Luck recovery skips heroes marked Dead. A change of ruleset before confirmation
+  brings up the current rule for a fresh confirmation before any dice roll. The bot checks the last twelve hours again
   at confirmation and asks **Run it again** before repeating a recovery; a recovery's gain is Keeper-revertible from the history (the
   other Pulp Luck events are not). Our reading: a Pulp hero playing in a standard 7e campaign rolls the 7e
   recovery, without Lucky's die, since the campaign's rules decide;
@@ -2272,6 +2285,8 @@ Other limits:
 - lowering a characteristic on the sheet outside the campaign lowers a current value above the new maximum with no
   post or history line (until sheet edits are logged);
 - **Roll CON**, **Stay conscious (Luck)** and **Roll Sanity** can be recovered while open.
+  Reverting a rescue's **Heal** entry in History stops the patient's **Roll Sanity** button
+  from rolling. Older buttons saved without the healing entry cannot check it.
   A dying or hourly roll applies to the exact mark on its post. A wound's CON roll follows
   the campaign rules in force at the press and reports a change of ruleset.
 - A psychic cost awaiting a CON roll keeps its original amount. The payment uses current MP

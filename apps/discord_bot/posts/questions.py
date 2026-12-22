@@ -154,7 +154,15 @@ def _offers(view):
     return offers
 
 
+def keeps_controls(items):
+    """Some recoverable actions have a receipt only after they are used."""
+    return any((keep := getattr(item, "keep_on_timeout", None)) and not item.disabled and keep()
+               for item in items)
+
+
 def has_open_question(view):
+    if keeps_controls(view.children):
+        return True
     for offer in _offers(view):
         with get_conn(offer.question_db) as conn:
             row = store.get(conn, offer.question_id)

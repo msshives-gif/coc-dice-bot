@@ -24,7 +24,8 @@ def current_insanity(conn, target, channel):
         "SELECT e.event_id FROM campaign_events e JOIN campaign_conditions c "
         "ON e.old_value=CAST(c.condition_id AS TEXT) JOIN questions q ON q.event_id=e.event_id "
         "WHERE e.kind=? AND e.field IN (?,?) AND e.campaign_id=? AND e.investigator_id=? "
-        "AND c.removed_at IS NULL AND q.kind='mythos' AND q.channel_id=? ORDER BY e.event_id DESC LIMIT 1",
+        "AND c.removed_at IS NULL AND q.kind IN ('mythos','san.talent') AND q.channel_id=? "
+        "ORDER BY e.event_id DESC LIMIT 1",
         (ek.SANITY_INSANITY, sanity_day.TEMPORARY, sanity_day.INDEFINITE, target.campaign_id,
          target.inv.id, str(channel))).fetchone()
     return row[0] if row else None
@@ -41,7 +42,14 @@ def onset_roll(conn, event):
 
 
 def talent_receipt(conn, event):
-    row = conn.execute("SELECT question_id FROM questions WHERE kind='san.add' AND event_id=?", (event,)).fetchone()
+    # Restoring a withdrawn onset gives it a new ID. Temporary and indefinite insanity
+    # from the same loss still have separate draws, including a draw whose Add was never used.
+    row = conn.execute(
+        "SELECT q.question_id FROM campaign_events e JOIN campaign_events prior "
+        "ON prior.kind=e.kind AND prior.campaign_id=e.campaign_id AND prior.investigator_id=e.investigator_id "
+        "AND prior.field=e.field AND (prior.event_id=e.event_id OR prior.ref_id=e.ref_id) "
+        "JOIN questions q ON q.event_id=prior.event_id AND q.kind='san.add' "
+        "WHERE e.event_id=? ORDER BY q.question_id LIMIT 1", (event,)).fetchone()
     return questions.get(conn, row[0]) if row else None
 
 
@@ -79,6 +87,9 @@ def draw_insane_talent(db_path, lang, target, actor, channel, rng, roll=None):
             tr = R.roll_table("insane_talents", rng)
             view = insane_talent_view(conn, db_path, lang, Target(inv, cid, event), tr.entry, tr.roll,
                                       roll or onset_roll(conn, event), channel, actor)
+            for row in conn.execute("SELECT question_id FROM questions WHERE event_id=? AND kind='san.talent' "
+                                    "AND status='open'", (event,)):
+                questions.finish(conn, row[0], "answered", actor, "draw")
             text = table_text(tr, lang, campaign=True, about=inv.name)
             if not view:
                 text += "\n" + render("talent_already_held", lang, key=tr.entry.name)

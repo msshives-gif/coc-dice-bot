@@ -166,8 +166,8 @@ class HistoryView(OwnedView):
                                        id=svc.last_fatal_roll)
                     view = join_views(view, choice)
             from apps.discord_bot.play.sanity.sanity_day_views import revert_bouts
-            # Restoring an insanity brings back its bout.
-            bout_lines, bout_view = revert_bouts(self.ctx.db_path, withdrawn, self.ctx.lang)
+            bout_lines, bout_view = revert_bouts(self.ctx.db_path, withdrawn, self.ctx.lang,
+                                                 getattr(interaction, "channel_id", self.ctx.channel_id))
             post += "".join("\n" + line for line in bout_lines)
             if bout_view is not None:
                 view = join_views(view, bout_view)

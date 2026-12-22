@@ -568,15 +568,17 @@ def sheet_field(conn, inv, lang: str) -> Optional[Tuple[str, str]]:
     n = len(finish_warnings(conn, inv))
     head = render("b16i_sheet_value", lang, kind=localize(kind_label(inv), lang) if lang != "both"
                   else {c: localize(kind_label(inv), c) for c in ("en", "zh")}, n=n)
-    lines = warning_lines(conn, inv, "en" if lang == "both" else lang, 1020 - len(head)) if n else []
-    return label("b16i_sheet_title", lang, 256), "\n".join([head, *lines])[:1024]     # the list itself
+    lines = warning_lines(conn, inv, "en" if lang == "both" else lang, None) if n else []
+    return label("b16i_sheet_title", lang, 256), "\n".join([head, *lines])
 
 
-def warning_lines(conn, inv, lang: str, room: int = 1500) -> List[str]:
+def warning_lines(conn, inv, lang: str, room: Optional[int] = 1500) -> List[str]:
     """The warnings themselves, one line each, in whole lines within the room, the rest counted ("… and N
     more"): what a Finish confirmation and the editor's Imported sheet field name, not only their number."""
     names = localized_names(conn)
     lines = ["⚠️ " + localize(m, lang, names) for m, _ in finish_warnings(conn, inv)]
+    if room is None:
+        return lines
     out: List[str] = []
     for n, line in enumerate(lines):
         more = render("u5_more", lang, n=len(lines) - n)

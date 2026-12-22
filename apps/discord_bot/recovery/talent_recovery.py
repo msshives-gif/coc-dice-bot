@@ -98,7 +98,8 @@ def legacy_talent(conn, db_path, interaction, lang):
 
 def recover_talent(conn, db_path, user, channel, lang, event, roll):
     """The optional roll shares the insanity's audience and channel, independently of the Mythos answer."""
-    row = conn.execute("SELECT question_id FROM questions WHERE kind='mythos' AND event_id=? AND channel_id=?",
+    row = conn.execute("SELECT question_id FROM questions WHERE kind IN ('mythos','san.talent') "
+                       "AND event_id=? AND channel_id=?",
                        (event, str(channel))).fetchone()
     if not row:
         return None, None

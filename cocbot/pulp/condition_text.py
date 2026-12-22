@@ -20,7 +20,7 @@ def mark_sheet(embed, keys: Sequence[str], lang: str) -> None:
         return
     for n, f in enumerate(embed.fields):
         if f.name == "Status" and " · **MP**" in (f.value or ""):
-            embed.set_field_at(n, name=f.name, value=f.value.replace(" · **MP**", tag + " · **MP**", 1)[:1024],
+            embed.set_field_at(n, name=f.name, value=f.value.replace(" · **MP**", tag + " · **MP**", 1),
                                inline=f.inline)
             return
 

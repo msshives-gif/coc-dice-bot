@@ -33,22 +33,15 @@ def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id
     used = tally_line(conn, campaign_id, investigator_id, lang)
     # Sanity lost today.
     today = (_label("s2_field_today", lang, 256),
-             (day_line(conn, campaign_id, investigator_id, lang) + (f"\n{used}" if used else ""))[:1024])
+             day_line(conn, campaign_id, investigator_id, lang) + (f"\n{used}" if used else ""))
     if entry.conditions:
-        conditions = entry.conditions
-        line = sheet_conditions(conditions, lang)
-        while len(line) > 1024:
-            conditions = conditions[:-1]
-            line = sheet_conditions(conditions, lang) + "…"
-        embed.description += "\n" + line
+        embed.description += "\n" + sheet_conditions(entry.conditions, lang)
     # Show states beside HP.
     mark_sheet(embed, keys_of(entry.conditions), lang)
-    from apps.discord_bot.sheet.sheet_pages import _add_fitting, add_main_parts
-    # Reserve the condition names and HP marks before fitting skills, notes and ticks.
-    fields = [(f.name, f.value) for f in embed.fields]
-    embed.clear_fields()
-    fields.extend(f for f in (ticks, creation_notes_field(conn, shown, lang),
-                              made_for_field(conn, shown, lang), today) if f is not None)
-    _add_fitting(embed, fields, lang)
+    from apps.discord_bot.sheet.sheet_pages import add_main_parts
+    embed.insert_field_at(0, name=today[0], value=today[1], inline=False)
+    for field in (ticks, creation_notes_field(conn, shown, lang, full=True), made_for_field(conn, shown, lang)):
+        if field:
+            embed.add_field(name=field[0], value=field[1], inline=False)
     # Include money, weapons, fellow investigators and portrait.
     return add_main_parts(conn, embed, shown, lang)

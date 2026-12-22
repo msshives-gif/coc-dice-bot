@@ -5,6 +5,7 @@ Masks (Pulp) at TABLE with Ada (Alice) and Erin; Erin is marked Dying. Expected 
 import unittest
 from contextlib import nullcontext
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
@@ -35,6 +36,142 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         i = play.it(uid, TABLE, message=Message())
         self.arun(post.roll_button.callback(i))
         return i
+
+    def test_refused_prompt_leaves_the_previous_post_answerable(self):
+        import discord
+        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.preferences import set_language
+        set_language(self.reader, KEEPER, "both")
+        panel = self.readout("SAN")
+        panel.loss = "0/2"
+        first = play.it(KEEPER, TABLE)
+        self.arun(panel.all_button.callback(first))
+        post = first.response.calls[0][2]["view"]
+        from apps.discord_bot.posts.post_views import hold
+        msg = Message()
+        msg.id = 820
+        hold(post, msg)
+        denied = play.it(KEEPER, TABLE)
+        send = denied.response.send_message
+
+        async def refuse_public(*args, **kw):
+            if not kw.get("ephemeral"):
+                raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "locked")
+            return await send(*args, **kw)
+
+        denied.response.send_message = refuse_public
+        self.arun(panel.all_button.callback(denied))
+        notice = play.text_of(denied.response.calls[0])
+        self.assertIn("Could not post", notice)
+        self.assertIn("无法在该团的频道中公开", notice)
+        self.assertNotIn("Post it again", notice)
+        self.assertTrue(self.q("SELECT 1 FROM questions WHERE kind='party' AND message_id IS NULL"))
+        self.assertEqual([q.name for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)], ["Ada"])
+        self.press(post, ALICE, 0, 8)
+        self.assertEqual(self.values()[2], 43)
+
+    def warning(self, panel=None):
+        panel = panel or self.readout("Luck")
+        panel.award, panel.picked = "2", [self.ada_id, self.erin_id]
+        ask = play.it(KEEPER, TABLE)
+        self.arun(panel.picked_button.callback(ask))
+        return ask.response.calls[0][2]["view"].confirm_button
+
+    def test_warning_corrects_posted_and_keeps_the_questions(self):
+        import discord
+        from cocbot.campaigns.questions import keeper_waiting
+        for status, text in ((403, "Could not post"), (503, "it may already be saved")):
+            with self.subTest(status=status):
+                press = play.it(KEEPER, TABLE)
+                error = discord.HTTPException(SimpleNamespace(status=status, reason="failed"), "no")
+                press.followup.send = AsyncMock(side_effect=error)
+                press.edit_original_response = AsyncMock()
+                self.arun(self.warning().callback(press))
+                self.assertEqual(play.text_of(press.response.calls[0]), "Posted.")
+                self.assertIn(text, press.edit_original_response.await_args.kwargs["content"])
+                self.assertFalse(keeper_waiting(self.reader, self.cid, keeper=KEEPER))
+                self.assertTrue(self.q("SELECT 1 FROM questions WHERE kind='party' AND status='open'"))
+
+    def test_warning_does_not_publish_twice_while_sending(self):
+        panel = self.readout("Luck")
+        button = self.warning(panel)
+        first, second = play.it(KEEPER, TABLE), play.it(KEEPER, TABLE)
+        first.edit_original_response = AsyncMock()
+        second.edit_original_response = AsyncMock()
+        edit = first.response.edit_message
+
+        async def close_warning(*args, **kw):
+            panel.award = "9"
+            await button.callback(second)
+            return await edit(*args, **kw)
+
+        first.response.edit_message = close_warning
+        self.arun(button.callback(first))
+        self.assertEqual(play.text_of(first.response.calls[0]), "Posted.")
+        self.assertFalse(second.followup.calls)
+        self.assertIn("used already", play.text_of(second.response.calls[0]))
+        self.press(first.followup.calls[0][1]["view"], ALICE)
+        self.assertEqual(self.values()[3], 52)
+
+    def test_delivered_award_survives_a_refused_retry(self):
+        import discord
+        import json
+        from unittest.mock import patch
+        from tests.test_buttons_after_restart import BOT
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.campaigns.questions import keeper_waiting
+        press = play.it(KEEPER, TABLE)
+        press.edit_original_response = AsyncMock()
+        msg = Message()
+        state = self.bot._connection
+        state.user = discord.ClientUser(state=state, data=BOT)
+        msg.author, msg.id, msg.channel = state.user, 821, SimpleNamespace(id=TABLE)
+
+        class Session:
+            attempts = 0
+
+            def request(self, method, url, **kw):
+                self.attempts += 1
+                if self.attempts == 1:
+                    msg.components = [discord.ActionRow(row) for row in json.loads(kw["data"])["components"]]
+                    state._messages.append(msg)
+                    raise ConnectionResetError(10054, "lost response")
+                raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "retry refused")
+
+        session = Session()
+        press.followup = discord.Webhook.partial(42, "offline", session=session)
+        press.followup._state = state
+        with patch("asyncio.sleep", new=AsyncMock()):
+            self.arun(self.warning().callback(press))
+        self.assertEqual(session.attempts, 2)
+        self.assertIn("it may already be saved", press.edit_original_response.await_args.kwargs["content"])
+        due = keeper_waiting(self.reader, self.cid, keeper=KEEPER)
+        self.assertEqual({(q.name, q.message_id) for q in due}, {("Ada", "821"), ("Erin", "821")})
+        restored, _ = recover(self.db, ALICE, TABLE, "en", custom=msg.components[0].children[0].custom_id)
+        self.press(restored, ALICE)
+        self.assertEqual(self.values()[3], 52)
+
+    def test_failure_before_the_part_with_roll_is_not_listed(self):
+        import discord
+        from unittest.mock import patch
+        from cocbot.campaigns.questions import keeper_waiting
+        panel = self.readout("SAN")
+        panel.loss = "0/2"
+        press = play.it(KEEPER, TABLE)
+        send = press.response.send_message
+
+        async def fail_first(*args, **kw):
+            if kw.get("ephemeral"):
+                return await send(*args, **kw)
+            self.assertNotIn("view", kw)
+            raise discord.HTTPException(SimpleNamespace(status=503, reason="Unavailable"), "failed")
+
+        press.response.send_message = fail_first
+        with patch("apps.discord_bot.keeper.party_prompts.PromptView.text", return_value="line\n" * 600):
+            self.arun(panel.all_button.callback(press))
+        self.assertIn("it may already be saved", play.text_of(press.response.calls[0]))
+        self.assertFalse(keeper_waiting(self.reader, self.cid, keeper=KEEPER))
+        self.assertTrue(self.q("SELECT 1 FROM questions WHERE kind='party'"))
 
     def test_everyone_leaves_out_the_dying_and_a_press_is_the_players_own_check_once(self):
         # Hard with one bonus die, Prompt everyone: Erin (Dying) is left out and named; her press is refused.

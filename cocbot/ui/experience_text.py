@@ -20,7 +20,7 @@ def sheet_fields(conn, inv, lang: str) -> List[Tuple[str, str]]:
         lines.append(render("xp_sheet_san", lang, total=t.roll["total"], expr=t.roll["expr"]))
     if t.package.note:
         lines.append(render("xp_note_line", lang, note=t.package.note))
-    return [(render("xp_sheet_title", lang)[:256], "\n".join(lines)[:1024])]
+    return [(render("xp_sheet_title", lang), "\n".join(lines))]
 
 
 __all__ = ["sheet_fields"]

@@ -395,7 +395,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
             check_subject(conn, q)
         except InvalidState:
             continue
-        if (_player_roll(q["kind"]) or q["kind"] in ("mythos", "san.bout", "self_help", "talent")
+        if (_player_roll(q["kind"]) or q["kind"] in ("mythos", "san.bout", "self_help", "talent", "damage.ring")
                 or q["kind"].startswith("psychic")) and standing.refusal(conn, campaign_id, q["subject_id"]):
             continue
         snapshot = json.loads(q["snapshot"])
@@ -404,12 +404,21 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
             link = linked_channel(conn, *place)
             links[place] = link if link and link[0] == int(campaign_id) else None
         link = links[place]
+        if q["kind"] == "party" and (not link or not q["message_id"]):
+            continue  # A lost response can leave a usable button but no confirmed delivery.
         if not link and q["audience"] not in KEEPER_AUDIENCES:
-            continue  # Only show a player's psychic cost while the post belongs to this campaign.
+            continue
         data = snapshot.get("data") or {}
+        if q["kind"] == "san.talent" or (q["kind"] == "table" and data.get("action") == "pick"):
+            continue
         if not _keeper_offer(conn, q, data):
             continue
         kind = q["kind"]
+        if kind == "int" and q["event_id"]:
+            key = (kind, q["event_id"])
+            if key in repeats:
+                continue
+            repeats.add(key)
         if kind in ("mythos", "san.bout"):
             loss = _horror(conn, q, data)
             if not loss or (kind, loss) in repeats:
@@ -469,7 +478,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
         item = WaitingQuestion(kind, q["name"], stored_time(q["asked_at"]),
                                (link and link[2]) or q["guild_id"], q["channel_id"], _post_id(q, data),
                                q["stored_roll"], subject, reopen)
-        if kind in ("develop", "self_help"):
+        if kind in ("develop", "self_help", "wake"):
             latest[kind, q["investigator_id"]] = item  # Eligible rows arrive oldest first.
         else:
             items.append(item)

@@ -85,7 +85,7 @@ def campaign_sheet_note(campaign_name: str, conditions, lang: str) -> Tuple[str,
     text = render("sheet_campaign_text", lang)
     if conditions:
         text += "\n" + sheet_conditions(conditions, lang)
-    return title, text[:1024]
+    return title, text
 
 
 def resource_line(inv, lang: str) -> str:

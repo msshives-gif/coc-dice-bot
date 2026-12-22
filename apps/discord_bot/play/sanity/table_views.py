@@ -16,7 +16,7 @@ from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from apps.discord_bot.posts.questions import Decision, QuestionView, QuestionModal
 
 from cocbot.campaigns.hits import plan, zero_stamp as stamp
-from cocbot.campaigns.questions import finish
+from cocbot.campaigns.questions import finish, get
 from cocbot.campaigns.sanity_bouts import PICK_TABLES, pick_name
 from cocbot.campaigns.records import resource_value
 from cocbot.campaigns.service import CampaignService
@@ -70,7 +70,7 @@ class TableResultView(QuestionView):
     """Offer actions on a rolled table result, including applying it or marking a condition."""
 
     def __init__(self, db_path: str, lang: str, target: Target, entry: "data.TableEntry",
-                 rolled: Sequence[TE.RolledDice] = (), talents: Sequence[Tuple[str, str]] = ()):
+                 rolled: Sequence[TE.RolledDice] = (), talents: Sequence[Tuple[str, str]] = (), *, mark_question=None):
         super().__init__(timeout=PANEL_TIMEOUT)
         self.db_path, self.lang, self.target, self.entry, self.rolled = db_path, lang, target, entry, tuple(rolled)
         self.used: set = set()
@@ -125,7 +125,16 @@ class TableResultView(QuestionView):
                 Decision(item).ask(db_path, kind, "keeper" if target.campaign_id else "opener",
                                    campaign=target.campaign_id, investigator=target.inv.id,
                                    user=target.inv.owner_user_id, data=self.bout_data,
-                                   amounts=self._hit_values() if kind == "table" else None)
+                                   amounts=self._hit_values() if kind == "table" else None,
+                                   existing=mark_question if kind == "table.mark" else None)
+        # Rolling a table effect and adding the condition are independent decisions.
+        if self.robbed_button:
+            Decision(self.robbed_button).ask(db_path, "table", "opener", campaign=target.campaign_id,
+                    investigator=target.inv.id, user=target.inv.owner_user_id, data=dict(self.bout_data, action="robbed"))
+        if self.pick_button and hasattr(self.condition_button, "question"):
+            condition = self.condition_button.question.question_id
+            Decision(self.pick_button).ask(db_path, "table", "keeper", campaign=target.campaign_id,
+                    investigator=target.inv.id, data=dict(self.bout_data, action="pick", condition=condition))
 
     @property
     def offers(self) -> bool:
@@ -298,7 +307,7 @@ class TableResultView(QuestionView):
             await replies.private(interaction, f"⚠️ {render('nb_switched', self.lang, name=self.target.name)}")
             return
         self.used.add(id(b))                     # taken now: a second press while this one rolls is refused
-        roll = await post_check_roll(interaction, self.db_path, "LUCK", self.lang, dying_roll=False)
+        roll = await post_check_roll(interaction, self.db_path, "LUCK", self.lang, dying_roll=False, question=b.question)
         if roll is None:
             self.used.discard(id(b))
             return
@@ -332,16 +341,22 @@ class TableResultView(QuestionView):
             return
         from apps.discord_bot.play.luck.pulp_views import rng
         pick = self.entry.condition.pick
+        try:
+            with b.question.answering(interaction, "roll") as conn:
+                tr = R.roll_table(PICK_TABLES[pick], rng())
+                mark = get(conn, self.condition_button.question.question_id)
+        except CharacterError as e:
+            await replies.reply_error(interaction, e, self.db_path)
+            return
         self.used.add(id(b))
-        tr = R.roll_table(PICK_TABLES[pick], rng())
         name = pick_name(pick, tr.entry, "en" if self.lang == "both" else self.lang)
-        text = "\n".join([table_text(tr, self.lang, about=self.target.name),
-                          render("fx13s_pick_rolled", self.lang, name=self.target.name)])
+        text = table_text(tr, self.lang, about=self.target.name)
         view = None
-        if self.condition_button is not None and id(self.condition_button) not in self.used:
+        if mark and mark["status"] == "open":
+            text += "\n" + render("fx13s_pick_rolled", self.lang, name=self.target.name)
             view = announcer.View(timeout=PANEL_TIMEOUT)
             add = discord.ui.Button(label=label("nt_btn_condition", self.lang, 80), emoji="📌",
-                                    style=discord.ButtonStyle.secondary)
+                                    style=discord.ButtonStyle.secondary, custom_id=f"question:{mark['question_id']}:picked")
 
             async def press(it: discord.Interaction) -> None:
                 if not await self._keeper_only(it):
@@ -426,13 +441,20 @@ def restore_table(conn, db_path, lang, q):
     if not entry or not inv:
         return None
     target = Target(inv, q["campaign_id"], saved["insanity"], saved["repeat"])
-    view = TableResultView(db_path, lang, target, entry, [TE.RolledDice(**r) for r in saved["rolled"]])
+    mark = get(conn, saved["condition"]) if saved.get("action") == "pick" else None
+    view = TableResultView(db_path, lang, target, entry, [TE.RolledDice(**r) for r in saved["rolled"]],
+                           mark_question=mark)
     view.halve_from, view.insanity_at_roll, view.bout_data = saved["hp"], saved["mark"], saved
     if q["kind"] == "bout":
         from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
         return BoutQuestionView(view, q["campaign_id"], q["bout_id"], inv.name, answer=view._answer_bout)
+    offer = view.apply_button if q["kind"] == "table" else view.condition_button
+    if saved.get("action") == "robbed":
+        offer = view.robbed_button
+    elif saved.get("action") == "pick":
+        offer = view.pick_button if mark else None
     for item in list(view.children):
-        if item is not (view.apply_button if q["kind"] == "table" else view.condition_button):
+        if item is not offer:
             view.remove_item(item)
     return view
 

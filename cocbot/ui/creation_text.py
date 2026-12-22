@@ -322,11 +322,13 @@ def allocation_pages(check: CreationCheck) -> Tuple[List[List[SkillRow]], List[S
     return pages, other
 
 
-def creation_notes_text(notes: Sequence[object], lang: str = "en", names_by_lang=None) -> Tuple[str, str]:
-    """(field name, value) for the notes kept when creation was finished; within one field, the last
-    line counting the notes that did not fit."""
-    lines = [_clip(f"• {localize(n, lang, names_by_lang)}", 900) for n in notes]
+def creation_notes_text(notes: Sequence[object], lang: str = "en", names_by_lang=None, *, full=False) -> Tuple[str, str]:
+    """Full lines for the sheet fitter, or one field with a count for Console detail."""
+    lines = [f"• {localize(n, lang, names_by_lang)}" for n in notes]
     title = render("creation_notes_title", lang)
+    if full:
+        return title, "\n".join(lines)
+    lines = [_clip(line, 900) for line in lines]
     for shown in range(len(lines), -1, -1):
         parts = lines[:shown]
         if shown < len(lines):

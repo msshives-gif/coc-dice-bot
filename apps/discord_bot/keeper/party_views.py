@@ -4,9 +4,12 @@ ReadoutView sends the public roll or award prompt through party_prompts.
 Roll it hidden uses the Keeper's concealed check in sheet_and_check."""
 from __future__ import annotations
 
+import logging
+import re
 from typing import List, Optional
 
 import discord
+from discord.webhook.async_ import async_context
 
 from apps.discord_bot.keeper.party_prompts import (
     AwardPromptView, PromptView, SELECT_MAX, _dice_code, _names, _still_here,
@@ -28,6 +31,58 @@ from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
 
 TEXT_MAX = 2000
 DIFFICULTIES = ("regular", "hard", "extreme")
+log = logging.getLogger(__name__)
+
+
+class _Attempts:
+    """Count HTTP attempts inside discord.py's retry loop for one public message part.
+
+    The webhook adapter is task-local. Never patch the client's shared HTTP session.
+    A final Forbidden after a lost response cannot prove that the first attempt failed.
+    """
+
+    def __init__(self):
+        self.adapter = async_context.get()
+        self.count = 0
+
+    def __getattr__(self, name):
+        method = getattr(self.adapter, name)
+        if name not in ("create_interaction_response", "execute_webhook"):
+            return method
+
+        def send(*args, session, **kwargs):
+            self.session = session
+            return method(*args, session=self, **kwargs)
+        return send
+
+    def request(self, *args, **kwargs):
+        self.count += 1
+        return self.session.request(*args, **kwargs)
+
+
+def _find_delivery(bot, channel, view):
+    """A gateway message can arrive even if the webhook lost its response."""
+    from apps.discord_bot.posts.post_views import hold
+    for msg in reversed(getattr(bot, "cached_messages", ())):
+        if (msg.author == bot.user and msg.channel.id == channel
+                and any(getattr(b, "custom_id", None) == view.roll_button.custom_id
+                        for row in msg.components for b in getattr(row, "children", ()))):
+            hold(view, msg)
+            break
+
+
+async def _post_failure(interaction, confirmed, notice):
+    """Correct the warning in place. A lost initial response may already have used the interaction."""
+    try:
+        if confirmed:
+            if await replies.edit_private(interaction, notice) is not None:
+                return
+        elif not interaction.response.is_done():
+            if await replies.private(interaction, notice) is not None:
+                return
+    except Exception:
+        log.warning("Could not correct the party prompt receipt", exc_info=True)
+    await interaction.followup.send(notice, ephemeral=True)
 
 
 def _read(db_path: str, interaction, what: str) -> Readout:
@@ -319,8 +374,12 @@ class ReadoutView(OwnedView):
             return (tuple(self.picked), self.award, self.loss, self.creature, self.difficulty, self.bp)
 
         asked = terms()
+        posting = False
 
         async def confirm(it: discord.Interaction) -> None:
+            nonlocal posting
+            if posting:
+                return await replies.private(it, render("nb_used", lang))
             again = await self._fresh(it)
             if again is None:
                 return
@@ -332,7 +391,12 @@ class ReadoutView(OwnedView):
             if {(r.investigator_id, r.user_id) for r in chosen} != {(r.investigator_id, r.user_id) for r in rows}:
                 await it.response.edit_message(content=render("fx17w_prompt_changed", lang), view=None)
                 return
-            await self._post(it, again, chosen, [], cannot, confirmed=True)
+            posting = True
+            try:
+                await self._post(it, again, chosen, [], cannot, confirmed=True)
+            finally:
+                # If the warning could not be edited, no public send was attempted.
+                posting = it.response.is_done()
 
         async def cancel(it: discord.Interaction) -> None:
             await it.response.edit_message(content=render("b15r_cancelled", lang), view=None)
@@ -403,14 +467,43 @@ class ReadoutView(OwnedView):
         users = [discord.Object(id=int(r.user_id)) for r in rows]
         mentions = discord.AllowedMentions(users=users, everyone=False, roles=False)
 
-        async def later(part, **kw):
-            return await interaction.followup.send(part, wait=True, **kw)
-        # a long post goes in parts split at line ends (nobody's line cut), the Roll button on the last
         if confirmed:
             await interaction.response.edit_message(content=render("b15r_posted", self.ctx.lang), view=None)
-            await replies.send_parts(later, later, view.text(), view, allowed_mentions=mentions)
-        else:
-            await replies.send_parts(interaction.response.send_message, later, view.text(), view, allowed_mentions=mentions)
+
+        attempts = _Attempts()
+        sending_button = False
+
+        async def publish(part, **kw):
+            nonlocal sending_button
+            sending_button = "view" in kw
+            attempts.count = 0
+            token = async_context.set(attempts)
+            try:
+                if interaction.response.is_done():
+                    sent = await interaction.followup.send(part, wait=True, **kw)
+                else:
+                    sent = await interaction.response.send_message(part, **kw)
+                sending_button = False
+                return sent
+            finally:
+                async_context.reset(token)
+
+        try:
+            await replies.send_parts(publish, publish, view.text(), view, allowed_mentions=mentions)
+        except Exception as exc:
+            log.warning("Party prompt delivery failed", exc_info=True)
+            notice = render("reply_refused", self.ctx.lang)
+            if sending_button and view.message is None:
+                try:
+                    _find_delivery(self.bot, interaction.channel_id, view)
+                except Exception:
+                    log.warning("Could not verify party prompt delivery", exc_info=True)
+                    return await _post_failure(interaction, confirmed, notice)
+            if (sending_button and attempts.count <= 1 and view.message is None
+                    and isinstance(exc, discord.HTTPException) and exc.status in (403, 404)):
+                # Only the first sentence applies. The rest names a concealed check's Post it button.
+                notice = re.sub(r"(?<=[.。]).*", "", render("ks_not_posted", self.ctx.lang))
+            await _post_failure(interaction, confirmed, notice)
 
 
 __all__ = ["AwardModal", "ReadoutView", "party_command", "readout_text", "LossModal"]
