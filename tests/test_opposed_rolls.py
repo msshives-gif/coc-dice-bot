@@ -125,7 +125,7 @@ class OpposedRollsTests(unittest.TestCase):
         from discord.utils import utcnow
         from apps.discord_bot.posts.questions import posted
         from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         from tests import test_pulp_discord_play as play
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Brawl", 60)
@@ -286,7 +286,7 @@ class OpposedRollsTests(unittest.TestCase):
         fourth weapon; it now carries the Roll damage button of an ordinary success, below it when a Tick is there
         (the one weapon picked before the roll)."""
         from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         from tests import test_pulp_discord_play as play
         with self.conn() as c:
             iid = c.execute("SELECT investigator_id FROM investigators WHERE owner_user_id=? ORDER BY investigator_id",
@@ -323,7 +323,7 @@ class OpposedRollsTests(unittest.TestCase):
         then got damage buttons (Keeper Rulebook p. 103: a dodge wins a tie, the attacker wins a tie against fighting
         back, two failures hit no one)."""
         from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Brawl", 60)
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Club", skill="Brawl", damage="1D6+DB")
@@ -358,7 +358,7 @@ class OpposedRollsTests(unittest.TestCase):
         """Handgun against Dodge was judged as an ordinary opposed roll (the higher value "won", damage on
         a tie), and Fighting against Fighting always took the starter as the attacker, unsaid and uncorrectable."""
         from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Brawl", 60)
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Club", skill="Brawl", damage="1D6+DB")

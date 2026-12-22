@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Optional
 
 from cocbot.skill_names import skill_name, specialization_title
-from cocbot.characters.service import InvalidState
+from cocbot.errors import InvalidState
 from cocbot.i18n import Msg, render
 from cocbot.campaigns.checks import plan_check
 from cocbot.combat_pick import of_roll

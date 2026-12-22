@@ -162,7 +162,7 @@ class KeeperPickTests(_Helpers):
             view = i.response.calls[0][2].get("view")
             with self.subTest(lang=lang):
                 self.assertFalse([b for b in (view.apply_buttons if view else ()) if b.label.startswith("Scary")])
-                # talent lines follow pulp_text.data_lang: Chinese in zh, English in en and bilingual
+                # talent lines follow post_text.data_lang: Chinese in zh, English in en and bilingual
                 self.assertIn(render("tk_part_declare_first", "zh" if lang == "zh" else "en"), desc)
 
 

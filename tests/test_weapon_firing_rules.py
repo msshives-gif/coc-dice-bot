@@ -17,7 +17,7 @@ class WeaponFiringRulesTests(rs.KeeperAdjustBase):
     def setUp(self):
         super().setUp()
         from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         with self.conn() as c:
             s, w = InvestigatorService(c), SheetRestService(c)
             for k, v in (("Brawl", 60), ("Handgun", 45), ("Throw", 70), ("Rifle/Shotgun", 80), ("Submachine Gun", 47)):
@@ -58,7 +58,7 @@ class WeaponFiringRulesTests(rs.KeeperAdjustBase):
 
     def test_vickers_needs_a_bullet_count_before_the_dice(self):
         from cocbot import weapon_list
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         fields = weapon_list.sheet_fields(weapon_list.get("vickers"), "pulp", "en")
         SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, **fields)
         self.assertIn("bullets:", self.check(ALICE, TABLE, "Machine Gun", weapon="Vickers"))
@@ -67,20 +67,20 @@ class WeaponFiringRulesTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE skill_key='machine_gun'"), [("247",)])
 
     def test_chinese_full_auto_only_requires_a_bullet_count(self):
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name="Pistol", skill="Handgun",
                                                  attacks="全自动射击", damage="1D8")
         self.assertIn("bullets:", self.check(ALICE, TABLE, "Handgun", weapon="Pistol"))
 
     def test_throws_spend_a_typed_count_without_capacity(self):
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name="Darts", skill="Throw",
                                                  damage="1D4", attacks="2", ammo="3")
         self.check(ALICE, TABLE, "Throw", 1, 1, 1, 1, 1, 1, 1, 1, weapon="Darts", shots=2)
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='Darts'"), [("1",)])
 
     def test_field_gun_spends_its_last_round_without_a_capacity(self):
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name="75mm Field Gun", skill="Artillery",
                                                  damage="10D10", attacks="1/4", ammo="1")
         self.assertIn("1 → 0", self.check(ALICE, TABLE, "Artillery", 4, 4, weapon="75mm Field Gun"))
@@ -89,7 +89,7 @@ class WeaponFiringRulesTests(rs.KeeperAdjustBase):
 
     def test_shuriken_can_fire_at_rate_and_a_fumble_spends_one(self):
         from cocbot import weapon_list
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         fields = weapon_list.sheet_fields(weapon_list.get("shuriken"), "pulp", "en")
         SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, **fields)
         # The plain 2 (P257) allows both throws. A fumble spends one, then 49 hits without another tens die.
@@ -98,7 +98,7 @@ class WeaponFiringRulesTests(rs.KeeperAdjustBase):
         self.assertIn("No uses remain", self.check(ALICE, TABLE, "Throw", weapon="list:shuriken"))
 
     def test_machine_pistol_burst_uses_submachine_gun_and_singles_use_handgun(self):
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name="Pistol", skill="Handgun",
                                                  attacks="1 or burst 3", damage="1D8")
         # 46 succeeds against Submachine Gun 47 and fails against Handgun 45.
@@ -107,7 +107,7 @@ class WeaponFiringRulesTests(rs.KeeperAdjustBase):
         self.assertEqual([r[:3] for r in self.rolls()], [("submachine_gun", 46, "SUCCESS"), ("handgun", 46, "FAIL")])
 
     def test_a_burst_size_does_not_allow_separate_shots(self):
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         for attacks in ("burst (3) only", "burst only (3)", "3-round burst only", "仅限点射（３发）", "點射限定（３發）",
                         "点射(3)仅限"):
             SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name=attacks, skill="Handgun", attacks=attacks)
@@ -118,7 +118,7 @@ class WeaponFiringRulesTests(rs.KeeperAdjustBase):
 
     def test_mace_uses_a_charge_even_on_a_miss_and_refuses_at_zero(self):
         from cocbot import weapon_list
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         fields = weapon_list.sheet_fields(weapon_list.get("mace_spray"), "coc7e", "en")
         modern, = weapon_list.available(weapon_list.search("Mace spray"), True, "coc7e")
         self.assertEqual(weapon_list.price(modern, "coc7e"), "$10")

@@ -121,7 +121,7 @@ class NamedRollTests(unittest.TestCase):
     def test_validate_refuses_a_bad_except(self):
         import copy
         from unittest import mock
-        from cocbot.db.bootstrap import bootstrap
+        from cocbot.bootstrap import bootstrap
         from cocbot.db.connection import connect
         from cocbot.pulp import data
         conn = connect(":memory:")

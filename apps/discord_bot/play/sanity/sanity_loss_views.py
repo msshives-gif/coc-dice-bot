@@ -17,11 +17,11 @@ from cocbot.campaigns.sanity_day import INDEFINITE, assess, reduced_to
 from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT, near_names
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters import experience
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db import repo_investigators as repo
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render
-from cocbot.pulp.one_tx import one_tx
+from cocbot.db.one_tx import one_tx
 from cocbot.pulp.rules import halve_sanity_loss
 from cocbot.rulesets import PULP
 from cocbot.ui.sanity_loss_text import loss_text

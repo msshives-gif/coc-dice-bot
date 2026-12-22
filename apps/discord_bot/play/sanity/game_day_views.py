@@ -9,10 +9,11 @@ from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from apps.discord_bot.posts.questions import QuestionView
 
-from cocbot.campaigns import event_kinds as ek, sanity_day as SD
+from cocbot import event_kinds as ek
+from cocbot.campaigns import sanity_day as SD
 from cocbot.campaigns.self_help import phase_event
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.rulesets import PULP

@@ -7,12 +7,13 @@ from apps.discord_bot.play.sanity.table_targets import Target, channel_linked, n
 from apps.discord_bot.play.sanity.table_views import table_view
 from apps.discord_bot.posts import announcer, replies
 
-from cocbot.campaigns import event_kinds as ek, sanity_day as SD
+from cocbot import event_kinds as ek
+from cocbot.campaigns import sanity_day as SD
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.sanity_day import assess
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.campaigns.standing import pulp_changed, require_pulp, require_roll
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, render
 from cocbot.pulp import data

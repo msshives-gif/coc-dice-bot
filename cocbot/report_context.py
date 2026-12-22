@@ -5,7 +5,7 @@ import json
 from collections import Counter
 from itertools import groupby, islice
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot import combat_pick, specializations, weapon_list
 from cocbot.campaigns import carried, concealed, keeper_talents
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES, RESOURCES, resource_value

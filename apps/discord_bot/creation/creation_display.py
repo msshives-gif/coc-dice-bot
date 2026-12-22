@@ -14,11 +14,11 @@ from __future__ import annotations
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.i18n import render
-from cocbot.occupations.service import skill_bases
+from cocbot.characters.skill_bases import skill_bases
 from cocbot.ui.creation_text import budget_line, skill_total_label
-from cocbot.ui.pulp_text import data_lang
+from cocbot.ui.post_text import data_lang
 from cocbot.pulp import data as pulp_data
-from cocbot.characters.sheet_rest import credit_rating
+from cocbot.characters.sheet_values import credit_rating
 from cocbot import specializations as specs
 
 EMBED_ROOM = 5900                       # Discord allows 6000 characters in one embed

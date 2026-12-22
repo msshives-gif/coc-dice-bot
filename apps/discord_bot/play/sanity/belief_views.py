@@ -11,7 +11,7 @@ from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.panels import OwnedView
 from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns import belief
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 

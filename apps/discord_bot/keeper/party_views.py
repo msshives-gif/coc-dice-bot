@@ -20,7 +20,7 @@ from cocbot.campaigns.sanity_loss import MAX_LOSS_TEXT, parse_loss
 from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT, creature_shown, known_names, shown_as
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE

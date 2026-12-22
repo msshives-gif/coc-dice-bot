@@ -85,12 +85,12 @@ Each family says where the name is written, where it is read, one example, and w
 ### Campaign event kinds (`campaign_events.kind`)
 
 - **Written:** `cocbot/campaigns/service.py::CampaignService._log` and
-  `cocbot/campaigns/sheet_log.py::log_sheet_change`; the kind `game_day` also by `data/sql/118_sanity_day.sql`. Pulp
+  `cocbot/characters/sheet_log.py::log_sheet_change`; the kind `game_day` also by `data/sql/118_sanity_day.sql`. Pulp
   Luck spends are logged as `pulp_<pulp_events kind>` (`cocbot/campaigns/service.py::CampaignService.pulp_change_in_tx`).
 - **Read:** SQL filters on `kind` across `cocbot/` and `apps/`, Python comparisons of `ev.kind` (for example the
   revert code in `cocbot/campaigns/service.py`), the triggers above, and the History renderer
   `cocbot/ui/keeper_text.py::event_line`.
-- **Rule:** use the constants in `cocbot/campaigns/event_kinds.py` for both writes and reads, including SQL.
+- **Rule:** use the constants in `cocbot/event_kinds.py` for both writes and reads, including SQL.
   Migration `data/sql/195_event_kinds.py` changed the following names in History only. The score view
   reads the same rows. All other event kinds keep their spelling.
 - **History text:** the default lookup is `ev_<kind>` with `ev_other` as fallback. The seven direct keys below
@@ -332,7 +332,7 @@ Many TEXT columns are bounded by a CHECK in their table definition, for example 
 
 Skill keys (`investigator_skills`, `investigator_ticks`, `rolls.subject_key`, weapons), talent keys
 (`investigator_talents`, `roll_talents`, `keeper_talent_changes`, `pulp_events.detail_json`), occupation and
-archetype keys, story box keys (`investigators.backstory`, `cocbot/characters/sheet_rest.py::BACKSTORY_KEYS`) and
+archetype keys, story box keys (`investigators.backstory`, `cocbot/characters/sheet_values.py::BACKSTORY_KEYS`) and
 bout table keys and entry names come from `data/` files or seed migrations and are stored as they are. Renaming one
 in a data file orphans the rows that hold it.
 

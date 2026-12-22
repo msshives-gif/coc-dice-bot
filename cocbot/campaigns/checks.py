@@ -27,7 +27,8 @@ from cocbot.campaigns.rules import STANDALONE_PROFILE, CampaignRules, standalone
 from cocbot.campaigns.service import Campaign, CampaignContext, CampaignService
 from cocbot.characters.check_target import CheckTarget, resolve_check_target
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import InvalidState, InvestigatorService
+from cocbot.characters.service import InvestigatorService
+from cocbot.errors import InvalidState
 from cocbot.i18n import Msg, render
 from cocbot.rulesets import PULP, default_ruleset
 

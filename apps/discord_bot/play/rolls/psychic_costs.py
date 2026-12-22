@@ -19,7 +19,7 @@ from apps.discord_bot.posts.questions import Question, QuestionModal
 
 from apps.discord_bot.posts.panels import Ctx, OwnedView, ctx_for
 from cocbot.rolls.outcome import outcome
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs, run_check
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, fallback_name, skill_names_by_lang, Msg, localize
@@ -36,7 +36,7 @@ from cocbot.pulp.service import PulpService
 from cocbot.ui.pulp_text import state_lines, wound_text
 from cocbot.pulp.states import UNCONSCIOUS_CON, held
 from cocbot.campaigns.hits import plan
-from cocbot.pulp.one_tx import one_tx
+from cocbot.db.one_tx import one_tx
 from cocbot.campaigns.questions import check
 from cocbot.characters.check_target import CheckTargetError
 

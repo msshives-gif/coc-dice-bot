@@ -21,16 +21,17 @@ from apps.discord_bot.posts.questions import Question
 from cocbot import specializations as specs
 from cocbot.campaigns import modern
 from cocbot.ui import skills_panel
-from cocbot.characters.service import (CharacterError, UnspentPoints, zero_stops,
-                                       UNSPENT_NOTE_CODES)
+from cocbot.characters.service import zero_stops, UNSPENT_NOTE_CODES
+from cocbot.errors import CharacterError, UnspentPoints
 from cocbot.i18n import label, localize, render, Msg, skill_names, localized_names
 from cocbot.occupations.rules import choice_count, named_slot
-from cocbot.occupations.service import ChoicesChanged, all_skill_keys, load_picks, skill_bases
+from cocbot.occupations.service import ChoicesChanged, all_skill_keys, load_picks
+from cocbot.characters.skill_bases import skill_bases
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
 from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, _clip, balance, fit
 from cocbot.ui.creation_text import occupation_title
 from cocbot.pulp import data as pulp_data
-from cocbot.characters import experience as xp, sheet_rest as sr
+from cocbot.characters import experience as xp, sheet_values as sr
 from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
 from cocbot.export import sheet_import as si
 from cocbot.ui.pulp_text import talent_display

@@ -11,13 +11,14 @@ from __future__ import annotations
 import json
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.characters.models import Investigator
-from cocbot.i18n import Msg, NamesByLang, label, localize, render, timestamp, timestamp_boundary
+from cocbot.i18n import Msg, NamesByLang, label, localize, render, timestamp
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
+from cocbot.ui.post_text import FIELD_LIMIT, MESSAGE_LIMIT, data_lang, split_groups
 
 # /pulp table choices (3.1-3.3, 4.3, 1.8) and /pulp reference topics (items marked "ref").
 TABLES = ("bout_real_time", "bout_summary", "insane_talents", "failed_casting", "random_talents",
@@ -26,49 +27,7 @@ REFERENCE_TOPICS = ("luck", "healing", "dying", "combat", "psychic", "casting", 
                     "sanity", "firearms")
 _REF_KEYS = {"firearms": ("b16d_reftopic_firearms", "b16d_ref_firearms", "b16d_ref_title")}  # both rulesets
 TALENT_KINDS = ("pulp", "insane")
-
-
-# --- message size and English-only data --------------------------------------------------------
-
-MESSAGE_LIMIT = 2000           # Discord message content
-FIELD_LIMIT = 1024             # embed field value (cannot be split: fits it and counts the rest)
 EMBED_LIMIT = 4000             # embed description as the Pulp prompts use it
-
-
-def split_message(text: str, limit: int = MESSAGE_LIMIT) -> List[str]:
-    """The parts to send for ``text``, each at most ``limit`` characters, split at line ends (a
-    single longer line is split inside it). Keep blank lines within a part, but skip parts
-    Discord cannot send because they contain only whitespace."""
-    parts: List[str] = []
-    current: Optional[str] = None
-    for line in text.split("\n"):
-        split = False
-        while len(line) > limit:
-            if current is not None:
-                parts.append(current)
-                current = None
-            end = timestamp_boundary(line, limit) or limit
-            parts.append(line[:end])
-            line, split = line[end:], True
-        if split and not line:
-            continue
-        if current is None:
-            current = line
-        elif len(current) + 1 + len(line) <= limit:
-            current += "\n" + line
-        else:
-            parts.append(current)
-            current = line
-    if current is not None:
-        parts.append(current)
-    return [part for part in parts if part.strip()]
-
-
-def data_lang(lang: str) -> str:
-    """The language for a line that carries English-only data (talent names and summaries, table
-    entries): bilingual mode shows such a line once, in English, instead of the same data twice
-    (the Talents step does the same)."""
-    return "en" if lang == "both" else lang
 
 
 # --- names -----------------------------------------------------------------------------------------
@@ -949,46 +908,6 @@ def random_talents_messages(rolled, lang: str, wanted: Optional[int] = None, cam
     return split_groups(*random_talents_groups(rolled, lang, wanted, campaign, about), limit=limit)
 
 
-def split_groups(head: Sequence[str], groups: Sequence[Sequence[str]], tail: Sequence[str] = (),
-                 limit: int = MESSAGE_LIMIT) -> List[str]:
-    """Lines in messages of at most ``limit`` characters that break only between groups (one group per
-    talent: its heading line, then its part lines), so no message starts with a part line whose heading is in the
-    previous one. A group too long for one message is split at its line ends, its heading repeated at the start of
-    each further message. Nothing is dropped (a single line longer than the limit is cut as ``split_message`` cuts)."""
-    messages: List[str] = []
-    current: List[str] = list(head)
-
-    def size(lines: Sequence[str]) -> int:
-        return len("\n".join(lines))
-
-    def flush() -> None:
-        nonlocal current
-        if current:
-            messages.extend(split_message("\n".join(current), limit))
-        current = []
-
-    for group in groups:
-        group = list(group)
-        if current and size(current + group) > limit:
-            flush()
-        if size(current + group) <= limit:
-            current += group
-            continue
-        heading = group[0]          # too long for one message: split it, the heading starts each message
-        for line in group:
-            if current and size(current + [line]) > limit:
-                flush()
-                if line is not heading:
-                    current = [heading]
-            current.append(line)
-    for line in tail:
-        if current and size(current + [line]) > limit:
-            flush()
-        current.append(line)
-    flush()
-    return messages
-
-
 # --- talents on the sheet (1.8, 2.19, 3.3) -------------------------------------------------------------
 
 def _list_part_text(part, lang: str, key: Optional[str] = None, campaign: bool = False) -> str:
@@ -1181,13 +1100,13 @@ def reference_text(topic: str, lang: str) -> str:
 
 
 __all__ = [
-    "EMBED_LIMIT", "MESSAGE_LIMIT", "REFERENCE_TOPICS", "TABLES", "TALENT_KINDS", "check_talent_lines", "data_lang",
+    "EMBED_LIMIT", "REFERENCE_TOPICS", "TABLES", "TALENT_KINDS", "check_talent_lines",
     "apply_button_label", "declare_choice_label", "roll_talent_field", "roll_talent_lines",
     "held_parts", "manual_detail", "manual_part_lines", "moment_lines", "tag", "tag_mark", "talent_check_lines",
     "talent_luck_lines", "part_list_lines", "part_luck", "random_talents_groups", "random_talents_messages",
-    "split_groups", "talents_messages", "who_line", "keeper_applies", "part_name", "roll_event_detail", "row_mode",
-    "split_message", "check_talents", "confirm_text",
-    "FIELD_LIMIT", "heal_text", "keeper_pulp_field", "luck_cost_talents", "luck_prompt_lines", "needs_pulp_text",
+    "talents_messages", "who_line", "keeper_applies", "part_name", "roll_event_detail", "row_mode",
+    "check_talents", "confirm_text",
+    "heal_text", "keeper_pulp_field", "luck_cost_talents", "luck_prompt_lines", "needs_pulp_text",
     "outcome_text", "pulp_event_detail",
     "random_talents_text", "recent_recovery_text", "recovery_table", "recovery_text", "reference_text", "rules_pulp_summary",
     "ruleset_name", "table_text", "talent_change_text", "talent_display", "talent_kind", "talent_summary",

@@ -18,11 +18,13 @@ from functools import lru_cache
 from typing import Optional, Tuple
 from dataclasses import replace
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import SANITY_BOUT as BOUT_EVENT, SANITY_BOUT_OVER as BOUT_OVER
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import SANITY_BOUT as BOUT_EVENT, SANITY_BOUT_OVER as BOUT_OVER
 from cocbot.i18n import Msg, render
 from cocbot.pulp import data
 from cocbot.rulesets import PULP
+from cocbot.errors import CharacterError
+from cocbot.campaigns.adjust_parse import parse_adjust
 
 BOUT_TABLES_PULP = ("bout_real_time", "bout_summary")
 BOUT_TABLES_7E = ("bout_real_time_7e", "bout_summary_7e")
@@ -270,8 +272,6 @@ def typed_loss_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id:
     if not text:
         return None
     from cocbot.campaigns.service import CampaignService, resource_value
-    from cocbot.characters.service import CharacterError
-    from cocbot.campaigns.adjust_parse import parse_adjust
     svc = CampaignService(conn)
     p = svc._participant(int(campaign_id), int(investigator_id))
     if p is None or p.status != "active":

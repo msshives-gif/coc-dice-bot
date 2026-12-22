@@ -14,7 +14,7 @@ from unittest import mock
 from cocbot.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
-from cocbot.ui import pulp_text as T
+from cocbot.ui import post_text, pulp_text as T
 from tests import test_pulp_discord_play as play
 from tests.helpers import fresh_db
 from tests.fakes import HAVE_DISCORD
@@ -141,7 +141,7 @@ class TagInvariantTests(unittest.TestCase):
         inv = SimpleNamespace(name="Ada", talents=("tough_guy", "lore", "resilient", "insane_strength"))
         for lang in LANGS:
             text = T.talents_text(inv, lang)
-            dl = T.data_lang(lang)
+            dl = post_text.data_lang(lang)
             marks = (render("pp_tag_auto", dl), render("pp_tag_manual", dl), render("pp_tag_creation", dl))
             for key in inv.talents:
                 for p in R.talent_parts(key):
@@ -169,7 +169,7 @@ class TagInvariantTests(unittest.TestCase):
         self.assertTrue(lines[3].startswith("🌀 **Insane strength** ✋ `/check declare:insane_strength` (insane talent)"), lines[3])
 
     def test_refusal_names_the_command_that_uses_the_talent(self):
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         from cocbot.pulp.service import PulpService
         svc = PulpService.__new__(PulpService)
         hero = SimpleNamespace(inv=SimpleNamespace(talents=("resilient", "hardened")))

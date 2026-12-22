@@ -17,7 +17,7 @@ from apps.discord_bot.play.rolls.roll_views import roll_view
 from cocbot.rolls.check_run import CheckArgs, PickWithdrawn, RequestGone, run_check
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS

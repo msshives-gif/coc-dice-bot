@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cocbot.config import settings  # noqa: E402
 from cocbot.db.connection import connect  # noqa: E402
-from cocbot.db.bootstrap import bootstrap  # noqa: E402
+from cocbot.bootstrap import bootstrap  # noqa: E402
 from cocbot.db.migrate import applied_versions  # noqa: E402
 
 

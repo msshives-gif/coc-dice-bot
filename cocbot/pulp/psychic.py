@@ -30,7 +30,8 @@ from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.hits import dead
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.service import CampaignService, resource_max, resource_value
-from cocbot.characters.service import InvalidState, NotFound, ValidationError, refuse_if_playing, touch
+from cocbot.characters.service import refuse_if_playing, touch
+from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, age_seconds
 from cocbot.mechanics import dice

@@ -9,12 +9,13 @@ from cocbot.campaigns.checks import plan_check, rules_note
 from cocbot.campaigns.rules import STANDALONE_PROFILE, CampaignRules, standalone_profile
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import resolve_check_target
-from cocbot.characters.service import InvalidState, InvestigatorService, ValidationError
+from cocbot.characters.service import InvestigatorService
+from cocbot.errors import InvalidState, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.mechanics import dice, generation
 from cocbot.mechanics.checks import CheckRules, SuccessLevel
 from cocbot.mechanics.derived import compute_derived
-from cocbot.occupations.service import skill_bases
+from cocbot.characters.skill_bases import skill_bases
 from cocbot.rolls.rules import RollFacts, improvement_check_earned, luck_eligibility, luck_options
 from cocbot.rolls.service import RollService
 from cocbot import rulesets

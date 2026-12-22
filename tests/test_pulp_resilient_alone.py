@@ -7,7 +7,7 @@ unchanged beside it.
 import json
 import unittest
 
-from cocbot.characters.service import InvalidState
+from cocbot.errors import InvalidState
 from cocbot.ui import pulp_text as T
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD

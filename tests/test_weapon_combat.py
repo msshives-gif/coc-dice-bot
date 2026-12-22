@@ -44,7 +44,7 @@ class CombatTests(rs.KeeperAdjustBase):
     def setUp(self):
         super().setUp()
         from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         with self.conn() as c:
             for skill, value in (("Brawl", 60), ("Handgun", 60), ("Submachine Gun", 47)):
                 InvestigatorService(c).set_skill(ALICE, self.ada_id, skill, value)
@@ -178,7 +178,7 @@ class CombatTests(rs.KeeperAdjustBase):
     def test_a_replaced_roll_keeps_its_range(self):
         # very long range, a penalty die: 02 and 72, the 72 stands (a failure); Beady Eye removes the penalty die, so
         # the 02 stands (Extreme met, not 01): the damage-by-range weapon does its very long 1D3, an ordinary hit
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         play.PulpDiscordTests.give(self, "beady_eye")
         with self.conn() as c:
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Scatter", skill="Handgun", damage="2D6/1D6/1D3")
@@ -192,7 +192,7 @@ class CombatTests(rs.KeeperAdjustBase):
     def test_damage_rolled_ends_talents_and_luck_unless_unreadable(self):
         """Beady Eye replaced a roll whose damage was already rolled, so one attack dealt damage twice; and a
         formula the bot cannot read locked Luck though nothing was rolled."""
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         from cocbot.rolls.service import RollService
         play.PulpDiscordTests.give(self, "beady_eye")
         with self.conn() as c:
@@ -246,7 +246,7 @@ class CombatTests(rs.KeeperAdjustBase):
         """Shotgun shot impaled, a crossbow added half the damage bonus, a whip's written half DB was ignored
         (Keeper Rulebook pp. 401-406). Ada's damage bonus is 1D4."""
         from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Rifle/Shotgun", 60)
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Bow", 60)
@@ -266,7 +266,7 @@ class CombatTests(rs.KeeperAdjustBase):
     def test_absorbed_shot_can_be_reassigned_after_a_later_wound(self):
         from cocbot.combat_apply import apply_damage
         from cocbot.campaigns.service import CampaignService
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         shot = self.check("Handgun", 1, 3, weapon=".38 revolver")
         post = self.damage(shot, "revolver", 3).response.calls[0][2]["view"]
         SheetRestService(self.reader).set_armour(ALICE, self.ada_id, 5)
@@ -352,7 +352,8 @@ class CombatTests(rs.KeeperAdjustBase):
                          [(self.erin_id, "21"), (self.erin_id, "17")])
 
     def test_a_semi_automatic_weapon_refuses_bullets(self):
-        from cocbot.characters.sheet_rest import SheetRestService, load_weapons
+        from cocbot.characters.sheet_edit import SheetRestService
+        from cocbot.characters.sheet_values import load_weapons
         with self.conn() as c:
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Glock", skill="Handgun", damage="1D10",
                                            attacks="1 (3) semi-automatic", ammo="15")
@@ -364,7 +365,7 @@ class CombatTests(rs.KeeperAdjustBase):
 
 
     def test_modern_assault_rifle_uses_the_switch_at_roll_and_add(self):
-        from cocbot.characters.sheet_rest import load_weapons
+        from cocbot.characters.sheet_values import load_weapons
         self.keeper_cmd("rules", play.it(KEEPER, TABLE), modern=True)
         attack = self.check("Rifle/Shotgun", *([1] * 12), weapon="AK-47", bullets=3)
         self.assertEqual(self.q("SELECT subject_key FROM rolls"), [("submachine_gun",)])
@@ -377,7 +378,7 @@ class CombatTests(rs.KeeperAdjustBase):
 
     def test_a_disposable_law_does_not_assume_a_reload(self):
         from cocbot import weapon_list as WL
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         self.keeper_cmd("rules", play.it(KEEPER, TABLE), modern=True)
         SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, **WL.sheet_fields(WL.get("law"), "pulp", "zh"))
         self.check("Heavy Weapons", 1, 1, weapon="list:law")
@@ -401,7 +402,7 @@ class CombatTests(rs.KeeperAdjustBase):
 
     def test_impale_marks_follow_the_investigators_book(self):
         from cocbot import weapon_list as WL
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         add = SheetRestService(self.reader).add_weapon
         sword = WL.get("sword_heavy")
         hero = add(ALICE, self.ada_id, **WL.sheet_fields(sword, "pulp", "en"))
@@ -421,7 +422,8 @@ class CombatTests(rs.KeeperAdjustBase):
         from apps.discord_bot.posts.panels import Ctx
         from cocbot import weapon_list as WL
         from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_rest import SheetRestService, WEAPON_NAME_MAX, load_weapons
+        from cocbot.characters.sheet_edit import SheetRestService, WEAPON_NAME_MAX
+        from cocbot.characters.sheet_values import load_weapons
         for entry in WL.weapons():
             for lang in ("en", "zh"):
                 self.assertLessEqual(len(entry[lang]), WEAPON_NAME_MAX, entry["id"])
@@ -504,7 +506,8 @@ class CombatTests(rs.KeeperAdjustBase):
         weapon brings its magazine's size; the rounds come off once."""
         from cocbot import weapon_list as WL
         from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_rest import SheetRestService, load_weapons
+        from cocbot.characters.sheet_edit import SheetRestService
+        from cocbot.characters.sheet_values import load_weapons
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Rifle/Shotgun", 60)
             SheetRestService(c).add_weapon(ALICE, self.ada_id, **WL.sheet_fields(WL.get("g12_semi"), "pulp", "en"))
@@ -613,7 +616,7 @@ class CombatTests(rs.KeeperAdjustBase):
         """Paid before the roll the 10 Luck was taken for nothing, a second payment for one hit
         bought nothing, and with two attacks waiting the die went to the older. Now the payment is refused in words
         before any Luck is taken unless a melee hit is there to take it, and goes to the newest hit, named."""
-        from cocbot.characters.service import CharacterError
+        from cocbot.errors import CharacterError
         from cocbot.pulp.service import PulpService
         from tests.test_keeper_adjust import GUILD
         play.PulpDiscordTests.give(self, "heavy_hitter")
@@ -718,7 +721,7 @@ class CombatTests(rs.KeeperAdjustBase):
         is asked first, privately, nothing rolled until then; a list weapon for another skill is refused naming the
         skill; the post names the weapon with one damage button; a list weapon not on the sheet is offered to it; No
         weapon rolls past a warning with no damage button; Dodge asks nothing."""
-        from cocbot.characters.sheet_rest import load_weapons
+        from cocbot.characters.sheet_values import load_weapons
         i = self.check("Handgun", 1, 4)
         kw = i.response.calls[0][2]
         pick = kw["view"]
@@ -770,7 +773,7 @@ class CombatTests(rs.KeeperAdjustBase):
         malfunction (no round) with a hit fired a free shot."""
         from apps.discord_bot.sheet.sheet_pages import WeaponModal
         from apps.discord_bot.posts.panels import Ctx
-        from cocbot.characters.sheet_rest import load_weapons
+        from cocbot.characters.sheet_values import load_weapons
         with self.conn() as c:
             c.execute("UPDATE investigator_weapons SET malfunction=96, ammo='6' WHERE name='.38 revolver'")
             c.commit()
@@ -830,7 +833,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertIsNotNone(post.response.calls[0][2]["view"].apply_button)
 
     def test_typed_dynamite_uses_the_standard_blast_and_impale(self):
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         from tests.test_keeper_adjust import BOB, LAMP_CH
         SheetRestService(self.reader).add_weapon(BOB, self.bob_id, name="炸药", skill="Throw", damage="4D10")
         roll = play.it(BOB, LAMP_CH)
@@ -846,7 +849,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(1,)])
 
     def test_one_grenade_can_hit_the_thrower_and_another_hero_once_each(self):
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         SheetRestService(self.reader).set_armour(ERIN, self.erin_id, 2)
         roll = self.check("Throw", 5, 1, weapon="list:grenade")
         view = self.damage(roll, "grenade", 5, 6, 6, 6).response.calls[0][2]["view"]

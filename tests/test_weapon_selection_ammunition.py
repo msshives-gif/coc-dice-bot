@@ -9,7 +9,7 @@ class WeaponQuestionTests(rs.KeeperAdjustBase):
     def setUp(self):
         super().setUp()
         from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Handgun", 60)
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name=".38 revolver", skill="Handgun", damage="1D10",
@@ -59,7 +59,7 @@ class WeaponQuestionTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.45 revolver'"), [("4",)])
 
     def test_the_weapon_question_keeps_a_sheet_gun_with_a_modern_alias(self):
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name="M3", skill="Rifle/Shotgun",
                                                  damage="1D10", ammo="5", ammo_capacity=5)
         pick = self.ask("Rifle/Shotgun")

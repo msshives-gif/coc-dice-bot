@@ -933,7 +933,8 @@ was used on; roll outcomes follow Luck. Migration 143 records Keeper rulings and
 
 ### The rest of the sheet
 
-The paper investigator sheet's other parts are on the bot's sheet too (migration 112, `cocbot/characters/sheet_rest.py`):
+The bot also supports the following parts of the paper sheet (migration 112).
+`cocbot/characters/sheet_values.py` reads them and `cocbot/characters/sheet_edit.py` handles edits.
 
 - **Pages.** The sheet has three pages, turned with buttons under it (`/character view`, the editor's **Story & gear**
   button, and the Keeper's sheet from `/keeper sheet` or the Console): **Sheet** (as before, plus money, the first

@@ -19,15 +19,17 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import KEEPER_CHARACTERISTIC as CHAR_EVENT, KEEPER_SKILL as SKILL_EVENT
+from cocbot import event_kinds as ek, specializations as specs
+from cocbot.event_kinds import KEEPER_CHARACTERISTIC as CHAR_EVENT, KEEPER_SKILL as SKILL_EVENT
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.models import CHAR_COLUMNS, Investigator
-from cocbot.characters.service import InvalidState, InvestigatorService, NotFound, ValidationError
+from cocbot.characters.service import InvestigatorService
+from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg, render, skill_names
-from cocbot.pulp.one_tx import one_tx
+from cocbot.db.one_tx import one_tx
 from cocbot.mechanics.generation import characteristic_max
-from cocbot.campaigns.sheet_log import as_keeper, followed
+from cocbot.characters.sheet_log import as_keeper, followed
+from cocbot.characters.skill_bases import skill_bases
 
 _VALUE = re.compile(r"^([+-]?)\s*(\d{1,4})$")
 CHAR_RANGE = (0, 99)
@@ -119,7 +121,6 @@ def _target(conn: sqlite3.Connection, text: object) -> Tuple[str, str]:
     sd = resolve_skill(raw, conn=conn)
     if sd is not None:
         return "skill", sd.key
-    from cocbot import specializations as specs
     parsed = specs.parse_name(conn, raw)
     if parsed is not None:
         return "skill", raw                 # a specialization not defined yet: the writer defines it
@@ -129,7 +130,6 @@ def _target(conn: sqlite3.Connection, text: object) -> Tuple[str, str]:
 def _follows(conn: sqlite3.Connection, before: Investigator, after: Investigator) -> List[Tuple[str, object, object]]:
     """What moved with the change: maxima, current values, the derived values, Dodge and Language (Own) bases when the
     skill is not trained."""
-    from cocbot.occupations.service import skill_bases
     a, b = before.derived(), after.derived()
     out: List[Tuple[str, object, object]] = []
     for what, x, y in (("hp_max", a.hp_max, b.hp_max), ("hp", before.hp, after.hp),
@@ -148,7 +148,6 @@ def _follows(conn: sqlite3.Connection, before: Investigator, after: Investigator
 def change_snapshot(conn, inv):
     """The field is free text, so its identity isn't known until submission."""
     from cocbot.db import repo_investigators as repo
-    from cocbot.occupations.service import skill_bases
     return dict(char=inv.characteristics, skill={**skill_bases(conn, inv), **inv.skills},
                 believer=inv.believer, talents={k: [kind, source, note] for k, kind, source, note
                                                in repo.load_talents(conn, inv.id)})
@@ -164,7 +163,6 @@ def keeper_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
 
 def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, reason, seen=None) -> KeeperChange:
     from cocbot.db import repo_investigators as repo
-    from cocbot.occupations.service import skill_bases
     svc = CampaignService(conn)
     entry = svc.entry(actor_id, campaign_id, investigator_id)        # Keeper roles; an active participant
     camp = svc.require_keeper(actor_id, campaign_id)
@@ -280,7 +278,6 @@ def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
     death (Keeper Rulebook p. 37): the participant holds the Dead mark the wound rules use (set once; the Keeper
     removes it on the Console when the change was a mistake, ours)."""
     from cocbot.db import repo_investigators as repo
-    from cocbot.occupations.service import skill_bases
     after = repo.get(conn, before.id)
     hp = getattr(writer, "hp_receipt", None)
     raised: List[Tuple[str, int, int]] = []
@@ -341,7 +338,6 @@ _BASE_OF = {"DEX": "dodge", "EDU": "language_own"}
 def _new_spec_base(conn: sqlite3.Connection, what: object, key: str) -> int:
     """The base a specialization not defined yet would get (its family's, or the fixed base of a
     custom skill), as the writer defines it (specializations.ensure); 0 when it has none."""
-    from cocbot import specializations as specs
     parsed = specs.parse_name(conn, " ".join(str(what or "").split()))
     if parsed is None:
         return 0

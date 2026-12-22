@@ -13,18 +13,18 @@ from apps.discord_bot.play.combat.damage_text import blast_lines, damage_weapon,
 from cocbot import combat as C
 from cocbot.combat_apply import Applied, free_reverted
 from cocbot.combat_damage import _investigator
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.combat_sets import _with_run
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.rulesets import PULP
-from cocbot.ui.pulp_text import split_message
+from cocbot.ui.post_text import split_message
 from cocbot.ui.quick_adjust_text import result_text, format_hit
 from cocbot.rolls.service import RollService
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.skill_names import skill_name
 from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held, MAJOR_WOUND, STABILISED
-from cocbot.pulp.one_tx import one_tx
+from cocbot.db.one_tx import one_tx
 
 log = logging.getLogger(__name__)
 
@@ -178,7 +178,7 @@ class DamageView(QuestionView):
         try:
             with get_conn(self.db_path) as conn:
                 roster = CampaignService(conn).roster(interaction.user.id, d.campaign_id)
-                from cocbot.characters.sheet_rest import load
+                from cocbot.characters.sheet_values import load
                 people = [(e.investigator.id, e.investigator.name, load(conn, e.investigator.id).armour) for e in roster]
                 if d.detail.get("blast_yards"):
                     people = [p for p in people if str(p[0]) not in d.detail.get("applied_hits", {})]

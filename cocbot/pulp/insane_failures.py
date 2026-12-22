@@ -7,7 +7,7 @@ from typing import Optional
 
 from cocbot import combat
 from cocbot.rolls.outcome import outcome
-from cocbot.characters.service import InvalidState
+from cocbot.errors import InvalidState
 from cocbot.i18n import Msg
 from cocbot.mechanics import dice
 from cocbot.pulp import augment, roll_talents as RT

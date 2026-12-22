@@ -61,7 +61,7 @@ class IntegrationTests(unittest.TestCase):
         from apps.discord_bot.sheet.characters_cog import CharacterCog
         from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.play.luck.pulp_cog import PulpCog
-        from cocbot.db.bootstrap import bootstrap
+        from cocbot.bootstrap import bootstrap
         from cocbot.db.connection import get_conn
 
         self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "coc7e"})
@@ -256,7 +256,8 @@ class IntegrationTests(unittest.TestCase):
     def test_confirmation_lists_exactly_what_this_hero_loses(self):
         """The confirmation lists preview_switch_ruleset's codes for this hero; a refusal comes first."""
         from apps.discord_bot.creation.pulp_options import render_ruleset
-        from cocbot.characters.service import CharacterError, InvestigatorService
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.errors import CharacterError
         iid = self.hero(archetype="beefcake", talents=("keen_vision", "hardened"), select=False)
         embed, _ = self.build(lambda: render_ruleset(self.ctx(), iid))
         self.assertIn("**The switch clears:** characteristics, Luck, archetype and core characteristic, talents.",
@@ -415,7 +416,7 @@ class IntegrationTests(unittest.TestCase):
     def test_basic_finish_reads_the_campaign_count_again_at_confirmation(self):
         from apps.discord_bot.sheet.editor_views import render_panel
         from cocbot.campaigns.service import CampaignService
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         cid = self.campaign()
         iid = self.hero(archetype="cold_blooded", talents=("lucky", "keen_vision"))
         with self.conn() as c:

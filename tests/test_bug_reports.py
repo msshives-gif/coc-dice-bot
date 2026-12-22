@@ -15,7 +15,7 @@ from cocbot.campaigns.checks import plan_check
 from cocbot.campaigns.quick_adjust import keeper_adjust
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
-from cocbot.characters.sheet_rest import SheetRestService
+from cocbot.characters.sheet_edit import SheetRestService
 from cocbot.config import settings
 from cocbot.db.connection import get_conn
 from cocbot.db.migrate import MIGRATIONS_DIR

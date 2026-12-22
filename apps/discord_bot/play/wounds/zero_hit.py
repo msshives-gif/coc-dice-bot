@@ -8,7 +8,8 @@ from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot.campaigns.hits import zero_stamp as stamp, plan
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, refuse_if_playing, touch
+from cocbot.characters.service import InvestigatorService, refuse_if_playing, touch
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import states_std
 from cocbot.rulesets import PULP

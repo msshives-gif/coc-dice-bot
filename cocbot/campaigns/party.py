@@ -17,10 +17,10 @@ import sqlite3
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES, resource_max, resource_value
 from cocbot.characters.check_target import CheckTargetError, resolve_check_target
-from cocbot.characters.service import ValidationError, InvalidState, NotFound
+from cocbot.errors import ValidationError, InvalidState, NotFound
 from cocbot.i18n import Msg, render
 from cocbot.pulp.states import DEAD, DYING, KEYS, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, condition_text, keys_of
 from cocbot.rolls.rules import NO_DICE_SUBJECTS

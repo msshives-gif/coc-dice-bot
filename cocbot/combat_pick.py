@@ -18,8 +18,9 @@ import sqlite3
 from dataclasses import asdict, dataclass, replace
 from typing import List, Optional
 
-from cocbot.characters.service import InvalidState
+from cocbot.errors import InvalidState
 from cocbot.i18n import Msg
+from cocbot.characters.sheet_values import Weapon, load_weapons
 
 SHEET, LIST, UNARMED, NONE = "sheet", "list", "unarmed", "none"
 UNARMED_SKILL = "brawl"         # unarmed fighting is Brawl (Keeper Rulebook p. 64)
@@ -51,11 +52,10 @@ class Pick:
         return self.source != NONE
 
     def weapon(self):
-        """The pick as a sheet weapon (cocbot.characters.sheet_rest.Weapon) for the damage code; None when unarmed or
+        """The pick as a sheet weapon (cocbot.characters.sheet_values.Weapon) for the damage code; None when unarmed or
         none. A list weapon's id is 0 (it is on no sheet)."""
         if self.source not in (SHEET, LIST):
             return None
-        from cocbot.characters.sheet_rest import Weapon
         return Weapon(int(self.weapon_id or 0), self.name, self.skill or "", self.damage, self.attacks, self.range,
                       self.ammo, self.malfunction, self.impales, self.db_share)
 
@@ -86,7 +86,6 @@ def _ruleset(plan) -> Optional[str]:
 
 
 def sheet_weapons(conn: sqlite3.Connection, investigator_id: int, skill_key: str) -> list:
-    from cocbot.characters.sheet_rest import load_weapons
     return [w for w in load_weapons(conn, int(investigator_id)) if w.skill_key == skill_key]
 
 
@@ -241,7 +240,6 @@ def live_weapon(conn: sqlite3.Connection, investigator_id: Optional[int], pick: 
     pick is not from the sheet."""
     if pick is None or pick.source != SHEET or investigator_id is None or pick.weapon_id is None:
         return None
-    from cocbot.characters.sheet_rest import load_weapons
     return next((w for w in load_weapons(conn, int(investigator_id)) if w.id == pick.weapon_id), None)
 
 

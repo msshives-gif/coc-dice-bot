@@ -14,26 +14,18 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from cocbot.campaigns.creation import creation_rules, creation_talent_problems, talents_in_force
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import (
-    SKILL_MAX,
-    CharacterError,
-    InvalidState,
-    InvestigatorService,
-    NotFound,
-    UnspentPoints,
-    ValidationError,
-    parse_int,
-)
+from cocbot.characters.service import SKILL_MAX, InvestigatorService, parse_int
+from cocbot.errors import CharacterError, InvalidState, NotFound, UnspentPoints, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill, skill_display_names
 from cocbot.i18n import Msg, render
 from cocbot.mechanics import generation
-from cocbot.mechanics.derived import eval_derived_formula
+from cocbot.characters.skill_bases import skill_bases
 from cocbot.occupations import catalogue
 from cocbot.occupations.catalogue import CatalogueError, Occupation
-from cocbot.rulesets import base_override, normalize
+from cocbot.rulesets import normalize
 from cocbot.pulp import data as pulp_data
-from cocbot.pulp import quick_skills as QS
+from cocbot.pulp import quick_skills as QS, rules as pulp_rules
 from cocbot import specializations as specs
 from cocbot.occupations.rules import (
     CTHULHU_MYTHOS,
@@ -110,21 +102,6 @@ class ArchetypeRejected(ValidationError):
     def __init__(self, result: ArchetypeBatchResult) -> None:
         self.result = result
         super().__init__(result.errors[0] if len(result.errors) == 1 else "\n".join(result.errors))
-
-
-def skill_bases(conn: sqlite3.Connection, inv: Investigator) -> Dict[str, Optional[int]]:
-    """Base value of every skill for this investigator (Dodge/Language (Own) derived;
-    the investigator's ruleset may override a base, e.g. Pulp Computer Use 00)."""
-    out: Dict[str, Optional[int]] = {}
-    for r in conn.execute("SELECT key, base, is_derived, derived_formula FROM skill_defs"):
-        if r["is_derived"]:
-            out[r["key"]] = eval_derived_formula(r["derived_formula"] or "", inv.characteristics)[0]
-        else:
-            out[r["key"]] = int(r["base"])
-        override = base_override(inv.ruleset, r["key"])
-        if override is not None:
-            out[r["key"]] = override
-    return out
 
 
 def all_skill_keys(conn: sqlite3.Connection, ruleset: Optional[str] = None) -> List[str]:
@@ -851,7 +828,6 @@ class CreationService:
     def _pulp_checks(self, inv: Investigator, c: CreationCheck, points: Dict[str, Tuple[int, int]],
                      arch_points: Dict[str, int], talents_allowed: Optional[int], names: Dict[str, str],
                      occupation_key: Optional[str] = None) -> None:
-        from cocbot.pulp import rules as pulp_rules
         arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
         if arch is None or not inv.core_characteristic:
             c.errors.append(Msg("archetype_required"))
@@ -1300,4 +1276,4 @@ class CreationService:
 
 __all__ = ["ArchetypeRejected", "BatchRejected", "QuickRejected", "CharacterError", "CreationService", "MODE_ADD", "MODE_SET", "STEPS",
            "UnspentPulpPoints", "archetype_skill_keys", "load_archetype_points", "load_package_points", "load_picks", "load_points",
-           "skill_bases", "skill_offered", "sync_allocated_skills", "talent_starting_values"]
+           "skill_offered", "sync_allocated_skills", "talent_starting_values"]

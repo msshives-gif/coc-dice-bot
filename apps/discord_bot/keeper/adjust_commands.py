@@ -17,10 +17,10 @@ from apps.discord_bot.keeper.magic_point_shortfall import ask_magic
 from cocbot.campaigns.questions import absolute_values
 from cocbot.campaigns.quick_adjust import find_investigator, keeper_adjust, player_adjust, quick_adjust
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_value
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, Msg
-from cocbot.pulp.one_tx import Shared, one_tx
+from cocbot.db.one_tx import Shared, one_tx
 from cocbot.ui.quick_adjust_text import escape_markdown
 from cocbot.campaigns.sanity_bouts import typed_loss_bout, end_bout
 from cocbot.campaigns.adjust_parse import parse_adjust

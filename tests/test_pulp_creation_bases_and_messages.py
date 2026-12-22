@@ -19,7 +19,7 @@ FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 80, "APP": 50, "INT": 80, "POW":
 class MathematicsBaseTests(unittest.TestCase):
     def test_mathematics_starts_at_ten_in_both_rulesets_and_other_sciences_at_one(self):
         from cocbot.characters.service import InvestigatorService
-        from cocbot.occupations.service import skill_bases
+        from cocbot.characters.skill_bases import skill_bases
         conn = fresh_db()
         svc = InvestigatorService(conn)
         for ruleset in ("coc7e", "pulp"):

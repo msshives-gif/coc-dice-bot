@@ -94,7 +94,7 @@ def _changes(table, old, new, row, mythos):
             for field in ("san_max", "san"):
                 yield field, None, a[field], b[field], b.get(field + "_max")
         if skill == "credit_rating":
-            from cocbot.characters.sheet_rest import money_for
+            from cocbot.characters.sheet_values import money_for
             a, b = (money_for(x.get("value", 0)) for x in (old, new))
             for field in ("spending", "cash", "assets"):
                 if field == "spending" or row[field] is None:

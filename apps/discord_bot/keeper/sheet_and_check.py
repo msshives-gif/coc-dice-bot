@@ -12,7 +12,7 @@ from weakref import WeakValueDictionary
 from typing import Optional
 from types import SimpleNamespace
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from apps.discord_bot.posts.channels import post_channel
 from apps.discord_bot.posts import announcer, replies
 import discord
@@ -22,7 +22,7 @@ from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.concealed import concealed_check, post_concealed, concealed_campaign
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 from cocbot.ui.keeper_text import mention

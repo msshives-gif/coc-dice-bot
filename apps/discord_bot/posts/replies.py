@@ -7,11 +7,12 @@ from sqlite3 import Connection
 
 import discord
 
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import PathLike, get_conn
 from cocbot.i18n import Msg, localized_names, localize
 from cocbot.preferences import get_language, language_from_locale
-from cocbot.ui.pulp_text import readable_rulesets, split_message
+from cocbot.ui.pulp_text import readable_rulesets
+from cocbot.ui.post_text import split_message
 
 log = logging.getLogger(__name__)
 

@@ -12,7 +12,7 @@ from cocbot.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.pulp.roll_talents import Choice, TalentDisplay, declare_choices
-from cocbot.ui import pulp_text as T
+from cocbot.ui import post_text, pulp_text as T
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
 from tests.test_pulp_talent_parts import ALL_TALENTS, LANGS, TAGS, _names
@@ -43,7 +43,7 @@ class SurfaceWalkTests(unittest.TestCase):
                 self.assertTrue(line.startswith(_starts(lang)), (where, lang, line))
 
     def assert_parts_tagged(self, text, key, lang, where):
-        dl = T.data_lang(lang)
+        dl = post_text.data_lang(lang)
         marks = (render("pp_tag_auto", dl), render("pp_tag_manual", dl), render("pp_tag_creation", dl))
         lines = text.split("\n")
         for p in R.talent_parts(key):
@@ -161,7 +161,7 @@ class PartTextTests(unittest.TestCase):
                             self.assertIn(want, "\n".join(T.roll_talent_lines(d, roll, lang)))
 
     def test_held_insane_talent_has_no_fixed_cost(self):
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         from cocbot.pulp.service import PulpService
         svc = PulpService.__new__(PulpService)
         for key, entry in R.insane_talents().items():
@@ -196,7 +196,7 @@ class PartTextTests(unittest.TestCase):
         for m in msgs[1:]:
             self.assertTrue(m.startswith(head), m)
         # control: the old splitter starts a message with a part line
-        old = T.split_message(T.talents_text(inv, "zh"), 700)
+        old = post_text.split_message(T.talents_text(inv, "zh"), 700)
         self.assertTrue(any(not m.startswith(heads) for m in old[1:]))
 
     def test_numbers_in_part_texts_agree_with_the_data(self):

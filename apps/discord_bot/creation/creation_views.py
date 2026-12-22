@@ -23,7 +23,8 @@ from apps.discord_bot.posts.screen_tags import tag_step
 from cocbot import specializations as specs
 from cocbot.characters import age as age_rules
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, check_current
+from cocbot.characters.service import InvestigatorService, check_current
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localized_names, render, skill_names
 from cocbot.occupations.service import CreationService

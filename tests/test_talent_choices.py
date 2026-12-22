@@ -37,7 +37,7 @@ class TalentChoiceTests(_Base):
 
     def test_funded_power_cannot_be_renamed(self):
         from cocbot.pulp.service import PulpService
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         self.give("psychic_power")
         with self.conn() as conn:
             pulp = PulpService(conn)

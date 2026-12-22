@@ -24,14 +24,15 @@ from apps.discord_bot.posts.questions import Question
 
 from cocbot.campaigns.creation import talents_bound
 from cocbot.characters.models import Investigator, STATUS_DRAFT
-from cocbot.characters.service import CharacterError, InvalidState, check_current
+from cocbot.characters.service import check_current
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render, skill_names
 from cocbot.mechanics import generation
 from cocbot.pulp import data as pulp_data, rules as pulp_rules
 from cocbot.pulp.service import PulpService, random_talents
 from cocbot.rulesets import PULP
-from cocbot.ui.pulp_text import data_lang
+from cocbot.ui.post_text import data_lang
 
 NAV_STEPS = ("archetype", "talents", "occupation", "choices", "allocation", "review")
 NAV_CODES = {"archetype": "pc_nav_archetype", "talents": "pc_nav_talents", "occupation": "nav_occupation",

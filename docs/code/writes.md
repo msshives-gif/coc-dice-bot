@@ -97,6 +97,12 @@ start-up sweep, private and quiet changes, and a private roll whose Luck change 
 
 ## Where transactions begin and end
 
+Read backstory, money and weapons with `cocbot/characters/sheet_values.py::load` and
+`cocbot/characters/sheet_values.py::money_for`. For skills, `cocbot/characters/sheet_values.py::skill_values`
+uses `cocbot/characters/skill_bases.py::skill_bases` for any value the player has not set.
+Write through `cocbot/characters/sheet_edit.py::SheetRestService`. Its backstory and key connection
+edits use `cocbot/characters/sheet_log.py::log_sheet_change` in the same transaction.
+
 Find the openers with `grep -rn "BEGIN IMMEDIATE" apps cocbot scripts` and
 `grep -rn "one_tx(" apps cocbot`. There are several patterns, and one call path can mix them.
 
@@ -107,8 +113,8 @@ Find the openers with `grep -rn "BEGIN IMMEDIATE" apps cocbot scripts` and
   `cocbot/pulp/roll_talents.py::RollTalentService._begin`, `_begin` in `cocbot/rolls/opposed.py`,
   `cocbot/rolls/improvement.py` and `cocbot/campaigns/wounds.py`, and `_tx` in `cocbot/pulp/amnesia.py`. On a
   plain connection the first line commits whatever the caller had not committed yet.
-- **One transaction for several writers.** `cocbot/pulp/one_tx.py::one_tx` issues one `BEGIN IMMEDIATE`
-  and yields a `cocbot/pulp/one_tx.py::Shared` connection. On it a writer's `BEGIN` becomes a savepoint,
+- **One transaction for several writers.** `cocbot/db/one_tx.py::one_tx` issues one `BEGIN IMMEDIATE`
+  and yields a `cocbot/db/one_tx.py::Shared` connection. On it a writer's `BEGIN` becomes a savepoint,
   its commit releases the savepoint and its rollback undoes only its own writes. Everything commits when
   the block ends, and an exception rolls it all back. Inside it, `in_transaction` is false until a nested
   `BEGIN`, so the hand-rolled writers nest without committing early. `one_tx(conn, dry=True)` always rolls

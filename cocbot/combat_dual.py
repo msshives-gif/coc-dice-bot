@@ -17,7 +17,7 @@ import dataclasses
 from typing import Optional
 
 from cocbot import combat as C
-from cocbot.characters.service import InvalidState
+from cocbot.errors import InvalidState
 from cocbot.i18n import Msg, render
 from cocbot.rulesets import PULP
 from cocbot.combat_pick import of_roll

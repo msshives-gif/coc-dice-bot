@@ -11,8 +11,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Iterator, Optional
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import (
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import (
     SHEET_SKILL,
     SHEET_CHARACTERISTIC as SHEET_CHAR,
     DEVELOPMENT_SKILL as DEVELOP,

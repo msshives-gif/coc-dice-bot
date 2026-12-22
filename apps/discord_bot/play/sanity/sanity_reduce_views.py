@@ -14,12 +14,14 @@ from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import ConfirmView, ctx_for
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
-from cocbot.campaigns import event_kinds as ek, questions, sanity_day as SD, sanity_loss as SL
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot import event_kinds as ek
+from cocbot.campaigns import questions, sanity_day as SD, sanity_loss as SL
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.pulp import rules as R
-from cocbot.ui.pulp_text import confirm_text, split_message
+from cocbot.ui.pulp_text import confirm_text
+from cocbot.ui.post_text import split_message
 from cocbot.ui.sanity_loss_text import loss_text
 
 log = logging.getLogger(__name__)

@@ -23,7 +23,7 @@ from cocbot.campaigns.keeper_sheet import keeper_change
 from cocbot.campaigns.lifecycle import rename as rename_campaign, check_end
 from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService
-from cocbot.characters.service import CharacterError, NotFound
+from cocbot.errors import CharacterError, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_investigators import get as repo_get
 from cocbot.i18n import Msg, render
@@ -221,7 +221,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
                     pulp_only = [f for f in PULP_ONLY_RULES if pulp.get(f)]      # off: False, or 0 (ours)
                     if pulp_only and (ruleset.value if ruleset else before.ruleset) != PULP:
                         # refused in words, nothing stored or announced
-                        from cocbot.characters.service import ValidationError
+                        from cocbot.errors import ValidationError
                         what = {c: ", ".join(render(f"sw_k_rule_{f}", c) for f in pulp_only) for c in ("en", "zh")}
                         raise ValidationError(Msg("cs_k_rules_pulp_only" if before.ruleset != PULP
                                                   else "fxclp_rules_pulp_only_switch", what=what, campaign=camp.name))

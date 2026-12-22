@@ -21,7 +21,7 @@ from cocbot import combat as C
 from cocbot.campaigns.concealed import concealed_campaign
 from cocbot.campaigns.standing import refusal, roll_campaign
 from cocbot.rolls.outcome import outcome
-from cocbot.characters.service import CharacterError, NotFound
+from cocbot.errors import CharacterError, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.combat_luck import set_of, special_refusal
 from cocbot.i18n import Msg, label, render

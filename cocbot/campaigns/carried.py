@@ -33,12 +33,12 @@ import json
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence, Set, Tuple
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import MARKS_CARRIED as EVENT
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import MARKS_CARRIED as EVENT
 from cocbot.i18n import Msg, render, localize, label
 from cocbot.pulp import states as S
 from cocbot.rulesets import PULP
-from cocbot.campaigns.sheet_log import playing_campaign_id
+from cocbot.characters.sheet_log import playing_campaign_id
 
 INSANITIES = ("indefinite", "temporary", "permanent")
 PULP_UNUSED = (S.MAJOR_WOUND, S.STABILISED)

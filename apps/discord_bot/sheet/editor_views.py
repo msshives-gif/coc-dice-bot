@@ -21,8 +21,8 @@ from apps.discord_bot.campaigns.campaign_context import campaign_context_for
 from apps.discord_bot.sheet.sheet_embed import sheet_embed
 
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import (CharacterError, InvestigatorService, check_current,
-                                       playing_campaign)
+from cocbot.characters.service import InvestigatorService, check_current, playing_campaign
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render, localize, label as _label, render as _render
 from cocbot.mechanics import generation, arrangement

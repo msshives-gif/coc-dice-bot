@@ -6,7 +6,7 @@ from functools import partial
 import discord
 
 from apps.discord_bot.posts import replies
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.play.wounds.adjust_post import post_adjustment
@@ -14,7 +14,7 @@ from apps.discord_bot.posts.panels import OwnedView
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.sanity_bouts import typed_loss_bout
 from cocbot.campaigns.service import CampaignService, resource_value
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.i18n import Msg, label, render
 from cocbot.campaigns.adjust_parse import parse_adjust
 from cocbot.ui.keeper_text import resource_name

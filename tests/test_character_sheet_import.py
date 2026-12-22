@@ -4,7 +4,7 @@ listed, never dropped; an imported draft finishes with its warnings only once th
 Keeper; the PDF layer reads a form's text and check box values."""
 import unittest
 
-from cocbot.characters import sheet_rest as sr
+from cocbot.characters import sheet_edit, sheet_values
 from cocbot.characters.service import InvestigatorService
 from cocbot.export import sheet_import as si
 from cocbot.export import sheet_pdf as sp
@@ -47,7 +47,7 @@ class ImportTests(unittest.TestCase):
         for skill, value in (("Language (French)", 60), ("Pilot (Boat)", 35), ("Chemistry", 50), ("Sword", 50),
                              ("Library Use", 70), ("Language (Own) (English)", 80), ("Credit Rating", 40)):
             self.svc.set_skill(ALICE, inv.id, skill, value)
-        rest = sr.SheetRestService(self.conn)
+        rest = sheet_edit.SheetRestService(self.conn)
         rest.set_backstory(ALICE, inv.id, {"people": "My sister Ada", "traits": "Brave"})
         rest.set_key_connection(ALICE, inv.id, "people")
         rest.add_weapon(ALICE, inv.id, name=".38 Revolver", skill="handgun", damage="1D10")
@@ -77,7 +77,7 @@ class ImportTests(unittest.TestCase):
         self.assertEqual((new.archetype_key, new.core_characteristic, new.talents),
                          (inv.archetype_key, inv.core_characteristic, inv.talents))
         self.assertEqual((dict(new.skills), new.own_language, new.residence), (dict(inv.skills), "English", "Arkham"))
-        rest, before = sr.load(self.conn, new.id), sr.load(self.conn, inv.id)
+        rest, before = sheet_values.load(self.conn, new.id), sheet_values.load(self.conn, inv.id)
         self.assertEqual((dict(rest.backstory), rest.key_connection), (dict(before.backstory), "people"))
         self.assertEqual([(w.name, w.skill_key, w.damage) for w in rest.weapons][:1], [(".38 Revolver", "handgun", "1D10")])
         self.assertEqual(rest.weapons[1].ammo_capacity, 1)
@@ -132,7 +132,7 @@ class ImportTests(unittest.TestCase):
         self.assertNotIsInstance(stop.exception, si.ImportWarnings)
 
     def test_confirming_import_warnings_cannot_bypass_a_mystics_required_talent(self):
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         fields = as_fields(self.conn, self.pulp_hero())
         fields.update(investigator_archetype="Mystic", investigator_occupation="Author",
                       investigator_talents="Keen Vision\nEndurance")
@@ -143,7 +143,7 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(self.svc.finalize(ALICE, draft.id, confirm_unspent=True).status, "ready")
 
     def test_cold_blooded_cannot_skip_hardened_on_basic_or_imported_sheets(self):
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         i = self.svc.create(ALICE, "Cal", "pulp", age=30).id
         pulp = PulpService(self.conn)
         pulp.set_archetype(ALICE, i, "cold_blooded")
@@ -245,7 +245,7 @@ class ImportTests(unittest.TestCase):
     def test_pdf_notes_give_the_armour_that_has_no_box(self):
         from apps.discord_bot.sheet.sheet_pdf_command import notes
         inv = self.svc.create(ALICE, "Bea", ruleset="coc7e")
-        sr.SheetRestService(self.conn).set_armour(ALICE, inv.id, 4)
+        sheet_edit.SheetRestService(self.conn).set_armour(ALICE, inv.id, 4)
         text = "\n".join(notes(self.conn, sp.sheet_values(self.conn, inv), None, "both"))
         self.assertIn("armour", text)
         self.assertIn("护甲值（4 点）", text)

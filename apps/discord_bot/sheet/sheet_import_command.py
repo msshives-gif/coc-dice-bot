@@ -10,7 +10,7 @@ import discord
 
 from apps.discord_bot.posts import replies
 from apps.discord_bot.sheet.editor_views import render_panel
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.export import sheet_import as si
 from cocbot.i18n import localize, localized_names, render

@@ -12,9 +12,9 @@ from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from apps.discord_bot.posts.post_views import drop_buttons, shown_view
 from apps.discord_bot.posts.questions import QuestionView
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp.states import DEAD, DYING, held, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO
@@ -94,7 +94,7 @@ class WakeView(QuestionView):
             with self.answering(interaction, "wake") as conn:
                 why = wake_refusal(conn, self.campaign_id, self.investigator_id, self.since, self.name)
                 if why:
-                    from cocbot.characters.service import InvalidState
+                    from cocbot.errors import InvalidState
                     raise InvalidState(why)
                 CampaignService(conn).remove_condition(interaction.user.id, self.campaign_id, self.condition_id,
                                                        render("b16s_wake_reason", "en")[:200])

@@ -8,11 +8,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import List, Mapping, Optional, Sequence, Tuple
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot.campaigns.questions import WaitingQuestion
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.campaigns.service import RESOURCES, Event, ResourceChange, RosterEntry, resource_max, resource_value
-from cocbot.characters.service import ValidationError
+from cocbot.errors import ValidationError
 from cocbot.i18n import Msg, label, render, decode_msgs, localize, timestamp, trim_lines
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import keeper_pulp_field, pulp_event_detail, rules_pulp_summary

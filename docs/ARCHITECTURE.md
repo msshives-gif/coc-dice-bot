@@ -5,6 +5,25 @@ to find a feature on both sides of the bot. For a slash command, look up its han
 [command index](code/commands.md). To follow one from the dice to the buttons, read
 [a check](code/a-check.md).
 
+## Rules and storage
+
+`tools/packages.py` gives the import order for `cocbot/`. Where a folder mixes responsibilities,
+`INTENDED` assigns a rank to each file. In particular, a reader can use a character's values
+without loading the sheet editor.
+
+| In import order | What to look for |
+|---|---|
+| Event kinds, text, errors, configuration | `cocbot/event_kinds.py` supplies stored History names, including keys for `cocbot/i18n.py`. Both `cocbot/errors.py` and `cocbot/config.py` use catalogue messages. |
+| Database, mechanics, characters | `cocbot/db/one_tx.py` nests writers with savepoints. `cocbot/characters/skill_bases.py` computes skill bases. `cocbot/characters/sheet_values.py` reads the rest of the sheet. `cocbot/characters/sheet_log.py` records edits in History. |
+| Posts, campaigns, creation | `cocbot/ui/post_text.py` splits posts. Campaigns own membership and rules. Creation owns the occupation catalogues. |
+| Bootstrap | `cocbot/bootstrap.py::bootstrap` applies migrations before syncing the standard and Pulp occupation catalogues. |
+| Play, sheet, Keeper, reports | The five moments of play share a rank. `cocbot/characters/sheet_edit.py` holds form validation and writes. The Keeper tools and reports can use both play and sheet code. |
+
+Three top-level imports still go up this order. Stored questions call the campaign service for
+permissions and participation. The investigator service saves and validates characteristic
+arrangements during creation. Keeper text uses Pulp rules and talent details for the Console.
+See `tools/layers_allowed.txt` for the individual imports and the exceptions inside functions.
+
 ## Discord
 
 `apps/discord_bot/` handles commands, posts and interactions. It calls `cocbot/` for rules,

@@ -11,8 +11,8 @@ import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import PULP_BOUT as BOUT_EVENT
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import PULP_BOUT as BOUT_EVENT
 from cocbot.pulp import data
 
 CONDITION_ROOM = 40             # cocbot.campaigns.service.CONDITION_MAX_LEN

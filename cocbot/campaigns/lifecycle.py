@@ -12,14 +12,14 @@ from __future__ import annotations
 import sqlite3
 from typing import List, Optional, Tuple
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import (
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import (
     CAMPAIGN_RENAMED as RENAME_EVENT,
     CAMPAIGN_ENDED as END_EVENT,
     MEMBERSHIP_CLOSED_BY_END as CLOSED_EVENT,
 )
 from cocbot.campaigns.service import NAME_MAX_LEN, ROLE_KEEPER, ROLE_PLAYER, Campaign, CampaignService
-from cocbot.characters.service import InvalidState, ValidationError
+from cocbot.errors import InvalidState, ValidationError
 from cocbot.i18n import Msg, render
 
 

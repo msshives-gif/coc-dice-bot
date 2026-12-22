@@ -21,7 +21,7 @@ def _template() -> bytes:
     size and time of change), because they decide what ends up in the database. Nothing is kept
     between test runs.
     """
-    from cocbot.db.bootstrap import bootstrap
+    from cocbot.bootstrap import bootstrap
     from cocbot.db.connection import connect
     from cocbot.occupations.catalogue import (
         configured_catalogue_path,
@@ -51,7 +51,7 @@ def fresh_db(path: Optional[str] = None) -> sqlite3.Connection:
     A new database is a private copy of the template above. A path that already holds a database
     is opened and bootstrapped for real: that is a restart, and it must run what the bot runs.
     """
-    from cocbot.db.bootstrap import bootstrap
+    from cocbot.bootstrap import bootstrap
     from cocbot.db.connection import connect
 
     if path is None or path == ":memory:":

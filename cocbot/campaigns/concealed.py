@@ -12,12 +12,12 @@ from __future__ import annotations
 import sqlite3
 from typing import Callable, Optional
 
-from cocbot.campaigns.event_kinds import CONCEALED_ROLL as CONCEALED, CONCEALED_POST as POSTED
+from cocbot.event_kinds import CONCEALED_ROLL as CONCEALED, CONCEALED_POST as POSTED
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import resolve_check_target
-from cocbot.characters.service import InvalidState, NotFound, ValidationError
+from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg, encode_msgs
 from cocbot.rolls.service import Roll, RollService, check_typed_dice
 

@@ -13,9 +13,9 @@ from apps.discord_bot.play.once_views import PlayFollowupView, post_followup
 from apps.discord_bot.posts.panels import Ctx, ctx_for
 from apps.discord_bot.posts.post_views import shown_view
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import rules as R, judged

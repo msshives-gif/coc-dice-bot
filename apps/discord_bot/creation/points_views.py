@@ -24,10 +24,11 @@ from apps.discord_bot.posts.screen_tags import tag, tag_form
 from cocbot import specializations as specs
 from cocbot.campaigns import modern
 from cocbot.characters.models import STATUS_DRAFT
-from cocbot.characters.service import CharacterError, InvalidState, ValidationError
+from cocbot.errors import CharacterError, InvalidState, ValidationError
 from cocbot.i18n import Msg, label, localize, localized_names, render, skill_names
 from cocbot.occupations.rules import MODE_SET, alternative_stats, suggested_stat
-from cocbot.occupations.service import ChoicesChanged, all_skill_keys, skill_bases
+from cocbot.occupations.service import ChoicesChanged, all_skill_keys
+from cocbot.characters.skill_bases import skill_bases
 from cocbot.pulp import quick_skills
 
 MESSAGE = 2000                      # Discord's longest message

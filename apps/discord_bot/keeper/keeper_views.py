@@ -28,10 +28,10 @@ from cocbot.campaigns.quick_adjust import refuse_if_changed, keeper_adjust
 from cocbot.campaigns.sanity_day import day_line
 from cocbot.campaigns.sanity_used import tally_line
 from cocbot.campaigns.service import RESOURCES, CampaignService, RosterEntry, resource_max, resource_value, MP_CEILING
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localized_names, render, trim_lines
-from cocbot.pulp.one_tx import one_tx
+from cocbot.db.one_tx import one_tx
 from cocbot.ui.keeper_text import change_lines, detail_screen, resource_name
 from cocbot.ui.quick_adjust_text import armour_note
 

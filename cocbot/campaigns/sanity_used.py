@@ -18,7 +18,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
-from cocbot.campaigns.event_kinds import DEVELOPMENT_PHASE
+from cocbot.event_kinds import DEVELOPMENT_PHASE
 from cocbot.i18n import render
 
 PHASE_WINDOW_SECONDS = 12 * 60 * 60      # a second /keeper development this soon (its buttons revived) is the same phase

@@ -7,7 +7,8 @@ a campaign rule turned off, a replayed request_id, not enough Luck).
 import unittest
 
 from cocbot.campaigns.service import CampaignService, Forbidden
-from cocbot.characters.service import InvalidState, InvestigatorService, ValidationError
+from cocbot.characters.service import InvestigatorService
+from cocbot.errors import InvalidState, ValidationError
 from cocbot.pulp import rules as R
 from cocbot.pulp.service import PulpService
 from tests.helpers import SeqRandom, fresh_db

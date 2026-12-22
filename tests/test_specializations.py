@@ -110,7 +110,7 @@ class NamingTests(Base):
 
 class LabelTests(Base):
     def test_refused_characters_line_breaks_and_length(self):
-        from cocbot.characters.service import ValidationError
+        from cocbot.errors import ValidationError
         from cocbot.specializations import clean_label
         for text in ("Fr*nch", "a_b", "x~y", "x|y", "x`y", "x>y", "#lang", "@everyone", "Lore: Dream",
                      "French (Paris)", "x[y]", "x{y}", "x<y"):
@@ -183,7 +183,7 @@ class PointsTests(Base):
 
 
     def test_a_fixed_family_slot_must_be_named_and_renaming_refunds(self):
-        from cocbot.characters.service import InvalidState, ValidationError
+        from cocbot.errors import InvalidState, ValidationError
         from cocbot.occupations.rules import pick_positions
         from cocbot.occupations.service import load_points
         a = self.seven()

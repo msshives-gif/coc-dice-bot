@@ -23,16 +23,16 @@ import dataclasses
 from dataclasses import dataclass, field, replace
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
-from cocbot.characters.service import InvalidState
+from cocbot.errors import InvalidState
 from cocbot.i18n import Msg, age_seconds
 from cocbot.mechanics import dice as D
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
-from cocbot.pulp.one_tx import Shared
+from cocbot.db.one_tx import Shared
 from cocbot.preferences import get_language
 
 MAX_COMPONENTS = 25            # a Discord message: 5 rows of 5 buttons

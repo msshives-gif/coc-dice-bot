@@ -21,7 +21,7 @@ class DiscordLayerTests(unittest.TestCase):
     def setUp(self):
         from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.sheet.characters_cog import CharacterCog
-        from cocbot.db.bootstrap import bootstrap
+        from cocbot.bootstrap import bootstrap
         from cocbot.db.connection import get_conn
 
         self.tmp = tempfile.TemporaryDirectory()

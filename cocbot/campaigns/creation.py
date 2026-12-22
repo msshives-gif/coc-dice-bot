@@ -20,6 +20,7 @@ from cocbot.campaigns.rules import RAW_PROFILE, CampaignRules, from_json
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.rulesets import PULP, normalize
 from cocbot.i18n import Msg
+from cocbot.errors import NotFound
 
 
 @dataclass(frozen=True)
@@ -142,7 +143,6 @@ def plan_creation(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
     option, else the campaign's, else None (the default). A ruleset option the campaign does not accept (another
     ruleset, and the campaign allows no other) is replaced by the campaign's ruleset, and the plan says
     which ruleset was asked for."""
-    from cocbot.characters.service import NotFound
     listed = choosable_campaigns(conn, user_id, guild_id)
     text = str(option or "").strip()
     if text:

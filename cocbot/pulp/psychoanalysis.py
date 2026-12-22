@@ -22,8 +22,8 @@ import re
 from dataclasses import dataclass
 from typing import List, Optional
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import (
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import (
     PSY_TREAT as TREAT_EVENT,
     PSY_FUMBLE as FUMBLE_EVENT,
     PSY_BARRED as BARRED_EVENT,
@@ -32,10 +32,10 @@ from cocbot.campaigns.event_kinds import (
 )
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.sanity_day import days_kept
-from cocbot.characters.service import InvalidState, NotFound
+from cocbot.errors import InvalidState, NotFound
 from cocbot.i18n import Msg, render
 from cocbot.rulesets import PULP
-from cocbot.pulp.one_tx import one_tx
+from cocbot.db.one_tx import one_tx
 
 SKILL = "psychoanalysis"
 GAIN_DIE, LOSS_DIE = 3, 6

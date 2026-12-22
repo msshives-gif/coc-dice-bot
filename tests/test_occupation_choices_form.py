@@ -42,7 +42,7 @@ class ChoicesFormTests(unittest.TestCase):
             return load_picks(conn, inv_id)
 
     def test_a_form_saves_every_group_or_none(self):
-        from cocbot.characters.service import ValidationError
+        from cocbot.errors import ValidationError
         from cocbot.occupations.service import CreationService
         inv_id = self.antiquarian()
         modal = self.form(inv_id)

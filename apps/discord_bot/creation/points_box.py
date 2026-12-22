@@ -13,7 +13,7 @@ from apps.discord_bot.posts.panels import Ctx
 from cocbot import specializations as specs
 from cocbot.characters import experience as xp
 from cocbot.characters.experience import ExperienceService, PackageRejected
-from cocbot.characters.service import CharacterError, ValidationError
+from cocbot.errors import CharacterError, ValidationError
 from cocbot.db.repo_skill_defs import resolve_skill
 from cocbot.i18n import Msg, render, skill_names
 from cocbot.occupations import catalogue

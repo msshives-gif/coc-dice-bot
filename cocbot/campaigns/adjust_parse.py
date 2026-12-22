@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Dict, Mapping, Optional
 
-from cocbot.characters.service import ValidationError
+from cocbot.errors import ValidationError
 from cocbot.i18n import Msg
 
 

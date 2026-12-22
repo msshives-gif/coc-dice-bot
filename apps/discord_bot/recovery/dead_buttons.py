@@ -42,7 +42,7 @@ from cocbot.rolls.push import can_push
 from cocbot.pulp.psychoanalysis import as_psy, recorded_patient
 from cocbot.combat_damage import damage_choices, damage_gate
 from cocbot import combat as C
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 
 log = logging.getLogger("cocbot")
 

@@ -1,7 +1,7 @@
 """The test suite's own database helper: a copy must be what a real bootstrap makes.
 
 ``tests.helpers.fresh_db`` hands each test a copy of one bootstrapped database, to save time. The
-authority here is ``cocbot.db.bootstrap.bootstrap`` run from nothing; the copy is compared with
+authority here is ``cocbot.bootstrap.bootstrap`` run from nothing; the copy is compared with
 it, table by table and row by row.
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from cocbot.db.bootstrap import bootstrap
+from cocbot.bootstrap import bootstrap
 from cocbot.db.connection import connect
 from tests.helpers import fresh_db
 
@@ -87,7 +87,7 @@ class CopyIsARealDatabaseTests(unittest.TestCase):
     def test_an_existing_file_is_bootstrapped_for_real(self) -> None:
         path = self.path("restart.sqlite3")
         self.keep(fresh_db())  # the template exists before the spy counts anything
-        with mock.patch("cocbot.db.bootstrap.bootstrap", wraps=bootstrap) as spy:
+        with mock.patch("cocbot.bootstrap.bootstrap", wraps=bootstrap) as spy:
             first = self.keep(fresh_db(path))
             self.assertEqual(spy.call_count, 0, "a new file should be a copy")
             first.execute("CREATE TABLE kept_by_the_test (word TEXT)")

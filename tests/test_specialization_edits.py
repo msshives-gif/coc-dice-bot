@@ -17,7 +17,7 @@ HF, HCF, HJF, HWF, BRAILLE = chr(0x3164), chr(0x115F), chr(0x1160), chr(0xFFA0),
 
 class FamilyValueTests(Base):
     def test_lowering_and_clearing_allowed_raising_refused(self):
-        from cocbot.characters.service import ValidationError
+        from cocbot.errors import ValidationError
         b = self.inv.create(BOB, "Bo", "coc7e").id
         self.inv.set_characteristics(BOB, b, FULL)
         self.inv.finalize(BOB, b, confirm_unspent=True)

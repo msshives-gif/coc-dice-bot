@@ -20,7 +20,8 @@ from apps.discord_bot.creation.creation_views import (
     StepContext, StepView, base_embed, creation,
 )
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
-from cocbot.characters.service import CharacterError, InvalidState, NotFound, ValidationError, check_current
+from cocbot.characters.service import check_current
+from cocbot.errors import CharacterError, InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg, label, occupation_name, render, CATALOG
 from cocbot.occupations import catalogue
 from cocbot.occupations.catalogue import Occupation, SlotDef
@@ -29,7 +30,7 @@ from cocbot.occupations.service import load_picks, load_points, creation_bases
 from apps.discord_bot.creation.creation_display import balance, once
 from cocbot.ui.creation_text import occupation_detail, occupation_label, slot_extras, slot_text
 from cocbot.pulp import data as pulp_data, quick_skills
-from cocbot.characters.sheet_rest import money_for, skill_values
+from cocbot.characters.sheet_values import money_for, skill_values
 
 MENU = 25                       # Discord's limit on a select menu's options
 FIELD = 1024

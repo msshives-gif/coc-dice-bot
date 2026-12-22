@@ -12,12 +12,12 @@ import unittest
 
 from cocbot.campaigns import checks as CK
 from cocbot.characters.check_target import CheckTargetError, resolve_check_target
-from cocbot.characters.service import InvalidState
+from cocbot.errors import InvalidState
 from cocbot.i18n import render
 from cocbot.pulp import data as pulp_data
 from cocbot.pulp import rules as R
 from cocbot.pulp.service import CampaignRecovery, PulpActionResult
-from cocbot.ui import pulp_text as T
+from cocbot.ui import post_text, pulp_text as T
 from tests.helpers import SeqRandom
 from tests.test_pulp_ruleset_changes import ALICE, BOB, CH, FULL, GUILD, KEEPER, Base, codes
 
@@ -249,8 +249,8 @@ class MessageSizeTests(PulpSkillsAndTalentsBase):
         return dataclasses.replace(self.get(hero), talents=tuple(_all_talent_keys()))
 
     def assert_parts(self, text, limit=None):
-        limit = limit or T.MESSAGE_LIMIT
-        parts = T.split_message(text, limit)
+        limit = limit or post_text.MESSAGE_LIMIT
+        parts = post_text.split_message(text, limit)
         for p in parts:
             self.assertLessEqual(len(p), limit)
         self.assertEqual("\n".join(parts), text)                       # nothing cut
@@ -258,10 +258,10 @@ class MessageSizeTests(PulpSkillsAndTalentsBase):
 
     def test_split_keeps_internal_blank_lines_but_never_sends_a_blank_part(self):
         full = "a" * 2000
-        self.assertEqual(T.split_message(full + "\n"), [full])
-        self.assertEqual(T.split_message("\n" + full + "b"), [full, "b"])
-        self.assertEqual(T.split_message("a\n\nb\n" + " " * 2000), ["a\n\nb"])
-        self.assertEqual(T.split_message(" \n\t"), [])
+        self.assertEqual(post_text.split_message(full + "\n"), [full])
+        self.assertEqual(post_text.split_message("\n" + full + "b"), [full, "b"])
+        self.assertEqual(post_text.split_message("a\n\nb\n" + " " * 2000), ["a\n\nb"])
+        self.assertEqual(post_text.split_message(" \n\t"), [])
 
     def test_talents_list_is_split_and_summaries_appear_once(self):
         inv = self.hero_with_everything()                              # planted: 40 pulp + 19 insane talents

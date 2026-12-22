@@ -29,8 +29,8 @@ import json
 import sqlite3
 from typing import List, Optional
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import PULP_HEAL as HEAL_EVENT, PULP_PSYCHIC_UNTALENTED as PSYCHIC_EVENT
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import PULP_HEAL as HEAL_EVENT, PULP_PSYCHIC_UNTALENTED as PSYCHIC_EVENT
 from cocbot.rolls.outcome import outcome
 from cocbot.i18n import Msg, render
 from cocbot.mechanics.checks import SuccessLevel

@@ -11,12 +11,13 @@ from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import insane_failures as F
 from cocbot.pulp.roll_talents import RollTalentService
-from cocbot.ui.pulp_text import data_lang, talent_display, wound_text, roll_talent_lines
+from cocbot.ui.pulp_text import talent_display, wound_text, roll_talent_lines
+from cocbot.ui.post_text import data_lang
 
 
 from cocbot.campaigns.hits import can_resist, plan as hit_plan, SOURCES

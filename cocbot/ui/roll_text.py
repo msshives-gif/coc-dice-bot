@@ -6,7 +6,8 @@ from typing import List, Optional, Sequence, Tuple
 from cocbot.rolls.outcome import outcome
 from cocbot.i18n import Msg, render, timestamp, trim_lines
 from cocbot.rulesets import PULP
-from cocbot.ui.pulp_text import luck_prompt_lines, data_lang, tag, talent_display
+from cocbot.ui.pulp_text import luck_prompt_lines, tag, talent_display
+from cocbot.ui.post_text import data_lang
 from cocbot.rolls.combined import (dice_line, numbers, shown_numbers, subjects, tag as combined_tag, first_name,
                                    lines as combined_lines, second_earns)
 from cocbot.rolls.rules import NO_IMPROVEMENT_SKILLS, LuckOption

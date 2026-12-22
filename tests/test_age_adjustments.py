@@ -67,7 +67,8 @@ class AgeStepTests(unittest.TestCase):
 
     def test_applied_once_and_an_age_change_to_another_band_asks_then_undoes(self):
         from apps.discord_bot.sheet.editor_views import BioModal
-        from cocbot.characters.service import InvalidState, InvestigatorService
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.errors import InvalidState
         inv_id = self.draft(35)
         with self.svc() as conn:
             s = InvestigatorService(conn)

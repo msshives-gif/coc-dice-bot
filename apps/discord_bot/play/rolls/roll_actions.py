@@ -8,7 +8,8 @@ import discord
 
 from apps.discord_bot.posts.post_views import drop_buttons, hold
 
-from cocbot.characters.service import CharacterError, playing_campaign
+from cocbot.characters.service import playing_campaign
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.pulp.service import PulpService
 from cocbot.rolls.service import RollService

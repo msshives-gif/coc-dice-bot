@@ -27,17 +27,19 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.campaigns import carried
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState, ValidationError, NotFound
+from cocbot.characters import sheet_edit, sheet_values as sr
 from cocbot.export import sheet_pdf as sp
 from cocbot.i18n import (Msg, decode_msgs, encode_msgs, CATALOG, render, occupation_name, label, localize,
                          localized_names)
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
-from cocbot.pulp.one_tx import one_tx
+from cocbot.db.one_tx import one_tx
 from cocbot.rulesets import COC7E, PULP
 from cocbot.mechanics import generation
-from cocbot.pulp import data as pulp_data
+from cocbot.pulp import data as pulp_data, rules as pulp_rules
 from cocbot.mechanics.derived import CHARACTERISTICS
 from cocbot.characters.models import STATUS_READY, STATUS_DRAFT
+from cocbot import specializations as specs
 
 log = logging.getLogger(__name__)
 
@@ -449,7 +451,7 @@ def import_sheet(conn: sqlite3.Connection, actor_id: object, read: SheetRead) ->
     note naming what, where and what to do; the rest goes on. The create itself is refused as /character create is
     (too many investigators).
 
-    the whole import is one transaction (cocbot.pulp.one_tx): each writer's own refusal undoes only
+    the whole import is one transaction (cocbot.db.one_tx): each writer's own refusal undoes only
     its own writes and becomes a note; anything else rolls everything back, so either the draft exists complete with
     its notes or nothing was written."""
     with one_tx(conn) as tx:
@@ -457,7 +459,7 @@ def import_sheet(conn: sqlite3.Connection, actor_id: object, read: SheetRead) ->
 
 
 def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
-    from cocbot.characters.service import InvestigatorService, ValidationError, _clean_name
+    from cocbot.characters.service import InvestigatorService, _clean_name
     svc = InvestigatorService(conn)
     notes: List[Tuple[str, Msg]] = []
 
@@ -639,7 +641,6 @@ def _archetype(conn, actor_id, iid, text, note, attempt) -> None:
 
 
 def _talents(conn, actor_id, iid, texts, note, attempt) -> List[Tuple[str, str]]:
-    from cocbot.pulp import rules as pulp_rules
     from cocbot.pulp.service import PulpService
     known = pulp_data.talents()
     keys: List[str] = []
@@ -687,7 +688,6 @@ def _skills(conn, svc, actor_id, iid, read: SheetRead, note, attempt) -> Tuple[L
     named line through the name matching set_skill already has (either language; a name on a family's line is that
     family's specialization). The improvement ticks are returned (kept for Finish: a draft holds none), with the names of
     ticked skills the bot does not hold."""
-    from cocbot import specializations as specs
     from cocbot.db.repo_skill_defs import resolve_skill
     from cocbot.occupations.service import creation_bases
     bases = creation_bases(conn, svc.get(actor_id, iid))
@@ -759,8 +759,6 @@ def _would_define(conn, text: str) -> bool:
     """Whether saving a value under this name would define a new specialization or custom skill (shared with every
     player once defined: cocbot.specializations), read as the writer reads it; a name the writer refuses is left to its
     refusal."""
-    from cocbot import specializations as specs
-    from cocbot.characters.service import ValidationError
     from cocbot.db.repo_skill_defs import resolve_skill
     if resolve_skill(text, conn=conn) is not None:
         return False
@@ -783,7 +781,6 @@ def _own_name(conn, label: str) -> Optional[str]:
 def _occupation(conn, svc, actor_id, iid, text, kind, note, attempt, occupation_key) -> None:
     """The occupation through the catalogue's own name matching (either language, the books' other names); a title
     the export wrote as "Title (rules: Occupation)" keeps the title. No match: the typed title is kept and noted."""
-    from cocbot.characters.service import NotFound
     from cocbot.occupations import catalogue
     from cocbot.occupations.service import CreationService
     ruleset = PULP if kind == "pulp" else COC7E
@@ -906,8 +903,7 @@ def current_lines(inv) -> List[Tuple[Msg, str]]:
 
 
 def _rest(conn, actor_id, iid, read: SheetRead, note, attempt) -> None:
-    from cocbot.characters import sheet_rest as sr
-    rest = sr.SheetRestService(conn)
+    rest = sheet_edit.SheetRestService(conn)
     for key, text in read.backstory.items():
         attempt(GO_STORY, place(sp.BACKSTORY_FIELDS[key]), rest.set_backstory, actor_id, iid, {key: text})
     if read.key_connection and read.key_connection in read.backstory:
@@ -962,7 +958,6 @@ def _weapon(conn, rest, actor_id, iid, inv, w, note, attempt) -> None:
         return
     value = w.get("value")
     if value is not None:
-        from cocbot.characters import sheet_rest as sr
         fresh = rest.investigators.get(actor_id, iid)
         have = sr.skill_values(conn, fresh, [skill]).get(skill)
         if have is not None and int(have) != int(value):

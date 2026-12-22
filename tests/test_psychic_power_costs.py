@@ -177,7 +177,7 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
     def test_hp_paid_for_mp_starts_treatment_until_reverted(self):
         from cocbot.campaigns.service import CampaignService
         from cocbot.campaigns.wounds import treatment_day
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         self.kadjust(hp="-4")
         self.keeper_cmd("day", play.it(KEEPER, TABLE))
 

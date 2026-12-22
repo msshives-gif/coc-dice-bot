@@ -11,7 +11,7 @@ from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from apps.discord_bot.posts.screen_tags import tag_form
 from cocbot import specializations as specs
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.i18n import Msg, label, skill_names
 from cocbot.occupations.rules import MODE_SET
 from cocbot.ui.creation_text import skill_total_label

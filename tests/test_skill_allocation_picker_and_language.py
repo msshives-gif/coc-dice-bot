@@ -127,7 +127,7 @@ class AtomicBatchTests(Base):
         self.assertEqual(result.changes, [])
 
     def test_ownership_and_draft_rules(self):
-        from cocbot.characters.service import NotFound
+        from cocbot.errors import NotFound
         with self.assertRaises(NotFound):
             self.svc.allocate_batch(BOB, self.inv.id, {"accounting": (10, None)})
         self.assertEqual(self.points(), {})

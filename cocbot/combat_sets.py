@@ -6,7 +6,7 @@ import dataclasses
 from types import SimpleNamespace
 
 from cocbot import combat as C
-from cocbot.characters.service import InvalidState
+from cocbot.errors import InvalidState
 from cocbot.i18n import Msg, render, skill_names                   # the skill named in each language
 from cocbot.rolls.check_run import args_pick
 from cocbot.rolls.outcome import outcome

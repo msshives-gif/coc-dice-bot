@@ -10,9 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Optional
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot.rolls.outcome import outcome
-from cocbot.characters.service import InvalidState
+from cocbot.errors import InvalidState
 from cocbot.i18n import Msg, age_seconds
 from cocbot.mechanics.dice import roll_d100_bonus_penalty_candidates
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS

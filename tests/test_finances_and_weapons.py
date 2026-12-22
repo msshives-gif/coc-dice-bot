@@ -5,7 +5,7 @@ import os
 import tempfile
 import unittest
 
-from cocbot.characters import sheet_rest as sr
+from cocbot.characters import sheet_edit, sheet_values
 from cocbot.characters.service import InvestigatorService
 from cocbot.db.connection import get_conn
 from tests.helpers import fresh_db
@@ -47,15 +47,15 @@ class RestOfSheetTests(unittest.TestCase):
             InvestigatorService(conn).set_skill(ALICE, self.inv.id, "Credit Rating", value)
 
     def test_money_follows_credit_rating_until_typed_over(self):
-        self.assertEqual([sr.money_for(cr) for cr in (0, 5, 30, 60, 95, 99)], [
-            sr.Money("$0.50", "$0.50", None), sr.Money("$2", "$5", "$50"), sr.Money("$10", "$60", "$1,500"),
-            sr.Money("$50", "$300", "$30,000"), sr.Money("$250", "$1,900", "$190,000"),
-            sr.Money("$5,000", "$50,000", "$5,000,000+")])
+        self.assertEqual([sheet_values.money_for(cr) for cr in (0, 5, 30, 60, 95, 99)], [
+            sheet_values.Money("$0.50", "$0.50", None), sheet_values.Money("$2", "$5", "$50"), sheet_values.Money("$10", "$60", "$1,500"),
+            sheet_values.Money("$50", "$300", "$30,000"), sheet_values.Money("$250", "$1,900", "$190,000"),
+            sheet_values.Money("$5,000", "$50,000", "$5,000,000+")])
         self.set_cr(30)
         self.assertEqual(self.sheet()["Money (Credit Rating 30)"],
                          "Spending level: $10\nCash: $60 (from Credit Rating)\nAssets: $1,500 (from Credit Rating)")
         with get_conn(self.db) as conn:
-            sr.SheetRestService(conn).set_money(ALICE, self.inv.id, "$45", "")
+            sheet_edit.SheetRestService(conn).set_money(ALICE, self.inv.id, "$45", "")
         self.set_cr(60)                      # the typed cash stays; assets and spending follow the new rating
         self.assertEqual(self.sheet()["Money (Credit Rating 60)"],
                          "Spending level: $50\nCash: $45\nAssets: $30,000 (from Credit Rating)")
@@ -63,10 +63,10 @@ class RestOfSheetTests(unittest.TestCase):
     def test_weapon_shows_its_skill_value_half_and_fifth(self):
         with get_conn(self.db) as conn:
             InvestigatorService(conn).set_skill(ALICE, self.inv.id, "Handgun", 55)
-            sr.SheetRestService(conn).add_weapon(ALICE, self.inv.id, name=".38 revolver", skill="Handgun",
+            sheet_edit.SheetRestService(conn).add_weapon(ALICE, self.inv.id, name=".38 revolver", skill="Handgun",
                                                  damage="1D10", weapon_range="15 yards", attacks="1(3)", ammo="6",
                                                  malfunction="100")
-            sr.SheetRestService(conn).add_weapon(ALICE, self.inv.id, name="Knife", skill="Brawl", damage="1D4+DB")
+            sheet_edit.SheetRestService(conn).add_weapon(ALICE, self.inv.id, name="Knife", skill="Brawl", damage="1D4+DB")
         self.assertEqual(self.sheet()["Weapons (2)"],
                          "**.38 revolver** · Handgun 55 (27/11) · Damage 1D10 · Range 15 yards · Attacks 1(3) · "
                          "Ammo 6 · Malf. 100\n**Knife** · Brawl 25 (12/5) · Damage 1D4+DB")

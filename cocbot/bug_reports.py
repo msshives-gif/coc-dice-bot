@@ -10,13 +10,13 @@ from math import ceil
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot import report_context
 from cocbot.campaigns import carried, questions, sanity_day, standing
 from cocbot.campaigns.checks import _scope
 from cocbot.campaigns.rules import STANDALONE_PROFILE
 from cocbot.campaigns.service import KEEPER_ROLES, RESOURCES, CampaignService, resource_value
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.config import settings
 from cocbot.i18n import render
 from cocbot.preferences import get_language, language_from_locale

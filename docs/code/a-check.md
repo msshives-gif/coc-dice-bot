@@ -14,7 +14,7 @@ Two things to know before reading the hops:
   transaction on the first write and commits nothing by itself. Most writers here open their own
   transaction with the same few lines: commit whatever is open, `BEGIN IMMEDIATE`, write, commit or roll
   back. Called on a plain connection, such a writer quietly commits any earlier uncommitted work.
-- `cocbot/pulp/one_tx.py::one_tx` opens one `BEGIN IMMEDIATE` and hands out a `cocbot/pulp/one_tx.py::Shared`
+- `cocbot/db/one_tx.py::one_tx` opens one `BEGIN IMMEDIATE` and hands out a `cocbot/db/one_tx.py::Shared`
   connection. On it, each writer's `BEGIN` becomes a savepoint and its commit releases the savepoint, so
   nothing is committed until the outer block ends. A button that settles a stored question gets its
   transaction this way, from `cocbot/campaigns/questions.py::answering`.

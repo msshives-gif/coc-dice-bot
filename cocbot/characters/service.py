@@ -18,7 +18,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace as _replace
 from typing import Dict, Iterator, List, Mapping, Optional, Tuple
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek, specializations as specs
 from cocbot.characters.models import (
     CHAR_COLUMNS,
     STATUS_ARCHIVED,
@@ -28,11 +28,14 @@ from cocbot.characters.models import (
 )
 from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill, skill_display_names
+from cocbot.errors import AgeChangeAsks, Conflict, InvalidState, NotFound, StaleScreen, UnspentPoints, ValidationError
 from cocbot.i18n import Msg, render, skill_names, encode_msgs
 from cocbot.mechanics import generation, arrangement
 from cocbot.mechanics.derived import CHARACTERISTICS, compute_derived
 from cocbot.rulesets import PULP, default_ruleset, normalize
-from cocbot.campaigns.sheet_log import log_sheet_change, follow_here, playing_campaign_id
+from cocbot.characters.sheet_log import log_sheet_change, follow_here, playing_campaign_id
+from cocbot.characters.skill_bases import skill_bases
+from cocbot.specializations import drop_unused
 
 MAX_LIVE_INVESTIGATORS = 25   # Discord select menus hold at most 25 options
 NAME_MAX = 64
@@ -50,44 +53,6 @@ AS_CREATED_SUFFIX = " (as created)"   # the copy saved at Finish
 COPY_SUFFIX = " (copy)"               # /character copy's default name
 
 log = logging.getLogger(__name__)
-
-
-# --- errors ------------------------------------------------------------------
-
-class CharacterError(Exception):
-    """Base class. ``str(err)`` is safe to show to the user."""
-
-
-class NotFound(CharacterError):
-    pass
-
-
-class ValidationError(CharacterError):
-    pass
-
-
-class Conflict(CharacterError):
-    pass
-
-
-class InvalidState(CharacterError):
-    pass
-
-
-class AgeChangeAsks(InvalidState):
-    """A draft's age change that would undo its applied age band; the message says what, and asks."""
-
-
-class StaleScreen(Exception):
-    """A screen's write was refused because the investigator changed after the screen was drawn (another
-    panel or command wrote in between): the revision the screen carried (``expected``) is not the stored
-    one (``current``). Nothing was written. Not a CharacterError on purpose: the screens' ordinary error
-    handling would show it as text, and a stale screen is redrawn instead (docs/PULP.md "Out-of-date
-    screens")."""
-
-    def __init__(self, investigator_id: int, expected: int, current: int) -> None:
-        super().__init__(f"investigator {investigator_id}: screen drawn at revision {expected}, now {current}")
-        self.investigator_id, self.expected, self.current = investigator_id, expected, current
 
 
 def touch(conn: sqlite3.Connection, investigator_id: int, expect: Optional[int] = None, *,
@@ -166,14 +131,6 @@ def check_current(conn: sqlite3.Connection, investigator_id: int, expect: Option
     revision is given and the stored one is another. No revision: nothing to compare."""
     if expect is not None:
         touch(conn, investigator_id, expect, write=False)
-
-
-class UnspentPoints(InvalidState):
-    """Finishing would forfeit points; the player must confirm explicitly."""
-
-    def __init__(self, occupation: int, interest: int) -> None:
-        self.occupation, self.interest = occupation, interest
-        super().__init__(Msg("unspent_points", occ=occupation, int=interest))
 
 
 DEFAULT_CREATION_TALENTS = 2          # investigators.creation_talents default (docs/PULP.md 1.8)
@@ -925,7 +882,6 @@ class InvestigatorService:
 
         "Language (Own) (English)" names the investigator's own language (stored per investigator, also during
         creation); with a value it also sets Language (Own), without one it changes only the name."""
-        from cocbot import specializations as specs
         with self._editing(actor_id, investigator_id, expect_rev) as inv:
             own = specs.own_language_label(self.conn, skill)
             if own is not None:
@@ -970,7 +926,7 @@ class InvestigatorService:
         shown = specs.display_names(self.conn, spec[0][1], spec[0][2]) if spec else sd.key
         n = _skill_value(value, shown, names)
         if n is not None:
-            from cocbot.occupations.service import skill_bases, skill_offered
+            from cocbot.occupations.service import skill_offered
             if not skill_offered(self.conn, inv.ruleset, sd.key):     # Pulp-only skills (docs/PULP.md 1.16)
                 raise ValidationError(Msg("skill_not_in_ruleset", names, skill=shown))
             # a value already there (from before specializations) may be lowered; only raising it is refused
@@ -1252,7 +1208,6 @@ class InvestigatorService:
 
     def delete(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> None:
         """Permanent deletion. Only archived investigators can be deleted."""
-        from cocbot.specializations import drop_unused
         with self.writing(actor_id, investigator_id, expect_rev, include_archived=True) as inv:
             if not inv.is_archived:
                 raise InvalidState("Archive the investigator first; only archived investigators can be deleted.")

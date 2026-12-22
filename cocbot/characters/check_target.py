@@ -32,6 +32,9 @@ from cocbot.db.repo_skill_defs import guess_lang, resolve_skill
 from cocbot.i18n import Msg
 from cocbot.mechanics.derived import eval_derived_formula
 from cocbot.rulesets import base_override, default_ruleset
+from cocbot import specializations as specs
+from cocbot.errors import ValidationError
+from cocbot.specializations import split_name, OWN_LANGUAGE, is_own_language_name
 
 NUMERIC_MIN, NUMERIC_MAX = 1, 999
 
@@ -95,8 +98,6 @@ def _untrained_specialization(conn: sqlite3.Connection, text: str, lang: str):
     caller's transaction: the roll's write commits it) and, with no use, goes again when a writer next tidies
     definitions; a tick on the roll names it again (cocbot.rolls.improvement). Not for the families whose base is
     typed by the person naming one (Fighting, Firearms, a custom skill): their base is not known."""
-    from cocbot import specializations as specs
-    from cocbot.characters.service import ValidationError
     parsed = specs.parse_name(conn, text)
     if parsed is None or parsed[0] in specs.TYPED_BASE:
         return None
@@ -113,7 +114,6 @@ def names_own_language(conn: sqlite3.Connection, inv: object, text: str) -> bool
     pp. 66-67)."""
     if inv is None or not getattr(inv, "own_language", None):
         return False
-    from cocbot import specializations as specs
     parsed = specs.parse_name(conn, text)
     if parsed is not None and parsed[0] == "language_foreign" and specs.is_own_language_name(inv, parsed[1]):
         return True
@@ -147,7 +147,6 @@ def resolve_check_target(
         inv = InvestigatorService(conn).active(user_id, guild_id)
     else:
         inv = investigator  # type: ignore[assignment]
-    from cocbot.specializations import split_name
     parts = split_name(text)        # "外语 (French)" / "Language (中文)": the family part says the language
     lang = guess_lang(parts[0] if parts else text)
 
@@ -167,7 +166,6 @@ def resolve_check_target(
 
     from cocbot.occupations.service import skill_offered
     in_force = inv.ruleset if inv is not None else (ruleset or default_ruleset())
-    from cocbot.specializations import OWN_LANGUAGE, is_own_language_name
     if is_own_language_name(inv, text) or names_own_language(conn, inv, text):   # "/check English", "/check
         skill = resolve_skill(OWN_LANGUAGE, lang=lang, conn=conn)   # Language (English)": the hero's own language
     else:

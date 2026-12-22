@@ -11,7 +11,7 @@ from apps.discord_bot.posts.panels import Ctx, OwnedView, ctx_for
 from apps.discord_bot.posts.questions import Question, QuestionModal
 
 from cocbot.campaigns.hits import plan
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import data, tough_guy as TG

@@ -40,7 +40,7 @@ class CampaignJoinLeaveTests(unittest.TestCase):
         self.assertEqual(repo.get(self.conn, ada.id).derived().hp_max, 24)     # nothing changed automatically
 
     def test_an_occupation_name_two_entries_share_is_asked_and_a_part_of_a_name_is_found(self):
-        from cocbot.characters.service import NotFound
+        from cocbot.errors import NotFound
         from cocbot.occupations import catalogue
         with self.assertRaises(NotFound) as asked:
             catalogue.find(self.conn, ALICE, "Sailor", ruleset="coc7e")
@@ -54,7 +54,7 @@ class CampaignJoinLeaveTests(unittest.TestCase):
 
     def test_leave_refuses_in_a_players_words_before_asking(self):
         from apps.discord_bot.campaigns.campaign_cog import campaign_to_leave
-        from cocbot.characters.service import CharacterError
+        from cocbot.errors import CharacterError
         camp = self.camps.create(KEEPER, "Masks", channel_id=TABLE, guild_id=GUILD)
         for user, channel, code in ((BOB, LOUNGE, "cs_k_leave_none"), (BOB, TABLE, "cs_k_leave_not_member"),
                                     (KEEPER, TABLE, "primary_cannot_leave")):

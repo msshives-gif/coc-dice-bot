@@ -1,9 +1,10 @@
 """Insane understanding (Pulp p. 78). The Keeper answers at the table."""
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import UNDERSTANDING_USED as EVENT
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import UNDERSTANDING_USED as EVENT
 from cocbot.campaigns.service import CampaignService
-from cocbot.campaigns.sheet_log import playing_campaign_id
-from cocbot.characters.service import InvalidState, touch
+from cocbot.characters.sheet_log import playing_campaign_id
+from cocbot.characters.service import touch
+from cocbot.errors import InvalidState
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
 from cocbot.pulp.service import PulpService

@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Optional
 
-from cocbot.characters.service import InvalidState
+from cocbot.errors import InvalidState
 from cocbot.i18n import Msg
 from cocbot.rulesets import PULP
 

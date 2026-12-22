@@ -9,15 +9,16 @@ from dataclasses import dataclass, replace
 from typing import Optional
 import json
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.characters.service import InvalidState
+from cocbot import event_kinds as ek
+from cocbot.errors import InvalidState
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, render
 from cocbot.pulp import rules, states
 from cocbot.rulesets import PULP
-from cocbot.pulp.one_tx import Shared
-from cocbot.campaigns.sheet_log import playing_campaign_id
+from cocbot.db.one_tx import Shared
+from cocbot.characters.sheet_log import playing_campaign_id
 from cocbot.characters.models import CHAR_COLUMNS
+from cocbot.campaigns.adjust_parse import parse_adjust
 
 
 @dataclass(frozen=True)
@@ -151,7 +152,6 @@ def skip_dead_damage(conn, cid, inv, raw):
 
 
 def typed_questions(conn, cid, inv, raw, short):
-    from cocbot.campaigns.adjust_parse import parse_adjust
     if inv.hp is None or skip_dead_damage(conn, cid, inv, raw):
         return [], 0, 0
     target = parse_adjust({"hp": raw.get("hp")}, {"hp": inv.hp}).get("hp", inv.hp)

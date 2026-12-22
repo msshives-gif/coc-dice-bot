@@ -102,7 +102,7 @@ class PanelTextTests(unittest.TestCase):
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class PanelScreenTests(unittest.TestCase):
     def setUp(self):
-        from cocbot.db.bootstrap import bootstrap
+        from cocbot.bootstrap import bootstrap
         from cocbot.db.connection import get_conn
         from cocbot.occupations import catalogue
         from cocbot.occupations.service import CreationService

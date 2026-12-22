@@ -12,7 +12,8 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
 
 - **Every view and form.** The bot registers no persistent views: there is no `add_view`,
   `add_dynamic_items`, `DynamicItem` or `on_interaction` anywhere in `apps/`. `apps/discord_bot/main.py::CocBot.setup_hook`
-  checks the configured test bot ID and closes on mismatch. It migrates the database, logs issue-link
+  checks the configured test bot ID and closes on mismatch. It calls `cocbot/bootstrap.py::bootstrap`
+  to migrate the database and sync the occupation catalogues, logs issue-link
   status, adds cogs, registers free commands and syncs globally. Only after a successful upload does it
   clear legacy commands in `DISCORD_GUILD_ID`, if set. A view built with `timeout=None` (`apps/discord_bot/play/sanity/pulp_amnesia.py::AmnesiaView`) lasts only as long as
   the process.

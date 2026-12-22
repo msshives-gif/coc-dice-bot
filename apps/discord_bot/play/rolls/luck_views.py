@@ -12,7 +12,7 @@ from apps.discord_bot.play.rolls.check_post import roll_embed
 from apps.discord_bot.play.rolls.roll_views import roll_view, settle_change
 
 from cocbot.rolls.outcome import outcome
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS

@@ -9,7 +9,7 @@ from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.post_views import hold
 
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 from cocbot.rolls.check_run import CheckArgs, RequestGone, run_check

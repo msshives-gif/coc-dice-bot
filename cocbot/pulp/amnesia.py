@@ -17,8 +17,8 @@ import re
 from dataclasses import dataclass
 from typing import Optional, Sequence, Tuple
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import AMNESIA_LUCK as LUCK_EVENT
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import AMNESIA_LUCK as LUCK_EVENT
 from cocbot.i18n import Msg
 from cocbot.pulp import data
 from cocbot.rulesets import PULP

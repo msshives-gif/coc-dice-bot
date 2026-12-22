@@ -14,7 +14,7 @@ from unittest import mock
 
 from cocbot.campaigns import checks as CK
 from cocbot.characters.check_target import CheckTarget, resolve_check_target
-from cocbot.characters.service import InvalidState
+from cocbot.errors import InvalidState
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import render
 from cocbot.pulp import data as pulp_data

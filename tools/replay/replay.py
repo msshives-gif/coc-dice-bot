@@ -167,7 +167,12 @@ PulpCog = bot_module("pulp_cog").PulpCog
 dead_buttons = bot_module("dead_buttons")
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
-from cocbot.characters.sheet_rest import SheetRestService
+try:
+    from cocbot.characters.sheet_edit import SheetRestService
+except ModuleNotFoundError as exc:
+    if exc.name != "cocbot.characters.sheet_edit":
+        raise
+    from cocbot.characters.sheet_rest import SheetRestService  # earlier checkouts
 from cocbot.pulp.service import PulpService
 from cocbot.preferences import set_language
 from cocbot.db.connection import connect

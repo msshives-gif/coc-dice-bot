@@ -6,7 +6,7 @@ from discord import app_commands
 
 from apps.discord_bot.posts import replies
 from cocbot.campaigns.checks import refuse_hidden_roll, roller_investigator
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.rolls import expression

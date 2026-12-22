@@ -6,7 +6,7 @@ import discord
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.post_views import hold
 from cocbot.rolls.outcome import outcome
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.pulp import runs

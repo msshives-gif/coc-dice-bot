@@ -15,10 +15,11 @@ import sqlite3
 from dataclasses import dataclass, replace
 from typing import Optional
 
-from cocbot.campaigns.event_kinds import LOW_HP_CHANGED as KIND
+from cocbot.event_kinds import LOW_HP_CHANGED as KIND
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import STATUS_READY
-from cocbot.characters.service import InvalidState, touch
+from cocbot.characters.service import touch
+from cocbot.errors import InvalidState
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
 

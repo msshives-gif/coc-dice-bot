@@ -14,7 +14,7 @@ from apps.discord_bot.play.combat.combat_views import (
 from apps.discord_bot.play.combat.damage_text import target_hits, damage_text
 from cocbot import combat as C
 from cocbot.combat_apply import BLAST_RINGS, PendingHit, ZeroHits, apply_damage, menu_expect
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.rulesets import PULP

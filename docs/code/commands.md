@@ -34,6 +34,10 @@ All command errors that escape a callback reach one handler, the `tree.error` fu
 `apps/discord_bot/main.py::register_commands`, which calls `apps/discord_bot/posts/replies.py::reply_error`.
 Use `replies.language` for the presser, `replies.private` for a private answer and `replies.error_text`
 when the refusal belongs inside a screen. Public and private messages share `replies.send_parts`.
+Use the shared exceptions in `cocbot/errors.py` for investigator errors.
+`cocbot/ui/post_text.py::split_message` breaks long replies at line ends where possible.
+`cocbot/ui/post_text.py::split_groups` keeps related lines together and repeats the heading
+when a group spans messages.
 
 `tests/test_command_limits.py` builds this tree offline (the four cogs, then `register_commands`) and checks every
 name and description against Discord's upload limits.

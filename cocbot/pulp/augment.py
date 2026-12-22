@@ -14,10 +14,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import List, Optional
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import PULP_AUGMENT_SAN as SAN_EVENT
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import PULP_AUGMENT_SAN as SAN_EVENT
 from cocbot.rolls.outcome import outcome
 from cocbot.i18n import render, Msg
+from cocbot.errors import InvalidState
+from cocbot.ui.post_text import data_lang
 
 TALENT, PART = "insane_skill_augmentation", "roll"
 LOST, INSANE = "lost", "insane"
@@ -113,7 +115,6 @@ def settle(conn, roll, actor_id: object):
     if not declared(conn, roll) or settled(conn, roll.id) is not None:
         return None
     from cocbot.campaigns.quick_adjust import quick_adjust
-    from cocbot.characters.service import InvalidState
     cid, iid = int(roll.campaign_id), int(roll.investigator_id)
     if _insane(conn, cid, iid):
         from cocbot.campaigns.service import CampaignService
@@ -185,7 +186,6 @@ def lines(conn, roll, lang: str) -> List[str]:
         out.append(render("b15j_aug_pushed", lang))
         if not outcome(roll).passed and not roll.replaced_by:
             from cocbot.pulp.insane_failures import current
-            from cocbot.ui.pulp_text import data_lang
             failure = current(conn, roll)
             if failure:
                 out.append(render("fx17d2_aug", data_lang(lang), name=name, n=failure.result["total"]))

@@ -20,12 +20,12 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek, specializations as specs
 from cocbot.campaigns.rules import CampaignRules, standalone_profile
 from cocbot.campaigns.service import CampaignContext, CampaignService, Forbidden
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import (InvalidState, InvestigatorService, NotFound, ValidationError, check_current,
-                                       refuse_if_playing, touch)
+from cocbot.characters.service import InvestigatorService, check_current, refuse_if_playing, touch
+from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
 from cocbot.db.repo_skill_defs import skill_display_names
@@ -34,6 +34,7 @@ from cocbot.occupations.service import (CreationService, archetype_skill_keys, l
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
+from cocbot.specializations import drop_unused, prepare
 
 TALENT_KINDS = ("pulp", "insane")
 # Which sources each kind of talent may come from (investigator_talents CHECK lists the values).
@@ -267,7 +268,6 @@ class PulpService:
         san_max = fresh.derived().san_max
         if fresh.san_current is not None and san_max is not None and fresh.san_current > san_max:
             repo.update(self.conn, inv.id, {"san_current": san_max})
-        from cocbot.specializations import drop_unused
         drop_unused(self.conn)                 # a specialization whose last points went (docs/PULP.md)
         if commit:
             self.conn.commit()
@@ -510,7 +510,6 @@ class PulpService:
         """The skill keys a "skill" choice offers, in order ([] for any other talent). Where the list holds every
         fixed member of a family (Fast Load: all the Firearms), the investigator's own specializations of that
         family follow (cocbot.specializations; a new one is named where points or a value are given)."""
-        from cocbot import specializations as specs
         t = data.talent(talent_key)
         if t is None or not t.choice or t.choice.get("kind") != "skill":
             return []
@@ -528,7 +527,6 @@ class PulpService:
             if text not in options:
                 raise ValidationError(Msg("hc_choice_not_offered", talent=t.name))
         elif kind == "lore":
-            from cocbot.specializations import prepare
             _, text, _ = prepare(self.conn, "lore", text)
         elif not text or len(text) > CHOICE_TEXT_MAX or "`" in text:
             raise ValidationError(Msg("hc_choice_text_bad", n=CHOICE_TEXT_MAX))
@@ -682,7 +680,7 @@ class PulpService:
             self._check_expected(expect, hero, outcome, all_luck=kind == "avoid_death")
             result = self._apply(actor_id, hero, kind, request_id, outcome, expect_rev=expect_rev)
             if in_tx is not None:         # what the spend pays for, in this transaction or not at all
-                from cocbot.pulp.one_tx import Shared
+                from cocbot.db.one_tx import Shared
                 in_tx(Shared(self.conn), result.event_id)
         except Exception:
             self.conn.rollback()

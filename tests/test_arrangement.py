@@ -183,7 +183,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(after.luck, 45)                                       # Luck is not part of it
         self.assertEqual(self.live(after), ROLLS)                              # still judged against the dice
         # from here, STR 45 and SIZ 80 cannot trade back-to-front into a better 3D6 group than was rolled:
-        from cocbot.characters.service import ValidationError
+        from cocbot.errors import ValidationError
         with self.assertRaises(ValidationError) as cm:
             self.svc.arrange_characteristics(ALICE, self.inv.id, placed(ROLLS, DEX=55, SIZ=45, STR=80, APP=30))
         self.assertEqual(cm.exception.args[0].code, "arr_refused")
@@ -191,7 +191,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(dict(back.characteristics), ROLLS)
 
     def test_refused_arrangement_changes_nothing(self):
-        from cocbot.characters.service import ValidationError
+        from cocbot.errors import ValidationError
         before = self.conn.execute("SELECT * FROM investigators").fetchall()
         with self.assertRaises(ValidationError) as cm:
             self.svc.arrange_characteristics(ALICE, self.inv.id, traded(ROLLS, ("APP", "SIZ")))
@@ -222,7 +222,7 @@ class PulpServiceTests(unittest.TestCase):
 
 
     def test_moving_the_core_ends_rearranging(self):
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         from cocbot.mechanics import arrangement
         self.pulp.set_archetype(ALICE, self.inv.id, "adventurer", "APP")
         moved = self.svc.get(ALICE, self.inv.id)
@@ -279,7 +279,7 @@ class MigrationTests(unittest.TestCase):
 class DiscordTests(unittest.TestCase):
     def setUp(self):
         from cocbot.characters.service import InvestigatorService
-        from cocbot.db.bootstrap import bootstrap
+        from cocbot.bootstrap import bootstrap
         from cocbot.db.connection import get_conn
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")

@@ -10,7 +10,8 @@ import unittest
 from cocbot.campaigns.checks import rules_note
 from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import InvalidState, InvestigatorService, ValidationError
+from cocbot.characters.service import InvestigatorService
+from cocbot.errors import InvalidState, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.occupations import catalogue
 from cocbot.occupations.service import CreationService, archetype_skill_keys, load_archetype_points, load_points

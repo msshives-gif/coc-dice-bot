@@ -16,7 +16,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Callable, List, Mapping, Optional, Tuple
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot.campaigns.service import (
     KEEPER_ROLES,
     MP_CEILING,
@@ -28,7 +28,7 @@ from cocbot.campaigns.service import (
     resource_value,
 )
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import InvalidState, NotFound, ValidationError
+from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg
 from cocbot.campaigns.hits import Receipt
 from cocbot.campaigns.adjust_parse import parse_adjust

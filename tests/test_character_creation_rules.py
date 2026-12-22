@@ -6,9 +6,10 @@ one own language whatever it is called; low-pulp hit points keep the damage take
 import random
 import unittest
 
-from cocbot.characters import sheet_rest as sr
+from cocbot.characters import sheet_edit
 from cocbot.characters.experience import ExperienceService
-from cocbot.characters.service import InvalidState, InvestigatorService
+from cocbot.characters.service import InvestigatorService
+from cocbot.errors import InvalidState
 from cocbot.mechanics import dice
 from cocbot.occupations.service import CreationService
 from tests.helpers import fresh_db
@@ -32,11 +33,11 @@ class CharacterCreationRulesTests(unittest.TestCase):
         return i
 
     def test_the_weapon_box_keeps_the_tables_notation(self):
-        self.assertEqual(sr.split_weapon_tail4("1/2 / 1 / 96"), ("1/2", "1", "96", None))
-        self.assertEqual(sr.split_weapon_tail4("1 or Full auto ; 20/30 ; 00"), ("1 or Full auto", "20/30", "00", None))
-        self.assertEqual(sr.split_weapon_tail4("1 / 6 / 100 / yes"), ("1", "6", "100", "yes"))
-        self.assertEqual(sr._malfunction("00"), 100)
-        self.assertEqual(sr.split_weapon_tail4(sr.tail_text("1/2", "1", 96, None)), ("1/2", "1", "96", None))
+        self.assertEqual(sheet_edit.split_weapon_tail4("1/2 / 1 / 96"), ("1/2", "1", "96", None))
+        self.assertEqual(sheet_edit.split_weapon_tail4("1 or Full auto ; 20/30 ; 00"), ("1 or Full auto", "20/30", "00", None))
+        self.assertEqual(sheet_edit.split_weapon_tail4("1 / 6 / 100 / yes"), ("1", "6", "100", "yes"))
+        self.assertEqual(sheet_edit._malfunction("00"), 100)
+        self.assertEqual(sheet_edit.split_weapon_tail4(sheet_edit.tail_text("1/2", "1", 96, None)), ("1/2", "1", "96", None))
 
     def test_a_package_change_gives_back_typed_mythos_and_stops_sanity_at_pow(self):
         i = self.draft()

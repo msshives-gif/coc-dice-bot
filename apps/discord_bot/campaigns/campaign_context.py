@@ -12,7 +12,8 @@ from apps.discord_bot.posts.panels import Ctx, ctx_for
 from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import InvestigatorService, NotFound
+from cocbot.characters.service import InvestigatorService
+from cocbot.errors import NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg
 

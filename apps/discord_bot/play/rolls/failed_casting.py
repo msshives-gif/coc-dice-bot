@@ -8,7 +8,7 @@ from apps.discord_bot.play.sanity.table_targets import Target
 from apps.discord_bot.play.sanity.table_views import table_view
 
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label
 from cocbot.pulp import rules as R

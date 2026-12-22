@@ -62,7 +62,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.env.start()
         from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.sheet.characters_cog import CharacterCog
-        from cocbot.db.bootstrap import bootstrap
+        from cocbot.bootstrap import bootstrap
         from cocbot.db.connection import get_conn
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
@@ -467,7 +467,7 @@ class PulpDiscordTests(unittest.TestCase):
         """A 7e draft gets only the ruleset switch; the
         creation steps, budgets, tables and sheet carry nothing Pulp."""
         from apps.discord_bot.creation.points_views import AllocationStepView
-        from cocbot.characters.service import CharacterError
+        from cocbot.errors import CharacterError
         kw = self.create("Ada", "coc7e")
         panel, inv_id = kw["view"], kw["view"].inv.id
         children = set(panel.children)
@@ -712,7 +712,7 @@ class PulpDiscordTests(unittest.TestCase):
                 embed, _ = self.step(inv_id, "talents", lang=lang)
                 with self.subTest(n=n, lang=lang):
                     from cocbot.i18n import render
-                    from cocbot.ui.pulp_text import data_lang      # talent names: said once, in English, in both
+                    from cocbot.ui.post_text import data_lang      # talent names: said once, in English, in both
                     line = render("pc_talent_required", data_lang(lang), list="Hardened")
                     self.assertEqual(line in embed.description, shown)
 

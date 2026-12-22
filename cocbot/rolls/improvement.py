@@ -15,15 +15,19 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Dict, Optional, Tuple
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek, specializations as specs
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.models import STATUS_READY, Investigator
-from cocbot.characters.service import SKILL_MAX, InvalidState, NotFound, ValidationError, playing_campaign, touch
+from cocbot.characters.service import SKILL_MAX, playing_campaign, touch
+from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, age_seconds
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, NO_IMPROVEMENT_SKILLS
 from cocbot.rolls.service import Roll, RollService, _utcnow
-from cocbot.campaigns.sheet_log import log_sheet_change
+from cocbot.characters.sheet_log import log_sheet_change
+from cocbot.characters.skill_bases import skill_bases
+from cocbot.specializations import (is_family, own_language_twins, own_twin_msg, drop_unused, OWN_LANGUAGE,
+                                    is_own_language_name)
 
 TICK_WINDOW_SECONDS = LUCK_WINDOW_SECONDS       # the tick is offered with the roll's other buttons
 SANITY_SKILL_LEVEL = 90
@@ -46,7 +50,6 @@ def ticked(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, int]:
     keys = list(ticks(conn, investigator_id))
     if not keys:
         return {}
-    from cocbot.occupations.service import skill_bases
     inv = repo.get(conn, int(investigator_id))
     if inv is None:
         return {}
@@ -70,7 +73,6 @@ def holding_refusal(conn: sqlite3.Connection, inv: Investigator, key: str, *, ea
     an existing value that the player could no longer assign by hand."""
     from cocbot.db.repo_skill_defs import skill_display_names
     from cocbot.occupations.service import gate_refusal, skill_offered
-    from cocbot.specializations import is_family
     if key in NO_IMPROVEMENT_SKILLS:
         return Msg("b3_tick_never", skill=key)
     if not skill_offered(conn, inv.ruleset, key):
@@ -78,7 +80,6 @@ def holding_refusal(conn: sqlite3.Connection, inv: Investigator, key: str, *, ea
     if is_family(key):
         from cocbot.occupations.rules import name_first
         return name_first(key, skill_display_names(conn, [key]))
-    from cocbot.specializations import own_language_twins, own_twin_msg
     if own_language_twins(conn, inv, [key]):      # Language (English) for an English speaker: one language,
         return own_twin_msg(conn, inv, key)       # one score (Language (Own) is ticked and developed instead)
     if inv.status == STATUS_READY:                # imports copy the paper ticks onto a draft
@@ -184,7 +185,6 @@ def _mark(conn: sqlite3.Connection, inv: Investigator, key: str, on: bool, roll_
                                "AND roll_id IS NULL", (roll_id, inv.id, key))
     else:
         cur = conn.execute("DELETE FROM investigator_ticks WHERE investigator_id=? AND skill_key=?", (inv.id, key))
-        from cocbot.specializations import drop_unused
         drop_unused(conn)                     # a specialization the tick alone kept defined
     return bool(cur.rowcount)
 
@@ -217,7 +217,6 @@ def withdraw_unearned(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     for r in gone:
         conn.execute("DELETE FROM investigator_ticks WHERE roll_id=? AND skill_key=?", (int(roll_id), str(r[1])))
     touch(conn, int(gone[0][0]))              # the sheet's tick list changed
-    from cocbot.specializations import drop_unused
     drop_unused(conn)
     return "+".join(str(r[1]) for r in gone)     # a combined roll's skills, "+"-joined
 
@@ -233,7 +232,6 @@ def _named_again(conn: sqlite3.Connection, roll: Roll) -> None:
     definition only while something uses it, so another writer may have tidied it away since the roll; its tick, the
     first use, names it again from the roll's own label. The label without its detail ("(base)"), and
     on a combined roll both subjects alike. No commit (the caller's transaction)."""
-    from cocbot import specializations as specs
     from cocbot.rolls.combined import first_name
     names = [(roll.subject_key, first_name(roll))] if roll.subject_kind == "skill" else []
     c = getattr(roll, "combined", None)
@@ -316,7 +314,6 @@ def set_tick(conn: sqlite3.Connection, actor_id: object, investigator_id: int, s
     svc = InvestigatorService(conn)
     with svc.writing(actor_id, investigator_id) as inv:
         from cocbot.characters.check_target import names_own_language
-        from cocbot.specializations import OWN_LANGUAGE, is_own_language_name
         if is_own_language_name(inv, skill) or names_own_language(conn, inv, str(skill)):   # one language
             skill = OWN_LANGUAGE
         sd = resolve_skill(skill, conn=conn)

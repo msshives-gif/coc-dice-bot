@@ -29,7 +29,7 @@ from cocbot.combat_damage import damage_choices
 from cocbot.rolls.opposed import answered
 from cocbot.campaigns.standing import may_roll_damage
 from cocbot import combat
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.campaigns.party import Row, Readout
 from cocbot.campaigns.service import CampaignService, Condition
 from cocbot.db import repo_investigators as repo
@@ -271,7 +271,7 @@ class Offers(announcer.View):
 
 def resume(db, q, lang, callback):
     """Ask again through the original presenter with its original question id."""
-    from cocbot.characters.service import InvalidState
+    from cocbot.errors import InvalidState
     from cocbot.i18n import Msg
     view = QuestionView(timeout=900)
     button = discord.ui.Button(label=render("con1c_resume", lang))

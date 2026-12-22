@@ -181,7 +181,7 @@ class StoredFormatTests(unittest.TestCase):
 
 
     def test_setting_private_is_refused_and_public_accepted(self):
-        from cocbot.characters.service import ValidationError
+        from cocbot.errors import ValidationError
         before = self.conn.execute("SELECT COUNT(*) FROM campaign_rules").fetchone()[0]
         with self.assertRaises(ValidationError) as e:
             self.svc.set_rules(KEEPER, self.camp.id, roll_visibility="private")

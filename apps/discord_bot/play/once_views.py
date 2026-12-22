@@ -13,7 +13,7 @@ from apps.discord_bot.posts.post_views import drop_buttons, shown_view
 from apps.discord_bot.posts.questions import Question
 
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render
 from cocbot.pulp.service import PulpService

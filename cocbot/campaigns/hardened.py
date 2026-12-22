@@ -21,7 +21,7 @@ from __future__ import annotations
 import sqlite3
 from typing import List, Optional, Tuple
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot.campaigns.service import CampaignService
 
 HARDENED = "mythos_hardened"        # campaign_conditions.bot_key

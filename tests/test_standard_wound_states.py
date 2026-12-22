@@ -100,7 +100,7 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
         """Reverting a later +1 put back the Major Wound the Keeper had removed by hand after it. The
         removal by hand is a later wound line, so the +1 is not reverted at all (newest first)."""
         from cocbot.campaigns.service import CampaignService
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         self.fresh(12)
         self.hit("-8")
         self.hit("+1")
@@ -119,7 +119,7 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
         The same for a First Aid and a failed hourly roll after the hit (by hand: 12 -> 0 -> 1 -> 0)."""
         from cocbot.campaigns.quick_adjust import keeper_adjust
         from cocbot.campaigns.service import CampaignService
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         from cocbot.pulp.states_std import healing, stabilised_failed
         from apps.discord_bot.play.wounds.wound_followups import write_states
         self.fresh(12)

@@ -24,11 +24,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable, List, Optional, Tuple
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.quick_adjust import QuickResult, quick_adjust
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_max, resource_value
-from cocbot.characters.service import CharacterError, InvalidState, NotFound, ValidationError
+from cocbot.errors import CharacterError, InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg, age_seconds, stored_time
 from cocbot.mechanics import dice
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS

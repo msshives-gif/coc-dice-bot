@@ -11,7 +11,8 @@ from unittest import mock
 from cocbot.campaigns.checks import plan_check
 from cocbot.campaigns.quick_adjust import player_adjust
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import Conflict, InvalidState, InvestigatorService
+from cocbot.characters.service import InvestigatorService
+from cocbot.errors import Conflict, InvalidState
 from cocbot.mechanics import dice
 from cocbot.pulp.service import PulpService
 from cocbot.rolls.service import RollService

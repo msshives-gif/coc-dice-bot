@@ -9,7 +9,8 @@ import re
 import sqlite3
 import unittest
 
-from cocbot.characters.service import InvestigatorService, StaleScreen
+from cocbot.characters.service import InvestigatorService
+from cocbot.errors import StaleScreen
 from cocbot.occupations.service import CreationService
 from cocbot.pulp.service import PulpService
 from cocbot.rolls.service import RollService

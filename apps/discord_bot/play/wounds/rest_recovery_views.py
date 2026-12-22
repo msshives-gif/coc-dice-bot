@@ -11,10 +11,11 @@ from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
 from apps.discord_bot.posts.post_views import hold
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
-from cocbot.campaigns import event_kinds as ek, wounds as WD
+from cocbot import event_kinds as ek
+from cocbot.campaigns import wounds as WD
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, timestamp
 from cocbot.pulp import states as S

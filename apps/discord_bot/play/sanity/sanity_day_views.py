@@ -24,7 +24,7 @@ from cocbot.campaigns import sanity_day as SD
 from cocbot.campaigns.questions import get
 from cocbot.campaigns.sanity_bouts import bout_rolled, bout_tables, button_code, claim_bout
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.pulp import rules as R, table_effects as TE

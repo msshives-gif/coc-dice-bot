@@ -6,7 +6,8 @@ import unittest
 
 from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService, Forbidden
-from cocbot.characters.service import InvalidState, InvestigatorService, NotFound, ValidationError
+from cocbot.characters.service import InvestigatorService
+from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.mechanics.checks import SuccessLevel, success_level
 from tests.helpers import fresh_db
 

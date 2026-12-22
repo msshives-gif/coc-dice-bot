@@ -19,7 +19,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from cocbot.campaigns.event_kinds import (
+from cocbot.event_kinds import (
     REST_DAY,
     WOUND_RECOVERY_POST as RECOVERY_POST,
     WOUND_RECOVERY as RECOVERY_ROLL,
@@ -28,11 +28,11 @@ from cocbot.campaigns.event_kinds import (
 from cocbot.rolls.outcome import Outcome, outcome
 from cocbot.campaigns.sanity_day import current_day
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_max, resource_value
-from cocbot.characters.service import InvalidState, NotFound
+from cocbot.errors import InvalidState, NotFound
 from cocbot.i18n import Msg, render
 from cocbot.mechanics import dice
 from cocbot.mechanics.checks import CheckResult, SuccessLevel, success_level
-from cocbot.pulp import states as S
+from cocbot.pulp import states as S, rules as R
 
 REST_STD = 1                    # standard 7e: 1 hit point a day without a Major Wound (p. 120)
 # the dice of the week's roll: (key, bonus/penalty dice); what earns each is said in the select (p. 121)
@@ -70,7 +70,6 @@ def day_rest(conn: sqlite3.Connection, actor_id: object, campaign_id: int, day_e
     """The day's rest for every active participant (Keepers only), once per game day; the day must still be the
     campaign's latest (the button of an older day's post is refused; day_event None: the latest day, as
     /keeper rest gives it). lang: the history reason's language (the Keeper's)."""
-    from cocbot.pulp import rules as R
     svc = CampaignService(conn)
     _begin(conn)
     try:
@@ -422,7 +421,6 @@ def treatment_day(conn, campaign_id, target_id, kind, *, roll=None, extreme=Fals
 
 def std_healing(kind: str, rng):
     """First Aid 1; Medicine 1D3 (Keeper Rulebook p. 120), as cocbot.pulp.rules.Healing."""
-    from cocbot.pulp import rules as R
     if kind == "first_aid":
         return R.Healing(kind, (), 1)
     d = R._die(rng, 3)

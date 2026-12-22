@@ -26,11 +26,12 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot.rolls.outcome import outcome
 from cocbot.mechanics import dice
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.i18n import Msg
+from cocbot.errors import InvalidState
 
 MELEE, FIREARM, THROWN, BOW = "melee", "firearm", "thrown", "bow"
 RANGED = (FIREARM, THROWN, BOW)
@@ -237,7 +238,6 @@ def throw_band_dice(band: Optional[str], bonus_penalty: int, difficulty: str,
     the difficulty as for a firearm (p. 108) from the base range STR/5 yards (the weapons tables' figure, pp. 401-405):
     long Hard, very long Extreme. Point-blank stays refused: p. 108 sets only the difficulty as for a firearm, and the
     point-blank bonus die is one of the firearm's modifiers (p. 113) it does not extend (ours)."""
-    from cocbot.characters.service import InvalidState
     bp = int(bonus_penalty)
     if weapon:
         if band == "point_blank":
@@ -939,7 +939,6 @@ def heavy_hitter_target(conn: sqlite3.Connection, inv, campaign_id: Optional[int
     attack counts) whose damage is not rolled yet and not paid for already, the talent acting on it. Paying before the
     attack is refused (ours: the book ties the die to dealing the damage, so the bot ties it to a hit). Returns the
     roll; raises InvalidState with the reason, before any Luck is taken."""
-    from cocbot.characters.service import InvalidState
     from cocbot.pulp.roll_talents import chain
     from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
     from cocbot.rolls.service import RollService

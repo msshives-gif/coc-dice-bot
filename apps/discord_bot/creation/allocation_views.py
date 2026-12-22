@@ -16,10 +16,11 @@ from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from apps.discord_bot.posts.screen_tags import tag_form
 from cocbot import specializations as specs
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.i18n import Msg, label, skill_names
 from cocbot.occupations.rules import CTHULHU_MYTHOS, MODE_SET, BatchResult
-from cocbot.occupations.service import BatchRejected, ChoicesChanged, all_skill_keys, load_points, skill_bases
+from cocbot.occupations.service import BatchRejected, ChoicesChanged, all_skill_keys, load_points
+from cocbot.characters.skill_bases import skill_bases
 from cocbot.ui.creation_text import batch_result_text, parse_points
 from cocbot.ui.skill_picker import PickerPage, build_search_index, picker_page
 from cocbot.campaigns import modern

@@ -20,10 +20,11 @@ successful push takes back what the failure set and applies the success, as Luck
 Every writer here runs inside its caller's transaction.
 """
 from __future__ import annotations
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import JUDGED_ROLL as JUDGED, JUDGED_UNDONE as UNDONE
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import JUDGED_ROLL as JUDGED, JUDGED_UNDONE as UNDONE
 from cocbot.rolls.outcome import outcome
 from cocbot.i18n import Msg
+from cocbot.errors import InvalidState
 
 import json
 from dataclasses import dataclass
@@ -345,7 +346,6 @@ def medicine_point(conn, campaign_id: int, investigator_id: int, name: str) -> O
     Medicine point (+1 to the day's natural healing). Refused in words (InvalidState): on the treatment's own game
     day (the bot's reading: the book's daily point follows in the days after the treatment), and a second point in
     one game day (the campaign's `/keeper day`)."""
-    from cocbot.characters.service import InvalidState
     first, today, given = medicine_status(conn, campaign_id, investigator_id)
     if first is None:
         return None

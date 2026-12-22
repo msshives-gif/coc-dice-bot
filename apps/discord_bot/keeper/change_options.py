@@ -12,11 +12,12 @@ from apps.discord_bot.campaigns.campaign_context import resolve_campaign
 from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.check_target import STAT_LABELS
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_skill_defs import search_skills
 from cocbot.i18n import Msg, render, skill_names_by_lang
-from cocbot.occupations.service import all_skill_keys, skill_bases
+from cocbot.occupations.service import all_skill_keys
+from cocbot.characters.skill_bases import skill_bases
 from cocbot.specializations import held
 
 

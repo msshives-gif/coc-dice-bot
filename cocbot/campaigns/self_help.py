@@ -21,18 +21,18 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import (
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import (
     SELF_HELP_SUCCEEDED as DONE,
     SELF_HELP_FAILED as FAILED,
     SELF_HELP_SKIPPED as SKIPPED,
 )
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, Forbidden
-from cocbot.characters.service import InvalidState, NotFound
+from cocbot.errors import InvalidState, NotFound
 from cocbot.i18n import Msg
 from cocbot.rulesets import PULP
-from cocbot.characters.sheet_rest import load
+from cocbot.characters.sheet_values import load
 from cocbot.db import repo_investigators as repo
 
 KINDS = (DONE, FAILED, SKIPPED)

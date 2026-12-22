@@ -20,7 +20,7 @@ from apps.discord_bot.play.rolls.check_post import roll_embed
 from cocbot.campaigns.standing import refusal, roll_campaign
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs, PickNeeded, args_pick
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render, Msg
@@ -36,7 +36,7 @@ from cocbot.campaigns.checks import plan_check
 from cocbot.pulp.insane_failures import damage_due
 from cocbot.pulp.runs import opposed_lines
 from cocbot.campaigns.sanity_bouts import trigger_line
-from cocbot.ui.pulp_text import split_message
+from cocbot.ui.post_text import split_message
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.combat import defence_of
 

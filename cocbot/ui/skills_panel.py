@@ -4,7 +4,7 @@ Every occupation skill and every skill holding points is listed in alphabetical 
 present value and where the points came from; with ``full`` the untouched skills are listed too, at
 the value the sheet holds for them (their base, or a value a talent gave). Presentation only: the
 rows come from the creation check (cocbot.occupations.rules), the bases from
-cocbot.occupations.service.skill_bases and the stored values from the investigator.
+cocbot.characters.skill_bases.skill_bases and the stored values from the investigator.
 
 English is a fixed-width table, kept narrow for phones: an ordinary row is at most 36 characters.
 Other languages use a plain list, because CJK text is double-width in a code block.

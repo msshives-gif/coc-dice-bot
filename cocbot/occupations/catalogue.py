@@ -19,6 +19,7 @@ from cocbot.config import repo_root
 from cocbot.i18n import Msg
 from cocbot.occupations.zh_parser import CATEGORY_OPTIONS
 from cocbot.rulesets import PULP, normalize
+from cocbot.errors import NotFound
 
 CATALOGUE_PATH = repo_root() / "data" / "occupations" / "occupations.json"
 PULP_CATALOGUE_PATH = repo_root() / "data" / "pulp" / "occupations.json"
@@ -364,7 +365,6 @@ def find(conn: sqlite3.Connection, user_id: object, ref: str, ruleset: Optional[
     if group and any(o.name_en.lower() == s.lower() for o in every):
         members = [o for o in every if o.key in group or o.name_en.lower() == s.lower()]
         if len(members) > 1:
-            from cocbot.characters.service import NotFound
             from cocbot.ui.creation_text import occupation_label
             options = {lang: ", ".join(f"**{occupation_label(o, lang)}**" for o in members[:15])
                        for lang in ("en", "zh")}
@@ -384,7 +384,6 @@ def find(conn: sqlite3.Connection, user_id: object, ref: str, ruleset: Optional[
         if len(matches) == 1:
             return matches[0]
         if matches:
-            from cocbot.characters.service import NotFound
             raise NotFound(Msg("cs_k_occ_which", ref=s[:60], options=", ".join(f"**{o.name_en}**" for o in matches[:15])))   # the 11 criminals
     return None
 

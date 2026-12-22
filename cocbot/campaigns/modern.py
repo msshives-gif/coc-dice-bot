@@ -15,6 +15,7 @@ from typing import FrozenSet, Iterable, List, Optional
 from cocbot.characters.models import STATUS_READY
 from cocbot.i18n import Msg
 from cocbot.rulesets import COC7E, PULP, normalize
+from cocbot.characters.skill_bases import skill_bases
 
 MODERN_ONLY = {COC7E: ("computer_use", "electronics"), PULP: ("electronics",)}
 
@@ -69,7 +70,6 @@ def hidden(conn: sqlite3.Connection, inv, ruleset: Optional[str] = None) -> Froz
     keys = modern_only(inv.ruleset)
     if not keys or modern_on(conn, inv):
         return frozenset()
-    from cocbot.occupations.service import skill_bases
     bases = skill_bases(conn, inv)
     skills = getattr(inv, "skills", None) or {}
     return frozenset(k for k in keys if not (k in skills and skills[k] is not None

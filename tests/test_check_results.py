@@ -44,7 +44,7 @@ class CheckResultsTests(tr.Base):
         self.assertTrue(self.check(ALICE, "Spot Hidden", 10).improvement_eligible)            # control
 
     def test_typed_dice_refused_before_sanity_and_luck(self):
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         dice.set_rng(SeqRandom([]))
         plan = plan_check(self.conn, ALICE, GUILD, LOUNGE, "Sanity")
         with self.assertRaisesRegex(InvalidState, "154.*self-help"):

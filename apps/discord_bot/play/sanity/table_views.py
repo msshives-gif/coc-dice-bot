@@ -19,7 +19,8 @@ from cocbot.campaigns.hits import plan, zero_stamp as stamp
 from cocbot.campaigns.questions import finish
 from cocbot.campaigns.sanity_bouts import PICK_TABLES, pick_name
 from cocbot.campaigns.service import CampaignService, resource_value
-from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService
+from cocbot.characters.service import InvestigatorService
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db import repo_investigators, repo_investigators as repo
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localized_names, render
@@ -385,7 +386,7 @@ class TableResultView(QuestionView):
                 return
             self.used.add(id(b))
             try:
-                from cocbot.pulp.one_tx import one_tx
+                from cocbot.db.one_tx import one_tx
                 decision = getattr(b, "question", None)
                 with get_conn(self.db_path) as raw, (decision.answering(interaction, key) if decision
                                                      else one_tx(raw)) as conn:

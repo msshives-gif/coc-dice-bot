@@ -14,11 +14,11 @@ import discord
 from apps.discord_bot.play.combat.weapon_pick_views import weapon_name, weapon_option
 from apps.discord_bot.posts.panels import Ctx, service, OwnedView
 from cocbot import weapon_list as WL
-from cocbot.characters import sheet_rest as sr
+from cocbot.characters import sheet_edit, sheet_values
 from cocbot.campaigns.modern import modern_on
-from cocbot.pulp.one_tx import one_tx
+from cocbot.db.one_tx import one_tx
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, skill_names
 from apps.discord_bot.posts.screen_tags import tag, tag_form
@@ -60,8 +60,8 @@ def card_text(conn, entry: dict, ruleset: Optional[str], lang: str) -> str:
     lines.extend(WL.conditions(v, lang))
     if v.get("magazines"):
         lines.append(render("fx17b2_mags", lang, sizes="/".join(map(str, v["magazines"]))))
-    if v["ammo"].isdigit() and int(v["ammo"]) > sr.CAPACITY_MAX:
-        lines.append(render("fx17b2_hand_count", lang, max=sr.CAPACITY_MAX))
+    if v["ammo"].isdigit() and int(v["ammo"]) > sheet_values.CAPACITY_MAX:
+        lines.append(render("fx17b2_hand_count", lang, max=sheet_values.CAPACITY_MAX))
     if entry.get("k"):                                   # the books differ: whose values these are, and where
         pages = entry.get("pages", "").split()
         own = next((p for p in pages if p.startswith("P" if ruleset == "pulp" else "K")), None)
@@ -188,7 +188,7 @@ class WeaponListView(OwnedView):
                 from cocbot.db import repo_investigators
                 inv = repo_investigators.get(conn, self.inv.id)
                 WL.require(entry, modern_on(conn, inv), getattr(inv, "ruleset", None))
-                weapon = sr.SheetRestService(conn).add_weapon(
+                weapon = sheet_edit.SheetRestService(conn).add_weapon(
                     self.ctx.owner_id, self.inv.id, expect_rev=self.rev,
                     **WL.sheet_fields(entry, inv.ruleset if inv is not None else None, self.ctx.lang))
             embed, view = render_weapons(self.ctx, self.inv.id, weapon.id)

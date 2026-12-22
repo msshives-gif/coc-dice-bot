@@ -75,7 +75,7 @@ class ExperiencePackageTests(unittest.TestCase):
         """Review showed only the elective's 10 while Finish wrote 25, and with a package of 95 Finish
         wrote 105 Mythos and a maximum Sanity of -6."""
         from cocbot.occupations import rules
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         from cocbot import specializations as sp
         cs = CreationService(self.conn)
         cs.set_occupation(ALICE, self.id, "occultist")

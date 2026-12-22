@@ -14,7 +14,7 @@ from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import service
 from cocbot.characters.check_target import STAT_LABELS
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.export import sheet_pdf as sp
 from cocbot.i18n import render, skill_names

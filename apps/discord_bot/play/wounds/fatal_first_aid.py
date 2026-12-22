@@ -15,15 +15,15 @@ from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT, OwnedView
 from apps.discord_bot.posts.post_views import drop_buttons
 from apps.discord_bot.posts.questions import Question, QuestionView
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import FIRST_AID_FATAL as FATAL_EVENT
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import FIRST_AID_FATAL as FATAL_EVENT
 from cocbot.campaigns.questions import finish
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
 from cocbot.campaigns.standing import refusal, pulp_changed, require_pulp
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
-from cocbot.pulp.one_tx import one_tx
+from cocbot.db.one_tx import one_tx
 from cocbot.pulp.states import DEAD, DYING, STABILISED, held, fatal_ruling
 from cocbot.rolls.combined import as_skill
 from cocbot.rolls.outcome import outcome

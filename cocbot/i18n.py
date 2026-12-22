@@ -20,7 +20,7 @@ import re
 import sqlite3
 import json
 from datetime import datetime, timezone
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 LANGS = ("en", "zh", "both")

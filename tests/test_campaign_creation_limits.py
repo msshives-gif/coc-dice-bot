@@ -13,7 +13,8 @@ from unittest import mock
 from cocbot.campaigns.creation import creation_rules, talents_in_force
 from cocbot.campaigns.rules import from_json
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import InvalidState, InvestigatorService
+from cocbot.characters.service import InvestigatorService
+from cocbot.errors import InvalidState
 from cocbot.occupations.service import BatchRejected, CreationService
 from cocbot.pulp.service import PulpService
 from tests.helpers import fresh_db
@@ -312,7 +313,7 @@ class DiscordTests(unittest.TestCase):
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.sheet.characters_cog import CharacterCog
         from apps.discord_bot.main import CocBot, register_commands
-        from cocbot.db.bootstrap import bootstrap
+        from cocbot.bootstrap import bootstrap
         from cocbot.db.connection import get_conn
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

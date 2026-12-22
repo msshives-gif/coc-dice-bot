@@ -52,7 +52,7 @@ class SanityLossReductionsTests(rs.KeeperAdjustBase):
 
     def test_no_halving_after_a_successful_sanity_roll(self):
         from cocbot.campaigns import sanity_loss as SL
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         view = self.loss(20, "1/1D6")
         self.assertFalse(getattr(view, "reduce_button", None))        # no Reduce with Luck on the post
         roll_id = self.q("SELECT MAX(roll_id) FROM rolls")[0][0]

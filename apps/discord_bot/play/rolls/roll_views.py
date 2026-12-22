@@ -23,7 +23,7 @@ from apps.discord_bot.play.rolls.check_post import luck_and_talent_display, camp
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import CharacterError, NotFound
+from cocbot.errors import CharacterError, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS

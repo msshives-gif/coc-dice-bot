@@ -8,7 +8,7 @@ from contextlib import ExitStack, nullcontext
 
 from cocbot import combat, combat_dual as DW, combat_pick as P
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.pulp.states_std import judge_standard_check, judge_standard_dying
 from cocbot.rolls.rules import NO_DICE_SUBJECTS
@@ -18,7 +18,7 @@ from cocbot.i18n import Msg
 from cocbot.rolls import combined as CR
 from cocbot.rolls.service import check_typed_dice
 from cocbot.pulp.roll_talents import RollTalentService
-from cocbot.pulp.one_tx import one_tx
+from cocbot.db.one_tx import one_tx
 from cocbot.pulp.judged import waiting
 from cocbot.combat_skill import SINGLE, switched      # a machine gun's single shot: Rifle
 from cocbot.combat_ammo import refuse_empty

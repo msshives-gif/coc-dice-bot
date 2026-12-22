@@ -23,8 +23,8 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 import re
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import HP_HIT as HIT_AT_ZERO, DYING_ROLL
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import HP_HIT as HIT_AT_ZERO, DYING_ROLL
 from cocbot.rolls.outcome import outcome
 from cocbot.i18n import render, Msg
 from cocbot.pulp import rules as R

@@ -7,7 +7,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
-from cocbot.campaigns.event_kinds import PULP_HEAL, PULP_LUCK
+from cocbot.event_kinds import PULP_HEAL, PULP_LUCK
 from cocbot.campaigns.service import CampaignService
 from cocbot.db.connection import connect
 from cocbot.db.migrate import discover, migrate

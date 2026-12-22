@@ -34,7 +34,7 @@ import sqlite3
 import unicodedata
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
-from cocbot.characters.service import ValidationError
+from cocbot.errors import ValidationError
 from cocbot.i18n import Msg, render
 
 # parent key -> (English family name used in "<Family> (<Label>)", short form for narrow tables,

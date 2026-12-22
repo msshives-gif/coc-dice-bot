@@ -13,7 +13,8 @@ from apps.discord_bot.posts.post_views import announce
 from cocbot.campaigns.carried import leave_line
 from cocbot.campaigns.lifecycle import end as end_campaign, closing
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import CharacterError, InvestigatorService
+from cocbot.characters.service import InvestigatorService
+from cocbot.errors import CharacterError
 from cocbot.db import repo_investigators as repo
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
@@ -24,7 +25,7 @@ from cocbot.ui.keeper_text import mention
 async def _post_to(interaction: discord.Interaction, target: Optional[str], text: str, lang: str) -> None:
     """One public line in a channel found before the action (a campaign that has ended has no channel
     left to look up); the actor is told privately when it could not be posted, as announce tells them.
-    A text past 2,000 characters goes in parts split at line ends (cocbot.ui.pulp_text.split_message)."""
+    A text past 2,000 characters goes in parts split at line ends (cocbot.ui.post_text.split_message)."""
     try:
         if target is None:
             raise LookupError("no linked channel")

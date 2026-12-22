@@ -1,8 +1,9 @@
 """Talent edits from the Keeper's sheet tools. The caller holds the campaign write transaction."""
 import json
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.characters.service import InvalidState, ValidationError, touch
+from cocbot import event_kinds as ek
+from cocbot.characters.service import touch
+from cocbot.errors import InvalidState, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
 from cocbot.pulp import data, rules

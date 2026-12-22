@@ -18,7 +18,7 @@ class WeaponDamagePostsTests(rs.KeeperAdjustBase):
     def setUp(self):
         super().setUp()
         from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Brawl", 60)
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Club", skill="Brawl", damage="1D6+DB")

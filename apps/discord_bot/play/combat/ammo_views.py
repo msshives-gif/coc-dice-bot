@@ -13,13 +13,13 @@ from typing import Optional
 from apps.discord_bot.posts import announcer, replies
 import discord
 
-from cocbot.characters.service import CharacterError, InvalidState, StaleScreen
+from cocbot.errors import CharacterError, InvalidState, StaleScreen
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.combat_ammo import EmptyGun, ShortGun
 from cocbot import combat as C, combat_ammo as A
-from cocbot.characters import sheet_rest as sr
-from cocbot.pulp.one_tx import one_tx
+from cocbot.characters import sheet_edit, sheet_values
+from cocbot.db.one_tx import one_tx
 from apps.discord_bot.posts.screen_tags import tag, tag_form
 
 WINDOW = 10 * 60                # the refusal's and the question's buttons stay this long
@@ -72,10 +72,10 @@ class ReloadView(announcer.View):
         rev = self.sheet.rev if self.sheet else None
         with get_conn(self.db_path) as conn, one_tx(conn) as tx:
             actor = acting_for(tx, presser, self.investigator_id)
-            svc = sr.SheetRestService(tx)
+            svc = sheet_edit.SheetRestService(tx)
             if self.sheet:
                 svc.investigators.check_current(actor, self.investigator_id, rev)
-            live = next((w for w in sr.load_weapons(tx, self.investigator_id) if w.id == self.weapon_id), None)
+            live = next((w for w in sheet_values.load_weapons(tx, self.investigator_id) if w.id == self.weapon_id), None)
             if live is None:
                 raise InvalidState(Msg("b1_weapon_gone"))
             size = A.reload_size(live)
@@ -87,7 +87,7 @@ class ReloadView(announcer.View):
                     if count is not None:
                         raise InvalidState(Msg("fx17b3_changed"))
                     return None
-                size = sr.clean_capacity(capacity)
+                size = sheet_edit.clean_capacity(capacity)
                 if not size:
                     raise InvalidState(Msg("b15a_size_needed"))
             mode = A.reload_mode(tx, live)

@@ -14,7 +14,7 @@ from cocbot.db.connection import get_conn
 from cocbot.db.sheet_outbox import current, prune, request
 from cocbot.i18n import render
 from cocbot.ui.keeper_text import mention
-from cocbot.ui.pulp_text import split_message
+from cocbot.ui.post_text import split_message
 from cocbot.ui.sheet_changes import lines
 
 log = logging.getLogger(__name__)

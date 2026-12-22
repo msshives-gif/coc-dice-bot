@@ -24,11 +24,12 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, List, Optional, Tuple
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import InvalidState, NotFound, ValidationError, check_current, playing_campaign, touch
+from cocbot.characters.service import check_current, playing_campaign, touch
+from cocbot.errors import InvalidState, NotFound, ValidationError
 from cocbot.db.connection import install_functions
 from cocbot.i18n import Msg, age_seconds, render
 from cocbot.mechanics.checks import SuccessLevel

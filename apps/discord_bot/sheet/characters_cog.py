@@ -17,7 +17,7 @@ from apps.discord_bot.posts.panels import Ctx, ctx_for, service
 from apps.discord_bot.sheet.collection_views import ConfirmDeleteView, delete_warning, render_collection
 from apps.discord_bot.sheet.editor_views import BioModal, render_panel, selection_notice
 from cocbot.characters.models import STATUS_DRAFT
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_skill_defs import resolve_skill, search_skills
 from cocbot.i18n import render, label

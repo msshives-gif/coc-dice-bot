@@ -23,7 +23,7 @@ class HiddenAndEnglishTests(unittest.TestCase):
         from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.play.luck.pulp_cog import PulpCog
         from cocbot.characters.service import InvestigatorService
-        from cocbot.db.bootstrap import bootstrap
+        from cocbot.bootstrap import bootstrap
         from cocbot.db.connection import get_conn
 
         self.tmp = tempfile.TemporaryDirectory()

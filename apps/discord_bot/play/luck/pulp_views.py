@@ -23,7 +23,7 @@ from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.posts.panels import Ctx, OwnedView, ConfirmView
 from cocbot.campaigns.service import Campaign, CampaignService, KEEPER_ROLES
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render, Msg
 from cocbot.mechanics import dice
@@ -34,7 +34,7 @@ from cocbot.ui.pulp_text import (
 )
 from cocbot.campaigns.questions import finish, check, get
 from cocbot.campaigns.sanity_day import assess, pulp_san_event
-from cocbot.pulp.one_tx import one_tx
+from cocbot.db.one_tx import one_tx
 from cocbot.pulp import tough_guy as TG
 from cocbot.pulp.tough_guy import latest_is_loss
 from cocbot.pulp.states import dying_removed

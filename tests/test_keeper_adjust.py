@@ -347,7 +347,7 @@ class InputTests(KeeperAdjustBase):
 class ParserTests(unittest.TestCase):
     def test_the_keepers_panel_parser_refuses_non_ascii_digits(self):
         """parse_adjust, repaired once, refuses a digit that is not ASCII instead of crashing or reading it."""
-        from cocbot.characters.service import ValidationError
+        from cocbot.errors import ValidationError
         from cocbot.campaigns.adjust_parse import parse_adjust
         for typed in ("²", "٣", "３", "+٣", "-²"):
             with self.subTest(typed=typed):
@@ -560,7 +560,7 @@ class RecordTests(KeeperAdjustBase):
         self.assertEqual(next(t.note for t in self.inv().talents if t == "fast_load"), "handgun")
 
     def test_erased_backstory_remains_visible_to_the_keeper(self):
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         rest = SheetRestService(self.reader)
         rest.set_backstory(ALICE, self.ada_id, {"phobias": "Heights", "injuries": "Scar"})
         last = self.last_event()

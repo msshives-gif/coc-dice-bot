@@ -19,7 +19,7 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
     def setUp(self):
         super().setUp()
         from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Brawl", 60)
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Kitchen knife", skill="Brawl", damage="1D4+DB")
@@ -47,7 +47,7 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
         self.assertIn("= **4**", out)
         self.assertNotIn("no longer plays", out)
         # his several shots are a personal roll too: their damage post belongs to no campaign
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         with self.conn() as c:
             SheetRestService(c).add_weapon(BOB, self.bob_id, name=".38 revolver", skill="Handgun", damage="1D10",
                                            attacks="1 (3)", ammo="6")
@@ -88,7 +88,7 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
 
     def test_migrated_use_blocks_reverting_an_earlier_talent_change(self):
         from cocbot.campaigns.service import CampaignService
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         with upgrade_writes(self.reader, "keeper_talent", "understanding_used"):
             self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "talent Insane understanding", "add")
             award = self.last_event()
@@ -102,7 +102,7 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
 
     def test_reverting_understanding_respects_a_later_removal(self):
         from cocbot.campaigns.service import CampaignService
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         play.PulpDiscordTests.give(self, "insane_understanding", "insane", "insanity")
         self.use_understanding(ALICE)
         used = self.last_event()
@@ -232,7 +232,7 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
         # (Pulp Cthulhu p. 24). Paid on the 7's post, the 2's Apply takes nothing and the 7's takes 5.
         # at 6 HP a volley of 4, 3 and 2 ends at 0 (the last a hit at 0's line); Tough Guy takes it again: 2.
         from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.characters.sheet_edit import SheetRestService
         press, pay = self._tough_helpers()
         with self.conn() as c:
             InvestigatorService(c).set_skill(ERIN, self.erin_id, "Brawl", 60)
@@ -305,7 +305,8 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
         # Ada (04) and Erin (05) fight back with Brawl 60; Ada pays Heavy Hitter, a Keeper says Erin attacked, so
         # the 10 Luck comes back; Ada wins the tie with 3 Luck and pays again (37): that payment counts and a third is
         # refused, so the knife adds Heavy Hitter's 1D4: 1D4 [2] + 1D4 [2] + DB 1D4 [2] = 6
-        from cocbot.characters.service import InvalidState, InvestigatorService
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.errors import InvalidState
         from cocbot.pulp.service import PulpService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ERIN, self.erin_id, "Brawl", 60)

@@ -10,10 +10,11 @@ from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from apps.discord_bot.posts.screen_tags import tag_form
 from cocbot import specializations as specs
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.i18n import Msg, label, localized_names, render, skill_names
 from cocbot.occupations.rules import MODE_ADD, MODE_SET, BatchResult
-from cocbot.occupations.service import BatchRejected, skill_bases
+from cocbot.occupations.service import BatchRejected
+from cocbot.characters.skill_bases import skill_bases
 from cocbot.ui.creation_text import batch_result_text, parse_points, skill_total_label
 
 # Two things a player chooses on the Skill points screens, kept until the bot restarts. The key is the

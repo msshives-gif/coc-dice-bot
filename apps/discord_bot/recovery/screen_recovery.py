@@ -6,7 +6,7 @@ from apps.discord_bot.keeper.roster_views import render_roster
 from apps.discord_bot.posts.panels import Ctx, service
 from apps.discord_bot.sheet import editor_views, sheet_pages
 from apps.discord_bot.sheet.collection_views import render_collection
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.i18n import render
 from cocbot.mechanics.derived import CHARACTERISTICS
 

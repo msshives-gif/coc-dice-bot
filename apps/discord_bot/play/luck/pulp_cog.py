@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from apps.discord_bot.play.wounds.adjust_post import post_result
 from apps.discord_bot.posts import announcer, replies
 import discord
@@ -21,7 +21,7 @@ from apps.discord_bot.play.luck.pulp_views import rng, start_spend
 from apps.discord_bot.play.sanity.insane_talent_draw import draw_insane_talent
 from apps.discord_bot.posts.panels import Ctx, ctx_for
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, localized_names, render
 from cocbot.pulp import data
@@ -38,13 +38,13 @@ from cocbot.ui.pulp_text import (
     recent_recovery_text,
     recovery_text,
     reference_text,
-    split_message,
     table_text,
     talent_display,
     talents_messages,
     wound_text,
 )
-from cocbot.pulp.one_tx import one_tx
+from cocbot.ui.post_text import split_message
+from cocbot.db.one_tx import one_tx
 from cocbot.pulp.understanding import use
 from cocbot.campaigns.hits import plan
 from cocbot.campaigns.creation import talents_in_force

@@ -6,7 +6,7 @@ from collections import defaultdict
 
 from cocbot.campaigns.quick_adjust import QuickChange
 from cocbot.characters.check_target import STAT_LABELS
-from cocbot.characters.sheet_rest import _story_excerpts
+from cocbot.characters.sheet_edit import _story_excerpts
 from cocbot.i18n import render
 from cocbot.pulp.states import condition_text
 from cocbot.ui.pulp_text import talent_display

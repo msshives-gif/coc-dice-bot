@@ -158,7 +158,7 @@ class CommandTests(_Helpers):
     def test_no_roll_message_offers_two_effects_of_one_part(self):
         """No button at all for a Keeper's-choice part after the roll; its line says to name it before the
         roll; either effect pressed anyway through the service is refused with tk_apply_before_roll, nothing written."""
-        from cocbot.characters.service import CharacterError
+        from cocbot.errors import CharacterError
         from cocbot.pulp.roll_talents import RollTalentService
         for (key, pid), subject in KEEPER_CHOICE.items():
             self.give(key)

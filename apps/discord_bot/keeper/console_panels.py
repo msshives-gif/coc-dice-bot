@@ -10,11 +10,11 @@ from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.screen_tags import tag
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, trim_lines
 from cocbot.ui.keeper_text import Screen, WAITING_PAGE, waiting_text
-from cocbot.ui.pulp_text import split_message
+from cocbot.ui.post_text import split_message
 
 ROSTER_COLOR = discord.Color.dark_purple()
 

@@ -14,7 +14,7 @@ from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx
 
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import InvalidState
+from cocbot.errors import InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, render
 from cocbot.pulp import judged, states as S, states_std as S7

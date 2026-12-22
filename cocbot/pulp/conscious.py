@@ -10,8 +10,8 @@ Every writer here runs inside its caller's transaction.
 """
 from __future__ import annotations
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import CONSCIOUS_LIFT as LIFT, CONSCIOUS_FALL as FALL
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import CONSCIOUS_LIFT as LIFT, CONSCIOUS_FALL as FALL
 import dataclasses
 from typing import Optional, Tuple
 

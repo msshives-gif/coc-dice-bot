@@ -2,7 +2,7 @@
 
 The Keeper Rulebook's (pp. 401-405) and Pulp Cthulhu's (pp. 256-261) weapons, names and numbers only, each with the
 bot's skill key, whether it impales and how much of the damage bonus it adds, and each book's price. A weapon taken from the list is written
-to the sheet with every field filled (cocbot.characters.sheet_rest), its impale yes/no and, when its formula writes no
+to the sheet with every field filled (cocbot.characters.sheet_edit), its impale yes/no and, when its formula writes no
 damage bonus, its share as the weapon's own settings; every field stays editable. No Discord here:
 apps/discord_bot/sheet/weapon_list_views.py draws it.
 """
@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from cocbot.i18n import render, Msg
+from cocbot.errors import InvalidState
+from cocbot.characters.sheet_values import CAPACITY_MAX, one_use
 
 _FILE = Path(__file__).resolve().parents[1] / "data" / "combat_weapon_list.json"
 _data: Optional[dict] = None
@@ -137,7 +139,6 @@ def conditions(entry: Optional[dict], lang: str) -> List[str]:
 
 
 def require(entry, modern: bool, ruleset: Optional[str]) -> None:
-    from cocbot.characters.service import InvalidState
     if not entry or not offered(entry, modern, ruleset):
         raise InvalidState(Msg("fx17b2_modern" if entry and not modern else "sw_d_list_gone"))
 
@@ -191,7 +192,6 @@ def sheet_fields(entry: dict, ruleset: Optional[str], lang: str) -> Dict[str, ob
     for zh, else English), the skill key, every field, the impale setting, and the damage-bonus share when the formula
     writes none (a formula that writes DB or half DB decides by itself)."""
     v = values(entry, ruleset)
-    from cocbot.characters.sheet_rest import CAPACITY_MAX, one_use
     ammo = v["ammo"]
     if v.get("single_use") or one_use(ammo):
         from cocbot.combat import max_shots

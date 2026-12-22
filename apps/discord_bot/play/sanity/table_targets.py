@@ -6,11 +6,13 @@ from typing import List, Optional, Tuple
 
 import discord
 
-from cocbot.campaigns import event_kinds as ek, standing
+from cocbot import event_kinds as ek
+from cocbot.campaigns import standing
 from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import CharacterError, InvalidState, playing_campaign
+from cocbot.characters.service import playing_campaign
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg
 from cocbot.pulp.amnesia import applies

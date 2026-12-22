@@ -17,7 +17,7 @@ from typing import Optional
 
 from cocbot import combat as C
 from cocbot.rolls.outcome import outcome
-from cocbot.characters.service import InvalidState
+from cocbot.errors import InvalidState
 from cocbot.i18n import Msg, age_seconds
 
 

@@ -9,7 +9,7 @@ from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.play.rolls.roll_actions import redraw_roll, hero_refusal
 from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.panels import Ctx, OwnedView
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 from cocbot.campaigns.service import resource_max, resource_value, KEEPER_ROLES, CampaignService

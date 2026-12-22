@@ -24,18 +24,22 @@ from functools import lru_cache
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import InvalidState, InvestigatorService, ValidationError
+from cocbot.characters.service import InvestigatorService
+from cocbot.errors import InvalidState, ValidationError
 from cocbot.config import repo_root
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, skill_names
 from cocbot.pulp.data import expand_skills
 from cocbot.pulp import data as pulp_data
+from cocbot import specializations as specs
+from cocbot.specializations import names_for
+from cocbot.characters.skill_bases import skill_bases
 
 MYTHOS = "mythos"
 CTHULHU_MYTHOS = "cthulhu_mythos"
 MYTHOS_SUGGESTED = "1D10+5"
 SAN_DIE = 10
-# backstory box -> the backstory form that holds it (cocbot.characters.sheet_rest.BACKSTORY_FORMS)
+# backstory box -> the backstory form that holds it (cocbot.characters.sheet_edit.BACKSTORY_FORMS)
 BOX_FORMS = {"injuries": 2, "phobias": 2, "encounters": 3, "tomes": 3}
 
 
@@ -186,7 +190,6 @@ def allowed_keys(conn: sqlite3.Connection, inv: Investigator, named: Sequence[st
     """Skills the package's points may go to, in the data's order; a family's own skill (Language, Survival) stays as
     the entry to name one, followed by the specializations of it the investigator holds or has just named (as
     cocbot.occupations.service.archetype_skill_keys)."""
-    from cocbot import specializations as specs
     from cocbot.occupations.service import all_skill_keys
     t = taken(conn, inv)
     if t is None:
@@ -208,7 +211,6 @@ def allowed_keys(conn: sqlite3.Connection, inv: Investigator, named: Sequence[st
 
 
 def _in(conn: sqlite3.Connection, key: str, keys: Sequence[str]) -> bool:
-    from cocbot import specializations as specs
     return key in keys or specs.family_of(key) in keys
 
 
@@ -222,7 +224,6 @@ def group_problems(conn: sqlite3.Connection, t: Taken, final: Mapping[str, int],
         keys = _expand(conn, g.of)
         used = [k for k, v in final.items() if v and _in(conn, k, keys) and not _in(conn, k, fixed)]
         if len(used) > g.pick:
-            from cocbot.specializations import names_for
             shown = {}
             for lang in ("en", "zh"):
                 n = skill_names(conn, lang)
@@ -379,7 +380,6 @@ class ExperienceService:
         """Save a package change. With ``state`` (taking one): the investigator is first written with no package and
         ``undone`` as its current Sanity, then with the package, and what that took from current Sanity is kept as
         state "san_taken" (module docstring)."""
-        from cocbot import specializations as specs
         try:
             if state is not None:
                 before = self._write(inv, {"experience_package": None, "experience_san": 0,
@@ -496,8 +496,7 @@ class ExperienceService:
         package's skills, its "one of" groups, its budget, the skill's total within the limit and the campaign's cap."""
         from cocbot.db.repo_skill_defs import skill_display_names
         from cocbot.occupations.rules import SKILL_CREATION_MAX, evaluate_archetype_batch
-        from cocbot.occupations.service import (CreationService, load_archetype_points, load_package_points,
-                                                load_points, skill_bases)
+        from cocbot.occupations.service import CreationService, load_archetype_points, load_package_points, load_points
         from cocbot.characters.service import SKILL_MAX
         t = taken(self.conn, inv)
         if t is None or not t.package.points:
@@ -531,7 +530,6 @@ class ExperienceService:
                  expect_rev: Optional[int] = None):
         """Apply package-point edits atomically (all or none); ArchetypeRejected-like PackageRejected otherwise.
         pending: specializations named on the screen, defined in the same transaction."""
-        from cocbot import specializations as specs
         from cocbot.db.repo_skill_defs import resolve_skill
         from cocbot.occupations.service import CreationService
         with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:

@@ -1,4 +1,4 @@
-"""Text for the rest of the sheet (cocbot.characters.sheet_rest), kept free of discord imports.
+"""Text for the rest of the sheet (cocbot.characters.sheet_values), kept free of discord imports.
 
 The sheet's first page gains money, the first three weapons and the fellow investigators; the ten backstory boxes go
 on a Backstory page, and the player's story, gear and every weapon on a Story & gear page, so each page stays within
@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import List, Mapping, Sequence, Tuple
 
 from cocbot.characters.models import Investigator
-from cocbot.characters.sheet_rest import BACKSTORY_KEYS, SheetRest, Weapon, money_for
+from cocbot.characters.sheet_values import BACKSTORY_KEYS, SheetRest, Weapon, money_for
 from cocbot.i18n import label, render
 
 EMBED_TOTAL = 6000

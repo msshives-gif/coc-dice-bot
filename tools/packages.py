@@ -9,8 +9,8 @@ LARGE lists any exceptions to the 700-line limit for Discord files.
 """
 
 ORDER = (
-    "errors", "config", "i18n", "db", "mechanics", "characters", "posts",
-    "campaigns", "creation", "play", "sheet", "keeper", "reports", "recovery", "main",
+    "event_kinds", "i18n", "errors", "config", "db", "mechanics", "characters", "posts",
+    "campaigns", "creation", "bootstrap", "play", "sheet", "keeper", "reports", "recovery", "main",
 )
 MOMENTS = ("rolls", "wounds", "combat", "sanity", "luck")
 
@@ -19,6 +19,7 @@ INTENDED = {
     "apps/discord_bot/__init__.py": "main",
     "apps/discord_bot/main.py": "main",
     "cocbot/__init__.py": "i18n",
+    "cocbot/bootstrap.py": "bootstrap",
     "cocbot/bug_reports.py": "reports",
     "cocbot/campaigns/adjust_parse.py": "play/wounds",
     "cocbot/campaigns/belief.py": "play/sanity",
@@ -42,7 +43,7 @@ INTENDED = {
     "cocbot/characters/age.py": "creation",
     "cocbot/characters/check_target.py": "play/rolls",
     "cocbot/characters/experience.py": "creation",
-    "cocbot/characters/sheet_rest.py": "sheet",
+    "cocbot/characters/sheet_edit.py": "sheet",
     "cocbot/combat.py": "play/combat",
     "cocbot/combat_ammo.py": "play/combat",
     "cocbot/combat_apply.py": "play/combat",
@@ -54,6 +55,8 @@ INTENDED = {
     "cocbot/combat_skill.py": "play/combat",
     "cocbot/config.py": "config",
     "cocbot/db/repo_investigators.py": "characters",
+    "cocbot/errors.py": "errors",
+    "cocbot/event_kinds.py": "event_kinds",
     "cocbot/export/__init__.py": "sheet",
     "cocbot/export/sheet_import.py": "sheet",
     "cocbot/export/sheet_pdf.py": "sheet",
@@ -74,7 +77,6 @@ INTENDED = {
     "cocbot/pulp/insane_failures.py": "play/sanity",
     "cocbot/pulp/judged.py": "play/wounds",
     "cocbot/pulp/low_hp.py": "play/wounds",
-    "cocbot/pulp/one_tx.py": "db",
     "cocbot/pulp/psychic.py": "play/wounds",
     "cocbot/pulp/psychic_points.py": "creation",
     "cocbot/pulp/psychoanalysis.py": "play/sanity",
@@ -109,6 +111,7 @@ INTENDED = {
     "cocbot/ui/experience_text.py": "creation",
     "cocbot/ui/keeper_text.py": "campaigns",
     "cocbot/ui/opposed_text.py": "play/rolls",
+    "cocbot/ui/post_text.py": "posts",
     "cocbot/ui/pulp_text.py": "play/rolls",
     "cocbot/ui/quick_adjust_text.py": "play/wounds",
     "cocbot/ui/roll_text.py": "play/rolls",
@@ -124,13 +127,11 @@ INTENDED = {
 TO_SPLIT = {
     # campaigns/game_day, sanity/day
     "cocbot/campaigns/sanity_day.py",
-    # errors, characters/service
-    "cocbot/characters/service.py",
     # catalogue/__init__, i18n
     "cocbot/i18n.py",
     # creation/pulp_heroes, luck/pulp_actions
     "cocbot/pulp/service.py",
-    # posts/post_text, mechanics/ruleset_text, creation/talent_text, rolls/talent_text, sanity/table_text, campaigns/pulp_text, wounds/wound_text, luck/luck_text
+    # mechanics/ruleset_text, creation/talent_text, rolls/talent_text, sanity/table_text, campaigns/pulp_text, wounds/wound_text, luck/luck_text
     "cocbot/ui/pulp_text.py",
 }
 

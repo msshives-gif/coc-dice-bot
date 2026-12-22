@@ -16,16 +16,16 @@ import discord
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, service, OwnedModal, OwnedView
 from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
 from apps.discord_bot.sheet.editor_views import render_panel
-from cocbot.characters import sheet_rest as sr
+from cocbot.characters import sheet_edit, sheet_values
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, skill_names, Msg
 from cocbot.ui import sheet_rest_text as txt
 from cocbot.specializations import names_for
 from cocbot.ui.experience_text import sheet_fields
 from cocbot.campaigns.service import CampaignService
-from cocbot.campaigns.sheet_log import playing_campaign_id
+from cocbot.characters.sheet_log import playing_campaign_id
 
 PAGES = (("sheet", "b1_btn_sheet", "📄"), ("backstory", "b1_btn_backstory", "📖"), ("story", "b1_btn_story", "🎒"))
 LABEL_MAX = 20
@@ -39,9 +39,9 @@ def _names(conn, keys, lang: str) -> Dict[str, str]:
     return names
 
 
-def weapon_texts(conn, inv: Investigator, rest: sr.SheetRest, lang: str) -> List[str]:
+def weapon_texts(conn, inv: Investigator, rest: sheet_values.SheetRest, lang: str) -> List[str]:
     keys = [w.skill_key for w in rest.weapons]
-    return txt.weapon_lines(rest, _names(conn, keys, lang), sr.skill_values(conn, inv, keys), lang)
+    return txt.weapon_lines(rest, _names(conn, keys, lang), sheet_values.skill_values(conn, inv, keys), lang)
 
 
 def _add_fitting(embed: discord.Embed, fields, lang: str) -> None:
@@ -57,11 +57,11 @@ def _add_fitting(embed: discord.Embed, fields, lang: str) -> None:
 
 def add_main_parts(conn, embed: discord.Embed, inv: Investigator, lang: str) -> discord.Embed:
     """The sheet's first page: money, the first weapons, the fellow investigators, and the portrait."""
-    rest = sr.load(conn, inv.id)
+    rest = sheet_values.load(conn, inv.id)
     # Include the experience package and its note.
     _add_fitting(embed, [*sheet_fields(conn, inv, lang),
-                         *txt.main_fields(inv, rest, sr.credit_rating(conn, inv), weapon_texts(conn, inv, rest, lang),
-                                          sr.fellows(conn, inv.id), lang)], lang)
+                         *txt.main_fields(inv, rest, sheet_values.credit_rating(conn, inv), weapon_texts(conn, inv, rest, lang),
+                                          sheet_values.fellows(conn, inv.id), lang)], lang)
     if rest.portrait_url:
         embed.set_thumbnail(url=rest.portrait_url)
     return embed
@@ -69,7 +69,7 @@ def add_main_parts(conn, embed: discord.Embed, inv: Investigator, lang: str) -> 
 
 def page_embed(conn, inv: Investigator, page: str, lang: str) -> discord.Embed:
     """The Backstory or the Story & gear page."""
-    rest = sr.load(conn, inv.id)
+    rest = sheet_values.load(conn, inv.id)
     if page == "backstory":
         title, desc, fields, footer = txt.backstory_page(inv, rest, lang)
     else:
@@ -89,7 +89,7 @@ def page_embed(conn, inv: Investigator, page: str, lang: str) -> discord.Embed:
 
 
 def weapons_embed(conn, inv: Investigator, lang: str) -> discord.Embed:
-    rest = sr.load(conn, inv.id)
+    rest = sheet_values.load(conn, inv.id)
     lines = weapon_texts(conn, inv, rest, lang)
     desc = "\n".join(f"{i}. {line}" for i, line in enumerate(lines, 1)) or render("b1_weapons_none", lang)
     desc = render("cb_sheet_armour_line", lang, armour="—" if rest.armour is None else rest.armour) + "\n" + desc
@@ -197,7 +197,7 @@ def render_weapons(ctx: Ctx, investigator_id: int, selected: Optional[int] = Non
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id)
         embed = weapons_embed(svc.conn, inv, ctx.lang)
-        weapons = sr.load_weapons(svc.conn, inv.id)
+        weapons = sheet_values.load_weapons(svc.conn, inv.id)
         names = _names(svc.conn, [w.skill_key for w in weapons], ctx.lang)
     return embed, tag(WeaponsView(ctx, inv, weapons, names, selected), "weapons", inv.id, selected or "")
 
@@ -229,7 +229,7 @@ class StoryView(OwnedView):
             b.callback = self._page(key)  # type: ignore[assignment]
             self.add_item(b)
         if page == "backstory":
-            for i, _ in enumerate(sr.BACKSTORY_FORMS):
+            for i, _ in enumerate(sheet_edit.BACKSTORY_FORMS):
                 b = _button(ctx, f"b1_btn_form_{i}", 1, style=discord.ButtonStyle.primary)
                 b.callback = self._form(lambda fresh, i=i: BackstoryModal(ctx, fresh, i))  # type: ignore[assignment]
                 self.add_item(b)
@@ -250,8 +250,8 @@ class StoryView(OwnedView):
     def _add_key_select(self, ctx: Ctx, inv: Investigator) -> None:
         """The key connection, one of the filled boxes (Keeper Rulebook p. 45); listed once a box is filled."""
         with get_conn(ctx.db_path) as conn:
-            rest = sr.load(conn, inv.id)
-        filled = [k for k in sr.BACKSTORY_KEYS if rest.backstory.get(k)]
+            rest = sheet_values.load(conn, inv.id)
+        filled = [k for k in sheet_values.BACKSTORY_KEYS if rest.backstory.get(k)]
         if not filled:
             return
         opts = [discord.SelectOption(label=label(f"b1_box_{k}", ctx.lang, 100), value=k, emoji="⭐",
@@ -267,8 +267,8 @@ class StoryView(OwnedView):
         box = None if value == "none" else value
         try:
             with get_conn(self.ctx.db_path) as conn:
-                had = sr.load(conn, self.inv.id).key_connection
-                sr.SheetRestService(conn).set_key_connection(self.ctx.owner_id, self.inv.id, box, expect_rev=self.rev)
+                had = sheet_values.load(conn, self.inv.id).key_connection
+                sheet_edit.SheetRestService(conn).set_key_connection(self.ctx.owner_id, self.inv.id, box, expect_rev=self.rev)
                 # a mark taken off a finished investigator in a campaign may be a loss in play
                 remind = box is None and had is not None and key_loss_reminded(conn, self.inv.id)
                 # a new mark on a standard 7e investigator in play: how the book replaces a lost one
@@ -314,7 +314,7 @@ class StoryView(OwnedView):
 class WeaponsView(OwnedView):
     """Every weapon; pick one to edit or remove, or add one."""
 
-    def __init__(self, ctx: Ctx, inv: Investigator, weapons: List[sr.Weapon], names: Dict[str, str],
+    def __init__(self, ctx: Ctx, inv: Investigator, weapons: List[sheet_values.Weapon], names: Dict[str, str],
                  selected: Optional[int] = None):
         super().__init__(ctx)
         self.inv, self.rev = inv, inv.rev
@@ -328,7 +328,7 @@ class WeaponsView(OwnedView):
                                               default=w.id == self.selected) for w in weapons[:25]])
             self.pick.callback = self._pick  # type: ignore[assignment]
             self.add_item(self.pick)
-        add = _button(ctx, "b1_btn_add_weapon", 1, "➕", disabled=len(weapons) >= sr.WEAPONS_MAX,
+        add = _button(ctx, "b1_btn_add_weapon", 1, "➕", disabled=len(weapons) >= sheet_edit.WEAPONS_MAX,
                       style=discord.ButtonStyle.success)
         add.callback = self._add  # type: ignore[assignment]
         edit = _button(ctx, "b1_btn_edit", 1, "✏️", disabled=self.selected is None, style=discord.ButtonStyle.primary)
@@ -343,7 +343,7 @@ class WeaponsView(OwnedView):
         for b in (add, edit, remove, armour, back):
             self.add_item(b)
         # the weapons tables as a list to pick from (apps/discord_bot/sheet/weapon_list_views.py)
-        self.list_button = _button(ctx, "sw_d_btn_list", 2, "📋", disabled=len(weapons) >= sr.WEAPONS_MAX,
+        self.list_button = _button(ctx, "sw_d_btn_list", 2, "📋", disabled=len(weapons) >= sheet_edit.WEAPONS_MAX,
                                    style=discord.ButtonStyle.success)
         self.list_button.callback = self._list  # type: ignore[assignment]
         self.add_item(self.list_button)
@@ -376,7 +376,7 @@ class WeaponsView(OwnedView):
 
     async def _edit(self, interaction: discord.Interaction) -> None:
         with get_conn(self.ctx.db_path) as conn:
-            current = {w.id: w for w in sr.load_weapons(conn, self.inv.id)}
+            current = {w.id: w for w in sheet_values.load_weapons(conn, self.inv.id)}
         weapon = current.get(self.selected)       # type: ignore[arg-type]
         if weapon is None:
             await replies.reply_error(interaction, CharacterError(Msg("b1_weapon_gone")), self.ctx.db_path)
@@ -386,7 +386,7 @@ class WeaponsView(OwnedView):
     async def _remove(self, interaction: discord.Interaction) -> None:
         try:
             with get_conn(self.ctx.db_path) as conn:
-                sr.SheetRestService(conn).remove_weapon(self.ctx.owner_id, self.inv.id, self.selected,  # type: ignore[arg-type]
+                sheet_edit.SheetRestService(conn).remove_weapon(self.ctx.owner_id, self.inv.id, self.selected,  # type: ignore[arg-type]
                                                         expect_rev=self.rev)
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
@@ -427,7 +427,7 @@ class RestModal(OwnedModal):
     def __init__(self, ctx: Ctx, title: str, inv: Investigator):
         super().__init__(ctx, title[:45], inv.id, rev=inv.rev)
 
-    def save(self, svc: sr.SheetRestService) -> None:          # pragma: no cover - overridden
+    def save(self, svc: sheet_edit.SheetRestService) -> None:          # pragma: no cover - overridden
         raise NotImplementedError
 
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
@@ -438,7 +438,7 @@ class RestModal(OwnedModal):
         self.notice: Optional[str] = None
         try:
             with get_conn(self.ctx.db_path) as conn:
-                self.save(sr.SheetRestService(conn))
+                self.save(sheet_edit.SheetRestService(conn))
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
@@ -452,14 +452,14 @@ class BackstoryModal(RestModal):
     def __init__(self, ctx: Ctx, inv: Investigator, form: int):
         super().__init__(ctx, render("b1_form_backstory", ctx.lang, name=inv.name), inv)
         with get_conn(ctx.db_path) as conn:
-            boxes = sr.load(conn, inv.id).backstory
+            boxes = sheet_values.load(conn, inv.id).backstory
         self.inputs: Dict[str, discord.ui.TextInput] = {}
-        for key in sr.BACKSTORY_FORMS[form]:
-            ti = self.add_text(label(f"b1_box_{key}", ctx.lang, 45), boxes.get(key), max_length=sr.BOX_MAX,
+        for key in sheet_edit.BACKSTORY_FORMS[form]:
+            ti = self.add_text(label(f"b1_box_{key}", ctx.lang, 45), boxes.get(key), max_length=sheet_edit.BOX_MAX,
                                style=discord.TextStyle.paragraph)
             self.inputs[key] = ti
 
-    def save(self, svc: sr.SheetRestService) -> None:
+    def save(self, svc: sheet_edit.SheetRestService) -> None:
         svc.set_backstory(self.ctx.owner_id, self.investigator_id, {k: ti.value for k, ti in self.inputs.items()},
                           expect_rev=self.rev)
         if svc.key_emptied:                 # the emptied box held the mark: it is cleared
@@ -475,16 +475,16 @@ class TextModal(RestModal):
     page = "story"
 
     def __init__(self, ctx: Ctx, inv: Investigator, what: str):
-        code, cap = ("b1_form_story", sr.STORY_MAX) if what == "story" else ("b1_form_gear", sr.GEAR_MAX)
+        code, cap = ("b1_form_story", sheet_edit.STORY_MAX) if what == "story" else ("b1_form_gear", sheet_edit.GEAR_MAX)
         super().__init__(ctx, render(code, ctx.lang, name=inv.name), inv)
         self.what = what
         with get_conn(ctx.db_path) as conn:
-            rest = sr.load(conn, inv.id)
+            rest = sheet_values.load(conn, inv.id)
         current = rest.my_story if what == "story" else rest.gear
         self.text_input = self.add_text(label("b1_story" if what == "story" else "b1_gear", ctx.lang, 45), current,
                                         max_length=cap, style=discord.TextStyle.paragraph)
 
-    def save(self, svc: sr.SheetRestService) -> None:
+    def save(self, svc: sheet_edit.SheetRestService) -> None:
         writer = svc.set_story if self.what == "story" else svc.set_gear
         writer(self.ctx.owner_id, self.investigator_id, self.text_input.value, expect_rev=self.rev)
 
@@ -495,18 +495,18 @@ class LookModal(RestModal):
     def __init__(self, ctx: Ctx, inv: Investigator):
         super().__init__(ctx, render("b1_form_look", ctx.lang, name=inv.name), inv)
         with get_conn(ctx.db_path) as conn:
-            rest = sr.load(conn, inv.id)
+            rest = sheet_values.load(conn, inv.id)
         self.portrait_input = self.add_text(label("b1_portrait_label", ctx.lang, 45), rest.portrait_url,
-                                            max_length=sr.URL_MAX)
+                                            max_length=sheet_edit.URL_MAX)
         self.pronouns_input = self.add_text(label("b1_pronouns", ctx.lang, 45), inv.pronouns,
-                                            max_length=sr.PRONOUNS_MAX)
+                                            max_length=sheet_edit.PRONOUNS_MAX)
         # starting Luck, set at Finish; a draft gets it then, so its form does not ask
         self.luck_input = None
         if inv.status != STATUS_DRAFT:
             self.luck_input = self.add_text(label("lp2_luck_label", ctx.lang, 45), inv.luck_starting, max_length=2,
                                             placeholder=label("lp2_luck_ph", ctx.lang, 100, luck=inv.luck))
 
-    def save(self, svc: sr.SheetRestService) -> None:
+    def save(self, svc: sheet_edit.SheetRestService) -> None:
         extra = {} if self.luck_input is None else {"luck_starting": self.luck_input.value}
         svc.set_look(self.ctx.owner_id, self.investigator_id, self.portrait_input.value, self.pronouns_input.value,
                      expect_rev=self.rev, **extra)
@@ -518,14 +518,14 @@ class MoneyModal(RestModal):
     def __init__(self, ctx: Ctx, inv: Investigator):
         super().__init__(ctx, render("b1_form_money", ctx.lang, name=inv.name), inv)
         with get_conn(ctx.db_path) as conn:
-            rest = sr.load(conn, inv.id)
-            m = sr.money_for(sr.credit_rating(conn, inv))
-        self.cash_input = self.add_text(label("b1_cash_label", ctx.lang, 45), rest.cash, max_length=sr.MONEY_MAX,
+            rest = sheet_values.load(conn, inv.id)
+            m = sheet_values.money_for(sheet_values.credit_rating(conn, inv))
+        self.cash_input = self.add_text(label("b1_cash_label", ctx.lang, 45), rest.cash, max_length=sheet_edit.MONEY_MAX,
                                         placeholder=m.cash)
-        self.assets_input = self.add_text(label("b1_assets_label", ctx.lang, 45), rest.assets, max_length=sr.MONEY_MAX,
+        self.assets_input = self.add_text(label("b1_assets_label", ctx.lang, 45), rest.assets, max_length=sheet_edit.MONEY_MAX,
                                           placeholder=m.assets or render("b1_money_none", ctx.lang))
 
-    def save(self, svc: sr.SheetRestService) -> None:
+    def save(self, svc: sheet_edit.SheetRestService) -> None:
         svc.set_money(self.ctx.owner_id, self.investigator_id, self.cash_input.value, self.assets_input.value,
                       expect_rev=self.rev)
 
@@ -535,7 +535,7 @@ class WeaponModal(RestModal):
 
     page = "weapons"
 
-    def __init__(self, ctx: Ctx, inv: Investigator, weapon: Optional[sr.Weapon] = None):
+    def __init__(self, ctx: Ctx, inv: Investigator, weapon: Optional[sheet_values.Weapon] = None):
         super().__init__(ctx, render("b1_form_weapon", ctx.lang, name=inv.name), inv)
         self.weapon = weapon
         w = weapon
@@ -547,16 +547,16 @@ class WeaponModal(RestModal):
         imp = None if w is None or w.impales is None else render("cb_yes" if w.impales else "cb_no", "en")
         if w is not None and (w.attacks or w.ammo or w.malfunction is not None or imp or w.ammo_capacity):
             # impales; the magazine's size last
-            tail = sr.tail_text(w.attacks, w.ammo, w.malfunction, imp, w.ammo_capacity)  # as it was saved
+            tail = sheet_edit.tail_text(w.attacks, w.ammo, w.malfunction, imp, w.ammo_capacity)  # as it was saved
         self.name_input = self.add_text(label("b1_w_name", ctx.lang, 45), w.name if w else None, required=True,
-                                        max_length=sr.WEAPON_NAME_MAX)
+                                        max_length=sheet_edit.WEAPON_NAME_MAX)
         self.skill_input = self.add_text(label("b1_w_skill_label", ctx.lang, 45), skill_shown, required=True,
                                          max_length=60, placeholder=label("b1_w_skill_ph", ctx.lang, 100))
         self.damage_input = self.add_text(label("b1_w_damage_what", ctx.lang, 45), w.damage if w else None,
-                                          max_length=sr.WEAPON_TEXT_MAX,
+                                          max_length=sheet_edit.WEAPON_TEXT_MAX,
                                           placeholder=label("b1_w_damage_ph", ctx.lang, 100))
         self.range_input = self.add_text(label("b1_w_range_what", ctx.lang, 45), w.range if w else None,
-                                         max_length=sr.WEAPON_TEXT_MAX)
+                                         max_length=sheet_edit.WEAPON_TEXT_MAX)
         self.tail_input = self.add_text(label("b15a_w_tail_label", ctx.lang, 45), tail, max_length=70,
                                         placeholder=label("b15a_w_tail_ph", ctx.lang, 100),
                                         description=label("hint_weapon_slots", ctx.lang, 100))
@@ -564,8 +564,8 @@ class WeaponModal(RestModal):
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
         return render_weapons(self.ctx, self.investigator_id)    # type: ignore[arg-type]
 
-    def save(self, svc: sr.SheetRestService) -> None:
-        attacks, ammo, malf, impales, size = sr.split_weapon_tail5(self.tail_input.value)  # the magazine last
+    def save(self, svc: sheet_edit.SheetRestService) -> None:
+        attacks, ammo, malf, impales, size = sheet_edit.split_weapon_tail5(self.tail_input.value)  # the magazine last
         fields = dict(name=self.name_input.value, skill=self.skill_input.value, damage=self.damage_input.value,
                       weapon_range=self.range_input.value, attacks=attacks, ammo=ammo, malfunction=malf,
                       impales=impales, ammo_capacity=size)
@@ -577,9 +577,9 @@ class WeaponModal(RestModal):
             def same(a, b) -> bool:
                 return str(a if a is not None else "").strip() == str(b if b is not None else "").strip()
             if same(ammo, self.weapon.ammo):
-                fields["ammo"] = sr.KEEP
+                fields["ammo"] = sheet_edit.KEEP
             if same(size, self.weapon.ammo_capacity):
-                fields["ammo_capacity"] = sr.KEEP
+                fields["ammo_capacity"] = sheet_edit.KEEP
             svc.update_weapon(self.ctx.owner_id, self.investigator_id, self.weapon.id, expect_rev=self.rev, **fields)
 
 
@@ -591,7 +591,7 @@ class ArmourSheetModal(RestModal):
     def __init__(self, ctx: Ctx, inv: Investigator):
         super().__init__(ctx, render("cb_form_armour", ctx.lang, name=inv.name), inv)
         with get_conn(ctx.db_path) as conn:
-            current = sr.load(conn, inv.id).armour
+            current = sheet_values.load(conn, inv.id).armour
         self.armour_input = self.add_text(label("cb_armour_sheet_label", ctx.lang, 45),
                                           None if current is None else str(current), max_length=2,
                                           placeholder=label("cb_armour_sheet_ph", ctx.lang, 100))
@@ -599,7 +599,7 @@ class ArmourSheetModal(RestModal):
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
         return render_weapons(self.ctx, self.investigator_id)    # type: ignore[arg-type]
 
-    def save(self, svc: sr.SheetRestService) -> None:
+    def save(self, svc: sheet_edit.SheetRestService) -> None:
         svc.set_armour(self.ctx.owner_id, self.investigator_id, self.armour_input.value, expect_rev=self.rev)
 
 

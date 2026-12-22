@@ -18,24 +18,19 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import PULP_RECOVER_LUCK as RECOVERY_EVENT, SAN_OUTSIDE_DAY
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import PULP_RECOVER_LUCK as RECOVERY_EVENT, SAN_OUTSIDE_DAY
 from cocbot.campaigns.creation import CreationCampaign, campaign_for_creation, choosable_campaigns, latest_rules
 from cocbot.campaigns.rules import RAW_PROFILE, CampaignRules, RulesError, validate
 from cocbot.rulesets import PULP, default_ruleset
 from cocbot.characters.models import STATUS_DRAFT, STATUS_READY, Investigator
-from cocbot.characters.service import (
-    CharacterError,
-    InvalidState,
-    InvestigatorService,
-    NotFound,
-    ValidationError,
-    check_current,
-    touch,
-)
+from cocbot.characters.service import InvestigatorService, check_current, touch
+from cocbot.errors import CharacterError, InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, localize, render, skill_names, timestamp_boundary
-from cocbot.pulp.one_tx import one_tx
+from cocbot.db.one_tx import one_tx
+from cocbot.characters.skill_bases import skill_bases
+from cocbot.specializations import names_for
 
 ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER = "keeper", "assistant", "player"
 KEEPER_ROLES = (ROLE_KEEPER, ROLE_ASSISTANT)
@@ -627,8 +622,6 @@ class CampaignService:
         if not rules.skill_cap:
             return None
         from cocbot.occupations.rules import CREDIT_RATING, CTHULHU_MYTHOS
-        from cocbot.occupations.service import skill_bases
-        from cocbot.specializations import names_for
         bases = skill_bases(self.conn, inv)
         over = [(k, int(v)) for k, v in sorted(inv.skills.items())
                 if k not in (CREDIT_RATING, CTHULHU_MYTHOS) and int(v) > rules.skill_cap

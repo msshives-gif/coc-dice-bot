@@ -22,8 +22,11 @@ from typing import Dict, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from cocbot.characters.models import Investigator, STATUS_DRAFT
 from cocbot.rulesets import PULP
-from cocbot.campaigns.sheet_log import playing_campaign_id
+from cocbot.characters.sheet_log import playing_campaign_id
 from cocbot.i18n import render
+from cocbot import specializations as specs
+from cocbot.characters import sheet_values as sr
+from cocbot.characters.skill_bases import skill_bases
 
 SHEET_FILES = {"standard": "standard.pdf", "pulp": "pulp.pdf"}
 OCCUPATION_META = "/CoCOccupation"
@@ -180,7 +183,6 @@ def package_line(conn: sqlite3.Connection, inv: Investigator) -> Optional[str]:
 
 def slot_group(key: str, category: Optional[str]) -> str:
     """The named-slot group a skill goes to (FAMILY_SLOT, then CATEGORY_SLOT, else "custom")."""
-    from cocbot import specializations as specs
     fam = specs.family_of(key) or (key if specs.is_family(key) else None)
     if fam in FAMILY_SLOT:
         return FAMILY_SLOT[fam]
@@ -190,7 +192,6 @@ def slot_group(key: str, category: Optional[str]) -> str:
 def line_name(conn: sqlite3.Connection, key: str, category: Optional[str], plain: str) -> str:
     """A skill's name on a custom line, where nothing printed says its family: the specialization's full name
     ("Language (Swedish)"), a fixed member of a family under that family ("Art/Craft (Forgery)"), else ``plain``."""
-    from cocbot import specializations as specs
     full = specs.names_for(conn, [key], "en").get(key)
     if full:
         return full
@@ -221,9 +222,7 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
                  lang: str = "en") -> SheetValues:
     """Every field's value for ``inv`` (the values the viewer is shown: a campaign's own where it plays in one);
     ``ticked_keys``: the skills with an improvement tick."""
-    from cocbot.characters import sheet_rest as sr
     from cocbot.db.repo_skill_defs import skill_display_names
-    from cocbot.occupations.service import skill_bases
     from cocbot.campaigns.creation import hp_in_force       # the hit points the sheet shows
     inv = hp_in_force(conn, inv)
     kind = sheet_kind(inv)

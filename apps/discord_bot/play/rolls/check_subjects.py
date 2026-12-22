@@ -9,7 +9,8 @@ from cocbot.campaigns import modern
 from cocbot.characters.check_target import STAT_LABELS
 from cocbot.db.repo_skill_defs import search_skills
 from cocbot.i18n import skill_names_by_lang
-from cocbot.occupations.service import all_skill_keys, skill_bases
+from cocbot.occupations.service import all_skill_keys
+from cocbot.characters.skill_bases import skill_bases
 from cocbot.specializations import held
 
 

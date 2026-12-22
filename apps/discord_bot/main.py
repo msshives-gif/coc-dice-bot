@@ -21,7 +21,7 @@ from apps.discord_bot.recovery import dead_buttons, question_recovery, screen_re
 from cocbot.bug_reports import TEXT_LIMIT, issue_link, report
 from cocbot.config import kit_bot_id, settings
 from cocbot.db.connection import get_conn
-from cocbot.db.bootstrap import bootstrap
+from cocbot.bootstrap import bootstrap
 from cocbot.i18n import render, LANG_NAMES
 from cocbot.campaigns.questions import expire
 from cocbot.preferences import set_language

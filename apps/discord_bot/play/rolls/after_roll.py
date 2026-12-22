@@ -13,9 +13,9 @@ from apps.discord_bot.play.wounds.wound_followups import ConsciousView, dying_fo
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.post_views import hold
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot.campaigns.sanity_day import int_record
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 from cocbot.combat_luck import on_a_post
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render

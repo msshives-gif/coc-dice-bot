@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from cocbot.campaigns.rules import CampaignRules
-from cocbot.db.bootstrap import bootstrap
+from cocbot.bootstrap import bootstrap
 from cocbot.db.connection import connect
 from cocbot.db.migrate import MIGRATIONS_DIR, migrate
 

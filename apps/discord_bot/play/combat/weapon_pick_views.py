@@ -19,7 +19,7 @@ import discord
 from cocbot import combat_pick as P
 from cocbot import weapon_list as WL, combat as C, combat_ammo as A
 from cocbot.campaigns.modern import weapons_on
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.rolls.check_run import PickNeeded
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render, Msg
@@ -27,8 +27,8 @@ from cocbot.campaigns.checks import plan_check
 from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators
 from cocbot.rolls.service import RollService
-from cocbot.characters.sheet_rest import SheetRestService
-from cocbot.pulp.one_tx import one_tx
+from cocbot.characters.sheet_edit import SheetRestService
+from cocbot.db.one_tx import one_tx
 
 log = logging.getLogger(__name__)
 

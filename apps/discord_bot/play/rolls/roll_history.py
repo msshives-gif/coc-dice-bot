@@ -8,7 +8,7 @@ import discord
 from discord import app_commands
 
 from apps.discord_bot.posts import replies
-from cocbot.characters.service import CharacterError
+from cocbot.errors import CharacterError
 
 from apps.discord_bot.play.rolls.check_post import campaign_name, outsider_line
 from cocbot.db.connection import get_conn

@@ -14,12 +14,12 @@ from typing import Callable, Optional, Tuple
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.service import KEEPER_ROLES
-from cocbot.characters.service import InvalidState, NotFound
+from cocbot.errors import InvalidState, NotFound
 from cocbot.i18n import Msg, age_seconds
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import Roll, RollService
-from cocbot.pulp.one_tx import Shared
+from cocbot.db.one_tx import Shared
 
 OPPOSED_WINDOW_SECONDS = LUCK_WINDOW_SECONDS        # the window of a roll's other buttons
 # critical over extreme over hard over regular over a failure or a fumble (Keeper Rulebook pp. 90-91)

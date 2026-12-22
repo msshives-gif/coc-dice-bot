@@ -14,12 +14,11 @@ from apps.discord_bot.posts.panels import Ctx, OwnedModal
 from apps.discord_bot.posts.screen_tags import tag_form
 
 from cocbot import specializations as specs
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.i18n import Msg, label
 from cocbot.occupations.rules import ArchetypeBatchResult, MODE_SET
-from cocbot.occupations.service import (
-    ArchetypeRejected, archetype_skill_keys, load_archetype_points, load_points, skill_bases,
-)
+from cocbot.occupations.service import ArchetypeRejected, archetype_skill_keys, load_archetype_points, load_points
+from cocbot.characters.skill_bases import skill_bases
 from cocbot.pulp import data as pulp_data
 from cocbot.ui.creation_text import ALLOC_PAGE, archetype_result_text, parse_points
 

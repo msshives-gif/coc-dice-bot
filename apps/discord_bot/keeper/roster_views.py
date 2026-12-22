@@ -14,7 +14,7 @@ from apps.discord_bot.posts.post_views import announce
 from apps.discord_bot.posts.questions import Question
 from cocbot.campaigns.questions import keeper_waiting
 from cocbot.campaigns.service import RESOURCES, RosterEntry, resource_max, resource_value
-from cocbot.characters.service import CharacterError, InvalidState, NotFound
+from cocbot.errors import CharacterError, InvalidState, NotFound
 from cocbot.i18n import Msg, label, render
 from cocbot.ui.keeper_text import mention, roster_screen
 from cocbot.ui.pulp_text import notes_text

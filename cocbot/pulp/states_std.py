@@ -24,13 +24,14 @@ import json
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from cocbot.campaigns import event_kinds as ek
+from cocbot import event_kinds as ek
 from cocbot.campaigns.service import CampaignService
 from cocbot.i18n import render, Msg
 from cocbot.pulp import states as S
 from cocbot.pulp.states import (DEAD, DYING, MAJOR_WOUND, STABILISED, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, Held,
                                 StateChange, held, names_text)
 from cocbot.preferences import get_language
+from cocbot.errors import InvalidState
 
 FIRST_AID, MEDICINE = "first_aid", "medicine"
 _HEAL: contextvars.ContextVar = contextvars.ContextVar("s3_heal", default=None)
@@ -176,7 +177,6 @@ def con_zero_dead(svc, campaign_id: int, investigator_id: int, actor_id: object)
 @contextlib.contextmanager
 def rulings(conn, campaign_id, investigator_id, answers):
     """Only this transaction can consume the answers, in the order and amounts shown."""
-    from cocbot.characters.service import InvalidState
     conn.zero_rulings = (campaign_id, investigator_id, list(answers))
     try:
         yield
@@ -188,7 +188,6 @@ def rulings(conn, campaign_id, investigator_id, answers):
 
 def take_ruling(svc, campaign_id, investigator_id, loss):
     """Consume the Keeper's answer for exactly this hit."""
-    from cocbot.characters.service import InvalidState
     pending = getattr(svc.conn, "zero_rulings", None)
     if not pending or pending[:2] != (campaign_id, investigator_id) or not pending[2]:
         raise InvalidState(Msg("fx18w_need_answer"))
@@ -301,7 +300,6 @@ def dying_failed(svc, campaign_id: int, investigator_id: int, actor_id: object) 
 
 def fatal_stabilised(svc, campaign_id: int, investigator_id: int, actor_id: object) -> Tuple[StdChange, ...]:
     """The Keeper ruled death after a failed push. Remove the temporary HP and Stabilised together."""
-    from cocbot.characters.service import InvalidState
     marks = held(svc.conn, campaign_id, investigator_id)
     if STABILISED not in marks or DEAD in marks or S._hp(svc, campaign_id, investigator_id) != 1:
         raise InvalidState(Msg("fx17c2_patient_changed"))

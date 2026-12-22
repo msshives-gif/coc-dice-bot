@@ -124,7 +124,8 @@ for _name in ("setUp", "tearDown", "arun", "conn", "keeper_cmd", "campaign", "ch
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class DevelopmentChannelTests(_PlayBase):
     def test_restricted_skills_need_a_keeper_but_a_roll_can_improve_an_existing_value(self):
-        from cocbot.characters.service import InvestigatorService, ValidationError
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.errors import ValidationError
         from cocbot.rolls.improvement import develop, set_tick, tick_from_roll
         cid = self.campaign()
         with self.conn() as c:
@@ -172,7 +173,7 @@ class DevelopmentChannelTests(_PlayBase):
     def test_a_roll_made_before_the_development_phase_earns_no_tick_after_it(self):
         """(KRB p. 94): a success rolled before /keeper development, its Tick pressed after the phase, is
         refused in words and ticks nothing; a success rolled after the phase ticks."""
-        from cocbot.characters.service import InvalidState
+        from cocbot.errors import InvalidState
         from cocbot.rolls.improvement import tick_from_roll, ticked
         self.campaign()
         # Both rolls and the intervening phase receive exactly the same SQLite timestamp.

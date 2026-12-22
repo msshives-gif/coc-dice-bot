@@ -17,6 +17,7 @@ from cocbot.i18n import render
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import resource_name
+from cocbot.characters.sheet_values import load
 
 SANITY_REMINDER_LOSS = 5        # docs/PULP.md: one loss of 5 or more calls for an INT roll (Keeper Rulebook p. 155)
 
@@ -93,7 +94,6 @@ def format_hit(lang, *, change=None, wound=None, final=(), marks=(), source="typ
             result = render(wound_line_code(w), lang, max=w.max_hp)
     notes = []
     if policy.armour == "note" and conn is not None and iid is not None:
-        from cocbot.characters.sheet_rest import load
         worn = load(conn, iid).armour
         if worn:
             notes.append(render("cb_armour_note", lang, name=name, armour=worn))

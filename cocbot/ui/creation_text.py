@@ -14,6 +14,7 @@ from cocbot.i18n import localize, render, occupation_name
 from cocbot.occupations.catalogue import Occupation, SlotDef
 from cocbot.occupations.rules import AllocationChange, BatchResult, Budget, CreationCheck, SkillRow, named_slot
 from cocbot.occupations.rules import FAMILY_MEMBERS, slot_picks, weapon_families
+from cocbot.characters.sheet_values import money_for
 
 STEP_CODES = {
     "characteristics": "step_characteristics",
@@ -267,9 +268,8 @@ def _pool(code: str, total: Optional[int], spent: int, lang: str) -> str:
 
 
 def money_line(credit_rating: int, lang: str = "en") -> str:
-    """What a Credit Rating buys now (cocbot.characters.sheet_rest.money_for): spending level, cash and assets,
+    """What a Credit Rating buys now (cocbot.characters.sheet_values.money_for): spending level, cash and assets,
     one short line."""
-    from cocbot.characters.sheet_rest import money_for
     m = money_for(credit_rating)
     assets = (render("u1_money_no_assets", lang) if m.assets is None
               else f"{render('u1_money_assets', lang)} {m.assets}")

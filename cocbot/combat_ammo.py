@@ -16,7 +16,7 @@ import sqlite3
 import json
 from typing import List, Optional, Tuple
 
-from cocbot.characters.service import InvalidState
+from cocbot.errors import InvalidState
 from cocbot.i18n import Msg, render
 from cocbot.rolls.outcome import outcome, unfired
 

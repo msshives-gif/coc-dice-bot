@@ -29,8 +29,8 @@ import re as _re
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from cocbot.campaigns import event_kinds as ek
-from cocbot.campaigns.event_kinds import (
+from cocbot import event_kinds as ek
+from cocbot.event_kinds import (
     GAME_DAY,
     SANITY_INSANITY as INSANITY,
     SANITY_INT as INT_ROLL,
@@ -43,7 +43,8 @@ from cocbot.campaigns.event_kinds import (
 )
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
-from cocbot.characters.service import CharacterError, InvalidState, NotFound, touch
+from cocbot.characters.service import touch
+from cocbot.errors import CharacterError, InvalidState, NotFound
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, render
 from cocbot.mechanics import dice
