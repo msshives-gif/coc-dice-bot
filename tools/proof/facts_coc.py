@@ -1,0 +1,298 @@
+"""The CoC adapter. Read committed values independently of command and screen code."""
+from contextlib import contextmanager
+from dataclasses import asdict, fields
+from functools import lru_cache
+import json
+from pathlib import Path
+import re
+import sqlite3
+
+if __package__:
+    from .handles import Handles
+    from .schema_coc import SCHEMA
+else:
+    from handles import Handles
+    from schema_coc import SCHEMA
+
+# Membership and condition times can affect ordering or a later roll.
+STAMP = {"imported_at"}  # legacy import audit time only. Other stamps can determine ordering.
+CATALOGUE = {"occupation", "definition", "translation", "alias", "category"}
+EXTRA = {
+    "hero": "hp mp san hpMax mpMax sanMax startingLuck damageBonus build move weapons suspended understanding recentRecovery",
+    "decision": "allowed",
+    "campaign": "history waiting day phase recentRecovery",
+    "participation": "sanLost startSan horrors selfHelp consciousRound toughLeft lastRecovery treatmentDay",
+    "run": "active count end",
+}
+SOURCE = {"hero": "cocbot/characters/models.py:99", "decision": "cocbot/campaigns/questions.py:109",
+          "campaign": "cocbot/campaigns/service.py:57", "participation": "cocbot/campaigns/sanity_day.py:159",
+          "run": "cocbot/pulp/runs.py:153"}
+
+
+@lru_cache(maxsize=None)
+def field_name(col):
+    if col == "occupation_id":
+        return "occupationCard"
+    parts = col.removesuffix("_json").removesuffix("_id").replace("investigator", "hero").split("_")
+    return parts[0] + "".join(x.title() for x in parts[1:])
+
+
+@contextmanager
+def readonly(uri, r):
+    # mode=ro would select a different database for a named memory URI.
+    target = str(uri)
+    if not target.startswith("file:"):
+        target = Path(target).resolve().as_uri()
+    if "mode=memory" not in target:
+        target += ("&" if "?" in target else "?") + "mode=ro"
+    db = sqlite3.connect(target, uri=True)
+    try:
+        db.row_factory = sqlite3.Row
+        db.create_function("utc_epoch", 1, r.i18n.utc_epoch)
+        db.create_function("sheet_event", 4, None)  # no recording hooks on the reader
+        db.execute("PRAGMA query_only=ON")
+        db.set_authorizer(lambda op, *args: sqlite3.SQLITE_OK if op in
+                          (sqlite3.SQLITE_READ, sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION,
+                           sqlite3.SQLITE_RECURSIVE) or (op == sqlite3.SQLITE_PRAGMA and args[0] == "table_info")
+                          else sqlite3.SQLITE_DENY)
+        yield db
+        if db.total_changes:
+            raise ValueError("fact reader wrote to database")
+    finally:
+        db.close()
+
+
+@lru_cache
+def sources(root):
+    result = {}
+    for p in sorted((root / "data/sql").glob("[0-9]*.*")):
+        if p.suffix not in (".sql", ".py"):
+            continue
+        text = re.sub(r"--[^\n]*", "", p.read_text("utf-8-sig"))
+        for match in re.finditer(r"(?:CREATE TABLE (?:IF NOT EXISTS )?|ALTER TABLE )(\w+)\b([^;\x22]+)", text, re.I):
+            for token in re.finditer(r"\b\w+\b", match[2]):
+                line = text.count("\n", 0, match.start(2) + token.start()) + 1
+                result.setdefault((match[1], token[0]), f"{p.relative_to(root).as_posix()}:{line}")
+    return result
+
+
+def origin(root, table, col):
+    return sources(root)[table, col]
+
+
+def schema(db):
+    names = {t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+             if not t.startswith("sqlite_")} - {"schema_migrations"}
+    if names != SCHEMA.keys():
+        raise ValueError(f"unclassified tables {names ^ SCHEMA.keys()}")
+    result = {}
+    for table, (group, cols) in SCHEMA.items():
+        info = list(db.execute(f'PRAGMA table_info("{table}")'))
+        if [c[1] for c in info] != cols.split():
+            raise ValueError(f"unclassified fields in {table}: {[c[1] for c in info]}")
+        if len(set(map(field_name, cols.split()))) != len(info):
+            raise ValueError(f"ambiguous fact names in {table}")
+        result[table] = group, cols.split(), [c[0] for c in sorted(info, key=lambda x: x[5]) if c[5]]
+    return result
+
+
+def describe(db, inv, root, r):
+    for table, (group, cols, pk) in schema(db).items():
+        for col in cols:
+            if col not in STAMP:
+                inv.add("fact", group + "." + field_name(col), origin(root, table, col))
+    for group, names in EXTRA.items():
+        for key in names.split():
+            loc = {"weapons": "cocbot/characters/sheet_values.py:111", "suspended": "cocbot/pulp/service.py:412",
+                   "understanding": "cocbot/pulp/understanding.py:16", "recentRecovery": "cocbot/pulp/service.py:431",
+                   "treatmentDay": "cocbot/pulp/psychoanalysis.py:155"}.get(key, SOURCE[group])
+            inv.add("fact", group + "." + key, loc)
+    for f in fields(r.rules.CampaignRules):
+        inv.add("fact", "rules." + f.name, "cocbot/campaigns/rules.py:46")
+
+
+
+def numbers(row, mythos):
+    con, size, power, strength, dex = (row["char_" + k] for k in ("con", "siz", "pow", "str", "dex"))
+    pulp = row["ruleset"] == "pulp"
+    hp = mp = build = bonus = move = None
+    if con is not None and size is not None:
+        hp = (con + size) // (5 if pulp and not row["low_pulp_hp"] else 10)
+    if power is not None:
+        mp = power // 5
+    san = row["san_current"]
+    if san is None and power is not None:
+        san = power - (row["experience_san"] or 0)
+    if size is not None and strength is not None:
+        total = size + strength
+        build = sum(total > limit for limit in (64, 84, 124, 164)) - 2 + max(0, (total - 125) // 80)
+        bonus = str(build) if build < 1 else "+1D4" if build == 1 else f"+{build-1}D6"
+        if dex is not None:
+            move = 8 + (min(strength, dex) > size) - (max(strength, dex) < size)
+            if not pulp:
+                move -= max(0, min(5, (row["age"] or 0) // 10 - 3))
+    actual = row["hp_current"]
+    return dict(hpMax=hp, mpMax=mp, sanMax=99-mythos,
+                hp=hp if actual is None else actual if hp is None else min(hp, actual),
+                mp=mp if row["mp_current"] is None else row["mp_current"],
+                san=None if san is None else max(0, min(san, 99-mythos)),
+                startingLuck=row["luck"] if row["status"] == "draft" else row["luck_starting"],
+                damageBonus=bonus, build=build, move=move)
+
+
+class Reader:
+    def __init__(self, db, r, game, layout):
+        self.db, self.r, self.game, self.layout = db, r, game, layout
+        self.ids = Handles()
+        self.rows, self.output, self.computed = {}, {}, {}
+        self.old = {}
+        self.history = {}
+        self.hits = set()
+
+    def read(self):
+        changes = {}
+        dirty = set()
+        for table, (group, columns, pk) in self.layout.items():
+            # Catalogue writes are rare. SQLite's authorizer observes statement
+            # preparation on every game connection, including trigger bodies.
+            if group in CATALOGUE and table in self.rows and table not in self.r.dirty:
+                continue
+            cursor = self.db.execute(f'SELECT * FROM "{table}" ORDER BY rowid')
+            cursor.row_factory = None
+            data = cursor.fetchall()
+            if self.rows.get(table) == data:
+                continue
+            dirty.add(group)
+            previous = self.rows.get(table, [])
+            self.rows[table] = data
+            key = lambda row: tuple(row[j] for j in pk)
+            before = {key(x): x for x in previous}
+            after = {key(x): x for x in data}
+            if len(after) != len(data):
+                raise ValueError(f"ambiguous {table} key")
+            for k in before.keys() - after.keys():
+                old = self.output.pop((group, k))
+                changes[old[0]] = None
+                self.mark(group, old[1], {})
+            for k, values in after.items():
+                if before.get(k) == values:
+                    continue
+                raw = dict(zip(columns, values))
+                fact = {field_name(c): self.ids.field(group, c, v, raw, self.game.messages)
+                        for c, v in raw.items() if c not in STAMP}
+                if group == "rules":
+                    fact.update(asdict(self.r.rules.from_json(raw["rules_json"])))
+                path = group + "/" + json.dumps([fact[field_name(columns[j])] for j in pk],
+                                                 ensure_ascii=False, separators=(",", ":"))
+                old_path, old = self.output.get((group, k), (path, {}))
+                if old_path != path:
+                    changes[old_path] = None
+                # Compare original cells separately. A changed source cell must
+                # change its own fact, even if a different cell changed too.
+                for c, a, b in zip(columns, before.get(k, [object()] * len(values)), values):
+                    if c in STAMP or a == b:
+                        continue
+                    f = field_name(c)
+                    if f not in fact or old.get(f, object()) == fact[f]:
+                        raise ValueError(f"unexplained {table}.{c} {k}: {a!r} -> {b!r}")
+                self.output[group, k] = path, fact
+                changes[path] = fact
+                self.mark(group, old, fact)
+        # A prepared statement may be reused without a new authorization
+        # callback. Once touched, keep scanning that catalogue for the case.
+        if dirty or self.rows.get("questions") or self.rows.get("rolls"):
+            self.compute(dirty, changes)
+        if self.db.total_changes:
+            raise ValueError("reader changed state")
+        return changes
+
+    def mark(self, group, old, new):
+        for f in old.keys() | new.keys():
+            if old.get(f) != new.get(f):
+                self.hits.add(("changed", "fact:" + group + "." + f))
+        if group in ("history", "spend", "payment") and new:
+            kind = {"history": "history", "spend": "roll", "payment": "pulp"}[group]
+            self.hits.add(("written", "event:" + kind + "." + new["kind"]))
+        if group == "decision" and new:
+            self.hits.add((new["status"], "question:" + new["kind"]))
+
+    def calculated(self, group, key, values, changes):
+        path = group + "/" + key + "/computed"
+        old = self.computed.get(path, {})
+        if old != values:
+            changes[path] = self.computed[path] = values
+            for f in values:
+                if old.get(f) != values[f]:
+                    self.hits.add(("changed", "fact:" + group + "." + f))
+        self.old.pop(path, None)
+
+    def compute(self, dirty, changes):
+        r, db, h = self.r, self.db, self.ids.get
+        self.old = self.computed.copy()
+        mythos = dict(db.execute("SELECT investigator_id,value FROM investigator_skills WHERE skill_key='cthulhu_mythos'"))
+        # Keep ordered collections separate from keyed facts.
+        weapons = {}
+        for iid, wid in db.execute("SELECT investigator_id,weapon_id FROM investigator_weapons ORDER BY weapon_id"):
+            weapons.setdefault(iid, []).append(h("weapon", wid))
+        uses = dict(db.execute("SELECT investigator_id,count(*) FROM investigator_talents "
+                               "WHERE talent_key='insane_understanding' GROUP BY investigator_id"))
+        pulp = r.PulpService(db)
+
+        def recent(**kwargs):
+            info = pulp.recent_recovery_event(**kwargs)
+            return None if info is None else [info[0], info[1], h("payment", info[2])]
+
+        for hero in db.execute("SELECT * FROM investigators"):
+            iid = hero["investigator_id"]
+            points = numbers(hero, mythos.get(iid, 0))
+            points.update(weapons=weapons.get(iid, []), suspended=pulp._suspended(iid),
+                          understanding=uses.get(iid, 0), recentRecovery=recent(investigator_id=iid))
+            self.calculated("hero", h("hero", iid), points, changes)
+        actors = {str(user) for user, in db.execute("SELECT user_id FROM campaign_members UNION SELECT owner_user_id FROM investigators")}
+        for qid, in db.execute("SELECT question_id FROM questions WHERE status='open'"):
+            q = r.questions_store.get(db, qid)
+            candidates = actors | {str(q["user_id"])}
+            if q["audience"] == "rollers":
+                candidates.update(map(str, q["snapshot"]["data"]["users"]))
+            allowed = sorted(u for u in candidates if r.questions_store.allowed(db, q, u, q["channel_id"]))
+            self.calculated("decision", h("decision", qid), dict(allowed=allowed), changes)
+        for cid, keeper in db.execute("SELECT campaign_id,created_by FROM campaigns").fetchall():
+            campaign = h("campaign", cid)
+            if cid not in self.history or dirty.intersection({"history", "condition", "payment", "influence", "roll"}):
+                self.history[cid] = [[h("history", e.id), e.revertible, e.quiet,
+                                      self.ids.nested(json.loads(e.roll_detail)) if e.roll_detail else None,
+                                      e.cond_keys] for e in r.CampaignService(db).history(keeper, cid, limit=-1)]
+            history = self.history[cid]
+            waiting = [dict(kind=w.kind, hero=w.name, channel=w.channel_id, guild=w.guild_id,
+                            roll=h("roll", w.roll_id), post=self.game.messages.get(str(w.message_id)),
+                            subject=self.ids.text(w.subject), reopen=w.can_reopen, playerRoll=w.player_roll)
+                       for w in r.questions_store.keeper_waiting(db, cid, keeper=keeper)]
+            self.calculated("campaign", campaign, dict(history=history, waiting=waiting, recentRecovery=recent(campaign_id=cid),
+                            day=r.day.current_day(db, cid)[1], phase=h("history", r.help.phase_event(db, cid))), changes)
+            if not dirty.intersection({"history", "talentChange", "payment", "soak", "hero", "condition",
+                                       "participation", "roll", "skill"}):
+                for path in list(self.old):
+                    if path.startswith("participation/" + campaign + "/"):
+                        del self.old[path]
+                continue
+            for iid, in db.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? AND status='active'", (cid,)):
+                day = r.day.day_state(db, cid, iid)
+                payment = r.tough.payment(db, cid, iid)
+                lift = r.conscious.live_lift(db, cid, iid)
+                last = db.execute("SELECT max(event_id) FROM campaign_events WHERE kind='pulp_recover_luck' AND "
+                                  "campaign_id=? AND investigator_id=? AND reverted_by_event_id IS NULL", (cid, iid)).fetchone()[0]
+                counter = dict(sanLost=day.lost, startSan=day.start_san,
+                               horrors=[asdict(v) for v in r.horrors.tallies(db, cid, iid)],
+                               selfHelp=r.help.used(db, cid, iid), lastRecovery=h("history", last),
+                               treatmentDay=r.therapy.last_treated_day(db, cid, iid),
+                               toughLeft=payment.left if payment else None,
+                               consciousRound=db.execute("SELECT new_value FROM campaign_events WHERE event_id=?",
+                                                         (lift[0],)).fetchone()[0] if lift else None)
+                self.calculated("participation", campaign + "/" + h("hero", iid), counter, changes)
+        for run in db.execute("SELECT * FROM talent_runs").fetchall():
+            current = r.runs._walk(db, run)
+            self.calculated("run", h("run", current.run_id),
+                            dict(active=current.active, count=len(current.rolls), end=current.end), changes)
+        for path in self.old:
+            del self.computed[path]
+            changes[path] = None
