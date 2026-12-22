@@ -253,7 +253,7 @@ Sanity loss beyond the Keeper's **Sanity loss** button on a participant's SAN ch
 `/roll` rolls an expression and stores nothing: no `rolls` row, no history line, no Luck. Who may see it is decided as
 before (`hidden:True` is refused for a campaign participant in the campaign's channels, section 6).
 
-* Every expression is read as a sum or difference of terms (`cocbot/rolls/expression.py`, /roll's own parser): dice
+* Every expression is read as a sum or difference of terms (`cocbot/rolls/expression.py`, the parser of /roll and of typed NPC damage): dice
   (`d6`, `2D6`), whole numbers and `db`, in any case, with spaces allowed (`d20`, `2d6-1`, `1d3+1d4`, `1D10+1D6+2`, `1d8+db`). The
   line shows each term's dice, then the total: `1d8 [5] + DB 1d4 [3] = 8`. A negative total is shown as rolled; the
   Keeper decides any minimum.

@@ -7,7 +7,7 @@ code and, where noted, by running it against a fresh database.
 
 | Area | State |
 |---|---|
-| d100 mechanics (`cocbot/mechanics/dice.py`) | Correct bonus/penalty implementation (one units die, N+1 tens dice, 00+0 = 100). Kept; only guards and an injectable RNG were added. |
+| d100 mechanics (`cocbot/mechanics/dice.py`; the bonus and penalty dice now in `cocbot/mechanics/check_dice.py`) | Correct bonus/penalty implementation (one units die, N+1 tens dice, 00+0 = 100). Kept; only guards and an injectable RNG were added. |
 | Skill catalogue (`data/sql/001`–`005`) | Clean, language-neutral schema: 85 skills, EN/ZH names and aliases, Dodge/Language (Own) as derived formulas. Kept unchanged. |
 | `/check` embed (`cocbot/ui/check_embed_old.py`) | Readable classic layout with candidate rolls. Kept; its private success logic now delegates to the shared rules function. |
 | Layering intent | `mechanics` / `db` / `ui` / `apps` split is sound and was extended rather than replaced. |
