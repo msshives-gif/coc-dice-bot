@@ -15,7 +15,7 @@ import discord
 from apps.discord_bot.play.wounds.adjust_post import post_adjustment
 from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.keeper.console_panels import with_waiting, campaigns, show, t
+from apps.discord_bot.keeper.console_panels import with_waiting, campaigns, show, panel_text
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView, ConfirmView, btn
 from apps.discord_bot.posts.post_views import announce
 from apps.discord_bot.posts.questions import QuestionModal
@@ -80,7 +80,7 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
             if data and "event" in data:
                 text = post[1]
                 if not announcer.Receipt().ids:
-                    text = t(ctx, "con1d_revert", event=data["event"]) + text
+                    text = panel_text(ctx, "con1d_revert", event=data["event"]) + text
                 await announcer.post(it, text, *post[2:], signed=True)
                 from apps.discord_bot.play.combat.combat_views import show_revert
                 await show_revert(ctx.db_path, data["event"])
@@ -88,7 +88,7 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
                 await announce(it, ctx.db_path, post[0], post[1], ctx.lang, *post[2:])
 
     async def cancel(it: discord.Interaction) -> None:
-        await show(it, ctx, back, content=t(ctx, "kp_cancelled"))
+        await show(it, ctx, back, content=panel_text(ctx, "kp_cancelled"))
 
     embed = discord.Embed(description=trim_lines(prompt, 4000), color=discord.Color.orange())
     view = ConfirmView(ctx, confirm, cancel)
@@ -158,7 +158,7 @@ class DetailView(OwnedView):
         from apps.discord_bot.sheet.sheet_pages import SheetPagesView, keeper_loader
         view = SheetPagesView(interaction.user.id, self.ctx.lang, keeper_loader(
             self.ctx.db_path, interaction.user.id, self.campaign_id, self.investigator_id, self.ctx.lang))
-        await interaction.response.send_message(t(self.ctx, "ks_sheet_private"), embed=embed, view=view,
+        await interaction.response.send_message(panel_text(self.ctx, "ks_sheet_private"), embed=embed, view=view,
                                                 ephemeral=True)
 
     async def _change(self, interaction: discord.Interaction) -> None:
@@ -184,9 +184,9 @@ class DetailView(OwnedView):
         def action():
             with campaigns(self.ctx) as svc:
                 svc.remove_condition(interaction.user.id, self.campaign_id, condition_id)
-            return t(self.ctx, "kp_applied")
+            return panel_text(self.ctx, "kp_applied")
         await ask_confirmation(interaction, self.ctx,
-                               t(self.ctx, "kp_confirm_remove_condition", label=labels.get(str(condition_id), "?"),
+                               panel_text(self.ctx, "kp_confirm_remove_condition", label=labels.get(str(condition_id), "?"),
                                  name=self.name), action, self._detail, campaign=self.campaign_id,
                                investigator=self.investigator_id, data=dict(condition=condition_id, guild=self.ctx.guild_id))
 
@@ -247,7 +247,7 @@ class AdjustModal(KeeperModal):
         if parent["status"] != "open":
             view, prompt = recover(self.ctx.db_path, interaction.user.id, getattr(interaction, "channel_id", None),
                                    self.ctx.lang, custom=self.custom_id)
-            await replies.private(interaction, prompt or t(self.ctx, "con1c_recovered" if view else "fxcc_new_form"),
+            await replies.private(interaction, prompt or panel_text(self.ctx, "con1c_recovered" if view else "fxcc_new_form"),
                                   view)
             return
         with self.forwarding(interaction, "magic", "typed.zero", "typed.resist", "bout", "console"):
@@ -280,7 +280,7 @@ class AdjustModal(KeeperModal):
                 if not changes and not zero:
                     with self.answering(interaction, "unchanged"):
                         pass
-                    await show(interaction, self.ctx, detail, content=t(self.ctx, "adjust_nothing"))
+                    await show(interaction, self.ctx, detail, content=panel_text(self.ctx, "adjust_nothing"))
                     return
                 from cocbot.campaigns.sanity_bouts import open_bout
                 # A loss during a bout needs confirmation.
@@ -300,7 +300,7 @@ class AdjustModal(KeeperModal):
                         done, news = self._write(tx, raw, reason, expected)
                     await post_adjustment(self.ctx.db_path, interaction, done, self.ctx.lang, True, assessed=news,
                                           request=getattr(interaction, "id", ""), refresh=lambda: show(
-                                              interaction, self.ctx, detail, content=t(self.ctx, "kp_applied")))
+                                              interaction, self.ctx, detail, content=panel_text(self.ctx, "kp_applied")))
                     return
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
@@ -310,8 +310,8 @@ class AdjustModal(KeeperModal):
             with get_conn(self.ctx.db_path) as db:
                 with one_tx(db) as tx:
                     done, news = self._write(tx, raw, reason, expected)
-            return t(self.ctx, "kp_applied"), (done, news)
-        lines = [t(self.ctx, "kp_confirm_changes", name=self.name), *change_lines(changes, self.ctx.lang)]
+            return panel_text(self.ctx, "kp_applied"), (done, news)
+        lines = [panel_text(self.ctx, "kp_confirm_changes", name=self.name), *change_lines(changes, self.ctx.lang)]
         if zero:
             lines.append("• " + self._zero_line(zero, self.ctx.lang))
         if reason:
@@ -445,7 +445,7 @@ class ChangeModal(KeeperModal):
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await show(interaction, self.ctx, lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id),
-                   content=t(self.ctx, "kp_applied"))
+                   content=panel_text(self.ctx, "kp_applied"))
         if post:
             await announcer.post(interaction, post, signed=True)
 
@@ -473,7 +473,7 @@ class ConditionModal(KeeperModal):
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await show(interaction, self.ctx, lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id),
-                   content=t(self.ctx, "kp_applied"))
+                   content=panel_text(self.ctx, "kp_applied"))
 
 
 __all__ = ["AdjustModal", "ConditionModal", "DetailView", "ask_confirmation", "render_detail", "ChangeModal",

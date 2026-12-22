@@ -235,7 +235,7 @@ def register_check(bot) -> app_commands.Command:
         # Account for the Sanity cost of an augmented skill.
         await after_augment(bot.db_path, interaction, roll, lang)
 
-    check.extras["plain_check"] = plain_check      # a party prompt's roll (party_views.PromptView)
+    check.extras["plain_check"] = plain_check      # a party prompt's roll (party_prompts.PromptView)
     return check
 
 

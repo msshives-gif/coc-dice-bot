@@ -8,7 +8,7 @@ import discord
 
 from apps.discord_bot.keeper.keeper_views import ask_confirmation, render_detail
 from apps.discord_bot.posts.post_views import join_views
-from apps.discord_bot.keeper.console_panels import campaigns, show, t, to_embed
+from apps.discord_bot.keeper.console_panels import campaigns, show, panel_text, to_embed
 from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
 from apps.discord_bot.posts.screen_tags import tag
 from cocbot.campaigns.carried import names as mark_names
@@ -52,7 +52,7 @@ def render_history(ctx: Ctx, campaign_id: int, investigator_id: Optional[int],
     title_name = names.get(investigator_id, camp.name) if investigator_id else camp.name
     body = history_text(events, ctx.lang, names, skills=skills, limit=3900)
     if start or older:
-        body += "\n\n" + t(ctx, "fx2_history_page", page=len(prev) + 1, first=start + 1, last=start + len(events))
+        body += "\n\n" + panel_text(ctx, "fx2_history_page", page=len(prev) + 1, first=start + 1, last=start + len(events))
     screen = Screen(label("kp_history_title", ctx.lang, 256, name=title_name), body)
     return to_embed(screen), HistoryView(ctx, campaign_id, investigator_id, events, names, skills, start=start,
                                          prev=prev, older=older)
@@ -110,7 +110,7 @@ class HistoryView(OwnedView):
                 original = svc._event(self.campaign_id, event_id)
                 quiet = bool(original and (original.quiet or svc.conn.execute(
                     "SELECT 1 FROM sheet_quiet_events WHERE event_id=?", (event_id,)).fetchone()))
-                typed(t(self.ctx, "con1d_revert", event=event_id), quiet=quiet)
+                typed(panel_text(self.ctx, "con1d_revert", event=event_id), quiet=quiet)
                 ev = svc.revert(interaction.user.id, self.campaign_id, event_id)
                 states = svc.last_states
                 withdrawn = svc.last_withdrawn
@@ -118,42 +118,42 @@ class HistoryView(OwnedView):
                 from apps.discord_bot.play.sanity.table_views import reopened_battered
                 battered = reopened_battered(svc.conn, self.ctx.db_path, event_id, self.ctx.lang)
                 # the revert left Sanity at 0 and set Permanently insane
-                permanent = ("\n" + t(self.ctx, "fx13x_permanent_set", name=self.names.get(ev.investigator_id, "?"))
+                permanent = ("\n" + panel_text(self.ctx, "fx13x_permanent_set", name=self.names.get(ev.investigator_id, "?"))
                              if svc.last_permanent_set else "")
                 if svc.last_permanent_set and svc.channel_rules(self.campaign_id)[1].ruleset == "pulp":
-                    permanent += "\n" + t(self.ctx, "fx18z_blaze")
+                    permanent += "\n" + panel_text(self.ctx, "fx18z_blaze")
                 if svc.last_hardened_withdrawn:
-                    permanent += "\n" + t(self.ctx, "fx17c_hardened_back", name=self.names.get(ev.investigator_id, "?"))
+                    permanent += "\n" + panel_text(self.ctx, "fx17c_hardened_back", name=self.names.get(ev.investigator_id, "?"))
                 if svc.last_linked_belief:
                     code = "fx18q_linked" if svc.last_belief_restored else "fx18q_corrected"
-                    permanent += "\n" + t(self.ctx, code, id=svc.last_linked_belief)
+                    permanent += "\n" + panel_text(self.ctx, code, id=svc.last_linked_belief)
                 elif svc.last_belief_restored and ev.field == "san":
-                    permanent += "\n" + t(self.ctx, "fx17y_restored")
+                    permanent += "\n" + panel_text(self.ctx, "fx17y_restored")
                 if svc.last_arrived_kept:       # the marks that arrived with a later join stay
-                    permanent += "\n" + t(self.ctx, "fx14m_revert_arrived_kept",
+                    permanent += "\n" + panel_text(self.ctx, "fx14m_revert_arrived_kept",
                                           name=self.names.get(ev.investigator_id, "?"),
                                           marks=mark_names(svc.last_arrived_kept, self.ctx.lang))
                 # Reverting the hit restores Tough Guy points.
                 tough = revert_note(svc.conn, event_id)
                 if tough is not None:
-                    permanent += "\n" + t(self.ctx, "fx15t_revert_back", name=self.names.get(tough[0], "?"),
+                    permanent += "\n" + panel_text(self.ctx, "fx15t_revert_back", name=self.names.get(tough[0], "?"),
                                           off=tough[1], left=tough[2])
             dying = dying_added(states or ())
             post = ""
             if dying:
                 hint = "s3_dying_hint" if getattr(dying, "std", False) else "s1_dying_hint"
-                post = t(self.ctx, hint, name=dying.name)
+                post = panel_text(self.ctx, hint, name=dying.name)
             from apps.discord_bot.play.sanity.sanity_news import withdrawn_lines
             post += "".join("\n" + line for line in withdrawn_lines(withdrawn, self.ctx.lang)) + permanent
             # a mark put back carries its buttons (Roll CON (dying), Roll CON (hourly))
             from apps.discord_bot.play.wounds.wound_followups import dying_view
             view = dying_view(self.ctx.db_path, states, self.ctx.lang, f"rv:{event_id}")
             if battered:
-                post += "\n" + t(self.ctx, "fx18p_battered")
+                post += "\n" + panel_text(self.ctx, "fx18p_battered")
                 view = join_views(view, battered)
             if reopened is not None:
                 from apps.discord_bot.play.rolls.roll_views import roll_view
-                post += "\n" + t(self.ctx, "fx17x_reopened", id=reopened.id)
+                post += "\n" + panel_text(self.ctx, "fx17x_reopened", id=reopened.id)
                 view = join_views(view, roll_view(self.ctx.db_path, reopened, reopened.investigator_name, self.ctx.lang))
             if svc.last_belief_restored:
                 from apps.discord_bot.play.sanity.sanity_day_views import reopened_belief
@@ -162,7 +162,7 @@ class HistoryView(OwnedView):
                 from apps.discord_bot.play.wounds.fatal_first_aid import reopened_choice
                 choice = reopened_choice(self.ctx, svc.last_fatal_roll, ev.investigator_id)
                 if choice:
-                    post += "\n" + t(self.ctx, "fx17w_reopened", name=self.names[ev.investigator_id],
+                    post += "\n" + panel_text(self.ctx, "fx17w_reopened", name=self.names[ev.investigator_id],
                                        id=svc.last_fatal_roll)
                     view = join_views(view, choice)
             from apps.discord_bot.play.sanity.sanity_day_views import revert_bouts
@@ -171,15 +171,15 @@ class HistoryView(OwnedView):
             post += "".join("\n" + line for line in bout_lines)
             if bout_view is not None:
                 view = join_views(view, bout_view)
-            return t(self.ctx, "kp_reverted"), (self.campaign_id, post, view)
+            return panel_text(self.ctx, "kp_reverted"), (self.campaign_id, post, view)
         if not prompt:
-            prompt = t(self.ctx, "kp_confirm_revert", line=self.lines.get(str(event_id), f"#{event_id}"))
+            prompt = panel_text(self.ctx, "kp_confirm_revert", line=self.lines.get(str(event_id), f"#{event_id}"))
             with campaigns(self.ctx) as svc:        # a mark's removal reverted with its heal says the HP change
                 ev = svc._event(self.campaign_id, event_id)
                 cause = None if ev is None else svc._unfit_removal_cause(self.campaign_id, ev)
                 heal = None if cause is None else svc._event(self.campaign_id, cause)
             if heal is not None:
-                prompt += "\n" + t(self.ctx, "fx12c_revert_heal", new=heal.new_value, old=heal.old_value)
+                prompt += "\n" + panel_text(self.ctx, "fx12c_revert_heal", new=heal.new_value, old=heal.old_value)
         await ask_confirmation(interaction, self.ctx, prompt, action, self._self, campaign=self.campaign_id,
                                investigator=self.investigator_id, data=dict(event=event_id, names=self.names,
                                guild=self.ctx.guild_id, start=self.start, prev=self.prev))

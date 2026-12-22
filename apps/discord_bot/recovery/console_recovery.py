@@ -6,7 +6,7 @@ import re
 from apps.discord_bot.keeper.console_history import HistoryView
 from apps.discord_bot.keeper.keeper_views import AdjustModal, DetailView, ask_confirmation, render_detail
 from apps.discord_bot.keeper.roster_views import RequestView
-from apps.discord_bot.keeper.console_panels import t
+from apps.discord_bot.keeper.console_panels import panel_text
 from cocbot.campaigns.service import CampaignService
 from cocbot.db.connection import get_conn
 from cocbot.i18n import timestamp
@@ -54,7 +54,7 @@ def restore_console(conn, ctx, q):
     async def ask(it):
         def action():
             with get_conn(db) as tx:
-                return t(ctx, "kp_applied"), write(tx)
+                return panel_text(ctx, "kp_applied"), write(tx)
         await ask_confirmation(it, ctx, q["snapshot"]["prompt"], action, lambda: render_detail(ctx, cid, iid),
                                campaign=cid, investigator=iid, resources=expected, data=data)
     return resume(db, q, ctx.lang, ask)

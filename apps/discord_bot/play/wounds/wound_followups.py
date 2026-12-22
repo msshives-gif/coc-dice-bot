@@ -9,7 +9,7 @@ import discord
 
 from apps.discord_bot.play.rolls.followup_checks import con_roll_for, post_check_roll
 from apps.discord_bot.posts import announcer, replies
-from apps.discord_bot.play.once_views import OnceView, post_followup
+from apps.discord_bot.play.once_views import PlayFollowupView, post_followup
 from apps.discord_bot.posts.panels import Ctx, ctx_for
 from apps.discord_bot.posts.post_views import shown_view
 
@@ -67,7 +67,7 @@ async def cancel_replaced_con(db_path, hits):
             log.warning("Could not disable Roll CON for replaced hit %s", hit.event)
 
 
-class WoundNextView(OnceView):
+class WoundNextView(PlayFollowupView):
     """After an applied /pulp wound that calls for a CON roll: "Roll CON". Staying conscious with
     Luck answers a failed roll (p. 61), so it is offered on the failure's post (ConsciousView), not before the roll."""
 
@@ -158,7 +158,7 @@ class WoundNextView(OnceView):
         return ConsciousView(self.ctx, f"nb_conscious:{self.key}", cid, iid, self._name())
 
 
-class ConsciousView(OnceView):
+class ConsciousView(PlayFollowupView):
     """(p. 61): after a failed CON roll to stay conscious, or being knocked out, "Stay conscious (Luck)"
     for that player: the /pulp conscious action for round 1, keyed so it is charged once. In a campaign it lifts the
     Unconscious mark (cocbot.pulp.conscious); the receipt offers the next round and Falls unconscious."""
@@ -296,7 +296,7 @@ async def dying_followup(interaction, ctx, roll):
     await post_followup(interaction, text, nxt if nxt.children else None)
 
 
-class DyingView(OnceView):
+class DyingView(PlayFollowupView):
     """On the post for a dying hero, for that player: "Roll CON (dying)" (an ordinary CON check: a
     success holds on for the round and posts the button again, a failure marks Dead in place of Dying) and "Avoid
     death (all Luck)" (the /pulp cheat_death action, offered when the hero has the Luck for it and the campaign
@@ -430,7 +430,7 @@ def con_view(db_path: str, campaign_id: Optional[int], investigator_id: Optional
     return WoundNextView(ctx, key, (inv.id, inv.name), (campaign_id, investigator_id, int(hit)))
 
 
-class SanityRollView(OnceView):
+class SanityRollView(PlayFollowupView):
     """After Avoiding Certain Death, "Roll Sanity" for that player (an ordinary SAN check)."""
 
     def __init__(self, ctx: Ctx, about: Optional[tuple] = None):

@@ -5,7 +5,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.creation.creation_views import R
+from apps.discord_bot.creation.creation_views import StepContext
 from apps.discord_bot.posts import announcer
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from apps.discord_bot.posts.screen_tags import tag_form
@@ -127,7 +127,7 @@ class SkillSearchModal(announcer.Modal):
         await self.parent.on_error(interaction, error, None)
 
 
-def picker_status(r: R, pp: PickerPage) -> str:
+def picker_status(r: StepContext, pp: PickerPage) -> str:
     if pp.mode == "search":
         return r.t("picker_results", query=pp.query, n=pp.total) if pp.total else \
             r.t("picker_no_results", query=pp.query)

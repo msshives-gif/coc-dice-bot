@@ -7,7 +7,7 @@ import discord
 
 from apps.discord_bot.creation import creation_display
 from apps.discord_bot.creation.creation_display import _clip
-from apps.discord_bot.creation.creation_views import R, base_embed
+from apps.discord_bot.creation.creation_views import StepContext, base_embed
 
 from cocbot.campaigns.creation import creation_rules, talents_bound, talents_in_force
 from cocbot.characters.models import Investigator
@@ -40,7 +40,7 @@ def talent_rule_text(n: int, lang: str) -> str:
     return render("ha_talent_rule_0" if n == 0 else "ha_talent_rule_1" if n == 1 else "pc_talent_rule", lang, n=n)
 
 
-def _skill_list(r: R, tokens: Sequence[str]) -> str:
+def _skill_list(r: StepContext, tokens: Sequence[str]) -> str:
     """An archetype's skills in the player's language; a group token reads as "Fighting (any)"."""
     out = []
     for tok in tokens:
@@ -57,7 +57,7 @@ def _talent_names(keys: Sequence[str]) -> str:
 
 # --- step: archetype (docs/PULP.md 1.2, 1.3) -----------------------------------------------------
 
-def archetype_step(r: R, preview: Optional[str] = None, reroll: Sequence[str] = (),
+def archetype_step(r: StepContext, preview: Optional[str] = None, reroll: Sequence[str] = (),
                    previous_core: Optional[str] = None) -> Tuple[discord.Embed, "ArchetypeStepView"]:
     """``reroll`` and ``previous_core`` come from ``PulpService.set_archetype``: the
     characteristics the core-only re-roll would roll, and the old core when the core moved. The re-roll
@@ -121,7 +121,7 @@ def archetype_step(r: R, preview: Optional[str] = None, reroll: Sequence[str] = 
                                 previous_core=old)
 
 
-def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
+def talents_step(r: StepContext) -> Tuple[discord.Embed, "TalentsStepView"]:
     from apps.discord_bot.creation.pulp_creation_views import TalentsStepView
     e = base_embed(r, "talents", "tr3_talent_footer")
     inv = r.inv

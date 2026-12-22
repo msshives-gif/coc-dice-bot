@@ -255,7 +255,7 @@ def age_problem(inv: Investigator, p: Package) -> Optional[Msg]:
 
 def check(conn: sqlite3.Connection, inv: Investigator, c, points: Mapping[str, int],
           names: Optional[Mapping[str, str]] = None) -> None:
-    """Add the package's budget, errors and warnings to a CreationCheck (cocbot.occupations.service.check_for)."""
+    """Add the package's budget, errors and warnings to a CreationCheck (cocbot.occupations.service.CreationService.check_for)."""
     t = taken(conn, inv)
     if t is None:
         if any(points.values()):                    # left by an older state: nothing may hold them

@@ -5,7 +5,7 @@ override an old folder, e.g. a play module still under campaigns. The
 four retiring initializers (export, occupations, pulp, ui) stay with
 sheet, creation, play and posts until removed. TO_SPLIT is a reminder
 only. Each whole file follows its largest part by lines of definitions.
-LARGE sets line limits for Discord files that still exceed 700 lines.
+LARGE lists any exceptions to the 700-line limit for Discord files.
 """
 
 ORDER = (
@@ -135,6 +135,4 @@ TO_SPLIT = {
 }
 
 # Maximum lines until each Discord file is split by subject.
-LARGE = {
-    "apps/discord_bot/recovery/question_recovery.py": 750,
-}
+LARGE = {}

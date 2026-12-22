@@ -17,7 +17,7 @@ from apps.discord_bot.posts import announcer, replies
 import discord
 
 from apps.discord_bot.creation.creation_views import (
-    R, StepView, base_embed, creation,
+    StepContext, StepView, base_embed, creation,
 )
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
 from cocbot.characters.service import CharacterError, InvalidState, NotFound, ValidationError, check_current
@@ -53,7 +53,7 @@ def _count(n: int) -> Dict[str, str]:
 
 # --- the lists --------------------------------------------------------------------------------
 
-def _all(r: R) -> List[Occupation]:
+def _all(r: StepContext) -> List[Occupation]:
     return catalogue.search(r.svc.conn, r.ctx.owner_id, "", 1000, ruleset=r.inv.ruleset)
 
 
@@ -62,7 +62,7 @@ def _all(r: R) -> List[Occupation]:
 SUGGESTED_AS = {"private detective": "private investigator"}
 
 
-def suggested(r: R) -> Tuple[Optional[str], List[Occupation], List[str]]:
+def suggested(r: StepContext) -> Tuple[Optional[str], List[Occupation], List[str]]:
     """A Pulp hero's archetype name, the catalogue entries its suggested occupations name, and the names that match
     no entry. A name matches the entry of that name, else the entries whose name starts with it followed by "," or
     "/" ("Gangster" names "Gangster, Boss" and "Gangster, Underling"); where the Pulp list and the standard list
@@ -160,11 +160,11 @@ def _homebrew_occupation(pending: tuple) -> Occupation:
         issues=(), retired=False)
 
 
-def quick_fire(r: R) -> bool:
+def quick_fire(r: StepContext) -> bool:
     return quick_skills.applies(r.inv, r.svc.conn)
 
 
-def points_text(r: R, occ: Occupation) -> str:
+def points_text(r: StepContext, occ: Occupation) -> str:
     if quick_fire(r):                   # no occupation points, the quick-fire values
         m = quick_skills.method(r.inv)
         return r.t("b15c_ou_points", array=m.array, **m.params())
@@ -184,7 +184,7 @@ def points_text(r: R, occ: Occupation) -> str:
     return "\n".join(lines)
 
 
-def credit_text(r: R, occ: Occupation) -> str:
+def credit_text(r: StepContext, occ: Occupation) -> str:
     lines = []
     for cr in dict.fromkeys((occ.credit_min, occ.credit_max)):
         m = money_for(cr)
@@ -193,7 +193,7 @@ def credit_text(r: R, occ: Occupation) -> str:
     return "\n".join(lines)
 
 
-def fixed_text(r: R, occ: Occupation, credit: bool = True) -> str:
+def fixed_text(r: StepContext, occ: Occupation, credit: bool = True) -> str:
     """Its fixed skills with the value each has now (the name already in both languages: each line said once);
     Credit Rating too unless the balance block above shows it (credit False)."""
     keys = [s.options[0] for s in occ.slots if s.kind == "fixed" and not named_slot(s)]
@@ -205,14 +205,14 @@ def fixed_text(r: R, occ: Occupation, credit: bool = True) -> str:
                            for k in keys) or "—")
 
 
-def choice_line(r: R, slot: SlotDef) -> str:
+def choice_line(r: StepContext, slot: SlotDef) -> str:
     """The slot's line on the occupation card; with what Choices and Review say after it (the
     specialization the occupation names, the Occultist's Mythos option, the data's note for the Keeper)."""
     return r.t("cs_p_card_slot", line=_choice_base(r, slot),
                extra={lang: slot_extras(slot, lang) for lang in ("en", "zh")})
 
 
-def _choice_base(r: R, slot: SlotDef) -> Dict[str, str]:
+def _choice_base(r: StepContext, slot: SlotDef) -> Dict[str, str]:
     if weapon_families(slot):
         return {lang: slot_text(slot, r.nbl[lang], lang) for lang in ("en", "zh")}
     if named_slot(slot):
@@ -228,17 +228,17 @@ def _choice_base(r: R, slot: SlotDef) -> Dict[str, str]:
     return each_lang("ou_choice_of", r, n=_count(slot.count), options=opts)
 
 
-def each_lang(code: str, r: R, **params) -> Dict[str, str]:
+def each_lang(code: str, r: StepContext, **params) -> Dict[str, str]:
     """A part in each language (with the step's names), to be put into another line (both: each language its own)."""
     return {lang: render(code, lang, r.nbl, **params) for lang in ("en", "zh")}
 
 
-def choices_text(r: R, occ: Occupation) -> Optional[str]:
+def choices_text(r: StepContext, occ: Occupation) -> Optional[str]:
     lines = ["• " + choice_line(r, s) for s in occ.slots if s.kind != "fixed" or named_slot(s)]
     return _clip("\n".join(lines)) if lines else None
 
 
-def returned(r: R, occ: Occupation) -> Tuple[int, int, Optional[str]]:
+def returned(r: StepContext, occ: Occupation) -> Tuple[int, int, Optional[str]]:
     """What taking ``occ`` would give back or clear: (occupation points, choices, the card's text), (0, 0, None)
     when nothing (the same occupation, or none held, or nothing chosen, spent or picked in the formula yet): its
     picks and occupation points (the service's CreationService.has_occupation_progress, which asks first), and the
@@ -271,13 +271,13 @@ def returned(r: R, occ: Occupation) -> Tuple[int, int, Optional[str]]:
     return sum(spent.values()), len(picks), _clip("\n".join(lines))
 
 
-def _balance(r: R) -> Optional[str]:
+def _balance(r: StepContext) -> Optional[str]:
     if not r.inv.occupation_id or r.svc.occupation_of(r.inv) is None:
         return None
     return balance(r) or None
 
 
-def occupation_card(r: R, occ: Occupation, back: dict, pending: Optional[tuple] = None
+def occupation_card(r: StepContext, occ: Occupation, back: dict, pending: Optional[tuple] = None
                     ) -> Tuple[discord.Embed, discord.ui.View]:
     e = base_embed(r, "occupation", "ou_footer")
     name = occupation_label(occ, r.lang) if not pending else pending[1]
@@ -333,7 +333,7 @@ def occupation_card(r: R, occ: Occupation, back: dict, pending: Optional[tuple] 
 
 # --- the step ---------------------------------------------------------------------------------
 
-def occupation_step(r: R, way: Optional[str] = None, query: str = "", browse: Optional[str] = None, page: int = 0,
+def occupation_step(r: StepContext, way: Optional[str] = None, query: str = "", browse: Optional[str] = None, page: int = 0,
                     card: Optional[object] = None, pending: Optional[tuple] = None
                     ) -> Tuple[discord.Embed, discord.ui.View]:
     arch_name, sugg, unmatched = suggested(r)

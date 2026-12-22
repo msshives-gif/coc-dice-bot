@@ -80,15 +80,14 @@ _KEEPER_LINES = {
 }
 
 
-async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campaign_id: int, investigator_id: int,
-                          lang: str, judge=None, dying_roll: bool = False, args=None, line_code: Optional[str] = None, question=None):
-    """A Keeper or assistant presses a participant's CON button for them. It is the investigator's
-    own CON check (its roller is the participant's player, Keeper Rulebook p. 99 "own rolls"; the bot's reading), rolled
-    at the Keeper's press with the participant's values in the campaign, judged as the player's would be (judge, before
-    it is drawn; dying_roll: read as the dying roll) and posted at once with the roll's own buttons, so the player may
-    spend Luck on it afterwards (the Keeper never can: the Luck button answers its roller only). Returns the roll (None:
-    refused, said). args, another check made the same way (a party prompt's roll for an absent player);
-    a weapon-skill roll with no weapon picked raises PickNeeded, rolling nothing (weapon_pick_views.picking asks)."""
+async def keeper_roll_for_player(interaction: discord.Interaction, db_path: str, campaign_id: int,
+                                 investigator_id: int, lang: str, judge=None, dying_roll: bool = False,
+                                 args=None, line_code: Optional[str] = None, question=None):
+    """Roll for a participant at a Keeper's or assistant's request. The player owns the roll and any Luck spend
+    (Keeper Rulebook p. 99, our reading). The default check is CON. INT and party prompts supply their own args.
+    Post the result with its buttons and return the roll, or explain a refusal and return None.
+    A weapon skill without a selected weapon raises PickNeeded before rolling.
+    """
     from apps.discord_bot.play.rolls.check_post import roll_embed
     from apps.discord_bot.play.rolls.roll_views import roll_view
     with get_conn(db_path) as conn:
@@ -150,9 +149,9 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
 async def con_roll_for(view, interaction: discord.Interaction, campaign_id: Optional[int],
                        investigator_id: Optional[int], judge=None, dying_roll: bool = False):
     """A state's CON button: the player's ordinary check (post_check_roll), or, pressed by a Keeper of the
-    campaign, the same check rolled for them (keeper_con_roll; still the player's roll, Luck theirs)."""
+    campaign, the same check rolled for them (keeper_roll_for_player; still the player's roll, Luck theirs)."""
     if campaign_id is not None and investigator_id is not None and view.by_keeper(interaction):
-        return await keeper_con_roll(interaction, view.ctx.db_path, campaign_id, investigator_id, view.ctx.lang, judge,
-                                     dying_roll=dying_roll, question=view)
+        return await keeper_roll_for_player(interaction, view.ctx.db_path, campaign_id, investigator_id,
+                                            view.ctx.lang, judge, dying_roll=dying_roll, question=view)
     return await post_check_roll(interaction, view.ctx.db_path, "CON", view.ctx.lang, dying_roll=dying_roll,
                                  judge=judge, question=view)

@@ -14,7 +14,7 @@ no help: it stays False while a live callback is still working. The store is pri
 lookup of a non-persistent view): every read is guarded, and anything unexpected reads as "cannot tell", which says
 nothing, never a crash or a second answer.
 
-damage_again restores available controls under /rolls roll:<n>, including concealed and opposed checks,
+recover_roll_controls restores available controls under /rolls roll:<n>, including concealed and opposed checks,
 stored questions, Push, Luck, healing, treatment and damage.
 """
 from __future__ import annotations
@@ -99,7 +99,7 @@ def _why(client, interaction) -> str:
     message = interaction.message
     if interaction.type is discord.InteractionType.modal_submit or message is None:
         return "b16b_dead_form"
-    started = getattr(client, "b16b_started_at", None)
+    started = getattr(client, "started_at", None)
     shown = getattr(message, "edited_at", None) or message.created_at
     if started is not None and shown < started:
         return "b16b_dead_restarted"
@@ -286,10 +286,10 @@ async def reply(client, interaction) -> None:
     await replies.private(interaction, text(), **controls)
 
 
-def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object, display_name: str, lang: str):
+def recover_roll_controls(db_path: str, user_id: object, roll_id: int, channel_id: object, display_name: str, lang: str):
     """Add the roller's live options alongside any saved questions or unrolled damage."""
     from apps.discord_bot.recovery.question_recovery import Offers, Pages
-    from apps.discord_bot.play.rolls.roll_views import LuckButtonView
+    from apps.discord_bot.play.rolls.roll_views import RollActionsView
     with get_conn(db_path) as conn:
         # Keep only questions from the concealed post itself (e.g. a run).
         if concealed_campaign(conn, roll_id) is not None:
@@ -343,7 +343,7 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
                  and not any(isinstance(m, PatientPickView) and m.what == "treat" for m in menus))
     if not (push or luck or heal or treat):
         return view, line
-    choices = LuckButtonView(db_path, roll, display_name, lang, push=push, luck=luck, heal=heal, treat=treat)
+    choices = RollActionsView(db_path, roll, display_name, lang, push=push, luck=luck, heal=heal, treat=treat)
     choices.recovery = True
     if view is None:
         return choices, line
@@ -355,9 +355,9 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
 
 
 def _loss_control(conn, db_path, roll, user, channel, lang):
-    from apps.discord_bot.play.rolls.roll_views import LuckButtonView
+    from apps.discord_bot.play.rolls.roll_views import RollActionsView
     if is_sanity_roll(roll) and roll.channel_id == str(channel) and can_enter(conn, user, roll.id):
-        view = LuckButtonView(db_path, roll, roll.investigator_name, lang, luck=False, sanity=True)
+        view = RollActionsView(db_path, roll, roll.investigator_name, lang, luck=False, sanity=True)
         view.recovery = True
         return view
 
@@ -366,7 +366,7 @@ def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
     """Recover unrolled damage and outstanding rulings in the original channel.
     Only the roller or a campaign Keeper may retrieve the controls."""
     from apps.discord_bot.play.combat.damage_views import opposed_damage
-    from apps.discord_bot.play.rolls.roll_views import LuckButtonView
+    from apps.discord_bot.play.rolls.roll_views import RollActionsView
     from apps.discord_bot.recovery.question_recovery import recover
     view, prompt = recover(db_path, user_id, channel_id, lang, roll=roll_id)
     if view:
@@ -407,7 +407,7 @@ def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
                 return None, None
             line, view = opposed_damage(conn, db_path, out, lang)
             return view, line
-    return LuckButtonView(db_path, roll, display_name, lang, luck=False, damage=damage), None
+    return RollActionsView(db_path, roll, display_name, lang, luck=False, damage=damage), None
 
 
-__all__ = ["answered", "catch", "damage_again", "reply"]
+__all__ = ["answered", "catch", "recover_roll_controls", "reply"]

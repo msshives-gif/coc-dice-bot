@@ -6,7 +6,7 @@ from typing import Optional
 
 import discord
 
-from apps.discord_bot.play.once_views import OnceView, post_followup
+from apps.discord_bot.play.once_views import PlayFollowupView, post_followup
 from apps.discord_bot.play.rolls.followup_checks import con_roll_for
 from apps.discord_bot.play.wounds.rest_recovery_views import _held
 from apps.discord_bot.play.wounds.wound_followups import drop_stale
@@ -90,7 +90,7 @@ def con_due(h) -> bool:
     return S.MAJOR_WOUND in h and not ({S.UNCONSCIOUS_CON, S.UNCONSCIOUS_ZERO, S.DYING, S.DEAD, S.STABILISED} & set(h))
 
 
-class MajorConView(OnceView):
+class MajorConView(PlayFollowupView):
     """A Major Wound above 0: "Roll CON" for that player; a failure marks Unconscious (keyed to the hit). Each press
     reads the states again: no roll once it is no longer due."""
 
@@ -218,7 +218,7 @@ async def hourly_roll(interaction: discord.Interaction, db_path: str, lang: str,
     await post_followup(interaction, text, nxt)
 
 
-class StdDyingView(OnceView):
+class StdDyingView(PlayFollowupView):
     """A dying 7e investigator: "Roll CON (dying)" for that player (no Avoid death: that is Pulp's). Each press reads
     the states again."""
 
@@ -237,7 +237,7 @@ class StdDyingView(OnceView):
 
 
 async def std_dying_con(view, interaction: discord.Interaction) -> bool:
-    """A standard 7e dying roll pressed on a view (its ctx, campaign_id, investigator_id, name, key; a OnceView, so a
+    """A standard 7e dying roll pressed on a view (its ctx, campaign_id, investigator_id, name, key; a PlayFollowupView, so a
     Keeper may press it for the player): StdDyingView's button, and a Pulp dying post's Roll CON once
     the campaign plays standard 7e, which a plain /check CON is read as too (after_check). False: refused, said."""
     if S.DYING not in _held(view.ctx.db_path, view.campaign_id, view.investigator_id):
@@ -253,7 +253,7 @@ async def std_dying_con(view, interaction: discord.Interaction) -> bool:
     return True
 
 
-class StabilisedView(OnceView):
+class StabilisedView(PlayFollowupView):
     """A stabilised investigator: "Roll CON (hourly)" for that player. Each press reads the states again."""
 
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str, key: str):

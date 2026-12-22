@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from apps.discord_bot.play.sanity.table_targets import Target, require_insane_offer
-from apps.discord_bot.play.sanity.table_views import TableNextView
+from apps.discord_bot.play.sanity.table_views import TableResultView
 from apps.discord_bot.posts.questions import Decision
 
 from cocbot.campaigns import event_kinds as ek, questions, sanity_day
@@ -97,7 +97,7 @@ def insane_talent_view(conn, db_path, lang, target, entry, result, roll, channel
     if roll and concealed_campaign(conn, roll) is not None:
         roll = None
     key = R.insane_talent_key(entry.name)
-    view = TableNextView(db_path, lang, target, entry, talents=[(key, "insane")])
+    view = TableResultView(db_path, lang, target, entry, talents=[(key, "insane")])
     offer = Decision(*view.talent_buttons).ask(
         db_path, "san.add", "opener", user=target.inv.owner_user_id, campaign=target.campaign_id,
         investigator=target.inv.id, event=target.insanity_event, roll=roll, channel=channel,

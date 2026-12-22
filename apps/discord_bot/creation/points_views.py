@@ -9,7 +9,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, balance, fit
-from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation, with_pending
+from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, with_pending
 from apps.discord_bot.creation.point_forms import (
     carry_specializations, set_show_all_skills, show_all_skills, skill_receipt_names, submit_batch,
 )
@@ -65,7 +65,7 @@ def balance_lines(lang: str, outcome: Outcome) -> List[str]:
             for p, total, before, after in outcome.balances]
 
 
-def preview_text(r: R, outcome: Outcome, unread: Sequence[Tuple[int, str, object]], nbl,
+def preview_text(r: StepContext, outcome: Outcome, unread: Sequence[Tuple[int, str, object]], nbl,
                  source: str = "screen") -> Tuple[str, bool]:
     """(the preview's text, whether it can be saved: something changes, and nothing is refused or unread)."""
     if outcome.pool == BOTH:
@@ -94,8 +94,8 @@ def preview_text(r: R, outcome: Outcome, unread: Sequence[Tuple[int, str, object
     return "\n\n".join(parts), ready
 
 
-def _r(ctx: Ctx, svc, inv, pending: Sequence[tuple] = ()) -> R:
-    return with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
+def _r(ctx: Ctx, svc, inv, pending: Sequence[tuple] = ()) -> StepContext:
+    return with_pending(StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
                          tuple(pending))
 
 
@@ -297,12 +297,12 @@ async def command_preview(interaction: discord.Interaction, ctx: Ctx, investigat
 
 # --- the overview -----------------------------------------------------------------------------------------------------
 
-def _t1(r: R, code: str, **kw) -> str:
+def _t1(r: StepContext, code: str, **kw) -> str:
     """A line repeated for every skill, in one language (English when the player reads both)."""
     return render(code, box_language(r.lang), r.nbl, **kw)
 
 
-def _row_line(r: R, row, bases, credit) -> str:
+def _row_line(r: StepContext, row, bases, credit) -> str:
     unknown = row.key in bases and bases[row.key] is None
     parts = "".join(_t1(r, "pts_part", n=n, pool=_t1(r, "pts_word_" + p))
                     for n, p in ((row.occupation_points, "occupation"), (row.interest_points, "interest"),
@@ -314,7 +314,7 @@ def _row_line(r: R, row, bases, credit) -> str:
     return text
 
 
-def overview_lines(r: R, check, occ, full: bool) -> List[str]:
+def overview_lines(r: StepContext, check, occ, full: bool) -> List[str]:
     """Occupation skills (total, base and the points from each pool), then the other skills with interest
     points, then any other skill holding points; with Show all on, every other skill at its value."""
     bases = skill_bases(r.svc.conn, r.inv)
@@ -352,7 +352,7 @@ def _pack(lines: Sequence[str], limits: Sequence[int], total: int, more: str) ->
     return fit(lines, limits, total, more)[0] or ["—"]
 
 
-def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
+def overview(r: StepContext, check) -> Tuple[discord.Embed, "AllocationStepView"]:
     """The Skill points overview: the balance block, the skills that matter with where their points came from,
     and one box per pool."""
     e = base_embed(r, "allocation", "pts_footer_overview")

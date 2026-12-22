@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from apps.discord_bot.creation.creation_display import fit, skill_values
-from apps.discord_bot.creation.creation_views import R, creation
+from apps.discord_bot.creation.creation_views import StepContext, creation
 from apps.discord_bot.posts.panels import Ctx
 
 from cocbot import specializations as specs
@@ -86,7 +86,7 @@ def occupation_rows(check) -> list:
     return [row for row in check.rows if row.is_occupation_skill and not specs.is_family(row.key)]
 
 
-def interest_rows(r: R, check) -> list:
+def interest_rows(r: StepContext, check) -> list:
     """Skills holding interest points in the overview's order: occupation skills first, the others by name."""
     occ = [row for row in occupation_rows(check) if row.interest_points]
     rest = sorted((row for row in check.rows if row.interest_points and not row.is_occupation_skill),
@@ -94,7 +94,7 @@ def interest_rows(r: R, check) -> list:
     return occ + rest
 
 
-def box_keys(r: R, check, pool: str) -> List[str]:
+def box_keys(r: StepContext, check, pool: str) -> List[str]:
     """Skills in overview order, including families that can only be shown as comments."""
     if pool == "quick":                 # Hide modern-only skills, but let a player enter a value above a high base.
         gone = set(check.quick.left_out) - set(check.quick.high_bases) if check.quick else set()
@@ -112,7 +112,7 @@ def box_keys(r: R, check, pool: str) -> List[str]:
     return xp.allowed_keys(r.svc.conn, r.inv)
 
 
-def box_text(r: R, check, pool: str) -> str:
+def box_text(r: StepContext, check, pool: str) -> str:
     """The box as it opens: one skill a line with the points it has from this pool, then comment lines."""
     lg = box_language(r.lang)
     names = skill_names(r.svc.conn, lg)
@@ -139,7 +139,7 @@ def box_text(r: R, check, pool: str) -> str:
     return blocks[0] if blocks else ""
 
 
-def _notes(r: R, check, pool: str, keys: List[str], names: Dict[str, str], lg: str) -> List[str]:
+def _notes(r: StepContext, check, pool: str, keys: List[str], names: Dict[str, str], lg: str) -> List[str]:
     lines = []
     if pool == "quick":
         lines.append(render("b15c_note_box", lg, array=quick_skills.method(r.inv).array))

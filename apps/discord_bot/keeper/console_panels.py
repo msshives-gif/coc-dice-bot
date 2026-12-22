@@ -34,7 +34,7 @@ def to_embed(screen: Screen, color: discord.Color = ROSTER_COLOR) -> discord.Emb
     return e
 
 
-def t(ctx: Ctx, code: str, **kw) -> str:
+def panel_text(ctx: Ctx, code: str, **kw) -> str:
     return render(code, ctx.lang, **kw)
 
 

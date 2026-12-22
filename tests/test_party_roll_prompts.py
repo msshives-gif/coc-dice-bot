@@ -1,4 +1,4 @@
-"""The party readout's roll prompts (apps/discord_bot/keeper/party_views.py).
+"""The party readout's roll prompts (apps/discord_bot/keeper/party_prompts.py).
 
 Masks (Pulp) at TABLE with Ada (Alice) and Erin; Erin is marked Dying. Expected values by hand from the dice fed in.
 """

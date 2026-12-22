@@ -107,6 +107,7 @@ OLD_STEMS = {
     "game_day_views": ("sanity_day_views",),
     "hit_resistance": ("insane_talent_effects", "pulp_failures"),
     "insane_talent_draw": ("insane_talent_views",),
+    "judged_undo": ("undone",),
     "magic_point_shortfall": ("magic_views",),
     "opposed_recovery": ("opposed_views",),
     "party_prompts": ("party_views",),
@@ -117,6 +118,7 @@ OLD_STEMS = {
     "replies": ("roll_replies", "combat_replies"),
     "response_watch": ("announcer",),
     "rest_recovery_views": ("wound_views",),
+    "roll_question_recovery": ("question_recovery", "questions"),
     "sanity_news": ("sanity_day_views",),
     "sanity_reduce_views": ("sanity_loss_views",),
     "sheet_and_check": ("keeper_sheet_and_check", "keeper_check"),
@@ -132,6 +134,7 @@ OLD_ATTRIBUTES = {
     "public_rolls": "_public_rolls",
     "int_posts": "_int_posts",
     "deliver": "_deliver",
+    "started_at": "b16b_started_at",
 }
 
 
@@ -580,7 +583,8 @@ class Game:
             if restart_case and key != "form":
                 i.data["component_type"] = item.type.value
             if msg:
-                msg.created_at = self.bot.b16b_started_at + dt.timedelta(seconds=-1 if restart else 1)
+                started = getattr(self.bot, bot_attribute(self.bot, "started_at"))
+                msg.created_at = started + dt.timedelta(seconds=-1 if restart else 1)
             if dead_buttons.answered(self.bot, i) is False:
                 await dead_buttons.reply(self.bot, i)
         action = "restart" if restart else "expired"

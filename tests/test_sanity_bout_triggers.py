@@ -60,6 +60,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Believer", "no")
         _, loss = self.loss("4")
         post, fresh = self.restart(loss, loss.reduce_button, ALICE)
+        self.assertTrue(callable(fresh.spent_controls))
         self.assertIsNone(recover(self.db, ALICE, TABLE + 1, "en", roll=loss.roll_id)[0])
         self.halve(fresh)
         self.assertEqual(self.values()[2:], (43, 42))
@@ -80,6 +81,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         view = self.insanity()
         button = view.buttons.talent_button
         post, fresh = self.restart(view, button, KEEPER)
+        self.assertTrue(callable(fresh.spent_controls))
         other, _ = recover(self.db, KEEPER, TABLE, "en", custom=button.custom_id)
         result = self.press(fresh.buttons.talent_button, KEEPER, 4)
         self.assertIn("Insane constitution", play.text_of(result.response.calls[0]))

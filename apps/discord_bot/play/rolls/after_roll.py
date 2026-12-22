@@ -7,7 +7,7 @@ import discord
 
 from apps.discord_bot.play.combat.fumbles import fumble_chain_key
 from apps.discord_bot.play.rolls.roll_actions import pulp_action_recorded
-from apps.discord_bot.play.rolls.undone import undone_code
+from apps.discord_bot.play.rolls.judged_undo import undone_code
 from apps.discord_bot.play.wounds.fatal_first_aid import fatal_lines
 from apps.discord_bot.play.wounds.wound_followups import ConsciousView, dying_followup
 from apps.discord_bot.posts.panels import Ctx

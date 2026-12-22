@@ -16,7 +16,7 @@ import discord
 from apps.discord_bot.creation.creation_display import _clip, balance
 from apps.discord_bot.posts.questions import Question
 
-from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation, render_step
+from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, render_step
 from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
 from apps.discord_bot.creation.point_forms import carry_specializations, skill_receipt_names, points_field_label, signed_in_set
 from apps.discord_bot.posts.panels import Ctx, OwnedModal
@@ -34,7 +34,7 @@ FIELD_LIMIT = 1024
 NONE = "none"
 
 
-def _name(r: R, tokens: Sequence[str]) -> str:
+def _name(r: StepContext, tokens: Sequence[str]) -> str:
     out = []
     for tok in tokens:
         if tok.startswith("@"):
@@ -44,7 +44,7 @@ def _name(r: R, tokens: Sequence[str]) -> str:
     return ", ".join(out)
 
 
-def _choice_line(r: R, p: xp.Package, v: Optional[xp.Variant]) -> str:
+def _choice_line(r: StepContext, p: xp.Package, v: Optional[xp.Variant]) -> str:
     name = xp.choice_label(p, v)
     if p.mythos:
         return r.t("xp_line_mythos", package=name, roll=xp.MYTHOS_SUGGESTED)
@@ -52,7 +52,7 @@ def _choice_line(r: R, p: xp.Package, v: Optional[xp.Variant]) -> str:
     return r.t("xp_line", package=name, age=age, sanity=p.sanity, points=p.points)
 
 
-def roll_text(r: R, t: xp.Taken) -> str:
+def roll_text(r: StepContext, t: xp.Taken) -> str:
     if t.package.mythos:
         how = (r.t("xp_mythos_rolled", expr=t.mythos_roll["expr"], dice=", ".join(map(str, t.mythos_roll["dice"])),
                    total=t.mythos_roll["total"]) if t.mythos_roll else r.t("xp_mythos_agreed"))
@@ -62,7 +62,7 @@ def roll_text(r: R, t: xp.Taken) -> str:
     return r.t("xp_san_roll", expr=t.roll["expr"], dice=", ".join(map(str, t.roll["dice"])), total=t.roll["total"])
 
 
-def reminder_text(r: R, t: xp.Taken) -> str:
+def reminder_text(r: StepContext, t: xp.Taken) -> str:
     boxes = ", ".join(r.t(f"b1_box_{b}") for b in t.package.backstory_of)
     code = "xp_story_one" if t.package.backstory_count == 1 else "xp_story_two"
     text = r.t(code, boxes=boxes)
@@ -71,14 +71,14 @@ def reminder_text(r: R, t: xp.Taken) -> str:
     return text
 
 
-def permission_text(r: R) -> str:
+def permission_text(r: StepContext) -> str:
     ok, camp = xp.campaign_allows(r.svc.conn, r.inv)
     if camp is None:
         return r.t("xp_keeper_agrees")
     return r.t("xp_campaign_on" if ok else "xp_campaign_off", campaign=camp)
 
 
-def summary_field(r: R) -> Optional[dict]:
+def summary_field(r: StepContext) -> Optional[dict]:
     """Review: the package taken, its roll and note, and what it still asks of the backstory; or, with none, the
     line about the Keeper's agreement."""
     t = xp.taken(r.svc.conn, r.inv)
@@ -97,7 +97,7 @@ def summary_field(r: R) -> Optional[dict]:
             "inline": False}
 
 
-def package_screen(r: R, check, ppage: int = 0, alloc_page: int = 0, mode: str = MODE_SET,
+def package_screen(r: StepContext, check, ppage: int = 0, alloc_page: int = 0, mode: str = MODE_SET,
                    named: Sequence[str] = (), focus: Optional[str] = None,
                    named_specs: Sequence[Tuple[str, str, str]] = ()) -> Tuple[discord.Embed, "PackageView"]:
     inv = r.inv
@@ -450,7 +450,7 @@ class PackageSpecView(SpecNameView):
                         content=self.t("pts_named", skill={"en": name, "zh": name}))
 
 
-def naming_screen(r: R, check, family: str, ppage: int, alloc_page: int, mode: str, named, named_specs):
+def naming_screen(r: StepContext, check, family: str, ppage: int, alloc_page: int, mode: str, named, named_specs):
     e = base_embed(r, "allocation")
     e.description = (balance(r, check) + "\n\n" + "\n".join(spec_lines(r, family, "xp_spec_intro")))[:4096]
     return e, PackageSpecView(r.ctx, r.inv.id, family, spec_options(r, family), ppage, alloc_page, mode, named,

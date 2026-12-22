@@ -4,7 +4,7 @@ What every active participant of a campaign would roll against for one skill or 
 way /check reads it for that participant (cocbot.characters.check_target.resolve_check_target with the participant's
 campaign values and the campaign's ruleset: a skill not on the sheet is at its base), sorted high to low, with the marks
 the Keeper needs beside each name. Nothing here writes: the roll prompt is the players' own /check
-(apps.discord_bot.keeper.party_views), and "Roll it hidden" is the Keeper's concealed check (cocbot.campaigns.concealed).
+(apps.discord_bot.keeper.party_prompts), and "Roll it hidden" is the Keeper's concealed check (cocbot.campaigns.concealed).
 
 Left out: a participant marked Unconscious, Dying or Dead (cocbot.pulp.states) is left out of "everyone" and of the group
 Luck roll; the lowest Luck is read among the others (Keeper Rulebook p. 90; the bot does not know who is in the scene,

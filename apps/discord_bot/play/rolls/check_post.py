@@ -7,7 +7,7 @@ from typing import Optional, Sequence
 import discord
 
 from apps.discord_bot.posts import announcer
-from apps.discord_bot.play.rolls.check_embed import CheckEmbedInput, build_check_embed_old, BAND_LABELS, CHECK_WORDS
+from apps.discord_bot.play.rolls.check_embed import CheckEmbedInput, build_check_embed, BAND_LABELS, CHECK_WORDS
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import rules_note
@@ -132,7 +132,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         roll_id=roll.id,
         words=check_words(lang),
     )
-    embed = build_check_embed_old(inp)
+    embed = build_check_embed(inp)
     if heading:
         embed.title = heading.replace("{title}", embed.title)[:256]
         embed.color = discord.Color.gold()

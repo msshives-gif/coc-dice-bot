@@ -67,7 +67,7 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str, *, show_lu
     return e
 
 
-def register_rolls(bot, damage_again) -> None:
+def register_rolls(bot, recover_roll_controls) -> None:
     tree = bot.tree
 
     @tree.command(name="rolls", description="Your recent checks (private)")
@@ -75,9 +75,10 @@ def register_rolls(bot, damage_again) -> None:
     async def rolls(interaction: discord.Interaction, roll: Optional[app_commands.Range[int, 1]] = None) -> None:
         lang = replies.language(bot.db_path, interaction)
         view = line = None
-        if roll is not None:            # a stored attack's Roll damage, attached again
-            view, line = damage_again(bot.db_path, interaction.user.id, roll, getattr(interaction, "channel_id", None),
-                                      interaction.user.display_name, lang)
+        if roll is not None:
+            view, line = recover_roll_controls(bot.db_path, interaction.user.id, roll,
+                                               getattr(interaction, "channel_id", None),
+                                               interaction.user.display_name, lang)
         try:
             embed = (recent_embed(bot.db_path, interaction.user.id, lang) if roll is None
                      else detail_embed(bot.db_path, interaction.user.id, roll, lang,

@@ -18,7 +18,7 @@ import discord
 
 from apps.discord_bot.posts.questions import Question
 
-from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation, render_step
+from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, render_step
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, service, OwnedView
 from cocbot.characters import age as age_rules
 from cocbot.characters.service import AGE_MAX, AGE_MIN, CharacterError, InvalidState, parse_int
@@ -30,7 +30,7 @@ def _split_of(pairs: Optional[Sequence[Tuple[str, int]]]) -> Dict[str, int]:
     return {k: int(v) for k, v in (pairs or ())}
 
 
-def _pending_lines(r: R, band: age_rules.Band, split: Dict[str, int]) -> list:
+def _pending_lines(r: StepContext, band: age_rules.Band, split: Dict[str, int]) -> list:
     inv, chars = r.inv, {k: int(r.inv.characteristics[k]) for k in CHARACTERISTICS}
     lines = [r.t("ag_head", age=inv.age, band=band.key)]
     if band.take:
@@ -68,7 +68,7 @@ def _pending_lines(r: R, band: age_rules.Band, split: Dict[str, int]) -> list:
     return lines
 
 
-def _applied_lines(r: R, rec: Mapping[str, object]) -> list:
+def _applied_lines(r: StepContext, rec: Mapping[str, object]) -> list:
     band = age_rules.band_by_key(rec.get("band"))           # type: ignore[arg-type]
     lines = [r.t("ag_applied_head", age=rec.get("age"), band=rec.get("band"))]
     taken = {k: n for k, n in dict(rec.get("taken") or {}).items() if n}
@@ -95,7 +95,7 @@ def _applied_lines(r: R, rec: Mapping[str, object]) -> list:
     return lines
 
 
-def age_step(r: R, ag_split: Optional[Sequence[Tuple[str, int]]] = None,
+def age_step(r: StepContext, ag_split: Optional[Sequence[Tuple[str, int]]] = None,
              ag_sent: Optional[Sequence[Tuple[str, str]]] = None, ag_undo: bool = False,
              **_) -> Tuple[discord.Embed, "AgeStepView"]:
     """The Age step (drawn for creation_views.render_step)."""

@@ -265,9 +265,10 @@ class SanityButtons:
                                            self.lang, keeper)
 
         if keeper:
-            from apps.discord_bot.play.rolls.followup_checks import keeper_con_roll
-            roll = await keeper_con_roll(interaction, self.db_path, news.campaign_id, news.investigator_id, self.lang,
-                                         judge, args=CheckArgs("INT"), line_code="b16s_keeper_rolled_int", question=b.question)
+            from apps.discord_bot.play.rolls.followup_checks import keeper_roll_for_player
+            roll = await keeper_roll_for_player(
+                interaction, self.db_path, news.campaign_id, news.investigator_id, self.lang,
+                judge, args=CheckArgs("INT"), line_code="b16s_keeper_rolled_int", question=b.question)
         else:
             roll = await post_check_roll(interaction, self.db_path, "INT", self.lang, dying_roll=False, judge=judge, question=b.question)
         if roll is None:

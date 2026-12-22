@@ -359,7 +359,7 @@ def _write_follows(svc: CampaignService, actor_id: object, campaign_id: int, bef
                    after: Investigator, reason: str) -> Tuple[Tuple[Tuple[str, int], ...], bool]:
     """Each stored current HP, MP or SAN the change lowered (to a lower maximum) is an ordinary
     history line of the campaign with the change as its reason (the Keeper's, or the player's own), so History reverts it like any other (HP and
-    MP: a resource line; SAN: service.SAN_OUTSIDE_DAY, not a loss of the game day: no horror lowered it, ours).
+    MP: a resource line; SAN: event_kinds.SAN_OUTSIDE_DAY, not a loss of the game day: no horror lowered it, ours).
     Sanity left at 0 holds Permanently insane (Keeper Rulebook p. 156), set here once."""
     out: List[Tuple[str, int]] = []
     permanent = False

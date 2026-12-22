@@ -266,7 +266,7 @@ still stabilise a dying patient. In Pulp, use **Heal** on a qualifying Medicine 
 success at the table with `extreme`. Later daily care still needs only a successful Medicine roll for its
 extra point (Keeper Rulebook pp. 65, 69, 120–121, Pulp pp. 37–38, 66–67).
 
-What the bot follows for a standard 7e investigator playing in a campaign (Keeper Rulebook pp. 119-121, checked against the owner's copy; in our words). Code: `cocbot/pulp/states_std.py` (every call of `cocbot/pulp/states.py` in a standard 7e campaign is handed there), `cocbot/campaigns/wounds.py`, `apps/discord_bot/play/wounds/wound_views.py`; the states and the commands: docs/CAMPAIGNS.md section 3 and section 7.
+What the bot follows for a standard 7e investigator playing in a campaign (Keeper Rulebook pp. 119-121, checked against the owner's copy; in our words). Code: `cocbot/pulp/states_std.py` (every call of `cocbot/pulp/states.py` in a standard 7e campaign is handed there), `cocbot/campaigns/wounds.py`, `apps/discord_bot/play/wounds/wound_views.py` and `apps/discord_bot/play/wounds/rest_recovery_views.py`. For states and commands see docs/CAMPAIGNS.md sections 3 and 7.
 
 | Rule | Page | What the bot does |
 |---|---|---|

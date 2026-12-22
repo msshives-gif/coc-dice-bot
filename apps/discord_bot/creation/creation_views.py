@@ -59,7 +59,7 @@ def creation(ctx: Ctx) -> Iterator[Tuple[InvestigatorService, CreationService]]:
 
 
 @dataclass
-class R:
+class StepContext:
     """Everything a step builder needs to render in the player's language."""
     ctx: Ctx
     svc: CreationService
@@ -116,7 +116,7 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
                 step = pulp.pulp_next_step(svc, inv)
             if step == "characteristics":
                 raise InvalidState(Msg("pc_chars_next"))
-            r = with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
+            r = with_pending(StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
                               state.get("named_specs"))
             if step in pulp.PULP_STEPS:
                 embed, view = pulp.PULP_STEPS[step](r, **state)
@@ -131,7 +131,7 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
         occ = svc.occupation_of(inv)
         if occ is None and step not in ("occupation", "age"):     # the Age step comes before one
             step, state, origin = "occupation", {}, None    # another step's state means nothing here
-        r = with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
+        r = with_pending(StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
                           state.get("named_specs"))
         from apps.discord_bot.creation.age_views import age_step
         builder = {"age": age_step, "occupation": _occupation_step, "choices": _choices_step,
@@ -144,7 +144,7 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
         return embed, _drawn(view, inv, step, state, origin)
 
 
-def _age_nav(r: R, view: discord.ui.View, step: str) -> None:
+def _age_nav(r: StepContext, view: discord.ui.View, step: str) -> None:
     """A way back to the Age step from the other steps of a standard 7e draft, its label saying where it
     stands ("Age: applied"). The nav row holds five already, so it goes on row 3 when that row has room (a screen
     whose row 3 is full has Review's Age line and its button instead)."""
@@ -189,7 +189,7 @@ def pending_name(conn, lang: str, family: str, text: str) -> str:
     return specs.spec_name(conn, family, text, lang)
 
 
-def with_pending(r: R, named_specs: Optional[Pending]) -> R:
+def with_pending(r: StepContext, named_specs: Optional[Pending]) -> StepContext:
     """Add the names of specializations named on a screen and not saved yet (docs/PULP.md "Specializations":
     nothing is written until the pick or the points that use one are saved)."""
     r.names.update(specs.own_language_names(r.svc.conn, r.inv, r.lang))     # Language (Own) with its name
@@ -213,7 +213,7 @@ def resume_in_editor(inv: Investigator) -> bool:
     return bool(inv.missing_characteristics) and not needs_archetype(inv)
 
 
-def base_embed(r: R, step: str, footer_code: str = "footer_saves") -> discord.Embed:
+def base_embed(r: StepContext, step: str, footer_code: str = "footer_saves") -> discord.Embed:
     """Default to navigation alone. Many steps carry unsaved input between screens."""
     from apps.discord_bot.creation.campaign_choice_views import header_line
     from apps.discord_bot.creation.creation_display import step_heading
@@ -303,7 +303,7 @@ class StepView(OwnedView):
 
 # --- step: occupation: apps/discord_bot/creation/occupation_views.py ---------------------------------------
 
-def _occupation_step(r: R, **state) -> Tuple[discord.Embed, discord.ui.View]:
+def _occupation_step(r: StepContext, **state) -> Tuple[discord.Embed, discord.ui.View]:
     from apps.discord_bot.creation.occupation_views import occupation_step
     return occupation_step(r, **state)
 
@@ -312,7 +312,7 @@ def _occupation_step(r: R, **state) -> Tuple[discord.Embed, discord.ui.View]:
 PANEL_STATE = ("group", "draft", "pos", "naming", "category", "query", "page", "queue", "before", "follow")
 
 
-def _choices_step(r: R, **state) -> Tuple[discord.Embed, discord.ui.View]:
+def _choices_step(r: StepContext, **state) -> Tuple[discord.Embed, discord.ui.View]:
     """The Choices step: every group in one form (apps/discord_bot/creation/choices_form.py); a group's own panel when the
     state names one."""
     from apps.discord_bot.creation.choices_views import choices_panel
@@ -324,7 +324,7 @@ def _choices_step(r: R, **state) -> Tuple[discord.Embed, discord.ui.View]:
 
 # --- step: review -------------------------------------------------------------------------
 
-def _review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, discord.ui.View]:
+def _review_step(r: StepContext, confirm: bool = False) -> Tuple[discord.Embed, discord.ui.View]:
     """Review (apps/discord_bot/creation/review_views.py): the summary, what stops Finish and a button to each fix."""
     from apps.discord_bot.creation.review_views import review_step
     return review_step(r, confirm)

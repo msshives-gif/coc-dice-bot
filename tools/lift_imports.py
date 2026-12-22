@@ -246,7 +246,8 @@ class Plan:
                           for m, t in index.trees.items()}
         self.rows = {(e["source"], e["line"], e["target"]): e for e in analyse(index)["edges"]}
         # cold_start.resolve_views inspects *all* top-level imports here.
-        self.restart = {v for e in index.edges if e.source == "apps.discord_bot.recovery.dead_buttons"
+        self.restart = {v for e in index.edges if e.source in (
+                            "apps.discord_bot.recovery.dead_buttons", "apps.discord_bot.recovery.roll_question_recovery")
                         or (e.source == "apps.discord_bot.recovery.question_recovery" and
                             (not e.scope or e.scope.split(".")[0] == "rebuild")) for v in e.names.values()}
 

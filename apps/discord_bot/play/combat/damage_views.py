@@ -24,7 +24,7 @@ from cocbot.rolls.improvement import offer
 
 def add_damage_buttons(view, roll, lang: str, choices: Sequence[Tuple[str, str]]) -> None:
     """The roll's one damage button, for the weapon picked before the roll, on its view (roll_views'
-    LuckButtonView, OpposedDamageView). Insane accuracy's stray shot (STRAY_KEY) has its own label."""
+    RollActionsView, OpposedDamageView). Insane accuracy's stray shot (STRAY_KEY) has its own label."""
     for key, name in list(choices)[:1]:
         title = {STRAY_KEY: "b16t_btn_stray", NPC_KEY: "fx18x_npc_button"}.get(key, "cb_btn_damage")
         text = label(title, lang, 80, weapon=weapon_label(name, lang)[:60])

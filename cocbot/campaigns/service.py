@@ -1170,7 +1170,7 @@ class CampaignService:
         """After reverting a SAN line other than a game day's (self-help, a Keeper's change): at
         Sanity 0, Permanently insane is set unless it is held already; above 0, the Permanently insane the bot set for
         that line (its event's ref_id) and still held is withdrawn, any other stays. The revert's post reads what was
-        done from the Settled returned (sanity_day_views.withdrawn_lines; set_now is not used for this, so no bout is
+        done from the Settled returned (sanity_news.withdrawn_lines; set_now is not used for this, so no bout is
         offered for a downtime line). None when nothing changed."""
         from cocbot.campaigns import sanity_day as SD
         iid = int(ev.investigator_id)       # type: ignore[arg-type]

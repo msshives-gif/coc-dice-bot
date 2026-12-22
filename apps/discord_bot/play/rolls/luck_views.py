@@ -18,7 +18,7 @@ from cocbot.i18n import label, render
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import LuckStatus, RollService
 from cocbot.ui.roll_text import difficulty_name, actor_name
-from cocbot.rolls.combined import shown_numbers
+from cocbot.rolls.combined import shown_numbers, title
 from cocbot.pulp import judged as J
 from cocbot.campaigns.standing import roll_campaign
 from apps.discord_bot.play.post_gate import gate
@@ -53,6 +53,30 @@ async def settled_reply(interaction: discord.Interaction, db_path: str, roll_id:
         roll = RollService(conn)._get(int(roll_id))
     view = roll_view(db_path, roll, display_name, lang) if roll is not None else None
     await replies.private(interaction, settled, view)
+
+
+async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lang: str, view=None) -> None:
+    """The public roll message could not be edited after Luck changed the roll: a short correction in the channel;
+    when that fails too, the player is told the table did not get it."""
+    result = outcome(roll)
+    code = "luck_extreme_correction" if not result.waiting and result.level.name == "EXTREME" else "nb_luck_correction"
+    text = render(code, lang, who=who, id=roll.id,
+                  subject=title(roll) if roll.combined else roll.subject_label,
+                  natural=shown_numbers(roll, True), effective=shown_numbers(roll),
+                  level=render("fx17b2_pending" if result.waiting else f"lvl_{result.level.name}", lang))
+    # A text correction has no roll footer. Leave a hint for a later restart
+    # on plain buttons, preserving the ids of persisted questions.
+    if view:
+        for item in view.children:
+            if (isinstance(item, discord.ui.Button) and item.custom_id and not item.is_persistent()
+                    and not getattr(item, "question", None)):
+                item.custom_id = f"roll:{roll.id}:{item.custom_id}"
+    try:
+        await announcer.post(interaction, text, view)
+        return
+    except discord.HTTPException:
+        log.warning("Could not post the Luck correction for roll %s", roll.id)
+    await replies.private(interaction, render("nb_luck_correction_failed", lang))
 
 
 class LuckConfirmView(QuestionView):
@@ -131,7 +155,7 @@ class LuckConfirmView(QuestionView):
                 embed = roll_embed(self.db_path, r, self.display_name, self.lang, self.extra_lines)
                 # the roll redrawn with the next-step buttons its new result earns (Heal, Pay the cost, ...)
                 view = roll_view(self.db_path, r, self.display_name, self.lang)
-                from apps.discord_bot.play.rolls.undone import post_undone
+                from apps.discord_bot.play.rolls.judged_undo import post_undone
                 from apps.discord_bot.play.rolls.psychic_costs import post_psychic_luck
                 from apps.discord_bot.play.wounds.rest_recovery_views import post_recovery_luck
                 private = r.private and self.after is None
@@ -172,7 +196,6 @@ class LuckConfirmView(QuestionView):
                         return
                     except discord.HTTPException:
                         log.warning("Could not update public roll message for roll %s", r.id)
-                from apps.discord_bot.play.rolls.undone import tell_luck_unseen
                 await tell_luck_unseen(interaction, r, actor_name(r, self.display_name), self.lang, view)
 
             try:

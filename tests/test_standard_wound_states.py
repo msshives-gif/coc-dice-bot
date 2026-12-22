@@ -1,4 +1,4 @@
-"""Standard 7e wounds in a campaign (cocbot.pulp.states.after_hp_std; Keeper Rulebook pp. 119-121). Bob, a
+"""Standard 7e wounds in a campaign (cocbot.pulp.states_std.after_hp; Keeper Rulebook pp. 119-121). Bob, a
 standard 7e investigator in Lamp: HP (CON 55 + SIZ 65) / 10 = 12, so half the maximum is 6. By hand: a hit of 5 is
 regular damage; 6 is a Major Wound; 13 (more than 12) is death; 12 on an uninjured Bob is a Major Wound that reaches 0,
 so dying; regular damage to 0 is Unconscious only, and to 0 with a Major Wound already marked is dying.

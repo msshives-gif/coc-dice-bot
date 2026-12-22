@@ -21,7 +21,7 @@ from cocbot.pulp.service import PulpService
 log = logging.getLogger(__name__)
 
 
-class OnceView(Question, OwnedView):
+class PlayFollowupView(Question, OwnedView):
     """The owner's buttons on a posted result; the first press of any of them that acts closes them all. A refused
     press uses nothing up. ``about``: (investigator id, name) the result was about; a press while the owner acts
     with another investigator is refused."""

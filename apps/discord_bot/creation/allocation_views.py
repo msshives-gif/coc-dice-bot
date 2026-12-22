@@ -6,7 +6,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.creation import creation_display
-from apps.discord_bot.creation.creation_views import Pending, R, StepView, base_embed, with_pending, creation
+from apps.discord_bot.creation.creation_views import Pending, StepContext, StepView, base_embed, with_pending, creation
 from apps.discord_bot.creation.point_forms import (
     carry_specializations, skill_receipt_names, point_mode, signed_in_set, skill_value, submit_batch,
 )
@@ -97,7 +97,7 @@ class ArchetypeSpecView(SpecNameView):
 
 # --- step: allocation -----------------------------------------------------------------
 
-def allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: bool = False,
+def allocation_step(r: StepContext, page: int = 0, mode: Optional[str] = None, picking: bool = False,
                      category: Optional[str] = None, query: str = "", ppage: int = 0,
                      screen: str = "overview", selected: Optional[str] = None, last: Optional[str] = None,
                      confirm_remove: bool = False, origin: str = "overview", apage: int = 0,
@@ -140,7 +140,7 @@ def allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: bo
 
 # --- allocation: personal interest skill picker -------------------------------------------------
 
-def _interest_picker_step(r: R, check, mode: str, page: int, category: Optional[str], query: str,
+def _interest_picker_step(r: StepContext, check, mode: str, page: int, category: Optional[str], query: str,
                           ppage: int, origin: str = "overview", last: Optional[str] = None,
                           named_specs: Pending = ()) -> Tuple[discord.Embed, discord.ui.View]:
     # not the modern-only ones (off)
@@ -247,7 +247,7 @@ class InterestPointsModal(announcer.Modal):
 
 # --- allocation: personal interest management --------------------------------------------------
 
-def _interest_screen(r: R, check, mode: str, page: int, selected: Optional[str], last: Optional[str],
+def _interest_screen(r: StepContext, check, mode: str, page: int, selected: Optional[str], last: Optional[str],
                      confirm_remove: bool, named_specs: Pending = ()) -> Tuple[discord.Embed, discord.ui.View]:
     rows = sorted((row for row in check.rows if row.interest_points),
                   key=lambda row: r.names.get(row.key, row.key))

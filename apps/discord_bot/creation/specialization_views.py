@@ -5,7 +5,7 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.creation.creation_views import Pending, R, StepView, creation, pending_name
+from apps.discord_bot.creation.creation_views import Pending, StepContext, StepView, creation, pending_name
 from apps.discord_bot.creation.skill_picker_views import OPTIONS_PER_PAGE
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
@@ -31,7 +31,7 @@ def merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str, 
 # opened: an occupation choice (ChoiceSpecView), personal interest points (InterestSpecView) or archetype
 # points (ArchetypeSpecView).
 
-def spec_options(r: R, family: str) -> List[Tuple[str, str, str]]:
+def spec_options(r: StepContext, family: str) -> List[Tuple[str, str, str]]:
     """(name, description, label) for the naming menu, at most 25; the label is what the player would
     roll first and the base beside it ("French 41 (base 1)"), or the name when the base is not known."""
     from apps.discord_bot.creation.creation_display import skill_values
@@ -49,7 +49,7 @@ def spec_options(r: R, family: str) -> List[Tuple[str, str, str]]:
     return out
 
 
-def spec_lines(r: R, family: str, intro: str) -> List[str]:
+def spec_lines(r: StepContext, family: str, intro: str) -> List[str]:
     lines = [f"**{r.t('spec_title', skill=family)}**", r.t(intro), r.t("spec_intro")]
     if not specs.children(r.svc.conn, family) and not specs.suggestions(family):
         lines.append(r.t("spec_none_yet"))

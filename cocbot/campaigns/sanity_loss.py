@@ -400,8 +400,8 @@ def later_loss_stands(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
     stands (one stopped at 0 logs no line). Every writer of a participant's current Sanity logs
     a campaign line with field 'san' and the old and new values (/adjust and /keeper adjust, a loss post, a Pulp table
     result and psychoanalysis's fumble: 'resource'; self-help and a sheet change followed by keeper_sheet.follow_change,
-    a Keeper's /keeper change or the player's own edit: service.SAN_OUTSIDE_DAY; a Cthulhu Mythos gain capping Sanity:
-    sanity_day.MYTHOS_SAN). The score view includes caps inside talent awards too."""
+    a Keeper's /keeper change or the player's own edit: event_kinds.SAN_OUTSIDE_DAY; a Cthulhu Mythos gain capping Sanity:
+    event_kinds.SANITY_MYTHOS_SAN). The score view includes caps inside talent awards too."""
     if rec.event_id is not None:
         for old, new in conn.execute(
                 "SELECT old_value, new_value FROM campaign_score_history WHERE campaign_id=? AND investigator_id=? AND "

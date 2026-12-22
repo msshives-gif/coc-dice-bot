@@ -83,7 +83,7 @@ CHECK_WORDS = {"target": "Target", "hard": "Hard", "extreme": "Extreme", "base":
                "penalty": "Penalty", "dice": "Dice", "check_by": "Check by {actor}", "roll_no": "Roll #{id}"}
 
 
-def build_check_embed_old(inp: CheckEmbedInput) -> discord.Embed:
+def build_check_embed(inp: CheckEmbedInput) -> discord.Embed:
     band = (BAND_LABELS[inp.level_override] if inp.level_override is not None
             else _success_band(inp.rolled, inp.skill_value, inp.rules))
     emoji = _emoji_for_band(band)

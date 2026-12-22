@@ -3,7 +3,7 @@
 On a damage post (before or after the Keeper's Apply) and on the public post of a typed hit (/keeper adjust hp:-N,
 /adjust hp:-N), for a participant who holds Tough Guy with talents in force in a Pulp campaign:
   * no payment open: "Tough Guy (10 Luck)": the usual confirmation, then, when the hit is already applied, the hit is
-    taken again with the points off (cocbot.pulp.tough_guy.redo); before the Apply the points come off at the Apply;
+    taken again with the points off (cocbot.pulp.tough_guy._redo); before the Apply the points come off at the Apply;
   * a payment open with points left: "Apply Tough Guy (N left)" (the same, drawing on what is left; before the Apply it
     is held for this post) and "End of Tough Guy round" (what is left is given up; the hit stands).
 The buttons are for the hero's own player; a Keeper may press them for an absent player once the hit is applied to one

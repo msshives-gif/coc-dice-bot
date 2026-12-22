@@ -118,11 +118,11 @@ class RollDiscordTests(unittest.TestCase):
         self.assertNotIn("ephemeral", kw)
 
     def test_spend_luck_on_public_roll(self):
-        from apps.discord_bot.play.rolls.roll_views import LuckButtonView
+        from apps.discord_bot.play.rolls.roll_views import RollActionsView
         from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
         kw = self.check(ALICE, "STR", 62)
         view = kw["view"]
-        self.assertIsInstance(view, LuckButtonView)
+        self.assertIsInstance(view, RollActionsView)
         public = FakeMessage()
 
         # someone else presses the button
@@ -176,7 +176,7 @@ class RollDiscordTests(unittest.TestCase):
 
     def test_private_campaign_roll_and_cancel(self):
         """An old row: a participant's private roll stored before keeps its private Luck flow."""
-        from apps.discord_bot.play.rolls.roll_views import LuckButtonView
+        from apps.discord_bot.play.rolls.roll_views import RollActionsView
         from cocbot.campaigns.service import CampaignService
         from tests.helpers import old_private_roll, roll_message
         with self.conn() as c:
@@ -203,7 +203,7 @@ class RollDiscordTests(unittest.TestCase):
         cancel = it(ALICE, TABLE)
         self.arun(pkw["view"].cancel_button.callback(cancel))
         ckw = cancel.response.calls[0][2]
-        self.assertIsInstance(ckw["view"], LuckButtonView)
+        self.assertIsInstance(ckw["view"], RollActionsView)
         self.assertIn("Cancelled", ckw["content"])
 
         click = it(ALICE, TABLE)

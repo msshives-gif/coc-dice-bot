@@ -52,7 +52,7 @@ def archetype_name(inv) -> Optional[str]:
 
 
 def balance(r, check=None) -> str:
-    """The balance block for the investigator of a screen (r: creation_views.R); "" before an occupation. The one
+    """The balance block for the investigator of a screen (r: creation_views.StepContext); "" before an occupation. The one
     call every creation screen that shows the balance makes: the occupation's Credit Rating range, and the Credit
     Rating the sheet has now (also a value typed on the sheet by hand) with the money for it, once."""
     occ = r.svc.occupation_of(r.inv)

@@ -6,7 +6,7 @@ savepoint, each commit releases it and each rollback goes back to it, so a write
 writes, and nothing is committed until the whole block ends. An exception out of the block rolls everything back.
 Used where the Luck spent on a roll and everything that follows from its new result must stand or fall together,
 before any Discord call (apps/discord_bot/play/rolls/luck_views.py, LuckConfirmView), and where a bout question's answer and
-the change it enters must (apps/discord_bot/play/sanity/sanity_loss_views.py, TypedLoss).
+the change it enters must (apps/discord_bot/play/sanity/bout_gate.py, TypedLoss).
 """
 from __future__ import annotations
 

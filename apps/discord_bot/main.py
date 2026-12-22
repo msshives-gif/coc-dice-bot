@@ -26,7 +26,7 @@ from cocbot.i18n import render, LANG_NAMES
 from cocbot.campaigns.questions import expire
 from cocbot.preferences import set_language
 from cocbot.rulesets import ENV_DEFAULT, default_ruleset
-from apps.discord_bot.recovery.dead_buttons import catch, damage_again
+from apps.discord_bot.recovery.dead_buttons import catch, recover_roll_controls
 from apps.discord_bot.keeper.adjust_commands import register_adjust
 
 log = logging.getLogger("cocbot")
@@ -41,7 +41,7 @@ class CocBot(commands.Bot):
                          activity=discord.Game(render("kit_activity")) if kit_bot_id() is not None else None,
                          allowed_mentions=discord.AllowedMentions.none())
         self.db_path = str(db_path or settings.DB_PATH)
-        self.b16b_started_at = discord.utils.utcnow()     # posts made before this are a restart's
+        self.started_at = discord.utils.utcnow()     # posts made before this are a restart's
 
     def dispatch(self, event_name: str, /, *args, **kwargs) -> None:
         # a press no live view answers is told so (apps/discord_bot/recovery/dead_buttons.py); checked here, in
@@ -129,7 +129,7 @@ def register_commands(bot: CocBot) -> None:
 
     register_roll(bot)
     check = register_check(bot)
-    register_rolls(bot, damage_again)
+    register_rolls(bot, recover_roll_controls)
     register_check_autocompletes(bot, check)
 
     @tree.command(name="language", description="Display language for creation steps and skill lists")

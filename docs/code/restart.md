@@ -31,7 +31,7 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   reopens the saved screen.
 - **Buttons that expired without a restart.** These get the same treatment, with "Button expired" instead
   of "The bot restarted". `apps/discord_bot/recovery/dead_buttons.py::_why` tells the two apart by comparing the post's
-  time with `CocBot.b16b_started_at`, set when the process starts.
+  time with `CocBot.started_at`, set when the process starts.
 - **In-memory state.** Module-level registries of live posts, used to edit a post again later:
   `apps/discord_bot/play/rolls/roll_views.py::public_rolls`, `apps/discord_bot/play/combat/combat_views.py::damage_posts`,
   `apps/discord_bot/play/wounds/wound_followups.py::wound_posts`, `apps/discord_bot/play/sanity/sanity_day_views.py::int_posts`. After a
@@ -116,11 +116,13 @@ The rules side is `cocbot/campaigns/questions.py`, and only it decides whether a
 ### Question kinds
 
 Every kind the code asks, 94 of them. "Asked in" is where `ask` is called with that kind; "Rebuilt as" is what
-`apps/discord_bot/recovery/question_recovery.py::rebuild` builds for it. Five prefixes are built at run time, so a search for the
+`apps/discord_bot/recovery/question_recovery.py::rebuild` builds for it. The final branches for treatment,
+roll actions, opposed checks and damage live in `apps/discord_bot/recovery/roll_question_recovery.py::rebuild_roll`.
+Five prefixes are built at run time, so a search for the
 whole literal misses them: `"campaign." + kind`, `"damage." + kind`, `"run." + kind`, and the pass-through kinds
 of `apps/discord_bot/play/combat/damage_views.py::damage_form` (`npc`, `bonus`),
 `apps/discord_bot/play/rolls/improvement_views.py::participant_question` (`develop`, `self_help`) and
-`apps/discord_bot/play/sanity/table_views.py::TableNextView` (`table`, `table.mark`).
+`apps/discord_bot/play/sanity/table_views.py::TableResultView` (`table`, `table.mark`).
 
 A **Resume** in the last column means `rebuild` returns `apps/discord_bot/recovery/question_recovery.py::resume`: one Resume
 button that re-checks the row and then calls the named function, which asks the question again under the same
@@ -157,11 +159,11 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `undo` | undo a personal hit at 0 HP | opener | `apps/discord_bot/play/wounds/zero_hit.py::PersonalUndo` | the same class |
 | `luck` | which difficulty to buy with Luck | opener | `apps/discord_bot/play/rolls/luck_views.py::LuckConfirmView` | the same class |
 | `push` | the line saying how the roll is pushed | opener | `apps/discord_bot/play/rolls/roll_views.py::PushModal` | the same form |
-| `tick` | tick the skill for improvement | opener | `apps/discord_bot/play/rolls/improvement_views.py::tick_button` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
-| `roll.effect` | apply a talent part to the roll | opener | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
-| `personal.heal` | heal with this roll outside a campaign | opener | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
-| `psychic.pay` | pay a psychic power's magic-point cost | opener | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
-| `roll.bout` | the Keeper rolls the bout a roll calls for | keeper | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
+| `tick` | tick the skill for improvement | opener | `apps/discord_bot/play/rolls/improvement_views.py::tick_button` | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` |
+| `roll.effect` | apply a talent part to the roll | opener | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` |
+| `personal.heal` | heal with this roll outside a campaign | opener | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` |
+| `psychic.pay` | pay a psychic power's magic-point cost | opener | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` |
+| `roll.bout` | the Keeper rolls the bout a roll calls for | keeper | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` |
 | `therapy.recorded` | treat a patient with a Psychoanalysis roll | opener | `apps/discord_bot/play/rolls/roll_views.py::roll_view` | `apps/discord_bot/play/rolls/roll_views.py::roll_view` |
 | `talent` | the Keeper picks a declared talent part's effect before the roll | either | `apps/discord_bot/play/rolls/keeper_pick_views.py::KeeperPickView` | the same class |
 | `psychic.amount` | the amount of a varying psychic cost | opener | `apps/discord_bot/play/rolls/psychic_costs.py::PsychicAmountModal` | the same form |
@@ -185,7 +187,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `wound` | Insane Constitution before a personal wound | either | `apps/discord_bot/play/wounds/hit_resistance.py::wound_choice` | the same function |
 | `preview` | the private wound preview's CON check | either | `apps/discord_bot/play/wounds/hit_resistance.py::con_view` | the same function |
 | `injury` | Insane Constitution before a roll's injury | either | `apps/discord_bot/play/wounds/hit_resistance.py::injury_choice` | the same function |
-| `apply.injury` | apply the injury a failed roll caused | either on a CON roll, else keeper | `apps/discord_bot/play/wounds/hit_resistance.py::injury_button` | `apps/discord_bot/play/rolls/roll_views.py::LuckButtonView` |
+| `apply.injury` | apply the injury a failed roll caused | either on a CON roll, else keeper | `apps/discord_bot/play/wounds/hit_resistance.py::injury_button` | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` |
 | `con.wound` | roll CON after an applied Pulp wound | either | `apps/discord_bot/play/wounds/wound_followups.py::WoundNextView` | the same class |
 | `conscious` | stay conscious with Luck | opener | `apps/discord_bot/play/wounds/wound_followups.py::ConsciousView` | the same class |
 | `round` | stay conscious for the next round | either | `apps/discord_bot/play/luck/pulp_views.py::NextRoundView` | the same class |
@@ -216,9 +218,9 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `belief` | confirm becoming a believer | opener | `apps/discord_bot/play/sanity/belief_views.py::ConfirmBelief` | the same class |
 | `belief.luck` | pay Luck while becoming a believer | opener | `apps/discord_bot/play/sanity/belief_views.py::convert` | a button built in `rebuild` that calls `apps/discord_bot/play/sanity/belief_views.py::convert` |
 | `amnesia` | the Amnesia post: talents return, or the Crisis Luck roll | opener or either | `apps/discord_bot/play/sanity/pulp_amnesia.py::AmnesiaView` | the same class |
-| `table` | apply a Pulp table result to a hero | keeper, or opener outside a campaign | `apps/discord_bot/play/sanity/table_views.py::TableNextView` | `apps/discord_bot/play/sanity/table_views.py::restore_table` |
-| `table.mark` | add a table result as a condition | keeper or opener | `apps/discord_bot/play/sanity/table_views.py::TableNextView` | `apps/discord_bot/play/sanity/table_views.py::restore_table` |
-| `table.hit` | the hit decision that applying a table result raises | either, keeper or opener | `apps/discord_bot/play/sanity/table_views.py::TableNextView` | `apps/discord_bot/play/sanity/table_views.py::restore_table`, then its hit offer |
+| `table` | apply a Pulp table result to a hero | keeper, or opener outside a campaign | `apps/discord_bot/play/sanity/table_views.py::TableResultView` | `apps/discord_bot/play/sanity/table_views.py::restore_table` |
+| `table.mark` | add a table result as a condition | keeper or opener | `apps/discord_bot/play/sanity/table_views.py::TableResultView` | `apps/discord_bot/play/sanity/table_views.py::restore_table` |
+| `table.hit` | the hit decision that applying a table result raises | either, keeper or opener | `apps/discord_bot/play/sanity/table_views.py::TableResultView` | `apps/discord_bot/play/sanity/table_views.py::restore_table`, then its hit offer |
 | `san.add` | add the insane talent an insanity offers | opener | `apps/discord_bot/play/sanity/insane_talent_draw.py::insane_talent_view` | `apps/discord_bot/play/sanity/insane_talent_draw.py::restore_insane_talent` |
 | `party` | one prompted player's roll on a party prompt | either | `apps/discord_bot/keeper/party_prompts.py::PromptView` | `apps/discord_bot/keeper/party_prompts.py::PromptView` or `apps/discord_bot/keeper/party_prompts.py::AwardPromptView` |
 | `develop` | roll a participant's improvements | either | `apps/discord_bot/play/rolls/improvement_views.py::DevelopmentView` | the same class |
@@ -337,7 +339,7 @@ offered.
 
 `apps/discord_bot/main.py::register_commands` passes the recovery function to
 `apps/discord_bot/play/rolls/roll_history.py::register_rolls`. With a roll number, `/rolls` calls
-`apps/discord_bot/recovery/dead_buttons.py::damage_again` and shows the roll's detail privately with whatever controls
+`apps/discord_bot/recovery/dead_buttons.py::recover_roll_controls` and shows the roll's detail privately with whatever controls
 come back. The reply is private; a control pressed from it posts as the original would have. Controls come
 back only in the roll's own channel, and only to someone allowed to press them: the roller, a Keeper of the
 campaign, or a question's own audience. Only the roller sees the roll's detail embed. Anyone else who gets
@@ -360,7 +362,7 @@ What it gathers, in this order:
    refused. Recovery reuses stored questions for bouts, injuries and fight decisions.
    A comparison's damage comes from the opposed result.
 3. For the roller, live Push, Luck, Heal and Treat buttons
-   (`apps/discord_bot/play/rolls/roll_views.py::LuckButtonView`) when the roll is still eligible for them now. The
+   (`apps/discord_bot/play/rolls/roll_views.py::RollActionsView`) when the roll is still eligible for them now. The
    30-minute window still applies.
 4. For one side of an opposed roll, that side's answer or Luck through `recover_control`, unless an open Luck
    menu from step 1 already offers the prices.
@@ -437,9 +439,10 @@ id names. A new id of that sort needs its branch in `reply` and a row in [stored
 4. In each callback, do every read and write that settles the answer on the connection from
    `with self.answering(interaction, answer) as tx:` (`apps/discord_bot/posts/questions.py::Question.answering`),
    and send the reply after the block. Optional checks go in `validate_press(tx, q)`.
-5. Add a branch to `apps/discord_bot/recovery/question_recovery.py::rebuild` that calls the same constructor from `q`'s
-   snapshot and ids, and returns None when the subject no longer allows the offer. A Discord-free check that
-   belongs to the kind goes in `cocbot/campaigns/questions.py::check`.
+5. Add a branch to `apps/discord_bot/recovery/question_recovery.py::rebuild` or its final dispatch to
+   `apps/discord_bot/recovery/roll_question_recovery.py::rebuild_roll`. Check earlier prefix matches.
+   Call the same constructor from `q`'s snapshot and ids. Return None when the subject no longer allows the offer.
+   A Discord-free check that belongs to the kind goes in `cocbot/campaigns/questions.py::check`.
 6. If the audience is `keeper`, `either` or `member`, add the text key `wl_<kind with _ for .>` in English and
    Chinese to `cocbot/i18n.py`. A player roll also goes in `WaitingQuestion.player_roll`. If the Keeper's part
    can end while a player's button stays open, add the rule to

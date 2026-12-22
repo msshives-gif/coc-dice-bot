@@ -369,7 +369,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
         await check_command(self.db_path, interaction, investigator, subject,
                             difficulty.value if difficulty else "regular", bonus, penalty, campaign)
 
-    # the party readout and its roll prompts (apps.discord_bot.keeper.party_views)
+    # the party readout (party_views) and its roll prompts (party_prompts)
     @announcer.command(name="party", description="The party's numbers for one skill or characteristic, high to low (private), with roll prompts")
     @app_commands.describe(what="Skill or characteristic, Luck or SAN (as /check names them)")
     async def party(self, interaction: discord.Interaction, what: str) -> None:

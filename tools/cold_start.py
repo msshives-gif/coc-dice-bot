@@ -3,8 +3,8 @@
 Use the bot's virtual environment. Import each apps and cocbot module first
 in a fresh interpreter (four at once). Separately run the real setup_hook on
 a disposable database with synthetic settings, no login, gateway or sync.
-Resolve direct imports and module attributes in question_recovery.rebuild and
-dead_buttons, including local aliases. This does not exercise view factories,
+Resolve direct imports and module attributes in question_recovery.rebuild,
+roll_question_recovery and dead_buttons, including local aliases. This does not exercise view factories,
 computed attribute names or the contents of saved rows.
 
 The JSON is the global Discord command payload plus extras and per-command
@@ -51,7 +51,11 @@ def resolve_views():
     paths = files(root)
     checked, failures = set(), []
     dispatcher = restart_module(paths, "question_recovery", "questions")
-    for source in (dispatcher, restart_module(paths, "dead_buttons")):
+    sources = [dispatcher, restart_module(paths, "dead_buttons")]
+    # Older checkouts keep the roll branches in rebuild itself.
+    if any(m.endswith(".roll_question_recovery") for m in paths):
+        sources.append(restart_module(paths, "roll_question_recovery"))
+    for source in sources:
         tree = ast.parse((root / paths[source]).read_bytes())
         statements = tree.body
         if source == dispatcher:

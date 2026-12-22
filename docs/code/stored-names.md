@@ -190,7 +190,8 @@ A stored question is a decision posted with buttons that must still work after a
   `apps/discord_bot/posts/questions.py::Question.ask`. No CHECK: the full list is the set of `kind` arguments to `.ask(`
   calls, plus three built prefixes: `"campaign." + kind` (`apps/discord_bot/campaigns/campaign_confirmations.py`), `"damage." + kind`
   (`apps/discord_bot/play/combat/combat_views.py`) and `"run." + kind` (`apps/discord_bot/play/combat/talent_run_controls.py`).
-- **Read:** `apps/discord_bot/recovery/question_recovery.py::recover` and `apps/discord_bot/recovery/question_recovery.py::rebuild` dispatch on the
+- **Read:** `apps/discord_bot/recovery/question_recovery.py::recover`, `apps/discord_bot/recovery/question_recovery.py::rebuild` and
+  `apps/discord_bot/recovery/roll_question_recovery.py::rebuild_roll` dispatch on the
   kind, often with `startswith("con.")`, `"sheet."`, `"keeper."`, `"damage."`, `"fatal"`, `"heal"`, so a renamed
   prefix silently changes the routing. `cocbot/ui/keeper_text.py::waiting_text` renders `"wl_" + kind` with dots
   turned into underscores, unguarded: a kind with no `wl_` key crashes the Keeper Console waiting list while such a
@@ -206,7 +207,7 @@ A stored question is a decision posted with buttons that must still work after a
   `san.add` (its row is also the record of the one insane-talent draw per insanity:
   `apps/discord_bot/play/sanity/insane_talent_draw.py::talent_receipt`) and `premises.hp`. `prompt` is the
   posted text, stored as sent and never re-rendered.
-- **Dataclass fields:** `rebuild` re-creates these classes with `Cls(**data[...])`, so their field names are stored:
+- **Dataclass fields:** `rebuild` and `rebuild_roll` re-create these classes with `Cls(**data[...])`, so their field names are stored:
   `cocbot/campaigns/party.py::Row` and `cocbot/campaigns/party.py::Readout`;
   `cocbot/campaigns/sanity_day.py::DayState`, `cocbot/campaigns/sanity_day.py::Insanity` and
   `cocbot/campaigns/sanity_day.py::News` (in `apps/discord_bot/play/sanity/sanity_day_views.py::restore_sanity_news`);
@@ -272,7 +273,7 @@ reads the custom id. These formats are parsed, so posts already in Discord need 
 | Prefix | Made in | Parsed in |
 |---|---|---|
 | `question:<question id>:<suffix>` | `apps/discord_bot/posts/questions.py::Question.tag` | `apps/discord_bot/recovery/question_recovery.py::recover` |
-| `roll:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/undone.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
+| `roll:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/luck_views.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/recovery/opposed_recovery.py::recover_control`, `apps/discord_bot/play/combat/combat_luck_views.py::side_buttons` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/play/combat/damage_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `fight_back:<contest>:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/play/combat/weapon_pick_views.py::PickSearchModal.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` (a hint only) |

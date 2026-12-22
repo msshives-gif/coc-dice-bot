@@ -1,7 +1,7 @@
 """Self-help in the development phase (Keeper Rulebook p. 169, its pages 95 and 167 point there; Pulp Cthulhu
 p. 69; docs/PULP.md "Self-help").
 
-Once per development phase (the `/keeper development` run logged as sanity_used.DEVELOPMENT_PHASE), each participant may
+Once per development phase (the `/keeper development` run logged as event_kinds.DEVELOPMENT_PHASE), each participant may
 spend time with a backstory entry: a Sanity roll (1D100 against current Sanity, the campaign's check rules), with one
 bonus die when the time is spent with the key connection. A success gives 1D6 Sanity in standard 7e and 1D10 in Pulp,
 never above the maximum (99 less Cthulhu Mythos); a failure costs 1 Sanity, and the table revises that backstory entry.
@@ -11,7 +11,7 @@ filled backstory box), the offer names it and a failure with it clears the mark;
 whether the time was spent with one. The backstory text is not changed. A skip is logged too, so the offer is gone for
 that phase. A permanently insane investigator is refused (both rulesets).
 
-self-help is downtime (Keeper Rulebook p. 169), so its Sanity is written as service.SAN_OUTSIDE_DAY
+self-help is downtime (Keeper Rulebook p. 169), so its Sanity is written as event_kinds.SAN_OUTSIDE_DAY
 (logged, revertible from History like a resource line) and counts toward no game day: it brings no insanity, except
 that Sanity 0 is Permanently insane. An ended insanity is a condition removal (revertible too).
 """

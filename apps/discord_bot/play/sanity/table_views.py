@@ -47,7 +47,7 @@ def reopened_battered(conn, db_path, event_id, lang):
     target = Target(repo_investigators.get(conn, row[0]), row[1])
     table = "bout_summary" if target.inv.is_pulp else "bout_summary_7e"
     entry = next(e for e in data.tables()[table].entries if e.low == 3)
-    view = TableNextView(db_path, lang, target, entry)
+    view = TableResultView(db_path, lang, target, entry)
     view.previous_event, view.insanity_at_roll, view.halve_from = event_id, row[2], row[3]
     return view
 
@@ -55,7 +55,7 @@ def reopened_battered(conn, db_path, event_id, lang):
 class PickModal(QuestionModal):
     """The Keeper names the phobia or mania (one line); the condition is added on submit."""
 
-    def __init__(self, parent: "TableNextView", button: discord.ui.Button, pick: str, room: int):
+    def __init__(self, parent: "TableResultView", button: discord.ui.Button, pick: str, room: int):
         super().__init__(title=label(f"nt_pick_{pick}", parent.lang, 45))
         self.parent, self.button = parent, button
         self.line = self.add_text(label(f"nt_pick_{pick}", parent.lang, 45), required=True, max_length=room)
@@ -64,8 +64,8 @@ class PickModal(QuestionModal):
         await self.parent.add_condition(interaction, self.button, str(self.line.value))
 
 
-class TableNextView(QuestionView):
-    """The next steps on one table result; each button works once (held in memory, as the other next-step buttons)."""
+class TableResultView(QuestionView):
+    """Offer actions on a rolled table result, including applying it or marking a condition."""
 
     def __init__(self, db_path: str, lang: str, target: Target, entry: "data.TableEntry",
                  rolled: Sequence[TE.RolledDice] = (), talents: Sequence[Tuple[str, str]] = ()):
@@ -424,7 +424,7 @@ def restore_table(conn, db_path, lang, q):
     if not entry or not inv:
         return None
     target = Target(inv, q["campaign_id"], saved["insanity"], saved["repeat"])
-    view = TableNextView(db_path, lang, target, entry, [TE.RolledDice(**r) for r in saved["rolled"]])
+    view = TableResultView(db_path, lang, target, entry, [TE.RolledDice(**r) for r in saved["rolled"]])
     view.halve_from, view.insanity_at_roll, view.bout_data = saved["hp"], saved["mark"], saved
     if q["kind"] == "bout":
         from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
@@ -436,11 +436,11 @@ def restore_table(conn, db_path, lang, q):
 
 
 def table_view(db_path: str, lang: str, target: Optional[Target], entry: Optional["data.TableEntry"],
-               rolled: Sequence[TE.RolledDice] = (), talents: Sequence[Tuple[str, str]] = ()) -> Optional[TableNextView]:
+               rolled: Sequence[TE.RolledDice] = (), talents: Sequence[Tuple[str, str]] = ()) -> Optional[TableResultView]:
     if target is None or entry is None:
         return None
-    view = TableNextView(db_path, lang, target, entry, rolled, talents)
+    view = TableResultView(db_path, lang, target, entry, rolled, talents)
     return view if view.offers else None
 
 
-__all__ = ["PickModal", "TableNextView", "table_view", "reopened_battered", "restore_table"]
+__all__ = ["PickModal", "TableResultView", "table_view", "reopened_battered", "restore_table"]

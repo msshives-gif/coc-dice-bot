@@ -1,7 +1,7 @@
 """Public party rolls, awards and the Keeper's choice of who rolls.
 
 A player's button runs /check through plain_check. A Keeper rolling for a player
-uses keeper_con_roll. Prompted Sanity losses use sanity_loss_views.write_loss.
+uses keeper_roll_for_player. Prompted Sanity losses use sanity_loss_views.write_loss.
 Prompts with a loss or award store one question per player for restart recovery."""
 from __future__ import annotations
 
@@ -325,7 +325,7 @@ class PromptView(QuestionView):
     async def _keeper_press(self, interaction: discord.Interaction) -> None:
         """A Keeper's Roll: the roll of the one prompted player who has not rolled (several: a private question which
         one). It is the investigator's own roll, made at the Keeper's press as a Keeper-pressed CON roll is
-        (followup_checks.keeper_con_roll: posted in the open naming the Keeper, Luck and Push the player's), and counts as
+        (followup_checks.keeper_roll_for_player: posted in the open naming the Keeper, Luck and Push the player's), and counts as
         that player's one roll for the prompt."""
         lang = replies.language(self.db_path, interaction)
         self._sync_answers()
@@ -362,7 +362,7 @@ class PromptView(QuestionView):
     async def _keeper_roll(self, interaction, uid: str, prompt, lang: str) -> None:
         """The roll for prompted player uid, at a Keeper's press (a weapon skill: the weapon question goes to that
         Keeper, weapon_pick_views.picking)."""
-        from apps.discord_bot.play.rolls.followup_checks import keeper_con_roll
+        from apps.discord_bot.play.rolls.followup_checks import keeper_roll_for_player
         from apps.discord_bot.play.combat.weapon_pick_views import picking
         from apps.discord_bot.play.wounds.wound_views import after_check
         row = self.prompted[uid]
@@ -386,8 +386,9 @@ class PromptView(QuestionView):
                 self._stored(uid, row, rl, it, notes)
             roll = None
             try:
-                roll = await keeper_con_roll(it, self.db_path, int(self.ro.campaign_id), int(row.investigator_id), lang,
-                                             judge=judged, dying_roll=True, args=a, question=self.questions.get(uid))
+                roll = await keeper_roll_for_player(
+                    it, self.db_path, int(self.ro.campaign_id), int(row.investigator_id), lang,
+                    judge=judged, dying_roll=True, args=a, question=self.questions.get(uid))
             finally:
                 if self.rolled.get(uid, 0) is None:
                     del self.rolled[uid]

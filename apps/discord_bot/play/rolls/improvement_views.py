@@ -158,7 +158,7 @@ async def apply_tick(db_path: str, interaction, roll_id: int, question):
 
 
 async def press_tick(view, interaction) -> None:
-    """The Tick button on a roll's message (LuckButtonView): the message is redrawn with its line and without it."""
+    """The Tick button on a roll's message (RollActionsView): the message is redrawn with its line and without it."""
     from apps.discord_bot.play.rolls.check_post import roll_embed
     from apps.discord_bot.play.rolls.roll_views import roll_view
     roll = await apply_tick(view.db_path, interaction, view.roll_id, view.tick_button.question)

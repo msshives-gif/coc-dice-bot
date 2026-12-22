@@ -14,7 +14,7 @@ from typing import List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.posts import replies
-from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation, creation_finished_text, finish_copy_line, render_step
+from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, creation_finished_text, finish_copy_line, render_step
 from apps.discord_bot.creation.choices_views import choice_slots
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.questions import Question
@@ -71,7 +71,7 @@ ARCH_POINTS = _step("allocation", screen="archetype")
 PACKAGE = _step("allocation", screen="package")
 
 
-def _btn(r: R, code: str, **kw) -> str:
+def _btn(r: StepContext, code: str, **kw) -> str:
     """A button's text: in both languages when it fits, else English (cocbot.i18n.label)."""
     return label(code, r.lang, 80, r.nbl, **kw)
 
@@ -86,7 +86,7 @@ def _join(names: Sequence[str], most: int = 4) -> str:
     return shown + (" / …" if len(names) > most else "")
 
 
-def _pick_fixes(r: R, occ) -> List[Fix]:
+def _pick_fixes(r: StepContext, occ) -> List[Fix]:
     """One line per choice group with picks still to make: what to pick, and the group to open."""
     picks = load_picks(r.svc.conn, r.inv.id)
     out = []
@@ -109,7 +109,7 @@ def _pick_fixes(r: R, occ) -> List[Fix]:
     return out
 
 
-def _error_fix(r: R, m) -> Optional[Fix]:
+def _error_fix(r: StepContext, m) -> Optional[Fix]:
     """The fix for one of the check's errors (None: picks_missing, listed per group instead)."""
     code, p = getattr(m, "code", None), getattr(m, "params", {})
     line = "❌ " + localize(m, r.lang, r.nbl)
@@ -171,7 +171,7 @@ def _error_fix(r: R, m) -> Optional[Fix]:
     return Fix(line, None, None, 9)
 
 
-def _warning_fix(r: R, m) -> Fix:
+def _warning_fix(r: StepContext, m) -> Fix:
     code, p = getattr(m, "code", None), getattr(m, "params", {})
     line = "• " + localize(m, r.lang, r.nbl)
     if code == "warn_occ_unspent":
@@ -190,7 +190,7 @@ def _warning_fix(r: R, m) -> Fix:
     return Fix(line)
 
 
-def _choice_fixes(r: R) -> List[Fix]:
+def _choice_fixes(r: StepContext) -> List[Fix]:
     """A held talent whose choice is not made yet (Fast Load's firearm, Psychic Power's power)."""
     if not r.inv.is_pulp:
         return []
@@ -210,7 +210,7 @@ def _choice_fixes(r: R) -> List[Fix]:
     return out
 
 
-def _story_fixes(r: R) -> Tuple[List[Fix], List[Fix]]:
+def _story_fixes(r: StepContext) -> Tuple[List[Fix], List[Fix]]:
     """(the package's backstory reminder while it still asks for entries, the optional parts of the sheet not
     done)."""
     rest = sr.load(r.svc.conn, r.inv.id)
@@ -237,7 +237,7 @@ def _story_fixes(r: R) -> Tuple[List[Fix], List[Fix]]:
     return reminders, optional
 
 
-def _low_hp_notes(r: R) -> List[Fix]:
+def _low_hp_notes(r: StepContext) -> List[Fix]:
     """The hit points the campaign the draft is made for gives it at Finish (Pulp Cthulhu p. 42)."""
     low = low_hp_in_force(r.svc.conn, r.inv)
     if low is None or (not low and not r.inv.low_pulp_hp):
@@ -258,7 +258,7 @@ def story_owed(t, rest) -> bool:
     return bool(t.package.how_known and not (rest.backstory.get("tomes") or "").strip())
 
 
-def finish_errors(r: R, check) -> list:
+def finish_errors(r: StepContext, check) -> list:
     """Everything Finish would refuse now (InvestigatorService.finalize): a characteristic or Luck not entered
     yet, then the creation check's errors. The one list Review shows and enables Finish by."""
     errors = list(check.errors)
@@ -279,7 +279,7 @@ IMPORT_GO = {"alloc": (("imported_alloc",), "b16i_fix_points", False),        # 
              "package": (PACKAGE, "b16i_fix_package", False)}
 
 
-def _import_fixes(r: R, warned) -> List[Fix]:
+def _import_fixes(r: StepContext, warned) -> List[Fix]:
     """An imported draft's warnings (sheet_import.finish_warnings), each with the screen that fixes
     it, one button per screen; one of Review's own errors keeps its own button, shown as a warning."""
     out: List[Fix] = []
@@ -305,7 +305,7 @@ def _import_fixes(r: R, warned) -> List[Fix]:
     return out
 
 
-def findings(r: R, check) -> Findings:
+def findings(r: StepContext, check) -> Findings:
     occ = r.svc.occupation_of(r.inv)
     f = Findings()
     errors = finish_errors(r, check)
@@ -342,7 +342,7 @@ def findings(r: R, check) -> Findings:
 
 # --- the summary ----------------------------------------------------------------------------------------------
 
-def summary_lines(r: R, check) -> List[str]:
+def summary_lines(r: StepContext, check) -> List[str]:
     """The investigator in a few lines: name and occupation, archetype and talents (Pulp), package, and the
     balance block (the budgets, Credit Rating and the money it gives, once)."""
     occ = r.svc.occupation_of(r.inv)
@@ -365,7 +365,7 @@ def summary_lines(r: R, check) -> List[str]:
     return lines
 
 
-def list_text(r: R, f: Findings, room: int = DESCRIPTION) -> str:
+def list_text(r: StepContext, f: Findings, room: int = DESCRIPTION) -> str:
     """What stops Finish, then what is worth knowing, then what is optional, in whole lines within room: a list
     cut short ends "… and N more"; the stopping items come first and are given the room first."""
     sections: List[Tuple[str, List[str]]] = []
@@ -389,7 +389,7 @@ def list_text(r: R, f: Findings, room: int = DESCRIPTION) -> str:
     return "\n\n".join(parts)
 
 
-def _skills_blocks(r: R, check, occ, full: bool, form_keys: Sequence[str], limits: Sequence[int],
+def _skills_blocks(r: StepContext, check, occ, full: bool, form_keys: Sequence[str], limits: Sequence[int],
                    total: int) -> List[str]:
     """The skills panel as text blocks (cocbot.ui.skills_panel.pack) for this hero's screen."""
     # Omit modern-only skills when the campaign turns them off.
@@ -484,7 +484,7 @@ class ReviewStepView(Question, StepView):
         await offer_join(interaction, self.ctx, inv.id)
 
 
-def review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, "ReviewFixView"]:
+def review_step(r: StepContext, confirm: bool = False) -> Tuple[discord.Embed, "ReviewFixView"]:
     """The Review step (drawn for creation_views.render_step)."""
     from apps.discord_bot.creation import experience_views
     occ = r.svc.occupation_of(r.inv)
@@ -663,7 +663,7 @@ def resume(ctx: Ctx, investigator_id: int) -> Tuple[Optional[str], dict, Optiona
             return None, {}, None
         if first in STEP_WHY:
             return first, {}, render(STEP_WHY[first], ctx.lang)
-        r = R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn))
+        r = StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn))
         f = findings(r, svc.check_for(inv))
     if not f.stops:
         return "review", {}, render("u5_why_review", ctx.lang)

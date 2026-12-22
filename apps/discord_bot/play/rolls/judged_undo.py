@@ -1,4 +1,4 @@
-"""Post corrections when a judgement is undone or a Luck spend cannot update the roll."""
+"""Post corrections when a judged roll is undone."""
 from __future__ import annotations
 
 import logging
@@ -15,8 +15,6 @@ from cocbot.i18n import render
 from cocbot.pulp import judged as J
 from cocbot.pulp.judged import PSYCHIC
 from cocbot.pulp.states import DYING, STABILISED, held
-from cocbot.rolls.combined import shown_numbers, title
-from cocbot.rolls.outcome import outcome
 from cocbot.rulesets import PULP
 
 log = logging.getLogger(__name__)
@@ -62,27 +60,3 @@ async def post_undone(interaction: discord.Interaction, db_path: str, u, lang: s
         await announcer.post(interaction, undone_text(u, lang), extra.get("view"))
     except discord.HTTPException:
         log.warning("Could not post an undone judgement (roll %s)", u.roll_id)
-
-
-async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lang: str, view=None) -> None:
-    """The public roll message could not be edited after Luck changed the roll: a short correction in the channel;
-    when that fails too, the player is told the table did not get it."""
-    result = outcome(roll)
-    code = "luck_extreme_correction" if not result.waiting and result.level.name == "EXTREME" else "nb_luck_correction"
-    text = render(code, lang, who=who, id=roll.id,
-                  subject=title(roll) if roll.combined else roll.subject_label,
-                  natural=shown_numbers(roll, True), effective=shown_numbers(roll),
-                  level=render("fx17b2_pending" if result.waiting else f"lvl_{result.level.name}", lang))
-    # A text correction has no roll footer. Leave a hint for a later restart
-    # on plain buttons, preserving the ids of persisted questions.
-    if view:
-        for item in view.children:
-            if (isinstance(item, discord.ui.Button) and item.custom_id and not item.is_persistent()
-                    and not getattr(item, "question", None)):
-                item.custom_id = f"roll:{roll.id}:{item.custom_id}"
-    try:
-        await announcer.post(interaction, text, view)
-        return
-    except discord.HTTPException:
-        log.warning("Could not post the Luck correction for roll %s", roll.id)
-    await replies.private(interaction, render("nb_luck_correction_failed", lang))

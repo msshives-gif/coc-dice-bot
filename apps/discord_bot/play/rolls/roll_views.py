@@ -65,7 +65,7 @@ def public_post(db_path, roll, message=None):
     return live.message if live else None
 
 
-def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recovery=False) -> Optional["LuckButtonView"]:
+def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recovery=False) -> Optional["RollActionsView"]:
     """The view for a roll message: the Luck button when Luck can be spent, and one button per talent part that
     can be applied to the roll now; None when there is neither."""
     from apps.discord_bot.play.combat.fumbles import fumble_cost, offer_fumble
@@ -121,7 +121,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
             and not psychic and not tick and not treat and not psyf and not failed_therapy
             and not damage and not fatal and not run_buttons and not injury and not pow_check and not casting):
         return None
-    view = LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
+    view = RollActionsView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
                           push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick, treat=treat,
                           psy_fumble=psyf, damage=damage, fatal=fatal, injury=injury)
     view.recovery = recovery
@@ -171,8 +171,8 @@ def settle_change(tx, interaction, db, roll, how, lang, reduce):
     return undone, intelligence, recovery, payment, combat
 
 
-class LuckButtonView(QuestionView):
-    """Attached to a check result whose roll can take Luck, or have a talent applied to it."""
+class RollActionsView(QuestionView):
+    """Offer the actions available on this check, including Push, Luck, talents and follow-up rolls."""
 
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
                  luck: bool = True, applies: Sequence = (), sanity: bool = False, push: bool = False,
@@ -390,7 +390,7 @@ class LuckButtonView(QuestionView):
                                                         allowed_mentions=discord.AllowedMentions.none())
                 if not new.private:
                     changes.claim(attack=f"roll:{new.id}")
-                from apps.discord_bot.play.rolls.undone import post_undone
+                from apps.discord_bot.play.rolls.judged_undo import post_undone
                 from apps.discord_bot.posts.post_views import hold
                 hold(view, message)
                 self.stop()
@@ -465,7 +465,7 @@ class PushModal(QuestionModal):
     """The one line saying what the investigator does to push the roll. On submit the pushed roll is posted
     with the line (privately for a private roll), and the first roll's message loses its Push and Luck buttons."""
 
-    def __init__(self, parent: LuckButtonView, lang: str, roll_message=None):
+    def __init__(self, parent: RollActionsView, lang: str, roll_message=None):
         super().__init__(title=label("push_modal_title", lang, 45, id=parent.roll_id))
         self.parent, self.lang, self.roll_message = parent, lang, roll_message
         with get_conn(parent.db_path) as conn:
@@ -518,7 +518,7 @@ class PushModal(QuestionModal):
                     hold(first_view, self.roll_message)
                 except discord.HTTPException:           # pragma: no cover - message gone
                     log.warning("Could not update roll %s after it was pushed", first.id)
-            from apps.discord_bot.play.rolls.undone import post_undone
+            from apps.discord_bot.play.rolls.judged_undo import post_undone
             from apps.discord_bot.play.rolls.psychic_costs import post_psychic_luck
             from apps.discord_bot.play.wounds.rest_recovery_views import post_recovery_luck
             await post_undone(interaction, p.db_path, undone, p.lang, private=bool(new.private))
@@ -538,4 +538,4 @@ class PushModal(QuestionModal):
             return
 
 
-__all__ = ["LuckButtonView", "roll_view", "PushModal", "public_post", "public_rolls", "settle_change"]
+__all__ = ["RollActionsView", "roll_view", "PushModal", "public_post", "public_rolls", "settle_change"]

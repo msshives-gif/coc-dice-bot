@@ -60,11 +60,11 @@ def prompt_text(key: str, lang: str) -> str:
 
 
 class _Owned(announcer.View):
-    def __init__(self, db_path: str, lang: str, owner_id: int, investigator_id: int, public: bool,
+    def __init__(self, db_path: str, lang: str, owner_id: int, investigator_id: int,
                  redraw: Redraw = None):
         super().__init__(timeout=PANEL_TIMEOUT)
-        self.db_path, self.lang, self.owner_id, self.investigator_id, self.public = (
-            db_path, lang, owner_id, investigator_id, public)
+        self.db_path, self.lang, self.owner_id, self.investigator_id = (
+            db_path, lang, owner_id, investigator_id)
         self.redraw = redraw
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -80,7 +80,7 @@ class TalentChoiceView(_Owned):
 
     def __init__(self, db_path: str, lang: str, owner_id: int, investigator_id: int, talent_key: str,
                  public: bool = False, redraw: Redraw = None):
-        super().__init__(db_path, lang, owner_id, investigator_id, public, redraw)
+        super().__init__(db_path, lang, owner_id, investigator_id, redraw)
         self.talent_key = str(talent_key)
         kind = choice_kind(talent_key)
         options: List[discord.SelectOption] = []
@@ -171,7 +171,8 @@ class ChooseTalentView(_Owned):
 
     def __init__(self, db_path: str, lang: str, owner_id: int, investigator_id: int, talents: Sequence[str],
                  public: bool = False, redraw: Redraw = None):
-        super().__init__(db_path, lang, owner_id, investigator_id, public, redraw)
+        super().__init__(db_path, lang, owner_id, investigator_id, redraw)
+        self.public = public
         keys = choosable(talents)[:OPTIONS_MAX]
         options = [discord.SelectOption(
             label=data.talent(str(k)).name[:100], value=str(k),

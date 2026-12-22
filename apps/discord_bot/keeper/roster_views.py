@@ -8,7 +8,7 @@ import discord
 from apps.discord_bot.posts import replies
 from apps.discord_bot.keeper.console_history import render_history
 from apps.discord_bot.keeper.keeper_views import ask_confirmation, render_detail
-from apps.discord_bot.keeper.console_panels import ROSTER_COLOR, with_waiting, campaigns, show, t
+from apps.discord_bot.keeper.console_panels import ROSTER_COLOR, with_waiting, campaigns, show, panel_text
 from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
 from apps.discord_bot.posts.post_views import announce
 from apps.discord_bot.posts.questions import Question
@@ -97,10 +97,10 @@ def render_request(ctx: Ctx, campaign_id: int, user_id: str) -> Tuple[discord.Em
         notes = svc.join_warnings(campaign_id, inv) if inv is not None else ()
     if user_id not in pending:
         raise NotFound(Msg("no_request"))
-    text = (t(ctx, "kp_request_line", user=mention(user_id), name=inv.name) if inv
-            else t(ctx, "kp_request_gone", user=mention(user_id)))
+    text = (panel_text(ctx, "kp_request_line", user=mention(user_id), name=inv.name) if inv
+            else panel_text(ctx, "kp_request_gone", user=mention(user_id)))
     if inv and not inv.imported_sheet:
-        text += "\n" + t(ctx, "tr3_checked" if inv.creation_validated else "tr3_unchecked")
+        text += "\n" + panel_text(ctx, "tr3_checked" if inv.creation_validated else "tr3_unchecked")
     if notes:          # shown before the Keeper approves; they never block
         text += "\n" + notes_text(notes, ctx.lang)
     return (discord.Embed(description=text, color=ROSTER_COLOR),
@@ -137,11 +137,11 @@ class RequestView(Question, OwnedView):
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
-        content = t(self.ctx, "cs_k_approved", name=inv.name) if inv else t(self.ctx, "kp_approved")
+        content = panel_text(self.ctx, "cs_k_approved", name=inv.name) if inv else panel_text(self.ctx, "kp_approved")
         if notes:
             content += "\n" + notes_text(notes, self.ctx.lang)
         await show(interaction, self.ctx, self._roster, content=content[:2000])
-        post = t(self.ctx, "un_post_approved", user=mention(self.user_id), name=inv.name if inv else "?",
+        post = panel_text(self.ctx, "un_post_approved", user=mention(self.user_id), name=inv.name if inv else "?",
                  campaign=camp.name)
         low = [n for n in notes if getattr(n, "code", None) in ("cs_k_join_low_hp", "b14m_join_note")]
         if low:
@@ -154,10 +154,10 @@ class RequestView(Question, OwnedView):
                 inv = {m.user_id: i for m, i in svc.pending(interaction.user.id, self.campaign_id)}.get(self.user_id)
                 svc.deny(interaction.user.id, self.campaign_id, self.user_id)
                 camp = svc._campaign(self.campaign_id)
-            post = t(self.ctx, "un_post_denied", user=mention(self.user_id), name=inv.name if inv else "?",
+            post = panel_text(self.ctx, "un_post_denied", user=mention(self.user_id), name=inv.name if inv else "?",
                      campaign=camp.name)
-            return t(self.ctx, "kp_denied"), (self.campaign_id, post)
-        await ask_confirmation(interaction, self.ctx, t(self.ctx, "kp_btn_deny") + f" — {mention(self.user_id)}?",
+            return panel_text(self.ctx, "kp_denied"), (self.campaign_id, post)
+        await ask_confirmation(interaction, self.ctx, panel_text(self.ctx, "kp_btn_deny") + f" — {mention(self.user_id)}?",
                                action, self._roster, campaign=self.campaign_id, investigator=self.investigator_id,
                                data=dict(deny=self.user_id, guild=self.ctx.guild_id))
 

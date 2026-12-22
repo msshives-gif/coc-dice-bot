@@ -7,7 +7,7 @@ import discord
 
 from apps.discord_bot.posts import replies
 from apps.discord_bot.creation import creation_display
-from apps.discord_bot.creation.creation_views import Pending, R, StepView, base_embed, creation
+from apps.discord_bot.creation.creation_views import Pending, StepContext, StepView, base_embed, creation
 from apps.discord_bot.creation.skill_picker_views import PickerMixin, picker_status
 from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
 from apps.discord_bot.posts.panels import Ctx
@@ -33,7 +33,7 @@ def choice_slots(occ) -> List[int]:
     return [i for i, s in enumerate(occ.slots) if is_choice(s)]
 
 
-def choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[str]] = None,
+def choices_panel(r: StepContext, group: Optional[int] = None, draft: Optional[Sequence[str]] = None,
                   category: Optional[str] = None, query: str = "", page: int = 0,
                   pos: Optional[int] = None, naming: Optional[str] = None, named_specs: Pending = (),
                   queue: Sequence[str] = (), before: Optional[Sequence[str]] = None, follow: Sequence = ()

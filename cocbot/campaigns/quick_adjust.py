@@ -1,7 +1,7 @@
 """The shared resource writer behind `/adjust` (a player's own investigator) and `/keeper adjust` (the Keepers).
 
 Both commands change a participating investigator's own HP, MP, Sanity or Luck with the grammar the Keeper Console's Adjust
-form takes (`7` sets, `+2` / `-3` change, blank keeps; `cocbot.ui.keeper_text.parse_adjust`). Everything happens in
+form takes (`7` sets, `+2` / `-3` change, blank keeps; `cocbot.campaigns.adjust_parse.parse_adjust`). Everything happens in
 one transaction that takes the write lock before it reads (as the Pulp actions do): who may act is decided, the stored
 values are read (capped as every reader caps them), each field's new value is worked out from the value read there,
 checked, logged and written as one ``resource`` campaign event per changed field, exactly as the Keeper's adjust logs

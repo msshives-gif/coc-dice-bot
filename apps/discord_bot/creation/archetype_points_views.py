@@ -6,7 +6,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.creation.creation_display import _clip
-from apps.discord_bot.creation.creation_views import R, StepView, base_embed, creation
+from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation
 from apps.discord_bot.creation.point_forms import points_field_label, signed_in_set
 from apps.discord_bot.creation.pulp_steps import FIELD_LIMIT
 from apps.discord_bot.posts import replies
@@ -26,7 +26,7 @@ from cocbot.ui.creation_text import ALLOC_PAGE, archetype_result_text, parse_poi
 
 # --- allocation: archetype points (docs/PULP.md 1.13) --------------------------------------------
 
-def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mode: str = MODE_SET,
+def archetype_points_screen(r: StepContext, check, apage: int = 0, alloc_page: int = 0, mode: str = MODE_SET,
                             named: Sequence[str] = (), focus: Optional[str] = None,
                             named_specs: Sequence[Tuple[str, str, str]] = (),
                             ) -> Tuple[discord.Embed, "ArchetypePointsView"]:

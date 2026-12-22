@@ -29,7 +29,7 @@ def gate(view: discord.ui.View, db_path: str, about: Callable[[], Tuple[Optional
     (campaign id, investigator id), read at the press."""
     for item in view.children:
         cb = getattr(item, "callback", None)
-        if cb is None or getattr(cb, "fx13x_gated", False):
+        if cb is None or getattr(cb, "standing_gated", False):
             continue
 
         async def run(interaction, _cb=cb):
@@ -38,7 +38,7 @@ def gate(view: discord.ui.View, db_path: str, about: Callable[[], Tuple[Optional
                 await replies.private(interaction, text)
                 return None
             return await _cb(interaction)
-        run.fx13x_gated = True          # type: ignore[attr-defined]
+        run.standing_gated = True          # type: ignore[attr-defined]
         item.callback = run             # type: ignore[assignment]
 
 
