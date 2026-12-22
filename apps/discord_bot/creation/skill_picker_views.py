@@ -8,7 +8,7 @@ import discord
 from apps.discord_bot.creation.creation_views import StepContext
 from apps.discord_bot.posts import announcer
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
-from apps.discord_bot.posts.screen_tags import tag_form
+from engine.discord.screen_tags import tag_form
 from engine.text.i18n import label, render
 from cocbot.ui.skill_picker import PickerPage, group_label
 

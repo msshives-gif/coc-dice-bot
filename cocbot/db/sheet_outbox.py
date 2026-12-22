@@ -2,62 +2,9 @@
 from __future__ import annotations
 
 import json
-from contextlib import contextmanager
-from contextvars import ContextVar
-from dataclasses import dataclass
-from uuid import uuid4
 
+from engine.storage import requests
 from engine.text.preferences import get_language
-
-
-@dataclass
-class Request:
-    actor: str
-    channel: str | None
-    locale: object
-    key: str
-    path: str | None = None
-    quiet: bool = False
-    reason: str | None = None
-    roll_id: int | None = None
-
-
-current = ContextVar("sheet_request", default=None)
-_copy = ContextVar("copying_sheet", default=False)
-
-
-@contextmanager
-def request(actor, channel, locale, interaction_id=None, path=None):
-    req = Request(str(actor), str(channel) if channel is not None else None, locale,
-                  str(interaction_id or uuid4()), path)
-    token = current.set(req)
-    try:
-        yield req
-    finally:
-        current.reset(token)
-
-
-def typed(reason, quiet=False):
-    """Carry a typed adjustment through any subsequent marks in this interaction."""
-    req = current.get()
-    if req:
-        req.quiet |= quiet
-        req.reason = reason
-
-
-def prune(conn):
-    """Keep undelivered changes regardless of age."""
-    conn.execute("DELETE FROM sheet_outbox WHERE delivery <> 'pending' "
-                 "AND created_at < strftime('%s','now','-30 days')")
-
-
-@contextmanager
-def copying():
-    token = _copy.set(True)
-    try:
-        yield
-    finally:
-        _copy.reset(token)
 
 
 def _stats(row, mythos):
@@ -138,7 +85,7 @@ def install(conn, path=None):
     def event(iid, field, eid, actor):
         if field.lower() in {"str", "con", "siz", "dex", "app", "int", "pow", "edu"}:
             field = field.upper()
-        req = current.get()
+        req = requests.current.get()
         if req and req.quiet:
             # A quiet edit can have several reversible consequences, including marks.
             conn.execute("INSERT INTO sheet_quiet_events(event_id) VALUES (?)", (eid,))
@@ -158,9 +105,9 @@ def install(conn, path=None):
             events[(*prefix, field)] = (eid, actor)
 
     def write(table, iid, before, after):
-        if _copy.get():
+        if requests._copy.get():
             return
-        req = current.get()
+        req = requests.current.get()
         if req and path:
             req.path = path
         row = dict(conn.execute("SELECT * FROM investigators WHERE investigator_id=?", (iid,)).fetchone())

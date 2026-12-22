@@ -9,7 +9,7 @@ looked at (an id or a name, as /character occupation gives it), ``pending`` a cu
 """
 from __future__ import annotations
 
-from apps.discord_bot.posts.screen_tags import tag_form
+from engine.discord.screen_tags import tag_form
 
 from typing import Dict, List, Optional, Sequence, Tuple
 

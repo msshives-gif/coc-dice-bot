@@ -18,7 +18,8 @@ from engine.errors import CharacterError, NotFound, InvalidState
 from engine.storage.connection import get_conn
 from cocbot.db.repo_investigators import get as repo_get
 from engine.text.i18n import Msg, render
-from cocbot.ui.keeper_text import mention, role_name, rules_summary
+from cocbot.ui.keeper_text import role_name, rules_summary
+from engine.table.console_text import mention
 from engine.text.variant_text import notes_text, variant_name
 
 

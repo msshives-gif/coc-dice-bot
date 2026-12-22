@@ -1,9 +1,10 @@
 """Fit text into posts and choose a language for lines containing English-only data."""
 from __future__ import annotations
 
+import re
 from typing import List, Optional, Sequence
 
-from engine.text.i18n import timestamp_boundary
+from engine.text.i18n import render, timestamp_boundary
 
 MESSAGE_LIMIT = 2000           # Discord message content
 FIELD_LIMIT = 1024             # embed field value (cannot be split: fits it and counts the rest)
@@ -83,3 +84,24 @@ def split_groups(head: Sequence[str], groups: Sequence[Sequence[str]], tail: Seq
         current.append(line)
     flush()
     return messages
+
+
+_MARKDOWN = re.compile(r"([\\*_~`|])")
+
+
+def escape_markdown(text: str) -> str:
+    """A typed reason shown as it was typed (Discord markdown characters escaped)."""
+    return _MARKDOWN.sub(r"\\\1", text)
+
+
+def reason_text(reason: str, lang: str) -> str:
+    # History stores the generated English reason, including on older rolls.
+    head, sep, rest = reason.partition(" · ")
+    prefix = render("roll_footer", "en", id="")
+    if sep and head.startswith(prefix) and head[len(prefix):].isdigit():
+        return render("roll_footer", lang, id=head[len(prefix):]) + sep + rest
+    for key in ("fx17d2_reason", "fx18x_npc_reason"):
+        prefix = render(key, "en", id="")
+        if reason.startswith(prefix) and reason[len(prefix):].isdigit():
+            return render(key, lang, id=reason[len(prefix):])
+    return reason

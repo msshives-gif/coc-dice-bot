@@ -16,6 +16,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Callable, List, Mapping, Optional, Tuple
 
+from engine.storage.requests import typed
 from cocbot import event_kinds as ek
 from cocbot.campaigns.membership import KEEPER_ROLES, Campaign
 from cocbot.campaigns.records import MP_CEILING, QUIET_REF, RESOURCES, resource_max, resource_value
@@ -121,7 +122,6 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         ruleset = svc.channel_rules(camp.id)[1].ruleset
         clean = svc._clean_reason(reason)
         if quiet:
-            from cocbot.db.sheet_outbox import typed
             typed(clean, quiet=True)
         given = {f: raw.get(f) for f in RESOURCES if (raw.get(f) or "").strip()}
         from cocbot.campaigns import hardened as H
@@ -258,7 +258,6 @@ def player_adjust(conn: sqlite3.Connection, user_id: object, channel_id: Optiona
         if ctx is None:
             raise InvalidState(player_refusal(svc, user_id, channel_id))
         return ctx.campaign, ctx.investigator
-    from cocbot.db.sheet_outbox import typed
     typed(reason)
     return quick_adjust(conn, user_id, resolve, raw, reason, **hit)
 
@@ -270,7 +269,6 @@ def keeper_adjust(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
     def resolve(svc: CampaignService) -> Tuple[Campaign, Investigator]:
         entry = svc.entry(actor_id, campaign_id, investigator_id)      # Keeper roles; an active participant
         return svc.require_keeper(actor_id, campaign_id), entry.investigator
-    from cocbot.db.sheet_outbox import typed
     if not rolled and hit.get("source", "typed") == "typed":
         typed(reason, quiet)
     return quick_adjust(conn, actor_id, resolve, raw, reason, quiet, mp_over=True, rolled=rolled, **hit)

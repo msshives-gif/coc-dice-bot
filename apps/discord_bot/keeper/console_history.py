@@ -10,9 +10,9 @@ from apps.discord_bot.keeper.keeper_views import ask_confirmation, render_detail
 from apps.discord_bot.posts.post_views import join_views
 from apps.discord_bot.keeper.console_panels import campaigns, show, panel_text, to_embed
 from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
-from apps.discord_bot.posts.screen_tags import tag
+from engine.discord.screen_tags import tag
 from cocbot.campaigns.carried import names as mark_names
-from cocbot.db.sheet_outbox import typed
+from engine.storage.requests import typed
 from engine.text.i18n import label, localized_names
 from cocbot.pulp.insane_failures import reopened_roll
 from cocbot.pulp.states import dying_added

@@ -21,13 +21,14 @@ from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import refuse_if_playing
 from engine.errors import InvalidState
 from engine.storage.connection import get_conn
-from cocbot.db.sheet_outbox import typed
+from engine.storage.requests import typed
 from engine.text.i18n import Msg, render
 from cocbot.mechanics import generation
 from cocbot.pulp import table_effects as TE
 from engine.storage.one_tx import one_tx
 from cocbot.rulesets import PULP
-from cocbot.ui.quick_adjust_text import change_line, escape_markdown, result_text, format_hit
+from cocbot.ui.quick_adjust_text import change_line, result_text, format_hit
+from engine.text.post_text import escape_markdown
 
 
 def _pow_line(old: int, new: int, lang: str) -> str:

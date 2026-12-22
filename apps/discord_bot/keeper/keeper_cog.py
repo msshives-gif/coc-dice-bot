@@ -33,7 +33,8 @@ from engine.text.i18n import Msg, render
 from cocbot.pulp.low_hp import keeper_set_low_hp
 from cocbot.pulp.condition_text import unfit_line
 from cocbot.rulesets import PULP, default_ruleset
-from cocbot.ui.keeper_text import mention, rules_summary
+from cocbot.ui.keeper_text import rules_summary
+from engine.table.console_text import mention
 from engine.text.variant_text import notes_text, variant_name
 from apps.discord_bot.play.sanity.game_day_views import day_command
 from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery

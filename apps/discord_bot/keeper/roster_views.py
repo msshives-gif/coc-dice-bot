@@ -17,7 +17,8 @@ from cocbot.campaigns.records import RESOURCES, resource_max, resource_value
 from cocbot.campaigns.roster import RosterEntry
 from engine.errors import CharacterError, InvalidState, NotFound
 from engine.text.i18n import Msg, label, render
-from cocbot.ui.keeper_text import mention, roster_screen
+from cocbot.ui.keeper_text import roster_screen
+from engine.table.console_text import mention
 from engine.text.variant_text import notes_text
 
 

@@ -29,7 +29,7 @@ from cocbot.pulp.service import PulpService
 from cocbot.pulp.talents import CHOICE_TEXT_MAX
 from cocbot.specializations import name_options, LABEL_MAX, suggestions
 from cocbot.ui.talent_text import talent_display
-from apps.discord_bot.posts.screen_tags import tag, tag_form
+from engine.discord.screen_tags import tag, tag_form
 
 OPTIONS_MAX = 25
 Redraw = Optional[Callable[[], Awaitable[None]]]     # the screen that asked for the choice, drawn again after it

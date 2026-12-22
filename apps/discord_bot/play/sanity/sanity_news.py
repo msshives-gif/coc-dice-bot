@@ -9,7 +9,7 @@ from cocbot.campaigns.sanity_revert import Settled
 from engine.text.i18n import Msg, render
 from cocbot.pulp.condition_text import condition_name, condition_text
 from cocbot.rulesets import PULP
-from cocbot.ui.keeper_text import mention
+from engine.table.console_text import mention
 
 
 def _name(ins: SD.Insanity, lang: str):

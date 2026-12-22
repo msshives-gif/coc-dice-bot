@@ -91,7 +91,7 @@ Checks lexical loads, global writes, imports in ImportError branches and
 self/cls lookups and super() bases when moving a member between classes.
 Review the list of possible decorator registrations at start-up. Plain
 decorators are staticmethod, classmethod, property, dataclass, wraps,
-contextmanager, lru_cache and the sheet_outbox.copying context manager.
+contextmanager, lru_cache and the requests.copying context manager.
 This assumes ordinary static bindings. Review conditional or repeated binds,
 class namespaces, runtime attributes, star imports, strings, initialization
 order and side effects. A potential shadow with a still-active local import
@@ -379,7 +379,8 @@ class ReplaceReferences(ast.NodeTransformer):
 
 PLAIN = {"builtins::staticmethod", "builtins::classmethod", "builtins::property",
          "dataclasses::dataclass", "functools::wraps", "functools::lru_cache",
-         "contextlib::contextmanager", "cocbot.db.sheet_outbox::copying"}
+         "contextlib::contextmanager", "engine.storage.requests::copying",
+         "cocbot.db.sheet_outbox::copying"}  # Earlier checkouts.
 
 
 def registration(node, uses):

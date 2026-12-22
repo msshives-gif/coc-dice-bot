@@ -9,7 +9,7 @@ from apps.discord_bot.campaigns.campaign_context import campaign_context_for
 from apps.discord_bot.creation.creation_display import _clip
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx, service
-from apps.discord_bot.posts.screen_tags import tag
+from engine.discord.screen_tags import tag
 
 from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
 from cocbot.characters.models import Investigator, STATUS_DRAFT

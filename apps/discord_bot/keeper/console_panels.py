@@ -8,7 +8,7 @@ import discord
 
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx
-from apps.discord_bot.posts.screen_tags import tag
+from engine.discord.screen_tags import tag
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn

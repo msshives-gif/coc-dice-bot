@@ -14,7 +14,7 @@ from apps.discord_bot.creation.skill_picker_views import PickerMixin, picker_sta
 from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
-from apps.discord_bot.posts.screen_tags import tag_form
+from engine.discord.screen_tags import tag_form
 from cocbot import specializations as specs
 from engine.errors import CharacterError
 from engine.text.i18n import Msg, label

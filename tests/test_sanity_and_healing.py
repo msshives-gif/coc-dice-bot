@@ -8,6 +8,7 @@ Medicine with no hit since is refused that game day, and after `/keeper day` is 
 """
 import unittest
 
+from engine.storage.requests import request
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
 from tests.test_keeper_adjust import ALICE, BOB, ERIN, KEEPER, LAMP_CH, TABLE
@@ -42,7 +43,6 @@ class SanityAndHealingTests(rs.KeeperAdjustBase):
         with self.conn() as c:
             development_phase(c, KEEPER, self.cid, [self.ada_id])
         play.feed(9, 9, 9)                                      # 99: the self-help roll fails, Sanity 1 -> 0
-        from cocbot.db.sheet_outbox import request
         with request(ALICE, TABLE, None):
             button = self_help_view(self.db, self.cid, self.ada_id, "en").children[0]
         self.arun(button.callback(play.it(ALICE, TABLE, message=Message())))
@@ -117,7 +117,6 @@ class SanityAndHealingTests(rs.KeeperAdjustBase):
         from cocbot.campaigns.sanity_used import development_phase
         self.kadjust(san="-10")
         development_phase(self.reader, KEEPER, self.cid, [self.ada_id])
-        from cocbot.db.sheet_outbox import request
         with request(ALICE, TABLE, None):
             button = self_help_view(self.db, self.cid, self.ada_id, "en").children[-1]
         self.arun(button.callback(play.it(ALICE, TABLE)))

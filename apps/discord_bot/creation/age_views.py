@@ -9,7 +9,7 @@ checks (and the second Luck for 15-19) and shows each roll.
 """
 from __future__ import annotations
 
-from apps.discord_bot.posts.screen_tags import tag_form
+from engine.discord.screen_tags import tag_form
 
 from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 

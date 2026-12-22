@@ -22,7 +22,7 @@ from engine.storage.connection import get_conn
 from engine.text.i18n import label, render, timestamp
 from cocbot.pulp import states as S
 from cocbot.rolls.check_run import CheckArgs, RequestGone, run_check
-from cocbot.ui.keeper_text import mention
+from engine.table.console_text import mention
 from cocbot.ui.wound_text import state_lines
 
 log = logging.getLogger(__name__)

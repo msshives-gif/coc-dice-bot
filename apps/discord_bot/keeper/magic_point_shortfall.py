@@ -19,8 +19,8 @@ from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import Msg, label, render
 from engine.rolling.adjust import parse_adjust
 from cocbot.ui.keeper_text import resource_name
-from cocbot.ui.quick_adjust_text import escape_markdown
-from cocbot.db.sheet_outbox import typed
+from engine.text.post_text import escape_markdown
+from engine.storage.requests import typed
 from cocbot.campaigns.sanity_day import assess
 from cocbot.campaigns.hits import dead, plan
 

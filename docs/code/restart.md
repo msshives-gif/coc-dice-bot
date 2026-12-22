@@ -46,7 +46,7 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   `("opposed", db_path, first_roll_id)` for contests. `opposed_views._watch_deletion` installs the client's
   `_opposed_posts` and deletion listeners on demand. Concealed publication locks (`sheet_and_check._posting`),
   recovery tasks (`dead_buttons._TASKS`) and timing counters (`response_watch._late_count` and `_next_late`) reset.
-  Per-request context also ends, including `questions.restoring_question` and `_parent`, `sheet_outbox.current`
+  Per-request context also ends, including `questions.restoring_question` and `_parent`, `engine/storage/requests.py::current`
   and `_copy`, and the connection borrowed through `connection.using_connection`.
 - **Controls the project accepts as memory-only.** They are listed in `docs/PULP.md` section 7: for example
   the weapon-pick question on a concealed check and the ammunition Reload and shotgun questions. A fight-back
@@ -70,7 +70,7 @@ limits are ages read from the database.
 | Private panels and their forms | 15 minutes (a Discord interaction token's life) | `apps/discord_bot/posts/panels.py::PANEL_TIMEOUT` |
 | A development phase's post | 12 hours | `apps/discord_bot/play/rolls/improvement_views.py::DEVELOPMENT_WINDOW_SECONDS` |
 | A stored question left open | 60 days, then marked `stale` with answer `expired` | `cocbot/campaigns/questions.py::expire`, run in `on_ready` |
-| Delivered sheet-change rows | deleted after 30 days; pending rows never | `cocbot/db/sheet_outbox.py::prune` |
+| Delivered sheet-change rows | deleted after 30 days; pending rows never | `engine/storage/requests.py::prune` |
 
 The Keeper's talent pick request (`apps/discord_bot/play/rolls/keeper_pick_views.py::KeeperPickView`) keeps its own 30-minute
 clock in memory (`posted_at`). When it is rebuilt, `rebuild` moves that clock back by the time since the
@@ -297,9 +297,10 @@ roll itself.
 
 ### Screens
 
-`apps/discord_bot/posts/screen_tags.py::tag` puts a `screen:` prefix on the plain controls of a screen, and
-`apps/discord_bot/posts/screen_tags.py::tag_form` on its forms. The id carries navigation only: the screen, the
+`engine/discord/screen_tags.py::tag` puts a `screen:` prefix on the plain controls of a screen, and
+`engine/discord/screen_tags.py::tag_form` on its forms. The id carries navigation only: the screen, the
 channel, the investigator and a detail such as the page, the occupation card or the arrangement being made.
+The creation-specific detail comes from `apps/discord_bot/creation/creation_views.py::tag_step`.
 Treat those details as private. `apps/discord_bot/recovery/screen_recovery.py::recover` draws the screen again from the
 database for the presser: a draft at its creation step, the editor, a sheet page, the list, the Console roster
 or one participant, History, a Keeper's view of a sheet. The reply names the command that reopens it, and for a
@@ -403,7 +404,7 @@ Sheet changes are recorded in `sheet_outbox` in the same transaction as the chan
 [Writes](writes.md) covers how rows are written. For a restart what matters is that a change whose post never
 went out stays `pending`. `apps/discord_bot/main.py::CocBot.on_ready` first marks open questions older than 60
 days stale (`cocbot/campaigns/questions.py::expire`), then runs `apps/discord_bot/posts/announcer.py::sweep`. The
-sweep deletes delivered rows older than 30 days (`cocbot/db/sheet_outbox.py::prune`) and posts every pending
+sweep deletes delivered rows older than 30 days (`engine/storage/requests.py::prune`) and posts every pending
 batch to its channel with a late label. Each later interaction, except `/report`, also sweeps the pending rows
 of its own channel. A crash between Discord accepting a message and the row being marked delivered can repeat
 that message.

@@ -18,7 +18,7 @@ from engine.storage.connection import get_conn
 from engine.storage.channel_links import in_thread
 from engine.text.i18n import Msg, label, render
 from cocbot.rulesets import PULP
-from cocbot.ui.keeper_text import mention
+from engine.table.console_text import mention
 
 
 def _period(conn, campaign_id, kind):

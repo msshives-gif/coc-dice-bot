@@ -15,7 +15,7 @@ import discord
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from apps.discord_bot.posts.questions import QuestionView
-from apps.discord_bot.posts.screen_tags import tag
+from engine.discord.screen_tags import tag
 
 from cocbot.campaigns import questions as store, sanity_loss as SL
 from cocbot.campaigns.party import Award, Readout, Row, award, readout
@@ -29,7 +29,7 @@ from engine.text.preferences import get_language
 from engine.storage.one_tx import one_tx
 from cocbot.rolls.check_run import CheckArgs
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
-from cocbot.ui.keeper_text import mention
+from engine.table.console_text import mention
 from engine.text.post_text import split_message
 
 log = logging.getLogger(__name__)

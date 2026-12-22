@@ -13,9 +13,9 @@ from apps.discord_bot.posts.channels import FORUMS, channel_scope
 from engine.discord.response_watch import watch_response
 from engine.storage.channel_links import current_channel, in_thread
 from engine.storage.connection import get_conn
-from cocbot.db.sheet_outbox import current, prune, request
+from engine.storage.requests import current, prune, request
 from engine.text.i18n import render
-from cocbot.ui.keeper_text import mention
+from engine.table.console_text import mention
 from engine.text.post_text import split_message
 from cocbot.ui.sheet_changes import lines
 

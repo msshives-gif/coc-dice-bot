@@ -19,7 +19,7 @@ import discord
 
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView
-from apps.discord_bot.posts.screen_tags import tag_step
+from engine.discord.screen_tags import tag
 from cocbot import specializations as specs
 from cocbot.characters import age as age_rules
 from cocbot.characters.models import STATUS_DRAFT, Investigator
@@ -166,6 +166,20 @@ def _age_nav(r: StepContext, view: discord.ui.View, step: str) -> None:
         return
     view.nav_items.append(b)
     view.age_nav = b  # type: ignore[attr-defined]
+
+
+def tag_step(view, iid, step, state):
+    # Carry navigation only. Never put free text, form fields or an answer in a custom id.
+    detail = ""
+    if step == "choices" and state.get("group") is not None:
+        detail = f"{state['group']}.{state.get('category') or ''}"
+    elif step == "occupation":
+        detail = state.get("card") or ""
+    elif step == "archetype":
+        detail = state.get("preview") or ""
+    elif step == "allocation":
+        detail = state.get("screen") or ""
+    return tag(view, step, iid, detail)
 
 
 def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,

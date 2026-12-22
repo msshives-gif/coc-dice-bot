@@ -76,7 +76,7 @@ Each family says where the name is written, where it is read, one example, and w
   keys become `sheet_outbox.field` (see `cocbot/db/sheet_outbox.py::_changes`) and then the text key
   `con1d_<field>` when the change is posted (`cocbot/ui/sheet_changes.py::_part`). A renamed column needs the
   triggers created again, and `con1d_<old name>` must stay as long as rows with the old field exist: pending rows
-  never age out (`cocbot/db/sheet_outbox.py::prune`).
+  never age out (`engine/storage/requests.py::prune`).
 - `sheet_history` compares event kinds: `NEW.kind <> 'roll'` and `NEW.kind IN ('sanity_insanity',
   'sanity_withdrawn', 'psy_halved')`.
 - `data/sql/179_development_roll_order.sql` has a trigger on `kind = 'development_phase'`.
@@ -284,7 +284,7 @@ reads the custom id. These formats are parsed, so posts already in Discord need 
 | `san.reduce:<roll id>:<event id>` | `apps/discord_bot/play/sanity/sanity_reduce_views.py::ReduceView.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
 | `san.resilient:<roll id>:<event id>:<suffix>` | `apps/discord_bot/play/sanity/sanity_reduce_views.py::ResilientModal.__init__` | `apps/discord_bot/recovery/play_control_recovery.py::recover_table_control` |
 | `san.talent:<event id>:<roll id or 0>` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
-| `screen:<screen>:<channel id>:<investigator id>:<detail>:<suffix>` | `apps/discord_bot/posts/screen_tags.py::tag`, `apps/discord_bot/posts/screen_tags.py::tag_form`, `apps/discord_bot/posts/screen_tags.py::tag_step` | `apps/discord_bot/recovery/screen_recovery.py::recover` |
+| `screen:<screen>:<channel id>:<investigator id>:<detail>:<suffix>` | `engine/discord/screen_tags.py::tag`, `engine/discord/screen_tags.py::tag_form`, `apps/discord_bot/creation/creation_views.py::tag_step` | `apps/discord_bot/recovery/screen_recovery.py::recover` |
 | `tr3_adjust:<interaction id>:set` or `:cancel` | `apps/discord_bot/keeper/adjust_commands.py::player_command` | `apps/discord_bot/recovery/dead_buttons.py::reply` (an expiry reply only) |
 
 In a `screen:` id the screen names (`list`, `view`, `edit`, `create`, `delete`, the creation steps, `console`,

@@ -9,6 +9,7 @@ Mythos the first time (Maximum Sanity 99 -> 94), +1 the next (94 -> 93).
 import unittest
 from types import SimpleNamespace
 
+from engine.storage.requests import request
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
@@ -332,7 +333,6 @@ class DailySanityTests(rs.KeeperAdjustBase):
         self.assertEqual(self.conditions(), [])
         from apps.discord_bot.play.sanity.sanity_day_views import reopened_belief
         self.assertIn("used already", play.text_of(self.press(button, KEEPER).response.calls[0]))
-        from cocbot.db.sheet_outbox import request
         with request(KEEPER, TABLE, None):
             fresh = reopened_belief(self.db, cost, "en").buttons.belief_button
         self.assertIn("7 hours", play.text_of(self.press(fresh, KEEPER).response.calls[0]))
@@ -355,7 +355,6 @@ class DailySanityTests(rs.KeeperAdjustBase):
         cost = self.last_event()
         CampaignService(self.reader).revert(KEEPER, self.cid, cost)
         self.assertFalse(self.inv().believer)
-        from cocbot.db.sheet_outbox import request
         with request(KEEPER, TABLE, None):
             fresh = reopened_belief(self.db, cost, "en").buttons.belief_button
         self.press(fresh, KEEPER)

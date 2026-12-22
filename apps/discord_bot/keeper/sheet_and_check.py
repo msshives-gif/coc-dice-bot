@@ -27,7 +27,7 @@ from cocbot.characters.check_target import CheckTargetError
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, localize, render
-from cocbot.ui.keeper_text import mention
+from engine.table.console_text import mention
 from apps.discord_bot.campaigns.campaign_context import campaign_command_context, resolve_keeper_target
 from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
 from cocbot.pulp.states import DYING, STABILISED, held

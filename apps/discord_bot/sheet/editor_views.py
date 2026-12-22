@@ -17,7 +17,7 @@ from apps.discord_bot.campaigns.join_views import offer_join
 from apps.discord_bot.creation.creation_views import finish_copy_line, render_step
 from apps.discord_bot.posts.panels import Ctx, OwnedModal, OwnedView, service
 from apps.discord_bot.posts.questions import Decision, Question
-from apps.discord_bot.posts.screen_tags import tag
+from engine.discord.screen_tags import tag
 from apps.discord_bot.campaigns.campaign_context import campaign_context_for
 from apps.discord_bot.sheet.sheet_embed import sheet_embed
 

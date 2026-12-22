@@ -9,7 +9,7 @@ import discord
 
 from engine.errors import CharacterError
 from engine.storage.channel_links import in_thread
-from cocbot.db.sheet_outbox import current
+from engine.storage.requests import current
 from engine.storage.connection import PathLike, get_conn
 from engine import launch
 from engine.text.i18n import DEFAULT_LANG, Msg, localized_names, localize, render

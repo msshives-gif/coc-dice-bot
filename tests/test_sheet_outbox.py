@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from engine.storage.connection import get_conn
-from cocbot.db.sheet_outbox import request, typed
+from engine.storage.requests import request, typed
 from tests.helpers import fresh_db, prepared_db
 from tests.test_pulp_discord_play import ALICE, TABLE, LOUNGE, heroes, it
 

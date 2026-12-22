@@ -14,13 +14,11 @@ from cocbot.campaigns.rules import CampaignRules
 from cocbot.campaigns.records import RESOURCES, Event, ResourceChange, resource_max, resource_value
 from cocbot.campaigns.roster import RosterEntry
 from engine.errors import ValidationError
+from engine.table import console_text
+from engine.text.post_text import escape_markdown, reason_text
 from engine.text.i18n import Msg, label, render, decode_msgs, localize, timestamp, trim_lines
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import keeper_pulp_field, pulp_event_detail, roll_event_detail, rules_pulp_summary
-
-
-def mention(user_id: object) -> str:
-    return f"<@{user_id}>"
 
 
 def resource_name(field: str, lang: str) -> str:
@@ -106,7 +104,7 @@ def roster_line(entry: RosterEntry, lang: str) -> str:
     tag = hp_tag(keys_of(entry.conditions), lang)
     if tag:
         hp = hp.replace(" · ", tag + " · ", 1)
-    line = f"**{inv.name}** ({mention(entry.participant.user_id)}) — {hp}"
+    line = f"**{inv.name}** ({console_text.mention(entry.participant.user_id)}) — {hp}"
     others = [c for c in entry.conditions if getattr(c, "state_key", None) is None]
     if others:
         line += " · " + ", ".join(f"`{c.shown(lang)}`" for c in others)
@@ -179,9 +177,9 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     params = {"old": ev.old_value or "", "new": ev.new_value or "", "ref": ev.reverts_event_id or "",
               "kind": ev.kind, "skill": ev.field or "", "field": ev.field or ""}      # a sheet line's field
     if ev.kind in (ek.INVITE, ek.DENY, ek.ASSISTANT_ADD):
-        params["new"] = mention(ev.new_value)
+        params["new"] = console_text.mention(ev.new_value)
     if ev.kind in (ek.REMOVE, ek.ASSISTANT_REMOVE):
-        params["old"] = mention(ev.old_value)
+        params["old"] = console_text.mention(ev.old_value)
     if ev.kind in (ek.CHANNEL_LINK,):
         params["new"] = f"<#{ev.new_value}>"
     if ev.kind in (ek.CHANNEL_UNLINK,):
@@ -212,7 +210,6 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
         params["new"] = {c: render("fx_x_ev_dying_stale", c, hp=ev.old_value) for c in ("en", "zh")}
     code = f"ev_{ev.kind}"
     if ev.kind == ek.SHEET_STORY:
-        from cocbot.ui.quick_adjust_text import escape_markdown
         text = render(ev.kind, lang, box=render("b1_box_" + ev.field, lang),
                       old=escape_markdown(ev.old_value), new=escape_markdown(ev.new_value))
     elif ev.kind == ek.SHEET_KEY_CONNECTION:
@@ -280,12 +277,11 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     parts = [f"#{ev.id}"]
     if time_style:
         parts.append(timestamp(ev.created_at, time_style))
-    parts.append(mention(ev.actor_user_id))
+    parts.append(console_text.mention(ev.actor_user_id))
     if who:
         parts.append(f"**{who}**")
     line = " · ".join(parts) + f" · {text}"
     if ev.reason:
-        from cocbot.ui.quick_adjust_text import reason_text
         line += f" — _{reason_text(ev.reason, lang)}_"
     return line
 
@@ -331,7 +327,7 @@ def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str,
         *([(notes[0][:256], notes[1][:1024])] if notes is not None else []),
         (render("kp_recent", lang), history_text(recent, lang, limit=1024, skills=skills)),
     )
-    return Screen(title[:256], render("kp_detail_player", lang, user=mention(entry.participant.user_id)), fields)
+    return Screen(title[:256], render("kp_detail_player", lang, user=console_text.mention(entry.participant.user_id)), fields)
 
 
 def change_lines(changes: Sequence[ResourceChange], lang: str) -> List[str]:

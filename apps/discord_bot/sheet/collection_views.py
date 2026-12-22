@@ -8,7 +8,7 @@ import discord
 
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView, service
-from apps.discord_bot.posts.screen_tags import tag
+from engine.discord.screen_tags import tag
 from apps.discord_bot.sheet.editor_views import render_panel
 from apps.discord_bot.sheet.sheet_embed import build_list_embed
 from cocbot.characters.models import Investigator

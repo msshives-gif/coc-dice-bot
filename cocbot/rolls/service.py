@@ -32,7 +32,7 @@ from cocbot.characters.collection import check_current, playing_campaign, touch
 from engine.errors import InvalidState, NotFound, ValidationError
 from engine.storage.connection import install_functions
 from engine.storage.channel_links import thread_parent
-from cocbot.db.sheet_outbox import current
+from engine.storage.requests import current
 from engine.text.i18n import Msg, age_seconds, render
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.mechanics.check_dice import D100BPCandidates, MAX_BONUS_PENALTY_DICE, roll_d100_bonus_penalty_candidates

@@ -11,7 +11,7 @@ from apps.discord_bot.creation.point_forms import points_field_label, signed_in_
 from apps.discord_bot.creation.pulp_steps import FIELD_LIMIT
 from apps.discord_bot.posts import replies
 from apps.discord_bot.posts.panels import Ctx, OwnedModal
-from apps.discord_bot.posts.screen_tags import tag_form
+from engine.discord.screen_tags import tag_form
 
 from cocbot import specializations as specs
 from engine.errors import CharacterError, InvalidState

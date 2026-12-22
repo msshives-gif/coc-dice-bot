@@ -8,7 +8,6 @@ whole text is built once per language.
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import List
 
@@ -20,13 +19,6 @@ from cocbot.ui.keeper_text import resource_name
 from cocbot.characters.sheet_values import load
 
 SANITY_REMINDER_LOSS = 5        # docs/PULP.md: one loss of 5 or more calls for an INT roll (Keeper Rulebook p. 155)
-
-_MARKDOWN = re.compile(r"([\\*_~`|])")
-
-
-def escape_markdown(text: str) -> str:
-    """A typed reason shown as it was typed (Discord markdown characters escaped)."""
-    return _MARKDOWN.sub(r"\\\1", text)
 
 
 def wound(c: QuickChange, ruleset: str):
@@ -153,19 +145,6 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True, final=None) 
     return lines
 
 
-def reason_text(reason: str, lang: str) -> str:
-    # History stores the generated English reason, including on older rolls.
-    head, sep, rest = reason.partition(" · ")
-    prefix = render("roll_footer", "en", id="")
-    if sep and head.startswith(prefix) and head[len(prefix):].isdigit():
-        return render("roll_footer", lang, id=head[len(prefix):]) + sep + rest
-    for key in ("fx17d2_reason", "fx18x_npc_reason"):
-        prefix = render(key, "en", id="")
-        if reason.startswith(prefix) and reason[len(prefix):].isdigit():
-            return render(key, lang, id=reason[len(prefix):])
-    return reason
-
-
 def result_text(res: QuickResult, lang: str, insanity_line: bool = True, *, final=None) -> str:
     if lang == "both":
         en, zh = ("\n".join(_lines(res, code, insanity_line, final)) for code in ("en", "zh"))
@@ -175,4 +154,4 @@ def result_text(res: QuickResult, lang: str, insanity_line: bool = True, *, fina
     return "\n".join(lines)
 
 
-__all__ = ["result_text", "change_line", "escape_markdown", "sanity_loss", "wound"]
+__all__ = ["result_text", "change_line", "sanity_loss", "wound"]

@@ -22,7 +22,7 @@ from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render
 from cocbot.db.repo_skill_defs import skill_names
-from apps.discord_bot.posts.screen_tags import tag, tag_form
+from engine.discord.screen_tags import tag, tag_form
 
 
 def _book_pages(pages: str, lang: str) -> str:

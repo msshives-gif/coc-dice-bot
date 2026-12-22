@@ -23,7 +23,7 @@ from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, render
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import skill_cap_msg
-from apps.discord_bot.posts.screen_tags import tag
+from engine.discord.screen_tags import tag
 
 NO_CAMPAIGN = "none"
 OPTIONS_MAX = 25               # Discord select-menu limit: "No campaign" and 24 campaigns

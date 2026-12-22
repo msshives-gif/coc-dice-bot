@@ -19,7 +19,7 @@ Every command goes through the wrapper in `apps/discord_bot/posts/announcer.py`:
   (`apps/discord_bot/posts/announcer.py::command`), not `app_commands.command`.
 - Both wrap the callback with `apps/discord_bot/posts/announcer.py::_entry`, which runs it through
   `apps/discord_bot/posts/announcer.py::run`. `run` opens a sheet-outbox request
-  (`cocbot/db/sheet_outbox.py::request`) around the callback, so every sheet change written during the
+  (`engine/storage/requests.py::request`) around the callback, so every sheet change written during the
   command is recorded under that interaction. When the callback returns, `run` posts those changes and then
   sweeps the channel's older undelivered ones (`apps/discord_bot/posts/announcer.py::sweep`). See [writes](writes.md).
 - `apps/discord_bot/posts/announcer.py::Tree.add_command` refuses, with a `TypeError` at start-up, any command whose

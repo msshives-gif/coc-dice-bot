@@ -12,7 +12,7 @@ from apps.discord_bot.posts import replies
 from engine.storage.channel_links import in_channel, linked_channel
 from engine.storage.connection import get_conn
 from engine.text.i18n import render
-from cocbot.ui.keeper_text import mention
+from engine.table.console_text import mention
 
 
 THREADS = (discord.ChannelType.public_thread, discord.ChannelType.private_thread, discord.ChannelType.news_thread)

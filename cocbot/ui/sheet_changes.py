@@ -10,7 +10,8 @@ from cocbot.characters.sheet_edit import _story_excerpts
 from engine.text.i18n import render
 from cocbot.pulp.condition_text import condition_text
 from cocbot.ui.talent_text import talent_display
-from cocbot.ui.quick_adjust_text import change_line, escape_markdown
+from cocbot.ui.quick_adjust_text import change_line
+from engine.text.post_text import escape_markdown
 
 RESOURCES = ("hp", "mp", "san", "luck")
 DERIVED = ("hp_max", "mp_max", "san_max", "db", "build", "mov", "dodge", "language_own")

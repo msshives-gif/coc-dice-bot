@@ -6,7 +6,7 @@ Nothing here changes HP, MP, Sanity or Luck, so a participant edits all of it fr
 """
 from __future__ import annotations
 
-from apps.discord_bot.posts.screen_tags import tag
+from engine.discord.screen_tags import tag
 
 from typing import Callable, Dict, List, Optional, Tuple
 

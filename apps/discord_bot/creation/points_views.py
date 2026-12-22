@@ -19,7 +19,7 @@ from apps.discord_bot.creation.points_box import (
 )
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
-from apps.discord_bot.posts.screen_tags import tag, tag_form
+from engine.discord.screen_tags import tag, tag_form
 
 from cocbot import specializations as specs
 from cocbot.campaigns import modern

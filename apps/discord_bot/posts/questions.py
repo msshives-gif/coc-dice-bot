@@ -9,7 +9,7 @@ import discord
 
 from cocbot.campaigns import questions as store
 from engine.storage.connection import get_conn, using_connection
-from cocbot.db.sheet_outbox import current
+from engine.storage.requests import current
 
 restoring_question = ContextVar("restoring_question", default=None)
 _parent = ContextVar("parent_question", default=None)

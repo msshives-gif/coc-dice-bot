@@ -18,7 +18,7 @@ from cocbot.db import repo_investigators as repo
 from engine.storage.connection import get_conn
 from engine.text.i18n import render
 from cocbot.rolls.improvement import ticks as held_ticks
-from cocbot.ui.keeper_text import mention
+from engine.table.console_text import mention
 
 
 async def _post_to(interaction: discord.Interaction, targets: list[str], text: str, lang: str) -> None:

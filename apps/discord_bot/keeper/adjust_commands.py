@@ -23,7 +23,7 @@ from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render, Msg
 from engine.storage.one_tx import Shared, one_tx
-from cocbot.ui.quick_adjust_text import escape_markdown
+from engine.text.post_text import escape_markdown
 from cocbot.campaigns.sanity_bouts import typed_loss_bout, end_bout
 from engine.rolling.adjust import parse_adjust
 from cocbot.ui.keeper_text import resource_name

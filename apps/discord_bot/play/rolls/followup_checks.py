@@ -14,7 +14,7 @@ from engine.storage.connection import get_conn
 from engine.text.i18n import label, localize, render
 from cocbot.rolls.check_run import CheckArgs, RequestGone, run_check
 from cocbot.rolls.outcome import outcome
-from cocbot.ui.keeper_text import mention
+from engine.table.console_text import mention
 
 
 async def post_check_roll(interaction: discord.Interaction, db_path: str, subject: str, lang: str,

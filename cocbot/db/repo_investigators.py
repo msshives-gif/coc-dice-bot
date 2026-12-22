@@ -8,7 +8,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Dict, Iterable, List, Mapping, Optional, Tuple
 
-from cocbot.db.sheet_outbox import copying
+from engine.storage.requests import copying
 from cocbot.characters.models import CHAR_COLUMNS, HeldTalent, Investigator
 
 NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"

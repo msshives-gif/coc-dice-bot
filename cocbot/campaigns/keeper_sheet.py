@@ -19,6 +19,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
+from engine.storage.requests import typed
 from cocbot import event_kinds as ek, specializations as specs
 from cocbot.event_kinds import KEEPER_SKILL as SKILL_EVENT
 from cocbot.campaigns.service import CampaignService
@@ -156,7 +157,6 @@ def change_snapshot(conn, inv):
 
 def keeper_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, what: object,
                   value: object, reason: Optional[str] = None, *, quiet=False, seen=None) -> KeeperChange:
-    from cocbot.db.sheet_outbox import typed
     typed(reason, quiet)
     with one_tx(conn) as tx:
         return _keeper_change(tx, actor_id, campaign_id, investigator_id, what, value, reason, seen)

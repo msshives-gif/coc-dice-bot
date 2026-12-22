@@ -8,7 +8,7 @@ import discord
 from apps.discord_bot.creation.creation_views import Pending, StepView, creation, pending_name
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
-from apps.discord_bot.posts.screen_tags import tag_form
+from engine.discord.screen_tags import tag_form
 from cocbot import specializations as specs
 from engine.errors import CharacterError
 from engine.text.i18n import Msg, label, localized_names, render

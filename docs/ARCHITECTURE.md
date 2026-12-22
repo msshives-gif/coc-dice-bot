@@ -23,7 +23,11 @@ and splits posts. `engine/errors.py` defines shared refusals and stale screens.
 `engine/rolling/` supplies raw throws, dice expressions and the adjustment parser.
 `engine/storage/` opens connections, runs migrations, nests writes with savepoints and
 finds a channel's campaign. `engine/bootstrap.py` runs migrations from the game's folders
-before loading its content. `engine/discord/response_watch.py` times the first reply.
+before loading its content. `engine/storage/requests.py` owns the request and copy contexts.
+`engine/table/console_text.py::mention` formats a user ID for a post.
+`engine/discord/response_watch.py` times the first reply. `engine/discord/screen_tags.py`
+adds navigation to control IDs. The creation details come from
+`apps/discord_bot/creation/creation_views.py::tag_step`.
 
 ## Which game runs
 
@@ -426,12 +430,15 @@ Only `apps/discord_bot/posts/announcer.py` decides where a sheet change is deliv
 its `Tree.command` for free commands, `command` for cog methods, and its `View` and
 `Modal` bases for components and forms. They run the callback inside `run`, including
 the final delivery when it raises. Nested callbacks share the outer interaction.
+The announcer opens `engine/storage/requests.py::request`. The recorder, roll service,
+private replies and questions read the same `engine/storage/requests.py::current`.
+`engine/storage/requests.py::copying` suppresses recording during a sheet copy.
 
 Migration 185 watches ready investigators, skills, ticks, talents, weapons, conditions
 and carried marks. `cocbot/db/sheet_outbox.py` runs on the writing connection and
 records the changed fields, including derived values, in the same transaction.
 Register new sheet tables and fields here too. Use the project connection factory.
-Only a deliberately public reason may be passed to `typed`. Never infer one from
+Only a deliberately public reason may be passed to `engine/storage/requests.py::typed`. Never infer one from
 History, a roll or a private note. Offline maintenance has no Discord destination.
 
 For a plain edit, acknowledge privately if needed and leave delivery to `run`.

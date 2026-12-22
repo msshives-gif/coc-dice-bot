@@ -9,7 +9,7 @@ from apps.discord_bot.creation.creation_views import Pending, StepContext, StepV
 from apps.discord_bot.creation.skill_picker_views import OPTIONS_PER_PAGE
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
-from apps.discord_bot.posts.screen_tags import tag_form
+from engine.discord.screen_tags import tag_form
 from cocbot import specializations as specs
 from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import Msg, label

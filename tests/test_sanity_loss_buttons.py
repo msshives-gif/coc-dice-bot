@@ -11,6 +11,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from engine.storage.requests import request
 from cocbot.campaigns import sanity_loss
 from cocbot.campaigns.sanity_bouts import record_bout
 
@@ -577,7 +578,6 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         i = play.it(ALICE, TABLE, message=Message())
         self.arun(call[2]["view"].buttons.int_button.callback(i))
         first = i.followup.calls[-1][1]["view"].buttons
-        from cocbot.db.sheet_outbox import request
         with request(ALICE, TABLE, None):
             second = SanityButtons(self.db, "en", self.cid, self.ada_id, "Ada", first.news, bouts=True,
                                    insanity_event=first.insanity_event, loss_event=first.loss_event)

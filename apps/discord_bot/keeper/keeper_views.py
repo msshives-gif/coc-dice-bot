@@ -12,6 +12,7 @@ from typing import Callable, Dict, Tuple
 
 import discord
 
+from engine.storage.requests import typed
 from apps.discord_bot.play.wounds.adjust_post import post_adjustment
 from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
 from apps.discord_bot.posts import announcer, replies
@@ -467,7 +468,6 @@ class ConditionModal(KeeperModal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         try:
             with self.answering(interaction, "condition"), campaigns(self.ctx) as svc:
-                from cocbot.db.sheet_outbox import typed
                 typed(self.reason.value)
                 svc.add_condition(interaction.user.id, self.campaign_id, self.investigator_id,
                                   self.label_input.value, reason=self.reason.value or None)

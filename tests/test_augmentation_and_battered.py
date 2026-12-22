@@ -7,6 +7,7 @@ insanity (P p. 76).
 """
 import unittest
 
+from engine.storage.requests import request
 from tests import test_psychic_power_costs as np
 from tests import test_pulp_table_results as nt
 from tests import test_keeper_adjust as rs
@@ -134,7 +135,6 @@ class BatteredTests(rs.KeeperAdjustBase):
         self.press(view.apply_button)
         event = self.last_event()
         CampaignService(self.reader).revert(KEEPER, self.cid, event)
-        from cocbot.db.sheet_outbox import request
         with request(KEEPER, TABLE, None):
             again = reopened_battered(self.reader, self.db, event, "en")
         self.assertIn("HP 12 → 8", self.press(again.apply_button))

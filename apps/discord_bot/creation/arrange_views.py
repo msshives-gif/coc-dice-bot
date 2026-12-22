@@ -19,7 +19,7 @@ from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import Msg, label, render
 from cocbot.mechanics import arrangement, generation
 from cocbot.mechanics.derived import CHARACTERISTICS
-from apps.discord_bot.posts.screen_tags import tag
+from engine.discord.screen_tags import tag
 
 
 def _core(inv: Investigator) -> Optional[str]:

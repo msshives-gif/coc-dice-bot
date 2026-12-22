@@ -16,7 +16,7 @@ from apps.discord_bot.keeper.party_prompts import (
 )
 from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView, PANEL_TIMEOUT
-from apps.discord_bot.posts.screen_tags import tag, tag_form
+from engine.discord.screen_tags import tag, tag_form
 
 from cocbot.campaigns.party import Readout, Row, parse_award, readout
 from cocbot.campaigns.sanity_loss import MAX_LOSS_TEXT, parse_loss
