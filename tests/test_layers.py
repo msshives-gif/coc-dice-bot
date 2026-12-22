@@ -42,6 +42,16 @@ def test_discord_file_size():
     assert not problems, '\n'.join([*problems, 'See CONTRIBUTING.md "Moving code".'])
 
 
+def test_rules_file_size():
+    root = Path(__file__).resolve().parents[1]
+    sizes = {path.relative_to(root).as_posix(): len(path.read_text(encoding="utf8").splitlines())
+             for path in (root / "cocbot").rglob("*.py")}
+    sizes.pop("cocbot/catalogue.py")      # the text catalogue is data
+    problems = [f"{path}: {lines} lines (limit 700), split the file by subject"
+                for path, lines in sorted(sizes.items()) if lines > 700]
+    assert not problems, '\n'.join([*problems, 'See CONTRIBUTING.md "Moving code".'])
+
+
 def test_discord_handoffs_have_reasons():
     root = Path(__file__).resolve().parents[1]
     allowed = (root / "tools/layers_allowed.txt").read_text(encoding="utf8").splitlines()

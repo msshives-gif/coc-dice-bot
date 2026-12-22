@@ -1464,8 +1464,9 @@ The Keeper can correct the flag without changing Sanity with `/keeper change`, *
 ### Sanity over a day
 
 Keeper Rulebook pp. 155-156 and 164; the Pulp book uses the same rules. For investigators playing in a campaign, in
-both rulesets. Code: `cocbot/campaigns/sanity_day.py` (the record), `apps/discord_bot/play/sanity/sanity_day_views.py` (the posts
-and buttons); migration 118.
+both rulesets. Code: `cocbot/campaigns/sanity_day.py` (the record), with `sanity_int.py` (INT rolls),
+`sanity_mythos.py` (Mythos gains) and `sanity_revert.py` (what a revert or reduction takes back) beside it;
+`apps/discord_bot/play/sanity/sanity_day_views.py` (the posts and buttons); migration 118.
 
 - **The game day.** A campaign has a current game day. `/keeper day` (a Keeper or assistant, in one of the campaign's
   channels) begins the next one and posts it, with each participant's SAN now and the total that would reach a fifth

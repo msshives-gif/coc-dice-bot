@@ -133,7 +133,8 @@ sequences. Use `--out .replay/upgrade.json` to inspect the replies and final sta
 
 Keep Python files under `apps/discord_bot/` and `cocbot/` at 700 lines or fewer, except for the text
 catalogue in `cocbot/catalogue.py`. Split larger files by subject.
-`LARGE` in `tools/packages.py` sets individual ceilings for files still above the limit.
+`tests/test_layers.py` enforces both. `LARGE` in `tools/packages.py` sets an individual ceiling for
+a Discord file still above the limit.
 
 For whole modules, run `python tools/rehome.py MANIFEST --json plan.json` from the checkout
 with only `old/path.py -> new/path.py` lines. Keep a BEFORE copy and its command tree and replay.

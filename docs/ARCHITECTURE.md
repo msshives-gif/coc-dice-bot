@@ -134,8 +134,9 @@ See [what survives a restart](code/restart.md).
 - `tools/layers.py` checks imports against `tools/packages.py`. The exceptions in
   `tools/layers_allowed.txt` must still be in use. [CONTRIBUTING.md](../CONTRIBUTING.md)
   explains each Discord exception.
-- `tests/test_layers.py::test_discord_file_size` limits Discord Python files to 700 lines.
-  `LARGE` in `tools/packages.py` gives each larger file a ceiling until it is split.
+- `tests/test_layers.py::test_discord_file_size` limits Discord Python files to 700 lines, and
+  `test_rules_file_size` does the same for `cocbot/` (the text catalogue aside).
+  `LARGE` in `tools/packages.py` gives a larger Discord file a ceiling until it is split.
 - `tools/patch_targets.py` checks that patches in tests and tools point to existing names.
   For a module global it also checks that the patched module reads that name.
 
