@@ -36,6 +36,87 @@ class DailySanityTests(rs.KeeperAdjustBase):
         self.arun(button.callback(i))
         return i
 
+    def test_one_set_of_rulings_for_both_insanities(self):
+        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.service import CampaignService
+
+        def rulings():
+            return sorted(q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)
+                          if q.kind in ("mythos", "san.bout"))
+
+        original = self.adjust(san="-9")[2]["view"].buttons
+        play.feed(0, 2, 4)
+        second = self.press(original.int_button, ALICE).followup.calls[-1][1]["view"].buttons
+        self.assertEqual(rulings(), ["mythos", "san.bout"])
+        self.press(second.mythos_button, KEEPER)
+        self.assertEqual(rulings(), ["san.bout"])
+        play.feed(9, 5)
+        self.press(second.bout_buttons[0], KEEPER)
+        self.assertFalse(rulings())
+        CampaignService(self.reader).revert(KEEPER, self.cid, original.loss_event)
+        self.assertFalse(rulings())
+
+    def test_daily_rest_only_for_latest_unrested_day(self):
+        from cocbot.campaigns.questions import keeper_waiting
+        earlier = self.keeper_cmd("day", self.it(KEEPER, TABLE))[2]["view"]
+        self.keeper_cmd("day", self.it(KEEPER, TABLE))
+        refusal = self.press(earlier.rest_button, KEEPER).response.calls[0]
+        self.assertIn("A newer game day has begun", play.text_of(refusal))
+        self.assertEqual([q.kind for q in keeper_waiting(self.reader, self.cid)], ["rest"])
+        self.keeper_cmd("rest", self.it(KEEPER, TABLE))
+        self.assertFalse(keeper_waiting(self.reader, self.cid))
+
+    def test_development_copies_share_one_place_in_the_phase(self):
+        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.rolls.improvement import set_tick, ticks
+
+        def due():
+            return sorted(q.kind for q in keeper_waiting(self.reader, self.cid, self.ada_id, keeper=KEEPER))
+
+        set_tick(self.reader, ALICE, self.ada_id, "Listen", True)
+        first = self.keeper_cmd("development", self.it(KEEPER, TABLE))[2]["view"]
+        repeat = self.it(KEEPER, TABLE)
+        second = self.keeper_cmd("development", repeat)[2]["view"]
+        helper = next(kw["view"] for _, kw in repeat.followup.calls if kw["view"].investigator_id == self.ada_id)
+        self.assertEqual(due(), ["develop", "self_help"])
+        play.feed(90, 4)
+        self.press(first.buttons[self.ada_id], ALICE)
+        self.assertFalse(ticks(self.reader, self.ada_id))
+        self.assertEqual(due(), ["self_help"])
+        self.press(helper.children[2], ALICE)
+        self.assertFalse(due())
+        self.keeper_cmd("development", self.it(KEEPER, TABLE))
+        self.assertFalse(due())
+        set_tick(self.reader, ALICE, self.ada_id, "Spot Hidden", True)
+        self.assertEqual(due(), ["develop"])
+        play.feed(90, 3)
+        self.press(second.buttons[self.ada_id], ALICE)
+        self.assertFalse(ticks(self.reader, self.ada_id))
+        self.assertFalse(due())
+
+    def test_returning_player_can_use_an_earlier_phases_improvement_offer(self):
+        from unittest.mock import patch
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.rolls.improvement import set_tick
+
+        set_tick(self.reader, ERIN, self.erin_id, "Listen", True)
+        first = self.keeper_cmd("development", self.it(KEEPER, TABLE))[2]["view"]
+        svc = CampaignService(self.reader)
+        svc.leave(ERIN, self.cid)
+        with patch("cocbot.campaigns.sanity_used.PHASE_WINDOW_SECONDS", 0):
+            self.keeper_cmd("development", self.it(KEEPER, TABLE))
+        svc.invite(KEEPER, self.cid, ERIN)
+        svc.join(ERIN, self.cid, self.erin_id)
+        due = keeper_waiting(self.reader, self.cid, self.erin_id, keeper=KEEPER)
+        self.assertEqual([q.kind for q in due], ["develop"])
+        button = first.buttons[self.erin_id]
+        recovered, _ = recover(self.db, ERIN, TABLE, "en", custom=button.custom_id)
+        play.feed(90, 4)
+        self.press(recovered.children[0], ERIN)
+        self.assertEqual(self.inv(self.erin_id).skills["listen"], 24)
+
     def test_the_days_total_and_indefinite_insanity_once(self):
         from cocbot.campaigns.sanity_day import latest_san_event
         from cocbot.campaigns.service import CampaignService

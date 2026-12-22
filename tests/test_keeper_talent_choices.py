@@ -223,7 +223,10 @@ class KeeperPickTests(_Helpers):
         from apps.discord_bot.recovery.question_recovery import recover
         self.table()
         _, _, request = self.request()
+        from cocbot.campaigns.questions import keeper_waiting
+        self.assertEqual([q.kind for q in keeper_waiting(self.reader(), self.cid)], ["talent"])
         self.press(request.pick_buttons["bonus_die"], KEEPER)
+        self.assertFalse(keeper_waiting(self.reader(), self.cid))
         custom = request.roll_with_button.custom_id
         player, _ = recover(self.db, ALICE, TABLE, "en", custom=custom)
         keeper, _ = recover(self.db, KEEPER, TABLE, "en", custom=custom)

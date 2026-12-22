@@ -150,7 +150,13 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         self.assertTrue(self.inv().believer)
 
     def test_success_takes_the_left_side_and_a_fumble_the_maximum(self):
-        (_, args, _), _, _ = self.enter(self.check(20), "1/1D6")
+        view = self.check(20)
+        panel = lambda: self.keeper_cmd("panel", play.it(KEEPER, TABLE))[2]["embed"].description
+        self.assertIn("enter Sanity loss", panel())
+        self.press(view)
+        self.assertEqual(panel().count("enter Sanity loss"), 1)
+        (_, args, _), _, _ = self.enter(view, "1/1D6")
+        self.assertNotIn("Waiting on you", panel())
         self.assertIn("Loss: **1**", args[0])
         self.assertIn("SAN 45 → 44 of 99 (-1)", args[0])
         self.assertNotIn(INVOLUNTARY, args[0])

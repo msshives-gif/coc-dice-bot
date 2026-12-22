@@ -6,8 +6,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 
+from cocbot.campaigns import standing
 from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
-from cocbot.errors import InvalidState
+from cocbot.errors import CharacterError, InvalidState
 from cocbot.i18n import Msg, stored_time
 from cocbot.db.one_tx import one_tx
 
@@ -120,12 +121,81 @@ class WaitingQuestion:
     @property
     def player_roll(self) -> bool:
         # "either" also covers decisions such as conversion and talent effects.
-        return self.kind.startswith("con.") or self.kind in ("int", "party", "week", "develop", "preview")
+        return _player_roll(self.kind)
+
+
+def _player_roll(kind):
+    return kind.startswith("con.") or kind in ("int", "party", "week", "develop", "preview")
+
+
+def _development_due(conn, q, data):
+    from cocbot.campaigns import self_help  # Defer play imports in this module to keep the package order.
+    from cocbot.rolls.improvement import ticks
+    cid, iid = q["campaign_id"], q["investigator_id"]
+    phase = self_help.phase_event(conn, cid)
+    if q["kind"] == "self_help":
+        return phase and data.get("phase") in (None, phase) and not self_help.used(conn, cid, iid, phase)
+    # Any open improvement button rolls the current ticks, even a previous phase's copy.
+    if ticks(conn, iid):
+        return True
+    return not conn.execute(
+        "SELECT 1 FROM questions q JOIN campaign_events e ON e.event_id=? "
+        "WHERE q.campaign_id=? AND q.investigator_id=? AND q.kind='develop' "
+        "AND q.status='answered' AND utc_epoch(q.ended_at)>=utc_epoch(e.created_at)",
+        (phase, cid, iid)).fetchone()
+
+
+def _horror(conn, q, data):
+    """Return the shared encounter only for a ruling that can still be made."""
+    from cocbot.campaigns import sanity_day
+    event, name = q["event_id"], q["name"]
+    if q["kind"] == "mythos":
+        if (sanity_day.insanity_refusal(conn, event, name) or sanity_day.same_loss_gain(conn, event)
+                or conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
+                                (sanity_day.MYTHOS, event)).fetchone()):
+            return None
+        event = conn.execute("SELECT ref_id FROM campaign_events WHERE event_id=?", (event,)).fetchone()[0]
+    elif sanity_day.loss_bout_refusal(conn, q["campaign_id"], q["investigator_id"], event, name, data.get("insanity")):
+        return None
+    return sanity_day.shock_events(conn, event)[0] if event else q["event_id"]
+
+
+def _talent_live(conn, q):
+    from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+    return conn.execute("SELECT utc_epoch(?) > utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) - ?",
+                        (q["asked_at"], LUCK_WINDOW_SECONDS)).fetchone()[0]
+
+
+def _cost_due(conn, q):
+    from cocbot.campaigns.hits import dead
+    from cocbot.pulp import psychic
+    if dead(conn, q["campaign_id"], q["subject_id"]):
+        return False
+    try:
+        if q["kind"] in ("psychic", "psychic.hit"):
+            # A rolled shortfall can still be settled after the initial Pay window.
+            psychic.pending_gate(conn, q["user_id"], q["roll_id"])
+        else:
+            psychic.needs_amount(conn, q["user_id"], q["roll_id"])
+    except (CharacterError, psychic.AlreadyPaid):
+        return False
+    return True
 
 
 def _keeper_offer(conn, q, data, *, default=True):
     """Some shared posts can still have a player button after the Keeper's part ends."""
     cid, iid = q["campaign_id"], q["investigator_id"]
+    if q["kind"] == "talent":
+        selection = data.get("selection")
+        return not (selection and selection[0]) and _talent_live(conn, q)
+    if q["kind"] == "rest":
+        from cocbot.campaigns import wounds
+        day, _ = wounds.current_day(conn, cid)
+        return q["event_id"] == day and not conn.execute(
+            "SELECT 1 FROM campaign_events WHERE campaign_id=? AND kind=? AND ref_id=?",
+            (cid, wounds.REST_DAY, day)).fetchone()
+    if q["kind"] in ("develop", "self_help"):
+        return _development_due(conn, q, data)
     if q["kind"] == "int" and q["event_id"]:
         from cocbot.campaigns.sanity_day import int_rolled, shock_events
         # Old saves can still have an open button on the original loss.
@@ -191,9 +261,6 @@ def _post_id(q, data):
 def _damage_waiting(conn, q):
     """The Apply button alone says nothing about whether a hero took a hit."""
     from cocbot import combat
-    if not conn.execute("SELECT utc_epoch(?) >= utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-2 hours'))",
-                        (q["asked_at"],)).fetchone()[0]:
-        return None  # damage nobody applied within two hours is no longer waiting
     damage = combat.damage_by_id(conn, q["damage_id"])
     if not damage or damage.campaign_id != q["campaign_id"]:
         return None
@@ -203,18 +270,25 @@ def _damage_waiting(conn, q):
     detail = damage.detail
     applied = detail.get("applied_hits") or {}
     blast = detail.get("blast_yards")
+    # Withdrawing one target's hit doesn't settle the other targets.
+    multiple = bool(blast) or (len(damage.hits) > 1 and not detail.get("barrels"))
+    started = bool(applied) or (bool(reverted) and multiple)
+    if not started and not conn.execute(
+            "SELECT utc_epoch(?) >= utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-2 hours'))",
+            (q["asked_at"],)).fetchone()[0]:
+        return None
     if blast:
         if q["kind"] == "damage.ring":
             # A named target needs a distance even before the first share.
             return None if str(q["investigator_id"]) in applied else q["kind"]
         if q["kind"] in ("damage.post", "damage.target"):
             # A blast nobody was caught in is like any shot at a foe: nothing is owed.
-            return "blast_shares" if applied or detail.get("npc") else None
-    if not applied and not detail.get("npc"):
-        return None     # rolled at a foe, or applied and taken back on purpose: /rolls still reopens it
+            return "blast_shares" if started or detail.get("npc") else None
+    if not started and (not detail.get("npc") or (reverted and q["kind"] == "damage.post")):
+        return None  # A foe's damage or a withdrawn single-target hit. /rolls still reopens it.
     if q["kind"] not in ("damage.post", "damage.target"):
         return q["kind"]
-    return "damage.post" if not applied and detail.get("npc") else "hits_left"
+    return "damage.post" if not started else "hits_left"
 
 
 def _payments(conn, campaign_id, investigator_id):
@@ -244,7 +318,7 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
     rows = conn.execute(
         "SELECT r.roll_id FROM rolls r JOIN campaigns c ON c.campaign_id=r.campaign_id "
         "WHERE c.status='active' AND r.campaign_id=? AND (? IS NULL OR r.investigator_id=?) "
-        "AND utc_epoch(r.created_at)>utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes')) "
+        "AND utc_epoch(r.created_at)>=utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes')) "
         "AND utc_epoch(r.created_at)<=utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) "
         "AND (r.opposed_of=r.roll_id OR r.attempt='pushed' OR (r.subject_kind='characteristic' AND r.subject_key='SAN')) "
         "ORDER BY r.roll_id", (campaign_id, investigator_id, investigator_id))
@@ -257,10 +331,12 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
                 continue
             kind = "opposed"
         elif outcome(roll).passed:
-            continue
+            if roll.subject_key != "SAN" or not can_enter(conn, keeper, roll.id):
+                continue
+            kind = "loss"
         else:
             kind = "push_failed" if roll.attempt == "pushed" else "involuntary"
-        reopen = kind == "opposed" or (kind == "involuntary" and can_enter(conn, keeper, roll.id))
+        reopen = kind in ("loss", "opposed") or (kind == "involuntary" and can_enter(conn, keeper, roll.id))
         yield WaitingQuestion(kind, roll.investigator_name, stored_time(roll.created_at),
                               roll.guild_id, roll.channel_id, None, roll.id, can_reopen=reopen)
 
@@ -275,12 +351,14 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
         "FROM questions q LEFT JOIN rolls r ON r.roll_id=q.roll_id AND r.channel_id=q.channel_id "
         "LEFT JOIN campaign_channels c ON c.campaign_id=q.campaign_id AND c.channel_id=q.channel_id "
         "LEFT JOIN investigators i ON i.investigator_id=coalesce(q.investigator_id,r.investigator_id) "
-        f"WHERE q.campaign_id=? AND {OPEN_OR_APPLIED} AND q.audience IN (?,?,?) "
+        f"WHERE q.campaign_id=? AND {OPEN_OR_APPLIED} AND (q.audience IN (?,?,?) "
+        "OR (q.kind IN ('psychic.pay','psychic.amount','psychic','psychic.hit') "
+        "AND r.luck_scope='campaign' AND r.visibility='public' AND c.channel_id IS NOT NULL)) "
         "AND (? IS NULL OR coalesce(q.investigator_id,r.investigator_id)=?) "
         "ORDER BY utc_epoch(q.asked_at) NULLS LAST, q.question_id",
         (campaign_id, *KEEPER_AUDIENCES, investigator_id, investigator_id))
     items = list(_roll_reminders(conn, campaign_id, investigator_id, keeper))
-    losses = {item.roll_id for item in items if item.kind == "involuntary" and item.can_reopen}
+    losses = {item.roll_id for item in items if item.kind in ("loss", "involuntary") and item.can_reopen}
     payments = dict(_payments(conn, campaign_id, investigator_id))
     repeats = set()
     for q in rows:
@@ -288,10 +366,30 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
             check_subject(conn, q)
         except InvalidState:
             continue
+        if (_player_roll(q["kind"]) or q["kind"] in ("mythos", "san.bout", "self_help", "talent")
+                or q["kind"].startswith("psychic")) and standing.refusal(conn, campaign_id, q["subject_id"]):
+            continue
         data = json.loads(q["snapshot"]).get("data") or {}
         if not _keeper_offer(conn, q, data):
             continue
         kind = q["kind"]
+        if kind in ("mythos", "san.bout"):
+            loss = _horror(conn, q, data)
+            if not loss or (kind, loss) in repeats:
+                continue
+            repeats.add((kind, loss))
+        if kind in ("rest", "develop", "self_help"):
+            if (kind, q["investigator_id"]) in repeats:
+                continue
+            repeats.add((kind, q["investigator_id"]))
+        if kind.startswith("psychic"):
+            rid = q["stored_roll"]
+            if ("psychic", rid) in repeats or not _cost_due(conn, q):
+                continue
+            repeats.add(("psychic", rid))
+            items.append(WaitingQuestion("psychic", q["name"], stored_time(q["asked_at"]),
+                                         None, q["channel_id"], None, rid, can_reopen=False))
+            continue
         if kind in ("run.verdict", "run.end"):
             key = (kind, data["run"] if kind == "run.end" else q["roll_id"])
             if key in repeats:

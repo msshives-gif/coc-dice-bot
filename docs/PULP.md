@@ -1750,6 +1750,11 @@ and 167 point there) for standard 7e, Pulp Cthulhu p. 69 for Pulp; both rulesets
 | 4.5 | Psychic attacks (POW against POW, 1D10 magic points), possession | 85-86 | ref |
 | 4.6 | Weird science gadgets: build difficulty tiers and sample gadgets | 86-88 | none |
 
+The Console reminds the Keeper while the player can pay. A Dead investigator owes nothing.
+For a living investigator, an unrolled cost past 30 minutes requires `/adjust` in a campaign
+or a sheet edit outside one. A cost already awaiting CON can still be settled through the
+power's `/rolls roll:N`.
+
 Marking a hero Dead closes pending psychic costs, including a cost awaiting a resistance choice.
 A cost opened while Dead closes immediately. Neither spends MP nor rolls CON. The roll detail
 keeps the reason for closure even if the Keeper later removes Dead.
@@ -2417,9 +2422,9 @@ Other limits:
   phobia or mania only by the English or Chinese condition prefixes used for roll reminders.
 - For the optional armour Luck roll when armour covers both head and torso (Keeper Rulebook p. 126),
   roll the current Luck value as a plain number with one bonus die because named Luck rolls refuse typed dice.
-- the party readout (batch 15 R; docs/CAMPAIGNS.md "The party readout and roll prompts"): a prompt lives in memory
-  as its buttons do, so a restart of the bot, or 30 minutes, ends it (its rolls stand; anyone not yet rolled uses
-  `/check`); the bot does not know who is in the scene, so with no name picked the group Luck roll is the lowest among
+- Ordinary party prompts show who is waiting on the public post. After a restart or timeout,
+  rolls stand. Anyone still waiting uses `/check`. Preset losses and awards retain their saved
+  questions for recovery. The bot does not know who is in the scene, so with no name picked the group Luck roll is the lowest among
   every active participant not marked Unconscious, Dying or Dead (with names picked, among those: fix FX15P), a tie
   going to the first by name; a weapon question opened from a prompt holds that player's roll until it is answered or
   closes (10 minutes), the Keeper's press for that player included; a hidden roll from the readout

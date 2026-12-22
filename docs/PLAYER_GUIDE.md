@@ -1,6 +1,6 @@
 # Player guide: the dice bot at the table
 
-Use the campaign channel. Results are public unless marked "only you". Buttons under a post work for 30 minutes.
+Use the campaign channel. Results are public unless marked "only you". Button lifetimes vary.
 
 ## Before the first session
 - `/character create` opens a form; the editor then walks you through archetype, rolling,
@@ -22,7 +22,9 @@ Use the campaign channel. Results are public unless marked "only you". Buttons u
   "Required: Extreme — ❌ not met": the dice reached a lower level only.
 - A talent: pick it in `declare:` before rolling (`declare:scary`). If the Keeper picks its
   effect, wait, then press 🎲 Roll with it.
-- A psychic power: 🔮 Pay the cost (1D6 MP); short of MP, 🎲 Roll CON (psychic cost).
+- For a psychic power, press 🔮 Pay the cost within 30 minutes. If marked Dead, you owe nothing.
+  If you miss the deadline, use `/adjust` in a campaign or edit your sheet outside one. If the
+  cost is already rolled and you owe 🎲 Roll CON, reopen the power with `/rolls roll:N` to finish paying.
 
 ## Luck, pushing and the Tick
 - Luck has a window: 🍀 Spend Luck · 30 min or until your next roll (or before damage, before
@@ -74,6 +76,7 @@ Use the campaign channel. Results are public unless marked "only you". Buttons u
   Buttons gone? Ask the Keeper for a fresh post.
 
 ## After a bot restart
-- A dead button answers "Recovered after restart or timeout." with a fresh one: press that.
-  `/rolls roll:23` in the same channel brings a roll back. Never roll again: the first stands.
+- Ordinary party prompts end at restart. Use `/check` if you still owe the roll. For a preset
+  loss or award, press the original button. `/rolls roll:23` in the same channel brings back
+  available controls. Keep the original result.
 - Something looks wrong: `/report text:...` in that channel. Only you see the reply.

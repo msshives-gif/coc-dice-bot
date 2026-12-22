@@ -257,6 +257,14 @@ class WhoTests(KeeperAdjustBase):
         for uid in (ALICE, BOB, DORA):
             self.assertEqual(self.arun(investigator_choices(self.db, self.it(uid, TABLE), "")), [])
 
+    def test_removed_player_no_longer_owes_con(self):
+        from cocbot.campaigns.service import CampaignService
+        self.kadjust("Erin", hp="-13")
+        panel = lambda: self.keeper_cmd("panel", self.it(KEEPER, TABLE))[2]["embed"].description
+        self.assertIn("roll CON to stay conscious", panel())
+        CampaignService(self.reader).remove_player(KEEPER, self.cid, ERIN)
+        self.assertNotIn("Players still to roll", panel())
+
     def test_a_left_participant_is_refused(self):
         """Only active participants: Erin leaves; her /adjust and the Keeper's on her are refused, nothing written."""
         from cocbot.campaigns.service import CampaignService

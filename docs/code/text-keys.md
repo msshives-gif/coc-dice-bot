@@ -245,12 +245,12 @@ family missing from `WHAT` prints `(not described)`.
 | `u5_` | 57 | `apps/discord_bot/creation/review_views.py`, `cocbot/export/sheet_import.py` | creation review: what stops Finish and how to fix it |
 | `un_` | 31 | `apps/discord_bot/campaigns/campaign_confirmations.py`, `cocbot/characters/service.py`, `apps/discord_bot/keeper/roster_views.py` and 13 more | joining and leaving campaigns: posts and refusals |
 | `warn_` | 13 | `cocbot/occupations/service.py`, `cocbot/occupations/rules.py`, `apps/discord_bot/creation/review_views.py` and 2 more | creation warnings kept as Keeper notes |
-| `wl_` | 62 | `cocbot/ui/keeper_text.py`, `apps/discord_bot/recovery/opposed_recovery.py`, `apps/discord_bot/keeper/console_panels.py` and 1 more | Keeper Console waiting list (`wl_<question kind>`) |
+| `wl_` | 63 | `cocbot/ui/keeper_text.py`, `apps/discord_bot/recovery/opposed_recovery.py`, `apps/discord_bot/keeper/console_panels.py` and 1 more | Keeper Console waiting list (`wl_<question kind>`) |
 | `wn_` | 22 | `cocbot/pulp/spend_warnings.py`, `apps/discord_bot/play/rolls/psychic_costs.py`, `cocbot/ui/pulp_text.py` | Pulp spend warnings: no matching roll found |
 | `xp_` | 66 | `apps/discord_bot/creation/experience_views.py`, `cocbot/characters/experience.py`, `apps/discord_bot/creation/review_views.py` and 8 more | experience packages |
 | other | 173 | `cocbot/campaigns/service.py`, `cocbot/occupations/service.py`, `cocbot/occupations/rules.py` and 71 more | plain-word families of fewer than 5 keys: `adjust`, `already`, `arch`, `archetype`, `assistant`, `base`, `basic`, `below`, `bio`, `budget`, `budgets`, `campaign`, `cannot`, `change`, `changed`, `channel`, `choices`, `choose`, `con`, `condition`, `confirm`, `convert`, `core`, `credit`, `ct`, `delete`, `development`, `diff`, `difficulty`, `enter`, `event`, `f`, `field`, `finish`, `first`, `footer`, `hr`, `int`, `join`, `keeper`, `keepers`, `kv`, `lang`, `low`, `manual`, `modal`, `mythos`, `no`, `note`, `occupation`, `over`, `own`, `panel`, `party`, `pick`, `picks`, `points`, `primary`, `psychoanalysis`, `reason`, `reconciled`, `remaining`, `remove`, `request`, `res`, `resource`, `result`, `review`, `ruleset`, `sanity`, `set`, `sfa`, `sfc`, `shot`, `slot`, `stat`, `table`, `talents`, `understanding`, `unknown`, `unspent`, `user` |
 
-4315 keys in 260 families; 178 rows of their own, 82 merged into other.
+4316 keys in 260 families; 178 rows of their own, 82 merged into other.
 
 ## Keys built from stored values
 

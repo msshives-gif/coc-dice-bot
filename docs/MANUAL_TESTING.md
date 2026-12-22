@@ -126,6 +126,15 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 - [ ] P: try to join with a draft investigator → refused; try to join twice → refused.
 
 ### Keeper Console
+- [ ] Prompt two active players for Listen. Roll for one. Check the public post names the other
+  and the Console lists neither. Repeat with a preset SAN loss. Check **Players still to roll**
+  names the remaining player and recover their button after restart.
+- [ ] On a successful SAN roll, check the roster and investigator page for one loss entry.
+  Enter zero and refresh. For a loss that brings two insanities, answer Mythos and the bout
+  on different posts. Neither ruling should remain.
+- [ ] Leave a psychic cost unpaid. Check the Keeper sees the reminder and only the player can pay.
+  After 30 minutes check the old button and `/rolls` for manual payment instructions. Repeat with
+  CON already due and finish the cost from `/rolls`.
 - [ ] K: `/keeper panel` → private roster with P's investigator and HP/MP/SAN/Luck `x/max`.
 - [ ] Pick the investigator → detail with resources, conditions (none), recent changes.
 - [ ] **Adjust**: HP `+0`/blank keeps; Luck `+5` applies immediately ("Saved"); HP `-3` with a reason shows a confirmation with `old → new`; **Cancel** leaves HP unchanged; **Confirm** saves.

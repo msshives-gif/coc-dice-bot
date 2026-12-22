@@ -212,6 +212,10 @@ class DeadButtonTests(unittest.TestCase):
         hits = pick(recovered, self.t.ada_id)
         hits.select._values = ["1"]
         self.t.arun(hits.select.callback(play.it(KEEPER, TABLE)))
+        with self.t.reader as conn:
+            conn.execute("UPDATE questions SET asked_at=datetime('now','-3 hours') WHERE damage_id=?", (post.damage_id,))
+        panel = self.t.keeper_cmd("panel", play.it(KEEPER, TABLE))[2]["embed"].description
+        self.assertEqual(panel.count("hits left to apply"), 1)
         recovered = reopen()[2]["view"]
         press = play.it(KEEPER, TABLE)
         self.t.arun(recovered.armour_button.callback(press))

@@ -9,11 +9,12 @@ from apps.discord_bot.play.wounds.fatal_first_aid import FatalChoiceView, FatalP
 from apps.discord_bot.play.wounds.heal_views import HealPickView, HealAgainView, offer_heal
 from cocbot.rolls.service import RollService
 from cocbot.rolls.opposed import answered, tie_luck
+from cocbot.campaigns.hits import dead
 from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators as repo
 from cocbot.pulp.states import Held
 from cocbot.pulp.roll_talents import Choice
-from cocbot.pulp.psychic import AlreadyPaid, pending_gate
+from cocbot.pulp.psychic import AlreadyPaid, needs_amount, pending_gate
 
 
 def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
@@ -99,6 +100,13 @@ def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
             return None
         if kind == "therapy.recorded":
             return rolls.roll_view(db_path, roll, name, lang)
+        if kind in ("psychic.pay", "psychic.amount"):
+            if dead(conn, roll.campaign_id, roll.investigator_id):
+                return None
+            try:
+                needs_amount(conn, q["user_id"], roll.id)  # The original deadline still applies.
+            except AlreadyPaid:
+                return None
         if kind == "psychic.pay":
             return rolls.RollActionsView(db_path, roll, name, lang, luck=False, psychic=data["charge"])
         if kind == "psychic.amount":

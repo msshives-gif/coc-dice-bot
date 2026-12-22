@@ -1,6 +1,6 @@
 # Keeper guide: running Pulp with the dice bot
 
-Commands go in the campaign channel. "Only you": only you see it. Buttons last 30 minutes.
+Use the campaign channel. “Only you” means a private reply. Button lifetimes vary.
 A button marked (Keeper) is yours; the bot refuses it to players.
 
 ## Before the first session
@@ -21,10 +21,11 @@ A button marked (Keeper) is yours; the bot refuses it to players.
   📚 Skill). You see only the public line ("Ada · Pilot (Boat) — → 65"); `/adjust` is in History.
 
 ## The Console: `/keeper panel`
-- **Waiting on you** lists what you owe ("use Tough Guy?", "blast shares left", "add the
-  condition?"), each linked to its post, with its age and `/rolls roll:N`. **Players still to
-  roll** lists rolls you can make for a player who is away. A failed push and a failed Sanity
-  roll (your involuntary action) stay 30 minutes from the roll, even after you rule.
+- **Waiting on you** includes successful SAN rolls awaiting a loss. Enter zero if none was lost.
+  A failed push or failed SAN reminder stays for 30 minutes even after you rule. Only the player
+  can settle a listed psychic cost. Follow a post link or use `/rolls roll:N` where shown.
+- **Players still to roll** names active players you can roll for. For ordinary party prompts,
+  check the public post. The Console includes party prompts with a preset loss or an award.
 - Inspect an investigator… → ❤️ Adjust HP·MP·SAN·Luck (Keeper), 🏷️ Add condition (Keeper),
   Remove condition (Keeper)…, 📝 Change sheet (Keeper), 📜 History.
 - Undo: 📜 History → Revert a change (Keeper)… → ✔️ Confirm (Keeper); the table sees
@@ -62,8 +63,8 @@ A button marked (Keeper) is yours; the bot refuses it to players.
 
 ## After a bot restart
 - Unless you press a dead button, the bot says nothing: open `/keeper panel`, read Waiting on
-  you. A dead button says "Recovered after restart or timeout." and offers a fresh one.
-  `/rolls roll:22` in the original channel brings a roll's buttons back. Never re-roll.
+  you. Recover a preset loss or award from its button. For a roll's available controls, use
+  `/rolls roll:22` in its original channel. Keep the original result.
 - Something looks wrong: `/report text:...` in that channel. Only you see the reply.
 
 ## What the bot does not do

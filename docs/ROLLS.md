@@ -198,6 +198,9 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
   The post heading and both history views show the final verdict. For an augmented use they show the
   augmented grade separately. A partial result during a run waits for the Keeper. The ruling and any
   subsequent Luck spend count for damage. The improvement tick still uses the skill's own dice.
+  A Keeper can reopen an available Sanity loss on a success too. Reverted damage remains
+  available through `/rolls` after it leaves the Console. For a psychic cost, the roller can
+  recover **Pay** within 30 minutes or finish a pending CON roll afterwards.
 * Private rolls: the result, the Luck prompt and the updated result are all ephemeral to the roller. In this fork a roll is private only when made with `hidden:True`, and a campaign participant cannot hide a `/check` in the campaign's channels (refused: the Keeper sees a participant's rolls there; docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels"). The campaign rule that made rolls private is no longer read. A participant's private roll stored before that change keeps its `roll` campaign event, which references the roll ID, and Keepers see it in the campaign history. A roll made since then never writes one; the one way a new line is still written is a talent applied, by a button still on screen, to a roll stored private before the change: the replacement is a new private roll with its own history line, logged for the Keeper like the first roll (docs/PULP.md, "Talents in play").
 * Public rolls: the Luck confirmation is private; only the updated public result is visible to others.
 

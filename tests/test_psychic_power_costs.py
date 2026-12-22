@@ -4,6 +4,8 @@ Ada (Pulp, in Masks at TABLE, Psychic Power, Divination 50): MP at most 9 (POW 4
 a 4 takes MP 9 to 5, once.
 """
 import unittest
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 from types import SimpleNamespace
 
 from tests import test_keeper_adjust as rs
@@ -40,6 +42,57 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         i = play.it(ALICE, channel, message=message or Message())
         self.arun(button.callback(i))
         return i
+
+    def test_keeper_sees_the_players_unsettled_cost_through_con(self):
+        from cocbot.campaigns.questions import keeper_waiting
+
+        def waiting():
+            return [q.roll_id for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)]
+
+        self.put(mp=2)
+        view = self.check("Divination", 30)
+        self.assertEqual(waiting(), [view.roll_id])
+        play.feed(6)
+        con = self.press(view.psychic_button).response.calls[0][2]["view"].con_button
+        self.advance_clock()
+        self.assertEqual(waiting(), [view.roll_id])
+        play.feed(0, 2)
+        self.press(con)
+        self.assertFalse(waiting())
+
+    def advance_clock(self):
+        clock = patch("cocbot.rolls.service.datetime")
+        clock.start().now.return_value = datetime.now(timezone.utc) + timedelta(minutes=45)
+        self.addCleanup(clock.stop)
+
+    def test_expired_pay_explains_the_manual_charge_in_both_recovery_paths(self):
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.campaigns.questions import keeper_waiting
+        view = self.check("Divination", 30)
+        self.advance_clock()
+        self.assertFalse(keeper_waiting(self.reader, self.cid, keeper=KEEPER))
+        fresh, line = recover(self.db, ALICE, TABLE, "en", custom=view.psychic_button.custom_id)
+        self.assertIsNone(fresh)
+        self.assertIn("/adjust", line)
+        history = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(history, view.roll_id))
+        answer = history.response.calls[0]
+        self.assertTrue(any("/adjust" in field.value for field in answer[2]["embed"].fields))
+        self.assertFalse(any("Pay the cost" in b.label for b in getattr(answer[2].get("view"), "children", ())))
+
+    def test_no_psychic_debt_or_manual_charge_for_a_dead_hero(self):
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.campaigns.questions import keeper_waiting
+        view = self.check("Divination", 30)
+        self.kadjust(hp="-25")
+        self.assertNotIn("psychic", [q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)])
+        self.advance_clock()
+        _, line = recover(self.db, ALICE, TABLE, "en", custom=view.psychic_button.custom_id)
+        self.assertNotIn("/adjust", line or "")
+        history = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(history, view.roll_id))
+        fields = history.response.calls[0][2]["embed"].fields
+        self.assertFalse(any("/adjust" in field.value for field in fields))
 
     def test_only_successful_clairvoyance_warns_about_mythos_exposure(self):
         self.reader.execute("UPDATE investigator_talents SET note='clairvoyance' WHERE investigator_id=?",

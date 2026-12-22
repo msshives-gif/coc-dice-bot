@@ -848,28 +848,58 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertIn("炸药", play.text_of(retry.response.calls[0]))
         self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(1,)])
 
+    def test_reverting_the_first_shot_leaves_the_second_to_assign(self):
+        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.combat_apply import apply_damage
+        with self.reader as conn:
+            conn.execute("UPDATE investigator_weapons SET attacks='1 (3)' WHERE name='.38 revolver'")
+        shot = self.check("Handgun", 1, 2, 0, 5, 5, 0, 3, 7, shots=2, weapon=".38 revolver")
+        damage = shot.response.calls[0][2]["view"].damage_id
+        apply_damage(self.reader, KEEPER, damage, self.ada_id, hit_numbers=[1])
+        CampaignService(self.reader).revert(KEEPER, self.cid, self.last_event())
+        self.assertIn("hits_left", [q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)])
+        apply_damage(self.reader, KEEPER, damage, self.erin_id, hit_numbers=[2])
+        self.assertEqual((self.values()[0], self.values(self.erin_id)[0]), (24, 17))
+
+    def grenade_distance(self, view, iid, *, last=False):
+        press = play.it(KEEPER, TABLE)
+        self.arun(view.apply_button.callback(press))
+        menu = press.response.calls[0][2]["view"]
+        if last:
+            self.assertEqual([o.value for o in menu.select.options], [str(iid)])
+        menu.select._values = [str(iid)]
+        pick = play.it(KEEPER, TABLE)
+        self.arun(menu.select.callback(pick))
+        return pick.response.calls[0][2]["view"]
+
+    def test_reverting_a_grenade_share_keeps_another_players_distance(self):
+        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.service import CampaignService
+        roll = self.check("Throw", 5, 1, weapon="list:grenade")
+        view = self.damage(roll, "grenade", 5, 6, 6, 6).response.calls[0][2]["view"]
+        erin = self.grenade_distance(view, self.erin_id)
+        ada = self.grenade_distance(view, self.ada_id)
+        self.arun(ada.children[2].callback(play.it(KEEPER, TABLE)))
+        self.assertEqual(self.values()[0], 19)
+        CampaignService(self.reader).revert(KEEPER, self.cid, self.last_event())
+        due = keeper_waiting(self.reader, self.cid, keeper=KEEPER)
+        self.assertIn(("damage.ring", "Erin"), [(q.kind, q.name) for q in due])
+        self.arun(erin.children[2].callback(play.it(KEEPER, TABLE)))
+        self.assertEqual((self.values()[0], self.values(self.erin_id)[0]), (24, 19))
+
     def test_one_grenade_can_hit_the_thrower_and_another_hero_once_each(self):
         from cocbot.characters.sheet_edit import SheetRestService
         SheetRestService(self.reader).set_armour(ERIN, self.erin_id, 2)
         roll = self.check("Throw", 5, 1, weapon="list:grenade")
         view = self.damage(roll, "grenade", 5, 6, 6, 6).response.calls[0][2]["view"]
-
-        def apply(iid, ring):
-            press = play.it(KEEPER, TABLE)
-            self.arun(view.apply_button.callback(press))
-            menu = press.response.calls[0][2]["view"]
-            if iid == self.erin_id:
-                self.assertEqual([o.value for o in menu.select.options], [str(self.erin_id)])
-            menu.select._values = [str(iid)]
-            pick = play.it(KEEPER, TABLE)
-            self.arun(menu.select.callback(pick))
-            self.arun(pick.response.calls[0][2]["view"].children[ring].callback(play.it(KEEPER, TABLE)))
-
-        apply(self.ada_id, 2)                             # 23 quartered to 5
+        ada = self.grenade_distance(view, self.ada_id)
+        self.arun(ada.children[2].callback(play.it(KEEPER, TABLE)))  # 23 quartered to 5
         recovered = play.it(KEEPER, TABLE)
         self.arun(self.bot.tree.get_command("rolls").callback(recovered, roll=view._damage().roll_id))
         view = recovered.response.calls[0][2]["view"]
-        apply(self.erin_id, 1)                            # 11 less armour 2
+        erin = self.grenade_distance(view, self.erin_id, last=True)
+        self.arun(erin.children[1].callback(play.it(KEEPER, TABLE)))  # 11 less armour 2
         done = play.it(KEEPER, TABLE)
         self.arun(view.apply_button.callback(done))
         self.assertNotIn("view", done.response.calls[0][2])
@@ -890,6 +920,18 @@ class CombatTests(rs.KeeperAdjustBase):
         self.arun(form.on_submit(play.it(KEEPER, TABLE)))
         panel = self.keeper_cmd("panel", play.it(KEEPER, TABLE))[2]["embed"].description
         self.assertIn("apply NPC damage", panel)
+        from cocbot.combat_apply import apply_damage
+        from cocbot.campaigns.service import CampaignService
+        damage, rid = self.q("SELECT damage_id, roll_id FROM combat_damage ORDER BY damage_id DESC LIMIT 1")[0]
+        apply_damage(self.reader, KEEPER, damage, self.ada_id)
+        event = self.q("SELECT event_id FROM campaign_events WHERE field='hp' ORDER BY event_id DESC LIMIT 1")[0][0]
+        CampaignService(self.reader).revert(KEEPER, self.cid, event)
+        panel = self.keeper_cmd("panel", play.it(KEEPER, TABLE))[2]["embed"].description
+        self.assertNotIn("apply NPC damage", panel)
+        history = play.it(KEEPER, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(history, rid))
+        self.assertTrue(any("Apply to" in (getattr(b, "label", "") or "")
+                            for b in history.response.calls[0][2]["view"].children))
 
     def test_a_keepers_number_roll_with_a_list_weapon(self):
         """A Keeper's non-player character had no damage button. /check 50 weapon: carries one;

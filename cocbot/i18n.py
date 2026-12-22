@@ -253,6 +253,7 @@ CATALOG: Dict[str, tuple] = {
     "wl_belief_first": ("belief: convert?", "信念：转为相信？"),
     "wl_int": ("roll INT", "进行智力检定"),
     "wl_loss": ("enter Sanity loss", "输入理智损失"),
+    "wl_psychic": ("player owes psychic cost", "玩家尚未支付超能力消耗"),
     "wl_recovery": ("end insanity?", "结束疯狂状态？"),
     "wl_amnesia": ("restore talents?", "恢复天赋？"),
     "wl_talent": ("pick the talent’s effect", "选择天赋效果"),

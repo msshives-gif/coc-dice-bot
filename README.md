@@ -130,7 +130,8 @@ Built as a personal passion project to support real tabletop play rather than a 
   their own ready investigators (**/campaign join**). The investigator stays owned by the player
 * An investigator has one HP / MP / SAN / Luck, the same everywhere. It plays in one campaign at a
   time, and while it does those values change only through that campaign's channels (`/adjust` there)
-* **/keeper panel** (private): roster, investigator detail, adjust HP/MP/SAN/Luck (`7`, `+2`, `-3`,
+* **/keeper panel** (private) shows pending rulings and players still to roll. It also
+  offers the roster, investigator detail, HP/MP/SAN/Luck adjustments (`7`, `+2`, `-3`,
   with an optional reason; decreases and 0 need confirmation), condition labels, history with revert
 * **/adjust** (a player, their own investigator, in the campaign's channel) and **/keeper adjust** (a Keeper,
   any participant): change HP/MP/SAN/Luck in one command with the same `7` / `+2` / `-3`; posted in the

@@ -35,7 +35,7 @@ from cocbot.db import repo_investigators as repo
 from cocbot.pulp.service import PulpService
 from cocbot.ui.pulp_text import state_lines, wound_text
 from cocbot.pulp.states import UNCONSCIOUS_CON, held
-from cocbot.campaigns.hits import plan
+from cocbot.campaigns.hits import dead, plan
 from cocbot.db.one_tx import one_tx
 from cocbot.campaigns.questions import check
 from cocbot.characters.check_target import CheckTargetError
@@ -244,10 +244,23 @@ def roll_lines(conn, roll, lang: str) -> List[str]:
 
 
 def detail_line(db_path: str, roll_id: int, lang: str) -> Optional[str]:
-    """/rolls roll:N: the cost paid on the roll, if any."""
+    """/rolls roll:N: a stored cost, or how to pay after the button has expired."""
     with get_conn(db_path) as conn:
         p = stored(conn, roll_id)
-    return cost_line(p, lang) if p is not None else None
+        if p is not None:
+            return cost_line(p, lang)
+        question = conn.execute("SELECT user_id, campaign_id, investigator_id FROM questions "
+                                "WHERE roll_id=? AND kind='psychic.pay' AND status='open' LIMIT 1",
+                                (roll_id,)).fetchone()
+        if question and not dead(conn, question["campaign_id"], question["investigator_id"]):
+            try:
+                needs_amount(conn, question["user_id"], roll_id)
+            except AlreadyPaid:
+                pass
+            except CharacterError as exc:
+                if getattr(exc.args[0], "code", None) == "np_expired":
+                    return localize(exc.args[0], lang)
+    return None
 
 
 async def _send(interaction: discord.Interaction, text: str, private: bool, view=None) -> None:
