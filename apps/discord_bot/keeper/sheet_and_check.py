@@ -89,6 +89,18 @@ def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: o
                       show_conditions=code == "ks_concealed_line")
 
 
+def _posted_card(message, roll, lang: str) -> dict:
+    """The Keeper's private card once its result is public: as it stands, without the line saying only they see it.
+    Empty when the message has no such line (a button recovered after a restart or from /rolls)."""
+    line = "\n" + render("ks_concealed_line", lang, name=roll.investigator_name or "?")
+    for embed in getattr(message, "embeds", None) or ():
+        if line in (embed.description or ""):
+            card = embed.copy()
+            card.description = embed.description.replace(line, "", 1)
+            return {"embed": card}
+    return {}
+
+
 async def check_command(db_path: str, interaction: discord.Interaction, investigator: str, subject: str,
                         difficulty: str, bonus: int, penalty: int, campaign: Optional[str]) -> None:
     ctx = campaign_command_context(db_path, interaction)
@@ -221,7 +233,9 @@ class PostConcealedView(announcer.View):
         hold(buttons.get("view"), sent)
         self.stop()
         try:
-            await interaction.edit_original_response(content=render("ks_posted_done", ctx.lang), view=None)
+            await interaction.edit_original_response(content=render("ks_posted_done", ctx.lang), view=None,
+                                                     **_posted_card(getattr(interaction, "message", None), roll,
+                                                                    self.lang))
         except discord.HTTPException:                   # pragma: no cover - the private message is gone
             log.warning("campaign %s: could not update the Keeper's concealed check", self.campaign_id)
 

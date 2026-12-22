@@ -3,6 +3,7 @@ concealed check"). Mocked interactions, a real temporary database. Ada (ALICE) p
 Psychology is set to 60, so 10 is an Extreme success.
 """
 import unittest
+from types import SimpleNamespace
 
 from engine.rolling import dice
 from tests.fakes import HAVE_DISCORD
@@ -83,9 +84,10 @@ class KeeperConcealedChecksTests(unittest.TestCase):
         from apps.discord_bot.play.rolls.roll_history import recent_embed
         self.assertNotIn("Psychology", recent_embed(self.db, ALICE, "en").description or "")
 
-    def press(self, view, channel=TABLE):
+    def press(self, view, channel=TABLE, embeds=()):
         """Post it; the Keeper's private message as edited after the post, if it was."""
         press = it(KEEPER, channel)
+        press.message = SimpleNamespace(embeds=list(embeds))
         press.edited = []
 
         async def edit_original_response(**kw):
@@ -145,6 +147,14 @@ class KeeperConcealedChecksTests(unittest.TestCase):
         with self.conn() as c:
             self.assertEqual(c.execute("SELECT count(*) FROM campaign_events WHERE kind='concealed_post'")
                              .fetchone()[0], 1)
+
+    def test_the_card_stops_saying_secret_once_posted(self):
+        kw = self.concealed()[2]
+        before = kw["embed"].description.splitlines()
+        (secret,) = [n for n in before if "only you see it" in n]
+        (edited,) = self.press(kw["view"], embeds=[kw["embed"]]).edited
+        self.assertEqual(edited["content"], "Posted in the campaign's channel.")
+        self.assertEqual(edited["embed"].description.splitlines(), [n for n in before if n != secret])
 
     def test_post_it_posts_once(self):
         view = self.concealed()[2]["view"]

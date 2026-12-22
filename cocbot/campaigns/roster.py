@@ -152,8 +152,12 @@ class CampaignRoster(Membership):
 
     def channels(self, actor_id: object, campaign_id: int) -> List[str]:
         self.get(actor_id, campaign_id)
-        return [r[0] for r in self.conn.execute(
-            "SELECT channel_id FROM campaign_channels WHERE campaign_id=? ORDER BY utc_epoch(added_at) NULLS LAST", (int(campaign_id),))]
+        return self.linked_channels(campaign_id)
+
+    def linked_channels(self, campaign_id: int) -> List[str]:
+        """The campaign's channels in the order they were linked. No role check: `/campaign info` shows them."""
+        return [r[0] for r in self.conn.execute("SELECT channel_id FROM campaign_channels WHERE campaign_id=? "
+                                                "ORDER BY utc_epoch(added_at) NULLS LAST, rowid", (int(campaign_id),))]
 
     def _check_channel_free(self, channel_id: object, campaign_id: Optional[int] = None) -> None:
         # a link an ended campaign still holds (none since the end unlinks them) does not hold the

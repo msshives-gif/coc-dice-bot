@@ -446,6 +446,22 @@ class ThreadTests(rs.KeeperAdjustBase):
         self.assertTrue(view.is_finished())
         forum.send.assert_not_awaited()
 
+    def test_campaign_info_lists_the_linked_channels_in_link_order(self):
+        from apps.discord_bot.campaigns.campaign_cog import CampaignCog
+        cog = CampaignCog(self.bot, self.db)
+
+        def info(user):
+            it = play.it(user, TABLE)
+            self.arun(cog.app_command.get_command("info").callback(cog, it))
+            return it.response.calls[0][2]["embed"].description.splitlines()
+
+        self.assertIn(f"Linked channels: <#{TABLE}>", info(KEEPER))
+        forum = TABLE - 1000                                # a lower id than #table, linked later
+        with self.conn() as c:
+            CampaignService(c).link_channel(KEEPER, self.cid, forum, GUILD)
+        for user in (KEEPER, ALICE, 987):                   # the Keeper, a player, someone outside the campaign
+            self.assertIn(f"Linked channels: <#{TABLE}>, <#{forum}>", info(user))
+
     def test_announcement_and_end_use_message_channel_after_media_link(self):
         svc = CampaignService(self.reader)
         svc.unlink_channel(KEEPER, self.cid, TABLE)

@@ -960,6 +960,7 @@ CATALOG: Dict[str, tuple] = {
     "camp_info_none": ("This channel is not linked to a campaign.", "本频道未关联任何团。"),
     "camp_info_body": ("Keeper: {keeper}\nYour role: {role}\nRules v{version}: {rules}",
                        "守秘人：{keeper}\n你的身份：{role}\n规则 v{version}：{rules}"),
+    "camp_info_channels": ("Linked channels: {channels}", "关联频道：{channels}"),
     "camp_info_playing": ("Your investigator here: **{name}**", "你在本团的调查员：**{name}**"),
     "camp_joined": ("✅ **{name}** joined **{campaign}**. It plays with its own HP, MP, SAN and Luck, as they are now.",
                     "✅ **{name}** 已加入 **{campaign}**。它在团中使用自己当前的 HP、MP、理智和幸运。"),

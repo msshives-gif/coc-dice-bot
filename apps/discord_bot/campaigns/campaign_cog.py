@@ -132,6 +132,7 @@ class CampaignCog(CampaignCogBase, group_name="campaign", group_description="Cam
                                   "AND status='active'", (camp.id,)).fetchone()
             role = svc.role_of(camp.id, interaction.user.id)
             cctx = svc.context(interaction.user.id, ctx.channel_id)
+            channels = [f"<#{c}>" for c in svc.linked_channels(camp.id)]
         body = render("camp_info_body", ctx.lang, keeper=mention(keeper[0]) if keeper else "—",
                       role={c: role_name(role, c) for c in ("en", "zh")} if role else "—", version=version,
                       rules={c: rules_summary(rules, c) for c in ("en", "zh")})   # each language once
@@ -139,6 +140,8 @@ class CampaignCog(CampaignCogBase, group_name="campaign", group_description="Cam
         body += "\n" + render("pp_camp_ruleset", ctx.lang, ruleset=ruleset)
         if rules.allow_other_ruleset:
             body += "\n" + render("pp_camp_other_allowed", ctx.lang, ruleset=ruleset)
+        body += "\n" + render("camp_info_channels", ctx.lang,
+                              channels={"en": ", ".join(channels), "zh": "、".join(channels)})
         if cctx is not None:
             body += "\n" + render("camp_info_playing", ctx.lang, name=cctx.investigator.name)
         embed = discord.Embed(title=render("camp_info_title", ctx.lang, name=camp.name)[:256], description=body,
