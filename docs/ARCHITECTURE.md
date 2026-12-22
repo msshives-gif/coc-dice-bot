@@ -60,7 +60,7 @@ For spending and recovery see `cocbot/ui/luck_text.py`. For tables and random ta
 
 ### Import exceptions
 
-Stored questions call the campaign service for
+Two top-level imports still go up this order. Stored questions call the campaign service for
 permissions and participation. The characteristics module saves and validates characteristic
 arrangements during creation.
 See `tools/layers_allowed.txt` for the individual imports and the exceptions inside functions.

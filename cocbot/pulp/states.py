@@ -22,7 +22,6 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from cocbot import event_kinds as ek
-from cocbot.event_kinds import HP_HIT as HIT_AT_ZERO, DYING_ROLL
 from cocbot.i18n import render, Msg
 from cocbot.rulesets import PULP
 
@@ -491,7 +490,7 @@ def dying_removed(changes: Sequence[StateChange]) -> List[StateChange]:
 __all__ = [
     "CLEARED_BY_GAIN", "DEAD", "DYING", "Held", "KEYS", "LABELS", "StateChange", "UNCONSCIOUS_CON",
     "UNCONSCIOUS_ZERO", "after_hp", "after_revert", "con_failed", "dying_added", "con_zero_dead",
-    "con_zero_refusal", "DYING_ROLL", "HIT_AT_ZERO", "after_avoid_death", "wound_marks", "reconcile",
+    "con_zero_refusal", "after_avoid_death", "wound_marks", "reconcile",
     "ruleset_changed", "dead_added", "drop_unfit", "later_lines", "mark_back_refusal", "removed_by", "unfit",
     "dying_failed", "dying_removed", "held", "held_keys", "keys_of", "state_name",
 ]
