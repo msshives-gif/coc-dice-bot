@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cocbot.bug_reports import place
 from cocbot.config import settings
 from cocbot.db.connection import connect
+from cocbot.db.migrate import check_database
 from cocbot.i18n import render
 from cocbot.preferences import language_from_locale
 
@@ -97,6 +98,7 @@ def main():
         sys.exit(render("rep_missing_db", lang, path=args.db))
     try:
         with closing(connect(args.db)) as conn, conn:
+            check_database(conn)
             result = _execute(conn, args)
     except (sqlite3.Error, OverflowError) as error:
         sys.exit(render("rep_error", lang, error=error))

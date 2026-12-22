@@ -26,7 +26,7 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple, Union
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.errors import InvalidState, ValidationError
-from cocbot.config import repo_root
+from cocbot.config import private_path, settings
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, skill_names
 from cocbot.pulp.data import expand_skills
@@ -86,7 +86,7 @@ def _entries(raw) -> Tuple[Entry, ...]:
 
 @lru_cache(maxsize=None)
 def packages() -> Tuple[Package, ...]:
-    data = json.loads((repo_root() / "data" / "experience_packages.json").read_text(encoding="utf-8"))
+    data = json.loads(private_path(settings.DATA_DIR / "experience_packages.json").read_text(encoding="utf-8"))
     if data.get("schema") != 1:
         raise ValueError("experience_packages.json: unsupported schema")
     out = []

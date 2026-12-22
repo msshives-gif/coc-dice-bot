@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cocbot.config import settings  # noqa: E402
 from cocbot.db.connection import connect  # noqa: E402
+from cocbot.db.migrate import check_database  # noqa: E402
 
 _CONTROL = ("begin", "commit", "end", "rollback", "savepoint", "release")
 _COMMENTS = re.compile(r"\A(?:\s+|--[^\n]*(?:\n|\Z)|/\*.*?(?:\*/|\Z))*", re.S)
@@ -131,6 +132,12 @@ def main() -> int:
         return 1
     conn = connect(args.db)
     try:
+        try:
+            check_database(conn)
+        except sqlite3.DatabaseError as exc:
+            # Let run() report a non-database file on the offending statement as before.
+            if exc.sqlite_errorcode != sqlite3.SQLITE_NOTADB:
+                raise
         if args.sql:
             results = []
             for statement in args.sql:

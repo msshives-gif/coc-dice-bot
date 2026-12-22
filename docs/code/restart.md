@@ -13,8 +13,8 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
 - **Every view and form.** The bot registers no persistent views: there is no `add_view`,
   `add_dynamic_items`, `DynamicItem` or `on_interaction` anywhere in `apps/`. `apps/discord_bot/main.py::CocBot.setup_hook`
   checks the configured test bot ID and closes on mismatch. It calls `cocbot/bootstrap.py::bootstrap`
-  to migrate the database and sync the occupation catalogues, logs issue-link
-  status, adds cogs, registers free commands and syncs globally. Only after a successful upload does it
+  to migrate the database and sync the occupation catalogues. It logs issue-link status for `/report`,
+  adds cogs, registers free commands and syncs globally. Only after a successful upload does it
   clear legacy commands in `DISCORD_GUILD_ID`, if set. A view built with `timeout=None` (`apps/discord_bot/play/sanity/pulp_amnesia.py::AmnesiaView`) lasts only as long as
   the process.
 - **Plain buttons.** A button that is not a stored question, and is not one of the id-carrying buttons listed
@@ -338,7 +338,7 @@ offered.
 
 ### `/rolls roll:N`
 
-`apps/discord_bot/main.py::register_commands` passes the recovery function to
+`apps/discord_bot/coc_commands.py::register_rolls` passes the recovery function to
 `apps/discord_bot/play/rolls/roll_history.py::register_rolls`. With a roll number, `/rolls` calls
 `apps/discord_bot/recovery/dead_buttons.py::recover_roll_controls` and shows the roll's detail privately with whatever controls
 come back. The reply is private; a control pressed from it posts as the original would have. Controls come

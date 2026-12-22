@@ -14,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
-from cocbot.config import repo_root
+from cocbot.config import private_path, settings
 from cocbot.i18n import render
 
 CHARACTERISTICS = ("STR", "CON", "SIZ", "DEX", "APP", "INT", "POW", "EDU")
@@ -53,12 +53,12 @@ SLOT_KINDS = ("fixed", "choose", "any")
 
 
 def data_dir() -> Path:
-    return repo_root() / "data" / "pulp"
+    return private_path(settings.DATA_DIR / "pulp")
 
 
 def occupations_path() -> Path:
     """The Pulp occupation catalogue (same schema as data/occupations/occupations.json)."""
-    return data_dir() / "occupations.json"
+    return private_path(data_dir() / "occupations.json")
 
 
 @dataclass(frozen=True)
@@ -219,7 +219,7 @@ class RollTable:
 
 @lru_cache(maxsize=None)
 def _raw(name: str) -> dict:
-    data = json.loads((data_dir() / name).read_text(encoding="utf-8"))
+    data = json.loads(private_path(data_dir() / name).read_text(encoding="utf-8"))
     if data.get("schema") != 1:
         raise ValueError(f"{name}: unsupported schema {data.get('schema')}")
     if name == "tables.json":

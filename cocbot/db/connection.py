@@ -6,16 +6,17 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Iterator, Optional, Union
 
-from cocbot.config import settings
+from cocbot.config import GAME, database_path, settings
+from cocbot.game import resolve
 from cocbot.i18n import utc_epoch
 
 PathLike = Union[str, Path]
 
 
 def install_functions(conn: sqlite3.Connection, path=None) -> None:
-    from cocbot.db.sheet_outbox import install
     conn.create_function("utc_epoch", 1, utc_epoch, deterministic=True)
-    install(conn, path)
+    for installer in GAME.schema.functions:
+        resolve(installer)(conn, path)
 
 
 def connect(db_path: Optional[PathLike] = None) -> sqlite3.Connection:
@@ -25,13 +26,17 @@ def connect(db_path: Optional[PathLike] = None) -> sqlite3.Connection:
     keys are enforced and rows are addressable by column name.
     ``":memory:"`` is accepted for tests.
     """
-    path = str(db_path) if db_path is not None else str(settings.DB_PATH)
+    path = database_path(str(db_path) if db_path is not None else str(settings.DB_PATH))
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=10)
     conn.row_factory = sqlite3.Row
-    install_functions(conn, path)
-    conn.execute("PRAGMA foreign_keys = ON;")
+    try:
+        install_functions(conn, path)
+        conn.execute("PRAGMA foreign_keys = ON;")
+    except BaseException:
+        conn.close()
+        raise
     return conn
 
 

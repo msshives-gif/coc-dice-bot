@@ -7,9 +7,9 @@ covers it, and whether what it posts has to work again after a restart.
 
 The bot builds its command tree in `apps/discord_bot/main.py::CocBot.setup_hook`. It adds four cogs (`CharacterCog`,
 `CampaignCog`, `KeeperCog`, `PulpCog`, each a `commands.GroupCog` that is one top-level group) and then calls
-`apps/discord_bot/main.py::register_commands`. That function registers `/report`, `/roll`, `/check`, `/rolls` and `/language`
-in that order, sets the error handler and calls `apps/discord_bot/keeper/adjust_commands.py::register_adjust`
-for the top-level `/adjust`. Nothing else adds commands. The bot registers no context-menu commands.
+`apps/discord_bot/main.py::register_commands`. It follows the order in `cocbot/coc.py::GAME` for
+`/report`, `/roll`, `/check`, `/rolls`, `/language` and `/adjust`, then sets the error handler.
+The bot registers no context-menu commands.
 
 Every command goes through the wrapper in `apps/discord_bot/posts/announcer.py`:
 
@@ -159,8 +159,8 @@ question (`apps/discord_bot/play/luck/pulp_views.py::confirm_then_post`).
 
 ### Top-level commands
 
-`apps/discord_bot/main.py::register_commands` defines the handlers for `/report` and `/language` directly.
-It calls the registration functions below for the other commands.
+`apps/discord_bot/coc_commands.py::register_report` and `apps/discord_bot/coc_commands.py::register_language`
+define the handlers for `/report` and `/language`. The same file wires autocomplete into `/check` and recovery into `/rolls`.
 
 | Command | Handler | Does the work | Test | Restart |
 |---|---|---|---|---|

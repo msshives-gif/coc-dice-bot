@@ -5,7 +5,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+try:
+    from dotenv import dotenv_values, load_dotenv
+except ImportError:  # offline tools and installations without the optional dependency
+    dotenv_values = load_dotenv = None
+
 from cocbot.i18n import render
+from cocbot.launch import names_original, os_path, same_file, token_bot_id, valid_id
+from cocbot.startup import DEFAULT, current
+
+GAME = current()
+PREFIX = GAME.env_prefix
 
 
 def repo_root() -> Path:
@@ -13,34 +23,99 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-def _load_dotenv() -> None:
-    """Load COC_ENV_FILE or, by default, ``<repo>/.env`` if python-dotenv is installed.
+def _load_dotenv() -> dict[str, str]:
+    """Only the original launcher accepts an inherited token or an optional file."""
+    path = repo_root() / GAME.env_file
+    if GAME is DEFAULT:
+        named = os.getenv(PREFIX + "ENV_FILE", "").strip()
+        if named and not Path(named).is_file():
+            raise SystemExit(render("sfc_env_file_missing", path=named))
+        if load_dotenv:
+            load_dotenv(named or path, override=False)
+        return {}  # Settings reads the environment at construction, as before.
 
-    Real environment variables always win over the file. A COC_ENV_FILE naming no file stops the start: falling back
-    to ``.env`` or the defaults would run with settings nobody chose.
-    """
-    named = os.getenv("COC_ENV_FILE", "").strip()
-    if named and not Path(named).is_file():
-        raise SystemExit(render("sfc_env_file_missing", path=named))
+    # Use the declared file alone. Do not let dotenv search parents, expand an
+    # inherited secret or silently prefer one already in the process.
     try:
-        from dotenv import load_dotenv
-    except ImportError:  # optional dependency
-        return
-    load_dotenv(named or repo_root() / ".env", override=False)
+        reserved = os.getenv(DEFAULT.env_prefix + "ENV_FILE", "").strip()
+        if (path.is_symlink() or names_original(path, repo_root() / DEFAULT.env_file)
+                or (reserved and os_path(path).resolve() == os_path(Path(reserved)).resolve())):
+            raise SystemExit(f"{GAME.title} needs its own settings file.")
+        if not path.is_file():
+            raise SystemExit(f"{GAME.title} settings file is missing: {path}")
+        if path.stat().st_nlink != 1:
+            raise SystemExit(f"{GAME.title} needs its own settings file.")
+        if dotenv_values is None:
+            raise SystemExit(f"Install python-dotenv to load settings for {GAME.title}.")
+        with path.open(encoding="utf-8") as stream:
+            values = dotenv_values(stream=stream, interpolate=False)
+    except (OSError, RuntimeError, UnicodeError):
+        raise SystemExit(f"Cannot read {GAME.title} settings file: {path}") from None
+    token = values.get("DISCORD_TOKEN") or ""
+    if "DISCORD_TOKEN" in os.environ or not token.strip() or "${" in token:
+        raise SystemExit(f"Set DISCORD_TOKEN directly in {path} and remove it from the environment.")
+    expected = values.get(PREFIX + "APPLICATION_ID") or ""
+    if not valid_id(expected):
+        raise SystemExit(f"Set {PREFIX}APPLICATION_ID to the numeric Discord application ID in {path}.")
+    actual = token_bot_id(token)
+    if actual and actual != expected:
+        raise SystemExit(f"The token for {GAME.title} identifies bot {actual}, expected {expected}. Stopping before login.")
+    return {k: v for k, v in values.items() if v is not None}
 
 
-_load_dotenv()
+_file = _load_dotenv()
+
+
+def setting(name: str, default: str = "") -> str:
+    """Only the original deployment takes values from the process environment."""
+    if GAME is DEFAULT:
+        return os.getenv(name, default)
+    return _file.get(name, default)
+
+
+def _data_dir() -> Path:
+    root = repo_root() / GAME.data_dir
+    if GAME is not DEFAULT:
+        original = (repo_root() / DEFAULT.data_dir).resolve()
+        resolved = os_path(root).resolve()
+        if resolved.is_relative_to(original) or original.is_relative_to(resolved):
+            raise SystemExit(f"{GAME.title} needs a separate data directory.")
+    return root
+
+
+def private_path(path: Path) -> Path:
+    """Keep other deployments' files under their own data directory, including through links."""
+    if GAME is not DEFAULT:
+        path = os_path(path)
+        root = _data_dir().resolve()
+        if (not path.resolve().is_relative_to(root) or path.is_symlink()
+                or (path.is_file() and path.stat().st_nlink != 1)):
+            raise SystemExit(f"Use a separate file under {root} for {GAME.title}.")
+    return path
+
+
+def database_path(path: str) -> str:
+    if GAME is DEFAULT or path == ":memory:":
+        return path
+    target = private_path(Path(path))
+    reserved = os.getenv(DEFAULT.env_prefix + "DB_PATH")
+    if (target.resolve() == _data_dir().resolve() or (reserved and same_file(target, Path(reserved)))
+            or same_file(target, repo_root() / GAME.env_file)):
+        raise SystemExit(f"{GAME.title} needs its own database path.")
+    target = target.resolve()
+    if not target.exists() and any(os.path.lexists(str(target) + suffix) for suffix in ("-journal", "-wal", "-shm")):
+        raise SystemExit(f"Cannot create {target} for {GAME.title}. A SQLite sidecar already exists.")
+    return str(target)
 
 
 def kit_bot_id() -> Optional[str]:
-    """COC_TEST_BOT_ID as set, or None when it is unset or blank: a stray empty line in the live service's file must
-    not make it a test instance (scripts/run_test_bot.py refuses a blank one for a test start)."""
-    raw = os.getenv("COC_TEST_BOT_ID")
+    """A stray blank test ID must not turn the live service into a test instance."""
+    raw = os.getenv(PREFIX + "TEST_BOT_ID") if GAME is DEFAULT else None
     return raw if raw is not None and raw.strip() else None
 
 
 def _optional_int(name: str) -> Optional[int]:
-    raw = os.getenv(name, "").strip()
+    raw = setting(name).strip()
     return int(raw) if raw.isdigit() and int(raw) != 0 else None
 
 
@@ -48,29 +123,28 @@ def _optional_int(name: str) -> Optional[int]:
 class Settings:
     # Paths
     ROOT: Path = field(default_factory=repo_root)
-    DATA_DIR: Path = field(default_factory=lambda: repo_root() / "data")
+    DATA_DIR: Path = field(default_factory=_data_dir)
     DB_PATH: Path = field(
-        default_factory=lambda: Path(os.getenv("COC_DB_PATH") or (repo_root() / "data" / "coc_bot.sqlite3"))
+        default_factory=lambda: Path(setting(PREFIX + "DB_PATH") or (repo_root() / GAME.db_default))
     )
 
     # Dashboard
-    DASHBOARD_HOST: str = field(default_factory=lambda: os.getenv("COC_DASH_HOST", "127.0.0.1"))
-    DASHBOARD_PORT: int = field(default_factory=lambda: int(os.getenv("COC_DASH_PORT", "8000")))
+    DASHBOARD_HOST: str = field(default_factory=lambda: setting(PREFIX + "DASH_HOST", "127.0.0.1"))
+    DASHBOARD_PORT: int = field(default_factory=lambda: int(setting(PREFIX + "DASH_PORT", "8000")))
 
     # Discord
-    DISCORD_TOKEN: str = field(default_factory=lambda: os.getenv("DISCORD_TOKEN", ""))
+    DISCORD_TOKEN: str = field(default_factory=lambda: setting("DISCORD_TOKEN"), repr=False)
+    APPLICATION_ID: Optional[str] = field(default_factory=lambda: _file.get(PREFIX + "APPLICATION_ID"))
     # Optional: a development guild for instant slash-command sync. Never required.
-    DISCORD_GUILD_ID: Optional[int] = field(default_factory=lambda: _optional_int("DISCORD_GUILD_ID"))
-    ISSUES_URL: str = field(default_factory=lambda: os.getenv(
-        "COC_ISSUES_URL", "https://github.com/msshives-gif/coc-dice-bot/issues/new").strip())
+    DISCORD_GUILD_ID: Optional[int] = field(default_factory=lambda: _optional_int(
+        "DISCORD_GUILD_ID" if GAME is DEFAULT else PREFIX + "DISCORD_GUILD_ID"))
+    ISSUES_URL: str = field(default_factory=lambda: setting(PREFIX + "ISSUES_URL", GAME.issues_url).strip())
 
-    # Ruleset for new investigators and campaigns ("coc7e" or "pulp"). Display only: the
-    # services read it at call time through cocbot.rulesets.default_ruleset().
-    DEFAULT_RULESET: str = field(default_factory=lambda: os.getenv("COC_DEFAULT_RULESET", "coc7e").strip() or "coc7e")
+    DEFAULT_RULESET: str = field(default_factory=lambda: setting(GAME.variant_env).strip() or GAME.default_variant)
 
-    # the folder holding the blank sheets for /character pdf (standard.pdf, pulp.pdf, optional cjk.ttf).
+    # Blank sheets for PDF export.
     SHEETS_DIR: Path = field(
-        default_factory=lambda: Path(os.getenv("COC_SHEETS_DIR") or (repo_root() / "data" / "sheets"))
+        default_factory=lambda: private_path(Path(setting(PREFIX + "SHEETS_DIR") or (_data_dir() / "sheets")))
     )
 
     @property

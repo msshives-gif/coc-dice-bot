@@ -217,7 +217,7 @@ family missing from `WHAT` prints `(not described)`.
 | `qa_` | 8 | `cocbot/campaigns/quick_adjust.py`, `apps/discord_bot/keeper/adjust_commands.py`, `cocbot/ui/quick_adjust_text.py` and 5 more | `/adjust` quick changes |
 | `rd_` | 6 | `cocbot/rolls/expression.py`, `apps/discord_bot/play/rolls/roll_command.py`, `cocbot/combat_damage.py` | `/roll` dice expressions |
 | `reconcile_` | 7 | `apps/discord_bot/creation/review_views.py`, `cocbot/occupations/allocation.py`, `cocbot/characters/experience.py` and 3 more | creation: hand-entered values to convert or discard |
-| `rep_` | 64 | `cocbot/report_context.py`, `cocbot/bug_reports.py`, `apps/discord_bot/main.py` | `/report` bug reports and the reports script |
+| `rep_` | 64 | `cocbot/report_context.py`, `cocbot/bug_reports.py`, `apps/discord_bot/coc_commands.py` | `/report` bug reports and the reports script |
 | `roll_` | 8 | `cocbot/ui/roll_text.py`, `cocbot/rolls/service.py`, `cocbot/campaigns/questions.py` and 11 more | roll posts: required difficulty, Luck line |
 | `rolls_` | 27 | `cocbot/ui/roll_text.py`, `apps/discord_bot/play/rolls/roll_history.py` | `/rolls`: the roll list and one roll's detail |
 | `rs3_` | 36 | `cocbot/campaigns/sanity_loss.py`, `apps/discord_bot/play/sanity/sanity_reduce_views.py`, `cocbot/ui/sanity_loss_text.py` and 12 more | Sanity loss rolls and their Keeper buttons |

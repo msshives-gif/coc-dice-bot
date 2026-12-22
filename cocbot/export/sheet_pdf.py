@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from cocbot.characters.models import Investigator, STATUS_DRAFT
+from cocbot.config import private_path, settings
 from cocbot.rulesets import PULP
 from cocbot.characters.sheet_log import playing_campaign_id
 from cocbot.i18n import render
@@ -384,12 +385,11 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
 # --- where the blanks live ------------------------------------------------------------------------------------
 
 def sheets_dir() -> Path:
-    from cocbot.config import settings
     return Path(settings.SHEETS_DIR)
 
 
 def blank_path(kind: str, folder: Optional[Path] = None) -> Path:
-    return Path(folder or sheets_dir()) / SHEET_FILES[kind]
+    return private_path(Path(folder or sheets_dir()) / SHEET_FILES[kind])
 
 
 def libraries_missing() -> List[str]:
@@ -447,7 +447,7 @@ def fill(blank: Path, values: SheetValues, cjk_font: Optional[Path] = None) -> F
     for q in quiet:
         q.setLevel(logging.ERROR)
     try:
-        return _fill(blank, values, cjk_font)
+        return _fill(private_path(blank), values, private_path(cjk_font) if cjk_font else None)
     finally:
         for q, level in zip(quiet, levels):
             q.setLevel(level)

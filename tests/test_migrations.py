@@ -1,19 +1,66 @@
 import os
 import sqlite3
+import sys
 import tempfile
 import unittest
+from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
+from cocbot.db import migrate as runner
 from cocbot.db.connection import connect
 from cocbot.db.legacy_import import import_legacy_characters
 from cocbot.db.migrate import MIGRATIONS_DIR, applied_versions, discover, migrate
-
+from scripts import apply_sql, db_shell, import_legacy_characters as legacy_script, reports
 
 def _tables(conn):
     return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 
 
 class MigrationTests(unittest.TestCase):
+    def test_lowest_recorded_name_is_the_only_ownership_marker(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "book.db"
+            with closing(connect(path)) as conn:
+                conn.executescript("CREATE TABLE other_table(x); INSERT INTO other_table VALUES(1);"
+                                   "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT);"
+                                   "INSERT INTO schema_migrations VALUES(8,'001_core_schema.sql');")
+                runner.check_database(conn)  # Neither the number nor extra tables signal another game.
+                conn.execute("INSERT INTO schema_migrations VALUES(2,'002_foreign.sql')")
+                conn.commit()
+                before = path.read_bytes()
+                conn.execute("INSERT INTO other_table VALUES(2)")
+                with self.assertRaisesRegex(SystemExit, "Wrong database.*002_foreign"):
+                    migrate(conn)
+                self.assertTrue(conn.in_transaction)
+            for script, args in [(apply_sql, []), (legacy_script, ["--owner", "123"]),
+                                 (db_shell, ["DROP TABLE other_table"]), (reports, ["list"])]:
+                with self.subTest(script=script.__name__), patch.object(sys, "argv", ["script", "--db", str(path), *args]):
+                    with self.assertRaisesRegex(SystemExit, "Wrong database"):
+                        script.main()
+            self.assertEqual(before, path.read_bytes())
+
+    def test_resume_interrupted_install_with_partial_legacy_tables(self):
+        with closing(connect(":memory:")) as conn:
+            runner._ensure_table(conn)
+            conn.executescript("CREATE TABLE skill_categories(category_key TEXT PRIMARY KEY);"
+                               "CREATE TABLE characters(id INTEGER PRIMARY KEY, user_id TEXT, name TEXT);"
+                               "INSERT INTO characters VALUES(7, '555', 'Survivor');"
+                               "CREATE VIEW names AS SELECT name FROM characters;")
+            migrate(conn)
+            self.assertEqual(conn.execute("SELECT name FROM investigators").fetchone()[0], "Survivor")
+            self.assertEqual(conn.execute("SELECT name FROM names").fetchone()[0], "Survivor")
+
+    def test_overlapping_migration_folders_stop_before_ledger_creation(self):
+        with tempfile.TemporaryDirectory() as folder, closing(connect(":memory:")) as conn:
+            (Path(folder) / "001_other.sql").touch()
+            other = replace(runner.GAME, first_migration="001_other.sql")
+            with patch.object(runner, "GAME", other), patch.object(runner, "_FOLDERS", (MIGRATIONS_DIR, Path(folder))):
+                with self.assertRaisesRegex(RuntimeError, "Duplicate migration version 1"):
+                    migrate(conn)
+            self.assertFalse(_tables(conn))
+
     def test_fresh_database(self):
         conn = connect(":memory:")
         applied = migrate(conn)

@@ -11,7 +11,8 @@ __pycache__/
 
 # Environment variables
 .env
-.env.test
+.env.*
+!.env.example
 
 # OS
 .DS_Store
@@ -21,14 +22,19 @@ Thumbs.db
 data/sheets/
 
 # Databases (runtime only)
-data/*.sqlite3
-data/*.db
+*.db
+*.sqlite
+*.sqlite3
+data/test_bot.sqlite3-*
+*-journal
+*-shm
+*-wal
+
+# Per-game databases, private catalogues, sheet templates and backups
+/private/
 
 # Logs
 *.log
-*.sqlite3
-data/test_bot.sqlite3
-data/test_bot.sqlite3-*
 .pytest_cache/
 pytest-report.xml
 

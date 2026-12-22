@@ -8,10 +8,10 @@ import json
 import re
 import sqlite3
 from dataclasses import dataclass, field, replace
-from pathlib import Path
 from typing import List, Optional, Tuple
 
 from cocbot import event_kinds as ek
+from cocbot.config import private_path, settings
 from cocbot.rolls.outcome import outcome
 from cocbot.mechanics import dice
 from cocbot.mechanics.checks import SuccessLevel
@@ -57,7 +57,7 @@ def _plural_forms(word: str) -> Tuple[str, ...]:
 
 # --- what the weapons tables say of a weapon by its name (data/combat_weapons.json) ---------------------
 
-_WEAPONS_FILE = Path(__file__).resolve().parents[1] / "data" / "combat_weapons.json"
+_WEAPONS_FILE = private_path(settings.DATA_DIR / "combat_weapons.json")
 _weapon_rows: Optional[List[dict]] = None
 
 

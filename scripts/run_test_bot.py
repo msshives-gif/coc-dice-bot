@@ -1,48 +1,26 @@
 """Start the separate Discord test application. See docs/TEST_BOT.md."""
 from __future__ import annotations
 
-import base64
 import os
-import re
 import sqlite3
 import sys
 from contextlib import closing
 from pathlib import Path
-from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from cocbot.i18n import render  # noqa: E402
+from cocbot.launch import names_original, os_path, same_file, token_bot_id, valid_id  # noqa: E402
 
 TEST_DATABASE_ID = 0x434F4354  # "COCT" in SQLite's application_id header field
-
-
-def os_path(path: Path) -> Path:
-    """The file the operating system will open: Windows drops the trailing dots and spaces of each name
-    ("coc_bot.sqlite3." is "coc_bot.sqlite3")."""
-    if os.name != "nt":
-        return path
-    return Path(*(p if p in (".", "..") or not p.rstrip(" .") else p.rstrip(" .") for p in path.parts))
-
-
-def same_file(path: Path, live: Path) -> bool:
-    """Also catch links and a default database that hasn't been created yet."""
-    path, live = os_path(path), os_path(live)
-    if path.resolve() == live.resolve():
-        return True
-    try:
-        return path.samefile(live)
-    except FileNotFoundError:
-        return False
 
 
 def check_file(path: Path) -> None:
     path = os_path(path)
     try:
-        if (path.name.casefold() == ".env" or path.resolve().name.casefold() == ".env"
-                or same_file(path, ROOT / ".env")):
+        if names_original(path, ROOT / ".env") or same_file(path, ROOT / ".env"):
             raise SystemExit(render("kit_live_file"))
         if path.is_file():
             return
@@ -51,22 +29,11 @@ def check_file(path: Path) -> None:
     raise SystemExit(render("kit_missing"))
 
 
-def token_bot_id(token: str) -> Optional[str]:
-    """The bot's user ID a token's first part encodes (the decimal ID in base64); None for a token not of that shape,
-    which the bot's own check after logging in still covers. Neither the token nor any part of it is kept or shown."""
-    head = token.strip().split(".")[0].replace("-", "+").replace("_", "/")
-    try:
-        decoded = base64.b64decode(head + "=" * (-len(head) % 4), validate=True).decode("ascii")
-    except (ValueError, UnicodeDecodeError):
-        return None
-    return decoded if re.fullmatch(r"[1-9][0-9]{0,19}", decoded) else None
-
-
 def check_settings(settings) -> None:
     if not settings.has_discord_token:
         raise SystemExit(render("kit_token"))
     expected = os.getenv("COC_TEST_BOT_ID", "")
-    if not re.fullmatch(r"[1-9][0-9]{0,19}", expected):
+    if not valid_id(expected):
         raise SystemExit(render("kit_id"))
     actual = token_bot_id(settings.DISCORD_TOKEN)
     if actual is not None and actual != expected:     # the live token by mistake: refused before logging in

@@ -1,6 +1,6 @@
 """Versioned, non-destructive schema migrations.
 
-Migrations live in ``data/sql`` and are named ``NNN_description.sql`` or
+Migrations in the game's folders are named ``NNN_description.sql`` or
 ``NNN_description.py``. Each one is applied exactly once and recorded in the
 ``schema_migrations`` table.
 
@@ -28,9 +28,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, List, Optional
 
-from cocbot.config import repo_root
+from cocbot.config import GAME, repo_root
+from cocbot.startup import DEFAULT
 
-MIGRATIONS_DIR = repo_root() / "data" / "sql"
+_FOLDERS = tuple(repo_root() / folder for folder in GAME.schema.folders)
+MIGRATIONS_DIR = _FOLDERS[0]  # tools and old-version fixtures use this path
 _NAME_RE = re.compile(r"^(\d{3})_[\w\-]+\.(sql|py)$")
 
 
@@ -41,10 +43,11 @@ class Migration:
     path: Path
 
 
-def discover(directory: Path = MIGRATIONS_DIR) -> List[Migration]:
+def discover(directory: Path | None = None) -> List[Migration]:
     found: List[Migration] = []
     seen = {}
-    for p in sorted(directory.iterdir()):
+    folders = _FOLDERS if directory is None else (directory,)
+    for p in sorted(file for folder in folders for file in folder.iterdir()):
         m = _NAME_RE.match(p.name)
         if not m:
             continue
@@ -54,6 +57,43 @@ def discover(directory: Path = MIGRATIONS_DIR) -> List[Migration]:
         seen[version] = p.name
         found.append(Migration(version=version, name=p.name, path=p))
     return sorted(found, key=lambda m: m.version)
+
+
+def check_database(conn: sqlite3.Connection) -> bool:
+    """Inspect only. Return whether the first migration is already recorded."""
+    objects = conn.execute("SELECT type, lower(name) FROM main.sqlite_master "
+                           "WHERE name NOT GLOB 'sqlite_*'").fetchall()
+    if not objects:
+        return False
+    tables = {name for kind, name in objects if kind == "table"}
+    if "schema_migrations" not in tables:
+        if GAME is DEFAULT:  # Old installers and hand-built character tables have no ledger.
+            return False
+        raise SystemExit(f"Cannot identify this nonempty database for {GAME.title}. No migration ledger.")
+
+    columns = {row[1].lower(): row for row in conn.execute("PRAGMA main.table_info(schema_migrations)")}
+    if GAME is DEFAULT:
+        # Leave partial layouts to the original migrator, including its handling of malformed tables.
+        if not {"version", "name"} <= columns.keys():
+            return False
+    elif (not {"version", "name", "applied_at"} <= columns.keys() or columns["version"][5] != 1):
+        raise SystemExit(f"Invalid migration ledger for {GAME.title}.")
+    first = conn.execute("SELECT version, name FROM main.schema_migrations ORDER BY version LIMIT 1").fetchone()
+    if first is None:
+        if GAME is DEFAULT:
+            return False
+        # A failed first migration can leave just the runner's empty ledger.
+        if (len(objects) == 1 and len(columns) == 3 and columns["version"][2] == "INTEGER"
+                and columns["name"][2:4] == ("TEXT", 1) and columns["applied_at"][2:4] == ("TEXT", 1)
+                and columns["applied_at"][4] is not None):
+            return False
+        raise SystemExit(f"Empty migration ledger for {GAME.title}. Refusing a partial database.")
+    if first[1] != GAME.first_migration:
+        raise SystemExit(f"Wrong database for {GAME.title}. Expected first migration {GAME.first_migration}, "
+                         f"found {first[1]!r}.")
+    if GAME is not DEFAULT and (first[0] != int(GAME.first_migration[:3]) or tables == {"schema_migrations"}):
+        raise SystemExit(f"Incomplete first migration for {GAME.title}.")
+    return True
 
 
 def _ensure_table(conn: sqlite3.Connection) -> None:
@@ -70,8 +110,9 @@ def _ensure_table(conn: sqlite3.Connection) -> None:
 
 
 def applied_versions(conn: sqlite3.Connection) -> set[int]:
-    _ensure_table(conn)
-    return {int(r[0]) for r in conn.execute("SELECT version FROM schema_migrations")}
+    if not conn.execute("SELECT 1 FROM main.sqlite_master WHERE name='schema_migrations' COLLATE NOCASE").fetchone():
+        return set()
+    return {int(r[0]) for r in conn.execute("SELECT version FROM main.schema_migrations")}
 
 
 def _run_python(conn: sqlite3.Connection, path: Path) -> None:
@@ -86,14 +127,39 @@ def _run_python(conn: sqlite3.Connection, path: Path) -> None:
 
 def migrate(
     conn: sqlite3.Connection,
-    directory: Path = MIGRATIONS_DIR,
+    directory: Path | None = None,
     log: Optional[Callable[[str], None]] = None,
 ) -> List[str]:
     """Apply all pending migrations. Returns the names that were applied."""
     log = log or (lambda _msg: None)
-    done = applied_versions(conn)
+    initialized = check_database(conn)
+    if GAME is DEFAULT:
+        _ensure_table(conn)
+        done = applied_versions(conn)
+        return _apply(conn, discover(directory), done, log)
+
+    migrations = discover(directory)
+    if not migrations or migrations[0].name != GAME.first_migration:
+        raise SystemExit(f"Missing first migration for {GAME.title}. Expected {GAME.first_migration}.")
+    if initialized:
+        return _apply(conn, migrations, applied_versions(conn), log)
+
+    # Keep the write lock across the ledger commit and SQL scripts' own transactions.
+    conn.execute("PRAGMA main.locking_mode=EXCLUSIVE")
+    try:
+        conn.execute("BEGIN EXCLUSIVE")
+        with conn:
+            check_database(conn)
+            _ensure_table(conn)
+        return _apply(conn, migrations, applied_versions(conn), log)
+    finally:
+        conn.execute("PRAGMA main.locking_mode=NORMAL")
+        conn.execute("SELECT count(*) FROM main.sqlite_master").fetchone()  # release on next access
+
+
+def _apply(conn, migrations, done, log):
     applied: List[str] = []
-    for mig in discover(directory):
+    for mig in migrations:
         if mig.version in done:
             continue
         try:

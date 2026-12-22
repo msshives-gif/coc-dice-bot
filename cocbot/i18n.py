@@ -21,11 +21,26 @@ import sqlite3
 import json
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence
-from cocbot.catalogue import CATALOG
+from cocbot import startup
+from cocbot.game import resolve
+# Keep the old constant visible to tools/catalogue_same.py. Only the selected defaults render.
+from cocbot.coc import QUICK_DEFAULTS as _QUICK_DEFAULTS
 
-LANGS = ("en", "zh", "both")
-LANG_NAMES = {"en": "English", "zh": "简体中文", "both": "English + 简体中文"}
-DEFAULT_LANG = "en"
+
+def _load_texts():
+    texts = startup.current().texts
+    languages = texts.languages.copy()
+    if len(languages) == 2:
+        languages["both"] = " + ".join(languages.values())
+    entries = resolve(texts.entries)
+    if texts.replaces:
+        entries = entries | texts.replaces
+    return languages, entries, resolve(texts.defaults) if texts.defaults else {}
+
+
+LANG_NAMES, CATALOG, _PARAM_DEFAULTS = _load_texts()
+LANGS = tuple(LANG_NAMES)
+DEFAULT_LANG = LANGS[0]
 
 NamesByLang = Mapping[str, Mapping[str, str]]   # {"en": {key: name}, "zh": {key: name}}
 
@@ -38,23 +53,13 @@ def fallback_name(key: str) -> str:
     return key.replace("_", " ").title()
 
 
-# the quick-fire strings that now name their book; a Msg stored before (a finished Pulp hero's notes)
-# renders with the Pulp book's numbers it was made with
-_QUICK_DEFAULTS = {"book": {"en": "Pulp Cthulhu p. 41", "zh": "《Pulp Cthulhu》第 41 页"}, "others": 5, "boost": 20}
-_PARAM_DEFAULTS = {c: _QUICK_DEFAULTS for c in ("b15c_err_unfit", "b15c_err_unassigned", "b15c_err_other_occ",
-                                                "b15c_err_other_boost", "b15c_occ_by_form", "b15c_warn_others",
-                                                "b15c_how", "b15c_how_text", "b15c_ou_points", "fx15c_switch_text",
-                                                "b16p2_quick_kept")}
-
-
 def _render_one(code: str, lang: str, params: Mapping[str, Any], names: Optional[NamesByLang]) -> str:
     if params.get("n") == 1:
-        code = {"group_too_many": "fx18u_group_one", "ha_list_count": "fx18u_skill_one"}.get(code, code)
+        code = startup.current().texts.singular.get(code, code)
     params = {**_PARAM_DEFAULTS.get(code, {}), **params}
-    en, zh = CATALOG[code]
-    template = zh if lang == "zh" else en
+    template = CATALOG[code][LANGS.index(lang)]
     names_l = (names or {}).get(lang) or {}
-    names_en = (names or {}).get("en") or {}
+    names_en = (names or {}).get(DEFAULT_LANG) or {}
     values = {}
     for k, v in params.items():
         if isinstance(v, Msg):
@@ -62,8 +67,8 @@ def _render_one(code: str, lang: str, params: Mapping[str, Any], names: Optional
         elif isinstance(v, (list, tuple)):
             values[k] = "\n- ".join(_render_one(m.code, lang, m.params, names) if isinstance(m, Msg) else str(m)
                                     for m in v)
-        elif isinstance(v, dict) and ("en" in v or "zh" in v):
-            values[k] = v.get(lang) or v.get("en") or v.get("zh") or ""
+        elif isinstance(v, dict) and any(key in v for key in startup.current().texts.languages):
+            values[k] = v.get(lang) or next((v[key] for key in startup.current().texts.languages if v.get(key)), "")
         elif k in _SKILL_PARAMS and isinstance(v, str):
             # a key is localized; a name already rendered (Lore (UFO)) is shown as it is, never re-cased
             values[k] = names_l.get(v) or names_en.get(v) or (fallback_name(v) if _KEY_LIKE.fullmatch(v) else v)
@@ -73,11 +78,13 @@ def _render_one(code: str, lang: str, params: Mapping[str, Any], names: Optional
 
 
 def render(code: str, lang: str = DEFAULT_LANG, names: Optional[NamesByLang] = None, **params: Any) -> str:
-    """Render a catalog entry in ``lang`` ('en', 'zh' or 'both')."""
+    """Render one catalogue column or the pair side by side."""
+    if lang not in LANGS:
+        lang = DEFAULT_LANG
     if lang != "both":
-        return _render_one(code, lang if lang in LANGS else DEFAULT_LANG, params, names)
-    en = _render_one(code, "en", params, names)
-    zh = _render_one(code, "zh", params, names)
+        return _render_one(code, lang, params, names)
+    en = _render_one(code, LANGS[0], params, names)
+    zh = _render_one(code, LANGS[1], params, names)
     if en == zh:
         return en
     if "\n" not in en and "\n" not in zh and len(en) + len(zh) + 3 <= 80:
@@ -146,7 +153,7 @@ def label(code: str, lang: str, limit: int, names: Optional[NamesByLang] = None,
     """Fall back to English for long bilingual labels. Shorten a variable field before cutting a suffix."""
     text = render(code, lang, names, **params)
     if len(text) > limit and lang == "both":
-        lang = "en"
+        lang = DEFAULT_LANG
         text = render(code, lang, names, **params)
     if len(text) > limit and fit_field:
         value = params[fit_field]
@@ -166,7 +173,7 @@ class Msg(str):
     def __new__(cls, code: str, names: Optional[Mapping[str, str]] = None, **params: Any) -> "Msg":
         if code not in CATALOG:
             raise KeyError(code)
-        obj = super().__new__(cls, _render_one(code, "en", params, {"en": names or {}}))
+        obj = super().__new__(cls, _render_one(code, DEFAULT_LANG, params, {DEFAULT_LANG: names or {}}))
         obj.code = code
         obj.params = params
         return obj

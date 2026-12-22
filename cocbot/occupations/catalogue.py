@@ -8,24 +8,23 @@ that disappear from the JSON are marked retired, never deleted.
 from __future__ import annotations
 
 import json
-import os
 import re
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from cocbot.config import repo_root
+from cocbot.config import PREFIX, private_path, setting, settings
 from cocbot.i18n import Msg
 from cocbot.occupations.zh_parser import CATEGORY_OPTIONS
 from cocbot.rulesets import PULP, normalize
 from cocbot.errors import NotFound
 
-CATALOGUE_PATH = repo_root() / "data" / "occupations" / "occupations.json"
-PULP_CATALOGUE_PATH = repo_root() / "data" / "pulp" / "occupations.json"
+CATALOGUE_PATH = private_path(settings.DATA_DIR / "occupations" / "occupations.json")
+PULP_CATALOGUE_PATH = private_path(settings.DATA_DIR / "pulp" / "occupations.json")
 DISABLED_VALUES = ("none", "off", "disabled")
-ENV_PATH = "COC_OCCUPATIONS_PATH"
-ENV_PULP_PATH = "COC_PULP_OCCUPATIONS_PATH"
+ENV_PATH = PREFIX + "OCCUPATIONS_PATH"
+ENV_PULP_PATH = PREFIX + "PULP_OCCUPATIONS_PATH"
 PULP_BUNDLED = "bundled"
 
 # Which built-in rows a catalogue file owns, so one file never retires the other's entries:
@@ -34,6 +33,30 @@ SCOPE_STANDARD = "standard"
 SCOPE_PULP = "pulp"
 PULP_KEY_PREFIX = "pulp_"
 PULP_ERA = "pulp"
+
+
+def load_content(conn: sqlite3.Connection, settings, log) -> None:
+    """Sync both catalogues. Re-read their environment overrides on each bootstrap."""
+    sources = []
+    for scope, env, path, what in ((SCOPE_STANDARD, ENV_PATH, configured_catalogue_path(), "built-in"),
+                                   (SCOPE_PULP, ENV_PULP_PATH, configured_pulp_catalogue_path(), "Pulp")):
+        if path is None:
+            if log and scope == SCOPE_PULP and not setting(ENV_PULP_PATH).strip():
+                log(f"[catalogue] Pulp occupation catalogue not loaded: {ENV_PATH} is set "
+                    f"(set {ENV_PULP_PATH}=bundled to load the shipped Pulp file)")
+            elif log:
+                log(f"[catalogue] {what} occupation catalogue disabled ({env}=none)")
+        elif not path.exists():
+            # Never retire existing entries because a file is missing; just report it.
+            if log:
+                log(f"[catalogue] WARNING: {path} not found; {what} occupations not updated")
+        else:
+            sources.append((scope, path))
+    if sources:
+        for (scope, n, retired), (_, path) in zip(sync_all(conn, sources), sources):
+            if log:
+                what = "built-in" if scope == SCOPE_STANDARD else "Pulp"
+                log(f"[catalogue] {n} {what} occupations from {path.name}, {retired} retired")
 
 
 def configured_catalogue_path() -> Optional[Path]:
@@ -56,23 +79,23 @@ def configured_pulp_catalogue_path() -> Optional[Path]:
       also unset or empty; otherwise none, because an operator who set COC_OCCUPATIONS_PATH
       ("none", a custom file, even a missing one) has taken over the catalogue.
     """
-    raw = (os.getenv(ENV_PULP_PATH) or "").strip()
+    raw = setting(ENV_PULP_PATH).strip()
     if raw:
         if raw.lower() in DISABLED_VALUES:
             return None
         if raw.lower() == PULP_BUNDLED:
             return PULP_CATALOGUE_PATH
-        return Path(raw).expanduser()
-    return PULP_CATALOGUE_PATH if not (os.getenv(ENV_PATH) or "").strip() else None
+        return private_path(Path(raw).expanduser())
+    return PULP_CATALOGUE_PATH if not setting(ENV_PATH).strip() else None
 
 
 def _configured(env: str, default: Path) -> Optional[Path]:
-    raw = os.getenv(env)
-    if raw is None or not raw.strip():          # unset or empty (as in .env.example): bundled file
+    raw = setting(env)
+    if not raw.strip():          # unset or empty (as in .env.example): bundled file
         return default
     if raw.strip().lower() in DISABLED_VALUES:
         return None
-    return Path(raw).expanduser()
+    return private_path(Path(raw).expanduser())
 STATS = ("STR", "CON", "SIZ", "DEX", "APP", "INT", "POW", "EDU")
 NOT_SELECTABLE = ("credit_rating", "cthulhu_mythos")   # never fill an occupation slot
 HOMEBREW_SKILL_COUNT = 8

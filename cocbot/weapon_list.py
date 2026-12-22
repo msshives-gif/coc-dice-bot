@@ -10,14 +10,14 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 from typing import Dict, List, Optional
 
 from cocbot.i18n import render, Msg
+from cocbot.config import private_path, settings
 from cocbot.errors import InvalidState
 from cocbot.characters.sheet_values import CAPACITY_MAX, one_use
 
-_FILE = Path(__file__).resolve().parents[1] / "data" / "combat_weapon_list.json"
+_FILE = private_path(settings.DATA_DIR / "combat_weapon_list.json")
 _data: Optional[dict] = None
 RESULTS_MAX = 25            # a Discord select's options
 

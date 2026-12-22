@@ -5,6 +5,33 @@ to find a feature on both sides of the bot. For a slash command, look up its han
 [command index](code/commands.md). To follow one from the dice to the buttons, read
 [a check](code/a-check.md).
 
+## Which game runs
+
+A launcher that names no game runs Call of Cthulhu (`cocbot/coc.py::GAME`). A new launcher
+must call `cocbot/startup.py::choose` before importing Discord features. Settings cannot
+switch games. `cocbot/game.py::Game` describes identity, settings and paths, variants, roles,
+schema, connection functions, content, commands, restart work and texts. Texts load before
+settings and command labels. The bot resolves every `module:thing` before login.
+
+Run each game from its own folder as its own service, ideally under a separate OS user.
+Give a new game its own settings file with a literal token, its prefixed `APPLICATION_ID`
+from Discord’s developer portal and a database path under its own data directory. An inherited
+token stops startup. The authenticated account must match before opening storage or adding
+commands. Call of Cthulhu keeps its optional file, `COC_ENV_FILE` override and environment precedence.
+
+Before migration, `cocbot/db/migrate.py::check_database` compares the lowest recorded migration’s
+filename. Call of Cthulhu refuses only a mismatch with `001_core_schema.sql`, so untracked and interrupted installs can
+upgrade. Other games require an empty database, just the runner’s empty ledger, or their own
+ledger. A refusal leaves data intact, though SQLite may fold a write-ahead log into the file
+on open. After migration the bot loads content, adds groups and free commands, syncs globally
+and runs restart work on ready. Only Call of Cthulhu clears old per-server copies.
+
+These checks catch mistakes. They cannot detect a matching copied token and ID, another
+service’s private paths, shared or linked migration files or folders, or missing data behind
+a plausible ledger. Keep files separate. A failed first start may leave directories and a
+database. Retry an empty ledger directly. If cleanup is needed, an operator must inspect and
+remove the leftovers manually.
+
 ## Rules and storage
 
 `tools/packages.py` gives the import order for `cocbot/`. Where a folder mixes responsibilities,
@@ -109,7 +136,7 @@ The parts of `play` share one rank and import from one another.
 | `sheet` | Character commands, the investigator list, player and Keeper sheets, the editor and PDF exchange. |
 | `keeper` | The Keeper Console, roster, party prompts, adjustments and History. |
 | `recovery` | Replies to expired controls and reconstruction of questions and screens from saved data. |
-| `main.py` | The bot, command registration, startup and interaction dispatch. |
+| `main.py`, `coc_commands.py` | The bot, startup and interaction dispatch, plus Call of Cthulhu command and restart functions. |
 
 ### Following a press
 
