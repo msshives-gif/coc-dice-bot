@@ -60,13 +60,14 @@ For spending and recovery see `cocbot/ui/luck_text.py`. For tables and random ta
 
 ### Campaign and Pulp services
 
-For campaign actions during play use `cocbot/campaigns/service.py::CampaignService`.
-It reads History and handles reverts. Its bases share one connection.
+`cocbot/campaigns/service.py::CampaignService` reads History and handles reverts.
+Its bases share one connection.
 
 - `cocbot/campaigns/membership.py::Membership` reads roles, participants and membership revisions.
   Stored questions use these reads to check the person pressing a button.
 - `cocbot/campaigns/roster.py::CampaignRoster` manages campaigns, channels, membership changes,
-  rules and conditions. It also supplies the transaction and event log used by the writers.
+  rules and conditions. `cocbot/campaigns/lifecycle.py` uses it to rename or end a campaign.
+  It also supplies the transaction and event log used by the writers.
 - `cocbot/campaigns/changes.py::CampaignChanges` handles adjustments, rolls and Luck payments.
   See `cocbot/campaigns/records.py` for events, resource limits and the values on the sheet.
 
@@ -79,12 +80,17 @@ the result for a repeated request. Its bases handle the earlier decisions on the
 - `cocbot/pulp/luck_preview.py::LuckPreview` finds the acting hero and computes the terms
   for both a preview and the eventual spend.
 
+### Sanity over a game day
+
+`cocbot/campaigns/sanity_day.py` reads the day's total and assesses each loss.
+An encounter and its belief cost share one INT roll (`cocbot/campaigns/sanity_int.py`),
+one bout (`cocbot/campaigns/sanity_bouts.py`) and one Mythos award
+(`cocbot/campaigns/sanity_mythos.py`). After a revert or reduction,
+`cocbot/campaigns/sanity_revert.py` reconciles the conditions and the award.
+
 ### Import exceptions
 
-No top-level imports go up this order. Stored questions and membership reads share the posts
-rank. `cocbot/mechanics/arrangement.py` uses the characteristic names in
-`cocbot/mechanics/derived.py` and belongs with the other mechanics.
-See `tools/layers_allowed.txt` for the exceptions inside functions.
+No top-level imports go up the order. See `tools/layers_allowed.txt` for exceptions inside functions.
 
 ## Discord
 
@@ -273,7 +279,7 @@ Implemented in M3A; the full design is in `CAMPAIGNS.md`. In short:
 
 * `campaigns`, `campaign_channels` (one campaign per channel, many per server), `campaign_members` (keeper / assistant / player; invited / requested / active / removed), `campaign_investigators` (a player-owned investigator's participation; its old HP/MP/SAN/Luck columns are unused since migration 108), `campaign_conditions`, `campaign_events` (append-only audit, enforced by triggers) and `campaign_rules` (versioned JSON rule profiles).
 * Joining links an investigator; ownership never transfers, and a trigger rejects participants who do not own the investigator.
-* `CampaignService` checks membership and roles for campaign actions. Non-members get the same "not found" as for a missing campaign. Stored questions also check who may answer at the press.
+* `Membership` checks roles and participation for campaign services and stored questions. Non-members get the same "not found" as for a missing campaign. Stored questions also check who may answer at the press.
 * An investigator has one set of current HP/MP/SAN/Luck, its own, so `/check`, the player's sheet and the Keeper Console read the same numbers; maxima always come from the characteristics.
 * Investigators active in a campaign cannot be archived or deleted.
 

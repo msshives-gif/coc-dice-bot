@@ -1,5 +1,5 @@
-"""Bouts of madness for both rulesets, the phobia and mania lists, and the bout an investigator may still be
-in (docs/PULP.md "Sanity over a day", "Bouts of madness").
+"""Bouts of madness for both rulesets, eligibility for a bout, the phobia and mania lists,
+and the bout an investigator may still be in (docs/PULP.md "Sanity over a day", "Bouts of madness").
 
 * Tables (data/pulp/tables.json): a Pulp campaign rolls Pulp Cthulhu's bout tables (pp. 75-76); a standard 7e campaign
   the Keeper Rulebook's (pp. 157, 159), kept as our own one-line summaries. The phobia and mania lists (Keeper Rulebook
@@ -19,12 +19,20 @@ from typing import Optional, Tuple
 from dataclasses import replace
 
 from cocbot import event_kinds as ek
-from cocbot.event_kinds import SANITY_BOUT as BOUT_EVENT, SANITY_BOUT_OVER as BOUT_OVER
 from cocbot.i18n import Msg, render
 from cocbot.pulp import data
 from cocbot.rulesets import PULP
 from cocbot.errors import CharacterError
 from cocbot.campaigns.adjust_parse import parse_adjust
+from cocbot.campaigns.sanity_day import News, SHOCK_IDS, _int, _source, _start_point, shock_loss
+from cocbot.campaigns.standing import refusal
+from cocbot.campaigns.carried import CONDITION_HEADS, PHOBIA_HEADS
+from cocbot.campaigns.records import resource_value
+from cocbot.campaigns.service import CampaignService
+from cocbot.combat_attacks import attack_case
+from cocbot.event_kinds import SANITY_BOUT as BOUT_EVENT, SANITY_BOUT_OVER as BOUT_OVER, SANITY_INSANITY as INSANITY
+from cocbot.rolls.push import _attack, _combat
+from cocbot.rolls.rules import NO_DICE_SUBJECTS
 
 BOUT_TABLES_PULP = ("bout_real_time", "bout_summary")
 BOUT_TABLES_7E = ("bout_real_time_7e", "bout_summary_7e")
@@ -88,7 +96,6 @@ def _pick_codes():
 
 def explained_condition(label: str, lang: str) -> str:
     """Only expand a complete table name under its own heading. Leave a Keeper's notes intact."""
-    from cocbot.campaigns.carried import CONDITION_HEADS
     for kind, heads in CONDITION_HEADS.items():
         for head in heads:
             if label.casefold().startswith(head):
@@ -102,8 +109,6 @@ def explained_condition(label: str, lang: str) -> str:
 
 def triggers(conn, campaign_id, investigator_id, *, fighting=False) -> Tuple[str, ...]:
     """While insane only. Fighting or fleeing exempts phobias, not manias (K pp. 159, 162)."""
-    from cocbot.campaigns.carried import CONDITION_HEADS, PHOBIA_HEADS
-    from cocbot.campaigns.service import CampaignService
     if campaign_id is None or investigator_id is None:
         return ()
     conditions = CampaignService(conn).conditions(campaign_id, investigator_id)
@@ -115,7 +120,6 @@ def triggers(conn, campaign_id, investigator_id, *, fighting=False) -> Tuple[str
 
 
 def trigger_names(labels, lang: str, room: int = 400) -> str:
-    from cocbot.campaigns.carried import CONDITION_HEADS
     if not labels:
         return ""
     counts, names = [], []
@@ -132,9 +136,6 @@ def trigger_names(labels, lang: str, room: int = 400) -> str:
 
 def trigger_line(conn, lang: str, *rolls, room: int = 1024) -> str:
     """One Keeper ruling per post, even on a combined check or a two-sided comparison."""
-    from cocbot.rolls.rules import NO_DICE_SUBJECTS
-    from cocbot.combat_attacks import attack_case
-    from cocbot.rolls.push import _attack, _combat
     lang = "en" if lang == "both" else lang
     groups = []
     combat_pair = len(rolls) == 2 and attack_case(conn, *rolls)[0] is not None
@@ -177,9 +178,38 @@ def bout_rolled(conn: sqlite3.Connection, loss_event: Optional[int]) -> bool:
     """A bout was rolled already for this loss (log_bout's ref_id)."""
     if loss_event is None:
         return False
-    from cocbot.campaigns.sanity_day import SHOCK_IDS, _source
     return conn.execute(f"SELECT 1 FROM campaign_events WHERE kind=:kind AND ref_id IN ({SHOCK_IDS})",
                         dict(kind=BOUT_EVENT, first=_source(conn, loss_event))).fetchone() is not None
+
+
+def bout_refusal(conn: sqlite3.Connection, news: "News", insanity_event: Optional[int] = None) -> Optional[Msg]:
+    """Why a loss post's bout buttons no longer act (loss_bout_refusal for the post's loss). None: they act."""
+    return loss_bout_refusal(conn, news.campaign_id, news.investigator_id, news.event_id, news.name, insanity_event)
+
+
+def loss_bout_refusal(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, loss_event: int, name: str,
+                      insanity_event: Optional[int] = None) -> Optional[Msg]:
+    """Why a bout button kept for one loss (or for the reverted change that set an insanity again) no longer acts, read
+    from the present state: the loss was reverted or nothing is left of it; a bout was rolled for it already
+    (one horror, one bout, whichever post carried the buttons); or the hero holds no insanity from that loss at the
+    press, nor one held before it (the "already insane" bout). None: they act."""
+    # an ended campaign, a hero gone
+    closed = refusal(conn, campaign_id, investigator_id)
+    if closed is not None:
+        return closed
+    r = conn.execute("SELECT old_value, new_value FROM campaign_events WHERE event_id=?", (int(loss_event),)).fetchone()
+    is_loss = r is not None and r[0] is not None and r[1] is not None and (_int(r[1]) or 0) < (_int(r[0]) or 0)
+    if is_loss and shock_loss(conn, loss_event) <= 0:
+        return Msg("fx_y_bout_reverted", name=name)
+    if bout_rolled(conn, loss_event):
+        return Msg("fx13s_bout_rolled", name=name)
+    if conn.execute(                                    # an insanity from this loss, or one held before it, still held
+            "SELECT 1 FROM campaign_conditions c JOIN campaign_events e ON e.kind=? AND e.old_value = "
+            "CAST(c.condition_id AS TEXT) WHERE c.campaign_id=? AND c.investigator_id=? AND c.removed_at IS NULL AND "
+            "c.bot_key IN ('indefinite', 'temporary', 'permanent') AND (IFNULL(e.ref_id, 0)=? OR e.event_id<?)",
+            (INSANITY, int(campaign_id), int(investigator_id), int(loss_event), int(loss_event))).fetchone() is None:
+        return Msg("fx_y_bout_gone" if insanity_event is not None else "fx2_bout_not_insane", name=name)
+    return None
 
 
 def claim_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, table_key: str,
@@ -187,7 +217,6 @@ def claim_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inv
     """The bout of a loss's buttons recorded before its post goes out, under the write lock, so that two
     presses on the loss's posts (its own, its INT roll's) cannot both roll one: False, a bout was recorded for this
     loss already (nothing written)."""
-    from cocbot.campaigns.service import CampaignService
     svc = CampaignService(conn)
     if conn.in_transaction:
         conn.commit()
@@ -209,7 +238,6 @@ def record_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: Optiona
     """log_bout in a transaction of its own (a bout's post is out already: a failure here loses only the reminder)."""
     if campaign_id is None or investigator_id is None:
         return
-    from cocbot.campaigns.service import CampaignService
     svc = CampaignService(conn)
     if conn.in_transaction:
         conn.commit()
@@ -245,7 +273,6 @@ def open_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
               before: Optional[int] = None) -> Optional[Tuple[int, str]]:
     """(event id, what was rolled) of the latest bout rolled for the participant in their game day now (before the
     event 'before', when given) that the Keeper has not said is over; None: none may be running."""
-    from cocbot.campaigns.sanity_day import _start_point
     start = _start_point(conn, campaign_id, investigator_id)
     marks = ",".join("?" for _ in _BOUT_KINDS)
     sql = ("SELECT event_id, new_value FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
@@ -271,8 +298,6 @@ def typed_loss_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id:
     text = str(typed or "").strip()
     if not text:
         return None
-    from cocbot.campaigns.records import resource_value
-    from cocbot.campaigns.service import CampaignService
     svc = CampaignService(conn)
     p = svc._participant(int(campaign_id), int(investigator_id))
     if p is None or p.status != "active":
@@ -291,7 +316,6 @@ def typed_loss_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id:
 
 def end_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, bout_event: int) -> bool:
     """The Keeper says the bout is over: recorded once (False: it was already)."""
-    from cocbot.campaigns.service import CampaignService
     svc = CampaignService(conn)
     if conn.in_transaction:
         conn.commit()
@@ -310,7 +334,8 @@ def end_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inves
     return True
 
 
-__all__ = ["BOUT_EVENT", "BOUT_OVER", "BOUT_TABLES_7E", "BOUT_TABLES_PULP", "PICK_TABLES", "bout_rolled", "bout_tables",
+__all__ = ["BOUT_TABLES_7E", "BOUT_TABLES_PULP", "PICK_TABLES", "bout_rolled", "bout_tables",
+           "bout_refusal", "loss_bout_refusal",
            "bout_result", "button_code", "claim_bout", "end_bout", "explained_condition", "is_bout_table", "localized",
            "log_bout", "open_bout", "pick_name",
            "record_bout", "trigger_line", "trigger_names", "triggers", "typed_loss_bout"]

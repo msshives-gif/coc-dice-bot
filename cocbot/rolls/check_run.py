@@ -23,7 +23,7 @@ from cocbot.pulp.judged import waiting
 from cocbot.combat_skill import SINGLE, switched      # a machine gun's single shot: Rifle
 from cocbot.combat_ammo import refuse_empty
 from cocbot.pulp.con_checks import judge_con_roll, judge_dying_roll
-from cocbot.campaigns.sanity_day import judge_typed_int     # or the loss's INT roll
+from cocbot.campaigns.sanity_int import judge_typed_int     # or the loss's INT roll
 from cocbot.pulp.augment import settle as settle_augment, san_line
 from cocbot.campaigns import sanity_day as SD
 

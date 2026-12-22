@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from typing import Optional
 
 from cocbot import event_kinds as ek
-from cocbot.campaigns import hardened, sanity_day as SD
+from cocbot.campaigns import hardened, sanity_day as SD, sanity_mythos, sanity_revert
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.sanity_bouts import bout_rolled, end_bout, open_bout
 from cocbot.characters.sheet_log import playing_campaign_id
@@ -137,7 +137,7 @@ def price(conn, actor, iid, channel, *, encounter: Optional[SD.News] = None) -> 
         raise InvalidState(Msg("fx17c3_stale"))
     mythos = sheet = int(inv.skills.get("cthulhu_mythos", 0))
     if encounter is not None:
-        mythos = SD.mythos_at(conn, iid, encounter.event_id, sheet)
+        mythos = sanity_mythos.mythos_at(conn, iid, encounter.event_id, sheet)
     cost, halved = hardened.halved_loss(conn, cid, iid, mythos, before=encounter.event_id if encounter else None)
     return Price(cid, inv.rev, inv.name, mythos, halved, inv.san, max(0, inv.san - cost), sheet)
 
@@ -199,7 +199,7 @@ def convert(db, actor, iid, channel, lang, *, encounter: Optional[SD.News] = Non
                 if source and bout_rolled(conn, source):
                     news = replace(news, bout_rolled=True)
                 if source and news.int_rolled and news.int_roll and news.san > 0:
-                    restored = SD.restore_temporary(svc, actor, news)
+                    restored = sanity_revert.restore_temporary(svc, actor, news)
                     if restored:
                         news = replace(news, set_now=(*news.set_now, restored), restored=restored)
         return now, news, marked

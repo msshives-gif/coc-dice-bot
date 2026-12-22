@@ -178,5 +178,5 @@ def development_phase(conn: sqlite3.Connection, actor_id: object, campaign_id: i
     return True, rows
 
 
-__all__ = ["DEVELOPMENT_PHASE", "MAX_CREATURE_TEXT", "PhaseRow", "Tally", "creature_key", "creature_shown",
+__all__ = ["MAX_CREATURE_TEXT", "PhaseRow", "Tally", "creature_key", "creature_shown",
            "development_phase", "known_names", "near_names", "shown_as", "tallies", "tally_line", "tally_of"]

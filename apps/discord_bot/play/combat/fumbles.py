@@ -4,13 +4,14 @@ from __future__ import annotations
 import discord
 
 from apps.discord_bot.posts import replies
-from apps.discord_bot.play.rolls.roll_actions import pulp_action_recorded, hero_owns_roll, redraw_roll, hero_refusal
+from apps.discord_bot.play.rolls.roll_actions import redraw_roll, hero_refusal
 from apps.discord_bot.posts.panels import ctx_for
 
 from cocbot.campaigns.standing import pulp_changed
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.pulp import rules as R
+from cocbot.pulp.roll_actions import hero_owns_roll, pulp_action_recorded
 from cocbot.pulp.roll_talents import replaces
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService

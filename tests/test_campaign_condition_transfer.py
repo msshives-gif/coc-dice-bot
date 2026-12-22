@@ -1,6 +1,7 @@
 """Wound and insanity marks travel with the investigator (docs/PULP.md "Marks that travel")."""
 import unittest
 
+from cocbot.event_kinds import SANITY_INSANITY
 from cocbot.campaigns import carried, sanity_day
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
@@ -52,7 +53,7 @@ class MarksTravelTests(unittest.TestCase):
         self.assertEqual([m.state_key for m in carried.held(self.conn, self.ada)], ["major_wound"])
         # the insanity came through the day's writer: a later loss sees it held (an INSANITY line ties it to the join)
         self.assertIsNotNone(self.conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND kind=? AND "
-                                               "field='indefinite'", (self.pulp, sanity_day.INSANITY)).fetchone())
+                                               "field='indefinite'", (self.pulp, SANITY_INSANITY)).fetchone())
         self.svc.leave(ALICE, self.pulp)
         self.seat(KEEPER2, self.pulp)           # rejoining the same campaign: once, not twice
         self.assertEqual(self.marks(self.pulp), ["Fear of birds", "Indefinitely insane"])

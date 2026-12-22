@@ -23,6 +23,7 @@ from __future__ import annotations
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import JUDGED_ROLL as JUDGED, JUDGED_UNDONE as UNDONE
 from cocbot.rolls.outcome import outcome
+from cocbot.campaigns.sanity_int import int_record, typed_as_int
 from cocbot.pulp import con_checks
 from cocbot.i18n import Msg
 from cocbot.errors import InvalidState
@@ -75,7 +76,7 @@ def waiting(conn, plan, typed, prompted=False) -> bool:
         return False
     cid, iid = plan.context.campaign.id, plan.context.investigator.id
     if plan.target.key == "INT" and not prompted:
-        from cocbot.campaigns.sanity_day import int_due, typed_as_int
+        from cocbot.campaigns.sanity_day import int_due
         return typed_as_int(typed) and int_due(conn, cid, iid) is not None
     if plan.target.key != "CON":
         return False
@@ -93,7 +94,6 @@ def binary_roll(conn, roll) -> bool:
         result = judged(conn, root_of(conn, roll))
         return result is not None and result.kind in KINDS
     if roll.subject_key == "INT":
-        from cocbot.campaigns.sanity_day import int_record
         return int_record(conn, roll) is not None
     return False
 

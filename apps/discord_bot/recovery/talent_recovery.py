@@ -6,7 +6,7 @@ import discord
 from apps.discord_bot.play.sanity.insane_talent_draw import insane_talent_view, legacy_award, onset_roll, talent_receipt
 from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, SanityView
 from apps.discord_bot.play.sanity.table_targets import Target, require_insane_offer
-from cocbot.campaigns import questions, sanity_day as SD
+from cocbot.campaigns import questions, sanity_int
 from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError
 from cocbot.i18n import localize, render
@@ -108,7 +108,7 @@ def recover_talent(conn, db_path, user, channel, lang, event, roll):
         return None, None
     if roll:
         source = RollService(conn)._get(roll)
-        reading = SD.int_reading(conn, source)
+        reading = sanity_int.int_reading(conn, source)
         if (not reading or not reading[1].insanity or reading[1].insanity.event_id != event
                 or str(source.channel_id) != str(channel)):
             return None, None

@@ -3,6 +3,7 @@ numbers and ticks, and ending a campaign. A real temporary database."""
 import random
 import unittest
 
+from cocbot.event_kinds import DEVELOPMENT_PHASE, SANITY_INSANITY
 from tests.helpers import SeqRandom, fresh_db
 
 ALICE, BOB, KEEPER, GUILD, TABLE = 111111111111111111, 222222222222222222, 300000000000000001, 900000000000000001, \
@@ -90,7 +91,6 @@ class KeeperSheetChangesTests(unittest.TestCase):
         with self.assertRaises(CharacterError):                     # once a phase
             self_help(self.conn, KEEPER, self.camp, self.ada, False)
         self.camps.set_rules(KEEPER, self.camp, ruleset="pulp", allow_other_ruleset=True)
-        from cocbot.campaigns.sanity_used import DEVELOPMENT_PHASE
         self.camps._log(self.camp, KEEPER, DEVELOPMENT_PHASE)       # the next phase (development_phase waits 12 hours)
         self.conn.commit()
         from cocbot.campaigns.sanity_day import day_state
@@ -159,12 +159,11 @@ class KeeperSheetChangesTests(unittest.TestCase):
 
     def test_a_revert_above_0_takes_the_permanent_mark_its_line_set(self):
         from cocbot.campaigns.keeper_sheet import keeper_change
-        from cocbot.campaigns.sanity_day import INSANITY
 
         def marks():
             return (len([c for c in self.camps.conditions(self.camp, self.ada) if c.bot_key == "permanent"]),
                     self.conn.execute("SELECT COUNT(*) FROM campaign_events WHERE kind=? AND field='permanent'",
-                                      (INSANITY,)).fetchone()[0])
+                                      (SANITY_INSANITY,)).fetchone()[0])
         self.conn.execute("UPDATE investigators SET san_current=1 WHERE investigator_id=?", (self.ada,))
         self.conn.commit()
         keeper_change(self.conn, KEEPER, self.camp, self.ada, "Cthulhu Mythos", "99")      # maximum 0: SAN 1 -> 0

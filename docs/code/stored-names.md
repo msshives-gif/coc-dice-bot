@@ -136,7 +136,7 @@ Each family says where the name is written, where it is read, one example, and w
   `apps/discord_bot/play/rolls/after_roll.py::judged_lines` builds `sw_w_how_<how>`, `sw_w_undone_<kind>` and
   `sw_w_failed_<kind>` / `sw_w_held_<kind>` from them.
 - `sanity_int.new_value` is `#<roll id> success|failure` (written by
-  `cocbot/campaigns/sanity_day.py::int_result`); `cocbot/campaigns/sanity_day.py::int_record` finds it again with
+  `cocbot/campaigns/sanity_int.py::int_result`); `cocbot/campaigns/sanity_int.py::int_record` finds it again with
   `new_value LIKE '#<roll id> %'`.
 - `sanity_bout` / `pulp_bout` `new_value` is `<table key or title>: <entry name>`
   (`cocbot/campaigns/sanity_bouts.py::log_bout`); `cocbot/campaigns/sanity_bouts.py::bout_result` splits it at the

@@ -37,7 +37,10 @@ INTENDED = {
     "cocbot/campaigns/quick_adjust.py": "play/wounds",
     "cocbot/campaigns/sanity_bouts.py": "play/sanity",
     "cocbot/campaigns/sanity_day.py": "play/sanity",
+    "cocbot/campaigns/sanity_int.py": "play/sanity",
     "cocbot/campaigns/sanity_loss.py": "play/sanity",
+    "cocbot/campaigns/sanity_mythos.py": "play/sanity",
+    "cocbot/campaigns/sanity_revert.py": "play/sanity",
     "cocbot/campaigns/sanity_used.py": "play/sanity",
     "cocbot/campaigns/self_help.py": "play/sanity",
     "cocbot/campaigns/service.py": "play",
@@ -148,10 +151,7 @@ INTENDED = {
     "cocbot/weapon_list.py": "play/combat",
 }
 
-TO_SPLIT = {
-    # campaigns/game_day, sanity/day
-    "cocbot/campaigns/sanity_day.py",
-}
+TO_SPLIT = set()
 
 # Maximum lines until each Discord file is split by subject.
 LARGE = {}

@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from cocbot.campaigns import standing
-from cocbot.campaigns.membership import Membership as CampaignService, KEEPER_ROLES
+from cocbot.campaigns.membership import KEEPER_ROLES, Membership
+from cocbot.event_kinds import SANITY_MYTHOS
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.i18n import Msg, stored_time
 from cocbot.db.one_tx import one_tx
@@ -57,7 +58,7 @@ def ask(conn, kind, snapshot, audience, *, user=None, campaign=None, investigato
     # Balances for amounts are context for the post, never write preconditions.
     fields = snapshot.get("amounts")
     if isinstance(fields, tuple) and cid:
-        svc = CampaignService(conn)
+        svc = Membership(conn)
         values = {}
         for r in conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? "
                               "AND status='active' AND (? IS NULL OR investigator_id=?)", (cid, iid, iid)):
@@ -80,7 +81,7 @@ def roster(conn, cid, target):
                         "ORDER BY investigator_id", (cid, target, target))
     snapshot = [list(r) for r in rows]
     if target is not None:
-        svc = CampaignService(conn)
+        svc = Membership(conn)
         member = svc._member(cid, target)
         if member and member.status == "requested":
             revision = svc.membership_revision(cid, target, request=True)
@@ -109,7 +110,7 @@ def allowed(conn, q, actor, channel):
     if not q or q["channel_id"] != (str(channel) if channel is not None else None):
         return False
     rule, cid = q["audience"], q["campaign_id"]
-    role = CampaignService(conn).role_of(cid, actor) if cid else None
+    role = Membership(conn).role_of(cid, actor) if cid else None
     if rule in KEEPER_AUDIENCES and role in KEEPER_ROLES:
         return True
     if rule == "rollers":
@@ -164,15 +165,15 @@ def _development_due(conn, q, data):
 
 def _horror(conn, q, data):
     """Return the shared encounter only for a ruling that can still be made."""
-    from cocbot.campaigns import sanity_day
+    from cocbot.campaigns import sanity_bouts, sanity_day, sanity_mythos
     event, name = q["event_id"], q["name"]
     if q["kind"] == "mythos":
-        if (sanity_day.insanity_refusal(conn, event, name) or sanity_day.same_loss_gain(conn, event)
+        if (sanity_mythos.insanity_refusal(conn, event, name) or sanity_mythos.same_loss_gain(conn, event)
                 or conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
-                                (sanity_day.MYTHOS, event)).fetchone()):
+                                (SANITY_MYTHOS, event)).fetchone()):
             return None
         event = conn.execute("SELECT ref_id FROM campaign_events WHERE event_id=?", (event,)).fetchone()[0]
-    elif sanity_day.loss_bout_refusal(conn, q["campaign_id"], q["investigator_id"], event, name, data.get("insanity")):
+    elif sanity_bouts.loss_bout_refusal(conn, q["campaign_id"], q["investigator_id"], event, name, data.get("insanity")):
         return None
     return sanity_day.shock_events(conn, event)[0] if event else q["event_id"]
 
@@ -466,7 +467,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
         # Ending a fight and choosing a damage target still work after the roller leaves.
         needs_roller = kind != "run.end" and not (q["kind"] in DAMAGE_OFFERS and not q["investigator_id"])
         if q["stored_roll"] and q["subject_id"] and needs_roller:
-            participant = CampaignService(conn)._participant(campaign_id, q["subject_id"])
+            participant = Membership(conn)._participant(campaign_id, q["subject_id"])
             reopen = bool(participant and participant.status == "active")
         if q["stored_roll"] and kind in ("bonus", "npc"):
             from cocbot.campaigns.standing import may_roll_damage
@@ -575,7 +576,7 @@ def check(conn, q, selected=None, *, answer=None):
             raise InvalidState(Msg("con1c_roster"))
     if q["kind"] == "console" and (q["snapshot"]["data"] or {}).get("deny"):
         data = q["snapshot"]["data"]
-        svc = CampaignService(conn)
+        svc = Membership(conn)
         member = svc._member(q["campaign_id"], data["deny"])
         if (not member or member.status != "requested" or
                 svc.membership_revision(q["campaign_id"], data["deny"], request=True) != data.get("request_event")):
@@ -615,7 +616,7 @@ def check(conn, q, selected=None, *, answer=None):
         from cocbot.campaigns.quick_adjust import check_resources
         from cocbot.characters.service import InvestigatorService
         if cid:
-            svc = CampaignService(conn)
+            svc = Membership(conn)
             p = svc._participant(cid, iid)
             if not p or p.status != "active":
                 if q["kind"] == "bout" and (snapshot["data"] or {}).get("typed"):

@@ -7,7 +7,7 @@ Campaigns carry play: rolls with the campaign's rules, Luck spending, combat and
 * Investigators belong to a Discord user (`investigators.owner_user_id`) and hold their data: characteristics, skills, and current HP/MP/SAN/Luck (`hp_current`, `mp_current`, `san_current`, `luck`; stored as numbers from the end of character creation).
 * The investigator used for `/check` comes from `active_investigators` (scopes `guild:<id>`, then `global`). `ARCHITECTURE.md` already reserved a `campaign:<id>` scope ahead of the guild.
 * `/check` resolves its target in `cocbot/characters/check_target.py`. Success levels come from `mechanics.checks.success_level(roll, target, rules)`. `CheckRules` already parameterizes the critical range (`critical_max`) and the low-skill fumble range, but at the time nothing passed a non-default instance, and the check embed computed its band with the default rules (a campaign's rules now reach `/check` in its channels: §5).
-* All ownership checks live in `InvestigatorService`; Discord views re-check the clicking user. This slice keeps that pattern: **every campaign operation goes through `CampaignService`, which checks the acting user's role on every call**, including every button callback. Three reads carry no member data and check no role: the rules applied to rolls in a campaign's channels, `/campaign info` in one of its channels (its name, Keeper, rules and ruleset), and what character creation reads of a campaign (its name, ruleset, whether it takes other rulesets, cap on starting skills and number of Pulp talents; docs/PULP.md, "Making a character for a campaign").
+* `InvestigatorService` checks ownership. Discord views re-check the clicking user. Stored questions use `Membership` for roles and participation. `CampaignRoster` manages members and channels, and `lifecycle.py` uses it to rename or end a campaign. `CampaignChanges` writes adjustments. `CampaignService` inherits these checks and handles History and reverts. Three reads carry no member data and check no role: the rules applied to rolls in a campaign's channels, `/campaign info` in one of its channels (its name, Keeper, rules and ruleset), and what character creation reads of a campaign (its name, ruleset, whether it takes other rulesets, cap on starting skills and number of Pulp talents; docs/PULP.md, "Making a character for a campaign").
 
 ## 2. Data model (migration 013, additive)
 
@@ -71,7 +71,7 @@ Campaigns are not bound to one server: they are linked to *channels*, which may 
 * An investigator that is active in a campaign cannot be archived or deleted until it leaves the campaign.
 * **Copies.** `/character copy` saves a separate investigator with the sheet (characteristics, skills, talents, weapons, story and gear) and its current values, but not the marks a campaign or the hero carries (conditions, Dead, the insanities) nor its improvement ticks, so a copy of a dead hero plays alive (batch 16, the owner's decision to keep this), in the source's state (a draft stays a draft), in no campaign and not active; nothing links it to the source afterwards. Finishing character creation also saves "<name> (as created)" with the archived investigators (`/character restore` brings it back). To play the same character in a second campaign, play a copy there. A hero finished in a campaign's channel by someone who does not run that campaign is offered a **Join** button that does what `/campaign join` does.
 
-## 4. Roles and permissions (enforced in `CampaignService`)
+## 4. Roles and permissions
 
 | Action | Primary Keeper | Assistant Keeper | Player (member) | Anyone else |
 |---|:-:|:-:|:-:|:-:|
@@ -281,7 +281,7 @@ Keeper Rulebook p. 169 (Pulp Cthulhu's development phase points there too); `coc
 | Rule profile ↔ engine | `cocbot/campaigns/rules.py` (`CampaignRules.to_check_rules()`) |
 | Campaign-aware `/check` | `cocbot/campaigns/checks.py` (`plan_check`) |
 | Text (no Discord) | `cocbot/ui/keeper_text.py` |
-| Sanity over a day (lane S2) | `cocbot/campaigns/sanity_day.py`, `apps/discord_bot/play/sanity/sanity_day_views.py`, `apps/discord_bot/play/sanity/sanity_news.py`, `apps/discord_bot/play/sanity/game_day_views.py`, `apps/discord_bot/play/sanity/bout_roll.py`, `data/sql/118_sanity_day.sql` |
+| Sanity over a day (lane S2) | `cocbot/campaigns/sanity_day.py`, `cocbot/campaigns/sanity_int.py`, `cocbot/campaigns/sanity_revert.py`, `cocbot/campaigns/sanity_mythos.py`, `cocbot/campaigns/sanity_bouts.py`, `apps/discord_bot/play/sanity/sanity_day_views.py`, `apps/discord_bot/play/sanity/sanity_news.py`, `apps/discord_bot/play/sanity/game_day_views.py`, `apps/discord_bot/play/sanity/bout_roll.py`, `data/sql/118_sanity_day.sql` |
 | A Sanity roll's loss (lane Rs3) | `cocbot/campaigns/sanity_loss.py`, `cocbot/ui/sanity_loss_text.py`, `apps/discord_bot/play/sanity/sanity_loss_views.py`, `apps/discord_bot/play/sanity/bout_gate.py`, `apps/discord_bot/play/sanity/sanity_reduce_views.py` |
 | Quick adjustments (`/adjust`, `/keeper adjust`) | `cocbot/campaigns/quick_adjust.py`, `cocbot/ui/quick_adjust_text.py`, `apps/discord_bot/keeper/adjust_commands.py` |
 | The Keeper's sheet view and concealed checks (lane Ks) | `cocbot/campaigns/concealed.py`, `apps/discord_bot/keeper/sheet_and_check.py` |

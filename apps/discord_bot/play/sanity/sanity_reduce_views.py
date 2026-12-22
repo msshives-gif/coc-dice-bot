@@ -15,7 +15,7 @@ from apps.discord_bot.posts.panels import ConfirmView, ctx_for
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
 from cocbot import event_kinds as ek
-from cocbot.campaigns import questions, sanity_day as SD, sanity_loss as SL
+from cocbot.campaigns import questions, sanity_loss as SL, sanity_revert
 from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
@@ -201,13 +201,13 @@ class ReduceView(QuestionView):
                 log.warning("Could not say that the first part of a reduced loss's post is out of date")
 
     def _rejudged(self, conn, actor_id: object, rec: SL.SanityLoss, res):
-        """The loss judged again on what is left of it (sanity_day.rejudge): an insanity only the full loss
+        """The loss judged again on what is left of it (sanity_revert.rejudge): an insanity only the full loss
         brought is withdrawn (and a Mythos gain made for it), and the edited post shows the reduction, the day's line
         on the day the loss was made, what still stands, and what was withdrawn. (text, the fresh news or None)"""
         from apps.discord_bot.play.sanity.sanity_news import news_lines, withdrawn_lines
         news, withdrawn = None, None
         if rec.event_id is not None:
-            withdrawn, news = SD.rejudge(conn, actor_id, rec.campaign_id, rec.investigator_id, rec.event_id, self.lang)
+            withdrawn, news = sanity_revert.rejudge(conn, actor_id, rec.campaign_id, rec.investigator_id, rec.event_id, self.lang)
             if rec.hardened_set:
                 rec = SL.stored(conn, self.roll_id)
         sb = getattr(self, "sanity_buttons", None)

@@ -40,7 +40,7 @@ from cocbot.combat_damage import damage_choices
 from cocbot.combat import damage_rolled
 from cocbot.pulp.insane_failures import damage_due
 from cocbot.combat_luck import on_a_post, after_spend
-from cocbot.campaigns.sanity_day import int_record, int_resettle
+from cocbot.campaigns.sanity_int import int_record, int_resettle
 from cocbot.rolls.luck_pow import available
 from cocbot.campaigns import wounds
 from cocbot.pulp import judged, psychic

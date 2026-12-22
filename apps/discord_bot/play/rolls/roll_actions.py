@@ -1,4 +1,4 @@
-"""Check who can act on a roll, whether the action was taken, and redraw the post."""
+"""Check the acting hero and redraw the roll post."""
 from __future__ import annotations
 
 from typing import Optional
@@ -12,7 +12,6 @@ from cocbot.errors import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.pulp.service import PulpService
 from cocbot.rolls.service import RollService
-from cocbot.pulp.roll_actions import hero_owns_roll, pulp_action_recorded
 
 log = logging.getLogger(__name__)
 

@@ -20,9 +20,11 @@ from apps.discord_bot.posts import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, ctx_for
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
-from cocbot.campaigns import sanity_day as SD
+from cocbot import event_kinds as ek
+from cocbot.campaigns import sanity_day as SD, sanity_int, sanity_mythos
+from cocbot.campaigns.sanity_revert import Settled
 from cocbot.campaigns.questions import get, revise
-from cocbot.campaigns.sanity_bouts import bout_rolled, bout_tables, button_code, claim_bout
+from cocbot.campaigns.sanity_bouts import bout_rolled, bout_tables, button_code, claim_bout, loss_bout_refusal
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.errors import CharacterError, InvalidState
@@ -68,7 +70,7 @@ def news_for(db_path: str, actor_id: object, campaign_id: Optional[int], investi
         return None
 
 
-def revert_bouts(db_path: str, settled: Optional[SD.Settled], lang: str, channel=None
+def revert_bouts(db_path: str, settled: Optional[Settled], lang: str, channel=None
                  ) -> Tuple[List[str], Optional[discord.ui.View]]:
     """Restore the loss's decisions from the revert's own judgement. Belief stays on the loss post."""
     if settled is None or settled.earlier is not None:
@@ -95,12 +97,12 @@ def revert_bouts(db_path: str, settled: Optional[SD.Settled], lang: str, channel
                 onset = _mythos_key(news)
                 if onset and conn.execute("SELECT 1 FROM campaign_events WHERE event_id=? AND ref_id=? "
                                           "AND kind=? AND campaign_id=? AND investigator_id=?",
-                                          (onset, ref, SD.INSANITY, cid, iid)).fetchone():
-                    if not SD.same_loss_gain(conn, onset):
+                                          (onset, ref, ek.SANITY_INSANITY, cid, iid)).fetchone():
+                    if not sanity_mythos.same_loss_gain(conn, onset):
                         mythos = onset
                     if onset_event(news) == onset and talent_due(db_path, news) and not talent_receipt(conn, onset):
                         first = conn.execute("SELECT MIN(event_id) FROM campaign_events WHERE kind=? "
-                                             "AND field=? AND ref_id=?", (SD.INSANITY, SD.INDEFINITE, ref)).fetchone()[0]
+                                             "AND field=? AND ref_id=?", (ek.SANITY_INSANITY, SD.INDEFINITE, ref)).fetchone()[0]
                         if first and not legacy_award(conn, first):
                             talent = onset
             else:
@@ -292,7 +294,7 @@ class SanityButtons:
         keeper = str(interaction.user.id) != str(news.user_id) and self._keeper(interaction)
         try:
             with get_conn(self.db_path) as conn:
-                SD.check_int(conn, interaction.user.id, news, keeper)
+                sanity_int.check_int(conn, interaction.user.id, news, keeper)
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
             return
@@ -300,12 +302,12 @@ class SanityButtons:
         box: dict = {}
 
         def validate(tx, row):
-            SD.check_int(tx, interaction.user.id, news, keeper)
+            sanity_int.check_int(tx, interaction.user.id, news, keeper)
 
         b.question.validate_press = validate
         def judge(roll):
             with get_conn(self.db_path) as conn:
-                box["res"] = SD.int_result(conn, interaction.user.id, news, roll.id, outcome(roll).regular_passed,
+                box["res"] = sanity_int.int_result(conn, interaction.user.id, news, roll.id, outcome(roll).regular_passed,
                                            self.lang, keeper)
 
         if keeper:
@@ -330,7 +332,7 @@ class SanityButtons:
     async def _mythos(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
         try:
             with b.question.answering(interaction, "mythos") as conn:
-                res = SD.mythos(conn, interaction.user.id, self.campaign_id, self.mythos_event)
+                res = sanity_mythos.mythos(conn, interaction.user.id, self.campaign_id, self.mythos_event)
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
             return
@@ -383,7 +385,7 @@ class SanityButtons:
                     target = Target(inv, self.campaign_id, self.insanity_event,
                                     self.loss_event if self.news and self.news.again else None)
                     if self.loss_event is not None:
-                        why = SD.loss_bout_refusal(conn, self.campaign_id, self.investigator_id, self.loss_event,
+                        why = loss_bout_refusal(conn, self.campaign_id, self.investigator_id, self.loss_event,
                                                   self.name, self.insanity_event)
                         if why is not None:
                             raise InvalidState(why)
@@ -400,7 +402,7 @@ class SanityButtons:
                 # A stale copy of a withdrawn onset may now have a bout from the same shock's INT roll.
                 if self.loss_event and self.host and b not in self.host.children:
                     with get_conn(self.db_path) as conn:
-                        why = SD.loss_bout_refusal(conn, self.campaign_id, self.investigator_id, self.loss_event,
+                        why = loss_bout_refusal(conn, self.campaign_id, self.investigator_id, self.loss_event,
                                                    self.name, self.insanity_event)
                     if why:
                         e = InvalidState(why)
@@ -540,7 +542,7 @@ def _held_insanity(db_path: str, campaign_id: int, investigator_id: int) -> Opti
     return None if r is None else (str(r[0]), str(r[1]))
 
 
-def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple[str, Optional[discord.ui.View]]:
+def int_text(db_path: str, news: SD.News, res: sanity_int.IntResult, lang: str) -> Tuple[str, Optional[discord.ui.View]]:
     """The INT roll's reading, with the Keeper's buttons after a success (the Mythos; the bout in a Pulp campaign)."""
     if not res.success:
         held = _held_insanity(db_path, news.campaign_id, news.investigator_id)
@@ -571,7 +573,7 @@ def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple
 
 
 async def post_int_after(interaction: discord.Interaction, db_path: str, settled, roll, lang: str) -> None:
-    """Luck or a push made the loss's INT roll a success (SD.int_resettle, written with the spend): its
+    """Luck or a push made the loss's INT roll a success (sanity_int.int_resettle, written with the spend): its
     reading posted in public with the Keeper's buttons, as the first success's. Nothing when there is none."""
     if settled is None:
         return
@@ -587,11 +589,11 @@ async def post_int_after(interaction: discord.Interaction, db_path: str, settled
 
 
 async def after_int(db_path: str, interaction: discord.Interaction, roll, lang: str) -> None:
-    """A typed INT check that was read as the loss's INT roll (SD.judge_typed_int, in run_check): its
+    """A typed INT check that was read as the loss's INT roll (sanity_int.judge_typed_int, in run_check): its
     reading posted as Roll INT's is, so both end the same way."""
     try:
         with get_conn(db_path) as conn:
-            got = SD.int_reading(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
+            got = sanity_int.int_reading(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
         if got is None:
             return
         loss, res = got

@@ -4,6 +4,8 @@ from __future__ import annotations
 from typing import List, Optional
 
 from cocbot.campaigns import sanity_day as SD
+from cocbot.campaigns.sanity_mythos import MythosResult
+from cocbot.campaigns.sanity_revert import Settled
 from cocbot.i18n import Msg, render
 from cocbot.pulp.condition_text import condition_name, condition_text
 from cocbot.rulesets import PULP
@@ -95,8 +97,8 @@ def onset_event(news: SD.News) -> Optional[int]:
     return ind.event_id if ind is not None and not ind.held and news.loss > 0 else None
 
 
-def withdrawn_lines(settled: Optional[SD.Settled], lang: str) -> List[str]:
-    """What a revert or a reduction did to the bot's insanities (sanity_day.settle_in_tx): each one withdrawn and why,
+def withdrawn_lines(settled: Optional[Settled], lang: str) -> List[str]:
+    """What a revert or a reduction did to the bot's insanities (sanity_revert.settle_in_tx): each one withdrawn and why,
     the Mythos gain made for it (given back, or left to the Keeper), an insanity a revert set, and one line for those
     the hero still holds."""
     if settled is None:
@@ -143,7 +145,7 @@ def withdrawn_lines(settled: Optional[SD.Settled], lang: str) -> List[str]:
     return out
 
 
-def mythos_text(res: SD.MythosResult, keeper_id: object, lang: str) -> str:
+def mythos_text(res: MythosResult, keeper_id: object, lang: str) -> str:
     text = render("s2_mythos_post", lang, keeper=mention(keeper_id), name=res.name, old=res.cm_old, new=res.cm_new,
                   gain=res.gain, why={c: render("s2_mythos_why_first" if res.first else "s2_mythos_why_later", c)
                                       for c in ("en", "zh")},

@@ -12,7 +12,7 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from cocbot import event_kinds as ek
 from cocbot import report_context
-from cocbot.campaigns import carried, questions, sanity_day, standing
+from cocbot.campaigns import carried, questions, sanity_day, sanity_int, standing
 from cocbot.campaigns.checks import _scope
 from cocbot.campaigns.rules import STANDALONE_PROFILE
 from cocbot.campaigns.membership import KEEPER_ROLES
@@ -92,7 +92,7 @@ def _live(conn, q):
             return con_checks.con_roll_due(conn, q["campaign_id"], q["investigator_id"]) == q["event_id"]
         if kind == "int" and q["event_id"]:
             news = sanity_day.News(**json.loads(q["snapshot"])["data"])
-            sanity_day.check_int(conn, q["user_id"], news)
+            sanity_int.check_int(conn, q["user_id"], news)
             return True
         if kind in ("luck", "push", "tick", "tie", "personal.heal") and q["roll_id"]:
             question = questions.get(conn, q["question_id"])

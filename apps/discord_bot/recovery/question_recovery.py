@@ -35,7 +35,7 @@ from cocbot.campaigns.party import Row, Readout
 from cocbot.campaigns.roster import Condition
 from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators as repo
-from cocbot.campaigns.sanity_day import check_int
+from cocbot.campaigns.sanity_int import check_int
 from cocbot.campaigns.belief import PendingBout, PendingLuck, Price
 from cocbot.pulp.service import PulpService
 from cocbot.campaigns.lifecycle import check_end

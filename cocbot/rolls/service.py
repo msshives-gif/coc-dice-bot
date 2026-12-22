@@ -37,6 +37,7 @@ from cocbot.i18n import Msg, age_seconds, render
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.mechanics.dice import D100BPCandidates, roll_d100_bonus_penalty_candidates
 from cocbot.rulesets import PULP
+from cocbot.campaigns.sanity_int import int_later
 from cocbot.rolls.outcome import Context, outcome, read_context
 from cocbot.rolls.rules import (
     DIFFICULTIES,
@@ -45,7 +46,6 @@ from cocbot.rolls.rules import (
     RollFacts,
     improvement_check_earned,
     level_from_name,
-    luck_adjusted_level,
     luck_eligibility,
     roll_level,
     threshold,
@@ -483,7 +483,6 @@ class RollService:
                 from cocbot.pulp.psychic import luck_refusal as psychic_refusal
                 why = psychic_refusal(self.conn, roll)
             if why is None and roll.campaign_id is not None:     # the loss's INT roll, something later
-                from cocbot.campaigns.sanity_day import int_later
                 why = int_later(self.conn, roll)
             if why is not None:
                 reason, options = why, []
@@ -575,5 +574,4 @@ class RollService:
         return SpendResult(self._get(roll.id), option, before, after, tick_withdrawn=withdrawn)  # type: ignore[arg-type]
 
 
-__all__ = ["LuckStatus", "Roll", "RollEvent", "RollService", "SpendResult", "check_typed_dice", "luck_adjusted_level", "luck_scope",
-           "threshold"]
+__all__ = ["LuckStatus", "Roll", "RollEvent", "RollService", "SpendResult", "check_typed_dice", "luck_scope"]

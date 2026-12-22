@@ -6,7 +6,6 @@ import logging
 import discord
 
 from apps.discord_bot.play.combat.fumbles import fumble_chain_key
-from apps.discord_bot.play.rolls.roll_actions import pulp_action_recorded
 from apps.discord_bot.play.rolls.judged_undo import undone_code
 from apps.discord_bot.play.wounds.fatal_first_aid import fatal_lines
 from apps.discord_bot.play.wounds.wound_followups import ConsciousView, dying_followup
@@ -14,12 +13,13 @@ from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.post_views import hold
 
 from cocbot import event_kinds as ek
-from cocbot.campaigns.sanity_day import int_record
+from cocbot.campaigns.sanity_int import int_record
 from cocbot.errors import CharacterError
 from cocbot.combat_luck import on_a_post
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.pulp import judged as J
+from cocbot.pulp.roll_actions import pulp_action_recorded
 from cocbot.pulp.amnesia import held_at
 from cocbot.pulp.states import DYING, STABILISED, held_keys, MAJOR_WOUND
 from cocbot.pulp.con_checks import dying_roll_outcome

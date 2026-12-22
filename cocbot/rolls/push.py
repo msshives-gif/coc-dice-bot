@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from typing import Optional
 
 from cocbot import event_kinds as ek
+from cocbot.campaigns.sanity_int import int_later
 from cocbot.rolls.outcome import outcome
 from cocbot.errors import InvalidState
 from cocbot.i18n import Msg, age_seconds
@@ -113,7 +114,6 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
     if judged_why is not None:
         return Msg(judged_why, name=roll.investigator_name or "?")
     if roll.campaign_id is not None:                # the loss's INT roll, something later stands
-        from cocbot.campaigns.sanity_day import int_later
         why = int_later(svc.conn, roll)
         if why is not None:
             return Msg(why, name=roll.investigator_name or "?")

@@ -69,7 +69,7 @@ class CampaignService(CampaignChanges):
         args = (int(campaign_id),) + ((int(investigator_id),) if investigator_id is not None else ()) + (
             int(limit), max(0, int(offset)))
         return [self._event(campaign_id, r[0]) for r in self.conn.execute(sql, args)]  # type: ignore[misc]
-    last_withdrawn = None       # what the last revert of a SAN change did to the insanities (sanity_day.Settled)
+    last_withdrawn = None       # what the last revert of a SAN change did to the insanities (sanity_revert.Settled)
     last_hardened_withdrawn = False
     last_belief_restored = False
     last_linked_belief = None
@@ -217,7 +217,7 @@ class CampaignService(CampaignChanges):
                 source = None
                 if ev.field == "san" and ev.kind == ek.RESOURCE and ev.ref_id:
                     # Undoing a Luck refund restores the original loss as the cause of hardening.
-                    from cocbot.campaigns.sanity_day import _loss_of_give_back
+                    from cocbot.campaigns.sanity_revert import _loss_of_give_back
                     source = _loss_of_give_back(self.conn, ev.ref_id)
                 if ev.field == "hp":
                     from cocbot.campaigns.hits import change
@@ -229,7 +229,7 @@ class CampaignService(CampaignChanges):
                                        reason, reverts=ev.id)
                 if ev.field == "san" and ev.kind != ek.RESOURCE and old is not None:
                     # Sanity 0 holds Permanently insane (p. 156), once (a resource line's revert
-                    # is settled by sanity_day.settle_in_tx below). Set only when not held (no
+                    # is settled by sanity_revert.settle_in_tx below). Set only when not held (no
                     # second line); Sanity above 0 again takes back the mark the bot set for the reverted line
                     self.last_withdrawn = self._permanent_after_revert(actor_id, campaign_id, ev, new_id, old,
                                                                        entry.investigator.name)
@@ -256,7 +256,7 @@ class CampaignService(CampaignChanges):
                 new_id = self._log(campaign_id, actor_id, ek.REVERT, ev.investigator_id, "condition", ev.new_value,
                                    None, reason, ref_id=ev.ref_id, reverts=ev.id)
             else:  # condition_remove
-                from cocbot.campaigns import sanity_day as SD
+                from cocbot.campaigns import sanity_day as SD, sanity_revert
                 if not self.conn.in_transaction:
                     self.conn.execute("BEGIN IMMEDIATE")
                 ev = self._event(campaign_id, ev.id)
@@ -269,7 +269,7 @@ class CampaignService(CampaignChanges):
                 if k is None:
                     raise InvalidState(Msg("changed_since_condition"))
                 if k[1] in (SD.TEMPORARY, SD.INDEFINITE, SD.PERMANENT):
-                    if not SD.can_restore(self.conn, campaign_id, ev.investigator_id, ev.ref_id):
+                    if not sanity_revert.can_restore(self.conn, campaign_id, ev.investigator_id, ev.ref_id):
                         raise InvalidState(Msg("fx18f4_cause_gone"))
                     if k[1] != SD.TEMPORARY and any(c.bot_key == k[1] for c in active):
                         raise InvalidState(Msg("changed_since_condition"))
@@ -295,7 +295,7 @@ class CampaignService(CampaignChanges):
             if ev.mp_before is not None:
                 self.conn.execute("UPDATE campaign_events SET mp_before=? WHERE event_id=?", (ev.mp_before, new_id))
             if san_change is not None:  # the day's insanities after the revert (raised: a gain undone)
-                from cocbot.campaigns.sanity_day import settle_in_tx
+                from cocbot.campaigns.sanity_revert import settle_in_tx
                 self.last_withdrawn = settle_in_tx(self, actor_id, campaign_id, ev.investigator_id, ev.id,
                                                    raised=san_change)
             if ev.field == "san":
@@ -319,7 +319,7 @@ class CampaignService(CampaignChanges):
         Settlement reads the reversal from History and can return Mythos for any
         withdrawal that day. Roll the preview back so only the final amount is logged.
         """
-        from cocbot.campaigns.sanity_day import settle_in_tx
+        from cocbot.campaigns.sanity_revert import settle_in_tx
         cid, iid = ev.campaign_id, ev.investigator_id
         self.conn.execute("SAVEPOINT sanity_ceiling")
         try:
@@ -372,7 +372,7 @@ class CampaignService(CampaignChanges):
         that line (its event's ref_id) and still held is withdrawn, any other stays. The revert's post reads what was
         done from the Settled returned (sanity_news.withdrawn_lines; set_now is not used for this, so no bout is
         offered for a downtime line). None when nothing changed."""
-        from cocbot.campaigns import sanity_day as SD
+        from cocbot.campaigns import sanity_day as SD, sanity_revert
         iid = int(ev.investigator_id)       # type: ignore[arg-type]
         withdrawn, set_now = [], []
         if san <= 0:
@@ -387,11 +387,11 @@ class CampaignService(CampaignChanges):
                     "CAST(c.condition_id AS TEXT) = e.old_value WHERE e.campaign_id=? AND e.investigator_id=? AND "
                     "e.kind=? AND e.field=? AND e.ref_id=? AND c.removed_at IS NULL",
                     (int(campaign_id), iid, ek.SANITY_INSANITY, SD.PERMANENT, int(ev.id))).fetchall():
-                withdrawn.append(SD._withdraw(self, actor_id, campaign_id, iid, int(ins), SD.PERMANENT, label, int(cond)))
+                withdrawn.append(sanity_revert._withdraw(self, actor_id, campaign_id, iid, int(ins), SD.PERMANENT, label, int(cond)))
         if not withdrawn and not set_now:
             return None
         self.last_permanent_set = bool(set_now)
-        return SD.Settled(name, tuple(withdrawn), (), (), SD.day_state(self.conn, campaign_id, iid))
+        return sanity_revert.Settled(name, tuple(withdrawn), (), (), SD.day_state(self.conn, campaign_id, iid))
 
     def _unfit_removal_cause(self, campaign_id: int, ev: Event) -> Optional[int]:
         """A wound mark's removal that cannot be reverted alone because the mark would not fit the
@@ -414,7 +414,7 @@ class CampaignService(CampaignChanges):
 
     def _mythos_way(self, refusal: Msg, ev: Event) -> Msg:
         """A refusal on a line before (or of) a Mythos gain that set Permanently insane says the way out."""
-        from cocbot.campaigns.sanity_day import mythos_zero
+        from cocbot.campaigns.sanity_mythos import mythos_zero
         if ev.investigator_id is None or not mythos_zero(self.conn, ev.investigator_id, ev.id):
             return refusal
         return Msg("fx3_refused_way", refusal={c: localize(refusal, c) for c in ("en", "zh")},

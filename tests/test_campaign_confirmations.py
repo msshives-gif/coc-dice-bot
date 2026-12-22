@@ -6,7 +6,7 @@ from apps.discord_bot.keeper.roster_views import render_request
 from apps.discord_bot.play.wounds.wound_followups import dying_view
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.recovery.question_recovery import recover
-from cocbot.campaigns import sanity_day
+from cocbot.campaigns import sanity_day, sanity_mythos
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from cocbot.db.sheet_outbox import request
@@ -39,7 +39,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "54")
         self.kadjust(san="-9")
         loss, onset = self.q("SELECT ref_id,event_id FROM campaign_events WHERE kind='sanity_insanity'")[0]
-        sanity_day.mythos(self.reader, KEEPER, self.cid, onset)
+        sanity_mythos.mythos(self.reader, KEEPER, self.cid, onset)
         undo = self.svc.revert(KEEPER, self.cid, loss)
         self.assertEqual((self.values()[2], undo.new_value), (45, "45"))
 
